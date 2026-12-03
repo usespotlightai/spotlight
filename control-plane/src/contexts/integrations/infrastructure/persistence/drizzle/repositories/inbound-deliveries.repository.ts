@@ -4,68 +4,13 @@ import {
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
-import { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
-import { InboundDeliveryId } from '@integrations/domain/value-objects/inbound-delivery-id.vo';
-import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
+import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/mappers/inbound-delivery.mapper';
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, gte, inArray, isNull, lt, lte, or } from 'drizzle-orm';
-
-type Row = typeof inboundDelivery.$inferSelect;
-
-const progressOf = (row: Row): InboundDeliveryProgress => {
-  if (row.state === 'pending') {
-    return { kind: 'pending', dueAt: row.dueAt };
-  }
-
-  if (row.state === 'working') {
-    if (!row.claimedAt) {
-      throw new InconsistentStateError(
-        'inbound delivery',
-        `is worked on by no one (${row.id})`,
-      );
-    }
-
-    return { kind: 'working', claimedAt: row.claimedAt };
-  }
-
-  if (!row.handledAt) {
-    throw new InconsistentStateError(
-      'inbound delivery',
-      `finished at no time (${row.id})`,
-    );
-  }
-
-  return { kind: row.state, at: row.handledAt };
-};
-
-const toDelivery = (row: Row): InboundDelivery =>
-  InboundDelivery.rehydrate({
-    integration: IntegrationKey.rehydrate(row.integration),
-    to:
-      row.workspaceId !== null && row.teamId !== null && row.teamKey !== null
-        ? {
-            workspaceId: WorkspaceId.of(row.workspaceId),
-            teamId: TeamId.of(row.teamId),
-            teamKey: row.teamKey,
-          }
-        : null,
-    id: InboundDeliveryId.rehydrate(row.id),
-    headers: row.headers,
-    body: row.body,
-    causeFiringId:
-      row.causeFiringId === null ? null : HookFiringId.of(row.causeFiringId),
-    receivedAt: row.receivedAt,
-    progress: progressOf(row),
-    attempts: row.attempts,
-    failure: row.failed,
-    version: row.version,
-  });
 
 const progressColumns = (progress: InboundDeliveryProgress) => {
   if (progress.kind === 'pending') {

@@ -28,7 +28,9 @@ export const MOST_ADDITIONAL_EMAILS = 10;
 
 export const MOST_VERIFICATIONS_PER_HOUR = 10;
 
-export type UserEmailStatus = 'verified' | 'pending' | 'expired';
+export const USER_EMAIL_STATUSES = ['verified', 'pending', 'expired'] as const;
+
+export type UserEmailStatus = (typeof USER_EMAIL_STATUSES)[number];
 
 interface State {
   readonly id: UserEmailId;

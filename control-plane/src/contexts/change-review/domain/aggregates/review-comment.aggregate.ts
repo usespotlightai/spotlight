@@ -3,27 +3,21 @@ import { ReviewCommentEdited } from '@change-review/domain/events/review-comment
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
 import { NotYourReviewCommentError } from '@change-review/domain/exceptions/not-your-review-comment.error';
+import {
+  REVIEW_COMMENT_LIFECYCLE,
+  type ReviewCommentState,
+} from '@change-review/domain/lifecycles/review-comment.lifecycle';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { ReviewAnchor } from '@change-review/domain/value-objects/review-anchor.vo';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import type { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import type { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-
-export const REVIEW_COMMENT_STATES = [
-  'draft',
-  'sending',
-  'posted',
-  'failed',
-  'deleted',
-] as const;
-
-export type ReviewCommentState = (typeof REVIEW_COMMENT_STATES)[number];
 
 const MAX_REVIEW_COMMENT = 65_000;
 
@@ -33,6 +27,38 @@ export interface OnGitHub {
   readonly id: number;
   readonly url: string;
 }
+
+export interface GitHubCopy {
+  readonly at: OnGitHub;
+  readonly editPending: boolean;
+}
+
+interface Delivered {
+  readonly reviewId: ReviewId | null;
+  readonly github: GitHubCopy | null;
+}
+
+export type ReviewCommentStage = StateOf<
+  ReviewCommentState,
+  {
+    draft: object;
+    sending: { sentBody: string; reviewId: ReviewId | null };
+    posted: Delivered;
+    failed: { failure: DeliveryFailure };
+    deleted: { reviewId: ReviewId | null } & (
+      | { sentBody: string; github: null }
+      | { sentBody: null; github: GitHubCopy | null }
+    );
+  }
+>;
+
+const copyOf = (github: OnGitHub | null, editPending = false) =>
+  github ? { at: github, editPending } : null;
+
+const withEditPending = (
+  github: GitHubCopy | null,
+  editPending: boolean,
+): GitHubCopy | null => github && { at: github.at, editPending };
 
 const written = (body: string): string => {
   const trimmed = body.trim();
@@ -58,15 +84,10 @@ export class ReviewComment extends EventRecorder {
     readonly body: string,
     readonly author: ReviewAuthor,
     readonly replyTo: ReviewCommentId | null,
-    readonly reviewId: ReviewId | null,
-    readonly state: ReviewCommentState,
-    readonly github: OnGitHub | null,
-    readonly sentBody: string | null,
-    readonly editPending: boolean,
+    readonly stage: ReviewCommentStage,
     readonly pendingOwnEdits: readonly string[],
     readonly createdAt: Date,
     readonly editedAt: Date | null,
-    readonly failure: DeliveryFailure | null,
     readonly version: number,
   ) {
     super();
@@ -95,14 +116,9 @@ export class ReviewComment extends EventRecorder {
       written(input.body),
       input.author,
       null,
-      null,
-      'draft',
-      null,
-      null,
-      false,
+      { kind: 'draft' },
       [],
       input.now,
-      null,
       null,
       0,
     );
@@ -133,14 +149,9 @@ export class ReviewComment extends EventRecorder {
       input.body.trim(),
       input.author,
       input.inReplyTo?.threadRoot ?? null,
-      null,
-      'posted',
-      input.github,
-      null,
-      false,
+      { kind: 'posted', reviewId: null, github: copyOf(input.github) },
       [],
       input.at,
-      null,
       null,
       0,
     );
@@ -154,51 +165,12 @@ export class ReviewComment extends EventRecorder {
     body: string;
     author: ReviewAuthor;
     replyTo: ReviewCommentId | null;
-    reviewId: ReviewId | null;
-    state: ReviewCommentState;
-    github: OnGitHub | null;
-    sentBody: string | null;
-    editPending: boolean;
+    stage: ReviewCommentStage;
     pendingOwnEdits: readonly string[];
     createdAt: Date;
     editedAt: Date | null;
-    failure: DeliveryFailure | null;
     version: number;
   }): ReviewComment {
-    if (input.state === 'draft' && input.github) {
-      throw new InconsistentStateError(
-        'review comment',
-        'is a draft that is already on GitHub',
-      );
-    }
-    if (input.state === 'draft' && input.reviewId) {
-      throw new InconsistentStateError(
-        'review comment',
-        'is a draft that a review already contains',
-      );
-    }
-    if (
-      input.state !== 'deleted' &&
-      (input.state === 'sending') !== (input.sentBody !== null)
-    ) {
-      throw new InconsistentStateError(
-        'review comment',
-        'is on its way to GitHub without the body it sends, or sends one while not on its way',
-      );
-    }
-    if (input.editPending && !input.github) {
-      throw new InconsistentStateError(
-        'review comment',
-        'has an edit to send to GitHub but is not on GitHub',
-      );
-    }
-    if ((input.state === 'failed') !== (input.failure !== null)) {
-      throw new InconsistentStateError(
-        'review comment',
-        'failed to reach GitHub without a reason, or has a reason while it did not fail',
-      );
-    }
-
     return new ReviewComment(
       input.id,
       input.workspaceId,
@@ -207,28 +179,78 @@ export class ReviewComment extends EventRecorder {
       input.body,
       input.author,
       input.replyTo,
-      input.reviewId,
-      input.state,
-      input.github,
-      input.sentBody,
-      input.editPending,
+      input.stage,
       input.pendingOwnEdits,
       input.createdAt,
       input.editedAt,
-      input.failure,
       input.version,
     );
   }
 
+  private static reply(
+    to: ReviewComment,
+    input: {
+      id: ReviewCommentId;
+      body: string;
+      author: ReviewAuthor;
+      now: Date;
+    },
+  ): ReviewComment {
+    const body = written(input.body);
+
+    return new ReviewComment(
+      input.id,
+      to.workspaceId,
+      to.taskId,
+      to.anchor,
+      body,
+      input.author,
+      to.threadRoot,
+      { kind: 'sending', sentBody: body, reviewId: null },
+      [],
+      input.now,
+      null,
+      0,
+    );
+  }
+
+  get state(): ReviewCommentState {
+    return this.stage.kind;
+  }
+
+  get reviewId(): ReviewId | null {
+    return this.stage.kind === 'draft' || this.stage.kind === 'failed'
+      ? null
+      : this.stage.reviewId;
+  }
+
+  get sentBody(): string | null {
+    return this.stage.kind === 'sending' || this.stage.kind === 'deleted'
+      ? this.stage.sentBody
+      : null;
+  }
+
+  get github(): OnGitHub | null {
+    return this.copy?.at ?? null;
+  }
+
+  get editPending(): boolean {
+    return this.copy?.editPending ?? false;
+  }
+
+  get failure(): DeliveryFailure | null {
+    return this.stage.kind === 'failed' ? this.stage.failure : null;
+  }
+
   get answerable(): boolean {
     return (
-      this.state === 'sending' ||
-      (this.state === 'posted' && this.github !== null)
+      this.stage.kind === 'sending' ||
+      (this.stage.kind === 'posted' && this.stage.github !== null)
     );
   }
 
   get threadOnGitHub(): OnGitHub | null {
-    return this.state === 'posted' ? this.github : null;
+    return this.stage.kind === 'posted' ? this.github : null;
   }
 
   get pullRequestOnGitHub(): PullRequestUrl | null {
@@ -279,26 +301,7 @@ export class ReviewComment extends EventRecorder {
       throw new InvalidReviewError('reply must be written by a person');
     }
 
-    const body = written(input.body);
-    const reply = new ReviewComment(
-      input.id,
-      this.workspaceId,
-      this.taskId,
-      this.anchor,
-      body,
-      input.author,
-      this.threadRoot,
-      null,
-      'sending',
-      null,
-      body,
-      false,
-      [],
-      input.now,
-      null,
-      null,
-      0,
-    );
+    const reply = ReviewComment.reply(this, input);
 
     reply.record(
       new ReviewCommentReplied(reply.id, reply.workspaceId, reply.taskId),
@@ -336,32 +339,59 @@ export class ReviewComment extends EventRecorder {
   }
 
   submittedIn(reviewId: ReviewId): ReviewComment {
-    if (this.state !== 'draft' || this.reviewId) {
-      throw new InvalidReviewError('can only submit draft comments');
-    }
-
-    return this.with({ state: 'sending', reviewId, sentBody: this.body });
+    return this.with({
+      stage: {
+        kind: REVIEW_COMMENT_LIFECYCLE.next(
+          'submit',
+          this.state,
+          () => new InvalidReviewError('can only submit draft comments'),
+        ),
+        sentBody: this.body,
+        reviewId,
+      },
+    });
   }
 
   postedAs(github: OnGitHub | null): ReviewComment {
-    if (this.sentBody === null) {
+    const { stage } = this;
+
+    if (stage.kind === 'deleted') {
+      if (stage.sentBody === null) {
+        return this;
+      }
+
+      const posted = this.with({
+        stage: { ...stage, github: copyOf(github), sentBody: null },
+      });
+
+      if (github) {
+        posted.record(
+          new ReviewCommentDeleted(
+            this.id,
+            this.workspaceId,
+            this.taskId,
+            true,
+          ),
+        );
+      }
+
+      return posted;
+    }
+
+    if (stage.kind !== 'sending') {
       return this;
     }
 
-    const deleted = this.state === 'deleted';
-    const edited = github !== null && !deleted && this.body !== this.sentBody;
+    const edited = github !== null && this.body !== stage.sentBody;
     const posted = this.with({
-      state: deleted ? 'deleted' : 'posted',
-      github,
-      sentBody: null,
-      editPending: edited,
+      stage: {
+        kind: REVIEW_COMMENT_LIFECYCLE.next('post', stage.kind),
+        reviewId: stage.reviewId,
+        github: copyOf(github, edited),
+      },
     });
 
-    if (github && deleted) {
-      posted.record(
-        new ReviewCommentDeleted(this.id, this.workspaceId, this.taskId, true),
-      );
-    } else if (edited) {
+    if (edited) {
       posted.record(
         new ReviewCommentEdited(this.id, this.workspaceId, this.taskId, true),
       );
@@ -373,7 +403,9 @@ export class ReviewComment extends EventRecorder {
   edited(body: string, by: UserId, now: Date): ReviewComment {
     this.assertWrittenBy(by);
 
-    if (this.state === 'deleted') {
+    const { stage } = this;
+
+    if (stage.kind === 'deleted') {
       throw new InvalidReviewError(
         'comment that was deleted cannot be changed',
       );
@@ -382,7 +414,10 @@ export class ReviewComment extends EventRecorder {
     const edited = this.with({
       body: written(body),
       editedAt: now,
-      editPending: this.editPending || this.github !== null,
+      stage:
+        stage.kind === 'posted'
+          ? { ...stage, github: withEditPending(stage.github, true) }
+          : stage,
     });
 
     edited.record(
@@ -400,11 +435,29 @@ export class ReviewComment extends EventRecorder {
   deleted(by: UserId): ReviewComment {
     this.assertWrittenBy(by);
 
-    if (this.state === 'deleted') {
+    const { stage } = this;
+
+    if (stage.kind === 'deleted') {
       return this;
     }
 
-    const deleted = this.with({ state: 'deleted' });
+    const kind = REVIEW_COMMENT_LIFECYCLE.next('delete', stage.kind);
+    const deleted = this.with({
+      stage:
+        stage.kind === 'sending'
+          ? {
+              kind,
+              reviewId: stage.reviewId,
+              sentBody: stage.sentBody,
+              github: null,
+            }
+          : {
+              kind,
+              reviewId: this.reviewId,
+              sentBody: null,
+              github: this.copy,
+            },
+    });
 
     deleted.record(
       new ReviewCommentDeleted(
@@ -419,32 +472,41 @@ export class ReviewComment extends EventRecorder {
   }
 
   notPosted(failure: DeliveryFailure): ReviewComment {
-    if (this.sentBody === null) {
+    const { stage } = this;
+
+    if (stage.kind === 'deleted') {
+      return this.stoppedSending(stage);
+    }
+    if (stage.kind !== 'sending') {
       return this;
     }
-    if (this.state === 'deleted') {
-      return this.with({ sentBody: null });
-    }
 
-    return this.reviewId
-      ? this.with({ state: 'draft', reviewId: null, sentBody: null })
-      : this.with({ state: 'failed', sentBody: null, failure });
+    return stage.reviewId
+      ? this.returnedToDraft(stage.kind)
+      : this.with({
+          stage: {
+            kind: REVIEW_COMMENT_LIFECYCLE.next('fail', stage.kind),
+            failure,
+          },
+        });
   }
 
   returnedToDraftFrom(reviewId: ReviewId): ReviewComment {
-    if (this.sentBody === null || !this.belongsTo(reviewId)) {
+    const { stage } = this;
+
+    if (!this.belongsTo(reviewId)) {
       return this;
     }
-    if (this.state === 'deleted') {
-      return this.with({ sentBody: null });
+    if (stage.kind === 'deleted') {
+      return this.stoppedSending(stage);
     }
 
-    return this.with({ state: 'draft', reviewId: null, sentBody: null });
+    return stage.kind === 'sending' ? this.returnedToDraft(stage.kind) : this;
   }
 
   editSent(body: string): ReviewComment {
     return this.with({
-      editPending: this.editPending && this.body !== body,
+      stage: this.withCopyEditPending(this.editPending && this.body !== body),
       pendingOwnEdits: [
         ...this.pendingOwnEdits.filter((each) => each !== body),
         body,
@@ -453,13 +515,15 @@ export class ReviewComment extends EventRecorder {
   }
 
   editNotSent(): ReviewComment {
-    return this.editPending ? this.with({ editPending: false }) : this;
+    return this.editPending
+      ? this.with({ stage: this.withCopyEditPending(false) })
+      : this;
   }
 
   editedOnGitHub(body: string, at: Date): ReviewComment {
     const edited = body.trim();
 
-    if (this.state === 'deleted') {
+    if (this.stage.kind === 'deleted') {
       return this;
     }
     if (this.pendingOwnEdits.includes(edited)) {
@@ -474,15 +538,52 @@ export class ReviewComment extends EventRecorder {
   }
 
   deletedOnGitHub(): ReviewComment {
-    if (this.state === 'deleted') {
+    const { stage } = this;
+
+    if (stage.kind === 'deleted') {
       return this;
     }
 
     return this.with({
-      state: 'deleted',
-      sentBody: null,
-      editPending: false,
+      stage: {
+        kind: REVIEW_COMMENT_LIFECYCLE.next('delete', stage.kind),
+        reviewId: this.reviewId,
+        github: withEditPending(this.copy, false),
+        sentBody: null,
+      },
       pendingOwnEdits: [],
+    });
+  }
+
+  private get copy(): GitHubCopy | null {
+    return this.stage.kind === 'posted' || this.stage.kind === 'deleted'
+      ? this.stage.github
+      : null;
+  }
+
+  private withCopyEditPending(editPending: boolean): ReviewCommentStage {
+    const { stage } = this;
+
+    if (stage.kind === 'posted') {
+      return { ...stage, github: withEditPending(stage.github, editPending) };
+    }
+
+    return stage.kind === 'deleted' && stage.github !== null
+      ? { ...stage, github: { at: stage.github.at, editPending } }
+      : stage;
+  }
+
+  private stoppedSending(
+    stage: Extract<ReviewCommentStage, { kind: 'deleted' }>,
+  ): ReviewComment {
+    return stage.sentBody === null
+      ? this
+      : this.with({ stage: { ...stage, sentBody: null } });
+  }
+
+  private returnedToDraft(from: 'sending'): ReviewComment {
+    return this.with({
+      stage: { kind: REVIEW_COMMENT_LIFECYCLE.next('returnToDraft', from) },
     });
   }
 
@@ -494,16 +595,10 @@ export class ReviewComment extends EventRecorder {
 
   private with(change: {
     body?: string;
-    state?: ReviewCommentState;
-    reviewId?: ReviewId | null;
-    github?: OnGitHub | null;
-    sentBody?: string | null;
-    editPending?: boolean;
+    stage?: ReviewCommentStage;
     pendingOwnEdits?: readonly string[];
     editedAt?: Date;
-    failure?: DeliveryFailure | null;
   }): ReviewComment {
-    const state = change.state ?? this.state;
     const next = new ReviewComment(
       this.id,
       this.workspaceId,
@@ -512,19 +607,10 @@ export class ReviewComment extends EventRecorder {
       change.body ?? this.body,
       this.author,
       this.replyTo,
-      change.reviewId === undefined ? this.reviewId : change.reviewId,
-      state,
-      change.github === undefined ? this.github : change.github,
-      change.sentBody === undefined ? this.sentBody : change.sentBody,
-      change.editPending ?? this.editPending,
+      change.stage ?? this.stage,
       change.pendingOwnEdits ?? this.pendingOwnEdits,
       this.createdAt,
       change.editedAt ?? this.editedAt,
-      change.failure !== undefined
-        ? change.failure
-        : state === 'failed'
-          ? this.failure
-          : null,
       this.version,
     );
 

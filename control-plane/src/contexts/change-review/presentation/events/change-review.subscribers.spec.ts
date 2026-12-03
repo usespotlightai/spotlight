@@ -7,10 +7,13 @@ import type { TeamDeletionReactions } from '@change-review/application/events/ha
 import type { ReviewWorkRunnersPort } from '@change-review/application/ports/review-work-runners.port';
 import type { StickyCommentPosterPort } from '@change-review/application/ports/sticky-comment-poster.port';
 import type { ApplyPullRequestClose } from '@change-review/application/services/apply-pull-request-close.service';
+import type { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import type { ReceiveReviewComment } from '@change-review/application/services/receive-review-comment.service';
 import type { SignalReviewing } from '@change-review/application/services/signal-reviewing.service';
 import type { StackPushes } from '@change-review/application/services/stack-pushes.service';
 import type { WakeSessionWaits } from '@change-review/application/services/wake-session-waits.service';
+import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
@@ -29,6 +32,7 @@ import {
 } from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
 import type { DispatchEndedIntegrationEvent } from '@shared-kernel/application/integration-events/dispatch-ended.integration-event';
 import type { PullRequestClosedIntegrationEvent } from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
+import type { PullRequestOpenedIntegrationEvent } from '@shared-kernel/application/integration-events/pull-request-opened.integration-event';
 import {
   PULL_REQUEST_PUSHED,
   type PullRequestPushedIntegrationEvent,
@@ -87,6 +91,7 @@ const receiving = () => {
     partial<ReviewWorkRunnersPort>({}),
     partial<StackPushes>({}),
     partial<WakeSessionWaits>({}),
+    partial<HeldStacks>({}),
   ).find((each) => each.kinds.includes(RECEIVED.kind));
 
   if (!subscriber) {
@@ -157,6 +162,7 @@ describe('change review receiving a run begin and end', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     );
     const receiving = (kind: string) => {
       const found = subscribers.find((each) => each.kinds.includes(kind));
@@ -240,13 +246,17 @@ describe('change review receiving a run end', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     );
 
     expect(
       subscribers
         .filter((each) => each.kinds.includes('work.dispatch-ended.v1'))
         .map((each) => each.name),
-    ).toEqual(['change-review.signal-reviewed']);
+    ).toEqual([
+      'change-review.signal-reviewed',
+      'change-review.draft-settled-stacks-on-dispatch-ended',
+    ]);
   });
 });
 
@@ -267,6 +277,7 @@ describe('change review receiving a settled assist session', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({ settled }),
+      partial<HeldStacks>({}),
     ).find((each) => each.kinds.includes(ASSIST_SESSION_SETTLED));
 
     const event: AssistSessionSettledIntegrationEvent = {
@@ -306,6 +317,7 @@ describe('change review receiving a pull request close', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find((each) => each.name === 'change-review.apply-pull-request-close');
 
     const merged: PullRequestClosedIntegrationEvent = {
@@ -348,6 +360,7 @@ describe('change review receiving a stack’s check end', () => {
       partial<ReviewWorkRunnersPort>({ checkReleased: released }),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find(
       (each) => each.name === 'change-review.release-runner-of-checked-stack',
     );
@@ -420,6 +433,7 @@ describe('change review receiving that a check was deleted while a runner leased
       partial<ReviewWorkRunnersPort>({ checkReleased: released }),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find(
       (each) => each.name === 'change-review.release-runner-of-deleted-check',
     );
@@ -456,6 +470,7 @@ describe('change review receiving a check drop the runner reserved for it', () =
       partial<ReviewWorkRunnersPort>({ reservationDropped }),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find((each) => each.name === 'change-review.release-reserved-runner');
 
     if (!subscriber) {
@@ -502,6 +517,7 @@ describe('change review receiving a push to a pull request', () => {
       partial<ReviewWorkRunnersPort>({ diffReleased, reservationDropped }),
       partial<StackPushes>({ pushed, supersedeEarlier }),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find((each) => each.name === name);
 
     if (!subscriber) {
@@ -608,6 +624,7 @@ describe('change review removing what a deleted task or team owned', () => {
     partial<ReviewWorkRunnersPort>({}),
     partial<StackPushes>({}),
     partial<WakeSessionWaits>({}),
+    partial<HeldStacks>({}),
   );
 
   it('removes each aggregate type in its own reaction, each aggregate in its own transaction', () => {
@@ -660,6 +677,7 @@ describe('change review removing what a deleted task or team owned', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     ).find(
       (each) => each.name === 'change-review.remove-push-diffs-of-deleted-task',
     );
@@ -709,6 +727,7 @@ describe('change review receiving a kept turn', () => {
       partial<ReviewWorkRunnersPort>({}),
       partial<StackPushes>({}),
       partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({}),
     );
 
   it('signals the review again once a kept run resumes', async () => {
@@ -747,5 +766,119 @@ describe('change review receiving a kept turn', () => {
 
     expect(subscriber?.kinds).toEqual(['work.task-turn-awaited.v1']);
     expect(signal).toHaveBeenCalledWith(TaskId.of('task_1'));
+  });
+});
+
+describe('change review drafting held stacks', () => {
+  const holding = () => {
+    const settled = vi.fn(async (_task: TaskId) => {});
+    const drafted = vi.fn(async (_stack: ChangeStackId) => {});
+    const subscribers = changeReviewSubscribers(
+      partial<ChangeStackReactions>({}),
+      partial<StickyCommentPosterPort>({}),
+      partial<TaskDeletionReactions>({}),
+      partial<TeamDeletionReactions>({}),
+      partial<ReviewReactions>({}),
+      partial<ReceiveReviewComment>({}),
+      partial<SignalReviewing>({ signal: async () => {} }),
+      partial<StackCheckReactions>({ onCompleted: async () => {} }),
+      partial<ApplyPullRequestClose>({}),
+      partial<DecisionReactions>({ onPullRequestOpened: async () => {} }),
+      partial<ReviewWorkRunnersPort>({}),
+      partial<StackPushes>({}),
+      partial<WakeSessionWaits>({}),
+      partial<HeldStacks>({ settled, drafted }),
+    );
+    const handled = async <E extends { readonly kind: string }>(event: E) => {
+      for (const each of subscribers.filter(
+        (subscriber) =>
+          subscriber.kinds.includes(event.kind) &&
+          /draft-settled-stacks|held-twins/.test(subscriber.name),
+      )) {
+        await each.handle(event, anOutboxRecord());
+      }
+    };
+
+    return { handled, settled, drafted };
+  };
+
+  it('looks for the stacks to draft when a stack is held, a run ends, a person is asked, or a pull request opens', async () => {
+    const { handled, settled } = holding();
+
+    await handled(
+      new ChangeStackHeld(ChangeStackId.of('stack-1'), TaskId.of('task_1')),
+    );
+    await handled({
+      kind: 'work.dispatch-ended.v1',
+      runId: 'run_1',
+      workspaceId: 'ws_1',
+      taskId: 'task_2',
+      stationId: null,
+      driver: 'line',
+      outcome: 'completed',
+      failure: null,
+      stopped: false,
+      handsOver: true,
+    } satisfies DispatchEndedIntegrationEvent);
+    await handled({
+      kind: 'work.dispatch-ended.v1',
+      runId: 'run_2',
+      workspaceId: 'ws_1',
+      taskId: null,
+      stationId: null,
+      driver: 'line',
+      outcome: 'completed',
+      failure: null,
+      stopped: false,
+      handsOver: true,
+    } satisfies DispatchEndedIntegrationEvent);
+    await handled({
+      kind: 'work.task-turn-awaited.v1',
+      taskId: 'task_3',
+      workspaceId: 'ws_1',
+      runId: 'run_3',
+      attempt: 1,
+      handsOver: true,
+    } satisfies TaskTurnAwaitedIntegrationEvent);
+    await handled({
+      kind: 'work.pull-request-opened.v1',
+      taskId: 'task_4',
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      url: 'https://github.com/acme/api/pull/7',
+      at: '2026-12-03T10:00:00.000Z',
+    } satisfies PullRequestOpenedIntegrationEvent);
+
+    expect(settled.mock.calls.map(([task]) => task.value)).toEqual([
+      'task_1',
+      'task_2',
+      'task_3',
+      'task_4',
+    ]);
+  });
+
+  it('copies a task’s drafted stack to its held twins, and a trial’s to none', async () => {
+    const { handled, drafted } = holding();
+
+    await handled(
+      new ChangeStackCompleted(
+        ChangeStackId.of('stack-1'),
+        RunId.of('run_1'),
+        TaskId.of('task_1'),
+        false,
+      ),
+    );
+    await handled(
+      new ChangeStackCompleted(
+        ChangeStackId.of('stack-2'),
+        RunId.of('run_2'),
+        null,
+        true,
+      ),
+    );
+
+    expect(drafted.mock.calls.map(([stack]) => stack.value)).toEqual([
+      'stack-1',
+    ]);
   });
 });

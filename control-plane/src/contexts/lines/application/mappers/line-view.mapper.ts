@@ -18,6 +18,15 @@ const maintenanceViewOf = ({
   station: station?.value ?? null,
   maxOpen: policy.maxOpen,
   file: policy.file,
+  search: policy.search,
+  canary: {
+    enabled: policy.canary.enabled,
+    share: policy.canary.share,
+    window: policy.canary.window.text,
+    windowMilliseconds: policy.canary.window.milliseconds,
+    margin: policy.canary.margin,
+    onPass: policy.canary.onPass,
+  },
   needsStation,
 });
 

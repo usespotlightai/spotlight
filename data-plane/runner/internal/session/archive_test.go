@@ -280,7 +280,7 @@ func TestSkipsArchivingAWorkspaceWithNowhereToStoreIt(t *testing.T) {
 	if got := step(t, written, "archive"); !strings.HasPrefix(got, "Skipped: ") || !strings.Contains(got, "nowhere to store") {
 		t.Errorf("said %q about archiving its workspace", got)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("a workspace it could not archive failed the run: %+v", written.done)
 	}
 }
@@ -406,7 +406,7 @@ func TestRunsOnWhenWhereItStartedCannotBeRecorded(t *testing.T) {
 	if got := step(t, written, "start"); !strings.HasPrefix(got, "Where the run started was not recorded: ") || !strings.Contains(got, "409") {
 		t.Errorf("said %q about where it started", got)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("a start it could not record failed the run: %+v", written.done)
 	}
 	if got := agentOutput(t, written); got != "worked" {

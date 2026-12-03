@@ -1,4 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  LIVE_SANDBOX_STATUSES,
+  type LiveSandboxStatus,
+} from '@runners/domain/aggregates/sandbox.aggregate';
 
 export class PlatformPoolSourceResponseDto {
   @ApiProperty({
@@ -139,12 +143,12 @@ export class IdleSandboxResponseDto {
   readonly image: string | null;
 
   @ApiProperty({
-    enum: ['starting', 'ready', 'draining'],
+    enum: LIVE_SANDBOX_STATUSES,
     example: 'ready',
     description:
       'Ready once its host reports it; draining while its host stops it',
   })
-  readonly status: 'starting' | 'ready' | 'draining';
+  readonly status: LiveSandboxStatus;
 
   @ApiProperty({ example: '2026-09-25T11:30:00.000Z' })
   readonly idleSince: string;

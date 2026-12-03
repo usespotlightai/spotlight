@@ -1,20 +1,13 @@
-import {
+import type {
   Pattern,
-  type PatternEvidence,
-  type PatternMember,
+  PatternEvidence,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
-import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
-import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
-import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
-import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
-import {
-  findingColumnOf,
-  findingOfColumn,
-} from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
+import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
+import { findingColumnOf } from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
 import {
   pattern,
   patternMember,
@@ -26,210 +19,27 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { SearchWords } from '@shared-kernel/domain/value-objects/search-words.vo';
-import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
-type MemberRow = typeof patternMember.$inferSelect;
-
-const inconsistent = (reason: string): InconsistentStateError =>
-  new InconsistentStateError('pattern', reason);
-
-const routeOf = (row: Row): PatternRoute | null => {
-  switch (row.routeKind) {
-    case null:
-      return null;
-    case 'task':
-      if (!nonEmpty(row.routeTaskId)) {
-        throw inconsistent('is routed to a task it does not name');
-      }
-      return { kind: 'task', taskId: TaskId.of(row.routeTaskId) };
-    case 'search':
-      return { kind: 'search' };
-    case 'memory':
-      if (!nonEmpty(row.routeMemoryId)) {
-        throw inconsistent('is routed to a memory it does not name');
-      }
-      return { kind: 'memory', memoryId: row.routeMemoryId };
-    case 'team':
-      return { kind: 'team' };
-    case 'memory-change':
-      if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
-        throw inconsistent(
-          'is routed to a memory change it does not name, or of a memory it does not name',
-        );
-      }
-      return {
-        kind: 'memory-change',
-        memoryId: row.routeMemoryId,
-        upkeepId: row.routeUpkeepId,
-      };
-  }
-};
-
-const memberOf = (row: MemberRow): PatternMember => ({
-  correctionId: CorrectionId.of(row.correctionId),
-  taskId: TaskId.of(row.taskId),
-  stationId: StationId.of(row.stationId),
-  at: row.at,
-});
-
-const historyCheckOf = (row: Row): HistoryCheck | null =>
-  nonEmpty(row.checkCommand) && row.checkedAt && row.checkResults
-    ? HistoryCheck.of({
-        command: row.checkCommand,
-        at: row.checkedAt,
-        results: row.checkResults.map((each) => ({
-          correctionId: CorrectionId.of(each.correctionId),
-          outcome: each.outcome,
-          paths: each.paths,
-          pathsOmitted: each.pathsOmitted,
-        })),
-        commits: row.checkCommits ?? [],
-      })
-    : null;
-
-const settlingOf = (row: Row): UsageSettlingProgress | null => {
-  if (
-    row.settlingRuns === null &&
-    row.settlingTasks === null &&
-    row.settlingWaitingFor === null
-  ) {
-    return null;
-  }
-
-  if (row.settlingRuns === null || row.settlingWaitingFor === null) {
-    throw inconsistent('keeps half of how far its fix settled');
-  }
-
-  return {
-    runs: row.settlingRuns,
-    tasks: row.settlingTasks,
-    waitingFor: row.settlingWaitingFor,
-  };
-};
-
-const evidenceOf = (
-  row: Row,
-  members: readonly MemberRow[],
-): PatternEvidence => {
-  if (row.source === 'corrections') {
-    if (
-      row.detector !== null ||
-      row.stationId !== null ||
-      row.finding !== null ||
-      row.settlingRuns !== null ||
-      row.settlingTasks !== null ||
-      row.settlingWaitingFor !== null
-    ) {
-      throw inconsistent('comes from corrections and carries a usage finding');
-    }
-
-    return {
-      source: 'corrections',
-      members: members.map(memberOf),
-      historyCheck: historyCheckOf(row),
-    };
-  }
-
-  if (!row.detector || !nonEmpty(row.stationId) || !row.finding) {
-    throw inconsistent('comes from usage without its whole finding');
-  }
-
-  if (members.length > 0 || row.checkCommand !== null) {
-    throw inconsistent('comes from usage and carries corrections');
-  }
-
-  return {
-    source: 'usage',
-    detector: row.detector,
-    stationId: StationId.of(row.stationId),
-    settling: settlingOf(row),
-    finding: findingOfColumn({
-      detector: row.detector,
-      stationId: row.stationId,
-      summary: row.summary,
-      finding: row.finding,
-    }),
-  };
-};
-
-const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
-  Pattern.rehydrate({
-    id: PatternId.of(row.id),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    teamId: TeamId.of(row.teamId),
-    lineId: LineId.of(row.lineId),
-    key: row.key,
-    summary: row.summary,
-    type: row.type,
-    evidence: evidenceOf(row, members),
-    state: row.state,
-    route: routeOf(row),
-    surfacedAt: row.surfacedAt,
-    fixingSince: row.fixingSince,
-    searchClaimedAt: row.searchClaimedAt,
-    searchEnd:
-      row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
-        ? { at: row.searchEndedAt, reason: row.searchEndReason }
-        : null,
-    configFix:
-      row.configFixMergedAt === null
-        ? null
-        : {
-            mergedAt: row.configFixMergedAt,
-            files: row.configFixFiles,
-            unappliedAt: row.configFixUnappliedAt,
-            unappliedParts: row.configFixUnappliedParts,
-          },
-    fixRevert:
-      row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
-        ? {
-            at: row.fixRevertedAt,
-            by: PullRequestUrl.of(row.fixRevertedBy),
-            reason: row.fixRevertReason,
-            fix: nonEmpty(row.fixRevertedPullRequest)
-              ? PullRequestUrl.of(row.fixRevertedPullRequest)
-              : null,
-          }
-        : null,
-    fixProofs: row.fixProofs.map((each) => ({
-      pullRequest: each.pullRequest,
-      head: each.head,
-      proof: {
-        kind: each.kind,
-        tally: each.tally,
-        checkedCommit: each.checkedCommit,
-        changesConfig: each.changesConfig,
-      },
-      at: new Date(each.at),
-    })),
-    dismissal:
-      row.dismissedAt && row.dismissedUntil
-        ? {
-            by: nonEmpty(row.dismissedBy) ? UserId.of(row.dismissedBy) : null,
-            at: row.dismissedAt,
-            until: row.dismissedUntil,
-          }
-        : null,
-    history: {
-      filed: row.filedCount,
-      merged: row.mergedCount,
-      closed: row.closedCount,
-      dismissed: row.dismissedCount,
-    },
-    version: row.version,
-  });
 
 const evidenceColumnsOf = (evidence: PatternEvidence) => {
   if (evidence.source === 'usage') {
@@ -285,6 +95,8 @@ const columnsOf = (written: Pattern) => {
     key: written.key,
     summary: written.summary,
     type: written.type,
+    concerns:
+      written.evidence.source === 'corrections' ? written.concerns : null,
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,
@@ -294,22 +106,33 @@ const columnsOf = (written: Pattern) => {
         ? route.memoryId
         : null,
     routeUpkeepId: route?.kind === 'memory-change' ? route.upkeepId : null,
+    routeBy: route?.kind === 'config' ? route.by.value : null,
     surfacedAt: written.surfacedAt,
     fixingSince: written.fixingSince,
     searchClaimedAt: written.searchClaimedAt,
     searchEndedAt: written.searchEnd?.at ?? null,
     searchEndReason: written.searchEnd?.reason ?? null,
+    searchRefusedAt: written.searchRefusal?.at ?? null,
+    searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
     configFixFiles: written.configFix?.files
       ? [...written.configFix.files]
       : null,
     configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
     fixRevertedAt: written.fixRevert?.at ?? null,
-    fixRevertedBy: written.fixRevert?.by.value ?? null,
+    fixRevertedBy: written.fixRevert?.by?.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
+      : null,
+    searchFixPullRequest: written.searchFix?.pullRequest.value ?? null,
+    searchFixMergedAt: written.searchFix?.mergedAt ?? null,
+    searchFixVerdict: written.searchFix?.verdict
+      ? {
+          ...written.searchFix.verdict,
+          at: written.searchFix.verdict.at.toISOString(),
+        }
       : null,
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
@@ -420,12 +243,40 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
+  followingSearches(
+    mergedSince: Date,
+    workspaceId: WorkspaceId,
+  ): Promise<Pattern[]> {
     return this.where(
       and(
         eq(pattern.workspaceId, workspaceId.value),
-        eq(pattern.state, 'fixing'),
         eq(pattern.routeKind, 'search'),
+        or(
+          eq(pattern.state, 'fixing'),
+          and(
+            eq(pattern.state, 'resolved'),
+            gte(pattern.searchFixMergedAt, mergedSince),
+          ),
+        ),
+      ),
+    );
+  }
+
+  resolvedBySearch(mergedSince: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'resolved'),
+        eq(pattern.routeKind, 'search'),
+        gte(pattern.searchFixMergedAt, mergedSince),
+      ),
+    );
+  }
+
+  awaitingChangeVerdict(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        isNotNull(pattern.searchFixPullRequest),
+        isNull(pattern.searchFixVerdict),
       ),
     );
   }
@@ -582,7 +433,7 @@ export class DrizzlePatternRepository implements PatternRepository {
       .orderBy(patternMember.at);
 
     return rows.map((row) =>
-      patternOf(
+      toPattern(
         row,
         members.filter((each) => each.patternId === row.id),
       ),

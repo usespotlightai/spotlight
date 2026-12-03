@@ -43,6 +43,7 @@ const withReplays = (
   minGain: number,
   at: Date,
   runIds: () => RunId,
+  seedUncalibrated: boolean,
 ): Search =>
   search.replayIds.reduce((reconciled, replayId) => {
     const replay = replays.find((each) => each.id.equals(replayId));
@@ -84,6 +85,7 @@ const withReplays = (
           runIds,
           improvedOnBestBefore(started, replayId, outcomes, minGain),
           seedJudgedNone(started, replayId, outcomes),
+          seedUncalibrated,
         )
       : started.replaySpent(replayId, charge);
   }, search);
@@ -200,8 +202,16 @@ export const reconciled = (
   minGain: number,
   at: Date,
   runIds: () => RunId,
+  seedUncalibrated = false,
 ): Search => {
-  let reconciled = withReplays(search, replays, minGain, at, runIds);
+  let reconciled = withReplays(
+    search,
+    replays,
+    minGain,
+    at,
+    runIds,
+    seedUncalibrated,
+  );
   const activeRun = reconciled.activeRun;
   const running = activeRun
     ? runs.find((each) => each.run.equals(activeRun))

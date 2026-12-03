@@ -1,13 +1,14 @@
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ChangeJudgingFailed } from '@replays/domain/events/change-judging-failed.event';
 import { InvalidJudgingError } from '@replays/domain/exceptions/invalid-judging.error';
+import { CHANGE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/change-judging.lifecycle';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
@@ -24,9 +25,7 @@ interface State {
   readonly reference: RunId;
   readonly referenceStacks: readonly string[];
   readonly queuedAt: Date;
-  readonly job: PendingJob | null;
-  readonly judgedAt: Date | null;
-  readonly failure: JudgingFailure | null;
+  readonly progress: JudgingProgress;
   readonly version: number;
 }
 
@@ -63,25 +62,12 @@ export class ChangeJudging
       reference: input.reference,
       referenceStacks: input.referenceStacks,
       queuedAt: input.now,
-      job: PendingJob.fresh(),
-      judgedAt: null,
-      failure: null,
+      progress: { kind: 'pending', job: PendingJob.fresh() },
       version: 0,
     });
   }
 
   static rehydrate(state: State): ChangeJudging {
-    const outcomes = [state.job, state.judgedAt, state.failure].filter(
-      (each) => each !== null,
-    );
-
-    if (outcomes.length !== 1) {
-      throw new InconsistentStateError(
-        'change judging',
-        'is either pending, judged or failed, and only one of these',
-      );
-    }
-
     return new ChangeJudging(state);
   }
 
@@ -117,16 +103,26 @@ export class ChangeJudging
     return this.state.queuedAt;
   }
 
+  get progress(): JudgingProgress {
+    return this.state.progress;
+  }
+
   get job(): PendingJob | null {
-    return this.state.job;
+    const { progress } = this.state;
+
+    return progress.kind === 'pending' ? progress.job : null;
   }
 
   get judgedAt(): Date | null {
-    return this.state.judgedAt;
+    const { progress } = this.state;
+
+    return progress.kind === 'judged' ? progress.judgedAt : null;
   }
 
   get failure(): JudgingFailure | null {
-    return this.state.failure;
+    const { progress } = this.state;
+
+    return progress.kind === 'failed' ? progress.failure : null;
   }
 
   get version(): number {
@@ -134,19 +130,25 @@ export class ChangeJudging
   }
 
   requeued(now: Date): ChangeJudging {
-    if (this.state.attempt !== 1 || this.state.judgedAt === null) {
-      throw new InvalidJudgingError(
-        'can be requeued only for a change judged once',
-      );
+    const notJudgedOnce = (): InvalidJudgingError =>
+      new InvalidJudgingError('can be requeued only for a change judged once');
+
+    if (this.state.attempt !== 1) {
+      throw notJudgedOnce();
     }
 
     return new ChangeJudging({
       ...this.state,
       attempt: 2,
       queuedAt: now,
-      job: PendingJob.fresh(),
-      judgedAt: null,
-      failure: null,
+      progress: {
+        kind: CHANGE_JUDGING_LIFECYCLE.next(
+          'requeue',
+          this.state.progress.kind,
+          notJudgedOnce,
+        ),
+        job: PendingJob.fresh(),
+      },
       version: 0,
     });
   }
@@ -156,24 +158,26 @@ export class ChangeJudging
   }
 
   get hasPendingJob(): boolean {
-    return this.state.job !== null;
+    return this.job !== null;
   }
 
   get jobExhausted(): boolean {
-    return this.state.job?.exhausted ?? false;
+    return this.job?.exhausted ?? false;
   }
 
   leaseJob(now: Date): ChangeJudging {
-    const job = this.state.job;
+    const { progress } = this.state;
 
-    if (!job) {
+    if (progress.kind !== 'pending') {
       throw new InvalidJudgingError('is already done');
     }
-    if (!job.isDue(now) || job.exhausted) {
+    if (!progress.job.isDue(now) || progress.job.exhausted) {
       throw new InvalidJudgingError('cannot be retried yet');
     }
 
-    return this.with({ job: job.lease(now) });
+    return this.with({
+      progress: { ...progress, job: progress.job.lease(now) },
+    });
   }
 
   scheduleRetry(now: Date): ChangeJudging {
@@ -181,16 +185,22 @@ export class ChangeJudging
   }
 
   waitJob(now: Date): ChangeJudging {
-    return this.job ? this.with({ job: this.job.wait(now) }) : this;
+    const { progress } = this.state;
+
+    return progress.kind === 'pending'
+      ? this.with({ progress: { ...progress, job: progress.job.wait(now) } })
+      : this;
   }
 
   /** The round the leased job runs: which judging of the run, and which try of it. */
   get round(): ChangeJudgingRound {
-    if (!this.state.job) {
+    const { job } = this;
+
+    if (!job) {
       throw new InvalidJudgingError('has no round once it is done');
     }
 
-    return this.roundOf(this.state.job.attempts);
+    return this.roundOf(job.attempts);
   }
 
   /**
@@ -198,19 +208,21 @@ export class ChangeJudging
    * on the round of its next try; a job already due, or a session of any other round, is left as it is.
    */
   wake(round: ChangeJudgingRound, now: Date): ChangeJudging {
-    const { job } = this.state;
+    const { progress } = this.state;
 
     if (
-      !job ||
-      job.isDue(now) ||
-      !round.equals(this.roundOf(job.attempts + 1))
+      progress.kind !== 'pending' ||
+      progress.job.isDue(now) ||
+      !round.equals(this.roundOf(progress.job.attempts + 1))
     ) {
       return this;
     }
 
-    const woken = job.wake(now);
+    const woken = progress.job.wake(now);
 
-    return woken === job ? this : this.with({ job: woken });
+    return woken === progress.job
+      ? this
+      : this.with({ progress: { ...progress, job: woken } });
   }
 
   deadLetter(now: Date): ChangeJudging {
@@ -218,21 +230,25 @@ export class ChangeJudging
   }
 
   failed(failure: JudgingFailure): ChangeJudging {
-    const job = this.state.job;
+    const { progress } = this.state;
 
-    if (!job) {
+    if (progress.kind !== 'pending') {
       return this;
     }
 
-    const next = failure.retry.nextAttemptAt(job.attempts, failure.at);
+    const next = failure.retry.nextAttemptAt(progress.job.attempts, failure.at);
 
     return next
-      ? this.with({ job: job.scheduleRetryAt(next) })
+      ? this.with({
+          progress: { ...progress, job: progress.job.scheduleRetryAt(next) },
+        })
       : this.ended(failure);
   }
 
   recordJudgment(judgment: ChangeJudgment, now: Date): ChangeJudging {
-    if (!this.state.job) {
+    const { kind } = this.state.progress;
+
+    if (!CHANGE_JUDGING_LIFECYCLE.can('judge', kind)) {
       return this;
     }
 
@@ -251,9 +267,10 @@ export class ChangeJudging
       guidance: this.guidanceRequested ? judgment.guidance : null,
     });
     const judged = this.with({
-      job: null,
-      judgedAt: now,
-      failure: null,
+      progress: {
+        kind: CHANGE_JUDGING_LIFECYCLE.next('judge', kind),
+        judgedAt: now,
+      },
     });
     judged.record(
       new ChangeJudged(
@@ -276,11 +293,15 @@ export class ChangeJudging
   }
 
   private ended(failure: JudgingFailure): ChangeJudging {
-    if (!this.state.job) {
+    const { kind } = this.state.progress;
+
+    if (!CHANGE_JUDGING_LIFECYCLE.can('fail', kind)) {
       return this;
     }
 
-    const ended = this.with({ job: null, failure });
+    const ended = this.with({
+      progress: { kind: CHANGE_JUDGING_LIFECYCLE.next('fail', kind), failure },
+    });
     ended.record(
       new ChangeJudgingFailed(
         this.state.runId,

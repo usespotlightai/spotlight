@@ -10,7 +10,6 @@ import {
   HunkId,
   QuestionId,
 } from '@change-review/domain/value-objects/stack-ids';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { MAX_JOB_ATTEMPTS } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -183,43 +182,6 @@ describe('QuestionAnswer', () => {
   it('cannot be graded once nothing waits for a grade', () => {
     expect(() => given(null).leaseJob(NOW)).toThrow(InvalidAnswerError);
     expect(given(null).ungraded().grading).toBe('graded');
-  });
-
-  it('refuses a stored grading that does not match its verdict', () => {
-    const answer = given('The bot.');
-    const stored = {
-      id: answer.id,
-      workspaceId: answer.workspaceId,
-      taskId: answer.taskId,
-      teamId: answer.teamId,
-      stackId: answer.stackId,
-      repository: answer.repository,
-      questionId: answer.questionId,
-      personId: answer.personId,
-      asked: answer.asked,
-      expected: answer.expected,
-      reply: answer.reply,
-      feedback: null,
-      usage: answer.usage,
-      job: answer.job,
-      answeredAt: answer.answeredAt,
-      version: 0,
-    };
-
-    expect(() =>
-      QuestionAnswer.rehydrate({
-        ...stored,
-        grading: 'pending',
-        verdict: 'right',
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      QuestionAnswer.rehydrate({ ...stored, grading: 'graded', verdict: null }),
-    ).toThrow(InconsistentStateError);
-    expect(
-      QuestionAnswer.rehydrate({ ...stored, grading: 'failed', verdict: null })
-        .grading,
-    ).toBe('failed');
   });
 
   it('answers a question only while the stack still asks it in the same words', () => {

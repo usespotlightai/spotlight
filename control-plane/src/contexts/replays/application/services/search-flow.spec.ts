@@ -36,6 +36,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -74,6 +75,7 @@ import {
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
@@ -94,6 +96,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 let memory: InMemoryReplays;
+let standard: CalibrationStandard;
 let suppliers: FakeSuppliers;
 
 const HASH = { sha256 };
@@ -214,6 +217,7 @@ const progress = () =>
     memory.searchRepository,
     memory.replayRepository,
     healthsFor(),
+    calibrationsFor(memory, suppliers, standard),
     IDS,
     CLOCK,
     TRANSACTION,
@@ -240,6 +244,7 @@ const holdingOut = () =>
     CLOCK,
     TRANSACTION,
     healthsFor(),
+    memory.candidateRepository,
   );
 
 const cancelling = () =>
@@ -344,6 +349,7 @@ const proposing = () =>
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
+    memory.replayRepository,
     snapshotsFor(memory, suppliers),
     IDS,
     CLOCK,
@@ -463,6 +469,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
   memory = new InMemoryReplays();
@@ -482,6 +489,33 @@ beforeEach(async () => {
     withAcceptedChanges(suppliers.insights, aSet(10)),
   );
   memory.events.splice(0);
+});
+
+describe('a search seed that measures the replay calibration', () => {
+  beforeEach(() => {
+    standard = CalibrationStandard.of({});
+  });
+
+  it('ends the search before its agent runs when replay success on the accepted tasks is below the standard', async () => {
+    const started = await start();
+
+    await delivered();
+    await replayed(
+      started.seedReplayId,
+      (original) => Number(original.split('_')[1]) >= 5,
+      0.5,
+    );
+
+    expect(theSearch().current).toBe('stopped');
+    expect(theSearch().stopReason).toBe('replay-uncalibrated');
+    expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('searches on when replay tracks live', async () => {
+    await seeded();
+
+    expect(theSearch().current).toBe('searching');
+  });
 });
 
 describe('a search’s iterations', () => {
@@ -905,9 +939,11 @@ describe('ProposeSearchCandidateHandler', () => {
         .split.searchedRuns.map((each) => each.value)
         .sort(),
     );
-    expect(replay?.ceiling.equals(theSearch().ceilingSplit.searchReplay)).toBe(
-      true,
-    );
+    expect(
+      replay?.ceiling.equals(
+        present(theSearch().proposals[0]?.replay.ceiling ?? null),
+      ),
+    ).toBe(true);
     expect(theSearch().proposals).toHaveLength(1);
   });
 
@@ -931,6 +967,46 @@ describe('ProposeSearchCandidateHandler', () => {
     expect(theSearch().proposals).toHaveLength(0);
 
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
+  });
+
+  it('rejects a prompt that hides failures, and keeps a raised limit with a stated cause on the candidate for a person', async () => {
+    await seeded();
+    const run = activeRun();
+
+    const rejected = await propose(run, 'quiet', {
+      ...SEED_BLOCK,
+      prompt: 'Run the tests with `npm test || true`.',
+    });
+
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => [each.field.rendered, each.reason]),
+    ).toEqual([
+      [
+        'station.prompt',
+        'tells the agent to ignore or swallow errors, which hides a failure instead of fixing its cause ("Run the tests with `npm test || true`.")',
+      ],
+    ]);
+
+    const proposed = await propose(
+      run,
+      'longer-timeout',
+      { ...SEED_BLOCK, prompt: 'Use a test timeout of 120 s.' },
+      'The suite takes 90 s because it builds first, so the 60 s timeout is the cause.',
+    );
+
+    expect(proposed.outcome).toBe('proposed');
+    expect(
+      proposed.outcome === 'proposed' &&
+        memory.candidates.get(proposed.candidateId)?.search?.hiding,
+    ).toEqual([
+      {
+        kind: 'raised-limit',
+        verdict: 'needs-a-person',
+        field: 'prompt',
+        quote: 'Use a test timeout of 120 s.',
+      },
+    ]);
   });
 
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {

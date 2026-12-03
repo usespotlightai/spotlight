@@ -7,6 +7,7 @@ export interface TaskRunFacts {
   readonly briefed: boolean;
   readonly reviewing: string | null;
   readonly taskExists: boolean;
+  readonly askedAPerson: boolean;
   readonly title: string | null;
 }
 

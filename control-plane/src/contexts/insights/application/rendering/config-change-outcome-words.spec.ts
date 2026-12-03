@@ -35,7 +35,6 @@ const closedWith = (
   baseline: 'previous-config' | 'restored-config' = 'previous-config',
 ) =>
   ConfigChangeOutcome.rehydrate({
-    remeasureAt: null,
     id: ConfigChangeOutcomeId.of('outcome_1'),
     station: {
       workspaceId: WorkspaceId.of('ws_1'),
@@ -56,9 +55,9 @@ const closedWith = (
       job: null,
     },
     collected: 10,
-    closing: {
+    stage: {
+      kind: 'closed',
       at: new Date('2026-11-12T12:00:00.000Z'),
-      window: 'closed',
       baseline,
       measures,
     },
@@ -190,15 +189,14 @@ describe('config change outcome words', () => {
 
   it('comments every outcome of one pull request in one comment, a superseded one with its partial numbers and no verdict', () => {
     const superseded = ConfigChangeOutcome.rehydrate({
-      remeasureAt: null,
       id: ConfigChangeOutcomeId.of('outcome_2'),
       station: { ...closed.station, stationId: StationId.of('station_2') },
       change: closed.change,
       link: closed.link,
       collected: 4,
-      closing: {
+      stage: {
+        kind: 'superseded',
         at: new Date('2026-11-12T12:00:00.000Z'),
-        window: 'superseded',
         baseline: 'previous-config',
         measures: (closed.closing?.measures ?? []).map((each) => ({
           ...each,

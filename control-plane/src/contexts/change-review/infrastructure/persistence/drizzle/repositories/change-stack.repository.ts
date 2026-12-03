@@ -15,9 +15,9 @@ import {
   factRows,
   factsOf,
   fileRows,
-  progressOf,
+  stageOf,
   removedOf,
-} from '@change-review/infrastructure/persistence/drizzle/repositories/change-stack.mapping';
+} from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
 import type { StoredStackProblem } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.rows';
 import { changeStack } from '@change-review/infrastructure/persistence/drizzle/schemas/change-stack.schema';
 import { Inject, Injectable } from '@nestjs/common';
@@ -101,8 +101,12 @@ const toChangeStack = (row: Row): ChangeStack =>
     base: nonEmpty(row.baseCommit) ? baseOf(row.baseCommit) : null,
     diff: diffOf(row.files),
     facts: factsOf(row.facts),
-    cohorts: cohortsOf(row.cohorts),
-    progress: progressOf(row),
+    stage: stageOf({
+      ...row,
+      cohorts: cohortsOf(row.cohorts),
+      removed: removedOf(row.removedLayers),
+    }),
+    startedAt: row.startedAt,
     job: PendingJob.rehydrate({
       attempts: row.jobAttempts,
       nextAttemptAt: row.jobDueAt,
@@ -120,12 +124,10 @@ const toChangeStack = (row: Row): ChangeStack =>
           ),
         )
       : null,
-    redrafting: row.redrafting,
     usage: ModelUsage.rehydrate(row.usage),
     previous: nonEmpty(row.previousStackId)
       ? ChangeStackId.of(row.previousStackId)
       : null,
-    removed: removedOf(row.removedLayers),
     problems: row.draftProblems.map((each) =>
       StackProblem.of(each.code, each.message),
     ),
@@ -179,6 +181,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
       checkPlacementImage: added.request?.placement.image?.value ?? null,
       redrafting: added.redrafting,
       pendingJob: added.hasPendingJob,
+      held: added.held,
       usage: usageRow(added.usage),
       previousStackId: added.previous?.value ?? null,
       removedLayers: added.removed.map((each) => ({ ...each })),
@@ -208,6 +211,7 @@ export class DrizzleChangeStackRepository implements ChangeStackRepository {
         waitingSince: saved.job.waitingSince,
         redrafting: saved.redrafting,
         pendingJob: saved.hasPendingJob,
+        held: saved.held,
         usage: usageRow(saved.usage),
         removedLayers: saved.removed.map((each) => ({ ...each })),
         draftProblems: saved.problems.map(problemRow),

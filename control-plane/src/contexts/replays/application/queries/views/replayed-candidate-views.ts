@@ -1,8 +1,10 @@
 import type {
+  CandidateChecksDto,
   ReplayedBaselineDto,
   ReplayedCandidateDto,
   ReplayedCandidatesDto,
   ReplayedSearchDto,
+  ReplayedSearchVerdictDto,
   ReplayedSeedDto,
   ReplayedSetDto,
   ReplayedStationDto,
@@ -29,7 +31,12 @@ import {
 } from '@replays/application/queries/views/replayed-chart';
 import { servingBaselineOf } from '@replays/domain/services/baseline';
 import { frontierOf } from '@replays/domain/services/frontier';
-import { gainBetween } from '@replays/domain/services/gain-estimate';
+import {
+  gainBetween,
+  MIN_PAIRED_TASKS,
+} from '@replays/domain/services/gain-estimate';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import {
   taskComparisons,
   usageChangeOf,
@@ -41,9 +48,11 @@ import {
   shownOverLive,
 } from '@replays/domain/services/shown-over-live';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -84,6 +93,31 @@ interface Placed {
 }
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+const verdictView = (
+  pick: SearchPick | null,
+): ReplayedSearchVerdictDto | null => {
+  if (!pick) {
+    return null;
+  }
+  if (pick.outcome === 'picked') {
+    return { outcome: 'picked', declined: null, compared: null, needed: null };
+  }
+
+  return pick.reason === 'inconclusive'
+    ? {
+        outcome: 'inconclusive',
+        declined: null,
+        compared: pick.compared ?? 0,
+        needed: MIN_PAIRED_TASKS,
+      }
+    : {
+        outcome: 'declined',
+        declined: pick.reason,
+        compared: null,
+        needed: null,
+      };
+};
 
 const timeOf = (at: string | null): number =>
   nonEmpty(at) ? new Date(at).getTime() : Number.NEGATIVE_INFINITY;
@@ -221,6 +255,18 @@ const tasksIn = (tasks: readonly { value: string }[]): number =>
 const changesOf = (candidate: ReplayedCandidateRow | null) =>
   candidate?.changes.map((change) => ({ ...change })) ?? [];
 
+const checksOf = (
+  hiding: readonly KeptFinding[],
+  observability: ObservabilityCheck | null,
+): CandidateChecksDto => ({
+  hiding: hiding.map((each) => ({ ...each })),
+  observability: observability && {
+    ...observability,
+    changes: observability.changes.map((each) => ({ ...each })),
+  },
+  needsAPerson: leftToAPerson(hiding, observability),
+});
+
 const searchedOf = (
   search: ReplayedSearchRow,
   searchReplays: readonly ReplayOutcome[],
@@ -294,6 +340,8 @@ const searchedOf = (
           state: search.current,
           objective: search.objective,
           startedAt: search.startedAt.toISOString(),
+          stopReason: search.stopReason,
+          verdict: verdictView(search.pick),
           seed: {
             successRate: scores.seed.searchScore,
             interval: intervalView(scores.seed.searchInterval),
@@ -302,6 +350,7 @@ const searchedOf = (
           },
         },
         pullRequest: pullRequestOf(each.candidateId),
+        checks: checksOf(candidate?.hiding ?? [], each.observability),
       } satisfies CandidateWithoutChartStatus,
     ];
   });

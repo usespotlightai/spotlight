@@ -39,7 +39,6 @@ const waiting = (id: string, attempts = 0): InboundDelivery => {
     receivedAt: received.receivedAt,
     progress: received.progress,
     attempts,
-    failure: null,
     version: 1,
   });
 };

@@ -1,8 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
+import { SEARCH_LIFECYCLE } from '@replays/domain/lifecycles/search.lifecycle';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
-import { ACTIVE_SEARCH_STATES } from '@replays/domain/value-objects/search-state';
+import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { ReplayProgressResponseDto } from '@replays/presentation/http/dto/replay-checks.response.dto';
 
@@ -16,7 +17,9 @@ export class RunningSearchResponseDto {
   @ApiProperty()
   readonly stationId: string;
 
-  @ApiProperty({ enum: ACTIVE_SEARCH_STATES })
+  @ApiProperty({
+    enum: SEARCH_STATES.filter((state) => !SEARCH_LIFECYCLE.isTerminal(state)),
+  })
   readonly state: string;
 
   @ApiProperty({

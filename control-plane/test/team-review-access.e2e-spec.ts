@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -197,6 +197,7 @@ beforeAll(async () => {
     },
     createdAt: ranAt,
     queuedAt: ranAt,
+    ranIn: RAN_IN,
     startedAt: ranAt,
     firstStartedAt: ranAt,
     endedAt: ranAt,
@@ -310,5 +311,72 @@ describe('a workspace admin who is not on the team', () => {
 
     expect(drafted.status).toBe(201);
     expect((await deleting(ADMIN, id)).status).toBe(204);
+  });
+});
+
+describe('a teammate opening a change stack held until someone looks', () => {
+  it('lets it be drafted, though no work of its task settled', async () => {
+    const held = ChangeStackId.of(randomUUID());
+    const stacks = app.get(DrizzleChangeStackRepository);
+
+    await stacks.add(
+      ChangeStack.startGeneration({
+        id: held,
+        origin: StackOrigin.run(RunId.of(RUN)),
+        taskId: TaskId.of(randomUUID()),
+        teamOfRun: null,
+        trial: false,
+        checkouts: 1,
+        workspaceId: WorkspaceId.of(team.workspaceId.value),
+        owner: 'acme',
+        repository: 'api',
+        base: null,
+        diff: Diff.of([
+          {
+            path: 'queue.ts',
+            previousPath: null,
+            status: 'modified',
+            binary: false,
+            hunks: [
+              {
+                id: HunkId.of('h1'),
+                oldStart: 1,
+                oldLines: 1,
+                newStart: 1,
+                newLines: 1,
+                patch: '@@ -1 +1 @@\n-poll\n+drain',
+              },
+            ],
+          },
+        ]),
+        facts: StackFacts.of({
+          hunks: [
+            {
+              hunk: HunkId.of('h1'),
+              path: 'queue.ts',
+              fileClass: 'source',
+              incidental: false,
+              renamed: false,
+              moved: false,
+              linkable: false,
+              defines: [],
+              outside: [],
+            },
+          ],
+          links: [],
+          imports: [],
+        }),
+        request: null,
+        now: new Date(),
+      }),
+    );
+    expect((await stacks.find(held))?.held).toBe(true);
+
+    const opened = await served(app)
+      .get(`${ofTeam()}/runs/${RUN}/change-stacks`)
+      .set(TEST_USER_HEADER, TEAMMATE);
+
+    expect(opened.status).toBe(200);
+    expect((await stacks.find(held))?.hasPendingJob).toBe(true);
   });
 });

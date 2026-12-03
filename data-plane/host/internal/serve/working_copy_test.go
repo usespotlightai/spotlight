@@ -312,7 +312,7 @@ func TestFailsTheWorkWhenItsWorkingCopyDoesNotOpen(t *testing.T) {
 	pool.work <- continuing("runner_1")
 	eventually(t, "the run failed", func() bool {
 		done, ok := pool.runClient.completion("run-runner_1")
-		return ok && done.Failed && strings.Contains(done.Message, "working copy didn't open")
+		return ok && done.Outcome.Failed() && strings.Contains(done.Message, "working copy didn't open")
 	})
 
 	if len(engine.workSandboxes()) != 0 {

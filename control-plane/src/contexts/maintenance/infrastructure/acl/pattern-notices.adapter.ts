@@ -79,7 +79,7 @@ export class PatternNotices implements PatternNoticesPort {
       headline: `The search of ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} for a pattern ended without a config change`,
       points: [
         notice.reason,
-        'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+        'Nothing fixes the pattern now. Change the station config by hand and mark the pattern fixed in the station config, so Spotlight checks the change, or dismiss the pattern.',
       ],
       autoResolve: false,
     });
@@ -87,8 +87,8 @@ export class PatternNotices implements PatternNoticesPort {
 
   // One notice for each revert of a fix, as for an ended search. A person resolves it once read.
   fixReverted(notice: FixRevertNotice): Promise<void> {
-    const number = notice.revertedBy.number;
-    const url = notice.revertedBy.value;
+    const number = notice.revertedBy?.number ?? null;
+    const url = notice.revertedBy?.value ?? null;
 
     return this.notices.create({
       workspaceId: notice.workspaceId,
@@ -98,10 +98,14 @@ export class PatternNotices implements PatternNoticesPort {
       subject: `${subjectOf(notice.patternId)} fix reverted ${notice.at.toISOString()}`,
       link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
       linkLabel: 'Open the pattern',
-      externalLink: this.notices.allowsExternalLink(url)
-        ? { url, label: 'Open the revert' }
-        : null,
-      headline: `The fix was reverted${number === null ? '' : ` in #${number}`}`,
+      externalLink:
+        url !== null && this.notices.allowsExternalLink(url)
+          ? { url, label: 'Open the revert' }
+          : null,
+      headline:
+        url === null
+          ? 'The config change was undone'
+          : `The fix was reverted${number === null ? '' : ` in #${number}`}`,
       points: [
         notice.reason ?? 'The revert does not say why.',
         'The pattern waits for the team again. File a new task, or dismiss the pattern.',

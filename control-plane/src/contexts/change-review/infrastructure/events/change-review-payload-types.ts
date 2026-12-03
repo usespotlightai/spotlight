@@ -1,5 +1,6 @@
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
@@ -50,7 +51,6 @@ import { SessionFailure } from '@change-review/domain/value-objects/session-fail
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { StackFacts } from '@change-review/domain/value-objects/stack-facts.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import { StackProgress } from '@change-review/domain/value-objects/stack-progress.vo';
 import { TeamStanding } from '@change-review/domain/value-objects/team-standing.vo';
 import { WorkingCopyPath } from '@change-review/domain/value-objects/working-copy-path.vo';
 
@@ -70,13 +70,13 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ReviewAuthor,
   CheckRequest,
   StackFacts,
-  StackProgress,
   StackCheckId,
   StackChecked,
   TrialStackSettled,
   ChangeStackRedrafted,
   ChangeStackRedraftingEnded,
   ChangeStackCompleted,
+  ChangeStackHeld,
   ChangeStackBecameReady,
   StackCheckReservationDropped,
   PushDiffId,

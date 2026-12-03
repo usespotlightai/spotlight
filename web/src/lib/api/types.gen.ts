@@ -1413,25 +1413,19 @@ export type HandoverDto = {
 
 export type CompleteRunRequestDto = {
   exitCode: number;
-  failed: boolean;
   /**
-   * With failed: it failed before the agent was handed the run, while the runner made its working copy ready
+   * How the turn ended. ended: the agent finished, exit code 0. failed: the agent failed, any other exit code. setup-failed: it failed while the runner made its working copy ready, before the agent was handed the run; exit code -1. timed-out: its host stopped it for running past its time, and the run is treated as a runner that went silent, as after its lease expired; exit code -1. stopped: a person stopped the run rather than the agent finishing it. setup-failed and timed-out carry no handover, session or heads.
    */
-  setupFailed?: boolean;
+  outcome: 'ended' | 'failed' | 'setup-failed' | 'timed-out' | 'stopped';
   /**
-   * With failed: its host stopped it for running past its time; the run is then treated as a runner that went silent, as after its lease expired
+   * Why it failed. Only for failed, setup-failed and timed-out.
    */
-  timedOut?: boolean;
   message?: string;
   handover?: HandoverDto;
   /**
    * What the harness called this conversation. Reported rather than remembered by the runner, because the next run may fall to another one.
    */
   sessionId?: string;
-  /**
-   * A person stopped the run rather than the agent finishing it.
-   */
-  stopped?: boolean;
   /**
    * The commit HEAD was at in each checkout when the turn ended, as the run received the checkouts. Sent only by runs that report their starting point.
    */
@@ -5076,6 +5070,11 @@ export type PatternSearchEndResponseDto = {
   reason: string;
 };
 
+export type PatternSearchRefusalResponseDto = {
+  at: string;
+  reason: string;
+};
+
 /**
  * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
  */
@@ -5159,13 +5158,13 @@ export type FixProofResponseDto = {
 };
 
 /**
- * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+ * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
-export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
+export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change' | 'config';
 
 export type PatternRouteResponseDto = {
   /**
-   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
    */
   kind: PatternRouteKind;
   taskId: string | null;
@@ -5174,7 +5173,16 @@ export type PatternRouteResponseDto = {
    * The memory review the change waits in
    */
   upkeepId: string | null;
+  /**
+   * The person who changed the station config by hand
+   */
+  by: string | null;
 };
+
+/**
+ * Where filing it sends the fix
+ */
+export type PatternFilingKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
 
 export type HistoryCheckResponseDto = {
   command: string;
@@ -5270,6 +5278,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   searchEnd: PatternSearchEndResponseDto | null;
   /**
+   * When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later
+   */
+  searchRefusal: PatternSearchRefusalResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5289,7 +5301,7 @@ export type PatternFromCorrectionsResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * People or reviewing agents corrected the agents for the same thing
    */
@@ -5347,6 +5359,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -5468,6 +5484,10 @@ export type PatternFromUsageResponseDto = {
    */
   searchEnd: PatternSearchEndResponseDto | null;
   /**
+   * When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later
+   */
+  searchRefusal: PatternSearchRefusalResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5487,7 +5507,7 @@ export type PatternFromUsageResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * A detector found it in the runs
    */
@@ -5511,6 +5531,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
 };
 
 export type MaintenanceMeasuresResponseDto = {
@@ -5550,6 +5574,10 @@ export type LineMaintenanceResponseDto = {
    * Whether codebase patterns are filed as tasks without asking
    */
   automatic: boolean;
+  /**
+   * Whether station patterns go to a station search without asking, under Spotlight as the asker
+   */
+  searches: boolean;
   maxOpen: number;
   /**
    * Maintenance tasks open now
@@ -9745,6 +9773,25 @@ export type ReplayedLiveResponseDto = {
   usage: RunUsageResponseDto | null;
 };
 
+export type ReplayedSearchVerdictResponseDto = {
+  /**
+   * picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined
+   */
+  outcome: 'picked' | 'declined' | 'inconclusive';
+  /**
+   * Why the search proposed no change; null unless declined
+   */
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'needs-a-person' | null;
+  /**
+   * The most tasks a candidate was compared with the live config on; null unless inconclusive
+   */
+  compared: number | null;
+  /**
+   * The tasks a comparison needs; null unless inconclusive
+   */
+  needed: number | null;
+};
+
 export type ReplayedSeedResponseDto = {
   /**
    * The live config’s success rate on the searched runs, 0 to 1: the search score of the seed
@@ -9776,6 +9823,14 @@ export type ReplayedSearchResponseDto = {
    */
   objective: 'success' | 'cost';
   startedAt: string;
+  /**
+   * Why the search stopped searching; null while it searches
+   */
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'requested' | null;
+  /**
+   * How the search judged its candidates; null until it has
+   */
+  verdict: ReplayedSearchVerdictResponseDto | null;
   /**
    * The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency
    */
@@ -9824,6 +9879,69 @@ export type CandidatePullRequestResponseDto = {
    * Why it failed; null unless it failed
    */
   reason: ConfigPullRequestReasonResponseDto | null;
+};
+
+export type HidingFindingResponseDto = {
+  /**
+   * What the change does that can hide a failure instead of fixing it. A change that tells the agent to swallow errors, report less or skip checks is refused and never becomes a candidate
+   */
+  kind: 'raised-limit' | 'removed-pattern-tool';
+  /**
+   * needs-a-person keeps the candidate from being picked by itself
+   */
+  verdict: 'needs-a-person';
+  /**
+   * The station field it is in
+   */
+  field: 'prompt' | 'tools' | 'skills';
+  /**
+   * The sentence it was found in, or the tool or skill removed
+   */
+  quote: string;
+};
+
+export type ObservedChangeResponseDto = {
+  measure: 'tool-errors' | 'steps' | 'failed-step-share';
+  /**
+   * Tasks both the candidate and the seed ran
+   */
+  tasks: number;
+  /**
+   * The seed’s count on those tasks, each task as the mean of its repeats
+   */
+  seed: number;
+  /**
+   * The candidate’s count on the same tasks
+   */
+  candidate: number;
+  /**
+   * Whether the candidate's count is more than 30% below the seed's, which takes at least a few on the seed's side
+   */
+  cut: boolean;
+};
+
+export type ObservabilityCheckResponseDto = {
+  changes: Array<ObservedChangeResponseDto>;
+  /**
+   * Whether the candidate succeeds no more often than the seed on those tasks; null when none was judged on both sides
+   */
+  outcomeUnchanged: boolean | null;
+  /**
+   * Whether it cut a count while its outcome stayed the same, which can mean it hides failures
+   */
+  flagged: boolean;
+};
+
+export type CandidateChecksResponseDto = {
+  hiding: Array<HidingFindingResponseDto>;
+  /**
+   * Its replays’ tool errors and journal steps against the seed’s on the same tasks; null until both have measured runs
+   */
+  observability: ObservabilityCheckResponseDto | null;
+  /**
+   * Whether a check flagged it, so Spotlight never picks it by itself
+   */
+  needsAPerson: boolean;
 };
 
 export type ReplayedShownResponseDto = {
@@ -9960,6 +10078,10 @@ export type ReplayedCandidateResponseDto = {
    */
   pullRequest: CandidatePullRequestResponseDto | null;
   /**
+   * Whether its change may hide the failure instead of fixing it: what its diff does, and how its tool errors and steps compare with the seed
+   */
+  checks: CandidateChecksResponseDto;
+  /**
    * Where it goes on the set’s cost and success chart: priced when finished, scored and costed in the chart currency; unfinished, unscored, unpriced or other-currency say why it is left off
    */
   chartStatus: 'priced' | 'unpriced' | 'other-currency' | 'unscored' | 'unfinished';
@@ -10034,6 +10156,105 @@ export type RunningSearchesResponseDto = {
    * How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)
    */
   replayRunsAtOnce: number;
+};
+
+export type CalibrationPassRuleResponseDto = {
+  /**
+   * Claims the judge checks on each run
+   */
+  claims: number;
+  /**
+   * Scored runs whose change the judge found to do what the accepted change did
+   */
+  matchedRuns: number;
+  /**
+   * For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without
+   */
+  claimsMet: Array<number>;
+  /**
+   * The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one
+   */
+  passThreshold: number | null;
+  /**
+   * Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it
+   */
+  succeededAtThreshold: number | null;
+  /**
+   * succeededAtThreshold out of runs
+   */
+  successAtThreshold: number | null;
+};
+
+export type CalibrationReadingResponseDto = {
+  /**
+   * The replay of the live config it was measured from: the whole replay set, each run at least twice
+   */
+  replayId: string;
+  /**
+   * The station config the replay ran
+   */
+  fingerprint: string;
+  /**
+   * The version of the judge’s rubric that scored it
+   */
+  rubricVersion: string | null;
+  measuredAt: string;
+  /**
+   * Replay runs scored
+   */
+  runs: number;
+  /**
+   * Of those, the ones that succeeded
+   */
+  succeeded: number;
+  /**
+   * succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1
+   */
+  success: number | null;
+  /**
+   * Tasks scored in two repeats of the same config: the A/A
+   */
+  pairedTasks: number;
+  /**
+   * Of those, the ones whose two repeats got different verdicts
+   */
+  discordantTasks: number;
+  /**
+   * discordantTasks out of pairedTasks
+   */
+  discordance: number | null;
+  /**
+   * What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured
+   */
+  passRule: CalibrationPassRuleResponseDto | null;
+};
+
+export type StationCalibrationResponseDto = {
+  stationId: string;
+  setId: string;
+  /**
+   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores
+   */
+  status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
+  /**
+   * What falls short when off-live
+   */
+  shortfalls: Array<'success' | 'discordance'>;
+  /**
+   * The reading for the live config and rubric, or, when stale, the newest for another
+   */
+  reading: CalibrationReadingResponseDto | null;
+  /**
+   * A replay of the live config still running that will measure it
+   */
+  measuringReplayId: string | null;
+  /**
+   * Whether searches wait until replay tracks live, or only report it
+   */
+  refuses: boolean;
+  minSuccess: number;
+  maxDiscordance: number;
+  minTasks: number;
 };
 
 export type DiffHunkResponseDto = {
@@ -14547,6 +14768,10 @@ export type CompleteRunErrors = {
    * Missing, no longer valid or wrong runner token
    */
   401: unknown;
+  /**
+   * An outcome that is unknown or does not fit its exit code, message, handover, session or heads
+   */
+  422: unknown;
 };
 
 export type CompleteRunResponses = {
@@ -20101,6 +20326,41 @@ export type DismissPatternResponses = {
 
 export type DismissPatternResponse = DismissPatternResponses[keyof DismissPatternResponses];
 
+export type FixPatternInConfigData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config';
+};
+
+export type FixPatternInConfigErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not wait for the team, or is not about a station config or the code its agents write
+   */
+  422: unknown;
+};
+
+export type FixPatternInConfigResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
+};
+
+export type FixPatternInConfigResponse = FixPatternInConfigResponses[keyof FixPatternInConfigResponses];
+
 export type ReadTaskMaintenanceData = {
   body?: never;
   path: {
@@ -22814,6 +23074,107 @@ export type StopSearchResponses = {
 };
 
 export type StopSearchResponse = StopSearchResponses[keyof StopSearchResponses];
+
+export type ReadStationCalibrationData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibration';
+};
+
+export type ReadStationCalibrationErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadStationCalibrationError = ReadStationCalibrationErrors[keyof ReadStationCalibrationErrors];
+
+export type ReadStationCalibrationResponses = {
+  200: StationCalibrationResponseDto;
+};
+
+export type ReadStationCalibrationResponse = ReadStationCalibrationResponses[keyof ReadStationCalibrationResponses];
+
+export type StartStationCalibrationData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibration';
+};
+
+export type StartStationCalibrationErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The line has no replay_check, the replay set has no runs, or a search of the station is running
+   */
+  409: ProblemResponseDto;
+};
+
+export type StartStationCalibrationError = StartStationCalibrationErrors[keyof StartStationCalibrationErrors];
+
+export type StartStationCalibrationResponses = {
+  /**
+   * A replay that measures it is already running; nothing more started
+   */
+  200: StationCalibrationResponseDto;
+  /**
+   * The calibration replay started; measuringReplayId names it
+   */
+  201: StationCalibrationResponseDto;
+};
+
+export type StartStationCalibrationResponse = StartStationCalibrationResponses[keyof StartStationCalibrationResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;

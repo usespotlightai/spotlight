@@ -323,7 +323,7 @@ describe('files a run attaches to its handover', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         sessionId: 'session_1',
         handover: {
           next: 'review',
@@ -360,7 +360,7 @@ describe('files a run attaches to its handover', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         sessionId: 'session_1',
         handover: {
           next: 'review',
@@ -400,7 +400,7 @@ describe('files a run attaches to its handover', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'ship', note: 'Built.', attachments: [shot.id] },
       })
       .expect(204);
@@ -419,7 +419,7 @@ describe('files a run attaches to its handover', () => {
 
     const refused = await runner(token).post(`/api/runs/${runId}/completion`, {
       exitCode: 0,
-      failed: false,
+      outcome: 'ended',
       handover: { next: 'review', attachments: [randomUUID()] },
     });
 
@@ -437,12 +437,91 @@ describe('files a run attaches to its handover', () => {
       `/api/runs/${second.runId}/completion`,
       {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'review', attachments: [theirs.id] },
       },
     );
 
     expect(refused.status).toBe(422);
     expect(await filesOnNotes(second.taskId)).toEqual([]);
+  });
+});
+
+describe('a handover note that says checks pass (R8-23)', () => {
+  const encoded = (data: object) =>
+    Buffer.from(JSON.stringify(data)).toString('base64');
+
+  const ranCommand = (token: string, runId: string, command: string) =>
+    runner(token)
+      .post(`/api/runs/${runId}/events`, {
+        events: [
+          {
+            seq: 1,
+            type: 'harness.connected',
+            at: new Date().toISOString(),
+            data: encoded({
+              protocol: 'acp/2',
+              events: 1,
+              session: 'session_1',
+            }),
+          },
+          {
+            seq: 2,
+            type: 'tool.changed',
+            at: new Date().toISOString(),
+            data: encoded({
+              id: 'toolu_1',
+              name: 'Bash',
+              kind: 'execute',
+              title: command,
+              status: 'completed',
+              input: { command },
+              output:
+                ' RUN  v5.1.2 /workspace/cli\n\n\n Test Files  24 passed (24)\n      Tests  462 passed (462)\n   Start at  04:20:45\n   Duration  1.40s',
+            }),
+          },
+        ],
+      })
+      .expect(204);
+
+  const passedOnWith = async (command: string) => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+
+    await ranCommand(token, runId, command);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, {
+        exitCode: 0,
+        outcome: 'ended',
+        handover: { next: 'ship', note: 'Sorted. `npm test` passes.' },
+      })
+      .expect(204);
+
+    return eventually(async () => {
+      const notes = await db
+        .select({ body: schema.taskNote.body })
+        .from(schema.taskNote)
+        .where(eq(schema.taskNote.taskId, taskId));
+
+      return notes.length > 0 ? notes.map((each) => each.body) : null;
+    });
+  };
+
+  it('tells the next station and people what the run’s commands do not show', async () => {
+    expect(await passedOnWith('npm test 2>&1 | tail -8')).toEqual([
+      [
+        'Sorted. `npm test` passes.',
+        '',
+        '**Spotlight could not confirm this note’s checks from the run’s commands.**',
+        '- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.',
+        'Run them again before relying on the note.',
+      ].join('\n'),
+    ]);
+  });
+
+  it('leaves the note as the run wrote it where its commands show the pass', async () => {
+    expect(await passedOnWith('npm test')).toEqual([
+      'Sorted. `npm test` passes.',
+    ]);
   });
 });

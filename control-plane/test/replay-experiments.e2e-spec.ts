@@ -365,7 +365,7 @@ const finishes = async (
     .set('Authorization', `Bearer ${token}`)
     .send({
       exitCode: failed ? 1 : 0,
-      failed,
+      outcome: failed ? 'failed' : 'ended',
       handover: failed ? undefined : { next: 'ship', note: 'Done here.' },
       sessionId: 'session_1',
     })

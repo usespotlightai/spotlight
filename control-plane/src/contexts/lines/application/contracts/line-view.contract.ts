@@ -106,11 +106,22 @@ interface ReplayCheckView {
   readonly minGain: number;
 }
 
+interface CanaryView {
+  readonly enabled: boolean;
+  readonly share: number;
+  readonly window: string;
+  readonly windowMilliseconds: number;
+  readonly margin: number;
+  readonly onPass: 'suggest' | 'merge';
+}
+
 interface MaintenanceView {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly maxOpen: number;
   readonly file: 'ask' | 'automatic';
+  readonly search: 'ask' | 'automatic';
+  readonly canary: CanaryView;
   readonly needsStation: boolean;
 }
 

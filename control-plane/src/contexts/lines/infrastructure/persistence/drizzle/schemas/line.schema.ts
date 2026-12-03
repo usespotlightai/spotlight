@@ -1,4 +1,5 @@
 import { STATION_KINDS } from '@lines/domain/entities/station.entity';
+import type { CanarySettings } from '@lines/domain/value-objects/canary-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
@@ -33,6 +34,10 @@ export interface MaintenanceRow {
   readonly station: string | null;
   readonly maxOpen: number;
   readonly file: string;
+  // Missing on a line stored before it was kept.
+  readonly search?: string;
+  // Missing on a line stored before it was kept.
+  readonly canary?: CanarySettings;
 }
 
 export interface ReplayCheckRow {

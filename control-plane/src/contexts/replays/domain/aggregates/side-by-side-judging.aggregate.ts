@@ -1,8 +1,10 @@
 import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import { InvalidJudgingError } from '@replays/domain/exceptions/invalid-judging.error';
+import { SIDE_BY_SIDE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/side-by-side-judging.lifecycle';
 import { PairVerdict } from '@replays/domain/value-objects/entry-pairing.vo';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
 import type { PairJudgment } from '@replays/domain/value-objects/pair-judgment';
 import {
   oppositeOf,
@@ -32,9 +34,7 @@ interface State {
   readonly referenceStacks: readonly string[];
   readonly order: PairOrder;
   readonly queuedAt: Date;
-  readonly job: PendingJob | null;
-  readonly judgedAt: Date | null;
-  readonly failure: JudgingFailure | null;
+  readonly progress: JudgingProgress;
   readonly version: number;
 }
 
@@ -79,24 +79,12 @@ export class SideBySideJudging
       referenceStacks: input.referenceStacks,
       order: pairOrderOf(input.runId, input.otherRunId),
       queuedAt: input.now,
-      job: PendingJob.fresh(),
-      judgedAt: null,
-      failure: null,
+      progress: { kind: 'pending', job: PendingJob.fresh() },
       version: 0,
     });
   }
 
   static rehydrate(state: State): SideBySideJudging {
-    const outcomes = [state.job, state.judgedAt, state.failure].filter(
-      (each) => each !== null,
-    );
-
-    if (outcomes.length !== 1) {
-      throw new InconsistentStateError(
-        'side-by-side judging',
-        'is either pending, judged or failed, and only one of these',
-      );
-    }
     if (state.order !== pairOrderOf(state.runId, state.otherRunId)) {
       throw new InconsistentStateError(
         'side-by-side judging',
@@ -143,16 +131,26 @@ export class SideBySideJudging
     return this.state.queuedAt;
   }
 
+  get progress(): JudgingProgress {
+    return this.state.progress;
+  }
+
   get job(): PendingJob | null {
-    return this.state.job;
+    const { progress } = this.state;
+
+    return progress.kind === 'pending' ? progress.job : null;
   }
 
   get judgedAt(): Date | null {
-    return this.state.judgedAt;
+    const { progress } = this.state;
+
+    return progress.kind === 'judged' ? progress.judgedAt : null;
   }
 
   get failure(): JudgingFailure | null {
-    return this.state.failure;
+    const { progress } = this.state;
+
+    return progress.kind === 'failed' ? progress.failure : null;
   }
 
   get version(): number {
@@ -160,11 +158,11 @@ export class SideBySideJudging
   }
 
   get hasPendingJob(): boolean {
-    return this.state.job !== null;
+    return this.job !== null;
   }
 
   get jobExhausted(): boolean {
-    return this.state.job?.exhausted ?? false;
+    return this.job?.exhausted ?? false;
   }
 
   get orders(): readonly PairOrder[] {
@@ -172,16 +170,18 @@ export class SideBySideJudging
   }
 
   leaseJob(now: Date): SideBySideJudging {
-    const job = this.state.job;
+    const { progress } = this.state;
 
-    if (!job) {
+    if (progress.kind !== 'pending') {
       throw new InvalidJudgingError('is already done');
     }
-    if (!job.isDue(now) || job.exhausted) {
+    if (!progress.job.isDue(now) || progress.job.exhausted) {
       throw new InvalidJudgingError('cannot be retried yet');
     }
 
-    return this.with({ job: job.lease(now) });
+    return this.with({
+      progress: { ...progress, job: progress.job.lease(now) },
+    });
   }
 
   scheduleRetry(now: Date): SideBySideJudging {
@@ -189,16 +189,22 @@ export class SideBySideJudging
   }
 
   waitJob(now: Date): SideBySideJudging {
-    return this.job ? this.with({ job: this.job.wait(now) }) : this;
+    const { progress } = this.state;
+
+    return progress.kind === 'pending'
+      ? this.with({ progress: { ...progress, job: progress.job.wait(now) } })
+      : this;
   }
 
   /** The round the leased job runs. */
   get round(): SideBySideJudgingRound {
-    if (!this.state.job) {
+    const { job } = this;
+
+    if (!job) {
       throw new InvalidJudgingError('has no round once it is done');
     }
 
-    return this.roundOf(this.state.job.attempts);
+    return this.roundOf(job.attempts);
   }
 
   /**
@@ -206,19 +212,21 @@ export class SideBySideJudging
    * on the round of its next try; a job already due, or a session of any other round, is left as it is.
    */
   wake(round: SideBySideJudgingRound, now: Date): SideBySideJudging {
-    const { job } = this.state;
+    const { progress } = this.state;
 
     if (
-      !job ||
-      job.isDue(now) ||
-      !round.equals(this.roundOf(job.attempts + 1))
+      progress.kind !== 'pending' ||
+      progress.job.isDue(now) ||
+      !round.equals(this.roundOf(progress.job.attempts + 1))
     ) {
       return this;
     }
 
-    const woken = job.wake(now);
+    const woken = progress.job.wake(now);
 
-    return woken === job ? this : this.with({ job: woken });
+    return woken === progress.job
+      ? this
+      : this.with({ progress: { ...progress, job: woken } });
   }
 
   deadLetter(now: Date): SideBySideJudging {
@@ -226,24 +234,27 @@ export class SideBySideJudging
   }
 
   failed(failure: JudgingFailure): SideBySideJudging {
-    const job = this.state.job;
+    const { progress } = this.state;
 
-    if (!job) {
+    if (progress.kind !== 'pending') {
       return this;
     }
 
+    const { job } = progress;
     const next =
       job.attempts < ATTEMPTS
         ? failure.retry.nextAttemptAt(job.attempts, failure.at)
         : null;
 
     return next
-      ? this.with({ job: job.scheduleRetryAt(next) })
+      ? this.with({ progress: { ...progress, job: job.scheduleRetryAt(next) } })
       : this.ended(failure);
   }
 
   recordJudgment(judgment: PairJudgment, now: Date): SideBySideJudging {
-    if (!this.state.job) {
+    const { kind } = this.state.progress;
+
+    if (!SIDE_BY_SIDE_JUDGING_LIFECYCLE.can('judge', kind)) {
       return this;
     }
 
@@ -273,9 +284,10 @@ export class SideBySideJudging
       passes: judgment.passes,
     });
     const judged = this.with({
-      job: null,
-      judgedAt: now,
-      failure: null,
+      progress: {
+        kind: SIDE_BY_SIDE_JUDGING_LIFECYCLE.next('judge', kind),
+        judgedAt: now,
+      },
     });
     judged.record(
       new SideBySideJudged(
@@ -298,11 +310,18 @@ export class SideBySideJudging
   }
 
   private ended(failure: JudgingFailure): SideBySideJudging {
-    if (!this.state.job) {
+    const { kind } = this.state.progress;
+
+    if (!SIDE_BY_SIDE_JUDGING_LIFECYCLE.can('fail', kind)) {
       return this;
     }
 
-    const ended = this.with({ job: null, failure });
+    const ended = this.with({
+      progress: {
+        kind: SIDE_BY_SIDE_JUDGING_LIFECYCLE.next('fail', kind),
+        failure,
+      },
+    });
     ended.record(
       new SideBySideJudgingFailed(
         this.state.runId,

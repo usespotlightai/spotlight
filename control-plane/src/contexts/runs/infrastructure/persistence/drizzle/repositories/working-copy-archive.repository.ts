@@ -1,72 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
-import { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
+import type { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import { WorkingCopyArchiveVersionConflictError } from '@runs/domain/exceptions/working-copy-archive-version-conflict.error';
 import type { WorkingCopyArchiveRepository } from '@runs/domain/repositories/working-copy-archive.repository';
-import { ArchiveDigest } from '@runs/domain/value-objects/archive-digest.vo';
-import { ArchiveGrantee } from '@runs/domain/value-objects/archive-grantee.vo';
-import {
-  type ArchiveLocation,
-  StoreSnapshot,
-  SpotlightStorage,
-} from '@runs/domain/value-objects/archive-location.vo';
-import { ArchiveSize } from '@runs/domain/value-objects/archive-size.vo';
-import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import type { ArchiveLocation } from '@runs/domain/value-objects/archive-location.vo';
+import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
+import { toArchive } from '@runs/infrastructure/persistence/drizzle/mappers/working-copy-archive.mapper';
 import { workingCopyArchive } from '@runs/infrastructure/persistence/drizzle/schemas/working-copy-archive.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
-import {
-  SnapshotName,
-  WorkingCopyStoreName,
-} from '@shared-kernel/domain/value-objects/working-copy-names.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
-
-type Row = typeof workingCopyArchive.$inferSelect;
-
-const granteeOf = (row: Row): ArchiveGrantee => {
-  if (nonEmpty(row.grantedToRunId)) {
-    return ArchiveGrantee.run(RunId.of(row.grantedToRunId));
-  }
-
-  if (nonEmpty(row.grantedToSandboxId)) {
-    return ArchiveGrantee.sandbox(SandboxId.of(row.grantedToSandboxId));
-  }
-
-  throw new InconsistentStateError(
-    'working copy archive',
-    `was granted to neither a run nor a sandbox (${row.id})`,
-  );
-};
-
-const locationOf = (row: Row): ArchiveLocation => {
-  if (row.snapshotStore !== null) {
-    return StoreSnapshot.of(
-      WorkingCopyStoreName.of(row.snapshotStore),
-      row.snapshotBase === null ? null : SnapshotName.of(row.snapshotBase),
-    );
-  }
-
-  if (row.size === null || row.sha256 === null) {
-    throw new InconsistentStateError(
-      'working copy archive',
-      `is kept neither in Spotlight's storage nor in a store of the hosts (${row.id})`,
-    );
-  }
-
-  return SpotlightStorage.of(
-    ArchiveSize.of(row.size),
-    ArchiveDigest.of(row.sha256),
-  );
-};
 
 const locationColumns = (location: ArchiveLocation) =>
   location.kind === 'snapshot'
@@ -82,18 +30,6 @@ const locationColumns = (location: ArchiveLocation) =>
         snapshotStore: null,
         snapshotBase: null,
       };
-
-export const toArchive = (row: Row): WorkingCopyArchive =>
-  WorkingCopyArchive.rehydrate({
-    id: WorkingCopyArchiveId.of(row.id),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    workingCopyKey: WorkingCopyKey.parse(row.workingCopyKey),
-    grantedTo: granteeOf(row),
-    location: locationOf(row),
-    grantedAt: row.grantedAt,
-    completedAt: row.completedAt,
-    version: row.version,
-  });
 
 @Injectable()
 export class DrizzleWorkingCopyArchiveRepository implements WorkingCopyArchiveRepository {

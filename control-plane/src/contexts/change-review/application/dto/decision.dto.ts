@@ -1,3 +1,5 @@
+import { DECISION_STATUSES } from '@change-review/domain/value-objects/decision-status.vo';
+
 export const DECISION_KIND_NAMES = [
   'trade-off',
   'assumption',
@@ -6,7 +8,7 @@ export const DECISION_KIND_NAMES = [
   'deviation',
 ] as const;
 
-export const DECISION_STATUS_NAMES = ['proposed', 'merged'] as const;
+export const DECISION_STATUS_NAMES = DECISION_STATUSES;
 
 export interface DisputeDto {
   readonly id: string;

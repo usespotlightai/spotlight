@@ -1,4 +1,5 @@
 import { AnswerQuestionCommand } from '@change-review/application/commands/answer-question.command';
+import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import type {
   LatestChangeStackDto,
   QuestionAnswerDto,
@@ -17,6 +18,7 @@ import {
   ChangeStacksResponseDto,
 } from '@change-review/presentation/http/dto/change-stack.response.dto';
 import { ChangeStackHttpMapper } from '@change-review/presentation/http/mappers/change-stack.http.mapper';
+import { generatingOf } from '@change-review/presentation/http/mappers/generating-stacks';
 import {
   BadRequestException,
   Body,
@@ -88,6 +90,8 @@ export class ChangeStackController {
       throw new NotFoundException(`Run ${runId} not found.`);
     }
 
+    await this.draftShown(found);
+
     return ChangeStackHttpMapper.toResponse(found);
   }
 
@@ -113,7 +117,15 @@ export class ChangeStackController {
       throw new NotFoundException(`Task ${taskId} not found.`);
     }
 
+    await this.draftShown(found);
+
     return ChangeStackHttpMapper.toResponse(found);
+  }
+
+  private async draftShown(shown: ChangeStacksDto): Promise<void> {
+    await this.commandBus.execute<DraftViewedChangeStacksCommand, void>(
+      new DraftViewedChangeStacksCommand(generatingOf(shown.stacks)),
+    );
   }
 
   @Post('change-stacks/:stackId/questions/:questionId/answers')

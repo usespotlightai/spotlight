@@ -5,6 +5,7 @@ import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-
 import { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { QuestionId } from '@change-review/domain/value-objects/stack-ids';
+import { answerStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/question-answer.mapper';
 import { questionAnswer } from '@change-review/infrastructure/persistence/drizzle/schemas/question-answer.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -46,10 +47,7 @@ const toAnswer = (row: Row): QuestionAnswer =>
     personId: UserId.of(row.personId),
     asked: row.asked,
     expected: row.expected,
-    reply: row.reply,
-    grading: row.grading,
-    verdict: row.verdict,
-    feedback: row.feedback,
+    stage: answerStageOf(row),
     usage: ModelUsage.rehydrate(row.usage),
     job: PendingJob.rehydrate({
       attempts: row.jobAttempts,

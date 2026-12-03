@@ -311,9 +311,7 @@ export class Memory extends EventRecorder {
     scope: MemoryScope;
     by: MemoryDecision;
   }): Memory {
-    if (this.state.retirement) {
-      throw new MemoryAlreadyRetiredError(this.state.id.value);
-    }
+    this.mustBeActive();
 
     return Memory.make(
       {
@@ -343,9 +341,7 @@ export class Memory extends EventRecorder {
   }
 
   retire(input: { by: UserId; reason: string; at: Date }): Memory {
-    if (this.state.retirement) {
-      throw new MemoryAlreadyRetiredError(this.state.id.value);
-    }
+    this.mustBeActive();
 
     return this.retiring(MemoryRetirement.retired(input));
   }
@@ -357,18 +353,24 @@ export class Memory extends EventRecorder {
   }
 
   get restorable(): boolean {
-    return this.state.retirement !== null && !this.state.retirement.superseded;
+    const { retirement } = this.state;
+
+    return retirement !== null && !retirement.superseded;
   }
 
   restore(input: { by: UserId; at: Date }): Memory {
-    if (!this.restorable) {
-      throw this.state.retirement
-        ? new MemoryReplacedError(this.state.id.value)
-        : new MemoryNotRetiredError(this.state.id.value);
+    const { retirement } = this.state;
+
+    if (retirement === null) {
+      throw new MemoryNotRetiredError(this.state.id.value);
     }
 
-    const restored = new Memory({ ...this.state, retirement: null });
-    restored.inheritEvents(this);
+    if (retirement.superseded) {
+      throw new MemoryReplacedError(this.state.id.value);
+    }
+
+    const restored = this.with({ retirement: null });
+
     restored.record(
       new MemoryRestored(
         this.state.id,
@@ -380,14 +382,22 @@ export class Memory extends EventRecorder {
     return restored;
   }
 
-  private retiring(retirement: MemoryRetirement): Memory {
-    if (this.state.retirement) {
-      return this;
+  private mustBeActive(): void {
+    if (this.state.retirement !== null) {
+      throw new MemoryAlreadyRetiredError(this.state.id.value);
     }
+  }
 
-    const retired = new Memory({ ...this.state, retirement });
-    retired.inheritEvents(this);
-    return retired;
+  private retiring(retirement: MemoryRetirement): Memory {
+    return this.state.retirement === null ? this.with({ retirement }) : this;
+  }
+
+  private with(change: Partial<State>): Memory {
+    const next = new Memory({ ...this.state, ...change });
+
+    next.inheritEvents(this);
+
+    return next;
   }
 
   get isDeleted(): boolean {

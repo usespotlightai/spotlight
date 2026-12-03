@@ -103,8 +103,7 @@ class InMemorySessions implements AssistSessionRepository {
     return [...this.stored.values()].filter(
       (each) =>
         purposes.some((purpose) => purpose.equals(each.purpose)) &&
-        (each.progress.status === 'ordered' ||
-          each.progress.status === 'running'),
+        (each.progress.kind === 'ordered' || each.progress.kind === 'running'),
     );
   }
 
@@ -461,10 +460,10 @@ describe('AssistSessions', () => {
           each.progress,
         ]),
       ).toEqual([
-        ['running', { status: 'failed', reason: 'no-result' }],
-        ['ordered', { status: 'failed', reason: 'no-result' }],
-        ['settled', { status: 'failed', reason: 'run-failed' }],
-        [ORDER.key, expect.objectContaining({ status: 'running' })],
+        ['running', { kind: 'failed', reason: 'no-result', settledAt: NOW }],
+        ['ordered', { kind: 'failed', reason: 'no-result', settledAt: NOW }],
+        ['settled', { kind: 'failed', reason: 'run-failed', settledAt: NOW }],
+        [ORDER.key, expect.objectContaining({ kind: 'running' })],
       ]);
       expect(cancelled).toEqual(['id_2', 'id_4']);
     });

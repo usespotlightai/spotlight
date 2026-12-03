@@ -45,7 +45,7 @@ import {
   toolChanged,
 } from './support/harness-events';
 import { measuredUsageRow } from './support/run-usages';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -222,6 +222,7 @@ const ranTask = async (input: {
     },
     createdAt: input.beganAt,
     queuedAt: input.beganAt,
+    ranIn: RAN_IN,
     startedAt: input.beganAt,
     firstStartedAt: input.beganAt,
     endedAt,
@@ -423,6 +424,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 1,
     needsStation: false,
     station,

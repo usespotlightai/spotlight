@@ -1,0 +1,279 @@
+import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import {
+  type CalibrationMeasure,
+  StationCalibration,
+} from '@replays/domain/aggregates/station-calibration.aggregate';
+import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
+import {
+  type CalibrationStatus,
+  calibrationFrom,
+  calibrationStatusOf,
+  stopsSearch,
+} from '@replays/domain/services/calibration-status';
+import {
+  calibrationFiguresOf,
+  calibrationPassRuleOf,
+  measuredBy,
+  measuresCalibration,
+} from '@replays/domain/services/replay-calibration';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+
+const TRACKING_REPEATS = 2;
+
+interface LiveKey {
+  readonly fingerprint: StationFingerprint;
+  readonly rubricVersion: RubricVersion | null;
+}
+
+export type CalibrationStart =
+  | { readonly outcome: 'started' | 'measuring'; readonly replayId: ReplayId }
+  | {
+      readonly outcome: 'no-replay-check' | 'no-runs-to-replay' | 'searching';
+    };
+
+const newestFirst = (one: Replay, other: Replay): number =>
+  (other.endedAt ?? other.startedAt).getTime() -
+  (one.endedAt ?? one.startedAt).getTime();
+
+export class ReplayCalibrations {
+  constructor(
+    private readonly calibrations: StationCalibrationRepository,
+    private readonly replays: ReplayRepository,
+    private readonly candidates: CandidateRepository,
+    private readonly searches: SearchRepository,
+    private readonly sets: ReplaySetRepository,
+    private readonly configs: StationConfigs,
+    private readonly live: LiveCandidates,
+    readonly standard: CalibrationStandard,
+    private readonly ids: IdGeneratorPort,
+    private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
+  ) {}
+
+  async replayEnded(event: ReplayEnded): Promise<void> {
+    if (event.state === 'deleted') {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      const replay = await this.replays.find(event.replayId);
+
+      if (replay) {
+        await this.recorded(replay);
+      }
+    });
+  }
+
+  private async recorded(replay: Replay): Promise<void> {
+    const reading = await this.readingAfter(replay);
+
+    if (!reading || reading.next === reading.kept) {
+      return;
+    }
+    if (reading.kept) {
+      await this.calibrations.save(reading.next);
+    } else {
+      await this.calibrations.add(reading.next);
+    }
+  }
+
+  // The reading a replay leaves for its config, beside the one kept now.
+  private async readingAfter(replay: Replay): Promise<{
+    readonly kept: StationCalibration | null;
+    readonly next: StationCalibration;
+  } | null> {
+    const candidate = await this.candidates.find(replay.candidateId);
+
+    if (!candidate || !measuredBy(replay.outcome(), candidate)) {
+      return null;
+    }
+
+    const measure = this.measureOf(replay);
+    const kept = await this.calibrations.forConfig(
+      replay.station.stationId,
+      candidate.fingerprint,
+      replay.rubricVersion,
+    );
+
+    return {
+      kept,
+      next: kept
+        ? kept.remeasured(measure, this.standard)
+        : StationCalibration.measured({
+            station: replay.station,
+            setId: replay.setId,
+            fingerprint: candidate.fingerprint,
+            rubricVersion: replay.rubricVersion,
+            ...measure,
+          }),
+    };
+  }
+
+  // Whether the search's seed, just ended, leaves a reading that stops the
+  // search. The replay.ended reaction keeps that reading.
+  async seedUncalibrated(
+    search: Search,
+    replays: readonly Replay[],
+  ): Promise<boolean> {
+    const seed = replays.find((each) => search.seed.replay.is(each.id));
+    const reading = seed ? await this.readingAfter(seed) : null;
+
+    return reading !== null && stopsSearch(reading.next, this.standard);
+  }
+
+  async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {
+    const key = await this.liveKeyOf(set);
+
+    if (!key) {
+      return null;
+    }
+
+    const { stationId } = set.station;
+    const stored = await this.calibrations.forConfig(
+      stationId,
+      key.fingerprint,
+      key.rubricVersion,
+    );
+    const replays = stored
+      ? (await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>
+          each.setId.equals(set.id),
+        )
+      : [...(await this.replays.ofSet(set.id))].sort(newestFirst);
+    const live = await this.liveReplaysOf(replays, key);
+    const current =
+      stored ??
+      calibrationFrom(
+        { station: set.station, setId: set.id, ...key },
+        live
+          .filter((each) => measuredBy(each.outcome(), { isLive: true }))
+          .reverse()
+          .map((each) => this.measureOf(each)),
+        this.standard,
+      );
+
+    return calibrationStatusOf({
+      current,
+      newest: current ?? (await this.calibrations.newestAt(stationId)),
+      measuring: live.find((each) => each.isDispatching)?.id ?? null,
+      standard: this.standard,
+    });
+  }
+
+  async start(set: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {
+    const config = await this.configs.live(
+      set.station.lineId,
+      set.station.stationId,
+    );
+
+    const ceiling = config?.threshold?.ceiling;
+
+    if (!ceiling) {
+      return { outcome: 'no-replay-check' };
+    }
+    if (set.entries.length === 0) {
+      return { outcome: 'no-runs-to-replay' };
+    }
+
+    // The locked set lets one request start the replay.
+    return this.transaction.inTransaction(async () => {
+      const locked = (await this.sets.locked(set.id)) ?? set;
+
+      if (await this.searches.activeAtStation(set.station.stationId)) {
+        return { outcome: 'searching' };
+      }
+
+      const measuring = (await this.statusOf(locked))?.measuring ?? null;
+
+      if (measuring) {
+        return { outcome: 'measuring', replayId: measuring };
+      }
+
+      const candidate = await this.live.taken(locked);
+      const replayId = ReplayId.of(this.ids.generate());
+
+      await this.replays.add(
+        Replay.start({
+          id: replayId,
+          set: locked.snapshot,
+          candidate: candidate.asReplayed,
+          baseline: false,
+          ceiling,
+          repeats: TRACKING_REPEATS,
+          at: this.clock.now(),
+          by,
+        }),
+      );
+
+      return { outcome: 'started', replayId };
+    });
+  }
+
+  private async liveKeyOf(set: ReplaySet): Promise<LiveKey | null> {
+    const config = await this.configs.live(
+      set.station.lineId,
+      set.station.stationId,
+    );
+
+    return config
+      ? {
+          fingerprint: config.fingerprint,
+          rubricVersion: config.scoring.rubricVersion,
+        }
+      : null;
+  }
+
+  private async liveReplaysOf(
+    replays: readonly Replay[],
+    key: LiveKey,
+  ): Promise<readonly Replay[]> {
+    const candidates = await this.candidates.findMany(
+      replays.map((each) => each.candidateId),
+    );
+
+    return replays.filter((each) => {
+      const candidate = candidates.find((one) =>
+        one.id.equals(each.candidateId),
+      );
+
+      return (
+        candidate !== undefined &&
+        candidate.fingerprint.equals(key.fingerprint) &&
+        each.rubricVersion === key.rubricVersion &&
+        measuresCalibration(each.outcome(), candidate)
+      );
+    });
+  }
+
+  private measureOf(replay: Replay): CalibrationMeasure {
+    const outcome = replay.outcome();
+    const verdicts = new Map(
+      replay.entries.map((each) => [each.position, each.verdict]),
+    );
+
+    return {
+      replayId: replay.id,
+      figures: calibrationFiguresOf(outcome),
+      passRule: calibrationPassRuleOf(
+        outcome,
+        (position) => verdicts.get(position) ?? null,
+      ),
+      at: replay.endedAt ?? this.clock.now(),
+    };
+  }
+}

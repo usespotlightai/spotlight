@@ -1,9 +1,12 @@
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  Pattern,
+  type PatternStage,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { FixProof } from '@maintenance/domain/services/fix-proof';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { describe, expect, it } from 'vitest';
+import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const AT = new Date('2026-12-02T10:00:00.000Z');
 const PR = 'https://github.com/acme/api/pull/7';
@@ -82,45 +85,12 @@ describe('the verdict on a filed fix', () => {
     ).toEqual([]);
   });
 
-  it('is not rehydrated with a verdict while no task fixes it', () => {
-    const judged = aFiledPattern('p', AT).judged(
-      PR,
-      HEAD,
-      proofOf('proved'),
-      AT,
-    );
-    const fields = {
-      id: judged.id,
-      workspaceId: judged.workspaceId,
-      teamId: judged.teamId,
-      lineId: judged.lineId,
-      key: judged.key,
-      summary: judged.summary,
-      type: judged.type,
-      evidence: judged.evidence,
-      state: judged.state,
-      route: judged.route,
-      surfacedAt: judged.surfacedAt,
-      fixingSince: judged.fixingSince,
-      searchClaimedAt: judged.searchClaimedAt,
-      searchEnd: judged.searchEnd,
-      configFix: judged.configFix,
-      fixProofs: judged.fixProofs,
-      fixRevert: judged.fixRevert,
-      dismissal: judged.dismissal,
-      history: judged.history,
-      version: judged.version,
-    };
+  it('keeps a verdict only while a task fixes it', () => {
+    type Proving = Extract<PatternStage, { fixProofs: unknown }>;
 
-    expect(Pattern.rehydrate(fields).fixProofs).toHaveLength(1);
-    expect(() =>
-      Pattern.rehydrate({ ...fields, state: 'surfaced', route: null }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Pattern.rehydrate({
-        ...fields,
-        fixProofs: [...fields.fixProofs, ...fields.fixProofs],
-      }),
-    ).toThrow(InconsistentStateError);
+    expectTypeOf<Proving['kind']>().toEqualTypeOf<'filed' | 'fixing'>();
+    expectTypeOf<Proving['route']>().toEqualTypeOf<
+      Extract<PatternRoute, { kind: 'task' }>
+    >();
   });
 });

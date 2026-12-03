@@ -90,6 +90,7 @@ const pattern = (
   surfacedAt: hoursAgo(5),
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
   fixProofs: [],
@@ -128,6 +129,7 @@ const usagePattern = (
   surfacedAt: hoursAgo(1),
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
   fixProofs: [],
@@ -336,6 +338,7 @@ const seed = (): Record<string, PatternRecord> => ({
         taskId: FIX_TASK_ID,
         memoryId: null,
         upkeepId: null,
+        by: null,
       },
       historyCheck: {
         command: 'npm run lint',
@@ -385,6 +388,7 @@ const seed = (): Record<string, PatternRecord> => ({
         taskId: FILED_FIX_TASK_ID,
         memoryId: null,
         upkeepId: null,
+        by: null,
       },
       historyCheck: {
         command: 'npx vitest run test/migrations',
@@ -1095,6 +1099,7 @@ export const lineMaintenanceOf = (
     lineId,
     enabled: !needsStation,
     automatic: false,
+    searches: false,
     maxOpen: MAX_OPEN,
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
@@ -1144,11 +1149,17 @@ export const patternDetailOf = (
   const filingBlock = filingBlockOf(record.pattern, records);
 
   return record.pattern.source === 'usage'
-    ? { source: 'usage', pattern: record.pattern, filingBlock }
+    ? {
+        source: 'usage',
+        pattern: record.pattern,
+        filingBlock,
+        configChangedAt: null,
+      }
     : {
         source: 'corrections',
         pattern: record.pattern,
         filingBlock,
+        configChangedAt: null,
         corrections: record.corrections,
       };
 };

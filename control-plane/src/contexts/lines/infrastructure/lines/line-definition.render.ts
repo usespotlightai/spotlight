@@ -6,6 +6,7 @@ import type {
 } from '@lines/application/contracts/line-definition.contract';
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { Station } from '@lines/domain/entities/station.entity';
+import { CanaryPolicy } from '@lines/domain/value-objects/canary-policy.vo';
 import type { Reaction } from '@lines/domain/value-objects/reaction.vo';
 import type {
   LineSearchPolicy,
@@ -164,6 +165,10 @@ export const renderLine = (line: Line): LineDefinition => {
             ...present('station', line.maintenance.station?.value ?? null),
             maxOpen: line.maintenance.maxOpen,
             file: line.maintenance.file,
+            search: line.maintenance.search,
+            ...(line.maintenance.canary.equals(CanaryPolicy.DEFAULT)
+              ? {}
+              : { canary: line.maintenance.canary.toPrimitives() }),
           },
         }
       : {}),

@@ -1,6 +1,7 @@
 import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -13,6 +14,10 @@ import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
 import { InvalidDispatchTransitionError } from '@work/domain/exceptions/invalid-dispatch-transition.error';
+import {
+  DISPATCH_LIFECYCLE,
+  type DispatchStatus,
+} from '@work/domain/lifecycles/dispatch.lifecycle';
 import { handsOverOnEnd } from '@work/domain/services/hand-over';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import type { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
@@ -24,23 +29,32 @@ import {
   stationOfDispatch,
   taskOfDispatch,
 } from '@work/domain/value-objects/dispatch-subject';
+import type { DispatchVariant } from '@work/domain/value-objects/dispatch-variant';
 import type { StationConfig } from '@work/domain/value-objects/station-config.vo';
+
+export type DispatchStage = StateOf<
+  DispatchStatus,
+  {
+    ordered: { readonly order: DispatchOrder };
+    enqueued: object;
+    refused: { readonly because: DispatchRefusal };
+  }
+>;
 
 interface DispatchState {
   readonly id: RunId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId | null;
   readonly subject: DispatchSubject;
-  readonly order: DispatchOrder | null;
   readonly briefedTask: BriefedTask | null;
   readonly briefing: string | null;
   readonly briefedMemories: BriefedMemories;
   readonly configuredAs: StationConfig | null;
+  readonly variant: DispatchVariant | null;
   readonly repositories: readonly Repository[];
   readonly toolsOnMarks: readonly Tool[];
   readonly orderedAt: Date;
-  readonly enqueued: boolean;
-  readonly refused: DispatchRefusal | null;
+  readonly stage: DispatchStage;
   readonly detachedAt: Date | null;
   readonly ending: DispatchEnding | null;
   readonly superseded: boolean;
@@ -51,6 +65,7 @@ type Ordering = Pick<
   DispatchState,
   'id' | 'workspaceId' | 'teamId' | 'subject' | 'configuredAs'
 > & {
+  readonly variant?: DispatchVariant | null;
   readonly briefedTask?: BriefedTask | null;
   readonly briefing?: string | null;
   readonly briefedMemories?: BriefedMemories;
@@ -99,6 +114,10 @@ const problemOf = (state: DispatchState): string | null => {
     return 'records a tool enabled on its task’s marks twice, or one its station config lists';
   }
 
+  if (state.variant && (state.subject.kind !== 'task' || !state.configuredAs)) {
+    return 'runs a station variant without a task or a station config';
+  }
+
   if (state.subject.kind === 'trial' && !state.configuredAs) {
     return 'tries a station without the station config it tries';
   }
@@ -106,6 +125,8 @@ const problemOf = (state: DispatchState): string | null => {
   if (state.briefedTask && !station?.equals(state.briefedTask.stationId)) {
     return 'records a task briefed at another station';
   }
+
+  const { stage } = state;
 
   if (state.superseded && state.subject.kind !== 'task') {
     return 'is superseded though no task holds it';
@@ -115,22 +136,15 @@ const problemOf = (state: DispatchState): string | null => {
     return 'is superseded though its task held it or it did not fail';
   }
 
-  if (state.order && !state.order.fits(state.subject.kind, state.id)) {
+  if (
+    stage.kind === 'ordered' &&
+    !stage.order.fits(state.subject.kind, state.id)
+  ) {
     return 'carries the order of another run';
   }
 
-  if (state.refused && state.enqueued) {
-    return 'was both refused and enqueued';
-  }
-
-  if (state.subject.kind === 'trial' && state.enqueued) {
+  if (state.subject.kind === 'trial' && stage.kind === 'enqueued') {
     return 'is a trial, which its requester enqueues, yet records an enqueue';
-  }
-
-  if (!state.enqueued && !state.refused && !state.order) {
-    return state.subject.kind === 'trial'
-      ? 'is a trial without the order its requester enqueues'
-      : 'waits to be enqueued without an order';
   }
 
   return null;
@@ -147,7 +161,10 @@ export class Dispatch extends EventRecorder {
   static ordered(
     input: Ordering & { readonly order: DispatchOrder },
   ): Dispatch {
-    const dispatch = Dispatch.created(Dispatch.workedBy(input), input.order);
+    const dispatch = Dispatch.created(Dispatch.workedBy(input), {
+      kind: 'ordered',
+      order: input.order,
+    });
 
     dispatch.record(new DispatchOrdered(input.id, input.workspaceId));
 
@@ -155,11 +172,10 @@ export class Dispatch extends EventRecorder {
   }
 
   static unorderable(input: Ordering): Dispatch {
-    const refused = Dispatch.created(
-      Dispatch.workedBy(input),
-      null,
-      'no-order',
-    );
+    const refused = Dispatch.created(Dispatch.workedBy(input), {
+      kind: 'refused',
+      because: 'no-order',
+    });
 
     refused.recordRefusal('no-order');
 
@@ -175,7 +191,7 @@ export class Dispatch extends EventRecorder {
       );
     }
 
-    return Dispatch.created(input, input.order);
+    return Dispatch.created(input, { kind: 'ordered', order: input.order });
   }
 
   private static workedBy(input: Ordering): Ordering {
@@ -188,26 +204,21 @@ export class Dispatch extends EventRecorder {
     return input;
   }
 
-  private static created(
-    input: Ordering,
-    order: DispatchOrder | null,
-    refused: DispatchRefusal | null = null,
-  ): Dispatch {
+  private static created(input: Ordering, stage: DispatchStage): Dispatch {
     const state: DispatchState = {
       id: input.id,
       workspaceId: input.workspaceId,
       teamId: input.teamId,
       subject: input.subject,
-      order,
       briefedTask: input.briefedTask ?? null,
       briefing: input.briefing ?? null,
       briefedMemories: input.briefedMemories ?? BriefedMemories.none(),
       configuredAs: input.configuredAs,
+      variant: input.variant ?? null,
       repositories: [...(input.repositories ?? [])],
       toolsOnMarks: input.toolsOnMarks ?? [],
       orderedAt: input.now,
-      enqueued: false,
-      refused,
+      stage,
       detachedAt: null,
       ending: null,
       superseded: false,
@@ -254,8 +265,14 @@ export class Dispatch extends EventRecorder {
     return this.state.subject;
   }
 
+  get stage(): DispatchStage {
+    return this.state.stage;
+  }
+
   get order(): DispatchOrder | null {
-    return this.state.order;
+    const { stage } = this.state;
+
+    return stage.kind === 'ordered' ? stage.order : null;
   }
 
   get briefedTask(): BriefedTask | null {
@@ -274,6 +291,10 @@ export class Dispatch extends EventRecorder {
     return this.state.configuredAs;
   }
 
+  get variant(): DispatchVariant | null {
+    return this.state.variant;
+  }
+
   // The repositories its task's run checks out, each by its full owner/name.
   get repositories(): readonly Repository[] {
     return this.state.repositories;
@@ -288,11 +309,13 @@ export class Dispatch extends EventRecorder {
   }
 
   get enqueued(): boolean {
-    return this.state.enqueued;
+    return this.state.stage.kind === 'enqueued';
   }
 
   get refusedBecause(): DispatchRefusal | null {
-    return this.state.refused;
+    const { stage } = this.state;
+
+    return stage.kind === 'refused' ? stage.because : null;
   }
 
   get detachedAt(): Date | null {
@@ -311,8 +334,12 @@ export class Dispatch extends EventRecorder {
     return this.state.version;
   }
 
+  get status(): DispatchStatus {
+    return this.state.stage.kind;
+  }
+
   get settled(): boolean {
-    return this.state.enqueued || this.state.refused !== null;
+    return DISPATCH_LIFECYCLE.isTerminal(this.status);
   }
 
   enqueuedAsRun(): Dispatch {
@@ -322,17 +349,22 @@ export class Dispatch extends EventRecorder {
       );
     }
 
-    if (this.state.refused) {
-      throw new InvalidDispatchTransitionError(
-        `Run ${this.id.value} was refused. It cannot be enqueued.`,
-      );
-    }
-
-    if (this.state.enqueued) {
+    if (this.status === 'enqueued') {
       return this;
     }
 
-    const enqueued = this.with({ enqueued: true, order: null });
+    const enqueued = this.with({
+      stage: {
+        kind: DISPATCH_LIFECYCLE.next(
+          'enqueue',
+          this.status,
+          () =>
+            new InvalidDispatchTransitionError(
+              `Run ${this.id.value} was refused. It cannot be enqueued.`,
+            ),
+        ),
+      },
+    });
 
     if (this.state.briefedMemories.briefed.length > 0) {
       enqueued.record(
@@ -352,21 +384,29 @@ export class Dispatch extends EventRecorder {
   }
 
   refusedFor(because: DispatchRefusal): Dispatch {
-    if (this.state.refused) {
+    if (this.status === 'refused') {
       return this;
     }
 
-    if (this.state.enqueued || this.state.ending) {
-      throw new InvalidDispatchTransitionError(
-        `Run ${this.id.value} is already ${this.state.ending ? 'ended' : 'enqueued'}. It cannot be refused.`,
-      );
+    const kind = DISPATCH_LIFECYCLE.next('refuse', this.status, () =>
+      this.cannotBeRefused(),
+    );
+
+    if (this.state.ending) {
+      throw this.cannotBeRefused();
     }
 
-    const refused = this.with({ refused: because, order: null });
+    const refused = this.with({ stage: { kind, because } });
 
     refused.recordRefusal(because);
 
     return refused;
+  }
+
+  private cannotBeRefused(): InvalidDispatchTransitionError {
+    return new InvalidDispatchTransitionError(
+      `Run ${this.id.value} is already ${this.state.ending ? 'ended' : 'enqueued'}. It cannot be refused.`,
+    );
   }
 
   private recordRefusal(because: DispatchRefusal): void {
@@ -446,7 +486,7 @@ export class Dispatch extends EventRecorder {
 
     if (
       this.state.superseded ||
-      this.state.refused ||
+      this.state.stage.kind === 'refused' ||
       subject.kind !== 'task' ||
       !this.state.detachedAt ||
       !this.state.ending?.failed

@@ -1,4 +1,10 @@
-import { type KeyboardEvent, type SubmitEvent, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type SubmitEvent,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 
 import { AttachButton } from '@/components/shared/attachment/AttachButton';
 import { PendingAttachments } from '@/components/shared/attachment/PendingAttachments';
@@ -16,7 +22,9 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Switch } from '@/components/ui/switch';
 import { useAttachments } from '@/hooks/useAttachments';
+import { readinessOf } from '@/lib/attachments-machine';
 import { messageOf } from '@/lib/error';
+import { NEW_TASK_EDITING, newTaskForm } from '@/lib/new-task-machine';
 import { nonEmpty } from '@/lib/non-empty';
 import type { NewTask } from '@/lib/task';
 
@@ -41,15 +49,17 @@ export function NewTaskDialog({
   const description = useRef('');
   const [more, setMore] = useState(false);
   const [round, setRound] = useState(0);
-  const [creating, setCreating] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [form, dispatch] = useReducer(newTaskForm, NEW_TASK_EDITING);
   const draft = useAttachments(slug);
+  const creating = form.state === 'creating';
+  const refusal = form.state === 'editing' ? form.refusal : null;
 
-  const uncreatable = !title.trim() || draft.uploading || creating;
+  const uncreatable =
+    !title.trim() || readinessOf(draft.attachments) !== 'ready' || creating;
 
   const reset = () => {
+    dispatch({ type: 'reset' });
     setTitle('');
-    setRefusal(null);
     description.current = '';
     draft.clear();
     setRound((each) => each + 1);
@@ -61,7 +71,7 @@ export function NewTaskDialog({
       return;
     }
 
-    setCreating(true);
+    dispatch({ type: 'submitted' });
     try {
       await onCreate({
         title: title.trim(),
@@ -69,11 +79,10 @@ export function NewTaskDialog({
         attachments: draft.ids,
       });
     } catch (thrown) {
-      setCreating(false);
-      setRefusal(messageOf(thrown));
+      dispatch({ type: 'refused', refusal: messageOf(thrown) });
       return;
     }
-    setCreating(false);
+    dispatch({ type: 'created' });
 
     if (more) {
       reset();
@@ -93,7 +102,7 @@ export function NewTaskDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next || !creating) && onOpenChange(next)}
       onOpenChangeComplete={(open) => !open && reset()}
     >
       <DialogContent className="sm:max-w-xl">
@@ -125,7 +134,7 @@ export function NewTaskDialog({
               value={title}
               onChange={(event) => {
                 setTitle(event.target.value);
-                setRefusal(null);
+                dispatch({ type: 'edited' });
               }}
               placeholder="Task title"
               aria-label="Task title"

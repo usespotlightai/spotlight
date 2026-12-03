@@ -79,6 +79,23 @@ describe('a correction', () => {
     expect(noted().revert).toBeNull();
   });
 
+  it('goes to the run that wrote what it is about (R8-22)', () => {
+    const said = noted();
+    const build = {
+      runId: RunId.of('run_build'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_implementation'),
+    };
+    const moved = said.attributedTo(build);
+
+    expect([moved.runId, moved.stationId, moved.version]).toEqual([
+      build.runId,
+      build.stationId,
+      said.version,
+    ]);
+    expect(moved.attributedTo(build)).toBe(moved);
+  });
+
   it('finds the last revert among the corrections of a task', () => {
     const revertBy = (number: number, at: Date) =>
       noted({

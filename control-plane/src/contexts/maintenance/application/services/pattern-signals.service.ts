@@ -1,0 +1,132 @@
+import type {
+  RunMeasure,
+  RunMeasuresPort,
+} from '@maintenance/application/ports/run-measures.port';
+import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { showsSignal } from '@maintenance/domain/services/pattern-signal';
+import {
+  runDigestOf,
+  undigestibleDigestOf,
+} from '@maintenance/domain/services/run-digests';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import type { PatternSignal } from '@maintenance/domain/value-objects/failure-mode';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export interface SignalRunsRead {
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly signal: PatternSignal;
+  readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
+}
+
+const FROM_JOURNAL: readonly PatternSignal['mode'][] = [
+  'failing-tool-call',
+  'retry-loop',
+  'rediscovery',
+  'wasted-order',
+  'slow-setup',
+];
+
+const NO_MEASURE: RunMeasure = { context: null, cost: null };
+
+// Journals read at once; a replay scores tens of runs.
+const RUNS_AT_ONCE = 8;
+
+// Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, or from what they measured.
+export class PatternSignals {
+  constructor(
+    private readonly trails: RunTrailsPort,
+    private readonly measures: RunMeasuresPort,
+    private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
+  ) {}
+
+  async scored(
+    read: SignalRunsRead,
+  ): Promise<ReadonlyMap<string, boolean | null>> {
+    const fromJournal = FROM_JOURNAL.includes(read.signal.mode);
+    const runIds = read.runs.map((each) => each.runId);
+    const attempts = fromJournal
+      ? await this.trails.recordedAttemptsOf(runIds)
+      : new Map<string, readonly number[]>();
+    const measures =
+      fromJournal || read.signal.mode === 'judged-claim'
+        ? new Map<string, RunMeasure>()
+        : await this.measures.of(runIds);
+    const scored = new Map<string, boolean | null>();
+
+    for (let at = 0; at < read.runs.length; at += RUNS_AT_ONCE) {
+      const batch = read.runs.slice(at, at + RUNS_AT_ONCE);
+      const digests = await Promise.all(
+        batch.map((each) =>
+          fromJournal
+            ? this.digestsOf(read, each, attempts.get(each.runId.value) ?? [])
+            : Promise.resolve([]),
+        ),
+      );
+
+      batch.forEach((each, place) => {
+        const measure = measures.get(each.runId.value) ?? NO_MEASURE;
+
+        scored.set(
+          each.runId.value,
+          showsSignal(read.signal, {
+            // Only the detectors' grouping reads when a run began.
+            run: { ...each, beganAt: this.clock.now() },
+            digests: digests[place] ?? [],
+            context: measure.context,
+            cost: measure.cost,
+          }),
+        );
+      });
+    }
+
+    return scored;
+  }
+
+  private async digestsOf(
+    read: SignalRunsRead,
+    run: { readonly runId: RunId; readonly taskId: TaskId },
+    attempts: readonly number[],
+  ): Promise<RunDigest[]> {
+    const digests: RunDigest[] = [];
+
+    for (const attempt of attempts) {
+      const now = this.clock.now();
+      const recorded = {
+        runId: run.runId,
+        attempt,
+        workspaceId: read.workspaceId,
+        teamId: read.teamId,
+        taskId: run.taskId,
+        recordedAt: now,
+      };
+      const digesting = { digestedAt: now, shape: DIGEST_SHAPE };
+
+      try {
+        const trail = await this.trails.trailOf(run.runId, attempt);
+
+        digests.push(
+          runDigestOf(
+            { ...recorded, trail: trail.kind === 'read' ? trail.trail : null },
+            digesting,
+          ),
+        );
+      } catch (error) {
+        this.logger.warn(
+          { err: error, runId: run.runId.value, attempt },
+          'Spotlight cannot read this run attempt for a pattern signal, so the run is scored without it.',
+        );
+        digests.push(undigestibleDigestOf(recorded, digesting));
+      }
+    }
+
+    return digests;
+  }
+}

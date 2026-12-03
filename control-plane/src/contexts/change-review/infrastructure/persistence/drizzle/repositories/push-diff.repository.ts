@@ -6,7 +6,9 @@ import { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
+import { pushDiffStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/push-diff.mapper';
 import { pushDiff } from '@change-review/infrastructure/persistence/drizzle/schemas/push-diff.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -64,28 +66,34 @@ const toPushDiff = (row: Row): PushDiff =>
       row.placement,
       nonEmpty(row.placementImage) ? RunnerImage.of(row.placementImage) : null,
     ),
-    status: row.status,
-    failure: row.failure,
-    claim: RunnerClaim.rehydrate({
-      claimedBy: nonEmpty(row.claimedBy) ? RunnerId.of(row.claimedBy) : null,
-      attempts: row.attempts,
-      leaseExpiresAt: row.leaseExpiresAt,
-      claimedAt: row.claimedAt,
+    stage: pushDiffStageOf({
+      status: row.status,
+      failure: row.failure,
+      assignment: RunnerAssignment.of({
+        claim: RunnerClaim.rehydrate({
+          claimedBy: nonEmpty(row.claimedBy)
+            ? RunnerId.of(row.claimedBy)
+            : null,
+          attempts: row.attempts,
+          leaseExpiresAt: row.leaseExpiresAt,
+          claimedAt: row.claimedAt,
+        }),
+        reservation:
+          nonEmpty(row.reservedFor) &&
+          nonEmpty(row.reservedPool) &&
+          row.reservedUntil
+            ? RunnerReservation.of(
+                RunnerId.of(row.reservedFor),
+                PoolId.of(row.reservedPool),
+                row.reservedUntil,
+              )
+            : null,
+        provisioning: Provisioning.rehydrate(
+          row.provisionAttempts,
+          row.nextProvisionAttemptAt,
+        ),
+      }),
     }),
-    reservation:
-      nonEmpty(row.reservedFor) &&
-      nonEmpty(row.reservedPool) &&
-      row.reservedUntil
-        ? RunnerReservation.of(
-            RunnerId.of(row.reservedFor),
-            PoolId.of(row.reservedPool),
-            row.reservedUntil,
-          )
-        : null,
-    provisioning: Provisioning.rehydrate(
-      row.provisionAttempts,
-      row.nextProvisionAttemptAt,
-    ),
     recordedAt: row.recordedAt,
     version: row.version,
   });

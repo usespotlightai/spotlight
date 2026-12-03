@@ -7,6 +7,7 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -31,6 +32,7 @@ beforeAll(async () => {
     history,
     partial<WorkTaskLookupPort>({}),
     partial<FiledTasksPort>({}),
+    partial<TaskRunOutputsPort>({}),
   );
 }, 60_000);
 

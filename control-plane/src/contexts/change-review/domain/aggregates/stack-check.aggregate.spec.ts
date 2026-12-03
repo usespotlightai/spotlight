@@ -13,7 +13,10 @@ import {
   type DiffFile,
 } from '@change-review/domain/value-objects/diff.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
-import { WAITING_LIMIT_MS } from '@change-review/domain/value-objects/runner-assignment.vo';
+import {
+  RunnerAssignment,
+  WAITING_LIMIT_MS,
+} from '@change-review/domain/value-objects/runner-assignment.vo';
 import {
   RunnerClaim,
   MAX_ATTEMPTS,
@@ -180,7 +183,9 @@ const kinds = (check: StackCheck) =>
 const rehydrated = ({
   recheck = false,
   ...over
-}: Record<string, unknown> & { recheck?: boolean }) =>
+}: Partial<Parameters<typeof StackCheck.rehydrate>[0]> & {
+  recheck?: boolean;
+}) =>
   StackCheck.rehydrate({
     id: StackCheckId.of(ChangeStackId.of('stack-1'), recheck),
     runId: RunId.of('run-1'),
@@ -190,14 +195,10 @@ const rehydrated = ({
     workspaceId: WorkspaceId.of('workspace-1'),
     request: CheckRequest.of('npx tsc --noEmit', null),
     stack: RepositoryStack.of({ repository: null, startedAt: LATER }),
-    status: 'waiting',
+    stage: { kind: 'waiting', assignment: RunnerAssignment.none() },
     entries: [],
     redraftCount: 0,
-    outcome: null,
-    claim: RunnerClaim.none(),
     waitingSince: LATER,
-    reservation: null,
-    provisioning: Provisioning.none(),
     version: 0,
     ...over,
   });
@@ -441,29 +442,6 @@ describe('StackCheck', () => {
     expect(kinds(checked)).toEqual(['stack-check.checked']);
   });
 
-  it('drops a reservation when it takes redrafted layers', () => {
-    const failing = checking().recordResult(
-      RUNNER,
-      planned(),
-      [step(WHOLE_STEP, true), step('c1.l1', false, 'error')],
-      LATER,
-    );
-    const redrafting = rehydrated({
-      status: 'redrafting',
-      outcome: failing.outcome,
-      reservation: RunnerReservation.from(
-        RUNNER,
-        PoolId.of('pool_burst'),
-        LATER,
-      ),
-    });
-
-    const again = redrafting.redrafted(stack().entries(), LATER);
-
-    expect(again.reservation).toBeNull();
-    expect(kinds(again)).toEqual(['stack-check.reservation-dropped']);
-  });
-
   it('redrafts at most once', () => {
     const failing = (check: StackCheck) =>
       check
@@ -481,9 +459,6 @@ describe('StackCheck', () => {
   });
 
   it('does not come back in a state it could not have entered', () => {
-    expect(() => rehydrated({ status: 'checked' })).toThrow(
-      InconsistentStateError,
-    );
     expect(() => rehydrated({ redraftCount: -1 })).toThrow(
       InconsistentStateError,
     );
@@ -1086,17 +1061,23 @@ describe('StackCheck', () => {
 
     it('counts no failure while a runner has its lease', () => {
       const leased = rehydrated({
-        claim: RunnerClaim.rehydrate({
-          claimedBy: OTHER,
-          attempts: 1,
-          leaseExpiresAt: new Date(LATER.getTime() + 10 * 60_000),
-          claimedAt: LATER,
-        }),
-        reservation: RunnerReservation.from(
-          RUNNER,
-          PoolId.of('pool_burst'),
-          LATER,
-        ),
+        stage: {
+          kind: 'waiting',
+          assignment: RunnerAssignment.of({
+            claim: RunnerClaim.rehydrate({
+              claimedBy: OTHER,
+              attempts: 1,
+              leaseExpiresAt: new Date(LATER.getTime() + 10 * 60_000),
+              claimedAt: LATER,
+            }),
+            reservation: RunnerReservation.from(
+              RUNNER,
+              PoolId.of('pool_burst'),
+              LATER,
+            ),
+            provisioning: Provisioning.none(),
+          }),
+        },
       });
 
       expect(leased.provisionFailed(RUNNER, HTTP_ERROR, LATER)).toBe(leased);
@@ -1120,13 +1101,16 @@ describe('StackCheck', () => {
         5,
       );
       const check = rehydrated({
-        status: 'skipped',
-        outcome: {
-          status: 'skipped',
-          skip,
-          whole: null,
-          layers: [],
-          checkedAt: LATER,
+        stage: {
+          kind: 'skipped',
+          outcome: {
+            status: 'skipped',
+            skip,
+            whole: null,
+            layers: [],
+            checkedAt: LATER,
+          },
+          history: { attempts: 0, provisioning: Provisioning.none() },
         },
         version: 1,
       });
@@ -1306,6 +1290,21 @@ describe('StackCheck, rechecked', () => {
             : undefined,
       })),
     ).toEqual([{ kind: 'stack-check.checked', recheck: true }]);
+  });
+
+  it('never requests to redraft a trial’s stack, which no person reads, and passes on the whole change', () => {
+    const found = trialCheck().recordResult(
+      RUNNER,
+      planned(),
+      [step(WHOLE_STEP, true), step('c1.l1', false)],
+      LATER,
+    );
+
+    expect(found.status).toBe('checked');
+    expect(found.wholeFailed).toBe(false);
+    expect(found.pullEvents().map((event) => event.kind)).toEqual([
+      'stack-check.checked',
+    ]);
   });
 
   it('is recheckable only as a trial’s first check that found something', () => {

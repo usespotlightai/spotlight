@@ -3,6 +3,7 @@ import {
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
+import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
@@ -27,10 +28,7 @@ import {
   type ReplayEndState,
 } from '@replays/domain/value-objects/replay-state';
 import { REPLAY_STOP_CAUSES } from '@replays/domain/value-objects/replay-stop-cause';
-import {
-  SEARCH_ITERATION_KINDS,
-  SEARCH_ITERATION_STATES,
-} from '@replays/domain/value-objects/search-iteration.vo';
+import { SEARCH_ITERATION_KINDS } from '@replays/domain/value-objects/search-iteration.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import {
@@ -54,6 +52,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -63,6 +62,13 @@ export const unreplayableReason = pgEnum(
   'unreplayable_reason',
   UNREPLAYABLE_REASONS,
 );
+
+export interface StoredHidingFinding {
+  readonly kind: string;
+  readonly verdict: string;
+  readonly field: string;
+  readonly quote: string;
+}
 
 export const replayCandidateKind = pgEnum(
   'replay_candidate_kind',
@@ -95,7 +101,11 @@ export const searchSkipReason = pgEnum(
 
 export type StoredSearchPick =
   | { readonly outcome: 'picked'; readonly candidateId: string }
-  | { readonly outcome: 'declined'; readonly reason: SearchPickDecline };
+  | {
+      readonly outcome: 'declined';
+      readonly reason: SearchPickDecline;
+      readonly compared?: number;
+    };
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',
@@ -137,6 +147,14 @@ export interface StoredEntryChecks {
 export interface StoredSkippedHook {
   readonly hook: string;
   readonly because: string;
+}
+
+export interface StoredPassRule {
+  readonly claims: number;
+  readonly matchedRuns: number;
+  readonly claimsMet: readonly number[];
+  readonly passThreshold: number | null;
+  readonly succeededAtThreshold: number | null;
 }
 
 export interface StoredEntryReason {
@@ -212,6 +230,8 @@ export interface StoredSearchReplay {
   readonly end: ReplayEndState | null;
   readonly spent: number | null;
   readonly unpriced: number;
+  readonly measured?: number;
+  readonly ceiling?: number | null;
 }
 
 export interface StoredSearchProposal {
@@ -226,6 +246,15 @@ export interface StoredSearchRequest {
   readonly candidateId: string;
   readonly name: string;
   readonly requestedBy: string;
+}
+
+export interface StoredSearchAsk {
+  readonly id: string;
+  readonly name: string;
+  readonly hypothesis: string;
+  // Null when Spotlight asked by itself.
+  readonly requestedBy: string | null;
+  readonly from: number;
 }
 
 export interface StoredReflectedTask {
@@ -269,6 +298,8 @@ export interface StoredOutcomeEntry {
   readonly reasons: readonly StoredEntryReason[];
   readonly measures: {
     readonly steps: number | null;
+    // Absent in outcomes stored before errors were counted.
+    readonly errors?: number | null;
     readonly ms: number | null;
     readonly harnessCost: StoredMoney | null;
     readonly meteredCalls: number;
@@ -372,6 +403,10 @@ export const replayCandidate = pgTable(
     searchId: text('search_id'),
     iteration: integer('iteration'),
     hypothesis: text('hypothesis'),
+    hiding: jsonb('hiding')
+      .$type<StoredHidingFinding[]>()
+      .notNull()
+      .default([]),
     referenceCommit: text('reference_commit'),
     referencePullRequest: integer('reference_pull_request'),
     createdAt: timestamptz('created_at').notNull(),
@@ -464,6 +499,7 @@ export const replayEntry = pgTable(
     measured: boolean('measured').notNull().default(false),
     ms: doublePrecision('ms'),
     steps: integer('steps'),
+    errors: integer('errors'),
     changedLines: integer('changed_lines'),
     harnessCostAmount: amount('harness_cost_amount'),
     harnessCostCurrency: text('harness_cost_currency'),
@@ -589,6 +625,10 @@ export const replaySearch = pgTable(
       .default(sql`'[]'::jsonb`),
     droppedRequests: jsonb('dropped_requests')
       .$type<StoredSearchRequest[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    asks: jsonb('asks')
+      .$type<StoredSearchAsk[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     heldOut: jsonb('held_out')
@@ -773,6 +813,12 @@ export const configPullRequest = pgTable(
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
     dueAt: timestamptz('due_at'),
+    // Once merged: when, when the station first ran the proposed config, and when and how it was undone (reverted_by is null when an apply brought back the config it was based on).
+    mergedAt: timestamptz('merged_at'),
+    appliedAt: timestamptz('applied_at'),
+    revertedAt: timestamptz('reverted_at'),
+    revertedBy: text('reverted_by'),
+    revertReason: text('revert_reason'),
     createdAt: timestamptz('created_at').notNull(),
     updatedAt: timestamptz('updated_at').notNull(),
     version: integer('version').notNull().default(0),
@@ -781,6 +827,10 @@ export const configPullRequest = pgTable(
     check(
       'config_pull_request_retries_not_negative',
       sql`${table.retries} >= 0`,
+    ),
+    check(
+      'config_pull_request_merge_followed',
+      sql`(${table.state} = 'merged') = (${table.mergedAt} is not null) and (${table.state} = 'merged' or (${table.appliedAt} is null and ${table.revertedAt} is null)) and (${table.revertedAt} is not null or (${table.revertedBy} is null and ${table.revertReason} is null))`,
     ),
     uniqueIndex('config_pull_request_candidate_idx').on(
       table.searchId,
@@ -800,6 +850,9 @@ export const configPullRequest = pgTable(
     uniqueIndex('config_pull_request_open_station_idx')
       .on(table.stationId)
       .where(sql`${table.open}`),
+    index('config_pull_request_merged_line_idx')
+      .on(table.lineId)
+      .where(sql`${table.state} = 'merged' and ${table.revertedAt} is null`),
     index('config_pull_request_check_idx')
       .on(table.checkedAt)
       .where(sql`${table.state} = 'opened'`),
@@ -989,5 +1042,36 @@ export const replayRunDecision = pgTable(
       'replay_run_decision_unreplayable_reason',
       sql`(${table.decided} = 'unreplayable') = (${table.unreplayableReason} is not null)`,
     ),
+  ],
+);
+
+export const stationCalibration = pgTable(
+  'station_calibration',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id').notNull(),
+    setId: text('set_id').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    rubricVersion: text('rubric_version'),
+    replayId: text('replay_id').notNull(),
+    runs: integer('runs').notNull(),
+    succeeded: integer('succeeded').notNull(),
+    pairedTasks: integer('paired_tasks').notNull(),
+    discordantTasks: integer('discordant_tasks').notNull(),
+    passRule: jsonb('pass_rule').$type<StoredPassRule>(),
+    measuredAt: timestamptz('measured_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    unique('station_calibration_config_idx')
+      .on(table.stationId, table.fingerprint, table.rubricVersion)
+      .nullsNotDistinct(),
+    index('station_calibration_station_measured_idx').on(
+      table.stationId,
+      table.measuredAt,
+    ),
+    index('station_calibration_set_idx').on(table.setId),
   ],
 );

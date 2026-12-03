@@ -1,13 +1,29 @@
 import { InvalidCandidateError } from '@replays/domain/exceptions/invalid-candidate.error';
+import {
+  hidingFindingsOf,
+  hidingProblemsOf,
+  keptFindings,
+} from '@replays/domain/services/hiding-checks';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
+import type { StationChangeTestMode } from '@replays/domain/services/station-change-test';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type {
+  HidingFinding,
+  KeptFinding,
+} from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
 export type ProposedBlock =
-  | { readonly ok: true; readonly block: StationBlock }
+  | {
+      readonly ok: true;
+      readonly block: StationBlock;
+      readonly hashes: StationHashes;
+      readonly liveHashes: StationHashes;
+    }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 
 export type SearchedProposal =
@@ -15,12 +31,32 @@ export type SearchedProposal =
       readonly ok: true;
       readonly name: CandidateName;
       readonly hypothesis: Hypothesis;
+      readonly hiding: readonly KeptFinding[];
     }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 
 type Parsed<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly problem: ConfigurationProblem };
+
+export interface SearchSeedConfig {
+  readonly block: StationBlock;
+  readonly hashes: StationHashes;
+}
+
+const changesNothing = (
+  proposed: Extract<ProposedBlock, { ok: true }>,
+  seed: SearchSeedConfig,
+): boolean =>
+  proposed.hashes.runsAs(proposed.liveHashes) ||
+  proposed.hashes.runsAs(seed.hashes);
+
+const UNCHANGED = ConfigurationProblem.of({
+  path: '',
+  at: FieldPath.of(['station']),
+  reason:
+    'changes nothing the station runs with: it runs as the live config does, so replaying it would only measure the live config again. Change the prompt, harness, model, effort, profile, skills, tools, decisions or memories',
+});
 
 export const nameProblem = (reason: string): ConfigurationProblem =>
   ConfigurationProblem.of({ path: '', at: FieldPath.of(['name']), reason });
@@ -43,12 +79,11 @@ const parsed = <T>(field: string, made: () => T): Parsed<T> => {
   }
 };
 
-export const searchedProposalOf = (input: {
-  readonly name: string;
-  readonly hypothesis: string;
-  readonly seed: StationBlock;
-  readonly proposed: ProposedBlock;
-}): SearchedProposal => {
+const searchedOf = (
+  input: { readonly name: string; readonly hypothesis: string },
+  changeProblems: readonly ConfigurationProblem[],
+  hiding: readonly HidingFinding[] = [],
+): SearchedProposal => {
   const name = parsed('name', () => CandidateName.searched(input.name));
   const hypothesis = parsed('hypothesis', () =>
     Hypothesis.of(input.hypothesis),
@@ -56,12 +91,95 @@ export const searchedProposalOf = (input: {
   const problems = [
     ...(name.ok ? [] : [name.problem]),
     ...(hypothesis.ok ? [] : [hypothesis.problem]),
-    ...(input.proposed.ok
-      ? unsearchableChanges(input.seed, input.proposed.block)
-      : input.proposed.problems),
+    ...changeProblems,
+    ...hidingProblemsOf(hiding),
   ];
 
   return name.ok && hypothesis.ok && problems.length === 0
-    ? { ok: true, name: name.value, hypothesis: hypothesis.value }
+    ? {
+        ok: true,
+        name: name.value,
+        hypothesis: hypothesis.value,
+        hiding: keptFindings(hiding),
+      }
     : { ok: false, problems };
+};
+
+export const searchedProposalOf = (input: {
+  readonly name: string;
+  readonly hypothesis: string;
+  readonly seed: SearchSeedConfig;
+  readonly proposed: ProposedBlock;
+  // What the search was asked to fix, such as a pattern Spotlight found.
+  readonly askedAbout: readonly string[];
+}): SearchedProposal =>
+  searchedOf(
+    input,
+    [
+      ...(input.proposed.ok
+        ? unsearchableChanges(input.seed.block, input.proposed.block)
+        : input.proposed.problems),
+      ...(input.proposed.ok && changesNothing(input.proposed, input.seed)
+        ? [UNCHANGED]
+        : []),
+    ],
+    input.proposed.ok
+      ? hidingFindingsOf({
+          seed: input.seed.block,
+          candidate: input.proposed.block,
+          hypothesis: input.hypothesis,
+          askedAbout: input.askedAbout,
+        })
+      : [],
+  );
+
+type Searched = Extract<SearchedProposal, { ok: true }>;
+
+export type SearchedRequest<Requester> =
+  | (Searched & { readonly kind: 'proposal'; readonly requester: Requester })
+  | (Searched & {
+      readonly kind: 'ask';
+      readonly requester: Requester | null;
+    })
+  | Extract<SearchedProposal, { ok: false }>;
+
+const PROPOSED_BY_SPOTLIGHT = ConfigurationProblem.of({
+  path: '',
+  at: FieldPath.of(['station']),
+  reason:
+    'changes the config, and only a person proposes a change: Spotlight only asks a search to fix a pattern',
+});
+
+// A search request that changes nothing is an ask for the search agent, not a candidate. Spotlight (no requester) only asks.
+export const searchedRequestOf = <Requester>(input: {
+  readonly mode: StationChangeTestMode;
+  readonly name: string;
+  readonly hypothesis: string;
+  readonly seed: SearchSeedConfig;
+  readonly proposed: ProposedBlock;
+  readonly askedAbout: readonly string[];
+  readonly requester: Requester | null;
+}): SearchedRequest<Requester> => {
+  const asks =
+    input.mode === 'search' &&
+    input.proposed.ok &&
+    changesNothing(input.proposed, input.seed);
+
+  if (asks) {
+    const searched = searchedOf(input, []);
+
+    return searched.ok
+      ? { ...searched, kind: 'ask', requester: input.requester }
+      : searched;
+  }
+
+  const searched = searchedProposalOf(input);
+
+  if (!searched.ok) {
+    return searched;
+  }
+
+  return input.requester === null
+    ? { ok: false, problems: [PROPOSED_BY_SPOTLIGHT] }
+    : { ...searched, kind: 'proposal', requester: input.requester };
 };

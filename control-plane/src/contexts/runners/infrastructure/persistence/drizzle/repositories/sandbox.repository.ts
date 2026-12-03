@@ -4,19 +4,14 @@ import {
   UNIQUE_VIOLATION,
   violates,
 } from '@platform/persistence/drizzle/violations';
-import {
-  SANDBOX_STATES,
-  Sandbox,
-} from '@runners/domain/aggregates/sandbox.aggregate';
+import type { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
-import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
-import { HostId } from '@runners/domain/value-objects/host-id.vo';
-import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
-import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
-import { SandboxLease } from '@runners/domain/value-objects/sandbox-lease.vo';
-import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
+import type { HostId } from '@runners/domain/value-objects/host-id.vo';
+import type { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
+import type { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
+import { toSandbox } from '@runners/infrastructure/persistence/drizzle/mappers/sandbox.mapper';
 import {
   type SandboxLeaseRecord,
   type SandboxWarmRecord,
@@ -26,61 +21,12 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
-import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
-import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
-
-type Row = typeof sandbox.$inferSelect;
-
-const stateOf = (row: Row) => {
-  const state = SANDBOX_STATES.find((each) => each === row.state);
-
-  if (!state) {
-    throw new InconsistentStateError(
-      'sandbox',
-      `is in an unknown state (${row.state})`,
-    );
-  }
-
-  return state;
-};
-
-const leaseOf = (record: SandboxLeaseRecord): SandboxLease =>
-  SandboxLease.of(
-    LeaseHolder.of(record.kind, record.holder),
-    new Date(record.renewedAt),
-    record.attempt ?? null,
-  );
-
-const sourceOf = (row: Row): CredentialSource | null => {
-  if (row.poolId !== null) {
-    return CredentialSource.of('pool', row.poolId);
-  }
-
-  return row.trustId === null
-    ? null
-    : CredentialSource.of('trust', row.trustId);
-};
-
-const warmOf = (record: SandboxWarmRecord | null): WarmPart | null =>
-  record
-    ? WarmPart.of({
-        lineId: LineId.of(record.lineId),
-        placement: RunnerPlacement.ofLabelGroups(
-          record.labelGroups,
-          record.image === null ? null : RunnerImage.of(record.image),
-        ),
-        checkouts: record.checkouts,
-        fingerprint: record.fingerprint,
-      })
-    : null;
 
 const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
   warm
@@ -95,24 +41,6 @@ const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
         fingerprint: warm.fingerprint,
       }
     : null;
-
-const toSandbox = (row: Row): Sandbox =>
-  Sandbox.rehydrate({
-    id: SandboxId.of(row.id),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    key: row.key === null ? null : SandboxKey.of(row.key),
-    hostId: row.hostId === null ? null : HostId.of(row.hostId),
-    source: sourceOf(row),
-    tokenHash: row.tokenHash === null ? null : TokenHash.of(row.tokenHash),
-    state: stateOf(row),
-    leases: row.leases.map(leaseOf),
-    idleSince: row.idleSince,
-    startedAt: row.startedAt,
-    goneAt: row.goneAt,
-    warm: warmOf(row.warm),
-    retiring: row.retiring,
-    version: row.version,
-  });
 
 const columnsOf = (saved: Sandbox) => ({
   key: saved.key?.value ?? null,

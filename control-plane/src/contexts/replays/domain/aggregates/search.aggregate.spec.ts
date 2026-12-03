@@ -37,16 +37,15 @@ import { scoresOf } from '@replays/domain/services/search-scores';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
-import {
-  ATTEMPTS_PER_PROPOSAL,
-  SearchIteration,
-} from '@replays/domain/value-objects/search-iteration.vo';
+import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -98,7 +97,7 @@ const proposing = (
   names: readonly string[],
 ): Search =>
   names.reduce(
-    (built, name) => built.acceptProposal(run(number), proposal(name)),
+    (built, name) => built.acceptProposal(run(number), proposal(name), null),
     search,
   );
 
@@ -356,7 +355,7 @@ describe('Search', () => {
         }),
       );
       const needed = usd(8 * 3 * 0.079);
-      const ceiling = search.plannedReplay(SEED)?.ceiling ?? usd(0);
+      const ceiling = search.plannedReplay(SEED, null)?.ceiling ?? usd(0);
 
       expect(needed.isWithin(search.ceilingSplit.seed)).toBe(false);
       expect(needed.isWithin(ceiling)).toBe(true);
@@ -374,19 +373,52 @@ describe('Search', () => {
       expect(seeded.wantedIteration?.kind).toBe('request');
     });
 
-    it('ends, its ceiling reached, when its seed replay reached its ceiling', () => {
+    it('ends, its ceiling reached, when its seed replay reached its ceiling with nothing left for an iteration, or ran nothing', () => {
       const over = aSearch().recordReplayEndState(
         SEED,
         'ceiling-reached',
-        charged(50),
+        charged(95),
         NOW,
         searchRunIds(),
+        true,
+      );
+      const empty = aSearch().recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        charged(5),
+        NOW,
+        searchRunIds(),
+        true,
         true,
       );
 
       expect(over.current).toBe('finished');
       expect(over.stopReason).toBe('ceiling-reached');
       expect(over.iterations).toEqual([]);
+      expect(empty.stopReason).toBe('ceiling-reached');
+    });
+
+    it('runs its agent on what is left once its seed stopped at its share, and replays candidates only on the runs the seed reached', () => {
+      const runIds = searchRunIds();
+      const capped = aSearch().recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        charged(20),
+        NOW,
+        runIds,
+        true,
+      );
+
+      expect(capped.current).toBe('searching');
+      expect(capped.wantedIteration?.kind).toBe('propose');
+
+      const proposed = proposing(capped, 1, ['one']);
+      const reached = proposed.split.searchedRuns.slice(0, 2);
+
+      expect(
+        present(proposed.plannedReplay(ReplayId.of('replay_one'), reached))
+          .runSubset,
+      ).toEqual(reached);
     });
 
     it('ends with a plain reason, instead of spending its ceiling, when its seed replay finished with no entry judged', () => {
@@ -405,6 +437,26 @@ describe('Search', () => {
       expect(unjudged.iterations).toEqual([]);
       expect(unjudged.endedAt).toEqual(NOW);
     });
+
+    it.each(['finished', 'ceiling-reached'] as const)(
+      'ends without proposing when its seed replay %s shows replay does not track live',
+      (end) => {
+        const uncalibrated = aSearch().recordReplayEndState(
+          SEED,
+          end,
+          charged(5),
+          NOW,
+          searchRunIds(),
+          false,
+          false,
+          true,
+        );
+
+        expect(uncalibrated.current).toBe('stopped');
+        expect(uncalibrated.stopReason).toBe('replay-uncalibrated');
+        expect(uncalibrated.iterations).toEqual([]);
+      },
+    );
 
     it.each(['stopped', 'deleted'] as const)(
       'ends, its seed failed, when its seed replay ended %s',
@@ -435,15 +487,19 @@ describe('Search', () => {
     );
 
     it('takes no candidates while seeding', () => {
-      expect(() => aSearch().acceptProposal(run(1), proposal('terse'))).toThrow(
-        SearchIterationClosedError,
-      );
+      expect(() =>
+        aSearch().acceptProposal(run(1), proposal('terse'), null),
+      ).toThrow(SearchIterationClosedError);
     });
   });
 
   describe('proposing', () => {
     it('accepts a candidate from its active run', () => {
-      const accepted = searching().acceptProposal(run(1), proposal('terse'));
+      const accepted = searching().acceptProposal(
+        run(1),
+        proposal('terse'),
+        null,
+      );
 
       expect(accepted.proposals.map((each) => each.name.value)).toEqual([
         'terse',
@@ -458,9 +514,9 @@ describe('Search', () => {
     it('takes at most its per-iteration number of candidates from one run', () => {
       const full = proposing(searching(), 1, ['one', 'two']);
 
-      expect(() => full.acceptProposal(run(1), proposal('three'))).toThrow(
-        SearchProposalsExhaustedError,
-      );
+      expect(() =>
+        full.acceptProposal(run(1), proposal('three'), null),
+      ).toThrow(SearchProposalsExhaustedError);
     });
 
     it(`stops taking proposals from a run that tried ${ATTEMPTS_PER_PROPOSAL} times its number`, () => {
@@ -471,9 +527,9 @@ describe('Search', () => {
       }
 
       expect(search.iterations[0]?.attempts).toBe(6);
-      expect(() => search.acceptProposal(run(1), proposal('late'))).toThrow(
-        SearchProposalsExhaustedError,
-      );
+      expect(() =>
+        search.acceptProposal(run(1), proposal('late'), null),
+      ).toThrow(SearchProposalsExhaustedError);
       expect(() => search.proposalRejected(run(1))).toThrow(
         SearchProposalsExhaustedError,
       );
@@ -489,11 +545,11 @@ describe('Search', () => {
         )
         .recordAgentSpend(run(1), NO_SPEND, later(1), searchRunIds());
 
-      expect(() => ended.acceptProposal(run(1), proposal('late'))).toThrow(
-        SearchIterationClosedError,
-      );
       expect(() =>
-        searching().acceptProposal(run(9), proposal('other')),
+        ended.acceptProposal(run(1), proposal('late'), null),
+      ).toThrow(SearchIterationClosedError);
+      expect(() =>
+        searching().acceptProposal(run(9), proposal('other'), null),
       ).toThrow(SearchIterationClosedError);
     });
 
@@ -508,7 +564,7 @@ describe('Search', () => {
 
       expect(first.activeRun).toEqual(run(2));
       expect(() =>
-        first.acceptProposal(run(2), proposal('terse', 'replay_x')),
+        first.acceptProposal(run(2), proposal('terse', 'replay_x'), null),
       ).toThrow(SearchCandidateNameTakenError);
     });
   });
@@ -918,7 +974,7 @@ describe('Search', () => {
         ['costly'],
         'finished',
         runIds,
-        12,
+        14.9,
       );
 
       expect(search.current).toBe('holding-out');
@@ -1110,7 +1166,7 @@ describe('Search', () => {
 
     it('takes no candidate while it looks into why it stalled', () => {
       expect(() =>
-        stalledAgain().acceptProposal(run(3), proposal('late')),
+        stalledAgain().acceptProposal(run(3), proposal('late'), null),
       ).toThrow(SearchReflectingError);
     });
 
@@ -1256,42 +1312,6 @@ describe('Search', () => {
       expect(broke.stopReason).toBe('ceiling-reached');
       expect(broke.iterations[2]?.result).toBe('ceiling-reached');
       expect(broke.iterations[2]?.endedSearch).toBe(true);
-    });
-
-    it('rejects a stored iteration that both proposes and looks into tasks, or has a cause for a task it never looked into', () => {
-      const search = stalledAgain();
-      const recorded = search.recordCause(
-        run(3),
-        causeInput(search, 0, 'config'),
-        later(4),
-      );
-      const reflection = recorded.iterations[2];
-      const state = {
-        number: 3,
-        runId: run(3),
-        state: 'running' as const,
-        proposals: [],
-        attempts: 0,
-        agentSpent: null,
-        incumbent: reflection.incumbent,
-        result: null,
-        reflectedOn: reflection.reflectedOn,
-        causes: reflection.causes,
-      };
-
-      expect(
-        SearchIteration.rehydrate({ ...state, kind: 'reflect' }).causes,
-      ).toHaveLength(1);
-      expect(() =>
-        SearchIteration.rehydrate({ ...state, kind: 'propose' }),
-      ).toThrow(InconsistentStateError);
-      expect(() =>
-        SearchIteration.rehydrate({
-          ...state,
-          kind: 'reflect',
-          reflectedOn: [],
-        }),
-      ).toThrow(InconsistentStateError);
     });
   });
 
@@ -1782,9 +1802,9 @@ describe('Search', () => {
         'one',
       ]).turnOff(NOW);
 
-      expect(() => stopped.acceptProposal(run(1), proposal('two'))).toThrow(
-        SearchIterationClosedError,
-      );
+      expect(() =>
+        stopped.acceptProposal(run(1), proposal('two'), null),
+      ).toThrow(SearchIterationClosedError);
 
       const noted = endingReplays(stopped, ['one'], 'stopped', runIds)
         .recordRunEnd(
@@ -1805,7 +1825,7 @@ describe('Search', () => {
     });
   });
 
-  it('rejects a stored search whose iterations skip a number, or that held out before it stopped searching', () => {
+  it('rejects a stored search whose iterations skip a number', () => {
     const runIds = searchRunIds();
     const search = iterated(searching(aSearch(), runIds), 1, ['one'], runIds);
     const state = {
@@ -1818,14 +1838,10 @@ describe('Search', () => {
       split: search.split,
       calibrates: false,
       seed: search.seed,
-      requests: [],
-      dropped: [],
-      state: 'searching' as const,
-      stopReason: null,
+      stage: search.stage,
+      asks: [],
       trigger: 'schedule' as const,
-      pick: null,
       startedAt: NOW,
-      endedAt: null,
       version: 1,
     };
 
@@ -1833,78 +1849,11 @@ describe('Search', () => {
       Search.rehydrate({
         ...state,
         iterations: search.iterations.slice(1),
-        heldOut: [],
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        iterations: search.iterations,
-        heldOut: [
-          {
-            candidateId: CandidateId.of('candidate_one'),
-            replay: search.seed.replay,
-          },
-        ],
       }),
     ).toThrow(InconsistentStateError);
     expect(
-      Search.rehydrate({ ...state, iterations: search.iterations, heldOut: [] })
-        .iterations,
+      Search.rehydrate({ ...state, iterations: search.iterations }).iterations,
     ).toHaveLength(2);
-  });
-
-  it('rejects a stored search whose end and state disagree', () => {
-    const search = searching();
-
-    expect(() =>
-      Search.rehydrate({
-        id: search.id,
-        station: search.station,
-        setId: search.setId,
-        agent: search.agent,
-        budget: search.budget,
-        objective: search.objective,
-        split: search.split,
-        calibrates: false,
-        seed: search.seed,
-        iterations: search.iterations,
-        requests: [],
-        dropped: [],
-        heldOut: [],
-        state: 'finished',
-        stopReason: 'stalled',
-        trigger: 'schedule' as const,
-        pick: null,
-        startedAt: NOW,
-        endedAt: null,
-        version: 1,
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        id: search.id,
-        station: search.station,
-        setId: search.setId,
-        agent: search.agent,
-        budget: search.budget,
-        objective: search.objective,
-        split: search.split,
-        calibrates: false,
-        seed: search.seed,
-        iterations: search.iterations,
-        requests: [],
-        dropped: [],
-        heldOut: [],
-        state: 'searching',
-        stopReason: 'stalled',
-        trigger: 'schedule' as const,
-        pick: null,
-        startedAt: NOW,
-        endedAt: null,
-        version: 1,
-      }),
-    ).toThrow(InconsistentStateError);
   });
 });
 
@@ -1943,6 +1892,73 @@ describe('a search that a person asked for', () => {
     expect(endingReplays(taken, ['asked'], 'finished', runIds).current).toBe(
       'holding-out',
     );
+  });
+
+  it('replays the requested candidate on the runs its seed scored before the ceiling stopped it, spending what the seed left', () => {
+    const runIds = searchRunIds();
+    const capped = aSearch({
+      budget: aBudget({ iterations: 1 }),
+      requestedBy: 'user_asking',
+    }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(20),
+      NOW,
+      runIds,
+      false,
+    );
+
+    expect(capped.current).toBe('searching');
+    expect(capped.wantedIteration?.kind).toBe('request');
+
+    const taken = capped.requestsTaken(
+      () => ReplayId.of('replay_asked'),
+      NOW,
+      runIds,
+    );
+    const scored = taken.split.searchedRuns.slice(0, 2);
+    const terms = present(
+      taken.plannedReplay(ReplayId.of('replay_asked'), scored),
+    );
+
+    expect(terms.runSubset).toEqual(scored);
+    expect(terms.ceiling).toEqual(
+      usd(20)
+        .plus(taken.ceilingSplit.heldOutReserve)
+        .leftUnder(taken.budget.ceiling),
+    );
+    expect(
+      present(taken.plannedReplay(ReplayId.of('replay_asked'), null)).runSubset,
+    ).toEqual(taken.split.searchedRuns);
+  });
+
+  it('still ends at its ceiling when its seed left nothing for the requested candidate', () => {
+    const spent = aSearch({ requestedBy: 'user_asking' }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(100),
+      NOW,
+      searchRunIds(),
+      false,
+    );
+
+    expect(spent.current).toBe('finished');
+    expect(spent.stopReason).toBe('ceiling-reached');
+  });
+
+  it('still ends at its ceiling when the seed it stopped scored no run', () => {
+    const capped = aSearch({ requestedBy: 'user_asking' }).recordReplayEndState(
+      SEED,
+      'ceiling-reached',
+      charged(20),
+      NOW,
+      searchRunIds(),
+      false,
+      true,
+    );
+
+    expect(capped.current).toBe('finished');
+    expect(capped.stopReason).toBe('ceiling-reached');
   });
 
   it('takes a request into the next iteration of a running search instead of an agent run', () => {
@@ -2063,7 +2079,7 @@ describe('a search that a person asked for', () => {
     expect(() => starting('schedule')).toThrow(InvalidSearchError);
   });
 
-  it('rejects a stored search that keeps requests after it stopped searching, or dropped them while it searches', () => {
+  it('rejects a stored search that a person asked for but that holds no candidate they asked for', () => {
     const search = searching(aSearch({ budget: aBudget({ iterations: 3 }) }));
     const state = {
       id: search.id,
@@ -2076,42 +2092,34 @@ describe('a search that a person asked for', () => {
       calibrates: false,
       seed: search.seed,
       iterations: search.iterations,
-      heldOut: [],
-      stopReason: null,
+      asks: [],
       trigger: 'schedule' as const,
-      pick: null,
       startedAt: NOW,
-      endedAt: null,
       version: 1,
     };
 
+    expect(Search.rehydrate({ ...state, stage: search.stage }).trigger).toBe(
+      'schedule',
+    );
     expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [asked('asked')],
-        dropped: [],
-        state: 'finished',
-        stopReason: 'stalled',
-        endedAt: NOW,
-      }),
+      Search.rehydrate({ ...state, stage: search.stage, trigger: 'request' }),
     ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [],
-        dropped: [asked('asked')],
-        state: 'searching',
-      }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Search.rehydrate({
-        ...state,
-        requests: [],
-        dropped: [],
-        state: 'searching',
-        trigger: 'request',
-      }),
-    ).toThrow(InconsistentStateError);
+  });
+
+  it('stops once no one asks for its candidates any more, and goes on while someone does (R8-22)', () => {
+    const search = aSearch({ requestedBy: 'user_asking' }).request(
+      asked('other'),
+    );
+    const scheduled = aSearch();
+
+    expect(search.withdrawn(['asked'], later(1), BY)).toBe(search);
+    expect(scheduled.withdrawn(['asked'], later(1), BY)).toBe(scheduled);
+
+    const stopped = search.withdrawn(['asked', 'other'], later(1), BY);
+
+    expect(stopped.current).toBe('stopped');
+    expect(stopped.stopReason).toBe('requested');
+    expect(stopped.withdrawn(['asked', 'other'], later(2), BY)).toBe(stopped);
   });
 
   it('refuses a request whose name another candidate has', () => {
@@ -2123,6 +2131,174 @@ describe('a search that a person asked for', () => {
 
     expect(() => search.request(asked('one'))).toThrow(
       SearchCandidateNameTakenError,
+    );
+  });
+});
+
+describe('a search asked to fix a problem without a change of its own', () => {
+  const askOf = (name: string, from = 1) =>
+    SearchAsk.of({
+      id: CandidateId.of(`ask_${name}`),
+      name: CandidateName.searched(name),
+      hypothesis: Hypothesis.of('The agents keep skipping the CHANGELOG.'),
+      requestedBy: UserId.of('user_asking'),
+      from,
+    });
+  const set = aSet(10);
+  const startedWith = (
+    asks: readonly SearchAsk[],
+    agent: typeof AGENT | null = AGENT,
+  ) =>
+    Search.start({
+      id: SEARCH_ID,
+      calibrates: false,
+      set: set.snapshot,
+      agent,
+      budget: agent
+        ? aBudget()
+        : SearchBudget.agentless({
+            ceiling: Money.ceiling(100, 'USD'),
+            repeats: null,
+          }),
+      objective: 'success',
+      split: HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: set.entries,
+        hash: sha256,
+      }),
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [],
+      asks,
+      at: NOW,
+      by: BY,
+    });
+
+  it('stops once none of its asks is wanted any more (R8-22)', () => {
+    const search = startedWith([askOf('pattern-a'), askOf('pattern-b')]);
+
+    expect(search.withdrawn(['pattern-a'], later(1), BY)).toBe(search);
+    expect(
+      search.withdrawn(['pattern-a', 'pattern-b'], later(1), BY).current,
+    ).toBe('stopped');
+  });
+
+  it('starts with an agent proposal iteration and no candidate of its own, and holds the ask', () => {
+    const search = searching(startedWith([askOf('pattern-a')]));
+
+    expect(search.wantedIteration?.kind).toBe('propose');
+    expect(search.activeRun).not.toBeNull();
+    expect(search.proposals).toEqual([]);
+    expect(search.asks.map((each) => each.name.value)).toEqual(['pattern-a']);
+    expect(search.openingRequest?.value).toBe('ask_pattern-a');
+    expect(search.holdsRequest(CandidateId.of('ask_pattern-a'))).toBe(true);
+  });
+
+  it('needs a search agent to answer an ask', () => {
+    expect(() => startedWith([askOf('pattern-a')], null)).toThrow(
+      InvalidSearchError,
+    );
+  });
+
+  it('takes an ask for the iteration still to come, and refuses one once no proposal iteration is left', () => {
+    const search = searching(aSearch({ budget: aBudget({ iterations: 2 }) }));
+
+    expect(search.askIteration).toBe(2);
+    expect(() => search.ask(askOf('pattern-a', 1))).toThrow(
+      SearchTakesNoRequestsError,
+    );
+
+    const asked = search.ask(askOf('pattern-a', 2));
+
+    expect(
+      asked.askedAs(
+        UserId.of('user_asking'),
+        CandidateName.searched('pattern-a'),
+      )?.from,
+    ).toBe(2);
+    expect(() => asked.ask(askOf('pattern-a', 2))).toThrow(
+      SearchCandidateNameTakenError,
+    );
+    expect(() => proposing(asked, 1, ['pattern-a'])).toThrow(
+      SearchCandidateNameTakenError,
+    );
+
+    const last = searching(aSearch({ budget: aBudget({ iterations: 1 }) }));
+
+    expect(last.takesAsks).toBe(false);
+    expect(() => last.ask(askOf('pattern-b', 2))).toThrow(
+      SearchTakesNoRequestsError,
+    );
+  });
+
+  it('is briefed once an agent iteration it asks of runs, and answered once the agent proposes a candidate there', () => {
+    const fresh = startedWith([askOf('pattern-a')]);
+    const ask = present(fresh.asks[0]);
+    const search = searching(fresh);
+
+    expect(fresh.briefed(ask)).toBe(false);
+    expect(search.agentProposedFor(ask)).toBe(false);
+    expect(proposing(search, 1, ['skip-nothing']).agentProposedFor(ask)).toBe(
+      true,
+    );
+  });
+
+  it('asks of the agent iteration after the one waiting requested candidates take, and never counts their candidates as an answer', () => {
+    const search = searching(
+      aSearch({
+        budget: aBudget({ iterations: 3 }),
+        requestedBy: 'user_asking',
+      }),
+    );
+
+    expect(search.wantedIteration?.kind).toBe('request');
+    expect(search.askIteration).toBe(2);
+
+    const asked = search.ask(askOf('pattern-a', 2));
+    const ask = present(asked.asks[0]);
+    const taken = asked.requestsTaken(
+      () => ReplayId.of('replay_requested'),
+      NOW,
+      searchRunIds(),
+    );
+
+    expect(taken.proposals).toHaveLength(1);
+    expect(taken.agentProposedFor(ask)).toBe(false);
+    expect(taken.briefed(ask)).toBe(false);
+    expect(
+      searching(
+        aSearch({
+          budget: aBudget({ iterations: 1 }),
+          requestedBy: 'user_asking',
+        }),
+      ).takesAsks,
+    ).toBe(false);
+  });
+
+  it('rejects a stored search asked for by a person that holds neither a candidate nor an ask', () => {
+    const search = searching(startedWith([askOf('pattern-a')]));
+    const state = {
+      id: search.id,
+      station: search.station,
+      setId: search.setId,
+      agent: search.agent,
+      budget: search.budget,
+      objective: search.objective,
+      split: search.split,
+      calibrates: false,
+      seed: search.seed,
+      iterations: search.iterations,
+      stage: search.stage,
+      trigger: 'request' as const,
+      startedAt: NOW,
+      version: 1,
+    };
+
+    expect(Search.rehydrate({ ...state, asks: search.asks }).asks).toHaveLength(
+      1,
+    );
+    expect(() => Search.rehydrate({ ...state, asks: [] })).toThrow(
+      InconsistentStateError,
     );
   });
 });

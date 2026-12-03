@@ -2,6 +2,9 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { searchAskProgressOf } from '@replays/domain/services/search-ask-progress';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
@@ -10,6 +13,14 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NAME = 'pattern-dd14b3fe';
+
+const SEARCH = SearchId.of('search_1');
+
+const PROPOSED = {
+  state: 'proposed',
+  searchId: SEARCH,
+  candidateId: CandidateId.of('cand_x'),
+};
 
 const requestNamed = (name: string) =>
   SearchRequest.of({
@@ -26,12 +37,27 @@ interface Shape {
   readonly stopReason?: SearchStopReason | null;
   readonly asked?: readonly string[];
   readonly dropped?: boolean;
+  readonly asks?: readonly string[];
+  readonly answered?: boolean;
+  readonly briefed?: boolean;
 }
 
+const askNamed = (name: string) =>
+  SearchAsk.of({
+    id: CandidateId.of(`ask_${name}`),
+    name: CandidateName.searched(name),
+    hypothesis: Hypothesis.of('The agents keep skipping the CHANGELOG.'),
+    requestedBy: UserId.of('user_1'),
+    from: 1,
+  });
+
 const aSearch = (shape: Shape): Search => {
-  const requests = (shape.asked ?? [NAME]).map(requestNamed);
+  const requests = (shape.asked ?? (shape.asks ? [] : [NAME])).map(
+    requestNamed,
+  );
 
   return partial<Search>({
+    id: SEARCH,
     startedAt: shape.startedAt ?? new Date('2026-11-30T01:00:00.000Z'),
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
@@ -39,6 +65,9 @@ const aSearch = (shape: Shape): Search => {
     stopReason: shape.stopReason ?? null,
     requested: requests,
     dropped: shape.dropped ? requests : [],
+    asks: (shape.asks ?? []).map(askNamed),
+    agentProposedFor: () => shape.answered ?? false,
+    briefed: () => shape.briefed ?? true,
   });
 };
 
@@ -55,7 +84,7 @@ describe('the progress of a candidate asked of a station search', () => {
     });
   });
 
-  it('proposed a change once the search picked a candidate', () => {
+  it('proposed a change once the search picked a candidate, and names the search and its pick', () => {
     expect(
       progressOf([
         aSearch({
@@ -63,7 +92,7 @@ describe('the progress of a candidate asked of a station search', () => {
           stopReason: 'iterations-spent',
         }),
       ]),
-    ).toEqual({ state: 'proposed' });
+    ).toEqual(PROPOSED);
   });
 
   it('ended without a change when the search picked none, and says whether it replayed the candidate', () => {
@@ -131,5 +160,74 @@ describe('the progress of a candidate asked of a station search', () => {
       state: 'gone',
     });
     expect(progressOf([])).toEqual({ state: 'gone' });
+  });
+
+  it('follows an ask the way it follows a requested candidate', () => {
+    expect(progressOf([aSearch({ asks: [NAME], isActive: true })])).toEqual({
+      state: 'searching',
+    });
+    expect(
+      progressOf([
+        aSearch({
+          asks: [NAME],
+          pick: { outcome: 'picked', candidateId: CandidateId.of('cand_x') },
+          stopReason: 'iterations-spent',
+        }),
+      ]),
+    ).toEqual(PROPOSED);
+    expect(progressOf([aSearch({ asks: ['pattern-other'] })])).toEqual({
+      state: 'gone',
+    });
+  });
+
+  it('ended unanswered when the search agent proposed nothing after the ask, and declined when it proposed something', () => {
+    const declined = {
+      pick: { outcome: 'declined', reason: 'no-candidate' },
+      stopReason: 'stalled',
+      asks: [NAME],
+    } as const;
+
+    expect(progressOf([aSearch(declined)])).toEqual({
+      state: 'ended',
+      end: { kind: 'unanswered' },
+    });
+    expect(progressOf([aSearch({ ...declined, answered: true })])).toEqual({
+      state: 'ended',
+      end: {
+        kind: 'declined',
+        reason: 'no-candidate',
+        stopReason: 'stalled',
+        replayed: true,
+      },
+    });
+    expect(progressOf([aSearch({ ...declined, briefed: false })])).toEqual({
+      state: 'ended',
+      end: { kind: 'unbriefed', stopReason: 'stalled' },
+    });
+    expect(
+      progressOf([aSearch({ asks: [NAME], stopReason: 'seed-failed' })]),
+    ).toEqual({
+      state: 'ended',
+      end: { kind: 'stopped', reason: 'seed-failed' },
+    });
+  });
+
+  it('ended inconclusive, apart from a decline, when no candidate was compared on enough tasks', () => {
+    const inconclusive = {
+      pick: { outcome: 'declined', reason: 'inconclusive', compared: 4 },
+      stopReason: 'ceiling-reached',
+      asks: [NAME],
+      answered: true,
+    } as const;
+
+    expect(progressOf([aSearch(inconclusive)])).toEqual({
+      state: 'ended',
+      end: { kind: 'inconclusive', compared: 4, stopReason: 'ceiling-reached' },
+    });
+    expect(
+      progressOf([
+        aSearch({ ...inconclusive, asks: undefined, dropped: true }),
+      ]),
+    ).toMatchObject({ end: { kind: 'declined', replayed: false } });
   });
 });

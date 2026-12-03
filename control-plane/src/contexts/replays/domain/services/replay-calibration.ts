@@ -1,0 +1,114 @@
+import {
+  type PassRule,
+  passRuleOf,
+} from '@replays/domain/services/accepted-pass-rule';
+import { repeatsByOriginal } from '@replays/domain/services/replay-results';
+import type { ScoredCandidate } from '@replays/domain/services/set-noise';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import type {
+  EntryOutcome,
+  ReplayOutcome,
+} from '@replays/domain/value-objects/replay-outcome.vo';
+import type { ReplayState } from '@replays/domain/value-objects/replay-state';
+import { itemAt } from '@shared-kernel/domain/item-at';
+
+export interface CalibrationFigures {
+  readonly runs: number;
+  readonly succeeded: number;
+  readonly success: number | null;
+  readonly pairedTasks: number;
+  readonly discordantTasks: number;
+  readonly discordance: number | null;
+}
+
+export const CALIBRATION_SHORTFALLS = ['success', 'discordance'] as const;
+
+export type CalibrationShortfall = (typeof CALIBRATION_SHORTFALLS)[number];
+
+export const figuresOf = (
+  counts: Pick<
+    CalibrationFigures,
+    'runs' | 'succeeded' | 'pairedTasks' | 'discordantTasks'
+  >,
+): CalibrationFigures => ({
+  runs: counts.runs,
+  succeeded: counts.succeeded,
+  pairedTasks: counts.pairedTasks,
+  discordantTasks: counts.discordantTasks,
+  success: counts.runs > 0 ? counts.succeeded / counts.runs : null,
+  discordance:
+    counts.pairedTasks > 0 ? counts.discordantTasks / counts.pairedTasks : null,
+});
+
+const MEASURED_STATES: readonly ReplayState[] = [
+  'finished',
+  'ceiling-reached',
+  'stopped',
+];
+
+const scored = (entry: EntryOutcome): boolean =>
+  entry.hasEnded && entry.concluded && entry.succeeded !== null;
+
+// A replay of the whole set by the live config, every run at least twice: its
+// set holds only runs people accepted, so its success is replay against live.
+export const measuresCalibration = (
+  replay: ReplayOutcome,
+  candidate: Pick<ScoredCandidate, 'isLive'>,
+): boolean =>
+  candidate.isLive && replay.runSubset === null && replay.repeats >= 2;
+
+export const measuredBy = (
+  replay: ReplayOutcome,
+  candidate: Pick<ScoredCandidate, 'isLive'>,
+): boolean =>
+  measuresCalibration(replay, candidate) &&
+  MEASURED_STATES.includes(replay.current);
+
+export const calibrationFiguresOf = (
+  replay: ReplayOutcome,
+): CalibrationFigures => {
+  const judged = replay.entries.filter(scored);
+  const succeeded = judged.filter((each) => each.succeeded === true).length;
+  const pairs = [...repeatsByOriginal(replay.entries).values()].flatMap(
+    (repeats) => {
+      const judgedRepeats = repeats
+        .filter(scored)
+        .sort((one, other) => one.repeat - other.repeat);
+      const first = itemAt(judgedRepeats, 0);
+      const second = itemAt(judgedRepeats, 1);
+
+      return first && second ? [first.succeeded !== second.succeeded] : [];
+    },
+  );
+
+  return figuresOf({
+    runs: judged.length,
+    succeeded,
+    pairedTasks: pairs.length,
+    discordantTasks: pairs.filter(Boolean).length,
+  });
+};
+
+export const calibrationPassRuleOf = (
+  replay: ReplayOutcome,
+  verdictAt: (position: number) => JudgeVerdict | null,
+): PassRule | null => passRuleOf(replay.entries.filter(scored), verdictAt);
+
+export const isEnoughToCalibrate = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean => figures.pairedTasks >= standard.minTasks;
+
+export const calibrationShortfallsOf = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): readonly CalibrationShortfall[] => [
+  ...(figures.success !== null && figures.success < standard.minSuccess
+    ? ['success' as const]
+    : []),
+  ...(figures.discordance !== null &&
+  figures.discordance > standard.maxDiscordance
+    ? ['discordance' as const]
+    : []),
+];

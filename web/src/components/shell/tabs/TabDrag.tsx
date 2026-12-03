@@ -10,12 +10,19 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useReducer } from 'react';
 
 import { TAB_SLIDE } from '@/components/shell/tabs/app-tab-look';
 import { AppTabGhost } from '@/components/shell/tabs/AppTabGhost';
 import { sideOf, TabDragContext } from '@/components/shell/tabs/tab-drag';
 import { type AppTab, type SplitSide, tabIconOf } from '@/lib/app-tabs';
+import {
+  draggedTabOf,
+  overSideOf,
+  slidesBack,
+  TAB_IDLE,
+  tabDragging,
+} from '@/lib/tab-drag-machine';
 
 type TabDragProps = {
   tabs: readonly AppTab[];
@@ -63,13 +70,13 @@ export function TabDrag({
     }),
   );
 
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [overSide, setOverSide] = useState<SplitSide | null>(null);
+  const [drag, dispatch] = useReducer(tabDragging, TAB_IDLE);
+  const draggedId = draggedTabOf(drag);
   const dragged = tabs.find((tab) => tab.id === draggedId);
 
   const dropped = ({ active, over }: DragEndEvent) => {
-    setDraggedId(null);
     const side = over ? sideOf(over.id) : null;
+    dispatch({ type: 'dropped', on: side });
 
     if (side) {
       onPlace(String(active.id), side);
@@ -83,25 +90,26 @@ export function TabDrag({
       sensors={sensors}
       collisionDetection={zonesFirst}
       modifiers={[alongTheStripUntilTornOff]}
-      onDragStart={({ active }) => {
-        setDraggedId(String(active.id));
-        setOverSide(null);
-      }}
-      onDragOver={({ over }) => setOverSide(over ? sideOf(over.id) : null)}
-      onDragCancel={() => setDraggedId(null)}
+      onDragStart={({ active }) =>
+        dispatch({ type: 'started', tabId: String(active.id) })
+      }
+      onDragOver={({ over }) =>
+        dispatch({ type: 'moved', over: over ? sideOf(over.id) : null })
+      }
+      onDragCancel={() => dispatch({ type: 'cancelled' })}
       onDragEnd={dropped}
     >
       <TabDragContext
         value={{
           draggedId,
-          overSide,
+          overSide: overSideOf(drag),
           accepts: (side) => draggedId !== null && canPlace(draggedId, side),
         }}
       >
         {children}
       </TabDragContext>
 
-      <DragOverlay dropAnimation={overSide ? null : TAB_SLIDE}>
+      <DragOverlay dropAnimation={slidesBack(drag) ? TAB_SLIDE : null}>
         {dragged && (
           <AppTabGhost
             tab={dragged}

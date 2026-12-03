@@ -62,6 +62,10 @@ import {
 } from '@identity/application/ports/workspace-reader.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletion-guard.port';
+import {
+  STATION_VARIANTS as LINES_STATION_VARIANTS,
+  type StationVariantsPort as LinesStationVariantsPort,
+} from '@lines/application/ports/station-variants.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -425,6 +429,10 @@ import {
 } from '@work/application/ports/station-run-reader.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
+import {
+  STATION_VARIANTS,
+  type StationVariantsPort,
+} from '@work/application/ports/station-variants.port';
 import { TASK_BLOCKING } from '@work/application/ports/task-blocking.port';
 import {
   TASK_DECISIONS,
@@ -434,7 +442,10 @@ import {
   TASK_DRAFT_STATES,
   type TaskDraftStatesPort,
 } from '@work/application/ports/task-draft-states.port';
-import { TASK_HISTORY } from '@work/application/ports/task-history.port';
+import {
+  TASK_HISTORY,
+  type TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
 import {
   TASK_LINKS,
   type TaskLinksPort,
@@ -456,6 +467,7 @@ import {
 import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
 import { TASK_READER } from '@work/application/ports/task-reader.port';
+import { TASK_RUN_OUTPUTS } from '@work/application/ports/task-run-outputs.port';
 import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import {
   TASK_VIEWS,
@@ -608,6 +620,7 @@ import { ChatTaskProposer } from '@work/application/services/chat-task-proposer'
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { CiSetups } from '@work/application/services/ci-setups.service';
+import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
@@ -663,6 +676,7 @@ import { StationTrials } from '@work/application/services/station-trials.service
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
+import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
 import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
@@ -675,6 +689,7 @@ import { TracesLoader } from '@work/application/services/traces-loader.service';
 import { TrialStartHooks } from '@work/application/services/trial-start-hooks.service';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
 import { Turns } from '@work/application/services/turns.service';
+import { VariantLines } from '@work/application/services/variant-lines.service';
 import { WorkAccess } from '@work/application/services/work-access.service';
 import { WorkRunLabels } from '@work/application/services/work-run-labels';
 import { WorkRunLookup } from '@work/application/services/work-run-lookup.service';
@@ -705,6 +720,7 @@ import {
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
+import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
 import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task-draft-states';
 import { HocuspocusLiveTaskDrafts } from '@work/infrastructure/collab/hocuspocus-live-task-drafts';
 import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-types';
@@ -918,6 +934,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ClaimEvidence,
+    inject: [RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new ClaimEvidence(journals, readings),
+  },
+
+  {
     provide: TakeTurn,
     inject: [
       RUN_TURNS,
@@ -933,6 +958,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL_READINGS,
       ResumeTaskRun,
       LineResuming,
+      ClaimEvidence,
     ],
     useFactory: (
       turns: RunTurnsPort,
@@ -948,6 +974,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       readings: RunJournalReadingsPort,
       resuming: ResumeTaskRun,
       lineResuming: LineResuming,
+      claims: ClaimEvidence,
     ) =>
       new TakeTurn(
         turns,
@@ -963,6 +990,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         readings,
         resuming,
         lineResuming,
+        claims,
       ),
   },
 
@@ -1501,6 +1529,24 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     provide: LINE_MAPS,
     inject: [LINES],
     useFactory: (lines: LinesPort) => new LinesLineMaps(lines),
+  },
+
+  {
+    provide: STATION_VARIANTS,
+    inject: [LINES_STATION_VARIANTS],
+    useFactory: (variants: LinesStationVariantsPort) =>
+      new LinesStationVariants(variants),
+  },
+
+  {
+    provide: VariantLines,
+    inject: [STATION_VARIANTS, CandidateLines, CONTENT_HASH, LOGGER],
+    useFactory: (
+      variants: StationVariantsPort,
+      candidates: CandidateLines,
+      hash: ContentHashPort,
+      logger: LoggerPort,
+    ) => new VariantLines(variants, candidates, hash, logger),
   },
 
   {
@@ -2114,6 +2160,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: STATION_HISTORY, useExisting: StationRunHistories },
 
   {
+    provide: TASK_RUN_OUTPUTS,
+    inject: [TASK_HISTORY, RUN_FACTS, RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      history: TaskHistoryPort,
+      facts: RunFactsPort,
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new TaskRunOutputs(history, facts, journals, readings),
+  },
+
+  {
     provide: TouchedFiles,
     inject: [
       RUN_JOURNAL_READER,
@@ -2207,6 +2264,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       INBOX_REQUESTS,
       TASK_PROPOSAL_SETS,
       HOST_OUTAGES,
+      VariantLines,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2247,6 +2305,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       askedInInbox: InboxRequestsPort,
       proposalSets: TaskProposalSetRepository,
       hostOutages: HostOutagesPort,
+      variantLines: VariantLines,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2255,7 +2314,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       projections.register(workProjections(taskSandbox));
       subscribers.register([
         ...workSubscribers({
-          handOver: new HandOver(tasks, lines, routing, journals, readings),
+          handOver: new HandOver(
+            tasks,
+            lines,
+            routing,
+            journals,
+            readings,
+            new ClaimEvidence(journals, readings),
+          ),
           answeredRuns: new TakeUpAnsweredRun(
             tasks,
             dispatches,
@@ -2297,6 +2363,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             dispatches,
             taskDispatch,
             clock,
+            variantLines,
           ),
           detachedRuns: new CancelDetachedRun(runsFacade),
           chatRuns: new OrderChatRun(chats, dispatches, chatDispatch, clock),

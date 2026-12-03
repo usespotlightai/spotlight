@@ -1,20 +1,23 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatProposal } from '@/components/features/agent/ChatProposal';
+import { ProposalWaits } from '@/hooks/useProposalWaits';
 import type { Attachment } from '@/lib/attachment';
 import type { Proposal } from '@/lib/chat';
 import { toast } from '@/lib/toast';
 
-const created =
-  vi.fn<(input: unknown, options?: { onError?: () => void }) => void>();
+type Settled = { onSuccess?: () => void; onError?: () => void };
+
+const created = vi.fn<(input: unknown) => Promise<void>>();
+let settled: Settled = {};
 const dismissed = vi.fn();
 const restored = vi.fn();
 
 vi.mock('@/hooks/api/useAcceptProposal', () => ({
-  useAcceptProposal: () => ({ mutate: created, isPending: false }),
+  useAcceptProposal: () => ({ mutateAsync: created, isPending: false }),
 }));
 vi.mock('@/hooks/api/useDismissProposal', () => ({
   useDismissProposal: () => ({ mutate: dismissed, isPending: false }),
@@ -47,7 +50,7 @@ const MOCKUP: Attachment = {
   size: 2048,
 };
 
-const awaiting = { current: new Set<number>() };
+let waits = new ProposalWaits();
 
 const proposing = (
   proposal: Proposal,
@@ -69,7 +72,7 @@ const proposing = (
             blockerTitles={blockerTitles}
             replacement={replacement}
             attachments={attachments}
-            awaiting={awaiting}
+            waits={waits}
           />
         }
       />
@@ -84,13 +87,24 @@ const accepting = async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
   shown.rerender(proposing({ ...OPEN, state: 'accepted' }));
+  await act(async () => settled.onSuccess?.());
 
   return shown;
 };
 
 beforeEach(() => {
-  awaiting.current.clear();
+  waits = new ProposalWaits();
   created.mockReset();
+  settled = {};
+  created.mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        settled = {
+          onSuccess: () => resolve(),
+          onError: () => reject(new Error('Refused')),
+        };
+      }),
+  );
   dismissed.mockReset();
   restored.mockReset();
   vi.restoreAllMocks();
@@ -143,10 +157,11 @@ describe('ChatProposal', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
 
-    expect(created).toHaveBeenCalledWith(
-      { teamId: 'team_1', chatId: 'chat_1', position: 3 },
-      expect.anything(),
-    );
+    expect(created).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      chatId: 'chat_1',
+      position: 3,
+    });
   });
 
   it('turns the proposal down on request', async () => {
@@ -344,6 +359,61 @@ describe('ChatProposal', () => {
     );
   });
 
+  it('says so when the task could not be created, though the accepted step was never seen', async () => {
+    const add = vi.spyOn(toast, 'add');
+    showing();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    await act(async () => settled.onSuccess?.());
+
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        title: 'Sorry, the task was not created',
+      }),
+    );
+  });
+
+  it('stops waiting once a newer proposal replaced this one', async () => {
+    const add = vi.spyOn(toast, 'add');
+    const shown = await accepting();
+
+    shown.rerender(proposing({ ...OPEN, state: 'replaced' }));
+    shown.rerender(proposing({ ...OPEN, state: 'created', taskId: 'task_1' }));
+
+    expect(add).not.toHaveBeenCalled();
+    expect(waits.waitOf(3)).toBeNull();
+  });
+
+  it('keeps waiting for the task after the card was shown again', async () => {
+    const add = vi.spyOn(toast, 'add');
+    const shown = await accepting();
+
+    shown.unmount();
+    render(proposing({ ...OPEN, state: 'created', taskId: 'task_1' }));
+
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'success', title: 'Task created' }),
+    );
+  });
+
+  it('says so when the task could not be created, though the card was away when the accept came back', async () => {
+    const add = vi.spyOn(toast, 'add');
+    const shown = showing();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
+    shown.unmount();
+    await act(async () => settled.onSuccess?.());
+    render(proposing(OPEN));
+
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        title: 'Sorry, the task was not created',
+      }),
+    );
+  });
+
   it('stays quiet about tasks someone else created', () => {
     const add = vi.spyOn(toast, 'add');
     const shown = showing({ ...OPEN, state: 'accepted' });
@@ -379,7 +449,7 @@ describe('ChatProposal', () => {
   });
 
   it('stays quiet when the accept request fails', async () => {
-    created.mockImplementation((_input, options) => options?.onError?.());
+    created.mockRejectedValue(new Error('Refused'));
     const add = vi.spyOn(toast, 'add');
     const shown = showing();
 

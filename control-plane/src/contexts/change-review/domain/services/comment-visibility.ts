@@ -1,4 +1,4 @@
-import type { ReviewCommentState } from '@change-review/domain/aggregates/review-comment.aggregate';
+import type { ReviewCommentState } from '@change-review/domain/lifecycles/review-comment.lifecycle';
 import type { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 

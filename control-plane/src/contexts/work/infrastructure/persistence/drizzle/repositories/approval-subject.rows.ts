@@ -43,7 +43,9 @@ export const toApprovalSubjectRow = (
     }),
   });
 
-export const toEditedCall = (row: ApprovalRow): ToolCall | null =>
+export const toEditedCall = (
+  row: Pick<ApprovalRow, 'edited' | 'subject'>,
+): ToolCall | null =>
   row.edited && row.subject.kind === 'tool-call'
     ? ToolCall.rehydrate({
         tool: row.subject.tool,

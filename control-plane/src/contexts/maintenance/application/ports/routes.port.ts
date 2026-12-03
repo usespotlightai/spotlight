@@ -1,5 +1,6 @@
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -15,7 +16,8 @@ export interface SearchRoute {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly stationId: StationId;
-  readonly requester: UserId;
+  // Null when Spotlight asks by itself, for a line that searches by itself.
+  readonly requester: UserId | null;
   readonly hypothesis: string;
 }
 
@@ -25,9 +27,37 @@ export interface SearchAsk {
   readonly stationId: StationId;
 }
 
+// Patterns that no longer wait for the searches they asked for at a station.
+export interface SearchWithdrawal {
+  readonly workspaceId: WorkspaceId;
+  readonly stationId: StationId;
+  readonly patternIds: readonly PatternId[];
+}
+
+// How a merged config change was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
+interface SearchChangeRevert {
+  readonly at: Date;
+  readonly by: PullRequestUrl | null;
+  readonly reason: string | null;
+}
+
+// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why.
+export type SearchPullRequest =
+  | { readonly state: 'open' }
+  | {
+      readonly state: 'merged';
+      readonly url: PullRequestUrl;
+      readonly repository: string;
+      readonly path: string;
+      readonly mergedAt: Date;
+      readonly revert: SearchChangeRevert | null;
+    }
+  | { readonly state: 'closed'; readonly reason: string };
+
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
-  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'searching' | 'gone' }
+  | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
   | { readonly state: 'ended'; readonly reason: string };
 
 type MemoryCitation =
@@ -65,6 +95,7 @@ export type RetirementOutcome =
 export interface RoutesPort {
   search(route: SearchRoute): Promise<RouteOutcome>;
   progress(ask: SearchAsk): Promise<SearchProgress>;
+  withdraw(withdrawal: SearchWithdrawal): Promise<void>;
   remember(route: MemoryRoute): Promise<string>;
   retire(route: RetirementRoute): Promise<RetirementOutcome>;
 }

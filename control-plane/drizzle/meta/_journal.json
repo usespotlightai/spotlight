@@ -477,6 +477,104 @@
       "when": 1796266857142,
       "tag": "20261203030057_insights_team_run_spend",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796267697304,
+      "tag": "20261203031457_change_stack_held",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796272474044,
+      "tag": "20261203043434_normalise_stored_memory_paths",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796274802082,
+      "tag": "20261203051322_search_asks",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796275812436,
+      "tag": "20261203053012_unattributed_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796275814405,
+      "tag": "20261203053014_queue_unattributed_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796277465153,
+      "tag": "20261203055745_pattern_fixed_in_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796278424713,
+      "tag": "20261203061344_pattern_concerns",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796278426694,
+      "tag": "20261203061346_pull_request_text_patterns",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796287035106,
+      "tag": "20261203083715_pattern_search_refusal",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796290992730,
+      "tag": "20261203094312_station_calibration",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796293217207,
+      "tag": "20261203102017_pattern_follows_config_pull_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796295381163,
+      "tag": "20261203105621_candidate_hiding_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796296896470,
+      "tag": "20261203112136_replay_pass_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796301031868,
+      "tag": "20261203123031_station_variant_canary",
+      "breakpoints": true
     }
   ]
 }

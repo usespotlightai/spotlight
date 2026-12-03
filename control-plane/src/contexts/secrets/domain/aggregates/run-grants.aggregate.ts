@@ -1,24 +1,44 @@
 import { RecipientPinnedError } from '@secrets/domain/exceptions/recipient-pinned.error';
 import { RunGrantsEndedError } from '@secrets/domain/exceptions/run-grants-ended.error';
 import { RunLeaseOverError } from '@secrets/domain/exceptions/run-lease-over.error';
+import {
+  RUN_GRANTS_LIFECYCLE,
+  type RunGrantsStatus,
+} from '@secrets/domain/lifecycles/run-grants.lifecycle';
 import type { Recipient } from '@secrets/domain/value-objects/recipient.vo';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import type { SecretFetcher } from '@secrets/domain/value-objects/secret-fetcher.vo';
 import type { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const RETENTION_MS = 7 * 24 * 60 * 60_000;
 
+export type RunGrantsStage = StateOf<
+  RunGrantsStatus,
+  {
+    active: {
+      readonly grants: readonly SecretGrant[];
+      readonly fetcher: SecretFetcher | null;
+    };
+    'lease-lost': object;
+    ended: {
+      readonly at: Date;
+      readonly leaseLost: boolean;
+      readonly fetcher: SecretFetcher | null;
+    };
+  }
+>;
+
+type ActiveStage = Extract<RunGrantsStage, { kind: 'active' }>;
+
 interface Props {
   readonly lease: RunLease;
   readonly workspaceId: WorkspaceId;
-  readonly grants: readonly SecretGrant[];
-  readonly fetcher: SecretFetcher | null;
-  readonly leaseLost: boolean;
-  readonly endedAt: Date | null;
+  readonly stage: RunGrantsStage;
   readonly version: number;
 }
 
@@ -38,10 +58,7 @@ export class RunGrants extends EventRecorder {
     return new RunGrants({
       lease,
       workspaceId,
-      grants: [],
-      fetcher: null,
-      leaseLost: false,
-      endedAt: null,
+      stage: { kind: 'active', grants: [], fetcher: null },
       version: 0,
       stored: false,
     });
@@ -55,16 +72,12 @@ export class RunGrants extends EventRecorder {
       );
     }
 
-    if ((record.endedAt || record.leaseLost) && record.grants.length > 0) {
-      throw new InconsistentStateError(
-        'run grants',
-        'holds secrets granted to a lease that is over',
-      );
-    }
-
     return new RunGrants({
       ...record,
-      grants: [...record.grants],
+      stage:
+        record.stage.kind === 'active'
+          ? { ...record.stage, grants: [...record.stage.grants] }
+          : record.stage,
       stored: true,
     });
   }
@@ -74,7 +87,7 @@ export class RunGrants extends EventRecorder {
   }
 
   grant(lease: RunLease, grants: readonly SecretGrant[]): RunGrants {
-    const current = this.atLease(lease);
+    const { current, active } = this.atLease(lease);
     const fresh: SecretGrant[] = [];
 
     for (const grant of grants) {
@@ -90,7 +103,9 @@ export class RunGrants extends EventRecorder {
 
     return fresh.length === 0
       ? current
-      : current.with({ grants: [...current.state.grants, ...fresh] });
+      : current.with({
+          stage: { ...active, grants: [...active.grants, ...fresh] },
+        });
   }
 
   allows(lease: RunLease, grant: SecretGrant): boolean {
@@ -102,40 +117,52 @@ export class RunGrants extends EventRecorder {
   }
 
   recordFetch(lease: RunLease, fetcher: SecretFetcher): RunGrants {
-    const current = this.atLease(lease);
-    const pinned = current.state.fetcher;
+    const { current, active } = this.atLease(lease);
+    const pinned = active.fetcher;
 
-    if (!pinned) {
-      return current.with({ fetcher });
-    }
-
-    if (!fetcher.matches(pinned)) {
+    if (pinned && !fetcher.matches(pinned)) {
       throw new RecipientPinnedError(this.runId.value, lease.attempt);
     }
 
-    return pinned.equals(fetcher) ? current : current.with({ fetcher });
+    return pinned?.equals(fetcher)
+      ? current
+      : current.with({ stage: { ...active, fetcher } });
   }
 
   loseLease(lease: RunLease): RunGrants {
     this.guardRun(lease);
 
     if (
-      this.isEnded ||
+      !RUN_GRANTS_LIFECYCLE.can('loseLease', this.status) ||
       lease.precedes(this.state.lease) ||
-      (lease.equals(this.state.lease) && this.state.leaseLost)
+      (lease.equals(this.state.lease) && this.status === 'lease-lost')
     ) {
       return this;
     }
 
-    return this.with({ lease, grants: [], fetcher: null, leaseLost: true });
+    return this.with({
+      lease,
+      stage: { kind: RUN_GRANTS_LIFECYCLE.next('loseLease', this.status) },
+    });
   }
 
   end(now: Date): RunGrants {
-    return this.isEnded ? this : this.with({ grants: [], endedAt: now });
+    const { stage } = this.state;
+
+    return stage.kind === 'ended'
+      ? this
+      : this.with({
+          stage: {
+            kind: RUN_GRANTS_LIFECYCLE.next('end', stage.kind),
+            at: now,
+            leaseLost: stage.kind === 'lease-lost',
+            fetcher: stage.kind === 'active' ? stage.fetcher : null,
+          },
+        });
   }
 
   isPastRetention(now: Date): boolean {
-    const endedAt = this.state.endedAt;
+    const endedAt = this.endedAt;
 
     return (
       endedAt !== null && now.getTime() >= endedAt.getTime() + RETENTION_MS
@@ -169,28 +196,46 @@ export class RunGrants extends EventRecorder {
     return this.state.workspaceId;
   }
 
+  get stage(): RunGrantsStage {
+    return this.state.stage;
+  }
+
   get grants(): readonly SecretGrant[] {
-    return [...this.state.grants];
+    const { stage } = this.state;
+
+    return stage.kind === 'active' ? [...stage.grants] : [];
   }
 
   get fetcher(): SecretFetcher | null {
-    return this.state.fetcher;
+    const { stage } = this.state;
+
+    return stage.kind === 'lease-lost' ? null : stage.fetcher;
   }
 
   get recipient(): Recipient | null {
-    return this.state.fetcher?.recipient ?? null;
+    return this.fetcher?.recipient ?? null;
   }
 
   get isLeaseLost(): boolean {
-    return this.state.leaseLost;
+    const { stage } = this.state;
+
+    return stage.kind === 'ended'
+      ? stage.leaseLost
+      : stage.kind === 'lease-lost';
   }
 
   get endedAt(): Date | null {
-    return this.state.endedAt;
+    const { stage } = this.state;
+
+    return stage.kind === 'ended' ? stage.at : null;
+  }
+
+  get status(): RunGrantsStatus {
+    return this.state.stage.kind;
   }
 
   get isEnded(): boolean {
-    return this.state.endedAt !== null;
+    return this.state.stage.kind === 'ended';
   }
 
   get version(): number {
@@ -201,33 +246,42 @@ export class RunGrants extends EventRecorder {
     return !this.state.stored;
   }
 
-  private atLease(lease: RunLease): RunGrants {
+  private atLease(lease: RunLease): {
+    readonly current: RunGrants;
+    readonly active: ActiveStage;
+  } {
     this.guardRun(lease);
 
-    if (this.isEnded) {
-      throw new RunGrantsEndedError(this.runId.value);
-    }
+    const kind = RUN_GRANTS_LIFECYCLE.next(
+      'holdLease',
+      this.status,
+      () => new RunGrantsEndedError(this.runId.value),
+    );
 
     if (
       lease.precedes(this.state.lease) ||
-      (lease.equals(this.state.lease) && this.state.leaseLost)
+      (lease.equals(this.state.lease) && this.status === 'lease-lost')
     ) {
       throw new RunLeaseOverError(this.runId.value, lease.attempt);
     }
 
-    return lease.equals(this.state.lease)
-      ? this
-      : this.with({ lease, grants: [], fetcher: null, leaseLost: false });
+    const { stage } = this.state;
+
+    if (lease.equals(this.state.lease) && stage.kind === 'active') {
+      return { current: this, active: stage };
+    }
+
+    const active: ActiveStage = { kind, grants: [], fetcher: null };
+
+    return { current: this.with({ lease, stage: active }), active };
   }
 
   private isActiveFor(lease: RunLease): boolean {
-    return (
-      !this.isEnded && !this.state.leaseLost && lease.equals(this.state.lease)
-    );
+    return this.status === 'active' && lease.equals(this.state.lease);
   }
 
   private includes(grant: SecretGrant): boolean {
-    return this.state.grants.some((each) => each.equals(grant));
+    return this.grants.some((each) => each.equals(grant));
   }
 
   private guardRun(lease: RunLease): void {

@@ -377,6 +377,10 @@ export class RunnerController {
       'The run leaves its lease. When the run hands over and its requester holds the turn, the run is suspended until the requester finishes, keeps or resumes it. A resume requeues it, and the sandbox that keeps its working copy takes it first.',
   })
   @ApiNoContentResponse({ description: 'Turn reported' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'An outcome that is unknown or does not fit its exit code, message, handover, session or heads',
+  })
   async complete(
     @Param('runId') runId: string,
     @CurrentMachine() runnerId: string,
@@ -387,13 +391,10 @@ export class RunnerController {
         runId,
         runnerId,
         body.exitCode,
-        body.failed,
+        body.outcome,
         body.message,
         body.handover ?? null,
         body.sessionId ?? null,
-        body.stopped ?? false,
-        body.setupFailed ?? false,
-        body.timedOut ?? false,
         body.heads ?? [],
       ),
     );

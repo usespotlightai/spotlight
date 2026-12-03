@@ -1,6 +1,6 @@
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
-import type { ProposalState } from '@work/domain/entities/task-proposal.entity';
+import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import { sql } from 'drizzle-orm';
 import {
   boolean,

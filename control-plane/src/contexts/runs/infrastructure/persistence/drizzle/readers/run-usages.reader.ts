@@ -82,7 +82,7 @@ export const recordedAgentSpendOf = (row: {
 
 type UsageRow = Omit<
   typeof runUsage.$inferSelect,
-  'attempt' | 'tools' | 'recordedAt' | 'contextOverflowed'
+  'attempt' | 'tools' | 'recordedAt'
 >;
 
 const factsOfRow = (row: UsageRow): RunUsageFacts => {
@@ -104,6 +104,7 @@ const factsOfRow = (row: UsageRow): RunUsageFacts => {
     changedLines,
     contextTokens: row.contextTokens,
     contextWindow: row.contextWindow,
+    contextOverflowed: row.contextOverflowed,
     ...costsOf(recordedSpendOf({ ...row, metered })),
     spent: recordedAgentSpendOf(row),
     tokens: {
@@ -135,6 +136,7 @@ export class DrizzleRunUsagesReader implements RunUsageReaderPort {
         changedLines: runUsage.changedLines,
         contextTokens: runUsage.contextTokens,
         contextWindow: runUsage.contextWindow,
+        contextOverflowed: runUsage.contextOverflowed,
         inputTokens: runUsage.inputTokens,
         outputTokens: runUsage.outputTokens,
         cacheReadTokens: runUsage.cacheReadTokens,

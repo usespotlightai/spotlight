@@ -251,3 +251,5 @@ export const requestedBySearch = (
   workingCopyRejoinable: false,
   workingCopyRestores: 'when-continuing',
 });
+
+export const RAN_IN = `ghcr.io/acme/runner@sha256:${'e'.repeat(64)}`;

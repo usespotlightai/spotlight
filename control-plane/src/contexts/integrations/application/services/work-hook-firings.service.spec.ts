@@ -210,7 +210,11 @@ describe('WorkHookFirings.workOne', () => {
     );
 
     await expect(hooked.workOne()).resolves.toBe(true);
-    expect(last()?.progress).toEqual({ kind: 'done', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'done',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.steps).toEqual([
       expect.objectContaining({ name: HookStepName.of('a'), status: 'done' }),
       expect.objectContaining({ name: HookStepName.of('b'), status: 'done' }),
@@ -242,7 +246,11 @@ describe('WorkHookFirings.workOne', () => {
     await hooked.workOne();
 
     expect(requested).toEqual([1]);
-    expect(last()?.progress).toEqual({ kind: 'pending', dueAt: later(4_000) });
+    expect(last()?.progress).toEqual({
+      kind: 'pending',
+      dueAt: later(4_000),
+      failure: last()?.failure,
+    });
     expect(last()?.failure).toEqual(
       HookFailure.of(
         'server-error',
@@ -260,7 +268,11 @@ describe('WorkHookFirings.workOne', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('server-error');
   });
 
@@ -275,7 +287,11 @@ describe('WorkHookFirings.workOne', () => {
 
       await hooked.workOne();
 
-      expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+      expect(last()?.progress).toEqual({
+        kind: 'failed',
+        at: NOW,
+        failure: last()?.failure,
+      });
       expect(last()?.failure?.code).toBe(code);
     },
   );
@@ -291,7 +307,11 @@ describe('WorkHookFirings.workOne', () => {
 
     await expect(hooked.workOne()).resolves.toBe(true);
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure).toEqual(HookFailure.errored('a bug'));
   });
 
@@ -304,7 +324,11 @@ describe('WorkHookFirings.workOne', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('rejected');
   });
 
@@ -318,7 +342,11 @@ describe('WorkHookFirings.workOne', () => {
     await hooked.workOne();
 
     expect(notes.movedOn).toHaveBeenCalledWith('task_1', 'implementation');
-    expect(last()?.progress).toEqual({ kind: 'superseded', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'superseded',
+      at: NOW,
+      failure: last()?.failure,
+    });
   });
 
   it('requests nothing about the task while the firing waits for a retry', async () => {
@@ -343,7 +371,11 @@ describe('WorkHookFirings.workOne', () => {
     await hooked.workOne();
 
     expect(take).not.toHaveBeenCalled();
-    expect(last()?.progress).toEqual({ kind: 'superseded', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'superseded',
+      at: NOW,
+      failure: last()?.failure,
+    });
   });
 
   it('ends a firing whose hook no longer reads as it was written', async () => {
@@ -361,7 +393,11 @@ describe('WorkHookFirings.workOne', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('broken');
   });
 
@@ -439,7 +475,11 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
     });
     expect(saved[0]?.stoppedForLooping).toBe(true);
     expect(saved[0]?.progress.kind).toBe('working');
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('loop');
   });
 
@@ -498,7 +538,12 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
     const { hooked, saved, take, notes } = setUp(
       [hookNamed('audit', ['a'])],
       () => done('a'),
-      { stored: stored({ failure: stoppedBefore }), repeats: 0 },
+      {
+        stored: stored({
+          progress: { kind: 'pending', dueAt: NOW, failure: stoppedBefore },
+        }),
+        repeats: 0,
+      },
     );
 
     await hooked.workOne();
@@ -553,7 +598,11 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'pending', dueAt: later(2_000) });
+    expect(last()?.progress).toEqual({
+      kind: 'pending',
+      dueAt: later(2_000),
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('loop');
   });
 
@@ -567,7 +616,11 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure?.code).toBe('loop');
   });
 
@@ -579,13 +632,21 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
     const { hooked, last, runtime } = setUp(
       [hookNamed('audit', ['a'])],
       () => done('a'),
-      { stored: stored({ failure: stoppedBefore }) },
+      {
+        stored: stored({
+          progress: { kind: 'pending', dueAt: NOW, failure: stoppedBefore },
+        }),
+      },
     );
     vi.mocked(runtime.hook).mockRejectedValueOnce(new Error('db went away'));
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'failed', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'failed',
+      at: NOW,
+      failure: last()?.failure,
+    });
     expect(last()?.failure).toEqual(HookFailure.errored('db went away'));
   });
 
@@ -617,7 +678,11 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'superseded', at: NOW });
+    expect(last()?.progress).toEqual({
+      kind: 'superseded',
+      at: NOW,
+      failure: last()?.failure,
+    });
   });
 
   it('waits on a host without spending an attempt', async () => {
@@ -638,7 +703,11 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
 
     await hooked.workOne();
 
-    expect(last()?.progress).toEqual({ kind: 'pending', dueAt: later(2_000) });
+    expect(last()?.progress).toEqual({
+      kind: 'pending',
+      dueAt: later(2_000),
+      failure: last()?.failure,
+    });
     expect(last()?.attempts).toBe(0);
     expect(last()?.steps).toEqual([
       expect.objectContaining({
@@ -760,6 +829,7 @@ describe('WorkHookFirings.workOne, guarding against loops', () => {
       kind: 'skipped',
       at: NOW,
       because: 'hook-deleted',
+      failure: null,
     });
   });
 });

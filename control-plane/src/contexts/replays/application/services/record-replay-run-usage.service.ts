@@ -21,6 +21,7 @@ interface MeasuredReplayRunUsage {
   readonly known: true;
   readonly ms: number | null;
   readonly steps: number;
+  readonly errors: number;
   readonly changedLines: number;
   readonly harnessCost: number | null;
   readonly harnessCurrency: string | null;
@@ -45,6 +46,7 @@ export interface ReplayRunUsageReceived {
 const UNKNOWN_MEASURES = EntryMeasures.of({
   ms: null,
   steps: null,
+  errors: null,
   changedLines: null,
   harnessCost: null,
   metered: MeteredUse.NONE,
@@ -58,6 +60,7 @@ const measuresOf = (usage: MeasuredReplayRunUsage): EntryMeasures => {
   return EntryMeasures.of({
     ms: usage.ms,
     steps: usage.steps,
+    errors: usage.errors,
     changedLines: usage.changedLines,
     harnessCost:
       harnessCost !== null && nonEmpty(harnessCurrency)

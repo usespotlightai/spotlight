@@ -15,6 +15,7 @@ import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { SessionFailure } from '@change-review/domain/value-objects/session-failure.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
+import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
 import type {
   DraftedCohort,
   ProposedCohort,
@@ -28,7 +29,6 @@ import {
 } from '@change-review/domain/value-objects/stack-ids';
 import { StackOrigin } from '@change-review/domain/value-objects/stack-origin.vo';
 import { StackProblem } from '@change-review/domain/value-objects/stack-problem.vo';
-import { StackProgress } from '@change-review/domain/value-objects/stack-progress.vo';
 import { optionalItems } from '@change-review/testing/optional-items.fake-spec';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ModelUsage } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -160,6 +160,63 @@ describe('ChangeStack', () => {
         'change-stack.completed',
         'change-stack.trial-settled',
       ]);
+    });
+
+    const placed = (incidental: readonly string[] = []) =>
+      StackFacts.of({
+        hunks: DIFF.hunks.map((each) => ({
+          hunk: each.id,
+          path: DIFF.fileOf(each.id)?.path ?? '',
+          fileClass: incidental.includes(each.id) ? 'lockfile' : 'source',
+          incidental: incidental.includes(each.id),
+          renamed: false,
+          moved: false,
+          linkable: false,
+          defines: [],
+          outside: [],
+        })),
+        links: [],
+        imports: [],
+      });
+
+    it('needs no model, and is checked as one layer holding the whole change', () => {
+      const stack = generating(placed(['h3']), true);
+      stack.pullEvents();
+
+      expect(stack.needsModel).toBe(false);
+
+      const ready = stack.completeWithoutDraft(LATER);
+
+      expect(ready.state).toBe('ready');
+      expect(ready.usage.calls).toBe(0);
+      expect(
+        ready.cohorts.map((cohort) => ({
+          kind: cohort.kind,
+          hunks: cohort.layers.map((each) =>
+            each.hunks.map((entry) => entry.hunk),
+          ),
+        })),
+      ).toEqual([
+        { kind: 'change', hunks: [['h1', 'h2']] },
+        { kind: 'incidental', hunks: [['h3']] },
+      ]);
+      expect(ready.checkSteps(ready.entries()).map((step) => step.id)).toEqual([
+        WHOLE_STEP,
+      ]);
+      expect(kindsOf(ready)).toEqual([
+        'change-stack.completed',
+        'change-stack.trial-settled',
+      ]);
+    });
+
+    it('leaves no other stack undrafted while it has hunks to place', () => {
+      expect(() => generating(placed()).completeWithoutDraft(LATER)).toThrow(
+        InvalidChangeStackError,
+      );
+      expect(
+        generating(placed(['h1', 'h2', 'h3'])).completeWithoutDraft(LATER)
+          .cohorts,
+      ).toHaveLength(1);
     });
 
     it('says it completed for its trial when it could not be generated', () => {
@@ -887,6 +944,14 @@ describe('ChangeStack read back from what was stored', () => {
       LATER,
     );
 
+  const readyStage = () => {
+    const { stage } = ready();
+    if (stage.kind !== 'ready') {
+      throw new Error('expected a ready stack');
+    }
+    return stage;
+  };
+
   const stored = (over: Partial<Parameters<typeof ChangeStack.rehydrate>[0]>) =>
     ChangeStack.rehydrate({
       id: ChangeStackId.of('stack-1'),
@@ -900,14 +965,12 @@ describe('ChangeStack read back from what was stored', () => {
       base: null,
       diff: DIFF,
       facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
-      cohorts: ready().cohorts,
-      progress: ready().progress,
+      stage: readyStage(),
+      startedAt: ready().startedAt,
       job: ready().job,
       usage: ModelUsage.none(),
       request: ready().request,
-      redrafting: false,
       previous: null,
-      removed: [],
       problems: [],
       version: 1,
       ...over,
@@ -920,9 +983,12 @@ describe('ChangeStack read back from what was stored', () => {
   it('is refused when stored revised against no previous stack', () => {
     expect(() =>
       stored({
-        removed: [
-          { previous: LayerId.of('c1.l1'), cohort: 'Old', title: 'Gone' },
-        ],
+        stage: {
+          ...readyStage(),
+          removed: [
+            { previous: LayerId.of('c1.l1'), cohort: 'Old', title: 'Gone' },
+          ],
+        },
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -949,10 +1015,12 @@ describe('ChangeStack read back from what was stored', () => {
     }
     const withoutUI = [{ ...cohort, layers: cohort.layers.slice(0, 2) }];
 
-    expect(() => stored({ cohorts: withoutUI })).toThrow(
-      InconsistentStateError,
-    );
-    expect(() => stored({ cohorts: withoutUI })).toThrow('leaves h3 out');
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: withoutUI } }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: withoutUI } }),
+    ).toThrow('leaves h3 out');
 
     const twice = [
       {
@@ -961,33 +1029,15 @@ describe('ChangeStack read back from what was stored', () => {
       },
     ];
 
-    expect(() => stored({ cohorts: twice })).toThrow('assigns h1 2 times');
+    expect(() =>
+      stored({ stage: { ...readyStage(), cohorts: twice } }),
+    ).toThrow('assigns h1 2 times');
   });
 
-  it('rejects a stack that is ready with nothing assigned, or failed without saying why', () => {
-    expect(() => stored({ cohorts: [] })).toThrow(
+  it('rejects a stack that is ready with nothing assigned', () => {
+    expect(() => stored({ stage: { ...readyStage(), cohorts: [] } })).toThrow(
       'is ready, yet assigns nothing',
     );
-
-    expect(() =>
-      stored({
-        cohorts: [],
-        progress: StackProgress.rehydrate({
-          state: 'failed',
-          failure: null,
-          startedAt: NOW,
-          completedAt: LATER,
-        }),
-      }),
-    ).toThrow('has a failure that does not match its state');
-  });
-
-  it('rejects a stack that is still generating, yet has cohorts', () => {
-    expect(() =>
-      stored({
-        progress: StackProgress.generating(NOW),
-      }),
-    ).toThrow('is still generating, yet already has cohorts');
   });
 
   describe('questions', () => {

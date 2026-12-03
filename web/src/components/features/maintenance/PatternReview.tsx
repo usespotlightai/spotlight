@@ -1,12 +1,9 @@
 import { SearchX } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
-import {
-  PatternDecision,
-  type PatternExternalLink,
-  type PatternLink,
-} from '@/components/features/maintenance/PatternDecision';
+import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
 import { PatternSkeleton } from '@/components/features/maintenance/PatternSkeleton';
 import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
@@ -22,8 +19,7 @@ type PatternReviewProps = {
   teamId: string;
   patternId: string;
   titled?: boolean;
-  link?: PatternLink;
-  externalLink?: PatternExternalLink | null;
+  fallback?: ReactNode;
 };
 
 export function PatternReview({
@@ -31,8 +27,7 @@ export function PatternReview({
   teamId,
   patternId,
   titled = false,
-  link,
-  externalLink = null,
+  fallback,
 }: PatternReviewProps) {
   const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
@@ -44,23 +39,28 @@ export function PatternReview({
 
   if (failed(found) && !notFound(found.error)) {
     return (
-      <CouldNotLoad
-        what="The pattern"
-        retrying={found.isFetching}
-        onRetry={() => void found.refetch()}
-      />
+      <>
+        <CouldNotLoad
+          what="The pattern"
+          retrying={found.isFetching}
+          onRetry={() => void found.refetch()}
+        />
+        {fallback}
+      </>
     );
   }
 
   if (!detail) {
     return (
-      <EmptyState
-        icon={SearchX}
-        title="This pattern is gone"
-        className="mx-auto mt-16"
-      >
-        The team or the line it was seen on no longer exists.
-      </EmptyState>
+      fallback ?? (
+        <EmptyState
+          icon={SearchX}
+          title="This pattern is gone"
+          className="mx-auto mt-16"
+        >
+          The team or the line it was seen on no longer exists.
+        </EmptyState>
+      )
     );
   }
 
@@ -76,6 +76,20 @@ export function PatternReview({
       )}
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
+
+      {detail.source === 'usage' ? (
+        <UsageFindingDetails
+          slug={slug}
+          teamId={teamId}
+          finding={detail.pattern.finding}
+        />
+      ) : (
+        <CorrectionList
+          slug={slug}
+          teamId={teamId}
+          corrections={detail.corrections}
+        />
+      )}
 
       {addressed !== null && <AddressedWarning addressed={addressed} />}
 
@@ -102,23 +116,7 @@ export function PatternReview({
             task,
           })
         }
-        link={link}
-        externalLink={externalLink}
       />
-
-      {detail.source === 'usage' ? (
-        <UsageFindingDetails
-          slug={slug}
-          teamId={teamId}
-          finding={detail.pattern.finding}
-        />
-      ) : (
-        <CorrectionList
-          slug={slug}
-          teamId={teamId}
-          corrections={detail.corrections}
-        />
-      )}
     </div>
   );
 }

@@ -1,4 +1,6 @@
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
@@ -17,6 +19,7 @@ import {
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -36,6 +39,7 @@ export class RecordSearchProgress {
     private readonly searches: SearchRepository,
     private readonly replays: ReplayRepository,
     private readonly healths: SetHealths,
+    private readonly calibrations: ReplayCalibrations,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -64,6 +68,7 @@ export class RecordSearchProgress {
         this.runIds,
         improvedOnBestBefore(search, event.replayId, outcomes, minGain),
         seedJudgedNone(search, event.replayId, outcomes),
+        await this.seedUncalibrated(search, event.replayId, replays),
       );
     });
   }
@@ -106,16 +111,32 @@ export class RecordSearchProgress {
   }
 
   reconcile(seen: Search, runs: readonly SeenRun[]): Promise<void> {
-    return this.changing(seen.id, async (fresh) =>
-      reconciled(
+    return this.changing(seen.id, async (fresh) => {
+      const replays = await this.replays.ofSearch(fresh.id);
+      const seed = replays.find((each) => fresh.seed.replay.is(each.id));
+
+      return reconciled(
         fresh,
-        await this.replays.ofSearch(fresh.id),
+        replays,
         runs,
         (await this.healths.standardAt(fresh.station)).minGain,
         this.clock.now(),
         this.runIds,
-      ),
-    );
+        seed !== undefined &&
+          !seed.isDispatching &&
+          (await this.seedUncalibrated(fresh, seed.id, replays)),
+      );
+    });
+  }
+
+  private seedUncalibrated(
+    search: Search,
+    replayId: ReplayId,
+    replays: readonly Replay[],
+  ): Promise<boolean> {
+    return search.seed.replay.is(replayId) && !search.seed.replay.hasEnded
+      ? this.calibrations.seedUncalibrated(search, replays)
+      : Promise.resolve(false);
   }
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());

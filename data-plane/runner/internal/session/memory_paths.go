@@ -13,8 +13,8 @@ import (
 )
 
 // pathReadings lists what an agent may have meant by a repository path, the path as given first: without a leading
-// workspace, repositories/<owner>/<name> or clone folder, without <owner>/<name> spliced in after a working directory,
-// and without a doubled leading folder. An empty owner stands for any.
+// workspace, repositories/<owner>/<name> or clone folder, without <owner>/<name> or <name> spliced in after a working
+// directory, and without a doubled leading folder. An empty owner stands for any.
 func pathReadings(path, owner, name string) []string {
 	parts := strings.FieldsFunc(filepath.ToSlash(path), func(each rune) bool { return each == '/' })
 	readings := []string{strings.Join(parts, "/")}
@@ -39,6 +39,9 @@ func pathReadings(path, owner, name string) []string {
 	for at := 1; at+1 < len(parts); at++ {
 		if pair(at) {
 			readings = append(readings, strings.Join(parts[at+2:], "/"))
+		}
+		if strings.EqualFold(parts[at], name) && at*2+1 <= len(parts) && slices.Equal(parts[:at], parts[at+1:at*2+1]) {
+			readings = append(readings, strings.Join(parts[at+1:], "/"))
 		}
 	}
 

@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { AgentText } from '@/components/features/agent/AgentText';
 import { AgentWorking } from '@/components/features/agent/AgentWorking';
@@ -23,6 +23,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { useDecisionTray } from '@/hooks/useDecisionTray';
 import { useDelayedValue } from '@/hooks/useDelayedValue';
 import { useJournalSight } from '@/hooks/useJournalSight';
+import { useProposalWaits } from '@/hooks/useProposalWaits';
 import { useStickToBottom } from '@/hooks/useStickToBottom';
 import {
   type Chat,
@@ -77,7 +78,7 @@ export function ChatThread({
   );
   const sight = useJournalSight(scroller);
   const lingering = useDelayedValue(chat.progress, COLLAPSE_MS);
-  const awaiting = useRef(new Set<number>());
+  const waits = useProposalWaits();
   const proposalOf = (moment: Extract<ChatMoment, { kind: 'proposed' }>) => (
     <ChatProposal
       slug={slug}
@@ -88,7 +89,7 @@ export function ChatThread({
       blockerTitles={proposalsWaitedFor(chat.messages, moment.proposal)}
       replacement={replacementIn(chat.messages, moment.proposal)}
       attachments={moment.message.attachments}
-      awaiting={awaiting}
+      waits={waits}
     />
   );
   const pullRequestOf = (moment: Extract<ChatMoment, { kind: 'opened' }>) => (

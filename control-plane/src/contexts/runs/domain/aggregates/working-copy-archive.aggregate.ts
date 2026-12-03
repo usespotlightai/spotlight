@@ -2,6 +2,10 @@ import { InvalidStartingPointError } from '@runs/domain/exceptions/invalid-start
 import { InvalidWorkingCopyArchiveTransitionError } from '@runs/domain/exceptions/invalid-working-copy-archive-transition.error';
 import { InvalidWorkingCopyArchiveError } from '@runs/domain/exceptions/invalid-working-copy-archive.error';
 import { WorkingCopyArchiveNotUploadedError } from '@runs/domain/exceptions/working-copy-archive-not-uploaded.error';
+import {
+  WORKING_COPY_ARCHIVE_LIFECYCLE,
+  type WorkingCopyArchiveStatus,
+} from '@runs/domain/lifecycles/working-copy-archive.lifecycle';
 import type { ArchiveDigest } from '@runs/domain/value-objects/archive-digest.vo';
 import type { ArchiveGrantee } from '@runs/domain/value-objects/archive-grantee.vo';
 import {
@@ -15,6 +19,7 @@ import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-co
 import type { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import type { SnapshotName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
@@ -49,6 +54,17 @@ export interface ArchiveFacts {
   readonly pinned: boolean;
 }
 
+type WorkingCopyArchiveStage = StateOf<
+  WorkingCopyArchiveStatus,
+  {
+    granted: object;
+    completed: { at: Date };
+    removed: { completedAt: Date | null; removalQueuedAt: Date | null };
+  }
+>;
+
+type StoredArchiveStage = Exclude<WorkingCopyArchiveStage, { kind: 'removed' }>;
+
 interface State {
   readonly id: WorkingCopyArchiveId;
   readonly workspaceId: WorkspaceId;
@@ -56,18 +72,18 @@ interface State {
   readonly grantedTo: ArchiveGrantee;
   readonly location: ArchiveLocation;
   readonly grantedAt: Date;
-  readonly completedAt: Date | null;
+  readonly stage: WorkingCopyArchiveStage;
   readonly version: number;
+}
+
+interface StoredState extends Omit<State, 'stage'> {
+  readonly stage: StoredArchiveStage;
 }
 
 const after = (at: Date, ms: number): number => at.getTime() + ms;
 
 export class WorkingCopyArchive extends EventRecorder {
-  private constructor(
-    private readonly state: State,
-    readonly isDiscarded: boolean,
-    private readonly removedAt: Date | null = null,
-  ) {
+  private constructor(private readonly state: State) {
     super();
   }
 
@@ -88,19 +104,16 @@ export class WorkingCopyArchive extends EventRecorder {
       );
     }
 
-    return new WorkingCopyArchive(
-      {
-        id: input.id,
-        workspaceId: input.workspaceId,
-        workingCopyKey,
-        grantedTo: input.grantee,
-        location: input.location,
-        grantedAt: input.at,
-        completedAt: null,
-        version: 0,
-      },
-      false,
-    );
+    return new WorkingCopyArchive({
+      id: input.id,
+      workspaceId: input.workspaceId,
+      workingCopyKey,
+      grantedTo: input.grantee,
+      location: input.location,
+      grantedAt: input.at,
+      stage: { kind: 'granted' },
+      version: 0,
+    });
   }
 
   static removalCutoffs(now: Date): ArchiveRemovalCutoffs {
@@ -114,7 +127,7 @@ export class WorkingCopyArchive extends EventRecorder {
     };
   }
 
-  static rehydrate(state: State): WorkingCopyArchive {
+  static rehydrate(state: StoredState): WorkingCopyArchive {
     if (!Number.isInteger(state.version) || state.version < 0) {
       throw new InconsistentStateError(
         'working copy archive',
@@ -122,14 +135,14 @@ export class WorkingCopyArchive extends EventRecorder {
       );
     }
 
-    if (state.completedAt && state.completedAt < state.grantedAt) {
+    if (state.stage.kind === 'completed' && state.stage.at < state.grantedAt) {
       throw new InconsistentStateError(
         'working copy archive',
         'was completed before it was granted',
       );
     }
 
-    return new WorkingCopyArchive(state, false);
+    return new WorkingCopyArchive(state);
   }
 
   get id(): WorkingCopyArchiveId {
@@ -164,11 +177,28 @@ export class WorkingCopyArchive extends EventRecorder {
   }
 
   get completedAt(): Date | null {
-    return this.state.completedAt;
+    const { stage } = this.state;
+
+    switch (stage.kind) {
+      case 'granted':
+        return null;
+      case 'completed':
+        return stage.at;
+      case 'removed':
+        return stage.completedAt;
+    }
   }
 
   get isCompleted(): boolean {
-    return this.state.completedAt !== null;
+    return this.completedAt !== null;
+  }
+
+  get isDiscarded(): boolean {
+    return this.state.stage.kind === 'removed';
+  }
+
+  get status(): WorkingCopyArchiveStatus {
+    return this.state.stage.kind;
   }
 
   get version(): number {
@@ -214,7 +244,7 @@ export class WorkingCopyArchive extends EventRecorder {
     const { location } = this.state;
 
     if (location.kind === 'snapshot') {
-      return this.with({ completedAt: at });
+      return this.completedOn(at);
     }
 
     if (!stored) {
@@ -234,11 +264,12 @@ export class WorkingCopyArchive extends EventRecorder {
       );
     }
 
-    return this.with({ completedAt: at });
+    return this.completedOn(at);
   }
 
   removableAt(now: Date, facts: ArchiveFacts): boolean {
-    const { completedAt, grantedAt } = this.state;
+    const { completedAt } = this;
+    const { grantedAt } = this.state;
     const at = now.getTime();
 
     if (!completedAt) {
@@ -286,32 +317,56 @@ export class WorkingCopyArchive extends EventRecorder {
       );
     }
 
-    const discarded = new WorkingCopyArchive(this.state, true, now);
-    discarded.inheritEvents(this);
+    const { stage } = this.state;
 
-    return discarded;
+    return this.with({
+      stage: {
+        kind:
+          stage.kind === 'removed'
+            ? stage.kind
+            : WORKING_COPY_ARCHIVE_LIFECYCLE.next('remove', stage.kind),
+        completedAt: this.completedAt,
+        removalQueuedAt: now,
+      },
+    });
   }
 
   // The snapshot that a host of the store deletes once this archive is removed; null for a tar, which Spotlight's
   // storage deletes, and for an archive not removed.
   get snapshotRemoval(): SnapshotRemoval | null {
-    const { location } = this.state;
+    const { location, stage } = this.state;
 
-    return this.removedAt && location.kind === 'snapshot'
+    return stage.kind === 'removed' &&
+      stage.removalQueuedAt &&
+      location.kind === 'snapshot'
       ? SnapshotRemoval.of({
           archiveId: this.state.id,
           workspaceId: this.state.workspaceId,
           store: location.store,
-          queuedAt: this.removedAt,
+          queuedAt: stage.removalQueuedAt,
         })
       : null;
   }
 
+  private completedOn(at: Date): WorkingCopyArchive {
+    const { stage } = this.state;
+
+    if (stage.kind === 'removed') {
+      return this.with({
+        stage: { ...stage, completedAt: at, removalQueuedAt: null },
+      });
+    }
+
+    return this.with({
+      stage: {
+        kind: WORKING_COPY_ARCHIVE_LIFECYCLE.next('complete', stage.kind),
+        at,
+      },
+    });
+  }
+
   private with(part: Partial<State>): WorkingCopyArchive {
-    const next = new WorkingCopyArchive(
-      { ...this.state, ...part },
-      this.isDiscarded,
-    );
+    const next = new WorkingCopyArchive({ ...this.state, ...part });
 
     next.inheritEvents(this);
 

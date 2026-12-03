@@ -18,6 +18,10 @@ import {
   type AssistSessionSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
 import {
+  CONFIG_PULL_REQUEST_SETTLED,
+  type ConfigPullRequestSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
+import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/line-changed.integration-event';
@@ -336,6 +340,11 @@ export const maintenanceSubscribers = (
     [SEARCH_SETTLED],
     (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
   ),
+  subscribing<ConfigPullRequestSettledIntegrationEvent>(
+    'maintenance.follow-through-on-settled-config-pull-request',
+    [CONFIG_PULL_REQUEST_SETTLED],
+    (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
+  ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',
     [ASSIST_SESSION_SETTLED],
@@ -360,6 +369,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-ended-pattern-search',
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
+  ),
+  subscribing<PatternSearchEnded>(
+    'maintenance.withdraw-left-pattern-search',
+    ['pattern.search-ended'],
+    (event) => reactions.onSearchLeft(event),
   ),
   subscribing<PatternFixReverted>(
     'maintenance.notify-reverted-pattern-fix',

@@ -14,6 +14,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -28,6 +29,7 @@ import {
   aSet,
   BY,
   candidateOf,
+  replayedAs,
   endOf,
   JUDGE,
   LIVE_FINGERPRINT,
@@ -130,6 +132,7 @@ const tests = () => {
       memory.setRepository,
       healths,
       suppliers.dispatch,
+      calibrationsFor(memory, suppliers),
       { sha256: (text: string) => text },
       IDS,
       clock,
@@ -182,6 +185,19 @@ const validatedBlocks = (): unknown[] => {
   return validated;
 };
 
+// The config validates as one that runs as the live config does.
+const unchanged = (): void => {
+  const validate = suppliers.configs.validate.bind(suppliers.configs);
+
+  suppliers.configs.validate = async (...args) => {
+    const validated = await validate(...args);
+
+    return validated?.ok
+      ? { ...validated, hashes: validated.liveHashes }
+      : validated;
+  };
+};
+
 const searches = (): Search[] => [...memory.searches.values()];
 
 const finished = (id: string, spent: number): Search =>
@@ -191,6 +207,7 @@ const finished = (id: string, spent: number): Search =>
     { spent: Money.of(spent, 'USD'), unpriced: 0 },
     NOW,
     searchRunIds(),
+    true,
     true,
   );
 
@@ -388,6 +405,131 @@ describe('StationChangeTests', () => {
     ).toMatchObject({ outcome: 'joined', iteration: 1, iterations: 2 });
   });
 
+  it('starts a search that asks its agent to fix the problem when a search request changes nothing, with no candidate of its own', async () => {
+    unchanged();
+
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p1', fields: {} }),
+    ).toMatchObject({ outcome: 'started', mode: 'search' });
+
+    const [search] = searches();
+
+    expect(search.trigger).toBe('request');
+    expect(search.startedBySpotlight).toBe(false);
+    expect(search.requests).toEqual([]);
+    expect(search.proposals).toEqual([]);
+    expect(
+      search.asks.map((each) => ({
+        name: each.name.value,
+        hypothesis: each.hypothesis.value,
+        requestedBy: each.requestedBy?.value,
+        from: each.from,
+      })),
+    ).toEqual([
+      {
+        name: 'pattern-p1',
+        hypothesis: 'Fewer missed tests.',
+        requestedBy: 'user_asking',
+        from: 1,
+      },
+    ]);
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p1', fields: {} }),
+    ).toMatchObject({ outcome: 'started' });
+    expect(searches()[0]?.asks).toHaveLength(1);
+  });
+
+  it('starts a search Spotlight asks by itself for a pattern, with no person behind the ask, and answers its retry with the earlier answer', async () => {
+    unchanged();
+
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-p1',
+        fields: {},
+        requester: null,
+      }),
+    ).toMatchObject({ outcome: 'started', mode: 'search' });
+
+    const [search] = searches();
+
+    expect(search.asks.map((each) => each.requestedBy)).toEqual([null]);
+    expect(search.startedBySpotlight).toBe(true);
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-p1',
+        fields: {},
+        requester: null,
+      }),
+    ).toMatchObject({ outcome: 'started' });
+    expect(searches()[0]?.asks).toHaveLength(1);
+  });
+
+  it('refuses a config change Spotlight would propose by itself, since only a person proposes one', async () => {
+    expect(await asked({ mode: 'search', requester: null })).toEqual({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station',
+          reason:
+            'changes the config, and only a person proposes a change: Spotlight only asks a search to fix a pattern',
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
+  });
+
+  it('adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', async () => {
+    await asked({ mode: 'search' });
+    unchanged();
+
+    const ask = {
+      mode: 'search' as const,
+      name: 'pattern-p2',
+      requester: UserId.of('user_other'),
+      fields: {},
+    };
+
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
+
+    const [search] = searches();
+
+    expect(search.requests.map((each) => each.name.value)).toEqual([
+      'shorter-prompt',
+    ]);
+    expect(search.asks.map((each) => each.name.value)).toEqual(['pattern-p2']);
+  });
+
+  it('refuses an ask at a station with no search agent to answer it', async () => {
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
+    unchanged();
+
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p3', fields: {} }),
+    ).toMatchObject({ outcome: 'refused', code: 'no-agent' });
+    expect(searches()).toEqual([]);
+  });
+
+  it('rejects a test that changes nothing the station runs with', async () => {
+    unchanged();
+
+    expect(await asked({ fields: {} })).toMatchObject({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station',
+          reason: expect.stringContaining('changes nothing') as unknown,
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
+  });
+
   it('checks search off before anything else', async () => {
     policy = policyOf({ enabled: false });
     memory.sets.clear();
@@ -406,6 +548,42 @@ describe('StationChangeTests', () => {
     memory.sets.clear();
 
     expect(await asked()).toMatchObject({ code: 'no-replay-set' });
+  });
+
+  it('refuses a test the ceiling cannot answer at what the live config costs a run, naming the ceiling it needs', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      JUDGE,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+    const replayed = replayedAs(
+      Replay.start({
+        id: ReplayId.of('replay_pricey'),
+        set: aSet(10).snapshot,
+        candidate: live.asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(100, 'USD'),
+        at: NOW,
+        by: BY,
+      }),
+      (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+      3,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(replayed);
+
+    const outcome = await asked();
+
+    expect(outcome).toMatchObject({
+      outcome: 'refused',
+      code: 'ceiling-too-low',
+    });
+    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
+      /A run of the live config cost about 3\.00 USD when it was last replayed\. Comparing it with the change on at least \d+ searched tasks needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
+    );
   });
 
   it('refuses a station whose judge disagrees with itself, with how often it agreed and the claims that changed most', async () => {

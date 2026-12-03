@@ -2,10 +2,17 @@ import { PatternReactions } from '@maintenance/application/events/handlers/patte
 import type { FixChecksPort } from '@maintenance/application/ports/fix-checks.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
+import type {
+  RoutesPort,
+  SearchWithdrawal,
+} from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
+import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type {
   FixProof,
   FixProofKind,
@@ -15,6 +22,7 @@ import { UpstreamError } from '@shared-kernel/application/errors/upstream.error'
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -53,6 +61,8 @@ const reactionsWith = (publish: FixChecksPort['publish']) => {
     partial<WorkPort>({ note }),
     partial<LinesPort>({}),
     partial<FixChecksPort>({ publish }),
+    partial<PatternRepository>({}),
+    partial<RoutesPort>({}),
     partial<LoggerPort>({ warn }),
   );
 
@@ -146,6 +156,8 @@ describe('filing into a freed maintenance slot', () => {
       partial<WorkPort>({}),
       partial<LinesPort>({}),
       partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
       partial<LoggerPort>({}),
     );
 
@@ -154,5 +166,52 @@ describe('filing into a freed maintenance slot', () => {
     );
 
     expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
+  });
+});
+
+describe('leaving a station search', () => {
+  it('withdraws every pattern of the workspace but those still searching at the station (R8-22)', async () => {
+    const searching = aSearchedPattern('searching', new Date());
+    const left = aSearchedPattern('left', new Date()).searchEnded(
+      'Its corrections are about work done at Implementation.',
+      new Date(),
+    );
+    const withdrawn: SearchWithdrawal[] = [];
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({}),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({
+        ofWorkspace: async () => [searching, left],
+      }),
+      partial<RoutesPort>({
+        withdraw: async (each) => {
+          withdrawn.push(each);
+        },
+      }),
+      partial<LoggerPort>({}),
+    );
+
+    await reactions.onSearchLeft(
+      new PatternSearchEnded(
+        left.id,
+        WorkspaceId.of('ws_1'),
+        TeamId.of('team_1'),
+        LineId.of('line_1'),
+        StationId.of('station_build'),
+        'Its corrections are about work done at Implementation.',
+        new Date(),
+      ),
+    );
+
+    expect(withdrawn).toEqual([
+      {
+        workspaceId: WorkspaceId.of('ws_1'),
+        stationId: StationId.of('station_build'),
+        patternIds: [left.id],
+      },
+    ]);
   });
 });

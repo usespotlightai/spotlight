@@ -1,4 +1,8 @@
 import type { InviteOutcome } from '@identity/application/dto/invite.dto';
+import {
+  INVITE_STATUSES,
+  type InviteStatus,
+} from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import { TeamReferenceResponseDto } from '@identity/presentation/http/dto/team-reference.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -106,10 +110,10 @@ export class InvitePreviewResponseDto {
 
   @ApiProperty({
     description: 'Whether it is still worth following.',
-    enum: ['pending', 'accepted', 'revoked', 'expired'],
+    enum: INVITE_STATUSES,
     example: 'pending',
   })
-  readonly status!: 'pending' | 'accepted' | 'revoked' | 'expired';
+  readonly status!: InviteStatus;
 }
 
 export class JoinedWorkspaceResponseDto {

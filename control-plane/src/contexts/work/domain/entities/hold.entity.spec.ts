@@ -11,10 +11,7 @@ import { InvalidTurnHeadsError } from '@work/domain/exceptions/invalid-turn-head
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import { holdEndOf } from '@work/domain/value-objects/hold-end';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
-import {
-  holdVerdictOf,
-  UNSAID_HOLD_VERDICT,
-} from '@work/domain/value-objects/hold-verdict';
+import { holdVerdictOf } from '@work/domain/value-objects/hold-verdict';
 import { TurnHeads } from '@work/domain/value-objects/turn-heads.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -160,14 +157,16 @@ describe('Hold', () => {
         by: UserId.of('user_leon'),
         stationId: StationId.of('station_build'),
         from: null,
-        verdict: 'exploring',
         turns: [],
-        heldMove: null,
         startedAt: LATER,
-        endedAt: NOW,
-        end: 'continue',
-        fromHeads: [],
-        toHeads: [],
+        stage: {
+          kind: 'ended',
+          at: NOW,
+          end: 'continue',
+          verdict: 'exploring',
+          fromHeads: [],
+          toHeads: [],
+        },
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -186,70 +185,10 @@ describe('Hold', () => {
     expect(() => started().withTurn(FROM)).toThrow(InvalidHoldTransitionError);
   });
 
-  it('is not stored as ended without a resume', () => {
-    expect(() =>
-      Hold.rehydrate({
-        chat: null,
-        id: HoldId.of('hold_1'),
-        by: UserId.of('user_leon'),
-        stationId: StationId.of('station_build'),
-        from: null,
-        verdict: 'exploring',
-        turns: [],
-        heldMove: null,
-        startedAt: NOW,
-        endedAt: LATER,
-        end: null,
-        fromHeads: [],
-        toHeads: [],
-      }),
-    ).toThrow(InconsistentStateError);
-  });
-
   it('holds no move to the station it is at', () => {
     expect(() =>
       started().holdingMoveTo(StationId.of('station_build')),
     ).toThrow(InvalidHoldTransitionError);
-  });
-
-  it('is not stored open with checkout heads', () => {
-    expect(() =>
-      Hold.rehydrate({
-        chat: null,
-        id: HoldId.of('hold_1'),
-        by: UserId.of('user_leon'),
-        stationId: StationId.of('station_build'),
-        from: null,
-        verdict: 'not-right',
-        turns: [],
-        heldMove: null,
-        startedAt: NOW,
-        endedAt: null,
-        end: null,
-        fromHeads: [head],
-        toHeads: [],
-      }),
-    ).toThrow(InconsistentStateError);
-  });
-
-  it('is not stored open as exploring', () => {
-    expect(() =>
-      Hold.rehydrate({
-        chat: null,
-        id: HoldId.of('hold_1'),
-        by: UserId.of('user_leon'),
-        stationId: StationId.of('station_build'),
-        from: null,
-        verdict: 'exploring',
-        turns: [],
-        heldMove: null,
-        startedAt: NOW,
-        endedAt: null,
-        end: null,
-        fromHeads: [],
-        toHeads: [],
-      }),
-    ).toThrow(InconsistentStateError);
   });
 
   it('starts as not right', () => {
@@ -296,14 +235,9 @@ describe('Hold for a chat', () => {
       by: UserId.of('user_leon'),
       stationId: StationId.of('station_ship'),
       from,
-      verdict: UNSAID_HOLD_VERDICT,
       turns,
-      heldMove: null,
       startedAt: NOW,
-      endedAt: null,
-      end: null,
-      fromHeads: [],
-      toHeads: [],
+      stage: { kind: 'open', heldMove: null },
     });
 
   it('is held from no run, by the chat', () => {

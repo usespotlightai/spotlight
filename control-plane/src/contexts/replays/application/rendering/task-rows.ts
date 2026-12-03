@@ -45,6 +45,7 @@ const UNREPLAYABLE: Readonly<Record<UnreplayableReason, string>> = {
   'archive-gone': 'the starting working copy is gone',
   'attachments-gone': 'the briefing files are gone',
   'answer-gone': 'the answer is gone',
+  'asked-a-person': 'the run went on with a person’s answer',
   'repository-gone': 'the repository is not on the line',
   'repository-missing': 'the run did not have a repository of the line',
   'not-at-the-station': 'the run was not at this station',

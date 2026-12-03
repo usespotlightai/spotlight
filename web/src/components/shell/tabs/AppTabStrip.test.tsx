@@ -15,6 +15,7 @@ const renderStrip = (canGoBack: boolean, canGoForward: boolean) => {
     <AppTabStrip
       tabs={TABS}
       activeId="a"
+      splitId={null}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
       onSelect={() => {}}

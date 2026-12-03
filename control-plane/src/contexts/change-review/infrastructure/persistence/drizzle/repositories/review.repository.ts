@@ -2,11 +2,11 @@ import { Review } from '@change-review/domain/aggregates/review.aggregate';
 import { ReviewVersionConflictError } from '@change-review/domain/exceptions/review-version-conflict.error';
 import type { ReviewRepository } from '@change-review/domain/repositories/review.repository';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
-import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { ReviewAuthor } from '@change-review/domain/value-objects/review-author.vo';
 import { ReviewCommentId } from '@change-review/domain/value-objects/review-comment-id.vo';
 import { ReviewId } from '@change-review/domain/value-objects/review-id.vo';
+import { reviewStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/review.mapper';
 import {
   review,
   reviewIncludedComment,
@@ -42,14 +42,8 @@ const toReview = (row: Row, comments: readonly string[]): Review =>
     verdict: row.verdict,
     body: row.body,
     comments: comments.map((each) => ReviewCommentId.of(each)),
-    state: row.state,
-    githubId: row.githubId,
-    verdictOnGitHub: row.verdictOnGitHub,
+    stage: reviewStageOf(row),
     submittedAt: row.submittedAt,
-    postedAt: row.postedAt,
-    failure: row.failureCode
-      ? DeliveryFailure.rehydrate(row.failureCode, row.failureDetail)
-      : null,
     version: row.version,
   });
 

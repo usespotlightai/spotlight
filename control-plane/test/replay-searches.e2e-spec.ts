@@ -113,11 +113,15 @@ const travelled = (search: Search): Search => {
   return search
     .recordReplayEndState(SEED, 'finished', charged(5), NOW, runs, true)
     .queueRun(RunId.of('search_run_1'))
-    .acceptProposal(RunId.of('search_run_1'), {
-      candidateId: CandidateId.of('candidate_terse'),
-      name: CandidateName.searched('terse'),
-      replayId: ReplayId.of('replay_terse'),
-    })
+    .acceptProposal(
+      RunId.of('search_run_1'),
+      {
+        candidateId: CandidateId.of('candidate_terse'),
+        name: CandidateName.searched('terse'),
+        replayId: ReplayId.of('replay_terse'),
+      },
+      null,
+    )
     .proposalRejected(RunId.of('search_run_1'))
     .recordAgentSpend(
       RunId.of('search_run_1'),
@@ -247,6 +251,71 @@ describe('DrizzleSearchRepository', () => {
     expect(await searches.activeAtStation(STATION.stationId)).toBeNull();
   });
 
+  it('stores what the seed measured, what each candidate was funded with, and an inconclusive pick', async () => {
+    const runIds = searchRunIds();
+    const run = RunId.of('search_run_1');
+    let search = aSearch({
+      set: aSet(30),
+      calibrates: true,
+      budget: aBudget({ ceiling: 10 }),
+    })
+      .recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        { spent: usd(5.43), unpriced: 0, measured: 37 },
+        NOW,
+        runIds,
+        true,
+      )
+      .queueRun(run)
+      .acceptProposal(
+        run,
+        {
+          candidateId: CandidateId.of('candidate_runbook'),
+          name: CandidateName.searched('runbook-sync'),
+          replayId: ReplayId.of('replay_runbook'),
+        },
+        null,
+      );
+    const funded = present(search.proposals[0]?.replay.ceiling);
+
+    await searches.add(search);
+
+    const found = present(await searches.find(SEARCH_ID));
+
+    expect(found.seed.replay.measured).toBe(37);
+    expect(found.perRunCost.equals(search.perRunCost)).toBe(true);
+    expect(found.proposals[0]?.replay.ceiling?.equals(funded)).toBe(true);
+
+    search = found
+      .recordAgentSpend(run, ModelSpent.of([usd(0.11)], 0), later(1), runIds)
+      .recordRunEnd(run, { failed: false, started: true }, later(1), runIds)
+      .recordReplayEndState(
+        ReplayId.of('replay_runbook'),
+        'ceiling-reached',
+        { spent: funded, unpriced: 0, measured: 4 },
+        later(2),
+        runIds,
+        false,
+      );
+
+    expect(search.current).toBe('finished');
+
+    await searches.save(
+      search.picked({
+        outcome: 'declined',
+        reason: 'inconclusive',
+        compared: 4,
+      }),
+    );
+
+    expect((await searches.find(SEARCH_ID))?.pick).toEqual({
+      outcome: 'declined',
+      reason: 'inconclusive',
+      compared: 4,
+    });
+  });
+
   it('allows one active search per station, and another once the first ended', async () => {
     const first = aSearch();
 
@@ -328,6 +397,7 @@ describe('replays, candidates and sets a search stores', () => {
         searchId,
         iteration: 1,
         hypothesis: Hypothesis.of('Shorter keeps it on task.'),
+        hiding: [],
       },
     });
 

@@ -2,6 +2,7 @@ import { ConfigChangeOutcomeClosed } from '@insights/domain/events/config-change
 import { ConfigChangeOutcomeConcluded } from '@insights/domain/events/config-change-outcome-concluded.event';
 import { ConfigChangeOutcomeOpened } from '@insights/domain/events/config-change-outcome-opened.event';
 import { InvalidConfigChangeOutcomeError } from '@insights/domain/exceptions/invalid-config-change-outcome.error';
+import { CONFIG_CHANGE_OUTCOME_LIFECYCLE } from '@insights/domain/lifecycles/config-change-outcome.lifecycle';
 import {
   BASELINE_RUNS,
   baselineRunsOf,
@@ -26,6 +27,7 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -72,12 +74,22 @@ const LOOKUP_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000] as const;
 
 export const MAX_LOOKUPS = LOOKUP_DELAYS_MS.length + 1;
 
-export interface OutcomeClosing {
+interface OutcomeClosing {
   readonly at: Date;
-  readonly window: ClosedWindow;
   readonly baseline: OutcomeBaseline;
   readonly measures: readonly MeasureOutcome[];
 }
+
+export type OutcomeStage = StateOf<
+  OutcomeWindow,
+  {
+    collecting: { remeasureAt: Date | null };
+    closed: OutcomeClosing;
+    superseded: OutcomeClosing;
+  }
+>;
+
+export type ClosedOutcome = Extract<OutcomeStage, { kind: ClosedWindow }>;
 
 interface OutcomeParts {
   readonly id: ConfigChangeOutcomeId;
@@ -85,10 +97,12 @@ interface OutcomeParts {
   readonly change: ConfigChange;
   readonly link: PullRequestLink;
   readonly collected: number;
-  readonly closing: OutcomeClosing | null;
-  readonly remeasureAt: Date | null;
+  readonly stage: OutcomeStage;
   readonly version: number;
 }
+
+const closingOf = (stage: OutcomeStage): ClosedOutcome | null =>
+  stage.kind === 'collecting' ? null : stage;
 
 const inStartOrder = (
   one: Pick<MeasuredRun, 'beganAt' | 'runId'>,
@@ -109,14 +123,8 @@ const isWhole = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
 
 const consistent = (parts: OutcomeParts): OutcomeParts => {
-  const { collected, closing, link, remeasureAt } = parts;
-
-  if (closing !== null && remeasureAt !== null) {
-    throw new InconsistentStateError(
-      'config change outcome',
-      'is measured again only while it collects',
-    );
-  }
+  const { collected, link } = parts;
+  const closing = closingOf(parts.stage);
 
   if (
     !Number.isInteger(link.lookups) ||
@@ -165,7 +173,7 @@ const consistent = (parts: OutcomeParts): OutcomeParts => {
     );
   }
   if (
-    closing?.window === 'closed' &&
+    closing?.kind === 'closed' &&
     (collected !== OUTCOME_WINDOW_RUNS ||
       closing.measures.some(
         (each) =>
@@ -180,7 +188,7 @@ const consistent = (parts: OutcomeParts): OutcomeParts => {
     );
   }
   if (
-    closing?.window === 'superseded' &&
+    closing?.kind === 'superseded' &&
     (collected >= OUTCOME_WINDOW_RUNS ||
       closing.measures.some(
         (each) =>
@@ -235,8 +243,7 @@ export class ConfigChangeOutcome
             : null,
       },
       collected: 0,
-      closing: null,
-      remeasureAt: null,
+      stage: { kind: 'collecting', remeasureAt: null },
       version: 0,
     });
 
@@ -292,8 +299,12 @@ export class ConfigChangeOutcome
     return this.parts.collected;
   }
 
-  get closing(): OutcomeClosing | null {
-    return this.parts.closing;
+  get stage(): OutcomeStage {
+    return this.parts.stage;
+  }
+
+  get closing(): ClosedOutcome | null {
+    return closingOf(this.parts.stage);
   }
 
   get version(): number {
@@ -301,17 +312,18 @@ export class ConfigChangeOutcome
   }
 
   get remeasureAt(): Date | null {
-    return this.parts.remeasureAt;
+    const { stage } = this.parts;
+
+    return stage.kind === 'collecting' ? stage.remeasureAt : null;
   }
 
   get window(): OutcomeWindow {
-    return this.parts.closing?.window ?? 'collecting';
+    return this.parts.stage.kind;
   }
 
   get worse(): boolean {
     return (
-      this.parts.closing?.measures.some((each) => each.verdict === 'worse') ??
-      false
+      this.closing?.measures.some((each) => each.verdict === 'worse') ?? false
     );
   }
 
@@ -320,7 +332,9 @@ export class ConfigChangeOutcome
   }
 
   measured(sample: OutcomeSample, at: Date): ConfigChangeOutcome {
-    if (this.parts.closing) {
+    const { stage } = this.parts;
+
+    if (stage.kind !== 'collecting') {
       return this;
     }
 
@@ -350,24 +364,26 @@ export class ConfigChangeOutcome
           : null;
 
       return after.length === this.parts.collected &&
-        remeasureAt?.getTime() === this.parts.remeasureAt?.getTime()
+        remeasureAt?.getTime() === stage.remeasureAt?.getTime()
         ? this
-        : this.copied({ collected: after.length, remeasureAt });
+        : this.copied({
+            collected: after.length,
+            stage: { ...stage, remeasureAt },
+          });
     }
 
     const closed = this.copied({
       collected: after.length,
-      remeasureAt: null,
-      closing: window.full
+      stage: window.full
         ? {
+            kind: CONFIG_CHANGE_OUTCOME_LIFECYCLE.next('close', stage.kind),
             at,
-            window: 'closed',
             baseline,
             measures: measureOutcomesOf(before, after, seed),
           }
         : {
+            kind: CONFIG_CHANGE_OUTCOME_LIFECYCLE.next('supersede', stage.kind),
             at,
-            window: 'superseded',
             baseline,
             measures: partialOutcomesOf(before, after, seed),
           },
@@ -452,7 +468,7 @@ export class ConfigChangeOutcome
       link: { ...this.parts.link, pullRequest, lookups, job: null },
     });
 
-    return linked.parts.closing ? linked.concluded() : linked;
+    return linked.closing ? linked.concluded() : linked;
   }
 
   private concluded(): ConfigChangeOutcome {
@@ -485,7 +501,7 @@ export class ConfigChangeOutcome
       );
     }
 
-    return this.parts.closing || (!earlier && before === change.before)
+    return this.closing || (!earlier && before === change.before)
       ? this
       : this.copied({
           change: {

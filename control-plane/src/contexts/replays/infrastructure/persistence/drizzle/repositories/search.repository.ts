@@ -13,30 +13,34 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
-import {
-  REPLAY_END_STATES,
-  type ReplayEndState,
-} from '@replays/domain/value-objects/replay-state';
+import { isReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
-import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { searchIterationWorkOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-iteration-work.mapper';
+import {
+  pickOf,
+  storedPick,
+} from '@replays/infrastructure/persistence/drizzle/mappers/search-pick.mapper';
+import { searchStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-stage.mapper';
 import {
   replaySearch,
   replaySearchIteration,
   type StoredFailureCause,
   type StoredReflectedTask,
-  type StoredSearchPick,
   type StoredSearchReplay,
+  type StoredSearchAsk,
   type StoredSearchRequest,
   type StoredSplitEntry,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
@@ -78,9 +82,6 @@ type IterationRow = typeof replaySearchIteration.$inferSelect;
 
 const active = eq(replaySearch.active, true);
 
-const isReplayEndState = (raw: string): raw is ReplayEndState =>
-  (REPLAY_END_STATES as readonly string[]).includes(raw);
-
 const searchReplayOf = (
   stored: StoredSearchReplay,
   currency: string,
@@ -100,6 +101,11 @@ const searchReplayOf = (
     end: stored.end,
     spent: stored.spent === null ? null : Money.of(stored.spent, currency),
     unpriced: stored.unpriced,
+    measured: stored.measured ?? 0,
+    ceiling:
+      stored.ceiling === undefined || stored.ceiling === null
+        ? null
+        : Money.of(stored.ceiling, currency),
   });
 };
 
@@ -109,6 +115,8 @@ const storedReplay = (replay: SearchReplay): StoredSearchReplay => ({
   end: replay.end,
   spent: replay.spent?.amount ?? null,
   unpriced: replay.unpriced,
+  measured: replay.measured,
+  ceiling: replay.ceiling?.amount ?? null,
 });
 
 const splitEntriesOf = (stored: readonly StoredSplitEntry[]) =>
@@ -162,25 +170,27 @@ const storedCause = (cause: FailureCause): StoredFailureCause => ({
 const toIteration = (row: IterationRow, currency: string): SearchIteration =>
   SearchIteration.rehydrate({
     number: row.number,
-    runId: row.runId === null ? null : RunId.of(row.runId),
-    kind: row.kind,
     state: row.state,
-    proposals: row.proposals.map((each) =>
-      SearchProposal.of({
-        candidateId: CandidateId.of(each.candidateId),
-        name: CandidateName.searched(each.name),
-        replay: searchReplayOf(each.replay, currency),
-        improved: each.improved,
-        requestedBy:
-          each.requestedBy === null ? null : UserId.of(each.requestedBy),
-      }),
-    ),
-    attempts: row.attempts,
+    work: searchIterationWorkOf({
+      kind: row.kind,
+      runId: row.runId === null ? null : RunId.of(row.runId),
+      proposals: row.proposals.map((each) =>
+        SearchProposal.of({
+          candidateId: CandidateId.of(each.candidateId),
+          name: CandidateName.searched(each.name),
+          replay: searchReplayOf(each.replay, currency),
+          improved: each.improved,
+          requestedBy:
+            each.requestedBy === null ? null : UserId.of(each.requestedBy),
+        }),
+      ),
+      attempts: row.attempts,
+      incumbent: nonEmpty(row.incumbent) ? CandidateId.of(row.incumbent) : null,
+      result: row.result,
+      reflectedOn: row.reflectedOn.map(reflectedTaskOf),
+      causes: row.causes.map(causeOf),
+    }),
     agentSpent: optionalModelSpentOf(row.agentSpent),
-    incumbent: nonEmpty(row.incumbent) ? CandidateId.of(row.incumbent) : null,
-    result: row.result,
-    reflectedOn: row.reflectedOn.map(reflectedTaskOf),
-    causes: row.causes.map(causeOf),
   });
 
 const requestOf = (stored: StoredSearchRequest): SearchRequest =>
@@ -196,17 +206,23 @@ const storedRequest = (request: SearchRequest): StoredSearchRequest => ({
   requestedBy: request.requestedBy.value,
 });
 
-const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
-  stored &&
-  (stored.outcome === 'picked'
-    ? { outcome: 'picked', candidateId: CandidateId.of(stored.candidateId) }
-    : { outcome: 'declined', reason: stored.reason });
+const askOf = (stored: StoredSearchAsk): SearchAsk =>
+  SearchAsk.of({
+    id: CandidateId.of(stored.id),
+    name: CandidateName.searched(stored.name),
+    hypothesis: Hypothesis.of(stored.hypothesis),
+    requestedBy:
+      stored.requestedBy === null ? null : UserId.of(stored.requestedBy),
+    from: stored.from,
+  });
 
-const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
-  pick &&
-  (pick.outcome === 'picked'
-    ? { outcome: 'picked', candidateId: pick.candidateId.value }
-    : { outcome: 'declined', reason: pick.reason });
+const storedAsk = (ask: SearchAsk): StoredSearchAsk => ({
+  id: ask.id.value,
+  name: ask.name.value,
+  hypothesis: ask.hypothesis.value,
+  requestedBy: ask.requestedBy?.value ?? null,
+  from: ask.from,
+});
 
 const toSearch = (
   row: SearchRow,
@@ -252,18 +268,21 @@ const toSearch = (
       .filter((each) => each.searchId === row.id)
       .sort((one, other) => one.number - other.number)
       .map((each) => toIteration(each, row.ceilingCurrency)),
-    requests: row.requests.map(requestOf),
-    dropped: row.droppedRequests.map(requestOf),
-    heldOut: row.heldOut.map((each) => ({
-      candidateId: CandidateId.of(each.candidateId),
-      replay: searchReplayOf(each.replay, row.ceilingCurrency),
-    })),
-    state: row.state,
-    stopReason: row.stopReason,
+    stage: searchStageOf({
+      state: row.state,
+      stopReason: row.stopReason,
+      heldOut: row.heldOut.map((each) => ({
+        candidateId: CandidateId.of(each.candidateId),
+        replay: searchReplayOf(each.replay, row.ceilingCurrency),
+      })),
+      requests: row.requests.map(requestOf),
+      dropped: row.droppedRequests.map(requestOf),
+      pick: pickOf(row.pick),
+      endedAt: row.endedAt,
+    }),
+    asks: row.asks.map(askOf),
     trigger: row.trigger,
-    pick: pickOf(row.pick),
     startedAt: row.startedAt,
-    endedAt: row.endedAt,
     version: row.version,
   });
 
@@ -474,6 +493,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       active: aggregate.isActive,
       requests: aggregate.requests.map(storedRequest),
       droppedRequests: aggregate.dropped.map(storedRequest),
+      asks: aggregate.asks.map(storedAsk),
       heldOut: aggregate.heldOut.map((each) => ({
         candidateId: each.candidateId.value,
         replay: storedReplay(each.replay),

@@ -1,21 +1,29 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
+import {
+  type ProposalState,
+  TASK_PROPOSAL_LIFECYCLE,
+} from '@work/domain/lifecycles/task-proposal.lifecycle';
 import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import type { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
-export const PROPOSAL_STATES = [
-  'open',
-  'accepted',
-  'created',
-  'dismissed',
-  'replaced',
-] as const;
-
-export type ProposalState = (typeof PROPOSAL_STATES)[number];
+export type ProposalStage = StateOf<
+  ProposalState,
+  {
+    open: object;
+    accepted: { readonly decidedAt: Date };
+    created: { readonly taskId: TaskId; readonly decidedAt: Date };
+    dismissed: { readonly decidedAt: Date };
+    replaced: {
+      readonly decidedAt: Date;
+      readonly replacedBy: ProposalPosition | null;
+    };
+  }
+>;
 
 export const proposalBlocks = (state: ProposalState): boolean =>
   state !== 'dismissed' && state !== 'replaced';
@@ -39,26 +47,6 @@ const assertEarlier = (
   }
 };
 
-const assertReplacedLater = (
-  position: ProposalPosition,
-  state: ProposalState,
-  replacedBy: ProposalPosition | null,
-): void => {
-  if (replacedBy && state !== 'replaced') {
-    throw new InconsistentStateError(
-      'task proposal',
-      `is ${state} and names a proposal that replaced it`,
-    );
-  }
-
-  if (replacedBy && !position.isBefore(replacedBy)) {
-    throw new InconsistentStateError(
-      'task proposal',
-      'is replaced by a proposal that does not come after it',
-    );
-  }
-};
-
 export class TaskProposal {
   private constructor(
     readonly position: ProposalPosition,
@@ -66,12 +54,9 @@ export class TaskProposal {
     readonly title: TaskTitle,
     readonly description: TaskDescription | null,
     readonly base: Branch | null,
-    readonly state: ProposalState,
-    readonly taskId: TaskId | null,
-    readonly decidedAt: Date | null,
+    readonly stage: ProposalStage,
     readonly blockedBy: readonly ProposalPosition[] = [],
     readonly blockedByTasks: readonly TaskId[] = [],
-    readonly replacedBy: ProposalPosition | null = null,
   ) {}
 
   static open(input: {
@@ -91,9 +76,7 @@ export class TaskProposal {
       input.title,
       input.description,
       input.base,
-      'open',
-      null,
-      null,
+      { kind: 'open' },
       distinct(input.blockedBy ?? []),
       distinct(input.blockedByTasks ?? []),
     );
@@ -105,25 +88,13 @@ export class TaskProposal {
     title: TaskTitle;
     description: TaskDescription | null;
     base: Branch | null;
-    state: ProposalState;
-    taskId: TaskId | null;
-    decidedAt: Date | null;
+    stage: ProposalStage;
     blockedBy?: readonly ProposalPosition[];
     blockedByTasks?: readonly TaskId[];
-    replacedBy?: ProposalPosition | null;
   }): TaskProposal {
-    if ((input.state === 'created') !== (input.taskId !== null)) {
-      throw new InconsistentStateError(
-        'task proposal',
-        `is ${input.state} ${input.taskId ? 'with' : 'without'} a task`,
-      );
-    }
-
     const blockedBy = input.blockedBy ?? [];
-    const replacedBy = input.replacedBy ?? null;
 
     assertEarlier(input.position, blockedBy);
-    assertReplacedLater(input.position, input.state, replacedBy);
 
     return new TaskProposal(
       input.position,
@@ -131,13 +102,26 @@ export class TaskProposal {
       input.title,
       input.description,
       input.base,
-      input.state,
-      input.taskId,
-      input.decidedAt,
+      input.stage,
       distinct(blockedBy),
       distinct(input.blockedByTasks ?? []),
-      replacedBy,
     );
+  }
+
+  get state(): ProposalState {
+    return this.stage.kind;
+  }
+
+  get decidedAt(): Date | null {
+    return this.stage.kind === 'open' ? null : this.stage.decidedAt;
+  }
+
+  get replacedBy(): ProposalPosition | null {
+    return this.stage.kind === 'replaced' ? this.stage.replacedBy : null;
+  }
+
+  get taskId(): TaskId | null {
+    return this.stage.kind === 'created' ? this.stage.taskId : null;
   }
 
   get isOpen(): boolean {
@@ -157,76 +141,66 @@ export class TaskProposal {
   }
 
   accept(at: Date): TaskProposal {
-    this.require('open', 'accepted');
-
-    return this.with({ state: 'accepted', decidedAt: at });
+    return this.with({
+      kind: TASK_PROPOSAL_LIFECYCLE.next('accept', this.state),
+      decidedAt: at,
+    });
   }
 
   createdAs(taskId: TaskId, at: Date): TaskProposal {
-    this.require('accepted', 'created');
-
-    return this.with({ state: 'created', taskId, decidedAt: at });
+    return this.with({
+      kind: TASK_PROPOSAL_LIFECYCLE.next('create', this.state),
+      taskId,
+      decidedAt: at,
+    });
   }
 
   reopen(): TaskProposal {
-    this.require('accepted', 'reopened');
-
-    return this.with({ state: 'open', decidedAt: null });
+    return this.with({
+      kind: TASK_PROPOSAL_LIFECYCLE.next('reopen', this.state),
+    });
   }
 
   dismiss(at: Date): TaskProposal {
-    this.require('open', 'dismissed');
-
-    return this.with({ state: 'dismissed', decidedAt: at });
+    return this.with({
+      kind: TASK_PROPOSAL_LIFECYCLE.next('dismiss', this.state),
+      decidedAt: at,
+    });
   }
 
   replace(by: ProposalPosition, at: Date): TaskProposal {
-    this.require('open', 'replaced');
-    assertReplacedLater(this.position, 'replaced', by);
+    const kind = TASK_PROPOSAL_LIFECYCLE.next('replace', this.state);
 
-    return this.with({ state: 'replaced', decidedAt: at, replacedBy: by });
-  }
-
-  restore(): TaskProposal {
-    if (this.state !== 'dismissed' && this.state !== 'replaced') {
-      throw new InvalidTaskProposalError(
-        `Proposal is ${this.state}. It cannot be restored.`,
+    if (!this.position.isBefore(by)) {
+      throw new InconsistentStateError(
+        'task proposal',
+        'is replaced by a proposal that does not come after it',
       );
     }
 
-    return this.with({ state: 'open', decidedAt: null });
+    return this.with({ kind, decidedAt: at, replacedBy: by });
+  }
+
+  restore(): TaskProposal {
+    return this.with({
+      kind: TASK_PROPOSAL_LIFECYCLE.next('restore', this.state),
+    });
   }
 
   equals(other: TaskProposal): boolean {
     return this.position.equals(other.position);
   }
 
-  private require(state: ProposalState, becoming: string): void {
-    if (this.state !== state) {
-      throw new InvalidTaskProposalError(
-        `Proposal is ${this.state}. It cannot be ${becoming}.`,
-      );
-    }
-  }
-
-  private with(part: {
-    state: ProposalState;
-    taskId?: TaskId | null;
-    decidedAt: Date | null;
-    replacedBy?: ProposalPosition;
-  }): TaskProposal {
+  private with(stage: ProposalStage): TaskProposal {
     return new TaskProposal(
       this.position,
       this.placement,
       this.title,
       this.description,
       this.base,
-      part.state,
-      part.taskId !== undefined ? part.taskId : this.taskId,
-      part.decidedAt,
+      stage,
       this.blockedBy,
       this.blockedByTasks,
-      part.replacedBy ?? null,
     );
   }
 }

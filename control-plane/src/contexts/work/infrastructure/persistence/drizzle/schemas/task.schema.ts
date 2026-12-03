@@ -5,7 +5,7 @@ import {
   TASK_NOTE_FORMS,
   TASK_NOTE_KINDS,
 } from '@work/domain/entities/task-note.entity';
-import type { ApprovalStatus } from '@work/domain/value-objects/approval.vo';
+import type { ApprovalStatus } from '@work/domain/lifecycles/approval.lifecycle';
 import { HOLD_ENDS, type HoldEnd } from '@work/domain/value-objects/hold-end';
 import { HOLD_VERDICTS } from '@work/domain/value-objects/hold-verdict';
 import { VOICE_KINDS } from '@work/domain/value-objects/voice.vo';

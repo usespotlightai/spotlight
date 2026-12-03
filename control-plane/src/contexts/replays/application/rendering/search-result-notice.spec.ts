@@ -15,6 +15,7 @@ const PICKED: PickedResult = {
   costPerRun: 0.4,
   liveCostPerRun: 0.8,
   currency: 'USD',
+  flags: [],
 };
 
 const REQUESTED: RequestedResult = {
@@ -23,11 +24,12 @@ const REQUESTED: RequestedResult = {
   replayed: 'finished',
   heldOutGain: null,
   searchedGain: 0.25,
-  searched: { successRate: 0.5, tasks: 4, tasksScored: 4 },
+  searched: { successRate: 0.5, tasks: 6, tasksScored: 6 },
   spent: { spent: 0.8, share: 1 },
   costPerRun: null,
   liveCostPerRun: null,
   currency: 'USD',
+  compared: 6,
 };
 
 const SUMMARY: SearchSummary = {
@@ -36,15 +38,17 @@ const SUMMARY: SearchSummary = {
   spent: 9.2,
   stopReason: 'iterations-spent',
   candidateFinished: true,
+  inconclusiveOn: null,
   live: {
     replayed: 'finished',
     calibrates: false,
     tasks: 6,
     repeats: 1,
-    searched: { successRate: 0.25, tasks: 4, tasksScored: 4 },
+    searched: { successRate: 0.25, tasks: 6, tasksScored: 6 },
     spent: { spent: 2, share: 2.5 },
   },
   checks: { ran: 10, skipped: [] },
+  flagged: [],
 };
 
 describe('SearchResultWording', () => {
@@ -84,8 +88,8 @@ describe('SearchResultWording', () => {
       ).points,
     ).toEqual([
       'No candidate did better than the live config on the searched tasks.',
-      'Live config: 25% success on 4 searched tasks.',
-      'Candidate asked: 50% success on 4 searched tasks. It did not beat the live config there. Searched gain: +25 points',
+      'Live config: 25% success on 6 searched tasks.',
+      'Candidate asked: 50% success on 6 searched tasks. It did not beat the live config there. Searched gain: +25 points',
       'Checks ran in 10 replayed runs.',
     ]);
   });
@@ -99,15 +103,15 @@ describe('SearchResultWording', () => {
           {
             ...REQUESTED,
             replayed: 'unfinished',
-            searched: { successRate: 1, tasks: 4, tasksScored: 1 },
+            searched: { successRate: 1, tasks: 6, tasksScored: 1 },
           },
         ],
         { ...SUMMARY, checks: { ran: 0, skipped: [] } },
       ).points,
     ).toEqual([
       'A person turned off search for the station.',
-      'Live config: 25% success on 4 searched tasks.',
-      'Spotlight did not finish the replay of asked: the search used all its iterations first. So far: 100% success on 1 of 4 searched tasks.',
+      'Live config: 25% success on 6 searched tasks.',
+      'Spotlight did not finish the replay of asked: the search used all its iterations first. So far: 100% success on 1 of 6 searched tasks.',
     ]);
   });
 
@@ -132,11 +136,98 @@ describe('SearchResultWording', () => {
       ).points,
     ).toEqual([
       'No candidate finished its replay of the searched tasks.',
-      'Live config: 25% success on 4 searched tasks.',
+      'Live config: 25% success on 6 searched tasks.',
       'Spotlight did not replay asked: the search reached its ceiling first.',
       'Checks did not run in 8 of 10 replayed runs: the checkout failed in 6, the change was not made in 2. A run without checks counts only when the judge fails it.',
       'The live config replayed 6 tasks. It spent 2.00 USD, and its share of the 10.00 USD search ceiling was 2.50 USD.',
       'The search spent 9.20 USD of its 10.00 USD ceiling, and another iteration did not fit.',
+    ]);
+  });
+
+  it('calls a candidate compared on fewer tasks than the gate needs inconclusive, never not better', () => {
+    expect(
+      SearchResultWording.declined(
+        'Build',
+        'inconclusive',
+        [
+          {
+            ...REQUESTED,
+            replayed: 'ceiling-reached',
+            compared: 4,
+            spent: { spent: 0.58, share: 0.52 },
+          },
+        ],
+        { ...SUMMARY, inconclusiveOn: 4, checks: { ran: 0, skipped: [] } },
+      ).points,
+    ).toEqual([
+      'Inconclusive: compared on 4 tasks (needs 5), so it is not known whether a candidate does better than the live config.',
+      'Live config: 25% success on 6 searched tasks.',
+      'Candidate asked: inconclusive: compared on 4 tasks (needs 5). It spent 0.58 USD, and its share of the ceiling was 0.52 USD.',
+      'The live config replayed 6 tasks. It spent 2.00 USD, and its share of the 10.00 USD search ceiling was 2.50 USD.',
+    ]);
+  });
+
+  it('tells a pattern its search was inconclusive, apart from one that found no better config', () => {
+    expect(
+      SearchResultWording.endedWithoutChange({
+        kind: 'inconclusive',
+        compared: 4,
+        stopReason: 'ceiling-reached',
+      }),
+    ).toBe(
+      'Inconclusive: compared on 4 tasks (needs 5), so it is not known whether a candidate does better than the live config.',
+    );
+    expect(
+      SearchResultWording.endedWithoutChange({
+        kind: 'declined',
+        reason: 'no-held-out-gain',
+        stopReason: 'ceiling-reached',
+        replayed: true,
+      }),
+    ).toBe(
+      'No candidate did better than the live config on the held-out tasks.',
+    );
+  });
+
+  it('names a flagged candidate and leaves it to a person when the pick needed one', () => {
+    const flagged = [
+      {
+        name: 'quiet-errors',
+        flags: [
+          'It removes the tool `bash`, which the pattern it was asked to fix names.',
+        ],
+      },
+    ];
+
+    expect(
+      SearchResultWording.declined('Build', 'needs-a-person', [], {
+        ...SUMMARY,
+        flagged,
+      }).points.slice(0, 2),
+    ).toEqual([
+      'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+      'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
+    ]);
+    expect(SearchResultWording.needsAPerson('Build', flagged)).toEqual({
+      headline:
+        'A candidate for the Build station needs a person before it becomes a config change',
+      points: [
+        'Candidate quiet-errors: It removes the tool `bash`, which the pattern it was asked to fix names.',
+        expect.stringContaining(
+          'make the change to the station config yourself',
+        ),
+      ],
+    });
+  });
+
+  it('adds what the checks found to an opened config pull request', () => {
+    expect(
+      SearchResultWording.opened({ ...PICKED, flags: ['It raises a limit.'] })
+        .points,
+    ).toEqual([
+      'Candidate shorter-prompt changes prompt.',
+      'Held-out gain: +12 points',
+      'It raises a limit.',
     ]);
   });
 });

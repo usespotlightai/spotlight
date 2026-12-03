@@ -1,0 +1,186 @@
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
+import {
+  later,
+  LIVE_FINGERPRINT,
+  NOW,
+  STATION,
+} from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const STANDARD = CalibrationStandard.of({});
+
+const figures = (paired: number, succeeded = paired) =>
+  figuresOf({
+    runs: paired * 2,
+    succeeded,
+    pairedTasks: paired,
+    discordantTasks: 0,
+  });
+
+const calibration = StationCalibration.measured({
+  station: STATION,
+  setId: ReplaySetId.of('set_1'),
+  fingerprint: LIVE_FINGERPRINT,
+  rubricVersion: null,
+  replayId: ReplayId.of('replay_1'),
+  figures: figures(12),
+  at: NOW,
+});
+
+describe('StationCalibration', () => {
+  it('takes the reading of a newer replay', () => {
+    const remeasured = calibration.remeasured(
+      {
+        replayId: ReplayId.of('replay_2'),
+        figures: figures(15, 3),
+        at: later(1),
+      },
+      STANDARD,
+    );
+
+    expect(remeasured.replayId.value).toBe('replay_2');
+    expect(remeasured.figures.success).toBe(0.1);
+    expect(remeasured.measuredAt).toEqual(later(1));
+  });
+
+  it('keeps a reading over an older replay, or one that scored too few tasks twice', () => {
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_0'),
+          figures: figures(20),
+          at: later(-1),
+        },
+        STANDARD,
+      ),
+    ).toBe(calibration);
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_2'),
+          figures: figures(3),
+          at: later(1),
+        },
+        STANDARD,
+      ),
+    ).toBe(calibration);
+  });
+
+  it('changes nothing when its own replay reads the same pass rule, whatever order its fields were stored in', () => {
+    const kept = calibration.remeasured(
+      {
+        replayId: ReplayId.of('replay_1'),
+        figures: figures(12),
+        passRule: {
+          claims: 2,
+          matchedRuns: 20,
+          claimsMet: [20, 18],
+          passThreshold: 0.5,
+          succeededAtThreshold: 22,
+        },
+        at: later(1),
+      },
+      STANDARD,
+    );
+
+    expect(
+      kept.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figures(12),
+          passRule: {
+            succeededAtThreshold: 22,
+            passThreshold: 0.5,
+            claimsMet: [20, 18],
+            matchedRuns: 20,
+            claims: 2,
+          },
+          at: later(2),
+        },
+        STANDARD,
+      ),
+    ).toBe(kept);
+  });
+
+  it('changes nothing when its own replay reads the same', () => {
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figures(12),
+          at: later(1),
+        },
+        STANDARD,
+      ),
+    ).toBe(calibration);
+  });
+
+  it('takes the pass rule its own replay reads now, though its figures are the same', () => {
+    const passRule = {
+      claims: 2,
+      matchedRuns: 20,
+      claimsMet: [20, 18],
+      passThreshold: 0.5,
+      succeededAtThreshold: 22,
+    };
+
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figures(12),
+          passRule,
+          at: later(1),
+        },
+        STANDARD,
+      ).passRule,
+    ).toEqual(passRule);
+  });
+
+  it('never counts more successes or discordant tasks than it measured', () => {
+    expect(() =>
+      StationCalibration.rehydrate({
+        station: STATION,
+        setId: ReplaySetId.of('set_1'),
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: figuresOf({
+          runs: 2,
+          succeeded: 3,
+          pairedTasks: 1,
+          discordantTasks: 0,
+        }),
+        passRule: null,
+        measuredAt: NOW,
+        version: 0,
+      }),
+    ).toThrow('counts more successes');
+  });
+
+  it('never derives a pass rule from runs it did not score', () => {
+    expect(() =>
+      StationCalibration.rehydrate({
+        station: STATION,
+        setId: ReplaySetId.of('set_1'),
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: figures(12),
+        passRule: {
+          claims: 2,
+          matchedRuns: 30,
+          claimsMet: [30, 20],
+          passThreshold: 0.5,
+          succeededAtThreshold: 24,
+        },
+        measuredAt: NOW,
+        version: 0,
+      }),
+    ).toThrow('runs it did not score');
+  });
+});
