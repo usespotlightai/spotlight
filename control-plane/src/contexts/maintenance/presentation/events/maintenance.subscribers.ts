@@ -6,6 +6,7 @@ import type { FollowThrough } from '@maintenance/application/services/follow-thr
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
@@ -53,6 +54,10 @@ import {
   type ReviewSubmittedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import {
+  RUN_ENDED,
+  type RunEndedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/run-ended.integration-event';
+import {
   RUN_USAGE_RECORDED,
   type RunUsageRecordedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
@@ -97,6 +102,7 @@ import {
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { requestsAPerson } from '@shared-kernel/domain/value-objects/handover-word';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -105,6 +111,16 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+// A task run whose agent handed its task to a person: the work context asks task runs as owner work, kind task.
+const handedBackTaskOf = (event: RunEndedIntegrationEvent): string | null =>
+  event.requester.owner === 'work' &&
+  event.requester.kind === 'task' &&
+  event.outcome === 'completed' &&
+  event.report !== null &&
+  requestsAPerson(event.report.next)
+    ? event.requester.id
+    : null;
 
 const linesOf = (
   event: ReviewCommentReceivedIntegrationEvent,
@@ -127,6 +143,7 @@ export const maintenanceSubscribers = (
   digesting: DigestRuns,
   proofs: FixProofs,
   learning: LearnLessons,
+  detecting: UsageDetectionSchedules,
 ): readonly DomainEventSubscriber[] => [
   subscribing<TaskNotedIntegrationEvent>(
     'maintenance.record-correction-from-message',
@@ -151,6 +168,21 @@ export const maintenanceSubscribers = (
     async (event) => {
       if (event.action === 'dismissed') {
         await following.taskDismissed(TaskId.of(event.taskId));
+      }
+    },
+  ),
+  subscribing<RunEndedIntegrationEvent>(
+    'maintenance.free-slot-of-handed-back-task',
+    [RUN_ENDED],
+    async (event) => {
+      const taskId = handedBackTaskOf(event);
+
+      if (taskId !== null && event.report !== null) {
+        await following.handedBack({
+          taskId: TaskId.of(taskId),
+          suggest: event.report.suggest,
+          note: event.report.note,
+        });
       }
     },
   ),
@@ -379,6 +411,11 @@ export const maintenanceSubscribers = (
     'maintenance.digest-run-of-recorded-usage',
     [RUN_USAGE_RECORDED],
     (event) => digesting.usageRecorded(RunId.of(event.runId), event.attempt),
+  ),
+  subscribing<RunUsageRecordedIntegrationEvent>(
+    'maintenance.detect-usage-patterns-of-digested-run',
+    [RUN_USAGE_RECORDED],
+    (event) => detecting.digested(RunId.of(event.runId), event.attempt),
   ),
   subscribing<PatternSurfaced>(
     'maintenance.notify-surfaced-pattern',

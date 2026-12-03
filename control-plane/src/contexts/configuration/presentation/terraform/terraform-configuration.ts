@@ -571,6 +571,7 @@ const line = (
         attribute('enabled', policy.enabled),
         ...present('station', policy.station),
         attribute('max_open', policy.maxOpen),
+        attribute('search_max_open', policy.searchMaxOpen),
         attribute('file', policy.file),
         attribute('search', policy.search),
       ],

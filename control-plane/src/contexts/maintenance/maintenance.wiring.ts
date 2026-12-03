@@ -50,8 +50,10 @@ import { FilePatternHandler } from '@maintenance/application/commands/handlers/f
 import { FixPatternInConfigHandler } from '@maintenance/application/commands/handlers/fix-pattern-in-config.handler';
 import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
+import { SweepLineUsageHandler } from '@maintenance/application/commands/handlers/sweep-line-usage.handler';
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
+import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import {
   CONFIG_APPLIES,
@@ -170,6 +172,7 @@ import { PurgeRunDigests } from '@maintenance/application/services/purge-run-dig
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { TeamPatterns } from '@maintenance/application/services/team-patterns.service';
+import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import {
   CORRECTIONS,
   type CorrectionRepository,
@@ -194,6 +197,10 @@ import {
   TASK_GROUPINGS,
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
+import {
+  USAGE_DETECTION_SCHEDULES,
+  type UsageDetectionScheduleRepository,
+} from '@maintenance/domain/repositories/usage-detection-schedule.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canary-patterns.adapter';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
@@ -226,8 +233,10 @@ import { DrizzleLessonRepository } from '@maintenance/infrastructure/persistence
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
 import { DrizzleRunDigestRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/run-digest.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
+import { DrizzleUsageDetectionScheduleRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/usage-detection-schedule.repository';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import { AdminRunDigestsController } from '@maintenance/presentation/http/controllers/admin-run-digests.controller';
+import { AdminUsageDetectionController } from '@maintenance/presentation/http/controllers/admin-usage-detection.controller';
 import { MaintenanceController } from '@maintenance/presentation/http/controllers/maintenance.controller';
 import { RunnerMaintenanceController } from '@maintenance/presentation/http/controllers/runner-maintenance.controller';
 import {
@@ -327,6 +336,7 @@ export const MAINTENANCE_CONTROLLERS: readonly Type[] = [
   MaintenanceController,
   RunnerMaintenanceController,
   AdminRunDigestsController,
+  AdminUsageDetectionController,
 ];
 
 export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
@@ -525,6 +535,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
     ) => new LearnLessons(lessons, patterns, outcomes, ids, clock, transaction),
+  },
+  {
+    provide: USAGE_DETECTION_SCHEDULES,
+    useClass: DrizzleUsageDetectionScheduleRepository,
   },
   {
     provide: DigestRuns,
@@ -846,6 +860,45 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: UsageDetectionSchedules,
+    inject: [
+      USAGE_DETECTION_SCHEDULES,
+      DetectUsagePatterns,
+      LINES,
+      RUN_TRAILS,
+      WORK,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+      ERROR_REPORTS,
+      TELEMETRY,
+    ],
+    useFactory: (
+      schedules: UsageDetectionScheduleRepository,
+      detection: DetectUsagePatterns,
+      lines: LinesPort,
+      trails: RunTrailsPort,
+      work: WorkPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+      reports: ErrorReportsPort,
+      telemetry: TelemetryPort,
+    ) =>
+      new UsageDetectionSchedules(
+        schedules,
+        detection,
+        lines,
+        trails,
+        work,
+        clock,
+        transaction,
+        logger,
+        reports,
+        telemetry,
+      ),
+  },
+  {
     provide: PatternReactions,
     inject: [
       PATTERN_NOTICES,
@@ -956,6 +1009,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     PATTERNS,
     CLOCK,
   ]),
+  ...bindCommandHandler(SweepLineUsageCommand, SweepLineUsageHandler, [
+    MaintenanceAccess,
+    LINES,
+    UsageDetectionSchedules,
+  ]),
   ...bindCommandHandler(RebuildRunDigestsCommand, RebuildRunDigestsHandler, [
     DigestRuns,
   ]),
@@ -1008,7 +1066,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       AttributeCorrections,
       GroupCorrections,
       FollowThrough,
-      DetectUsagePatterns,
+      UsageDetectionSchedules,
       PurgeRunDigests,
       LOGGER,
     ],
@@ -1017,7 +1075,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       attributing: AttributeCorrections,
       grouping: GroupCorrections,
       following: FollowThrough,
-      detecting: DetectUsagePatterns,
+      detecting: UsageDetectionSchedules,
       purging: PurgeRunDigests,
       logger: LoggerPort,
     ) =>
@@ -1039,6 +1097,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       DigestRuns,
       FixProofs,
       LearnLessons,
+      UsageDetectionSchedules,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -1051,6 +1110,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       digesting: DigestRuns,
       proofs: FixProofs,
       learning: LearnLessons,
+      detecting: UsageDetectionSchedules,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -1063,6 +1123,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           digesting,
           proofs,
           learning,
+          detecting,
         ),
       );
       return true;

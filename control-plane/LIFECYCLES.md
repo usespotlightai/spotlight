@@ -223,6 +223,7 @@ stateDiagram-v2
   filed --> surfaced: revert
   fixing --> surfaced: revert
   resolved --> surfaced: revert
+  filed --> surfaced: handBack
 ```
 
 ## memory: duplicate check

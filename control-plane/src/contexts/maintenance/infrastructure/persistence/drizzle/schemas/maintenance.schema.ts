@@ -246,6 +246,10 @@ export const pattern = pgTable(
     fixRevertReason: text('fix_revert_reason'),
     // The merged pull request of the fix that the person reverted, when Spotlight knows it.
     fixRevertedPullRequest: text('fix_reverted_pull_request'),
+    // When the agent of the pattern's task handed it back with no change, its task and why, while the pattern waits for the team.
+    handedBackAt: timestamptz('handed_back_at'),
+    handedBackBy: text('handed_back_by'),
+    handBackReason: text('hand_back_reason'),
     configFixUnappliedParts: jsonb('config_fix_unapplied_parts').$type<
       ConfigFixPartColumn[]
     >(),
@@ -309,6 +313,10 @@ export const pattern = pgTable(
     check(
       'pattern_fix_revert_while_surfaced',
       sql`(${table.fixRevertedBy} is null or ${table.fixRevertedAt} is not null) and (${table.fixRevertedAt} is null or ${table.fixRevertedBy} is not null or ${table.fixRevertedPullRequest} is not null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_hand_back_while_surfaced',
+      sql`(${table.handedBackAt} is null) = (${table.handedBackBy} is null) and (${table.handedBackAt} is null) = (${table.handBackReason} is null) and (${table.handedBackAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_search_fix_whole',
@@ -572,5 +580,28 @@ export const lesson = pgTable(
       'lesson_change_of_candidate',
       sql`(${table.change} is null) = (${table.candidateId} is null)`,
     ),
+  ],
+);
+
+// When usage pattern detection next looks at the runs of each line: the next sweep of every detector, and the first run digested since the digest detectors last looked.
+export const usageDetectionSchedule = pgTable(
+  'usage_detection_schedule',
+  {
+    lineId: text('line_id').primaryKey(),
+    sweepDueAt: timestamptz('sweep_due_at').notNull(),
+    digestedAt: timestamptz('digested_at'),
+    // The earlier of the sweep and the look of the digest detectors.
+    dueAt: timestamptz('due_at').notNull(),
+    jobAttempts: integer('job_attempts').notNull().default(0),
+    jobDueAt: timestamptz('job_due_at'),
+    waitingSince: timestamptz('waiting_since'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    check(
+      'usage_detection_schedule_attempts_not_negative',
+      sql`${table.jobAttempts} >= 0`,
+    ),
+    index('usage_detection_schedule_due_idx').on(table.dueAt),
   ],
 );

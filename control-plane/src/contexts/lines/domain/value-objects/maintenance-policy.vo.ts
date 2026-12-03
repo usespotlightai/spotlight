@@ -15,6 +15,8 @@ interface MaintenanceSettings {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly maxOpen: number;
+  // How many station searches it asks for by itself at once, apart from its maintenance tasks.
+  readonly searchMaxOpen: number;
   readonly file: string;
   // Whether a line that files by itself also files its station patterns to station searches by itself.
   readonly search: string;
@@ -25,6 +27,7 @@ const BY_DEFAULT: MaintenanceSettings = {
   enabled: true,
   station: null,
   maxOpen: 2,
+  searchMaxOpen: 1,
   file: 'ask',
   search: 'automatic',
 };
@@ -40,6 +43,17 @@ const filingOf = (raw: string, field: 'file' | 'search'): MaintenanceFiling => {
   }
 
   return filing;
+};
+
+const openOf = (raw: number, field: 'maxOpen' | 'searchMaxOpen'): number => {
+  if (!Number.isInteger(raw) || raw < 1 || raw > MAX_OPEN_LIMIT) {
+    throw new InvalidMaintenancePolicyError(
+      field,
+      `must be a whole number from 1 to ${MAX_OPEN_LIMIT}`,
+    );
+  }
+
+  return raw;
 };
 
 const stationOf = (raw: string | null): StationKey | null => {
@@ -59,6 +73,7 @@ export class MaintenancePolicy {
     readonly enabled: boolean,
     readonly station: StationKey | null,
     readonly maxOpen: number,
+    readonly searchMaxOpen: number,
     readonly file: MaintenanceFiling,
     readonly search: MaintenanceFiling,
     readonly canary: CanaryPolicy,
@@ -75,6 +90,7 @@ export class MaintenancePolicy {
       enabled: written.enabled ?? BY_DEFAULT.enabled,
       station: written.station ?? BY_DEFAULT.station,
       maxOpen: written.maxOpen ?? BY_DEFAULT.maxOpen,
+      searchMaxOpen: written.searchMaxOpen ?? BY_DEFAULT.searchMaxOpen,
       file: written.file ?? BY_DEFAULT.file,
       search: written.search ?? BY_DEFAULT.search,
       canary: written.canary ?? {},
@@ -82,21 +98,11 @@ export class MaintenancePolicy {
   }
 
   static of(input: MaintenanceSettings): MaintenancePolicy {
-    if (
-      !Number.isInteger(input.maxOpen) ||
-      input.maxOpen < 1 ||
-      input.maxOpen > MAX_OPEN_LIMIT
-    ) {
-      throw new InvalidMaintenancePolicyError(
-        'maxOpen',
-        `must be a whole number from 1 to ${MAX_OPEN_LIMIT}`,
-      );
-    }
-
     return new MaintenancePolicy(
       input.enabled,
       stationOf(input.station),
-      input.maxOpen,
+      openOf(input.maxOpen, 'maxOpen'),
+      openOf(input.searchMaxOpen, 'searchMaxOpen'),
       filingOf(input.file, 'file'),
       filingOf(input.search, 'search'),
       CanaryPolicy.withDefaults(input.canary ?? {}),
@@ -111,6 +117,7 @@ export class MaintenancePolicy {
     return (
       this.enabled === other.enabled &&
       this.maxOpen === other.maxOpen &&
+      this.searchMaxOpen === other.searchMaxOpen &&
       this.file === other.file &&
       this.search === other.search &&
       this.canary.equals(other.canary) &&

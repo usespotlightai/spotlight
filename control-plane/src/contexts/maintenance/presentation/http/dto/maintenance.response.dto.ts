@@ -16,6 +16,7 @@ import type {
   PatternFromCorrectionsDto,
   PatternFromUsageDetailDto,
   PatternFixRevertDto,
+  PatternHandBackDto,
   PatternFromUsageDto,
   PatternMatchDto,
   PatternRouteDto,
@@ -194,6 +195,26 @@ class PatternConfigFixResponseDto {
     this.unappliedParts =
       fix.unappliedParts?.map((each) => new ConfigFixPartResponseDto(each)) ??
       null;
+  }
+}
+
+class PatternHandBackResponseDto {
+  @ApiProperty({ example: '2026-12-03T15:20:00.000Z' })
+  readonly at: string;
+
+  @ApiProperty({ example: 'task_1', description: 'The task handed back' })
+  readonly taskId: string;
+
+  @ApiProperty({
+    example: 'The cause is the prompt of Code Review, not the code.',
+    description: 'Why, as the agent’s hand-over note says',
+  })
+  readonly reason: string;
+
+  constructor(handBack: PatternHandBackDto) {
+    this.at = handBack.at;
+    this.taskId = handBack.taskId;
+    this.reason = handBack.reason;
   }
 }
 
@@ -552,6 +573,14 @@ class PatternBaseResponseDto {
   readonly fixRevert: PatternFixRevertResponseDto | null;
 
   @ApiProperty({
+    type: PatternHandBackResponseDto,
+    nullable: true,
+    description:
+      'When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself',
+  })
+  readonly handBack: PatternHandBackResponseDto | null;
+
+  @ApiProperty({
     type: FixProofResponseDto,
     isArray: true,
     description:
@@ -616,6 +645,9 @@ class PatternBaseResponseDto {
       : null;
     this.fixRevert = pattern.fixRevert
       ? new PatternFixRevertResponseDto(pattern.fixRevert)
+      : null;
+    this.handBack = pattern.handBack
+      ? new PatternHandBackResponseDto(pattern.handBack)
       : null;
     this.fixProofs = pattern.fixProofs.map(
       (each) => new FixProofResponseDto(each),
@@ -1160,6 +1192,13 @@ export class LineMaintenanceResponseDto {
   readonly open: number;
 
   @ApiProperty({
+    example: 1,
+    description:
+      'How many station searches the line asks for by itself at once, apart from its maintenance tasks',
+  })
+  readonly searchMaxOpen: number;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     example: 'Build',
@@ -1193,6 +1232,7 @@ export class LineMaintenanceResponseDto {
     this.searches = line.searches;
     this.maxOpen = line.maxOpen;
     this.open = line.open;
+    this.searchMaxOpen = line.searchMaxOpen;
     this.station = line.station;
     this.needsStation = line.needsStation;
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);

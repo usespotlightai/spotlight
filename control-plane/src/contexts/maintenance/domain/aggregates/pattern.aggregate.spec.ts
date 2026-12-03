@@ -2622,6 +2622,41 @@ describe('the maintenance slot of a pattern', () => {
     }
   });
 
+  it('frees once its agent hands the task back with the cause elsewhere, and waits for the team with why, not filed again by itself (DOP-9)', () => {
+    const taskId = TaskId.of('task_fix');
+    const handed = filed().handedBack(
+      taskId,
+      '  The cause is a prompt.  ',
+      at(1),
+    );
+
+    expect(handed).toMatchObject({
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: { at: at(1), taskId, reason: 'The cause is a prompt.' },
+    });
+    expect(kinds(handed)).toEqual(
+      expect.arrayContaining(['pattern.slot-freed', 'pattern.surfaced']),
+    );
+    expect(filed().handedBack(TaskId.of('task_other'), 'x', at(1)).state).toBe(
+      'filed',
+    );
+    expect(handed.handedBack(taskId, 'again', at(2))).toBe(handed);
+    expect(filed().handedBack(taskId, ' ', at(1)).handBack?.reason).toBe(
+      'The agent gave no reason.',
+    );
+  });
+
+  it('drops the hand-back once a person files it again', () => {
+    const again = filed()
+      .handedBack(TaskId.of('task_fix'), 'The cause is a prompt.', at(1))
+      .filed(TASK_ROUTE, at(2));
+
+    expect(again.state).toBe('filed');
+    expect(again.handBack).toBeNull();
+  });
+
   it('frees nothing it did not hold', () => {
     const pattern = surfaced();
     pattern.pullEvents();

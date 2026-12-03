@@ -121,6 +121,7 @@ interface MaintenanceView {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly file: 'ask' | 'automatic';
   readonly search: 'ask' | 'automatic';
   readonly canary: CanaryView;

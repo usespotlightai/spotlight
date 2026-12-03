@@ -415,6 +415,49 @@
         ]
       }
     },
+    "/admin/lines/{lineId}/usage-sweep": {
+      "post": {
+        "description": "Spotlight sweeps every usage pattern detector over the runs of each line every 6 hours, on a schedule it keeps across restarts, and runs the detectors that read run digests, such as failing tool calls and retry loops, about 2 minutes after a run of the line is digested. This makes the sweep of the line due now: it runs within seconds, and the patterns it surfaces show in the line’s patterns. The next sweep then comes 6 hours later.",
+        "operationId": "adminSweepLineUsage",
+        "parameters": [
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSweepResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No such line, or no admin token is set"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run every usage pattern detector on a line now",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/admin/inbound-deliveries/redeliver": {
       "post": {
         "description": "Spotlight reads each webhook delivery into happenings, and its lines react to them, such as moving a task to Completed when its pull request merges. Spotlight tries a delivery it could not read again a few times, then gives up and logs \"Gave up reading a delivery\". This queues every delivery that failed at or after since again, and each gets all its attempts again. That includes a delivery Spotlight failed at once without retrying, such as one whose payload it could not read; it fails again at once unless its cause is mended too. Use it once the cause is mended, such as after a deploy that fixes a task Spotlight could not load, with since a little before the first failure. A happening that a line already reacted to is not reacted to again. One request queues at most limit deliveries; while the answer is truncated, send it again.",
@@ -741,6 +784,24 @@
           "enabled",
           "allowsSecrets",
           "allowsReviewWork"
+        ]
+      },
+      "UsageSweepResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "sweepDueAt": {
+            "type": "string",
+            "example": "2026-12-03T15:20:00.000Z",
+            "description": "When the sweep is due: now, or the sweep already due. Spotlight runs it within seconds, and the patterns it surfaces show in the line’s patterns"
+          }
+        },
+        "required": [
+          "lineId",
+          "sweepDueAt"
         ]
       },
       "RebuildRunDigestsRequestDto": {

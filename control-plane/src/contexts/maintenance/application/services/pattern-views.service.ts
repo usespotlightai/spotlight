@@ -392,6 +392,13 @@ export class PatternViews {
             fixNumber: pattern.fixRevert.fix?.number ?? null,
           }
         : null,
+      handBack: pattern.handBack
+        ? {
+            at: pattern.handBack.at.toISOString(),
+            taskId: pattern.handBack.taskId.value,
+            reason: pattern.handBack.reason,
+          }
+        : null,
       fixProofs: pattern.fixProofs.map((each) => ({
         pullRequest: each.pullRequest,
         head: each.head,

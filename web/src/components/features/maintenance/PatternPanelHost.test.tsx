@@ -52,6 +52,7 @@ const pattern = (
   searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  handBack: null,
   fixProofs: [],
   dismissedUntil: null,
   route: null,

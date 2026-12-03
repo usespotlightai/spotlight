@@ -21,7 +21,9 @@ export interface MaintainedLine {
   readonly files: boolean;
   // It files its station patterns to station searches by itself too.
   readonly searches: boolean;
+  // Maintenance tasks and station searches fill slots apart, so that slow tasks never hold back a search.
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly needsStation: boolean;
   readonly station: MaintainedStation | null;
   readonly stations: readonly MaintainedStation[];

@@ -408,6 +408,7 @@ beforeAll(async () => {
     files: false,
     searches: false,
     maxOpen: 5,
+    searchMaxOpen: 1,
     needsStation: false,
     station: null,
     stations: [],

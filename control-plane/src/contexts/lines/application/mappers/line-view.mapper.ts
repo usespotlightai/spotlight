@@ -17,6 +17,7 @@ const maintenanceViewOf = ({
   enabled: policy.enabled,
   station: station?.value ?? null,
   maxOpen: policy.maxOpen,
+  searchMaxOpen: policy.searchMaxOpen,
   file: policy.file,
   search: policy.search,
   canary: {
