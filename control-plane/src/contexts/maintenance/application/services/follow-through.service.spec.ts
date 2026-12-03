@@ -1015,7 +1015,7 @@ describe('following maintenance through', () => {
             canary: {
               pullRequest: URL,
               passed: true,
-              patternRead: true,
+              patternSignalRead: true,
               at: MERGED_AT,
             },
           },
@@ -1032,7 +1032,7 @@ describe('following maintenance through', () => {
             canary: {
               pullRequest: URL,
               passed: false,
-              patternRead: false,
+              patternSignalRead: false,
               at: MERGED_AT,
             },
           },
@@ -1063,7 +1063,7 @@ describe('following maintenance through', () => {
             canary: {
               pullRequest: URL,
               passed: true,
-              patternRead: false,
+              patternSignalRead: false,
               at: MERGED_AT,
             },
           },

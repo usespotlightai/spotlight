@@ -157,7 +157,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       canary: concluded?.end
         ? {
             passed: concluded.current === 'passed',
-            patternRead: (concluded.reading?.patternFrom ?? null) !== null,
+            patternFrom: concluded.reading?.patternFrom ?? null,
             at: concluded.end.at,
           }
         : null,

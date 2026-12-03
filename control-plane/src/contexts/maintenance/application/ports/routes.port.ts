@@ -49,7 +49,8 @@ interface SearchChangeRevert {
 interface SearchCanary {
   readonly pullRequest: PullRequestUrl;
   readonly passed: boolean;
-  readonly patternRead: boolean;
+  // A pass read on the pattern's own signal: corrections come late, so runs not yet corrected say little.
+  readonly patternSignalRead: boolean;
   readonly at: Date;
 }
 
