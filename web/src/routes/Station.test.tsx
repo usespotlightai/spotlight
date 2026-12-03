@@ -924,6 +924,43 @@ describe('Station', () => {
       );
     });
 
+    it('shows the first 5 of a long list, waiting ones first, and all on request', async () => {
+      const user = userEvent.setup();
+      const [pattern] = COST_OUTLIER.patterns;
+      maintenance.mockReturnValue({
+        ...COST_OUTLIER,
+        patterns: Array.from({ length: 8 }, (_, at) => ({
+          ...pattern,
+          id: `pattern_${at}`,
+          summary: `Pattern ${at}`,
+          state: at < 4 ? ('fixing' as const) : ('surfaced' as const),
+        })),
+      });
+
+      renderAt('station_2');
+
+      const rows = () =>
+        within(
+          screen.getByRole('list', { name: 'Open at this station' }),
+        ).getAllByRole('link');
+
+      expect(rows().map((row) => row.textContent)).toEqual([
+        'Pattern 4',
+        'Pattern 5',
+        'Pattern 6',
+        'Pattern 7',
+        'Pattern 0',
+      ]);
+
+      await user.click(screen.getByRole('button', { name: 'Show all 8' }));
+
+      expect(rows()).toHaveLength(8);
+
+      await user.click(screen.getByRole('button', { name: 'Show fewer' }));
+
+      expect(rows()).toHaveLength(5);
+    });
+
     it('leaves out patterns about other stations and ones that are closed', () => {
       maintenance.mockReturnValue({
         ...COST_OUTLIER,

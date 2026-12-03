@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
+import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import { spentIn } from '@/lib/inbox';
 import type { FlowLinkRow } from '@/lib/insights';
 
@@ -93,13 +93,11 @@ function StageFlows({ stage, total, flows, currency }: StageFlowsProps) {
         ))}
       </ul>
       {flows.length > SHOWN && (
-        <Button
-          variant="ghost"
-          className="-ml-2.5 self-start text-muted-foreground"
-          onClick={() => setAll((open) => !open)}
-        >
-          {all ? 'Show fewer' : `Show all ${flows.length}`}
-        </Button>
+        <ShowAllToggle
+          all={all}
+          count={flows.length}
+          onToggle={() => setAll((open) => !open)}
+        />
       )}
     </section>
   );
