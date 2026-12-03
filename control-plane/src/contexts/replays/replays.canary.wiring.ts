@@ -51,6 +51,7 @@ import { CanaryBaselines } from '@replays/application/services/canary-baselines.
 import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { SearchMonths } from '@replays/application/services/search-months.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
@@ -145,6 +146,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       REPLAYS_LINES,
       CANARY_STATIONS,
       CanaryBaselines,
+      SearchMonths,
       ID_GENERATOR,
       CLOCK,
       LOGGER,
@@ -157,6 +159,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       lines: ReplaysLinesPort,
       stations: CanaryStationsPort,
       baselines: CanaryBaselines,
+      months: SearchMonths,
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -169,6 +172,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         lines,
         stations,
         baselines,
+        months,
         ids,
         clock,
         logger,

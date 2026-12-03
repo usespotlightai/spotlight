@@ -43,7 +43,9 @@ export const searchPolicyNote = (policy: SearchPolicy): TooltipNote => ({
   rows: [
     [
       'Line ceiling',
-      `${costTick(policy.monthlyCeiling, policy.currency)} a month`,
+      policy.monthlyCeiling === null
+        ? 'Sized from the line’s live spend'
+        : `${costTick(policy.monthlyCeiling, policy.currency)} a month`,
     ],
     [
       'After an alert',

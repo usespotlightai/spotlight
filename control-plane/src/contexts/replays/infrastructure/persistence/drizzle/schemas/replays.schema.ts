@@ -980,6 +980,8 @@ export interface StoredSearchAdmission {
   readonly searchId: string;
   readonly amount: number;
   readonly currency: string;
+  // Missing on an admission stored before canary proposals spent apart.
+  readonly pool?: 'search' | 'canary';
   readonly admittedAt: string;
 }
 
@@ -1009,11 +1011,32 @@ export const lineSearchBudget = pgTable(
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
     admissions: jsonb('admissions').$type<StoredSearchAdmission[]>().notNull(),
+    warned: boolean('warned').notNull().default(false),
     version: integer('version').notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.lineId, table.month] }),
     index('line_search_budget_team_idx').on(table.teamId),
+  ],
+);
+
+export const searchJudgeSpend = pgTable(
+  'search_judge_spend',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    purpose: text('purpose').notNull(),
+    key: text('key').notNull(),
+    searchId: text('search_id')
+      .notNull()
+      .references(() => replaySearch.id, { onDelete: 'cascade' }),
+    amount: amount('amount').notNull(),
+    currency: text('currency').notNull(),
+    spentAt: timestamptz('spent_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.purpose, table.key] }),
+    index('search_judge_spend_search_idx').on(table.searchId),
+    check('search_judge_spend_currency_code', isCurrencyCode(table.currency)),
   ],
 );
 

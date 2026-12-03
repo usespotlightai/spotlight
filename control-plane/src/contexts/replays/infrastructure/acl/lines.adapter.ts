@@ -76,6 +76,7 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
   SearchPolicy.of({
     enabled: station.search.enabled,
     monthlyCeiling: station.search.monthlyCeiling,
+    canaryMonthlyCeiling: station.search.canaryMonthlyCeiling,
     currency: station.search.currency,
     ceiling: station.search.ceiling,
     periodMilliseconds: station.search.periodMilliseconds,

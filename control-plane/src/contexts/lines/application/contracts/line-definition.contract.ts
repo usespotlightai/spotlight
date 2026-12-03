@@ -127,6 +127,7 @@ export type LineDefinitionReplayCheck = {
 export type LineDefinitionSearch = {
   readonly enabled?: boolean;
   readonly monthlyCeiling?: number;
+  readonly canaryMonthlyCeiling?: number;
   readonly currency?: string;
   readonly ceiling?: number;
   readonly period?: string;

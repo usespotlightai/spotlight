@@ -32,7 +32,9 @@ interface SearchAgentView {
 
 export interface SearchPolicyView {
   readonly enabled: boolean;
-  readonly monthlyCeiling: number;
+  // Null when Spotlight sizes it from the line's live spend.
+  readonly monthlyCeiling: number | null;
+  readonly canaryMonthlyCeiling: number;
   readonly currency: string;
   readonly ceiling: number;
   readonly period: string;

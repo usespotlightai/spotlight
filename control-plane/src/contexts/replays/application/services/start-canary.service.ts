@@ -4,6 +4,7 @@ import type {
 } from '@replays/application/ports/canary-stations.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import {
   Canary,
@@ -22,12 +23,16 @@ import {
   type StationBaseline,
 } from '@replays/domain/services/canary-horizon';
 import type { CanaryOutlook } from '@replays/domain/services/canary-route';
+import { fitsMonth } from '@replays/domain/services/search-month';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 // The canary is judged at this error rate across all its guards.
 const CANARY_ALPHA = 0.05;
@@ -41,6 +46,7 @@ const CANARY_REFUSALS = [
   'station-has-canary',
   'candidate-gone',
   'no-ceiling',
+  'canary-month-spent',
   'undecidable',
   'longer-than-window',
   'variant-refused',
@@ -99,6 +105,7 @@ export class StartCanary {
     private readonly lines: LinesPort,
     private readonly stations: CanaryStationsPort,
     private readonly baselines: CanaryBaselines,
+    private readonly months: SearchMonths,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -173,6 +180,14 @@ export class StartCanary {
 
     if (!ceiling) {
       return refused('no-ceiling');
+    }
+
+    const spent = live.search
+      ? await this.monthSpent(lineId, live.search, ceiling, now)
+      : null;
+
+    if (spent !== null) {
+      return refused('canary-month-spent', spent);
     }
 
     const baseline = await this.baselines.of(
@@ -281,6 +296,26 @@ export class StartCanary {
     );
 
     return newest?.because === 'pattern-unclear';
+  }
+
+  // A canary starts when its ceiling fits what is left of the line's canary month, as a search must fit its own.
+  private async monthSpent(
+    lineId: LineId,
+    policy: SearchPolicy,
+    ceiling: { readonly amount: number; readonly currency: string },
+    now: Date,
+  ): Promise<string | null> {
+    const { ceilings, tally } = await this.months.of(lineId, policy, now);
+    const amount = (of: Money) => `${of.amount.toFixed(2)} ${of.currency}`;
+
+    return fitsMonth(
+      ceilings,
+      tally,
+      'canary',
+      Money.of(ceiling.amount, ceiling.currency),
+    )
+      ? null
+      : `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}, and a canary holds up to ${ceiling.amount.toFixed(2)} ${ceiling.currency}. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform`;
   }
 
   // A person and a review approving the same pull request at once start one canary.

@@ -167,9 +167,13 @@ export type StationSearchResponseDto = {
    */
   enabled: boolean;
   /**
-   * The most all automatic searches of the line may spend in one calendar month
+   * The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days
    */
-  monthlyCeiling: number;
+  monthlyCeiling: number | null;
+  /**
+   * The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search
+   */
+  canaryMonthlyCeiling: number | null;
   /**
    * The currency of the ceilings
    */
@@ -369,9 +373,13 @@ export type LineSearchResponseDto = {
    */
   enabled: boolean;
   /**
-   * The most all automatic searches of the line may spend in one calendar month
+   * The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days
    */
-  monthlyCeiling: number;
+  monthlyCeiling: number | null;
+  /**
+   * The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search
+   */
+  canaryMonthlyCeiling: number | null;
   /**
    * The currency of the ceilings
    */

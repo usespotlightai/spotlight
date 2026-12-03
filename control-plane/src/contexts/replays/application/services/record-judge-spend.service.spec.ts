@@ -1,0 +1,102 @@
+import type { ChangeJudgePort } from '@replays/application/ports/change-judge.port';
+import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
+import { RecordJudgeSpend } from '@replays/application/services/record-judge-spend.service';
+import { InMemoryReplays } from '@replays/application/services/replays.fake-spec';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const NOW = new Date('2026-12-03T18:00:00.000Z');
+
+const SEARCHED_RUN = RunId.of('run_searched');
+
+const CHECKED_RUN = RunId.of('run_checked');
+
+const replayOf = (searchId: SearchId | null) => partial<Replay>({ searchId });
+
+const recorder = (memory: InMemoryReplays) =>
+  new RecordJudgeSpend(
+    partial<ChangeJudgePort>({
+      roundOf: (session) =>
+        session.purpose === 'replays.change-judge'
+          ? ChangeJudgingRound.of({
+              runId: RunId.of(session.key),
+              judging: 1,
+              attempt: 1,
+            })
+          : null,
+    }),
+    partial<PairJudgePort>({
+      roundOf: (session) =>
+        session.purpose === 'replays.side-by-side-judge'
+          ? SideBySideJudgingRound.of({
+              runId: RunId.of(session.key),
+              otherRunId: RunId.of('run_other'),
+              attempt: 1,
+            })
+          : null,
+    }),
+    partial<ReplayRepository>({
+      ranAs: async (run) =>
+        run.equals(SEARCHED_RUN)
+          ? replayOf(SearchId.of('search_1'))
+          : run.equals(CHECKED_RUN)
+            ? replayOf(null)
+            : null,
+    }),
+    memory.judgeSpendRepository,
+    partial<ClockPort>({ now: () => NOW }),
+  );
+
+const spent = (purpose: string, key: string, amount: number) => ({
+  workspaceId: 'ws_1',
+  purpose,
+  key,
+  amount,
+  currency: 'USD',
+});
+
+describe('RecordJudgeSpend', () => {
+  it('counts what judging a search’s replay run cost against the search, once a session', async () => {
+    const memory = new InMemoryReplays();
+    const recording = recorder(memory);
+
+    await recording.spent(
+      spent('replays.change-judge', SEARCHED_RUN.value, 0.05),
+    );
+    await recording.spent(
+      spent('replays.change-judge', SEARCHED_RUN.value, 0.07),
+    );
+    await recording.spent(
+      spent('replays.side-by-side-judge', SEARCHED_RUN.value, 0.03),
+    );
+
+    const spends = await memory.judgeSpendRepository.ofSearches([
+      SearchId.of('search_1'),
+    ]);
+
+    expect(spends.map((each) => each.spent)).toEqual([
+      Money.of(0.07, 'USD'),
+      Money.of(0.03, 'USD'),
+    ]);
+  });
+
+  it('leaves out judging of replays no search ran and sessions of other purposes', async () => {
+    const memory = new InMemoryReplays();
+    const recording = recorder(memory);
+
+    await recording.spent(
+      spent('replays.change-judge', CHECKED_RUN.value, 0.05),
+    );
+    await recording.spent(spent('insights.judge', SEARCHED_RUN.value, 0.05));
+
+    expect(memory.judgeSpends.size).toBe(0);
+  });
+});

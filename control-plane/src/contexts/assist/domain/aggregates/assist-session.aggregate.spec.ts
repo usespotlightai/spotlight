@@ -4,6 +4,7 @@ import {
 } from '@assist/domain/aggregates/assist-session.aggregate';
 import { AssistSessionOrdered } from '@assist/domain/events/assist-session-ordered.event';
 import { AssistSessionSettled } from '@assist/domain/events/assist-session-settled.event';
+import { AssistSessionSpent } from '@assist/domain/events/assist-session-spent.event';
 import { AssistResultNotAcceptedError } from '@assist/domain/exceptions/assist-result-not-accepted.error';
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
@@ -119,6 +120,27 @@ describe('AssistSession', () => {
         usage: USAGE,
         model: MODEL,
       });
+    });
+
+    it('tells its orderer what its run cost, and nothing when the run had no price', () => {
+      const spent = running
+        .usageRecorded(USAGE)
+        .pullEvents()
+        .filter((each) => each instanceof AssistSessionSpent);
+
+      expect(spent).toHaveLength(1);
+      expect(spent[0]).toMatchObject({
+        purpose: running.purpose,
+        key: running.key,
+        amount: 0.42,
+        currency: 'USD',
+      });
+      expect(
+        running
+          .usageRecorded({ inputTokens: 10, outputTokens: 1, cost: null })
+          .pullEvents()
+          .some((each) => each instanceof AssistSessionSpent),
+      ).toBe(false);
     });
 
     it('takes the usage its run reported before the result', () => {

@@ -425,6 +425,7 @@ describe('compileLine', () => {
     expect(compiled.ok && compiled.line.search?.toPrimitives()).toEqual({
       enabled: true,
       monthlyCeiling: 100,
+      canaryMonthlyCeiling: null,
       currency: 'EUR',
       ceiling: 10,
       period: '36h',
@@ -506,7 +507,7 @@ describe('compileLine', () => {
     expect(at({ agent: { harness: 'claude-code', effort: 'huge' } })).toBe(
       'stations.1.search.agent.effort',
     );
-    expect(at({ ceiling: 60 })).toBe('stations.1.search.ceiling');
+    expect(at({ ceiling: 160 })).toBe('stations.1.search.ceiling');
     expect(at({ period: '1d' })).toBe('stations.1.search.cooldown');
   });
 

@@ -24,7 +24,10 @@ interface SearchAgentSummary {
 
 export interface LineSearchSummary {
   readonly enabled: boolean;
-  readonly monthlyCeiling: number;
+  // Null when Spotlight sizes it from the line's live spend.
+  readonly monthlyCeiling: number | null;
+  // Null when left out: four searches at the search ceiling.
+  readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
   readonly ceiling: number;
   readonly period: string;

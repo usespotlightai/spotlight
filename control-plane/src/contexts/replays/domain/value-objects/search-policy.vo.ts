@@ -5,13 +5,16 @@ import {
   DEFAULT_GATE_WAIT_DAYS,
 } from '@replays/domain/value-objects/search-gate.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import { canaryMonthlyCeilingOf } from '@shared-kernel/domain/sized-search-month';
 
 export const DEFAULT_CATASTROPHE_MARGIN = 0.25;
 
 export class SearchPolicy {
   private constructor(
     readonly enabled: boolean,
-    readonly monthlyCeiling: Money,
+    // Null when Spotlight sizes it from the line's live spend.
+    readonly monthlyCeiling: Money | null,
+    readonly canaryMonthlyCeiling: Money,
     readonly ceiling: Money,
     readonly periodMilliseconds: number,
     readonly onAlert: boolean,
@@ -30,7 +33,8 @@ export class SearchPolicy {
 
   static of(input: {
     enabled: boolean;
-    monthlyCeiling: number;
+    monthlyCeiling: number | null;
+    canaryMonthlyCeiling?: number;
     currency: string;
     ceiling: number;
     periodMilliseconds: number;
@@ -51,7 +55,13 @@ export class SearchPolicy {
   }): SearchPolicy {
     return new SearchPolicy(
       input.enabled,
-      Money.of(input.monthlyCeiling, input.currency),
+      input.monthlyCeiling === null
+        ? null
+        : Money.of(input.monthlyCeiling, input.currency),
+      Money.of(
+        input.canaryMonthlyCeiling ?? canaryMonthlyCeilingOf(input.ceiling),
+        input.currency,
+      ),
       Money.of(input.ceiling, input.currency),
       input.periodMilliseconds,
       input.onAlert,
@@ -65,5 +75,9 @@ export class SearchPolicy {
       input.gateTasks ?? DEFAULT_GATE_TASKS,
       input.gateWaitDays ?? DEFAULT_GATE_WAIT_DAYS,
     );
+  }
+
+  get currency(): string {
+    return this.ceiling.currency;
   }
 }

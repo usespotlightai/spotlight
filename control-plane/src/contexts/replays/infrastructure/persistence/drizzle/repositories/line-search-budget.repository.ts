@@ -27,8 +27,10 @@ const toBudget = (row: BudgetRow): LineSearchBudget =>
     admissions: row.admissions.map((each) => ({
       searchId: SearchId.of(each.searchId),
       ceiling: Money.of(each.amount, each.currency),
+      pool: each.pool ?? 'search',
       admittedAt: new Date(each.admittedAt),
     })),
+    warned: row.warned,
     version: row.version,
   });
 
@@ -37,6 +39,7 @@ const admissionsOf = (budget: LineSearchBudget) =>
     searchId: each.searchId.value,
     amount: each.ceiling.amount,
     currency: each.ceiling.currency,
+    pool: each.pool,
     admittedAt: each.admittedAt.toISOString(),
   }));
 
@@ -84,6 +87,7 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
           workspaceId: added.workspaceId.value,
           teamId: added.teamId.value,
           admissions: admissionsOf(added),
+          warned: added.warned,
           version: added.version,
         })
         .onConflictDoNothing()
@@ -113,6 +117,7 @@ export class DrizzleLineSearchBudgetRepository implements LineSearchBudgetReposi
             .update(lineSearchBudget)
             .set({
               admissions: admissionsOf(saved),
+              warned: saved.warned,
               version: saved.version + 1,
             })
             .where(at)

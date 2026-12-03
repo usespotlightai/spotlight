@@ -138,6 +138,7 @@ const replayCheckSchema = z.object({
 const lineSearchSchema = z.object({
   enabled: z.boolean().optional(),
   monthlyCeiling: z.number().optional(),
+  canaryMonthlyCeiling: z.number().optional(),
   currency: z.string().optional(),
   ceiling: z.number().optional(),
   period: z.string().optional(),

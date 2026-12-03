@@ -1,14 +1,12 @@
 import {
   type DueInput,
   dueVerdict,
-  monthSpentOf,
   monthStartOf,
   nextMonthStartOf,
   requestRefusalOf,
   type SetInput,
   setVerdict,
 } from '@replays/domain/services/search-schedule';
-import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { describe, expect, it } from 'vitest';
@@ -53,7 +51,7 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
   now: NOW,
   busy: false,
   pullRequestOpen: false,
-  monthSpent: Money.none('USD'),
+  fitsMonth: true,
   ...over,
   cooldownFrom: over.cooldownFrom ?? over.lastStartedAt ?? null,
 });
@@ -146,12 +144,12 @@ describe('dueVerdict', () => {
     });
   });
 
-  it('skips until next month when one more search could pass the monthly ceiling', () => {
-    expect(dueVerdict(due({ monthSpent: Money.of(40, 'USD') }))).toMatchObject({
+  it('skips until next month when one more search does not fit the month', () => {
+    expect(dueVerdict(due({ fitsMonth: true }))).toMatchObject({
       kind: 'start',
       trigger: 'schedule',
     });
-    expect(dueVerdict(due({ monthSpent: Money.of(40.01, 'USD') }))).toEqual({
+    expect(dueVerdict(due({ fitsMonth: false }))).toEqual({
       kind: 'skip',
       reason: 'monthly-ceiling',
       checkAfter: new Date('2026-11-01T00:00:00.000Z'),
@@ -284,57 +282,12 @@ describe('setVerdict', () => {
   });
 });
 
-describe('month spend', () => {
-  it('sums spends in the policy currency from the start of the UTC month', () => {
+describe('month starts', () => {
+  it('starts each UTC month on its first day', () => {
     expect(monthStartOf(NOW)).toEqual(new Date('2026-10-01T00:00:00.000Z'));
     expect(nextMonthStartOf(new Date('2026-12-31T23:59:59.000Z'))).toEqual(
       new Date('2027-01-01T00:00:00.000Z'),
     );
-    const spent = (amount: number, currency = 'USD', holdsStation = false) => ({
-      holdsStation,
-      spent: Money.of(amount, currency),
-      budget: { ceiling: Money.of(10, currency) },
-    });
-
-    expect(
-      monthSpentOf([spent(2), spent(5, 'EUR'), spent(1.5)], 'USD'),
-    ).toEqual(Money.of(3.5, 'USD'));
-  });
-
-  it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
-    expect(
-      monthSpentOf(
-        [
-          {
-            holdsStation: false,
-            held: Money.of(3, 'USD'),
-            spent: Money.of(4, 'USD'),
-            budget: { ceiling: Money.of(10, 'USD') },
-          },
-        ],
-        'USD',
-      ),
-    ).toEqual(Money.of(7, 'USD'));
-  });
-
-  it('counts an active search at its ceiling until it spends past it', () => {
-    expect(
-      monthSpentOf(
-        [
-          {
-            holdsStation: true,
-            spent: Money.of(1, 'USD'),
-            budget: { ceiling: Money.of(10, 'USD') },
-          },
-          {
-            holdsStation: true,
-            spent: Money.of(12, 'USD'),
-            budget: { ceiling: Money.of(10, 'USD') },
-          },
-        ],
-        'USD',
-      ),
-    ).toEqual(Money.of(22, 'USD'));
   });
 });
 

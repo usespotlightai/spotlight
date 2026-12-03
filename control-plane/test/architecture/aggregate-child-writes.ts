@@ -195,6 +195,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/runs/infrastructure/persistence/drizzle/ledgers/run-waits.ledger.ts',
     ],
   },
+  search_judge_spend: {
+    why: 'Replays ledger of what judging each search’s replay runs cost, written from assist session spend events and deleted with its search',
+    childOf: 'replay_search',
+    writers: [
+      'contexts/replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger.ts',
+    ],
+  },
   secret_data_key: {
     why: 'per-workspace data keys of the secrets envelope encryption',
     writers: ['contexts/secrets/infrastructure/crypto/workspace-keys.ts'],

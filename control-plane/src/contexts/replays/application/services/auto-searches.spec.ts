@@ -36,6 +36,7 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { monthCeilingsOf } from '@replays/domain/services/search-month';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -116,12 +117,14 @@ const auto = () =>
       memory.searchRepository,
       memory.scheduleRepository,
       memory.budgetRepository,
+      memory.months(),
       { sha256 },
       IDS,
       clock,
       TRANSACTION,
     ),
     suppliers.configs,
+    memory.months(),
     clock,
     TRANSACTION,
     QUIET,
@@ -507,6 +510,51 @@ describe('AutoSearches', () => {
     );
   });
 
+  it('counts what judging a search’s runs cost against the monthly ceiling', async () => {
+    policy = policyOf({ monthlyCeiling: 15, ceiling: 10 });
+    await memory.searchRepository.add(
+      aSearch({ id: 'search_earlier', set: aSet(10) }).recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'stopped',
+        { spent: Money.of(1, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      ),
+    );
+    await memory.judgeSpendRepository.record({
+      workspaceId: STATION.workspaceId,
+      purpose: 'replays.change-judge',
+      key: 'judging_1',
+      searchId: SearchId.of('search_earlier'),
+      spent: Money.of(4.5, 'USD'),
+      at: NOW,
+    });
+
+    await auto().processDue();
+
+    expect(schedule().lastSkip?.reason).toBe('monthly-ceiling');
+  });
+
+  it('sizes a monthly ceiling the line leaves out from what its task runs cost', async () => {
+    policy = policyOf({ monthlyCeiling: null, ceiling: 10 });
+    memory.liveSpend = 2_000;
+    await memory.searchRepository.add(
+      aSearch({ id: 'search_earlier', set: aSet(10) }).recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'stopped',
+        { spent: Money.of(385, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      ),
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toHaveLength(2);
+  });
+
   it('holds out only tasks no earlier search of the station searched on', async () => {
     await auto().processDue();
     await stopAll();
@@ -652,10 +700,12 @@ describe('AutoSearches', () => {
       {
         searchId: SearchId.of('search_meanwhile'),
         ceiling: Money.of(10, 'USD'),
+        pool: 'search',
         admittedAt: now,
       },
-      policy,
-      [],
+      STATION.stationId,
+      monthCeilingsOf(policy, Money.none('USD')),
+      { searches: [], judged: new Map(), canaryExtra: Money.none('USD') },
     );
 
     await memory.budgetRepository.add(meanwhile);

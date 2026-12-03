@@ -53,8 +53,16 @@ const renderStationSearch = (
   ...present('requestsPerDay', search.requestsPerDay),
 });
 
-const renderLineSearch = (search: LineSearchPolicy): LineDefinitionSearch =>
-  search.toPrimitives();
+const renderLineSearch = (search: LineSearchPolicy): LineDefinitionSearch => {
+  const { monthlyCeiling, canaryMonthlyCeiling, ...rest } =
+    search.toPrimitives();
+
+  return {
+    ...rest,
+    ...present('monthlyCeiling', monthlyCeiling),
+    ...present('canaryMonthlyCeiling', canaryMonthlyCeiling),
+  };
+};
 
 export const renderLine = (line: Line): LineDefinition => {
   const positionOf = new Map(

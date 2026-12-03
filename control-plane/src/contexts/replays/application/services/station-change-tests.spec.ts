@@ -147,11 +147,13 @@ const tests = () => {
       memory.searchRepository,
       memory.scheduleRepository,
       memory.budgetRepository,
+      memory.months(),
       { sha256: (text: string) => text },
       IDS,
       clock,
       TRANSACTION,
     ),
+    memory.months(),
     snapshotsFor(memory, suppliers),
     stepsFor(memory, suppliers, clock),
     IDS,
@@ -736,6 +738,56 @@ describe('StationChangeTests', () => {
     expect(
       memory.schedules.get(STATION.stationId.value)?.requests?.counted,
     ).toEqual(full.requests?.counted);
+  });
+
+  it('proposes a change for a canary from the canary ceiling once the searches spent the month (DOP-14)', async () => {
+    policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+    await memory.searchRepository.add(
+      finished('search_spent', 5).picked({
+        outcome: 'declined',
+        reason: 'no-candidate',
+      }),
+    );
+
+    const forCanary = (canaryMonthlyCeiling?: number) => {
+      policy = policyOf({
+        monthlyCeiling: 10,
+        ceiling: 10,
+        canaryMonthlyCeiling,
+      });
+
+      return asked({
+        mode: 'search',
+        name: 'pattern-unused-skill',
+        fields: {},
+        requester: null,
+        pattern: PatternAim.of({
+          code: '{"mode":"unused-skill"}',
+          shows: 'The skill review is never used',
+          gate: 'no',
+          proof: 'canary',
+          tasks: [],
+          runs: [],
+        }),
+      });
+    };
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        'raise monthly_ceiling in the search block of the line',
+      ) as unknown,
+    });
+
+    unchanged();
+
+    expect(await forCanary(5)).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringContaining(
+        'raise canary_monthly_ceiling in the search block of the line',
+      ) as unknown,
+    });
+    expect(await forCanary()).toMatchObject({ outcome: 'started' });
   });
 
   it('ignores the cooldown of the station', async () => {

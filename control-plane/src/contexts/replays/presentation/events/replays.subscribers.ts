@@ -16,6 +16,7 @@ import type { KeepReplaySets } from '@replays/application/services/keep-replay-s
 import type { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import type { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
 import type { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
+import type { RecordJudgeSpend } from '@replays/application/services/record-judge-spend.service';
 import type { RecordLineChange } from '@replays/application/services/record-line-change.service';
 import type { RecordReplayChangeReview } from '@replays/application/services/record-replay-change-review.service';
 import type { RecordReplayPairVerdict } from '@replays/application/services/record-replay-pair-verdict.service';
@@ -68,6 +69,7 @@ import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import type { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import type { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
+import type { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import type { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
@@ -85,6 +87,10 @@ import {
   ASSIST_SESSION_SETTLED,
   type AssistSessionSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
+import {
+  ASSIST_SESSION_SPENT,
+  type AssistSessionSpentIntegrationEvent,
+} from '@shared-kernel/application/integration-events/assist-session-spent.integration-event';
 import {
   DISPATCH_ENDED,
   type DispatchEndedIntegrationEvent,
@@ -191,6 +197,7 @@ export interface ReplaysReactions {
   readonly following: FollowConfigPullRequests;
   readonly wakingChangeJudgings: WorkChangeJudgings;
   readonly wakingSideBySideJudgings: WorkSideBySideJudgings;
+  readonly judgeSpend: RecordJudgeSpend;
 }
 
 const requestedAReplay = (event: {
@@ -335,6 +342,24 @@ export const replaysSubscribers = (
     [ASSIST_SESSION_SETTLED],
     (event) =>
       reactions.wakingChangeJudgings.sessionSettled(settledSessionOf(event)),
+  ),
+  subscribing<AssistSessionSpentIntegrationEvent>(
+    'replays.record-judge-spend-of-search',
+    [ASSIST_SESSION_SPENT],
+    (event) =>
+      reactions.judgeSpend.spent({
+        workspaceId: event.workspaceId,
+        purpose: event.purpose,
+        key: event.key,
+        amount: event.amount,
+        currency: event.currency,
+      }),
+  ),
+  subscribing<SearchMonthNearlySpent>(
+    'replays.notice-search-month-nearly-spent',
+    ['line-search-budget.nearly-spent'],
+    (event) => reactions.noticingResults.monthNearlySpent(event),
+    { callsOut: true },
   ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'replays.wake-side-by-side-judging-after-assist-session-settled',

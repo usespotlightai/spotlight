@@ -26777,8 +26777,15 @@
           },
           "monthlyCeiling": {
             "type": "number",
-            "example": 50,
-            "description": "The most all automatic searches of the line may spend in one calendar month"
+            "example": 150,
+            "nullable": true,
+            "description": "The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days"
+          },
+          "canaryMonthlyCeiling": {
+            "type": "number",
+            "example": 40,
+            "nullable": true,
+            "description": "The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search"
           },
           "currency": {
             "type": "string",
@@ -26862,6 +26869,7 @@
         "required": [
           "enabled",
           "monthlyCeiling",
+          "canaryMonthlyCeiling",
           "currency",
           "ceiling",
           "period",
@@ -27170,8 +27178,15 @@
           },
           "monthlyCeiling": {
             "type": "number",
-            "example": 50,
-            "description": "The most all automatic searches of the line may spend in one calendar month"
+            "example": 150,
+            "nullable": true,
+            "description": "The most the searches of the line may spend in one calendar month. Null when Spotlight sizes it from what the line’s task runs cost over the last 30 days"
+          },
+          "canaryMonthlyCeiling": {
+            "type": "number",
+            "example": 40,
+            "nullable": true,
+            "description": "The most the line’s change proposals for a canary, and the extra spend of its canaries, may take in one calendar month. Null when left out: four times the ceiling of one search"
           },
           "currency": {
             "type": "string",
@@ -27222,6 +27237,7 @@
         "required": [
           "enabled",
           "monthlyCeiling",
+          "canaryMonthlyCeiling",
           "currency",
           "ceiling",
           "period",

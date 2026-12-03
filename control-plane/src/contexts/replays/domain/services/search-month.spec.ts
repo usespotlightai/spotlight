@@ -1,0 +1,200 @@
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import {
+  fitsMonth,
+  monthCeilingsOf,
+  type MonthSpending,
+  monthSpendingOf,
+  monthTallyOf,
+  nearlySpent,
+  poolOf,
+  sizedSearchCeiling,
+  type SpendingSearch,
+} from '@replays/domain/services/search-month';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const usd = (amount: number) => Money.of(amount, 'USD');
+
+const policyOf = (monthlyCeiling: number | null) =>
+  SearchPolicy.of({
+    enabled: true,
+    monthlyCeiling,
+    canaryMonthlyCeiling: 40,
+    currency: 'USD',
+    ceiling: 10,
+    periodMilliseconds: 1_000,
+    onAlert: true,
+    cooldownMilliseconds: 1_000,
+    agent: null,
+    iterations: 2,
+    repeats: null,
+    objective: null,
+    requestsPerDay: 3,
+  });
+
+const search = (
+  id: string,
+  over: Partial<Omit<SpendingSearch, 'id'>> = {},
+): SpendingSearch => ({
+  id: SearchId.of(id),
+  holdsStation: false,
+  spent: usd(5),
+  budget: { ceiling: usd(10) },
+  spendPool: 'search',
+  ...over,
+});
+
+const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
+  searches: [],
+  judged: new Map(),
+  canaryExtra: usd(0),
+  ...over,
+});
+
+describe('the month ceilings of a line', () => {
+  it('sizes a left-out search ceiling at a fifth of the live spend, from 150 up to 1,000', () => {
+    expect(sizedSearchCeiling(usd(124.56))).toEqual(usd(150));
+    expect(sizedSearchCeiling(usd(2_000))).toEqual(usd(400));
+    expect(sizedSearchCeiling(usd(9_000))).toEqual(usd(1_000));
+  });
+
+  it('keeps a written search ceiling, and says what it sized one from', () => {
+    expect(monthCeilingsOf(policyOf(50), usd(2_000))).toEqual({
+      search: usd(50),
+      canary: usd(40),
+      sizedFrom: null,
+    });
+    expect(monthCeilingsOf(policyOf(null), usd(2_000))).toEqual({
+      search: usd(400),
+      canary: usd(40),
+      sizedFrom: usd(2_000),
+    });
+  });
+
+  it('sends a change proposed for a canary to the canary pool', () => {
+    expect(poolOf({ provesOnCanary: true })).toBe('canary');
+    expect(poolOf({ provesOnCanary: false })).toBe('search');
+    expect(poolOf(null)).toBe('search');
+  });
+});
+
+describe('the month tally', () => {
+  it('counts an active search at its ceiling until it spends past it, with its judging on top', () => {
+    const tally = monthTallyOf(
+      spending({
+        searches: [
+          search('a', { holdsStation: true, spent: usd(1) }),
+          search('b', { holdsStation: true, spent: usd(12) }),
+          search('c'),
+          search('d', { spent: Money.of(5, 'EUR') }),
+        ],
+        judged: new Map([
+          ['a', usd(2)],
+          ['c', usd(4.5)],
+        ]),
+      }),
+      'USD',
+    );
+
+    expect(tally.search).toEqual(usd(10 + 2 + 12 + 5 + 4.5));
+    expect(tally.canary).toEqual(usd(0));
+  });
+
+  it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
+    expect(
+      monthTallyOf(
+        spending({
+          searches: [search('waiting', { spent: usd(4), held: usd(3) })],
+        }),
+        'USD',
+      ).search,
+    ).toEqual(usd(7));
+  });
+
+  it('keeps canary proposals and canaries out of the search pool', () => {
+    const tally = monthTallyOf(
+      spending({
+        searches: [
+          search('replay', { spent: usd(30) }),
+          search('canary', { spent: usd(3), spendPool: 'canary' }),
+        ],
+        judged: new Map([['canary', usd(1)]]),
+        canaryExtra: usd(2.5),
+      }),
+      'USD',
+    );
+
+    expect(tally).toEqual({ search: usd(30), canary: usd(6.5) });
+  });
+
+  it('fits a search only when its ceiling fits what is left of its pool', () => {
+    const ceilings = monthCeilingsOf(policyOf(50), usd(0));
+    const spent = monthTallyOf(
+      spending({ searches: [search('a', { spent: usd(45) })] }),
+      'USD',
+    );
+
+    expect(fitsMonth(ceilings, spent, 'search', usd(10))).toBe(false);
+    expect(fitsMonth(ceilings, spent, 'search', usd(5))).toBe(true);
+    expect(fitsMonth(ceilings, spent, 'canary', usd(10))).toBe(true);
+  });
+
+  it('is nearly spent from four fifths of the search ceiling', () => {
+    const ceilings = monthCeilingsOf(policyOf(50), usd(0));
+    const tallied = (amount: number) =>
+      monthTallyOf(
+        spending({ searches: [search('a', { spent: usd(amount) })] }),
+        'USD',
+      );
+
+    expect(nearlySpent(ceilings, tallied(39.99))).toBe(false);
+    expect(nearlySpent(ceilings, tallied(40))).toBe(true);
+  });
+
+  it('sums each search’s judging and what canaries cost over live, a running one at least at its ceiling, in the line’s currency', () => {
+    const judging = (searchId: string, amount: number, currency = 'USD') => ({
+      workspaceId: WorkspaceId.of('ws_1'),
+      purpose: 'replays.change-judge',
+      key: `${searchId}-${amount}`,
+      searchId: SearchId.of(searchId),
+      spent: Money.of(amount, currency),
+      at: new Date(),
+    });
+    const canary = (extraCost: number, currency = 'USD', isRunning = false) =>
+      partial<Canary>({
+        isRunning,
+        plan: partial<Canary['plan']>({ currency, ceiling: 10 }),
+        reading: partial<NonNullable<Canary['reading']>>({ extraCost }),
+      });
+    const spent = monthSpendingOf({
+      searches: [],
+      judgeSpends: [
+        judging('a', 1),
+        judging('a', 0.5),
+        judging('b', 2),
+        judging('b', 9, 'EUR'),
+      ],
+      canaries: [
+        canary(3),
+        canary(-1),
+        canary(4, 'EUR'),
+        canary(2, 'USD', true),
+        canary(12, 'USD', true),
+      ],
+      currency: 'USD',
+    });
+
+    expect(spent.judged).toEqual(
+      new Map([
+        ['a', usd(1.5)],
+        ['b', usd(2)],
+      ]),
+    );
+    // Running canaries hold their ceiling of 10 until they spend past it.
+    expect(spent.canaryExtra).toEqual(usd(3 + 10 + 12));
+  });
+});

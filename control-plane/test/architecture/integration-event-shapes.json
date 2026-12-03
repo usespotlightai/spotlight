@@ -2,6 +2,8 @@
   "assist-session-settled.integration-event.ts:ASSIST_SESSION_SETTLED": "export const ASSIST_SESSION_SETTLED = 'assist.session-settled.v1';",
   "assist-session-settled.integration-event.ts:AssistSessionOutcomePublished": "type AssistSessionOutcomePublished = 'submitted' | 'failed';",
   "assist-session-settled.integration-event.ts:AssistSessionSettledIntegrationEvent": "export type AssistSessionSettledIntegrationEvent = { readonly kind: typeof ASSIST_SESSION_SETTLED; readonly workspaceId: string; readonly purpose: string; readonly key: string; readonly outcome: AssistSessionOutcomePublished; };",
+  "assist-session-spent.integration-event.ts:ASSIST_SESSION_SPENT": "export const ASSIST_SESSION_SPENT = 'assist.session-spent.v1';",
+  "assist-session-spent.integration-event.ts:AssistSessionSpentIntegrationEvent": "export type AssistSessionSpentIntegrationEvent = { readonly kind: typeof ASSIST_SESSION_SPENT; readonly workspaceId: string; readonly purpose: string; readonly key: string; readonly amount: number; readonly currency: string; };",
   "change-checked.integration-event.ts:CHANGE_CHECKED": "export const CHANGE_CHECKED = 'change-review.change-checked.v1';",
   "change-checked.integration-event.ts:ChangeCheckedIntegrationEvent": "export type ChangeCheckedIntegrationEvent = { readonly kind: typeof CHANGE_CHECKED; readonly runId: string; readonly taskId: string | null; readonly workspaceId: string; readonly repository: string | null; readonly stackStartedAt: string; readonly passed: boolean | null; readonly at: string; };",
   "change-stack-ready.integration-event.ts:CHANGE_STACK_READY": "export const CHANGE_STACK_READY = 'change-review.change-stack-ready.v1';",

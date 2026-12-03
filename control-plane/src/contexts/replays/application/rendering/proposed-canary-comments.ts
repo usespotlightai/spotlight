@@ -10,6 +10,7 @@ const WHY: Readonly<Record<CanaryRefusal['reason'], string>> = {
   'station-has-canary': 'another canary already runs at this station',
   'candidate-gone': 'the proposed config is gone',
   'no-ceiling': 'the station has no spending ceiling for a canary',
+  'canary-month-spent': 'the line’s canary month has no room left for it',
   undecidable: 'no canary could decide at this station’s volume',
   'longer-than-window': 'the canary asked for is longer than the line’s window',
   'variant-refused': 'the station refused the canary’s variant',

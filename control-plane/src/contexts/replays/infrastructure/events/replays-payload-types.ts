@@ -35,6 +35,7 @@ import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
+import { SearchMonthNearlySpent } from '@replays/domain/events/search-month-nearly-spent.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
@@ -215,6 +216,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchPickDeclined,
   SearchReplaysPlanned,
   StationSearchSkipped,
+  SearchMonthNearlySpent,
   ReplayCheckId,
   ReplayThreshold,
   ReusedReplays,

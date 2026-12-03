@@ -74,5 +74,6 @@ export const canary = pgTable(
       .where(sql`${table.state} = 'running'`),
     index('canary_pull_request_idx').on(table.pullRequestId),
     index('canary_team_started_idx').on(table.teamId, table.startedAt),
+    index('canary_line_started_idx').on(table.lineId, table.startedAt),
   ],
 );

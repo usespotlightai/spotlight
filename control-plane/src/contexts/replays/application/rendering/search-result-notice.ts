@@ -14,6 +14,7 @@ import type {
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -23,6 +24,7 @@ import type {
   SearchStopReason,
 } from '@replays/domain/value-objects/search-stop-reason';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
 const percent = (value: number): number => Math.round(value * 100);
 
@@ -533,6 +535,27 @@ export const SearchResultWording = {
     return {
       headline: `Spotlight cannot search ${stationOf(stationName)}`,
       points: SKIP_ADVICE[reason],
+    };
+  },
+
+  monthNearlySpent(month: {
+    readonly committed: Money;
+    readonly ceiling: Money;
+    readonly sizedFrom: Money | null;
+    readonly nextMonth: Date;
+  }): NoticeWords {
+    const { share, overDays } = SIZED_SEARCH_MONTH;
+    const money = (of: Money) => moneyOf(of.amount, of.currency);
+
+    return {
+      headline: `The searches of the line committed ${Math.round((month.committed.amount / month.ceiling.amount) * 100)}% of this month's search ceiling`,
+      points: [
+        `They committed ${money(month.committed)} of ${money(month.ceiling)}, counting running searches at their ceilings and what judging their runs cost.`,
+        month.sizedFrom
+          ? `Spotlight sized the ceiling at ${Math.round(share * 100)}% of the ${money(month.sizedFrom)} the line's task runs cost over the last ${overDays} days. To allow more, set monthly_ceiling in the search block of the line in Terraform.`
+          : 'To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
+        `Once a search no longer fits, Spotlight searches again from ${month.nextMonth.toISOString().slice(0, 10)}. Changes proposed for a canary spend from canary_monthly_ceiling instead.`,
+      ],
     };
   },
 };

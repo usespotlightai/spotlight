@@ -23,6 +23,7 @@ const DAY = 24 * 60 * 60 * 1_000;
 const SEARCH: SearchPolicyView = {
   enabled: true,
   monthlyCeiling: 50,
+  canaryMonthlyCeiling: 40,
   currency: 'USD',
   ceiling: 10,
   period: '7d',
@@ -101,7 +102,7 @@ describe('Lines.stationSettings', () => {
       gateWaitDays: 21,
     });
     expect(read?.search?.ceiling.amount).toBe(10);
-    expect(read?.search?.monthlyCeiling.amount).toBe(50);
+    expect(read?.search?.monthlyCeiling?.amount).toBe(50);
     expect(read?.search?.ceiling.currency).toBe('USD');
     expect(read?.agent?.harness).toBe('claude-code');
   });

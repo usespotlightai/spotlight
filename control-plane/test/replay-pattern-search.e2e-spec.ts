@@ -24,7 +24,7 @@ import { ReconcileConfigPullRequests } from '@replays/application/services/recon
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -264,6 +264,50 @@ const pickedForCanary = async (
       requests: spent,
     })
     .where(eq(schema.stationSearchSchedule.stationId, BUILD));
+
+  // The month's replay searches are spent too: proposing for a canary spends from the canary ceiling (DOP-14).
+  await db
+    .update(schema.line)
+    .set({
+      search: {
+        enabled: true,
+        monthlyCeiling: 60,
+        currency: 'USD',
+        ceiling: 60,
+        period: '7d',
+        onAlert: true,
+        cooldown: '1h',
+      },
+    })
+    .where(eq(schema.line.id, DELIVERY));
+
+  const searchAdmitted = [
+    {
+      searchId: randomUUID(),
+      amount: 60,
+      currency: 'USD',
+      pool: 'search' as const,
+      admittedAt: new Date().toISOString(),
+    },
+  ];
+
+  await db
+    .insert(schema.lineSearchBudget)
+    .values({
+      lineId: DELIVERY,
+      month: new Date(
+        Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1),
+      ),
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      admissions: searchAdmitted,
+    })
+    .onConflictDoUpdate({
+      target: [schema.lineSearchBudget.lineId, schema.lineSearchBudget.month],
+      set: {
+        admissions: sql`${schema.lineSearchBudget.admissions} || ${JSON.stringify(searchAdmitted)}::jsonb`,
+      },
+    });
 
   const requested = await requests().request(asked(name, patternTasks, true));
 
