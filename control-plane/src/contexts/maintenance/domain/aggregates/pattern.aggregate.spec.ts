@@ -2379,3 +2379,43 @@ describe('a pattern whose fix changed the station config', () => {
     ).toEqual(unapplied);
   });
 });
+
+describe('the maintenance slot of a pattern', () => {
+  const filed = () => {
+    const pattern = surfaced().filed(TASK_ROUTE, NOW);
+    pattern.pullEvents();
+    return pattern;
+  };
+
+  it('frees once its task is dismissed, completes, or every correction is forgotten', () => {
+    const forgot = ['task_1', 'task_2']
+      .map(TaskId.of)
+      .reduce((left, taskId) => left.forgot(taskId), filed());
+
+    for (const freed of [
+      filed().abandoned(NOW),
+      filed().taskCompleted([], at(1), null),
+      forgot,
+    ]) {
+      expect(freed.holdsSlot && !freed.isWithdrawn).toBe(false);
+      expect(freed.pullEvents()).toContainEqual(
+        expect.objectContaining({
+          kind: 'pattern.slot-freed',
+          lineId: freed.lineId,
+        }),
+      );
+    }
+  });
+
+  it('frees nothing it did not hold', () => {
+    const pattern = surfaced();
+    pattern.pullEvents();
+
+    expect(kinds(pattern.dismissed(UserId.of('user_maya'), NOW))).not.toContain(
+      'pattern.slot-freed',
+    );
+    expect(kinds(surfaced().filed(TASK_ROUTE, NOW))).not.toContain(
+      'pattern.slot-freed',
+    );
+  });
+});

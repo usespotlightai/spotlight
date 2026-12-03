@@ -5,6 +5,7 @@ import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type {
   FixProof,
   FixProofKind,
@@ -13,6 +14,7 @@ import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -133,4 +135,24 @@ describe('showing the verdict on a maintenance fix', () => {
       expect(warn).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('filing into a freed maintenance slot', () => {
+  it('fills the slots of the pattern’s line', async () => {
+    const fillSlots = vi.fn(async () => {});
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({ fillSlots }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<LoggerPort>({}),
+    );
+
+    await reactions.onSlotFreed(
+      new PatternSlotFreed(PatternId.of('pattern_1'), LineId.of('line_lab')),
+    );
+
+    expect(fillSlots).toHaveBeenCalledWith(LineId.of('line_lab'));
+  });
 });

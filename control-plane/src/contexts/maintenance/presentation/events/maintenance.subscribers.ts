@@ -11,6 +11,7 @@ import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import {
   ASSIST_SESSION_SETTLED,
@@ -349,6 +350,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-surfaced-pattern',
     ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
+  ),
+  subscribing<PatternSlotFreed>(
+    'maintenance.file-waiting-pattern-into-freed-slot',
+    ['pattern.slot-freed'],
+    (event) => reactions.onSlotFreed(event),
   ),
   subscribing<PatternSearchEnded>(
     'maintenance.notify-ended-pattern-search',

@@ -31,7 +31,7 @@ import {
 } from '@maintenance/domain/services/maintenance-brief';
 import {
   ensureSlotFree,
-  slotsFull,
+  filedNext,
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
@@ -42,6 +42,7 @@ import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-rou
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -170,29 +171,24 @@ export class PatternFiling {
       : this.searched(filing.claim);
   }
 
-  fileAutomatically(patternId: PatternId): Promise<void> {
+  // A line that files patterns itself files the highest ranked waiting ones into its free slots; the lock on the line's patterns keeps two fillings from filing one twice.
+  fillSlots(lineId: LineId): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const locked = await this.locked(patternId);
+      const line = await this.lines.line(lineId);
 
-      if (
-        !locked?.line.files ||
-        !locked.pattern.filesAutomatically ||
-        !locked.line.station
-      ) {
+      if (!line?.files || !line.station) {
         return;
       }
 
-      if (slotsFull(locked.onLine, locked.line.maxOpen)) {
-        return;
-      }
+      let onLine = await this.patterns.ofLineLocked(lineId);
 
-      await this.filedToTask(
-        locked.pattern,
-        locked.line,
-        locked.onLine,
-        null,
-        NO_EDIT,
-      );
+      for (const next of filedNext(onLine, line.maxOpen, this.clock.now())) {
+        const filed = await this.filedToTask(next, line, onLine, null, NO_EDIT);
+
+        onLine = onLine.map((each) =>
+          each.id.equals(filed.id) ? filed : each,
+        );
+      }
     });
   }
 

@@ -14,3 +14,25 @@ export const ensureSlotFree = (
     throw new MaintenanceSlotsFullError(maxOpen);
   }
 };
+
+// What a line that files patterns itself files into its free slots: the highest ranked of those waiting, the longest waiting first among equals.
+export const filedNext = (
+  patterns: readonly Pattern[],
+  maxOpen: number,
+  now: Date,
+): Pattern[] => {
+  const free = maxOpen - patterns.filter((each) => each.holdsSlot).length;
+
+  if (free <= 0) {
+    return [];
+  }
+
+  return patterns
+    .filter((each) => each.filesAutomatically && each.filingBlock(now) === null)
+    .sort(
+      (a, b) =>
+        b.rank(now) - a.rank(now) ||
+        (a.surfacedAt?.getTime() ?? 0) - (b.surfacedAt?.getTime() ?? 0),
+    )
+    .slice(0, free);
+};

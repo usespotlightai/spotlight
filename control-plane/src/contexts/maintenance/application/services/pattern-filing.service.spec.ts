@@ -192,13 +192,16 @@ const CHECKS_LINE: MaintainedLine = {
 
 let made = 0;
 
-const checksPattern = (command = 'npm test'): Pattern => {
+const checksPattern = (
+  command = 'npm test',
+  tasks = ['task_a', 'task_b', 'task_c'],
+): Pattern => {
   made += 1;
   const detected = checksAfterHandOverFindings({
     station: BUILD,
     read: {
       kind: 'read',
-      failures: ['task_a', 'task_b', 'task_c'].map((task, index) => ({
+      failures: tasks.map((task, index) => ({
         runId: RunId.of(`run_${made}_${index}`),
         taskId: TaskId.of(task),
         beganAt: new Date(NOW.getTime() - (3 - index) * 60_000),
@@ -314,12 +317,70 @@ describe('filing a pattern of checks that fail after hand-over', () => {
       line: { ...CHECKS_LINE, files: true },
     });
 
-    await service.fileAutomatically(first.id);
-    await service.fileAutomatically(second.id);
+    await service.fillSlots(CHECKS_LINE.id);
+    await service.fillSlots(CHECKS_LINE.id);
 
     expect(filed.map((each) => each.filedBy)).toEqual([null]);
     expect(stored.get(first.id.value)?.state).toBe('filed');
     expect(stored.get(second.id.value)?.state).toBe('surfaced');
+  });
+
+  it('files the highest ranked waiting pattern once a slot frees', async () => {
+    const holder = checksPattern();
+    const lower = checksPattern('npm run lint');
+    const higher = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const { service, filed, stored } = checksFiling({
+      patterns: [holder, lower, higher],
+      line: { ...CHECKS_LINE, files: true },
+    });
+
+    await service.file(holder.id, UserId.of('user_1'));
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(filed).toHaveLength(1);
+
+    const freed = stored.get(holder.id.value)?.abandoned(NOW);
+    if (freed) {
+      stored.set(holder.id.value, freed);
+    }
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toHaveLength(2);
+    expect(filed[1].filedBy).toBeNull();
+    expect(stored.get(higher.id.value)?.state).toBe('filed');
+    expect(stored.get(lower.id.value)?.state).toBe('surfaced');
+  });
+
+  it('fills every free slot, the highest ranked first', async () => {
+    const lowest = checksPattern();
+    const highest = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+      'task_e',
+    ]);
+    const middle = checksPattern('npm run lint', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const { service, filed, stored } = checksFiling({
+      patterns: [lowest, highest, middle],
+      line: { ...CHECKS_LINE, files: true, maxOpen: 2 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toHaveLength(2);
+    expect(stored.get(highest.id.value)?.state).toBe('filed');
+    expect(stored.get(middle.id.value)?.state).toBe('filed');
+    expect(stored.get(lowest.id.value)?.state).toBe('surfaced');
   });
 
   it('shows the task it would file, and the work stations it can go to, before filing it', async () => {
@@ -402,7 +463,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     const pattern = checksPattern();
     const { service, filed, stored } = checksFiling({ patterns: [pattern] });
 
-    await service.fileAutomatically(pattern.id);
+    await service.fillSlots(CHECKS_LINE.id);
 
     expect(filed).toEqual([]);
     expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
