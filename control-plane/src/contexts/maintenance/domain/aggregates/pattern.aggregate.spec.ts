@@ -300,6 +300,46 @@ describe('a pattern from corrections', () => {
     expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
   });
 
+  it('follows its search again when the search that ended took it up again (DOP-21)', () => {
+    const ended = surfacedStation()
+      .filed({ kind: 'search' }, NOW)
+      .searchEnded('No candidate showed the pattern on fewer tasks.', at(1));
+    ended.pullEvents();
+
+    const resumed = ended.searchResumed(at(2));
+
+    expect(resumed.state).toBe('fixing');
+    expect(resumed.route).toEqual({ kind: 'search' });
+    expect(resumed.fixingSince).toBeNull();
+    expect(resumed.searchEnd).toBeNull();
+    expect(resumed.awaitsConfigChange).toBe(true);
+    expect(resumed.history).toEqual({
+      filed: 1,
+      merged: 0,
+      closed: 0,
+      dismissed: 0,
+    });
+    expect(kinds(resumed)).toEqual(['pattern.settled']);
+    expect(Pattern.rehydrate(fieldsOf(resumed)).state).toBe('fixing');
+    expect(surfacedStation().searchResumed(at(2)).state).toBe('surfaced');
+    for (const waitsFor of ['canary', 'retry'] as const) {
+      expect(
+        surfacedStation()
+          .filed({ kind: 'search' }, NOW)
+          .searchEnded('A replay cannot prove a fix.', at(1), waitsFor)
+          .searchResumed(at(2)).state,
+      ).toBe('surfaced');
+    }
+    expect(ended.claimedForSearch(at(2)).searchResumed(at(2)).state).toBe(
+      'surfaced',
+    );
+    expect(
+      ended
+        .claimedForSearch(at(2))
+        .searchResumed(new Date(at(2).getTime() + SEARCH_CLAIM_MS)).state,
+    ).toBe('fixing');
+  });
+
   it('records that it waits for a canary when replay cannot prove a fix for it', () => {
     const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
 

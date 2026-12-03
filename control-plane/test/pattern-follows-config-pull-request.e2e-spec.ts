@@ -302,7 +302,7 @@ const searchedAndOpened = async (
   await createSet(originals, stationId);
 
   const search = await startSearch(
-    { iterations: 1, ceiling: 60, objective: 'success' },
+    { iterations: 1, ceiling: 60, objective: 'success', requestsPerDay: 10 },
     stationId,
   );
 
@@ -431,6 +431,49 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       history: { filed: 1, merged: 0, closed: 1 },
     });
     expect(surfaced.searchesAutomatically(new Date())).toBe(false);
+  }, 300_000);
+
+  it('follows its search again when a search it had left picked after all, and its config pull request from then on (DOP-21)', async () => {
+    const filed = await aSearchedPattern(BUILD);
+    const ended = filed.searchEnded(
+      'No candidate showed the pattern on significantly fewer of its held-out tasks.',
+      new Date(),
+    );
+
+    await patterns().save(ended);
+
+    const opened = await searchedAndOpened(
+      ended,
+      BUILD,
+      'Build it, draining in order first.\n',
+    );
+    const resumed = await eventually(async () => {
+      const read = await patternOf(ended);
+
+      return read.state === 'fixing' ? read : null;
+    }, WITHIN);
+
+    expect(resumed).toMatchObject({
+      route: { kind: 'search' },
+      searchEnd: null,
+      fixingSince: null,
+      history: { filed: 1, merged: 0, closed: 0 },
+    });
+
+    await closedOnGitHub(opened.number ?? 0, false, new Date());
+
+    expect(
+      await eventually(async () => {
+        const read = await patternOf(ended);
+
+        return read.state === 'surfaced' ? read : null;
+      }, WITHIN),
+    ).toMatchObject({
+      searchEnd: {
+        reason: `A person closed the config pull request ${opened.url} without merging it.`,
+      },
+      history: { filed: 1, merged: 0, closed: 1 },
+    });
   }, 300_000);
 
   it('records a failed canary of its search’s pull request as hurt at high confidence, and goes back to the team as Spotlight closes the pull request (C1)', async () => {

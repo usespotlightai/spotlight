@@ -70,6 +70,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [changed, quiet],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [],
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
@@ -110,6 +111,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixing: async () => [...patterns],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [],
         awaitingChangeVerdict: async () => [],
         resolvedBySearch: async () => [],
@@ -247,6 +249,133 @@ describe('following maintenance through', () => {
     ]);
   });
 
+  it('follows a search again once it reopened its gate after it ended, and picked or waits (DOP-21)', async () => {
+    const endedOf = (id: string) =>
+      aSearchedPattern(id, FIXED_AT).searchEnded(ENDED_BECAUSE, FIXED_AT);
+    const progressOf: Record<string, SearchProgress> = {
+      pattern_waiting: { state: 'waiting', reason: 'Waiting for 6 more.' },
+      pattern_picked: { state: 'proposed', pullRequest: { state: 'open' } },
+      pattern_closed: {
+        state: 'proposed',
+        pullRequest: { state: 'closed', reason: 'Closed by a person.' },
+      },
+      pattern_ended: {
+        state: 'ended',
+        reason: ENDED_BECAUSE,
+        waitsFor: 'team',
+      },
+    };
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      Object.keys(progressOf).map(endedOf),
+      (ask) => progressOf[ask.patternId.value] ?? { state: 'gone' },
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(
+      saved.map((each) => [each.id.value, each.state, each.route?.kind]),
+    ).toEqual([
+      ['pattern_waiting', 'fixing', 'search'],
+      ['pattern_picked', 'fixing', 'search'],
+    ]);
+    expect(saved[1]?.searchEnd).toBeNull();
+  });
+
+  it('takes up the merge of a config pull request its ended search opened after all (DOP-21)', async () => {
+    const url = PullRequestUrl.of('https://github.com/acme/config/pull/252');
+    const ended = aSearchedPattern('pattern_merged', FIXED_AT).searchEnded(
+      ENDED_BECAUSE,
+      FIXED_AT,
+    );
+    const saved: Pattern[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        followingSearches: async () => [ended],
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async () => ({
+          state: 'proposed',
+          pullRequest: {
+            state: 'merged',
+            url,
+            repository: 'acme/config',
+            path: 'delivery.tf',
+            mergedAt: COMPLETED_AT,
+            revert: null,
+          },
+        }),
+      }),
+      partial<StationConfigChecks>({
+        filesOfChange: async () => ['delivery.tf'],
+      }),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      { now: () => COMPLETED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved[0]).toMatchObject({
+      state: 'fixing',
+      fixingSince: COMPLETED_AT,
+      searchFix: { pullRequest: url, mergedAt: COMPLETED_AT },
+      history: { filed: 1, merged: 1, closed: 0 },
+    });
+  });
+
+  it('finds on its sweep a pattern left with an ended search that has since proposed a change (DOP-21)', async () => {
+    const ended = aSearchedPattern('pattern_ccb', FIXED_AT).searchEnded(
+      ENDED_BECAUSE,
+      FIXED_AT,
+    );
+    const saved: Pattern[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [],
+        filedToTasks: async () => [],
+        awaitingChangeVerdict: async () => [],
+        resolvedBySearch: async () => [],
+        afterEndedSearches: async () => [ended],
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        progress: async () => ({
+          state: 'proposed',
+          pullRequest: { state: 'open' },
+        }),
+      }),
+      partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await following.processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_ccb', 'fixing'],
+    ]);
+  });
+
   describe('a fix that changed the station config', () => {
     const PULL_REQUEST = 'https://github.com/acme/api/pull/161';
 
@@ -373,6 +502,7 @@ describe('following maintenance through', () => {
           resolvedBySearch: async () => [],
           awaitingChangeVerdict: async () => [],
           fixing: async () => [...patterns],
+          afterEndedSearches: async () => [],
           filedToTasks: async () => [],
           save: async (pattern) => {
             saved.push(pattern);
@@ -496,6 +626,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [fixing],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [],
         fixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? fixing : null,
@@ -609,6 +740,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [filed],
         fixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? filed : null,
@@ -771,6 +903,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [marked],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [],
         save: async () => {},
       }),
@@ -879,6 +1012,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [broken, stuck],
         save: async (pattern) => {
           saved.push(pattern);
@@ -947,6 +1081,7 @@ describe('following maintenance through', () => {
         resolvedBySearch: async () => [],
         awaitingChangeVerdict: async () => [],
         fixing: async () => [],
+        afterEndedSearches: async () => [],
         filedToTasks: async () => [],
       }),
       partial<CorrectionRepository>({}),
@@ -1054,6 +1189,7 @@ describe('following maintenance through', () => {
         partial<PatternRepository>({
           fixing: async () =>
             input.patterns.filter((each) => each.state === 'fixing'),
+          afterEndedSearches: async () => [],
           filedToTasks: async () => [],
           followingSearches: async () => [...input.patterns],
           resolvedBySearch: async () =>

@@ -2814,6 +2814,9 @@ describe('a pattern search that gates on new tasks', () => {
     );
 
     expect(settled.awaitsPick).toBe(true);
+    expect(ended.spentBeyondCeiling.amount).toBe(0);
+    expect(settled.spentBeyondCeiling.amount).toBe(2);
+    expect(settled.spent.amount - ended.spent.amount).toBe(2);
     expect(settled.pullEvents().map((each) => each.kind)).toContain(
       'search.gate-settled',
     );

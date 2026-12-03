@@ -1613,6 +1613,35 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
+  // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.
+  searchResumed(now: Date): Pattern {
+    const { stage, history } = this.s;
+
+    if (
+      stage.kind !== 'surfaced' ||
+      stage.searchEnd?.waitsFor !== 'team' ||
+      this.waitingBlock(now) !== null
+    ) {
+      return this;
+    }
+
+    const route: SearchRoute = { kind: 'search' };
+    const resumed = this.with({
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('resumeSearch', stage.kind),
+        surfacedAt: stage.surfacedAt,
+        route,
+        fixingSince: null,
+        configFix: null,
+      },
+      history: { ...history, closed: Math.max(0, history.closed - 1) },
+      searchFix: null,
+      canaryVerdict: null,
+    });
+    resumed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    return resumed;
+  }
+
   // The config pull request of its search merged: the pattern is fixing from the merge, so its recurrence watch and settling count only runs and corrections after it, and Spotlight checks that the station's runs took the config.
   configChangeMerged(change: MergedConfigChange): Pattern {
     const { evidence, history, stage } = this.s;
