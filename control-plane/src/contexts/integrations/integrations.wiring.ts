@@ -4,6 +4,10 @@ import {
   type GitHubWebhooksPort,
 } from '@github/application/ports/github-webhooks.port';
 import {
+  MISSED_HOOK_DELIVERIES,
+  type MissedHookDeliveriesPort,
+} from '@github/application/ports/missed-hook-deliveries.port';
+import {
   PERSON_READER,
   type PersonReaderPort,
 } from '@identity/application/ports/person-reader.port';
@@ -121,6 +125,10 @@ import {
   type MeteredCallsPort,
 } from '@integrations/application/ports/metered-calls.port';
 import {
+  MISSED_DELIVERIES,
+  type MissedDeliveriesPort,
+} from '@integrations/application/ports/missed-deliveries.port';
+import {
   NOTICE_FILE_READER,
   type NoticeFileReaderPort,
 } from '@integrations/application/ports/notice-file-reader.port';
@@ -201,6 +209,7 @@ import { ProvidedTools } from '@integrations/application/services/provided-tools
 import { ProviderForDelivery } from '@integrations/application/services/provider-for-delivery.service';
 import { PullRequestConflictReactions } from '@integrations/application/services/pull-request-conflict-reactions.service';
 import { ReconciledCloseReactions } from '@integrations/application/services/reconciled-close-reactions.service';
+import { RecoverMissedDeliveries } from '@integrations/application/services/recover-missed-deliveries.service';
 import { RefreshConnections } from '@integrations/application/services/refresh-connections.service';
 import { RelistServers } from '@integrations/application/services/relist-servers.service';
 import { ResolveToolForRun } from '@integrations/application/services/resolve-tool-for-run.service';
@@ -250,6 +259,7 @@ import { WorkDeliveryReactions } from '@integrations/infrastructure/acl/delivery
 import { IntegrationConfigs } from '@integrations/infrastructure/acl/integration-configs.adapter';
 import { IntegrationToolCalls } from '@integrations/infrastructure/acl/integration-tool-calls.adapter';
 import { MeteredCalls } from '@integrations/infrastructure/acl/metered-calls.adapter';
+import { MissedGitHubDeliveries } from '@integrations/infrastructure/acl/missed-github-deliveries.adapter';
 import { NoticeFileReader } from '@integrations/infrastructure/acl/notice-file-reader.adapter';
 import { OAuth2ClientSecrets } from '@integrations/infrastructure/acl/oauth2-client-secrets.adapter';
 import { IntegrationSecretUses } from '@integrations/infrastructure/acl/secret-uses.adapter';
@@ -324,6 +334,7 @@ import { ConnectionRefreshWorker } from '@integrations/presentation/workers/conn
 import { DeliveryWorker } from '@integrations/presentation/workers/delivery-worker';
 import { McpRelistWorker } from '@integrations/presentation/workers/mcp-relist.worker';
 import { PollWorker } from '@integrations/presentation/workers/poll.worker';
+import { RecoverMissedDeliveriesWorker } from '@integrations/presentation/workers/recover-missed-deliveries.worker';
 import { ScheduleWorker } from '@integrations/presentation/workers/schedule.worker';
 import {
   ENABLED_AT_STATIONS,
@@ -806,6 +817,30 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
       retention: InboundDeliveryRetention,
       logger: LoggerPort,
     ) => new DeliveryWorker(work, retention, logger),
+  },
+
+  {
+    provide: MISSED_DELIVERIES,
+    inject: [MISSED_HOOK_DELIVERIES],
+    useFactory: (github: MissedHookDeliveriesPort) =>
+      new MissedGitHubDeliveries(github),
+  },
+
+  {
+    provide: RecoverMissedDeliveries,
+    inject: [MISSED_DELIVERIES, AcceptDeliveryHandler, LOGGER],
+    useFactory: (
+      deliveries: MissedDeliveriesPort,
+      accepting: AcceptDeliveryHandler,
+      logger: LoggerPort,
+    ) => new RecoverMissedDeliveries(deliveries, accepting, logger),
+  },
+
+  {
+    provide: RecoverMissedDeliveriesWorker,
+    inject: [RecoverMissedDeliveries, LOGGER],
+    useFactory: (recovering: RecoverMissedDeliveries, logger: LoggerPort) =>
+      new RecoverMissedDeliveriesWorker(recovering, logger),
   },
 
   {

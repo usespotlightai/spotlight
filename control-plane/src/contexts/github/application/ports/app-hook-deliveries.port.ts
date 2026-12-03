@@ -13,8 +13,17 @@ export interface HookDeliveryPage {
   readonly next: string | null;
 }
 
+// A delivery as GitHub sent it, read back from the App's delivery log.
+export interface HookDeliveryRequest {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: unknown;
+  readonly raw: Uint8Array;
+}
+
 export interface AppHookDeliveriesPort {
   page(cursor: string | null): Promise<HookDeliveryPage>;
 
   redeliver(attemptId: string): Promise<void>;
+
+  requestOf(attemptId: string): Promise<HookDeliveryRequest>;
 }

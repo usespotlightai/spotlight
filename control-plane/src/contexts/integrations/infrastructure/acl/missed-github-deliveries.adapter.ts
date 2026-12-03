@@ -1,0 +1,29 @@
+import type { MissedHookDeliveriesPort } from '@github/application/ports/missed-hook-deliveries.port';
+import type {
+  MissedDeliveriesPort,
+  MissedDelivery,
+} from '@integrations/application/ports/missed-deliveries.port';
+import type { Delivered } from '@integrations/application/ports/webhook-provider.port';
+
+export class MissedGitHubDeliveries implements MissedDeliveriesPort {
+  readonly integration = 'github';
+
+  constructor(private readonly github: MissedHookDeliveriesPort) {}
+
+  missed(): readonly MissedDelivery[] {
+    return this.github
+      .missed()
+      .map((each) => ({ id: each.guid, attempt: each.attemptId }));
+  }
+
+  async read(missed: MissedDelivery): Promise<Delivered> {
+    return this.github.requestOf({
+      guid: missed.id,
+      attemptId: missed.attempt,
+    });
+  }
+
+  recovered(missed: MissedDelivery): void {
+    this.github.recovered(missed.id);
+  }
+}
