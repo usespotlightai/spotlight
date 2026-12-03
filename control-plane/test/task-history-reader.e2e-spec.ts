@@ -341,6 +341,35 @@ describe('the history of a task', () => {
     expect(await history.agentRuns(TaskId.of(randomUUID()))).toEqual([]);
   });
 
+  it('says when each run of a task wrote its pull request’s title and description (R8-22b)', async () => {
+    const { taskId, built, reviewed } = await relayedTask();
+    const used = (
+      runId: string,
+      minute: number,
+      inputs: Record<string, string>,
+      failed = false,
+    ) =>
+      db.insert(schema.toolUse).values({
+        useId: randomUUID(),
+        runId,
+        attempt: 1,
+        tool: 'pull-request',
+        inputs,
+        output: '{}',
+        failed,
+        at: at(minute),
+      });
+
+    await used(reviewed, 5, { title: 'api: add channels' });
+    await used(reviewed, 6, { title: 'x', repository: ' acme/api ' }, true);
+    await used(built, 2, { title: 'api: channels', repository: 'acme/api' });
+
+    expect(await history.pullRequestWrites(taskId)).toEqual([
+      { runId: RunId.of(built), repository: 'acme/api', at: at(2) },
+      { runId: RunId.of(reviewed), repository: null, at: at(5) },
+    ]);
+  });
+
   it('says what each run was ordered on: a hand-over, or a request such as a pull request comment', async () => {
     const { implementation, built, reviewed, asking, relaying } =
       await relayedTask();

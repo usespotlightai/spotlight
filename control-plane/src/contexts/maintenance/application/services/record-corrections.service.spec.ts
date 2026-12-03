@@ -90,6 +90,7 @@ const run = (
   orderedAt: new Date(AT.getTime() - minutesBefore * 60_000),
   heads: [{ folder: 'api', started: commits.started, ended: commits.ended }],
   changed: commits.changed ?? [],
+  pullRequestWrites: [],
 });
 
 const SPEC_RUN = run('run_spec', StationId.of('spec'), 50, {

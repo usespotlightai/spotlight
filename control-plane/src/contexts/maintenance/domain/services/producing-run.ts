@@ -1,5 +1,7 @@
 import type { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import type { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 
@@ -12,6 +14,11 @@ export interface ProducingRunCandidate {
   }[];
   // The files the run changed, by their path in the working copy: the checkout folder, then the path in it.
   readonly changed: readonly string[];
+  // When the run opened the pull request or rewrote its title and description, and in which repository when it named one.
+  readonly pullRequestWrites: readonly {
+    readonly repository: string | null;
+    readonly at: Date;
+  }[];
 }
 
 // What a correction is about: a repository, a file in it when it names one, the agent commit it was on when known, and when it was said.
@@ -102,3 +109,98 @@ export const producingRunOf = <Run extends ProducingRunCandidate>(
 
   return changedIt ?? firstOf(committing) ?? null;
 };
+
+// A write that names no repository went to the line's default one, the only repository of most tasks. One that names the owner must name this repository; a bare name, one of this name.
+const writesTo = (
+  write: ProducingRunCandidate['pullRequestWrites'][number],
+  repository: Repository,
+): boolean => {
+  const named = write.repository?.toLowerCase() ?? null;
+
+  if (named === null) {
+    return true;
+  }
+
+  return named.includes('/')
+    ? named === repository.value.toLowerCase()
+    : named === repository.name.toLowerCase();
+};
+
+// The run that last opened the pull request or rewrote its title and description before the correction; null when no run did.
+export const pullRequestWriterOf = <Run extends ProducingRunCandidate>(
+  runs: readonly Run[],
+  about: { readonly repository: Repository; readonly at: Date },
+): Run | null => {
+  let found: { run: Run; at: number } | null = null;
+
+  for (const run of runs) {
+    for (const write of run.pullRequestWrites) {
+      const at = write.at.getTime();
+
+      if (
+        at < about.at.getTime() &&
+        writesTo(write, about.repository) &&
+        (found === null || at >= found.at)
+      ) {
+        found = { run, at };
+      }
+    }
+  }
+
+  return found?.run ?? null;
+};
+
+// Whether a correction counts against the run that wrote the pull request's text: a review of the whole pull request, one that names no file, in a pattern about that text.
+export const countsAgainstPullRequestText = (
+  concerns: PatternConcern,
+  said: {
+    readonly source: CorrectionSource;
+    readonly place: CorrectionPlace | null;
+  },
+): boolean =>
+  concerns === 'pull-request' &&
+  said.source === 'review-comment' &&
+  said.place !== null &&
+  said.place.path === null;
+
+// The run a correction counts against in a pattern: the run that wrote the pull request's text when it counts against that, else the run that wrote the change.
+export const runOfConcern = <Run>(
+  concerns: PatternConcern,
+  said: {
+    readonly source: CorrectionSource;
+    readonly place: CorrectionPlace | null;
+  },
+  runs: { readonly change: Run; readonly pullRequest: Run | null },
+): Run =>
+  runs.pullRequest !== null && countsAgainstPullRequestText(concerns, said)
+    ? runs.pullRequest
+    : runs.change;
+
+// The run that wrote the pull request's text before a correction with a place in a repository.
+export const pullRequestWriterOfCorrection = <
+  Run extends ProducingRunCandidate,
+>(
+  runs: readonly Run[],
+  said: { readonly place: CorrectionPlace | null; readonly at: Date },
+): Run | null =>
+  said.place
+    ? pullRequestWriterOf(runs, {
+        repository: said.place.repository,
+        at: said.at,
+      })
+    : null;
+
+// The run a correction itself counts against: the run that wrote the pull request's text when every pattern it is in counts it there, else the run that wrote the change.
+export const countedRunOf = <Run>(
+  concerns: readonly PatternConcern[],
+  said: {
+    readonly source: CorrectionSource;
+    readonly place: CorrectionPlace | null;
+  },
+  runs: { readonly change: Run; readonly pullRequest: Run | null },
+): Run =>
+  runs.pullRequest !== null &&
+  concerns.length > 0 &&
+  concerns.every((each) => countsAgainstPullRequestText(each, said))
+    ? runs.pullRequest
+    : runs.change;

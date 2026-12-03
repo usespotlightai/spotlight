@@ -356,6 +356,26 @@ describe('a pattern from corrections', () => {
     expect(claimed.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
   });
 
+  it('says what its mistake is in, a change unless the grouper said the pull request’s text, and keeps it as it changes (R8-22b)', () => {
+    const titles = Pattern.ofCorrection({
+      id: PatternId.of('pattern_titles'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'pr-title-off-convention',
+      summary: 'The pull request title leaves out the area',
+      type: 'station',
+      concerns: 'pull-request',
+      member: member('task_1'),
+      surfaces: true,
+    })
+      .joined(member('task_2'), true)
+      .forgot(TaskId.of('task_1'));
+
+    expect(started().concerns).toBe('change');
+    expect(titles.concerns).toBe('pull-request');
+  });
+
   it('goes to a station search only when it is about a station config', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });

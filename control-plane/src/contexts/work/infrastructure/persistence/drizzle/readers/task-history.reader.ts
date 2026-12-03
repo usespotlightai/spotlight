@@ -15,10 +15,12 @@ import type {
   HistoryMergedPullRequest,
   HistoryMergedTask,
   HistoryNote,
+  HistoryPullRequestWrite,
   HistoryTask,
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   task,
@@ -26,6 +28,7 @@ import {
   taskPullRequest,
   taskPushedHead,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import { toolUse } from '@work/infrastructure/persistence/drizzle/schemas/tool-use.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
 import {
   and,
@@ -199,6 +202,39 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return rows.map(agentRunOf);
+  }
+
+  async pullRequestWrites(taskId: TaskId): Promise<HistoryPullRequestWrite[]> {
+    const rows = await this.context.db
+      .select({
+        runId: toolUse.runId,
+        inputs: toolUse.inputs,
+        at: toolUse.at,
+      })
+      .from(toolUse)
+      .innerJoin(dispatch, eq(dispatch.id, toolUse.runId))
+      .where(
+        and(
+          eq(dispatch.taskId, taskId.value),
+          eq(dispatch.kind, 'task'),
+          eq(toolUse.tool, PULL_REQUEST.value),
+          eq(toolUse.failed, false),
+        ),
+      )
+      .orderBy(asc(toolUse.at));
+
+    return rows.map((row) => {
+      const repository = row.inputs['repository'];
+
+      return {
+        runId: RunId.of(row.runId),
+        repository:
+          typeof repository === 'string' && nonEmpty(repository.trim())
+            ? repository.trim()
+            : null,
+        at: row.at,
+      };
+    });
   }
 
   private agentRunRows(taskId: TaskId, narrowedTo?: SQL) {

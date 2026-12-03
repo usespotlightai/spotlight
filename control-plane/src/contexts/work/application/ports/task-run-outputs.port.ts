@@ -9,10 +9,17 @@ interface RunCheckoutHeads {
   readonly ended: string;
 }
 
-// What an agent run of a task left behind: the commit each checkout started from and ended at, and the files it changed, by their path in the working copy.
+// When a run opened a pull request or rewrote its title and description, and in which repository when it named one.
+interface PullRequestWrite {
+  readonly repository: string | null;
+  readonly at: Date;
+}
+
+// What an agent run of a task left behind: the commit each checkout started from and ended at, the files it changed, by their path in the working copy, and its writes of the pull request's text.
 export interface TaskRunOutput extends AgentRun {
   readonly heads: readonly RunCheckoutHeads[];
   readonly changed: readonly string[];
+  readonly pullRequestWrites: readonly PullRequestWrite[];
 }
 
 export interface TaskRunOutputsPort {

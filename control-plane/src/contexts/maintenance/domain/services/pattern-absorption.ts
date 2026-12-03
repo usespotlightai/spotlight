@@ -16,7 +16,8 @@ export const patternAbsorptionOf = (
     named.id.equals(into.id) ||
     !named.lineId.equals(into.lineId) ||
     named.source !== 'corrections' ||
-    into.source !== 'corrections'
+    into.source !== 'corrections' ||
+    named.concerns !== into.concerns
   ) {
     return null;
   }

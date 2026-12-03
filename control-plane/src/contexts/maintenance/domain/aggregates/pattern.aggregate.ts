@@ -20,6 +20,7 @@ import {
 } from '@maintenance/domain/services/fix-proof';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type {
   PatternFilingKind,
@@ -161,6 +162,8 @@ export interface CorrectionEvidence {
   readonly source: 'corrections';
   readonly members: readonly PatternMember[];
   readonly historyCheck: HistoryCheck | null;
+  // A change when left out.
+  readonly concerns?: PatternConcern;
 }
 
 export interface UsageEvidence {
@@ -445,6 +448,7 @@ export class Pattern extends EventRecorder {
       key: string;
       summary: string;
       type: CorrectionPatternType;
+      concerns?: PatternConcern;
       member: PatternMember;
       surfaces: boolean;
     },
@@ -457,6 +461,7 @@ export class Pattern extends EventRecorder {
         source: 'corrections',
         members: [input.member],
         historyCheck: null,
+        concerns: input.concerns ?? 'change',
       },
     });
 
@@ -655,6 +660,13 @@ export class Pattern extends EventRecorder {
 
   get type(): PatternType {
     return this.s.type;
+  }
+
+  // What its mistake is in: a pattern found in usage is always about the change.
+  get concerns(): PatternConcern {
+    return this.s.evidence.source === 'corrections'
+      ? (this.s.evidence.concerns ?? 'change')
+      : 'change';
   }
 
   get evidence(): PatternEvidence {
@@ -1533,7 +1545,7 @@ export class Pattern extends EventRecorder {
 
     return this.with({
       evidence: {
-        source: 'corrections',
+        ...evidence,
         members: kept,
         historyCheck:
           check && results && results.length > 0

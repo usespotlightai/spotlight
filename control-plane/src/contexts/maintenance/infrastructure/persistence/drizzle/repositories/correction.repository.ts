@@ -8,6 +8,7 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
   correction,
@@ -54,8 +55,11 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
   const patterns = named.flatMap((each) => {
     const type = CORRECTION_PATTERN_TYPES.find((known) => known === each.type);
 
+    const concerns =
+      PATTERN_CONCERNS.find((known) => known === each.concerns) ?? 'change';
+
     return nonEmpty(each.key) && nonEmpty(each.summary) && type
-      ? [{ key: each.key, summary: each.summary, type }]
+      ? [{ key: each.key, summary: each.summary, type, concerns }]
       : [];
   });
 

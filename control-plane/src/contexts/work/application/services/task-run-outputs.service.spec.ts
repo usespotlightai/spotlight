@@ -31,7 +31,12 @@ const agentRun = (id: string, station: string): AgentRun => ({
 
 const outputs = (runs: readonly AgentRun[]) =>
   new TaskRunOutputs(
-    partial<TaskHistoryPort>({ agentRuns: async () => [...runs] }),
+    partial<TaskHistoryPort>({
+      agentRuns: async () => [...runs],
+      pullRequestWrites: async () => [
+        { runId: RunId.of('run_review'), repository: null, at: AT },
+      ],
+    }),
     partial<RunFactsPort>({
       of: async () => [
         partial<RunFacts>({
@@ -64,7 +69,7 @@ const outputs = (runs: readonly AgentRun[]) =>
   ).ofTask(TaskId.of('task_1'));
 
 describe('what the agent runs of a task left behind', () => {
-  it('gives each run its start and end commits by checkout, and the files it changed', async () => {
+  it('gives each run its start and end commits by checkout, the files it changed and its writes of the pull request', async () => {
     expect(
       await outputs([
         agentRun('run_build', 'build'),
@@ -78,11 +83,13 @@ describe('what the agent runs of a task left behind', () => {
           { folder: 'web', started: null, ended: C0 },
         ],
         changed: ['api/CHANGELOG.md'],
+        pullRequestWrites: [],
       }),
       expect.objectContaining({
         runId: RunId.of('run_review'),
         heads: [],
         changed: [],
+        pullRequestWrites: [{ repository: null, at: AT }],
       }),
     ]);
   });
