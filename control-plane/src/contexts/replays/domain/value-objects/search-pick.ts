@@ -10,6 +10,7 @@ export const SEARCH_PICK_DECLINES = [
   'pull-request-open',
   'rejected-before',
   'inconclusive',
+  'needs-a-person',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];

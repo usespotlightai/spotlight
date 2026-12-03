@@ -7,6 +7,7 @@ import type {
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
 import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
+import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -34,6 +35,7 @@ export interface PickedResult {
   readonly costPerRun: number | null;
   readonly liveCostPerRun: number | null;
   readonly currency: string;
+  readonly flags: readonly string[];
 }
 
 const changeOf = (picked: PickedResult): string =>
@@ -74,7 +76,20 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'A person closed a config pull request with the same config before.',
   inconclusive:
     'No candidate was compared with the live config on enough tasks to tell.',
+  'needs-a-person':
+    'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
 };
+
+export interface FlaggedCandidate {
+  readonly name: string;
+  readonly flags: readonly string[];
+}
+
+const LEFT_TO_A_PERSON =
+  'Spotlight opens no config pull request for such a candidate by itself. Look at its changes and replays in the search, and if it fixes the cause, make the change to the station config yourself.';
+
+const flaggedOf = (flagged: readonly FlaggedCandidate[]): readonly string[] =>
+  flagged.map((each) => `Candidate ${each.name}: ${each.flags.join(' ')}`);
 
 const inconclusiveOn = (compared: number): string =>
   `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
@@ -133,6 +148,7 @@ export interface SearchSummary {
     readonly spent: SpentShare | null;
   };
   readonly checks: ReplayChecks;
+  readonly flagged: readonly FlaggedCandidate[];
 }
 
 const counted = (count: number, one: string, many: string): string =>
@@ -323,7 +339,11 @@ export const SearchResultWording = {
   opened(picked: PickedResult): NoticeWords {
     return {
       headline: `Spotlight opened a config pull request for ${stationOf(picked.stationName)}`,
-      points: [changeOf(picked), RESULT_OF[picked.objective](picked)],
+      points: [
+        changeOf(picked),
+        RESULT_OF[picked.objective](picked),
+        ...picked.flags,
+      ],
     };
   },
 
@@ -342,7 +362,21 @@ export const SearchResultWording = {
   ): NoticeWords {
     return {
       headline: `Spotlight did not open a config pull request for ${stationOf(stationName)}`,
-      points: [declineOf(reason, summary), ...resultsOf(summary, results)],
+      points: [
+        declineOf(reason, summary),
+        ...(reason === 'needs-a-person' ? flaggedOf(summary.flagged) : []),
+        ...resultsOf(summary, results),
+      ],
+    };
+  },
+
+  needsAPerson(
+    stationName: string | null,
+    flagged: readonly FlaggedCandidate[],
+  ): NoticeWords {
+    return {
+      headline: `A candidate for ${stationOf(stationName)} needs a person before it becomes a config change`,
+      points: [...flaggedOf(flagged), LEFT_TO_A_PERSON],
     };
   },
 
@@ -394,6 +428,25 @@ export const SearchResultWording = {
     return !end.replayed && first !== undefined
       ? `Spotlight did not replay the candidate: ${first}.`
       : DECLINES[end.reason];
+  },
+
+  // Why the config pull request of a search's pick ended without a merge: a person or Spotlight closed it, or Spotlight could not open it.
+  pullRequestEnded(
+    url: string | null,
+    end: ConfigPullRequestCloseReason | { readonly failure: string },
+  ): string {
+    const named =
+      url === null
+        ? 'the config pull request'
+        : `the config pull request ${url}`;
+
+    if (typeof end === 'object') {
+      return `Spotlight could not open ${named}: ${end.failure}`;
+    }
+
+    return end === 'stale'
+      ? `The config of the station changed while ${named} was open, so Spotlight closed it.`
+      : `A person closed ${named} without merging it.`;
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

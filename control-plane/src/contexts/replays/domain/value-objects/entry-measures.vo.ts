@@ -15,6 +15,7 @@ export interface TokenCounts {
 interface Measured {
   readonly ms: number | null;
   readonly steps: number | null;
+  readonly errors: number | null;
   readonly changedLines: number | null;
   readonly tokens: TokenCounts;
 }
@@ -26,6 +27,7 @@ export class EntryMeasures {
   private constructor(
     readonly ms: number | null,
     readonly steps: number | null,
+    readonly errors: number | null,
     readonly changedLines: number | null,
     readonly harnessCost: Money | null,
     readonly metered: MeteredUse,
@@ -45,6 +47,9 @@ export class EntryMeasures {
     }
     if (input.steps !== null && !counted(input.steps)) {
       throw new InvalidReplayError('run steps must be a whole number');
+    }
+    if (input.errors !== null && !counted(input.errors)) {
+      throw new InvalidReplayError('run errors must be a whole number');
     }
     if (input.changedLines !== null && !counted(input.changedLines)) {
       throw new InvalidReplayError('run changed lines must be a whole number');
@@ -68,6 +73,7 @@ export class EntryMeasures {
     return new EntryMeasures(
       input.ms,
       input.steps,
+      input.errors,
       input.changedLines,
       input.harnessCost,
       input.metered,
@@ -104,6 +110,7 @@ export class EntryMeasures {
     return (
       this.ms === other.ms &&
       this.steps === other.steps &&
+      this.errors === other.errors &&
       this.changedLines === other.changedLines &&
       (this.harnessCost === null
         ? other.harnessCost === null

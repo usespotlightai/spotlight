@@ -101,6 +101,10 @@ import {
   type PullRequestReopenedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-reopened.integration-event';
 import {
+  PULL_REQUEST_UPDATED,
+  type PullRequestUpdatedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
+import {
   RUN_ENDED,
   type RunEndedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/run-ended.integration-event';
@@ -249,6 +253,7 @@ export const replaysSubscribers = (
               known: true,
               ms: usage.ms,
               steps: usage.steps,
+              errors: usage.errors,
               changedLines: usage.changedLines,
               harnessCost: usage.harnessCost,
               harnessCurrency: usage.harnessCurrency,
@@ -584,6 +589,25 @@ export const replaysSubscribers = (
       }),
     { callsOut: true },
   ),
+  subscribing<PullRequestUpdatedIntegrationEvent>(
+    'replays.record-config-pull-request-reverted',
+    [PULL_REQUEST_UPDATED],
+    async (event) => {
+      if (!nonEmpty(event.revertedBy)) {
+        return;
+      }
+
+      await reactions.following.revertedOnHost({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        repository: Repository.of(event.repository),
+        pullRequest: PullRequestUrl.of(event.pullRequest),
+        hostId: null,
+        revertedBy: PullRequestUrl.of(event.revertedBy),
+        reason: event.revertedBecause,
+        at: new Date(event.updatedAt),
+      });
+    },
+  ),
   subscribing<ConfigPullRequestMerged>(
     'replays.record-station-improved-by-merge',
     ['config-pull-request.merged'],
@@ -603,6 +627,12 @@ export const replaysSubscribers = (
     'replays.advise-on-search-stalled-outside-config',
     ['search.pick-declined'],
     (event) => reactions.noticingResults.pickDeclined(event),
+    { callsOut: true },
+  ),
+  subscribing<SearchPickDeclined>(
+    'replays.advise-on-search-left-to-a-person',
+    ['search.pick-declined'],
+    (event) => reactions.noticingResults.leftToAPerson(event),
     { callsOut: true },
   ),
   subscribing<SearchPickDeclined>(

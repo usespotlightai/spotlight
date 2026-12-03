@@ -272,7 +272,7 @@ export class PatternFiling {
   // The patterns of the line whose station search proposed a change, ended, or is gone: they no longer hold a slot. Read before the lock, since it asks the searches; a pattern filed since holds its slot.
   private async searchesOver(lineId: LineId): Promise<PatternId[]> {
     const searched = (await this.patterns.ofLine(lineId)).filter(
-      (each) => each.state === 'fixing' && each.route?.kind === 'search',
+      (each) => each.awaitsConfigChange,
     );
     const progress = await Promise.all(
       searched.map(async (each) => ({

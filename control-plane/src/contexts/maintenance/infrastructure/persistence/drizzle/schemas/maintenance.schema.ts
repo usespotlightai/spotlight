@@ -3,6 +3,10 @@ import {
   type EarlyReadKind,
   RUN_DIGEST_STATES,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type {
+  CHANGE_VERDICT_KINDS,
+  ChangeVerdictConfidence,
+} from '@maintenance/domain/services/config-change-verdict';
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
@@ -57,6 +61,16 @@ export interface PatternNamingColumn {
 export type ConfigFixPartColumn =
   | { readonly kind: 'skill'; readonly key: string }
   | { readonly kind: 'prompt' | 'settings' };
+
+// Spotlight's before/after verdict on the merged config change of a pattern's search.
+export interface ChangeVerdictColumn {
+  readonly kind: (typeof CHANGE_VERDICT_KINDS)[number];
+  readonly confidence: ChangeVerdictConfidence;
+  readonly before: { readonly count: number; readonly runs: number } | null;
+  readonly after: { readonly count: number; readonly runs: number } | null;
+  readonly pValue: number | null;
+  readonly at: string;
+}
 
 export interface FixProofColumn {
   readonly pullRequest: string;
@@ -216,6 +230,10 @@ export const pattern = pgTable(
     configFixUnappliedParts: jsonb('config_fix_unapplied_parts').$type<
       ConfigFixPartColumn[]
     >(),
+    // The config pull request of the pattern's search that merged, when, and Spotlight's before/after verdict on it, until the pattern is filed again.
+    searchFixPullRequest: text('search_fix_pull_request'),
+    searchFixMergedAt: timestamptz('search_fix_merged_at'),
+    searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
@@ -262,7 +280,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_config_fix_while_fixing',
-      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind}::text in ('task', 'config')) or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind}::text in ('task', 'config', 'search')) or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
     ),
     check(
       'pattern_route_by_of_config',
@@ -270,7 +288,11 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_fix_revert_while_surfaced',
-      sql`(${table.fixRevertedAt} is null) = (${table.fixRevertedBy} is null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
+      sql`(${table.fixRevertedBy} is null or ${table.fixRevertedAt} is not null) and (${table.fixRevertedAt} is null or ${table.fixRevertedBy} is not null or ${table.fixRevertedPullRequest} is not null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_search_fix_whole',
+      sql`(${table.searchFixPullRequest} is null) = (${table.searchFixMergedAt} is null) and (${table.searchFixVerdict} is null or ${table.searchFixPullRequest} is not null)`,
     ),
     check(
       'pattern_usage_whole',

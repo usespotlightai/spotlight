@@ -741,6 +741,7 @@ export class Replay extends EventRecorder {
         reasons: each.reasons,
         measures: each.measures && {
           steps: each.measures.steps,
+          errors: each.measures.errors,
           ms: each.measures.ms,
           harnessCost: each.measures.harnessCost,
           meteredCalls: each.measures.metered.calls,

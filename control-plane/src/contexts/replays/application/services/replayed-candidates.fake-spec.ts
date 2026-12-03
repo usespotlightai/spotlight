@@ -57,6 +57,7 @@ const searchedCandidate = (name: string): Candidate =>
       searchId: SEARCH_ID,
       iteration: 1,
       hypothesis: Hypothesis.of(`Being ${name} keeps it on task.`),
+      hiding: [],
     },
   });
 

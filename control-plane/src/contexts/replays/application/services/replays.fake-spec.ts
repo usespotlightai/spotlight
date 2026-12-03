@@ -156,6 +156,7 @@ export const candidateRowOf = (candidate: Candidate): ReplayedCandidateRow => ({
   fingerprint: candidate.fingerprint,
   basedOn: candidate.basedOn,
   hypothesis: candidate.search?.hypothesis ?? null,
+  hiding: candidate.search?.hiding ?? [],
   changes: candidate.changedFrom.changes,
 });
 
@@ -1166,6 +1167,19 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async mergedOnLine(
+    lineId: LineId,
+    since: Date,
+  ): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.station.lineId.equals(lineId) &&
+        each.current === 'merged' &&
+        each.revert === null &&
+        (each.mergedAt?.getTime() ?? 0) >= since.getTime(),
+    );
+  }
+
   async due(
     state: 'opening' | 'closing',
     now: Date,
@@ -1226,6 +1240,9 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         retries: saved.retries,
         lastCommit: saved.lastCommit,
         dueAt: saved.dueAt,
+        mergedAt: saved.mergedAt,
+        appliedAt: saved.appliedAt,
+        revert: saved.revert,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
         version: saved.version + 1,

@@ -789,6 +789,7 @@ describe('Replay', () => {
           EntryMeasures.of({
             ms: null,
             steps: 0,
+            errors: null,
             changedLines: null,
             harnessCost: null,
             metered: MeteredUse.NONE,

@@ -1,8 +1,15 @@
 import type { TaskRow, TaskSide } from '@replays/application/dto/task-rows.dto';
 import {
+  type CheckedCandidate,
+  flagsOf,
+  observabilityLine,
+} from '@replays/application/rendering/candidate-checks.text';
+import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -97,6 +104,7 @@ export interface ConfigPullRequestFacts {
   };
   readonly search: SearchFacts;
   readonly found: readonly string[];
+  readonly checks: CheckedCandidate;
 }
 
 const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
@@ -412,6 +420,39 @@ const describeSearch = (
   ].join('\n');
 };
 
+const NOTHING_HIDDEN =
+  'The change raises no limit without a cause, swallows no error, reports nothing less, skips no check and removes no tool the pattern names.';
+
+const UNCOMPARED =
+  'Spotlight could not compare tool errors and journal steps with the live config.';
+
+const observedOf = (check: ObservabilityCheck | null): readonly string[] => {
+  if (check === null) {
+    return [UNCOMPARED];
+  }
+
+  return check.flagged ? [] : [observabilityLine(check)];
+};
+
+const describeChecks = (checks: CheckedCandidate): string => {
+  const flags = flagsOf(checks);
+
+  return [
+    '## Checks against hiding the failure',
+    '',
+    ...[
+      ...(flags.length > 0 ? flags : [NOTHING_HIDDEN]),
+      ...observedOf(checks.observability),
+    ].map((each) => `- ${cell(each)}`),
+    ...(leftToAPerson(checks.hiding, checks.observability)
+      ? [
+          '',
+          'Check that the change removes the cause of the failure, not only its signs, before you merge it.',
+        ]
+      : []),
+  ].join('\n');
+};
+
 const describeFound = (found: readonly string[]): string | null =>
   found.length > 0
     ? [
@@ -482,6 +523,7 @@ export const ConfigPullRequestBody = {
           describePairs('held-out', facts.pairs.heldOut),
         ].flatMap((each) => (nonEmpty(each) ? ['', each] : [])),
       ].join('\n'),
+      describeChecks(facts.checks),
       ...(facts.unchecked.length > 0
         ? [
             `## Not checked\n\nThe file computes ${facts.unchecked.map((each) => `\`${each}\``).join(', ')} in Terraform, so Spotlight could not check them against the config the search started from. Check them by hand.`,

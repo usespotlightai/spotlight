@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import {
   ROUTES,
   type RoutesPort,
-  type SearchProgress,
   type SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
@@ -26,6 +25,7 @@ import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
+import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -86,7 +86,7 @@ const clock = new ShiftedClock();
 
 const searches: SearchRoute[] = [];
 
-let searchProgress: SearchProgress = { state: 'searching' };
+const progresses = new SearchProgresses();
 
 const ENDED_BECAUSE =
   'Spotlight did not replay the candidate: the search reached its ceiling first.';
@@ -98,7 +98,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
-  progress: async () => searchProgress,
+  progress: async () => progresses.progress(),
   withdraw: async () => undefined,
 };
 
@@ -314,7 +314,7 @@ describe('maintenance from an unused skill', () => {
     await following.searchSettled(team.workspaceId);
     expect((await usagePattern()).state).toBe('fixing');
 
-    searchProgress = { state: 'ended', reason: ENDED_BECAUSE };
+    progresses.set({ state: 'ended', reason: ENDED_BECAUSE });
     await following.searchSettled(team.workspaceId);
     expect(await usagePattern()).toMatchObject({
       state: 'surfaced',
@@ -349,10 +349,16 @@ describe('maintenance from an unused skill', () => {
       'Nothing fixes the pattern now. Change the station config by hand and mark the pattern fixed in the station config, so Spotlight checks the change, or dismiss the pattern.',
     ]);
 
-    searchProgress = { state: 'searching' };
-    const filed = await filedNow(surfaced.id);
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
-    expect(filed.pattern).toMatchObject({
+    progresses.set({ state: 'searching' });
+    expect((await filedNow(surfaced.id)).pattern).toMatchObject({
+      state: 'fixing',
+      fixingSince: null,
+      settling: null,
+    });
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const filed = await usagePattern();
+    const fixedAt = Date.parse(filed.fixingSince ?? '');
+    expect(filed).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
       searchEnd: null,
@@ -393,9 +399,9 @@ describe('maintenance from an unused skill', () => {
     });
 
     clock.shifted(HOUR_MS);
-    const fixedAgain = Date.parse(
-      (await filedNow(reopened.id)).pattern.fixingSince ?? '',
-    );
+    await filedNow(reopened.id);
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const fixedAgain = Date.parse((await usagePattern()).fixingSince ?? '');
     await ran(29, (index) => minutesAfter(fixedAgain, index + 1), {
       config: NEW_CONFIG,
     });

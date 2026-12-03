@@ -8,11 +8,13 @@ import type {
 } from '@memory/application/ports/retirement-proposals.port';
 import type {
   StationSearchAsk,
+  StationSearchProgress,
   StationSearchRequest,
   StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
@@ -48,6 +50,61 @@ describe('the routes of a pattern', () => {
     expect(asked.map((each) => each.name)).toEqual([
       'pattern-9f1c2a3b-4d5e-6f70-8192-a3b4c5d6e7f8',
     ]);
+  });
+
+  it('reads the config pull request of the change a search proposed, with its links as pull request links (B2)', async () => {
+    const at = new Date('2026-12-01T10:00:00.000Z');
+    const answers: StationSearchProgress[] = [
+      { state: 'proposed', pullRequest: { state: 'open', url: null } },
+      {
+        state: 'proposed',
+        pullRequest: { state: 'closed', url: null, reason: 'Closed.' },
+      },
+      {
+        state: 'proposed',
+        pullRequest: {
+          state: 'merged',
+          url: 'https://github.com/acme/config/pull/7',
+          repository: 'acme/config',
+          path: 'delivery.tf',
+          mergedAt: at,
+          revert: { at, by: null, reason: null },
+        },
+      },
+    ];
+    const routes = new Routes(
+      partial<StationSearchRequestsPort>({
+        progress: async () => answers.shift() ?? { state: 'gone' },
+      }),
+      partial<ProposedMemoriesPort>({}),
+      partial<RetirementProposalsPort>({}),
+    );
+    const progress = () =>
+      routes.progress({
+        patternId: ROUTE.patternId,
+        workspaceId: ROUTE.workspaceId,
+        stationId: ROUTE.stationId,
+      });
+
+    expect(await progress()).toEqual({
+      state: 'proposed',
+      pullRequest: { state: 'open' },
+    });
+    expect(await progress()).toEqual({
+      state: 'proposed',
+      pullRequest: { state: 'closed', reason: 'Closed.' },
+    });
+    expect(await progress()).toEqual({
+      state: 'proposed',
+      pullRequest: {
+        state: 'merged',
+        url: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+        repository: 'acme/config',
+        path: 'delivery.tf',
+        mergedAt: at,
+        revert: { at, by: null, reason: null },
+      },
+    });
   });
 
   it('asks where the search of a pattern is under the same candidate name it asked for', async () => {

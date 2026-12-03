@@ -1,5 +1,5 @@
 {
-  "id": "e9e8c185-a77b-4701-b6f8-7ad789de7242",
+  "id": "d47292a8-046a-4d39-85a3-a75cd965e1ff",
   "prevId": "905467da-8284-4d73-8dc4-e88d5002f347",
   "version": "7",
   "dialect": "postgresql",
@@ -11138,6 +11138,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "search_fix_pull_request": {
+          "name": "search_fix_pull_request",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_merged_at": {
+          "name": "search_fix_merged_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_fix_verdict": {
+          "name": "search_fix_verdict",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "dismissed_by": {
           "name": "dismissed_by",
           "type": "text",
@@ -11320,7 +11338,7 @@
         },
         "pattern_config_fix_while_fixing": {
           "name": "pattern_config_fix_while_fixing",
-          "value": "(\"pattern\".\"config_fix_files\" is null or \"pattern\".\"config_fix_merged_at\" is not null) and (\"pattern\".\"config_fix_unapplied_parts\" is null or (\"pattern\".\"config_fix_unapplied_at\" is not null and \"pattern\".\"config_fix_files\" is not null)) and (\"pattern\".\"config_fix_unapplied_at\" is null or \"pattern\".\"config_fix_merged_at\" is not null) and (\"pattern\".\"config_fix_merged_at\" is null or (\"pattern\".\"config_fix_unapplied_at\" is null and \"pattern\".\"state\" = 'fixing' and \"pattern\".\"route_kind\"::text in ('task', 'config')) or (\"pattern\".\"config_fix_unapplied_at\" is not null and \"pattern\".\"state\" = 'surfaced'))"
+          "value": "(\"pattern\".\"config_fix_files\" is null or \"pattern\".\"config_fix_merged_at\" is not null) and (\"pattern\".\"config_fix_unapplied_parts\" is null or (\"pattern\".\"config_fix_unapplied_at\" is not null and \"pattern\".\"config_fix_files\" is not null)) and (\"pattern\".\"config_fix_unapplied_at\" is null or \"pattern\".\"config_fix_merged_at\" is not null) and (\"pattern\".\"config_fix_merged_at\" is null or (\"pattern\".\"config_fix_unapplied_at\" is null and \"pattern\".\"state\" = 'fixing' and \"pattern\".\"route_kind\"::text in ('task', 'config', 'search')) or (\"pattern\".\"config_fix_unapplied_at\" is not null and \"pattern\".\"state\" = 'surfaced'))"
         },
         "pattern_route_by_of_config": {
           "name": "pattern_route_by_of_config",
@@ -11328,7 +11346,11 @@
         },
         "pattern_fix_revert_while_surfaced": {
           "name": "pattern_fix_revert_while_surfaced",
-          "value": "(\"pattern\".\"fix_reverted_at\" is null) = (\"pattern\".\"fix_reverted_by\" is null) and (\"pattern\".\"fix_reverted_at\" is not null or (\"pattern\".\"fix_revert_reason\" is null and \"pattern\".\"fix_reverted_pull_request\" is null)) and (\"pattern\".\"fix_reverted_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+          "value": "(\"pattern\".\"fix_reverted_by\" is null or \"pattern\".\"fix_reverted_at\" is not null) and (\"pattern\".\"fix_reverted_at\" is null or \"pattern\".\"fix_reverted_by\" is not null or \"pattern\".\"fix_reverted_pull_request\" is not null) and (\"pattern\".\"fix_reverted_at\" is not null or (\"pattern\".\"fix_revert_reason\" is null and \"pattern\".\"fix_reverted_pull_request\" is null)) and (\"pattern\".\"fix_reverted_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+        },
+        "pattern_search_fix_whole": {
+          "name": "pattern_search_fix_whole",
+          "value": "(\"pattern\".\"search_fix_pull_request\" is null) = (\"pattern\".\"search_fix_merged_at\" is null) and (\"pattern\".\"search_fix_verdict\" is null or \"pattern\".\"search_fix_pull_request\" is not null)"
         },
         "pattern_usage_whole": {
           "name": "pattern_usage_whole",
@@ -13363,6 +13385,36 @@
           "primaryKey": false,
           "notNull": false
         },
+        "merged_at": {
+          "name": "merged_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverted_at": {
+          "name": "reverted_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reverted_by": {
+          "name": "reverted_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revert_reason": {
+          "name": "revert_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp (3) with time zone",
@@ -13499,6 +13551,22 @@
           "method": "btree",
           "with": {}
         },
+        "config_pull_request_merged_line_idx": {
+          "name": "config_pull_request_merged_line_idx",
+          "columns": [
+            {
+              "expression": "line_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"config_pull_request\".\"state\" = 'merged' and \"config_pull_request\".\"reverted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "config_pull_request_check_idx": {
           "name": "config_pull_request_check_idx",
           "columns": [
@@ -13546,6 +13614,10 @@
         "config_pull_request_retries_not_negative": {
           "name": "config_pull_request_retries_not_negative",
           "value": "\"config_pull_request\".\"retries\" >= 0"
+        },
+        "config_pull_request_merge_followed": {
+          "name": "config_pull_request_merge_followed",
+          "value": "(\"config_pull_request\".\"state\" = 'merged') = (\"config_pull_request\".\"merged_at\" is not null) and (\"config_pull_request\".\"state\" = 'merged' or (\"config_pull_request\".\"applied_at\" is null and \"config_pull_request\".\"reverted_at\" is null)) and (\"config_pull_request\".\"reverted_at\" is not null or (\"config_pull_request\".\"reverted_by\" is null and \"config_pull_request\".\"revert_reason\" is null))"
         }
       },
       "isRLSEnabled": false
@@ -16048,12 +16120,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
-        },
-        "pass_rule": {
-          "name": "pass_rule",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "measured_at": {
           "name": "measured_at",
@@ -24153,7 +24219,6 @@
         "archive-gone",
         "attachments-gone",
         "answer-gone",
-        "asked-a-person",
         "repository-gone",
         "repository-missing",
         "not-at-the-station",
