@@ -17,6 +17,7 @@ import {
   formatCache,
   formatCount,
   formatSpend,
+  type InsightsCost,
   type InsightsPeriod,
   type StationNames,
   sankeyOf,
@@ -26,6 +27,49 @@ import {
   whyNoSpend,
 } from '@/lib/insights';
 import { failed, loading } from '@/lib/query';
+
+function CostTiles({ cost }: { cost: InsightsCost }) {
+  const { cost: breakdown, spendChange } = cost;
+  const { spend } = breakdown;
+
+  return (
+    <InsightsTiles label="Spend">
+      <InsightsTile
+        label="Spend"
+        value={formatSpend(spend)}
+        detail={spend ? undefined : whyNoSpend(breakdown.mixedCurrencies)}
+        delta={shownDeltaOf(spendChange)}
+        drill={{ tab: 'traces' }}
+      />
+      {breakdown.runSpend && (
+        <InsightsTile
+          label="Task runs and chats"
+          value={formatSpend(breakdown.runSpend)}
+          detail="Without change stacks, judging, replays and upkeep"
+        />
+      )}
+      {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
+        <InsightsTile
+          label="Tool models"
+          value={formatSpend(breakdown.meteredSpend)}
+          detail="Models that tools called, part of spend"
+        />
+      )}
+      <InsightsTile
+        label="Cache share"
+        value={formatCache(breakdown.cache.cacheRate)}
+        detail="Of tokens read"
+      />
+      {breakdown.unpriced > 0 && (
+        <InsightsTile
+          label="Runs with no price"
+          value={formatCount(breakdown.unpriced)}
+          detail="Their harness reports no cost"
+        />
+      )}
+    </InsightsTiles>
+  );
+}
 
 type CostTabProps = {
   slug: string;
@@ -46,7 +90,7 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
     return <InsightsFailed what="The cost" query={cost} />;
   }
 
-  const { cost: breakdown, spendChange } = cost.data;
+  const { cost: breakdown } = cost.data;
   const { spend } = breakdown;
 
   if (
@@ -66,54 +110,19 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
 
   return (
     <div className={OVERVIEW_LAYOUT}>
-      <InsightsTiles label="Spend">
-        <InsightsTile
-          label="Spend"
-          value={formatSpend(spend)}
-          detail={spend ? undefined : whyNoSpend(breakdown.mixedCurrencies)}
-          delta={shownDeltaOf(spendChange)}
-          drill={{ tab: 'traces' }}
-        />
-        {breakdown.runSpend && (
-          <InsightsTile
-            label="Task runs and chats"
-            value={formatSpend(breakdown.runSpend)}
-            detail="Without change stacks, judging, replays and upkeep"
-          />
-        )}
-        {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
-          <InsightsTile
-            label="Tool models"
-            value={formatSpend(breakdown.meteredSpend)}
-            detail="Models that tools called, part of spend"
-          />
-        )}
-        <InsightsTile
-          label="Cache share"
-          value={formatCache(breakdown.cache.cacheRate)}
-          detail="Of tokens read"
-        />
-        {breakdown.unpriced > 0 && (
-          <InsightsTile
-            label="Runs with no price"
-            value={formatCount(breakdown.unpriced)}
-            detail="Their harness reports no cost"
-          />
-        )}
-      </InsightsTiles>
+      <CostTiles cost={cost.data} />
 
       {spend && (
-        <SpendByPurpose
-          purposes={breakdown.byPurpose}
-          currency={spend.currency}
-        />
-      )}
-
-      {spend && (
-        <CostSankey
-          shown={sankeyOf(breakdown.nodes, breakdown.links, named)}
-          currency={spend.currency}
-        />
+        <>
+          <SpendByPurpose
+            purposes={breakdown.byPurpose}
+            currency={spend.currency}
+          />
+          <CostSankey
+            shown={sankeyOf(breakdown.nodes, breakdown.links, named)}
+            currency={spend.currency}
+          />
+        </>
       )}
 
       <div className={PAIR_GRID}>
