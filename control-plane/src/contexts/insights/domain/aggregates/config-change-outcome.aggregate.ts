@@ -74,7 +74,7 @@ const LOOKUP_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000] as const;
 
 export const MAX_LOOKUPS = LOOKUP_DELAYS_MS.length + 1;
 
-export interface OutcomeClosing {
+interface OutcomeClosing {
   readonly at: Date;
   readonly baseline: OutcomeBaseline;
   readonly measures: readonly MeasureOutcome[];

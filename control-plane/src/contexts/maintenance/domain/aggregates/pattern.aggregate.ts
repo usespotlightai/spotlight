@@ -105,7 +105,7 @@ export interface CheckedConfigFix {
   readonly unappliedParts: null;
 }
 
-export type UnappliedConfigFix = {
+type UnappliedConfigFix = {
   readonly mergedAt: Date;
   readonly unappliedAt: Date;
 } & (
@@ -186,7 +186,7 @@ interface WaitingForTheTeam {
   readonly fixRevert: PatternFixRevert | null;
 }
 
-export type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
+type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
 
 interface Fixed {
   readonly surfacedAt: Date;
