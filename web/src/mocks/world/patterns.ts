@@ -45,7 +45,7 @@ export const WASTED_ORDER_PATTERN_ID = 'pattern_build_wasted_order';
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
-const BUILD_STATION_ID = 'station_build';
+const BUILD_STATION_ID = 'station_implementation';
 
 const REVIEW_STATION_ID = 'station_review';
 
@@ -88,6 +88,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
+  stationIds: [BUILD_STATION_ID],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -126,6 +127,7 @@ const usagePattern = (
   route: null,
   filesTo: 'search',
   settling: null,
+  stationIds: [over.stationId],
   ...over,
 });
 

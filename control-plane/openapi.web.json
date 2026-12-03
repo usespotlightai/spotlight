@@ -15609,6 +15609,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -15675,6 +15682,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "source",
           "historyCheck",
           "fix",
@@ -16132,6 +16140,13 @@
               }
             ]
           },
+          "stationIds": {
+            "description": "The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -16188,6 +16203,7 @@
           "dismissedUntil",
           "route",
           "filesTo",
+          "stationIds",
           "source",
           "detector",
           "stationId",

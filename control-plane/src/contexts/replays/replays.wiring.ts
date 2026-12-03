@@ -148,9 +148,11 @@ import {
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
+import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
+import { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
@@ -271,6 +273,7 @@ import { ReplayedCandidatesController } from '@replays/presentation/http/control
 import { RunnerFailureCausesController } from '@replays/presentation/http/controllers/runner-failure-causes.controller';
 import { RunnerSearchCandidatesController } from '@replays/presentation/http/controllers/runner-search-candidates.controller';
 import { RunnerSearchViewController } from '@replays/presentation/http/controllers/runner-search-view.controller';
+import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -374,6 +377,7 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   RunnerFailureCausesController,
   RunnerSearchViewController,
   ReplayedCandidatesController,
+  StationRunningReplaysController,
 ];
 
 export const REPLAYS_PROVIDERS: readonly Provider[] = [
@@ -932,6 +936,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DrizzleReplayCheckRepository,
     CheckEvaluations,
   ]),
+  ...bindQueryHandler(
+    ReadStationRunningReplaysQuery,
+    ReadStationRunningReplaysHandler,
+    [ReplaysAccess, DrizzleSearchRepository, DrizzleReplayCheckRepository],
+  ),
   {
     provide: DeleteReplayChecks,
     inject: [DrizzleReplayCheckRepository, TRANSACTION],

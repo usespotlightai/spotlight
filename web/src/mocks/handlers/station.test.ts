@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { readReplayedCandidates, readStationInsights } from '@/lib/api';
+import {
+  readReplayedCandidates,
+  readStationInsights,
+  readStationRunningReplays,
+} from '@/lib/api';
 import { serveMockApi } from '@/mocks/testing';
 import { DELIVERY_ID, PLATFORM_ID } from '@/mocks/world';
 
@@ -54,6 +58,21 @@ describe('the mock station', () => {
       expect.arrayContaining(['run_retries_1', 'run_rate_limits_1']),
     );
     expect(runIds).not.toContain('run_checkout_1');
+  });
+
+  it('runs a change test and a replay check at Implementation, and nothing at Triage', async () => {
+    const { data: implementation } = await readStationRunningReplays({
+      path: IMPLEMENTATION,
+      throwOnError: true,
+    });
+    const { data: triage } = await readStationRunningReplays({
+      path: TRIAGE,
+      throwOnError: true,
+    });
+
+    expect(implementation.search?.trigger).toBe('request');
+    expect(implementation.checks).toHaveLength(1);
+    expect(triage).toEqual({ search: null, checks: [] });
   });
 
   it('reads the replayed candidates for Insights', async () => {

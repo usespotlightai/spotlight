@@ -353,6 +353,7 @@ export class PatternViews {
           }
         : null,
       filesTo: pattern.filesTo,
+      stationIds: pattern.stations.map((each) => each.value),
     };
   }
 

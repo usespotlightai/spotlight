@@ -100,6 +100,7 @@ interface PatternBaseDto {
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternRouteKind;
+  readonly stationIds: readonly string[];
 }
 
 export interface CorrectionThresholdDto {

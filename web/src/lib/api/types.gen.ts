@@ -5258,6 +5258,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   filesTo: PatternRouteKind;
   /**
+   * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
+   */
+  stationIds: Array<string>;
+  /**
    * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
@@ -5451,6 +5455,10 @@ export type PatternFromUsageResponseDto = {
    * Where filing it sends the fix
    */
   filesTo: PatternRouteKind;
+  /**
+   * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
+   */
+  stationIds: Array<string>;
   /**
    * A detector found it in the runs
    */
@@ -9913,6 +9921,49 @@ export type ReplayedCandidatesResponseDto = {
    * Stations with a candidate replayed in the period, newest first
    */
   stations: Array<ReplayedStationResponseDto>;
+};
+
+export type RunningSearchResponseDto = {
+  searchId: string;
+  /**
+   * What started it: its schedule, an alert, or a request, such as a person asking to test a change
+   */
+  trigger: 'schedule' | 'alert' | 'request';
+  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  startedAt: string;
+  /**
+   * The candidates people or agents asked it to replay, by name
+   */
+  requested: Array<string>;
+  spent: MoneyResponseDto;
+  /**
+   * The most it may spend
+   */
+  ceiling: MoneyResponseDto;
+};
+
+export type RunningReplayCheckResponseDto = {
+  checkId: string;
+  /**
+   * The pull request that plans the change
+   */
+  pullRequest: number | null;
+  /**
+   * The commit that plans the change
+   */
+  commit: string | null;
+  startedAt: string;
+};
+
+export type StationRunningReplaysResponseDto = {
+  /**
+   * The station’s search while it runs; none when none runs
+   */
+  search: RunningSearchResponseDto | null;
+  /**
+   * The station’s replay checks whose replay is queued or running, the newest first
+   */
+  checks: Array<RunningReplayCheckResponseDto>;
 };
 
 export type DiffHunkResponseDto = {
@@ -22543,6 +22594,50 @@ export type ReadReplayedCandidatesResponses = {
 };
 
 export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];
+
+export type ReadStationRunningReplaysData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    lineId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays';
+};
+
+export type ReadStationRunningReplaysErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadStationRunningReplaysError = ReadStationRunningReplaysErrors[keyof ReadStationRunningReplaysErrors];
+
+export type ReadStationRunningReplaysResponses = {
+  200: StationRunningReplaysResponseDto;
+};
+
+export type ReadStationRunningReplaysResponse = ReadStationRunningReplaysResponses[keyof ReadStationRunningReplaysResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;

@@ -466,6 +466,13 @@ class PatternBaseResponseDto {
   })
   readonly filesTo: PatternDto['filesTo'];
 
+  @ApiProperty({
+    type: [String],
+    description:
+      'The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first',
+  })
+  readonly stationIds: string[];
+
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
     this.lineId = pattern.lineId;
@@ -495,6 +502,7 @@ class PatternBaseResponseDto {
       ? new PatternRouteResponseDto(pattern.route)
       : null;
     this.filesTo = pattern.filesTo;
+    this.stationIds = [...pattern.stationIds];
   }
 }
 

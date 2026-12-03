@@ -18,6 +18,7 @@ type WorthImprovingProps = {
   teamId: string;
   stationId: string;
   period: InsightsPeriod;
+  othersOpen: boolean;
   action: ReactNode;
   actionFor: (reading: SignalReading) => ReactNode;
 };
@@ -26,6 +27,7 @@ export function WorthImproving({
   teamId,
   stationId,
   period,
+  othersOpen,
   action,
   actionFor,
 }: WorthImprovingProps) {
@@ -58,7 +60,11 @@ export function WorthImproving({
   }
 
   if (!flagged || flagged.signals.length === 0) {
-    return (
+    return othersOpen ? (
+      <HealthyLine title="No signal got worse" action={action}>
+        in the {WORTH_IMPROVING_SPAN}.
+      </HealthyLine>
+    ) : (
       <HealthyLine action={action}>
         No issues in the {WORTH_IMPROVING_SPAN}.
       </HealthyLine>
