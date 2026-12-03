@@ -1405,6 +1405,10 @@ describe('what the runs Spotlight ran for a team spent', () => {
     );
     await deliver(
       'insights.record-team-run-spend',
+      usage('stack_run_1', 'assist', 'session', 1.4, 2),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
       usage('stack_run_1', 'assist', 'session', 1.5, 2),
     );
     await deliver(

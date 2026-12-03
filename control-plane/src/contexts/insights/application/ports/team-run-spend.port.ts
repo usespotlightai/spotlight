@@ -20,7 +20,7 @@ export interface TeamRunSpend {
 }
 
 export interface TeamRunSpendPort {
-  /** Keeps what the run cost, as of its latest attempt. */
+  /** Keeps what the run cost, as of its latest attempt; a later word on the same attempt replaces the earlier. */
   spent(run: TeamRunSpend): Promise<void>;
 
   removeIn(scope: DeletionScope): Promise<void>;

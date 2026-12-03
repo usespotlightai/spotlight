@@ -19,6 +19,7 @@ describe('spendPurposeOf', () => {
     ['assist.memory.consolidate', 'memory'],
     ['assist.maintenance.group-corrections', 'maintenance'],
     ['assist.session', 'other'],
+    ['assist.replays.not-a-judge', 'other'],
     ['deployment.probe', 'other'],
   ])('counts %s as %s', (source, purpose) => {
     expect(spendPurposeOf(source)).toBe(purpose);

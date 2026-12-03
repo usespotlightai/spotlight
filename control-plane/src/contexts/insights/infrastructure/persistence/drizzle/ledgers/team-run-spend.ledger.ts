@@ -36,7 +36,7 @@ export class DrizzleTeamRunSpend implements TeamRunSpendPort {
       .onConflictDoUpdate({
         target: teamRunSpend.runId,
         set: values,
-        setWhere: sql`${teamRunSpend.attempt} < excluded.attempt`,
+        setWhere: sql`${teamRunSpend.attempt} <= excluded.attempt`,
       });
   }
 

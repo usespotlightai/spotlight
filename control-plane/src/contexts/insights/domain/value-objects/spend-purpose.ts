@@ -34,6 +34,12 @@ const EXACT = new Map<SpendSource, SpendPurpose>([
   ['replays.search', 'searches'],
 ]);
 
+const JUDGES = new Set([
+  'replays.change-judge',
+  'replays.side-by-side-judge',
+  'insights.judge',
+]);
+
 const BY_CONTEXT = new Map<string, SpendPurpose>([
   ['change-review', 'change-review'],
   ['memory', 'memory'],
@@ -58,10 +64,12 @@ export const spendPurposeOf = (source: SpendSource): SpendPurpose => {
     return exact;
   }
 
-  const [owner = '', context = '', name = ''] = source.split('.');
+  const [owner = '', context = ''] = source.split('.');
 
   if (owner === ASSIST) {
-    return name.endsWith('judge')
+    const purpose = source.slice(ASSIST.length + 1);
+
+    return JUDGES.has(purpose)
       ? 'judging'
       : (BY_CONTEXT.get(context) ?? 'other');
   }

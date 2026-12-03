@@ -14,7 +14,7 @@ export const teamRunSpendInMemory = (): TeamRunSpendPort & {
     spent: async (run) => {
       const kept = spending.get(run.runId.value);
 
-      if (!kept || kept.attempt < run.attempt) {
+      if (!kept || kept.attempt <= run.attempt) {
         spending.set(run.runId.value, run);
       }
     },
