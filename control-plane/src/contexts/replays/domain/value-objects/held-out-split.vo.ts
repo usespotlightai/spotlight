@@ -47,9 +47,7 @@ interface SplitInput {
   readonly searchId: SearchId;
   readonly entries: readonly ReplaySetEntry[];
   readonly hash: (text: string) => string;
-  // Never held out.
   readonly excluding?: readonly TaskId[];
-  // Searched by earlier searches, the earliest first: held out only when too few others are left, the earliest first.
   readonly searchedBefore?: readonly TaskId[];
 }
 
@@ -69,7 +67,8 @@ export class HeldOutSplit {
     }
     if (split === 'no-fresh') {
       throw new NoFreshHeldOutError(
-        HeldOutSplit.freshOf(input).length,
+        HeldOutSplit.freshOf(input).length +
+          HeldOutSplit.reusableOf(input).length,
         heldOutOf(tasksOf(input.entries).length),
       );
     }
@@ -130,7 +129,6 @@ export class HeldOutSplit {
     return tasksOf(input.entries).filter((each) => !excluded.has(each));
   }
 
-  // Tasks earlier searches searched, still in the set and not excluded, the earliest searched first.
   private static reusableOf(input: SplitInput): readonly string[] {
     const excluded = new Set((input.excluding ?? []).map((each) => each.value));
     const inSet = new Set(tasksOf(input.entries));
