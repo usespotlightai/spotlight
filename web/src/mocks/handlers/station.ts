@@ -34,6 +34,9 @@ export const stationHandlers: RequestHandler[] = [
       : notFound();
   }),
 
+  // No canary has run in the mock world.
+  api.get('/teams/:teamId/canaries', () => json({ items: [] })),
+
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {
     const period = new URL(request.url).searchParams.get('period') ?? '30d';
 

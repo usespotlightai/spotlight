@@ -208,6 +208,14 @@ vi.mock('@/hooks/api/useInsightsStations', () => ({
   }),
 }));
 
+vi.mock('@/hooks/api/useCanaries', () => ({
+  useCanaries: () => ({ data: [] }),
+}));
+
+vi.mock('@/hooks/api/useStopCanary', () => ({
+  useStopCanary: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock('@/hooks/api/useInsightsOverview', () => ({
   useInsightsOverview: () => ({
     data: { worthImproving: worthImproving() },
