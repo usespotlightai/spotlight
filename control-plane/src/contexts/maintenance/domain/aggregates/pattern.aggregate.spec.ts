@@ -2725,3 +2725,126 @@ describe('a pattern a person fixed in the station config by hand', () => {
     ).toThrow(InconsistentStateError);
   });
 });
+
+describe('a usage pattern whose evidence names the station config', () => {
+  const MISSING =
+    '<tool_use_error>Error: No such tool available: bash. Tool names are case-sensitive: call Bash instead.<…>';
+
+  const toolFinding = (error: string, to = NOW) =>
+    UsageFinding.of({
+      detector: 'failing-tool-call',
+      stationId: StationId.of('station_build'),
+      subject: JSON.stringify(['bash', null, error]),
+      summary: `Implementation runs fail bash on 3 tasks in 14 days: ${error}`,
+      proposal: 'Fix what makes bash fail in the runs',
+      measure: { value: 3, threshold: 3, unit: 'tasks', currency: null },
+      runs: 3,
+      tasks: 3,
+      from: at(-1),
+      to,
+      agentFingerprint: null,
+      facts: [],
+      examples: [],
+      namedTasks: [],
+    });
+
+  const toolPattern = (error = MISSING) =>
+    Pattern.ofFinding({
+      id: PatternId.of('pattern_bash'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      finding: toolFinding(error),
+      now: NOW,
+      surfaces: true,
+    });
+
+  // A pattern typed by its detector alone, before the evidence was classified.
+  const typedAsCode = (pattern: Pattern) =>
+    Pattern.rehydrate({ ...fieldsOf(pattern), type: 'codebase' });
+
+  it('is about the station config and goes to a station search', () => {
+    const pattern = toolPattern();
+
+    expect(pattern.type).toBe('station');
+    expect(pattern.filesTo).toBe('search');
+    expect(pattern.filesAutomatically).toBe(false);
+    expect(pattern.searchesAutomatically(NOW)).toBe(true);
+  });
+
+  it('keeps a type given before the rule until the runs find it again while nothing routes it', () => {
+    const old = typedAsCode(toolPattern());
+
+    expect(old.type).toBe('codebase');
+
+    const retyped = old.measured(toolFinding(MISSING, at(1)), at(1), true);
+
+    expect(retyped.type).toBe('station');
+    expect(retyped.filesTo).toBe('search');
+    expect(old.measured(toolFinding(MISSING), NOW, true).type).toBe('station');
+  });
+
+  it('keeps its type while a task routes it', () => {
+    const filed = typedAsCode(toolPattern()).filed(TASK_ROUTE, NOW);
+
+    expect(filed.measured(toolFinding(MISSING, at(1)), at(1), true).type).toBe(
+      'codebase',
+    );
+  });
+
+  it('keeps why the station refused a search Spotlight asked for while it waits, and is asked again an hour later', () => {
+    const refused = toolPattern()
+      .claimedForSearch(NOW)
+      .searchRefused(NOW, 'Search is off for the station.', NOW);
+
+    expect(refused.state).toBe('surfaced');
+    expect(refused.searchClaimedAt).toBeNull();
+    expect(refused.searchRefusal).toEqual({
+      at: NOW,
+      reason: 'Search is off for the station.',
+    });
+    expect(refused.searchesAutomatically(new Date(NOW.getTime() + 1))).toBe(
+      false,
+    );
+    expect(
+      refused.searchesAutomatically(new Date(NOW.getTime() + 60 * 60 * 1000)),
+    ).toBe(true);
+    expect(fieldsOf(Pattern.rehydrate(fieldsOf(refused)))).toEqual(
+      fieldsOf(refused),
+    );
+
+    const filed = refused.claimedForSearch(at(1)).filedToSearch(at(1), at(1));
+
+    expect(filed.searchRefusal).toBeNull();
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(refused), type: 'codebase' }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('records a refusal only under the claim that asked, and with a reason', () => {
+    const claimed = toolPattern().claimedForSearch(NOW);
+
+    expect(claimed.searchRefused(at(1), 'refused', at(1))).toBe(claimed);
+    expect(() => claimed.searchRefused(NOW, ' ', NOW)).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('is not searched by itself again once a search for it ended without a change', () => {
+    const ended = toolPattern()
+      .claimedForSearch(NOW)
+      .filedToSearch(NOW, NOW)
+      .searchEnded('No candidate beat the live config.', at(1));
+
+    expect(ended.state).toBe('surfaced');
+    expect(ended.searchesAutomatically(at(2))).toBe(false);
+  });
+
+  it('stays about the code when the error names no part of the station config', () => {
+    const pattern = toolPattern('ls: cannot access docs: No such file');
+
+    expect(pattern.type).toBe('codebase');
+    expect(pattern.filesTo).toBe('task');
+    expect(pattern.searchesAutomatically(NOW)).toBe(false);
+  });
+});

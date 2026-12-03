@@ -25,6 +25,10 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import {
+  usagePatternTypeOf,
+  usagePatternTypesOf,
+} from '@maintenance/domain/services/usage-pattern-type';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -85,6 +89,9 @@ export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 
+// How long a line that searches by itself waits before it asks again for a search the station refused.
+const SEARCH_RETRIED_AFTER_MS = 60 * 60 * 1_000;
+
 export interface PatternMember {
   readonly correctionId: CorrectionId;
   readonly taskId: TaskId;
@@ -100,6 +107,12 @@ export interface PatternDismissal {
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
 export interface PatternSearchEnd {
+  readonly at: Date;
+  readonly reason: string;
+}
+
+// Spotlight asked for a station search for the pattern by itself, and the station refused it: when, and why. Kept while the pattern waits for the team.
+export interface PatternSearchRefusal {
   readonly at: Date;
   readonly reason: string;
 }
@@ -202,6 +215,7 @@ export type MemoryHold =
 interface WaitingForTheTeam {
   readonly searchClaimedAt: Date | null;
   readonly searchEnd: PatternSearchEnd | null;
+  readonly searchRefusal: PatternSearchRefusal | null;
   readonly configFix: UnappliedConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
 }
@@ -250,6 +264,7 @@ const routeIn = (stage: PatternStage): PatternRoute | null =>
 const WAITING_AFRESH: WaitingForTheTeam = {
   searchClaimedAt: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
 };
@@ -360,7 +375,8 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
 
   const rule = USAGE_DETECTOR_RULES[evidence.detector];
 
-  if (fields.type !== rule.type) {
+  // A pattern keeps the type it was given while a route holds it, even once its evidence is classified otherwise.
+  if (!usagePatternTypesOf(evidence.detector).includes(fields.type)) {
     throw inconsistent(
       `is about ${fields.type}, and its detector finds patterns about ${rule.type}`,
     );
@@ -514,7 +530,7 @@ export class Pattern extends EventRecorder {
     const watching = Pattern.watching(input, {
       key: finding.key,
       summary: finding.summary,
-      type: USAGE_DETECTOR_RULES[finding.detector].type,
+      type: usagePatternTypeOf(finding),
       evidence: {
         source: 'usage',
         detector: finding.detector,
@@ -571,6 +587,16 @@ export class Pattern extends EventRecorder {
     ) {
       throw inconsistent(
         'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+      );
+    }
+
+    if (
+      stage.kind === 'surfaced' &&
+      stage.searchRefusal !== null &&
+      fields.type !== 'station'
+    ) {
+      throw inconsistent(
+        'keeps why a station refused its search while it does not wait for the team, or is not about a station config',
       );
     }
 
@@ -747,6 +773,31 @@ export class Pattern extends EventRecorder {
       this.state === 'surfaced' &&
       this.fixRevert === null
     );
+  }
+
+  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended without a change: then the team decides. A station that refused is asked again once a while passed.
+  searchesAutomatically(now: Date): boolean {
+    const refusal = this.searchRefusal;
+
+    return (
+      this.s.type === 'station' &&
+      this.state === 'surfaced' &&
+      this.searchEnd === null &&
+      (refusal === null ||
+        now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS)
+    );
+  }
+
+  // It waits for a station search it went to, or for one it is being filed to.
+  waitsForSearch(now: Date): boolean {
+    return (
+      (this.state === 'fixing' && this.route?.kind === 'search') ||
+      this.filingBlock(now) === 'search-asked'
+    );
+  }
+
+  get searchRefusal(): PatternSearchRefusal | null {
+    return this.waitingForTheTeam?.searchRefusal ?? null;
   }
 
   get dismissal(): PatternDismissal | null {
@@ -1205,12 +1256,41 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    return this.s.evidence.source === 'corrections' &&
-      waiting.surfacedAt.getTime() === claimedAt.getTime()
+    return this.broughtForwardBy(waiting, claimedAt)
       ? this.with({
           stage: { kind: PATTERN_LIFECYCLE.next('hold', waiting.kind) },
         })
       : this.with({ stage: { ...waiting, searchClaimedAt: null } });
+  }
+
+  // The station refused the search Spotlight asked for by itself: the claim is let go, and the pattern keeps why, so that the team sees it and Spotlight asks again later.
+  searchRefused(claimedAt: Date, reason: string, now: Date): Pattern {
+    const waiting = this.claimHeldAt(claimedAt);
+
+    if (!waiting || this.broughtForwardBy(waiting, claimedAt)) {
+      return this.claimReleased(claimedAt);
+    }
+
+    if (!nonEmpty(reason.trim())) {
+      throw new InvalidPatternError(
+        'keeps a refused search only with the reason the station refused it',
+      );
+    }
+
+    return this.with({
+      stage: {
+        ...waiting,
+        searchClaimedAt: null,
+        searchRefusal: { at: now, reason },
+      },
+    });
+  }
+
+  private broughtForwardBy(waiting: SurfacedStage, claimedAt: Date): boolean {
+    return (
+      this.s.evidence.source === 'corrections' &&
+      waiting.surfacedAt.getTime() === claimedAt.getTime()
+    );
   }
 
   filedToSearch(claimedAt: Date, now: Date): Pattern {
@@ -1788,15 +1868,34 @@ export class Pattern extends EventRecorder {
 
   private foundAgain(finding: UsageFinding): Pattern {
     const evidence = this.usageEvidence('is measured only from usage');
+    const type = this.retyped(finding);
 
-    if (evidence.finding.equals(finding)) {
+    if (evidence.finding.equals(finding) && type === this.s.type) {
       return this;
     }
 
+    const { stage } = this.s;
+
     return this.with({
+      type,
       summary: finding.summary,
       evidence: { ...evidence, finding },
+      stage:
+        type === 'station' || stage.kind !== 'surfaced'
+          ? stage
+          : { ...stage, searchRefusal: null },
     });
+  }
+
+  // Its type follows how its evidence is classified while nothing routes it, so that a pattern typed before the rule changed takes the new type.
+  private retyped(finding: UsageFinding): PatternType {
+    const unrouted =
+      this.route === null &&
+      this.searchClaimedAt === null &&
+      this.searchEnd === null &&
+      this.fixRevert === null;
+
+    return unrouted ? usagePatternTypeOf(finding) : this.s.type;
   }
 
   private measuresAfterFix(finding: UsageFinding): boolean {

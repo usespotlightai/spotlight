@@ -59,8 +59,6 @@ export interface ReadinessInput {
   readonly stationAgent: SearchAgent | null;
   readonly iterations: number | null;
   readonly agentless: boolean;
-  // A person asked a question of it, so it must afford an answer at what the live config costs.
-  readonly requested: boolean;
 }
 
 export class CheckSearchReadiness {
@@ -97,7 +95,7 @@ export class CheckSearchReadiness {
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const shortfall =
-      input.requested && affords && standard.fingerprint !== null
+      affords && standard.fingerprint !== null
         ? comparableShortfall(
             budget,
             split,

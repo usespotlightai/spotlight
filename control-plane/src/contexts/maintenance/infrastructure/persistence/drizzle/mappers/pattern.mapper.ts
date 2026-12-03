@@ -185,6 +185,10 @@ const stageOf = (row: Row): PatternStage => {
     row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
       ? { at: row.searchEndedAt, reason: row.searchEndReason }
       : null;
+  const searchRefusal =
+    row.searchRefusedAt !== null && nonEmpty(row.searchRefusalReason)
+      ? { at: row.searchRefusedAt, reason: row.searchRefusalReason }
+      : null;
   const fixRevert =
     row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
       ? {
@@ -224,6 +228,12 @@ const stageOf = (row: Row): PatternStage => {
   if (searchEnd !== null && row.state !== 'surfaced') {
     throw inconsistent(
       'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+    );
+  }
+
+  if (searchRefusal !== null && row.state !== 'surfaced') {
+    throw inconsistent(
+      'keeps why a station refused its search while it does not wait for the team, or is not about a station config',
     );
   }
 
@@ -312,6 +322,7 @@ const stageOf = (row: Row): PatternStage => {
         surfacedAt: surfacedAtOf(),
         searchClaimedAt: row.searchClaimedAt,
         searchEnd,
+        searchRefusal,
         configFix:
           mergedAt === null || unappliedAt === null
             ? null

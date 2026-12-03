@@ -5076,6 +5076,11 @@ export type PatternSearchEndResponseDto = {
   reason: string;
 };
 
+export type PatternSearchRefusalResponseDto = {
+  at: string;
+  reason: string;
+};
+
 /**
  * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
  */
@@ -5279,6 +5284,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   searchEnd: PatternSearchEndResponseDto | null;
   /**
+   * When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later
+   */
+  searchRefusal: PatternSearchRefusalResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5481,6 +5490,10 @@ export type PatternFromUsageResponseDto = {
    */
   searchEnd: PatternSearchEndResponseDto | null;
   /**
+   * When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later
+   */
+  searchRefusal: PatternSearchRefusalResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5567,6 +5580,10 @@ export type LineMaintenanceResponseDto = {
    * Whether codebase patterns are filed as tasks without asking
    */
   automatic: boolean;
+  /**
+   * Whether station patterns go to a station search without asking, under Spotlight as the asker
+   */
+  searches: boolean;
   maxOpen: number;
   /**
    * Maintenance tasks open now

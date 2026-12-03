@@ -575,15 +575,41 @@ describe('a search for a better station config', () => {
     expect(await setRunsOf(setId)).toContain(extra.runId);
   }, 120_000);
 
+  it('runs its agent on what is left once its seed stopped at its share, replaying candidates only on the runs the seed reached', async () => {
+    await createSet(fiveTasks);
+    await oraclesForgotten();
+    const { id, seedReplayId } = await startSearch({
+      iterations: 1,
+      ceiling: 20,
+    });
+
+    try {
+      await drained(() => ({ score: 2, cost: 1 }));
+      expect(await replayEnded(seedReplayId)).toBe('ceiling-reached');
+      await eventually(
+        async () => (await searchState(id)) === 'searching',
+        WITHIN,
+      );
+      expect(await leasedSearchRun(id, 1)).toBeTruthy();
+    } finally {
+      await turnedOff(id);
+      await db.delete(schema.replay).where(eq(schema.replay.id, seedReplayId));
+    }
+  }, 120_000);
+
   it('ends when its seed spends past its ceiling, and when its search policy is turned off in the line or at the station alone', async () => {
     await createSet(fiveTasks);
     await oraclesForgotten();
+    await expect(startSearch({ iterations: 1, ceiling: 1 })).rejects.toThrow(
+      'ceiling-too-low',
+    );
+
     const capped = await startSearch({
       iterations: 1,
-      ceiling: 1,
+      ceiling: 20,
     });
 
-    await drained(() => ({ score: 5, cost: 5 }));
+    await drained(() => ({ score: 5, cost: 50 }));
     await eventually(
       async () => (await searchState(capped.id)) === 'finished',
       WITHIN,
@@ -597,6 +623,9 @@ describe('a search for a better station config', () => {
     expect(
       await eventually(async () => (await searchOf(capped.id)).pick, WITHIN),
     ).toMatchObject({ outcome: 'declined' });
+    await db
+      .delete(schema.replay)
+      .where(eq(schema.replay.id, capped.seedReplayId));
 
     const stopped = await startSearch({
       iterations: 3,

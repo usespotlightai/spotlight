@@ -48,6 +48,8 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchClaimedAt: null,
   searchEndedAt: null,
   searchEndReason: null,
+  searchRefusedAt: null,
+  searchRefusalReason: null,
   configFixMergedAt: null,
   configFixFiles: null,
   configFixUnappliedAt: null,
@@ -123,6 +125,16 @@ describe('toPattern', () => {
     ).toThrow(
       rejection(
         'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+      ),
+    );
+  });
+
+  it('rejects why a station refused its search while the pattern does not wait for the team', () => {
+    expect(
+      read({ searchRefusedAt: LATER, searchRefusalReason: 'Search is off.' }),
+    ).toThrow(
+      rejection(
+        'keeps why a station refused its search while it does not wait for the team, or is not about a station config',
       ),
     );
   });

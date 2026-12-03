@@ -19,6 +19,8 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     id: StationId.of(each.id),
     name: each.name,
   }));
+  const files =
+    line.maintenance.enabled && line.maintenance.file === 'automatic';
   const named = line.maintenance.station;
   const target = nonEmpty(named)
     ? work.find((each) => each.key === named)
@@ -31,7 +33,8 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     name: line.name,
     repositories: line.repositories.map((each) => each.repository),
     enabled: line.maintenance.enabled,
-    files: line.maintenance.enabled && line.maintenance.file === 'automatic',
+    files,
+    searches: files && line.maintenance.search === 'automatic',
     maxOpen: line.maintenance.maxOpen,
     needsStation: line.maintenance.needsStation,
     station: target ? { id: StationId.of(target.id), name: target.name } : null,

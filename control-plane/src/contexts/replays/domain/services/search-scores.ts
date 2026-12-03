@@ -110,6 +110,9 @@ export const scoredOn = (
 const finished = (replay: ReplayOutcome | null): boolean =>
   replay?.current === 'finished';
 
+const comparableSeed = (seed: ReplayOutcome | null): boolean =>
+  finished(seed) || seed?.current === 'ceiling-reached';
+
 const pairsOf = (
   replay: ReplayOutcome | null,
   runSubset: readonly RunId[],
@@ -124,7 +127,9 @@ export const scoresOf = (
   const gains = searchGainsOf(search, replays, minGain);
   const found = (id: ReplayId): ReplayOutcome | null =>
     replays.find((each) => each.id.equals(id)) ?? null;
-  const seedReplay = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seedReplay =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
   const seedSearched = scoredOn(
     seedReplay,
     search.split.searchedRuns,
@@ -149,8 +154,8 @@ export const scoresOf = (
       searchScore: seedSearched.score,
       searchInterval: seedSearched.interval,
       searchScored: seedSearched.scored,
-      heldOutScore: finished(seedReplay) ? seedHeldOut.score : null,
-      heldOutInterval: finished(seedReplay) ? seedHeldOut.interval : null,
+      heldOutScore: comparableSeed(seedReplay) ? seedHeldOut.score : null,
+      heldOutInterval: comparableSeed(seedReplay) ? seedHeldOut.interval : null,
       costPerRun: seedSearched.costPerRun,
       spent: seedReplay?.spent ?? Money.none(currency),
     },
@@ -240,7 +245,9 @@ const searchGainsOf = (
 ): ReadonlyMap<string, SearchGains> => {
   const found = (id: ReplayId | null | undefined): ReplayOutcome | null =>
     (id && replays.find((each) => each.id.equals(id))) || null;
-  const seed = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seed =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
 
   return new Map(
     search.proposals.map((proposal) => {
@@ -250,13 +257,13 @@ const searchGainsOf = (
           each.candidateId.equals(proposal.candidateId),
         )?.replay.replayId,
       );
-      const heldOutComparable = finished(heldOutReplay) && finished(seed);
+      const heldOutComparable = finished(heldOutReplay) && comparableSeed(seed);
       const searched = compareWithSeed(
         searchReplay,
         seed,
         {
           gain: finished(searchReplay),
-          regressions: finished(searchReplay) && finished(seed),
+          regressions: finished(searchReplay) && comparableSeed(seed),
         },
         search.split.searchedRuns,
         minGain,
