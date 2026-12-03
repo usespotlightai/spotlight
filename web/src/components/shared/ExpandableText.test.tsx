@@ -59,12 +59,12 @@ describe('ExpandableText', () => {
     const { box, measure } = renderMeasured('tall');
     measure({ clientHeight: 192, scrollHeight: 600 });
 
-    expect(box()).toHaveClass('max-h-[min(30vh,12rem)]');
+    expect(box()).toHaveClass('max-h-[min(45vh,20rem)]');
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Show the whole message' }),
     );
-    expect(box()).toHaveClass('max-h-[min(50vh,28rem)]');
+    expect(box()).toHaveClass('max-h-[min(80vh,48rem)]');
   });
 
   it('keeps links in a closed text out of the toggle', () => {
