@@ -50,18 +50,18 @@ describe('the usage detection schedule of a line', () => {
   });
 
   it('keeps a run digested while it looked for the next look', () => {
-    const startedAt = at(DIGESTS_SETTLE_MS);
-    const during = sweptAt(NOW)
-      .digested(NOW)
-      .looked('digests', startedAt, startedAt)
-      .digested(at(DIGESTS_SETTLE_MS + 500));
+    const lookAt = at(DIGESTS_SETTLE_MS);
+    const looking = sweptAt(NOW).digested(NOW).leaseJob(lookAt);
+    const during = looking.digested(at(DIGESTS_SETTLE_MS + 500));
     const looked = during.looked(
       'digests',
-      startedAt,
+      lookAt,
       at(DIGESTS_SETTLE_MS + 1_000),
     );
 
     expect(looked.digestedAt).toEqual(at(DIGESTS_SETTLE_MS + 500));
+    expect(looked.dueAt).toEqual(at(2 * DIGESTS_SETTLE_MS + 500));
+    expect(looked.hasPendingJob).toBe(false);
   });
 
   it('notes no digested run when a sweep is due by the time it settled', () => {

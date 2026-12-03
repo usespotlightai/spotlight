@@ -97,10 +97,15 @@ export class UsageDetectionSchedule implements HasPendingJob<UsageDetectionSched
   }
 
   // A run of the line was digested: the digest detectors look once the runs digested meanwhile settled, unless a look is due by then anyway.
+  // While a look may be running, the run is noted as digested now, so that the look keeps it for the next one.
   digested(now: Date): UsageDetectionSchedule {
     const settled = new Date(now.getTime() + DIGESTS_SETTLE_MS);
+    const { digestedAt, sweepDueAt } = this.s;
 
-    if (this.s.digestedAt !== null || this.s.sweepDueAt <= settled) {
+    if (
+      (digestedAt !== null && !this.hasPendingJob) ||
+      (digestedAt === null && sweepDueAt <= settled)
+    ) {
       return this;
     }
 
