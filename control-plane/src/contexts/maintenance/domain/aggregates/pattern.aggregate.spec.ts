@@ -269,6 +269,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       reason:
         'No candidate did better than the live config on the searched tasks.',
+      waitsFor: 'team',
     });
     expect(ended.claimedForSearch(at(1)).searchEnd).not.toBeNull();
     expect(ended.claimedForSearch(at(1)).searchClaimedAt).toEqual(at(1));
@@ -278,8 +279,25 @@ describe('a pattern from corrections', () => {
     expect(ended.dismissed(UserId.of('user_1'), at(2)).searchEnd).toBeNull();
   });
 
+  it('records that it waits for a canary when replay cannot prove a fix for it', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+
+    expect(
+      fixing.searchEnded('A replay cannot prove a fix.', at(1), 'canary')
+        .searchEnd,
+    ).toEqual({
+      at: at(1),
+      reason: 'A replay cannot prove a fix.',
+      waitsFor: 'canary',
+    });
+  });
+
   it('keeps how its search ended only while it waits for the team', () => {
-    const end = { at: NOW, reason: 'The replay of the live config failed.' };
+    const end = {
+      at: NOW,
+      reason: 'The replay of the live config failed.',
+      waitsFor: 'team' as const,
+    };
     const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
 
     expect(() =>
@@ -328,6 +346,7 @@ describe('a pattern from corrections', () => {
       at: at(1),
       reason:
         'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+      waitsFor: 'team',
     });
     expect(moved.pullEvents()).toContainEqual(
       expect.objectContaining({

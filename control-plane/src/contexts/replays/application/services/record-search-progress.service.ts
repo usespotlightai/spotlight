@@ -1,11 +1,16 @@
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  dropsPattern,
+  reproductionOf,
+} from '@replays/domain/services/pattern-recurrence';
 import { chargeOf } from '@replays/domain/services/replay-charge';
 import {
   improvedOnBestBefore,
@@ -20,6 +25,7 @@ import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -40,6 +46,7 @@ export class RecordSearchProgress {
     private readonly replays: ReplayRepository,
     private readonly healths: SetHealths,
     private readonly calibrations: ReplayCalibrations,
+    private readonly signalled: SignalledReplays,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -66,7 +73,9 @@ export class RecordSearchProgress {
           : { spent: Money.none(search.budget.ceiling.currency), unpriced: 0 },
         this.clock.now(),
         this.runIds,
-        improvedOnBestBefore(search, event.replayId, outcomes, minGain),
+        search.aim === null
+          ? improvedOnBestBefore(search, event.replayId, outcomes, minGain)
+          : await this.cutPattern(search, event.replayId, outcomes),
         seedJudgedNone(search, event.replayId, outcomes),
         await this.seedUncalibrated(search, event.replayId, replays),
       );
@@ -141,6 +150,43 @@ export class RecordSearchProgress {
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());
 
+  // In a pattern search, a candidate improved when its searched replays cut the pattern against the seed's.
+  private async cutPattern(
+    search: Search,
+    replayId: ReplayId,
+    outcomes: readonly ReplayOutcome[],
+  ): Promise<boolean> {
+    const proposal = search.proposals.find((each) => each.replay.is(replayId));
+    const drops = proposal
+      ? await this.signalled.dropsOf(search, outcomes)
+      : null;
+    const drop = proposal && drops?.get(proposal.candidateId.value);
+
+    return drop ? dropsPattern(drop) : false;
+  }
+
+  // A search that aims at a pattern goes on only once its seed's replays reproduce it.
+  private async reproducing(search: Search): Promise<Search> {
+    const { aim } = search;
+
+    if (!search.awaitsReproduction || aim === null) {
+      return search;
+    }
+
+    const seed = await this.replays.find(search.seed.replay.replayId);
+    const runs = await this.signalled.of(search, seed?.outcome() ?? null);
+
+    if (runs === null) {
+      return search;
+    }
+
+    return search.reproduced(
+      reproductionOf(aim, runs),
+      this.clock.now(),
+      this.runIds,
+    );
+  }
+
   private changing(
     searchId: SearchId,
     change: (search: Search) => Promise<Search>,
@@ -152,7 +198,7 @@ export class RecordSearchProgress {
         return;
       }
 
-      const changed = await change(search);
+      const changed = await this.reproducing(await change(search));
 
       if (changed !== search) {
         await this.searches.save(changed);

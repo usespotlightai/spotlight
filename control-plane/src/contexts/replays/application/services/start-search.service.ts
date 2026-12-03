@@ -16,6 +16,7 @@ import type { StationSearchScheduleRepository } from '@replays/domain/repositori
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
@@ -41,6 +42,7 @@ export interface SearchBeginning {
   readonly policy: SearchPolicy;
   readonly requested: RequestedCandidate | null;
   readonly asked?: SearchAsk | null;
+  readonly aim?: PatternAim | null;
 }
 
 interface RequestedCandidate {
@@ -214,6 +216,7 @@ export class StartSearch {
           trigger: beginning.trigger,
           requests: requested ? [requested.request] : [],
           asks: beginning.asked ? [beginning.asked] : [],
+          aim: beginning.aim ?? null,
           at,
           by: ChangeActor.spotlight(set.workspaceId),
         }),

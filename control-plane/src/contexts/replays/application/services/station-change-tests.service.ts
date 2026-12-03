@@ -187,7 +187,9 @@ export class StationChangeTests {
     if ('ask' in checked) {
       return (
         this.earlierAsk(active, checked.ask) ??
-        this.asked(active, request, checked.ask, policy)
+        (request.pattern
+          ? this.refused('search-running')
+          : this.asked(active, request, checked.ask, policy))
       );
     }
 
@@ -236,7 +238,9 @@ export class StationChangeTests {
       );
     }
 
-    await this.refreshing.refreshBefore(set.id);
+    const aim = 'ask' in opening ? (request.pattern ?? null) : null;
+
+    await this.refreshing.refreshBefore(set.id, aim?.tasks ?? []);
 
     const ready = await this.readiness.check({
       set,
@@ -263,7 +267,8 @@ export class StationChangeTests {
         agent: ready.agent,
         budget: ready.budget,
         calibrates: ready.calibrates,
-        objective: ready.objective,
+        objective: aim ? 'pattern' : ready.objective,
+        aim,
         trigger: 'request',
         policy,
         requested:

@@ -58,6 +58,10 @@ export interface PatternSearchEndDto {
   readonly reason: string;
 }
 
+export interface PatternSearchEndedDto extends PatternSearchEndDto {
+  readonly waitsFor: 'team' | 'canary';
+}
+
 export interface ConfigFixPartDto {
   readonly kind: ConfigFixPartKind;
   readonly key: string | null;
@@ -113,7 +117,7 @@ interface PatternBaseDto {
   readonly lastSeenAt: string;
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
-  readonly searchEnd: PatternSearchEndDto | null;
+  readonly searchEnd: PatternSearchEndedDto | null;
   readonly searchRefusal: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;

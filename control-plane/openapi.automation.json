@@ -9419,7 +9419,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ],
             "description": "What the search looks for, which decides whether this candidate is on its frontier"
           },
@@ -10042,7 +10043,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ]
           },
           "startedAt": {

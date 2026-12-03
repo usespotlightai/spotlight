@@ -199,7 +199,11 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
     searchClaimedAt: row.searchClaimedAt,
     searchEnd:
       row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
-        ? { at: row.searchEndedAt, reason: row.searchEndReason }
+        ? {
+            at: row.searchEndedAt,
+            reason: row.searchEndReason,
+            waitsFor: row.searchEndForCanary ? 'canary' : 'team',
+          }
         : null,
     searchRefusal:
       row.searchRefusedAt !== null && nonEmpty(row.searchRefusalReason)
@@ -337,6 +341,7 @@ const columnsOf = (written: Pattern) => {
     searchClaimedAt: written.searchClaimedAt,
     searchEndedAt: written.searchEnd?.at ?? null,
     searchEndReason: written.searchEnd?.reason ?? null,
+    searchEndForCanary: written.searchEnd?.waitsFor === 'canary',
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,

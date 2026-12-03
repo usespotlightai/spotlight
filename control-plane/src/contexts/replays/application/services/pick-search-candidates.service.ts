@@ -3,16 +3,19 @@ import type {
   StationView,
 } from '@replays/application/ports/lines.port';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { patternPickOf } from '@replays/domain/services/pattern-picks';
 import {
   autoPickOf,
   type PickConstraints,
@@ -35,6 +38,7 @@ export class PickSearchCandidates {
     private readonly candidates: CandidateRepository,
     private readonly schedules: StationSearchScheduleRepository,
     private readonly healths: SetHealths,
+    private readonly signalled: SignalledReplays,
     private readonly lines: LinesPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -67,6 +71,19 @@ export class PickSearchCandidates {
         seen.station.lineId,
         seen.station.stationId,
       )) === null;
+    const drops =
+      seen.aim === null
+        ? null
+        : await this.signalled.dropsOf(
+            seen,
+            (await this.replays.ofSearch(seen.id)).map((each) =>
+              each.outcome(),
+            ),
+          );
+
+    if (seen.aim !== null && drops === null) {
+      throw new PatternSignalsUnreadError(seen.id.value);
+    }
 
     await this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(event.searchId);
@@ -81,13 +98,10 @@ export class PickSearchCandidates {
         standard.minGain,
       );
       const scores = changedScoresOf(all, seed, found);
-
-      const pick = autoPickOf(
-        scores,
-        search.objective,
-        standard.threshold,
-        await this.pickConstraintsOf(search, stationGone),
-      );
+      const constraints = await this.pickConstraintsOf(search, stationGone);
+      const pick = drops
+        ? patternPickOf(scores, drops, standard.threshold, constraints)
+        : autoPickOf(scores, search.objective, standard.threshold, constraints);
 
       await this.searches.save(search.picked(pick));
     });

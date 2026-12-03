@@ -69,6 +69,16 @@ export class Routes implements RoutesPort {
       requester: route.requester?.value ?? null,
       name: candidateNameOf(route),
       hypothesis: route.hypothesis,
+      pattern: route.evidence && {
+        code: route.evidence.code,
+        shows: route.evidence.shows,
+        gate: route.evidence.gate,
+        tasks: route.evidence.tasks.map((each) => each.value),
+        runs: route.evidence.runs.map((each) => ({
+          runId: each.runId.value,
+          taskId: each.taskId.value,
+        })),
+      },
     });
 
     return outcome.outcome === 'refused'
@@ -85,7 +95,11 @@ export class Routes implements RoutesPort {
 
     switch (progress.state) {
       case 'ended':
-        return { state: 'ended', reason: progress.reason };
+        return {
+          state: 'ended',
+          reason: progress.reason,
+          waitsFor: progress.waitsFor,
+        };
       case 'proposed':
         return {
           state: 'proposed',

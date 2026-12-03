@@ -1,3 +1,5 @@
+import type { SearchEndWaitsFor } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { SearchEvidence } from '@maintenance/domain/services/search-evidence';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -19,6 +21,8 @@ export interface SearchRoute {
   // Null when Spotlight asks by itself, for a line that searches by itself.
   readonly requester: UserId | null;
   readonly hypothesis: string;
+  // The pattern's per-run signal and where it was found, when a replay can show it; the search then compares on it.
+  readonly evidence: SearchEvidence | null;
 }
 
 export interface SearchAsk {
@@ -58,7 +62,11 @@ export type SearchPullRequest =
 export type SearchProgress =
   | { readonly state: 'searching' | 'gone' }
   | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
-  | { readonly state: 'ended'; readonly reason: string };
+  | {
+      readonly state: 'ended';
+      readonly reason: string;
+      readonly waitsFor: SearchEndWaitsFor;
+    };
 
 type MemoryCitation =
   | { readonly from: 'person'; readonly notes: readonly number[] }

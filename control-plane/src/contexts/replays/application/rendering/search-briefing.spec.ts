@@ -12,6 +12,7 @@ const briefed = (
   objective: SearchObjective,
   configCauses: readonly FailureCause[] = [],
   asks: readonly string[] = [],
+  pattern: Parameters<typeof SearchBriefing.of>[0]['pattern'] = null,
 ) =>
   SearchBriefing.of({
     stationKey: 'build',
@@ -28,9 +29,27 @@ const briefed = (
     objective,
     configCauses,
     asks,
+    pattern,
   });
 
 describe('SearchBriefing', () => {
+  it('gives a pattern search the pattern’s signal, what the live config’s replays showed and its runs, and compares on it', () => {
+    const brief = briefed('pattern', [], [], {
+      shows: 'The run calls bash, and the call fails with: No such tool',
+      reproduction:
+        'The live config’s replays showed the pattern in 4 of 6 replays of 3 of its tasks, and in 1 of 14 replays of the other tasks.',
+      runs: ['run_1', 'run_2'],
+    });
+
+    expect(brief).toContain('compares candidates on it');
+    expect(brief).toContain(
+      'A run shows the pattern when: The run calls bash, and the call fails with: No such tool.',
+    );
+    expect(brief).toContain('in 4 of 6 replays of 3 of its tasks');
+    expect(brief).toContain('Live runs that showed it: `run_1`, `run_2`.');
+    expect(briefed('success')).not.toContain('The pattern, and how');
+  });
+
   it('tells the agent a better candidate succeeds on more tasks when the search looks for success', () => {
     expect(briefed('success')).toContain(
       'A candidate is better when it succeeds on more tasks.',

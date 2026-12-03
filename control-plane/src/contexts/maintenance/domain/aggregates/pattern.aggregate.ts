@@ -111,9 +111,13 @@ export interface PatternDismissal {
 }
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
+// Team: the team changes the config by hand or dismisses it. Canary: replay cannot prove a fix, so a canary on live tasks has to.
+export type SearchEndWaitsFor = 'team' | 'canary';
+
 export interface PatternSearchEnd {
   readonly at: Date;
   readonly reason: string;
+  readonly waitsFor: SearchEndWaitsFor;
 }
 
 // Spotlight asked for a station search for the pattern by itself, and the station refused it: when, and why. Kept while the pattern waits for the team.
@@ -1409,7 +1413,11 @@ export class Pattern extends EventRecorder {
   }
 
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.
-  searchEnded(reason: string, now: Date): Pattern {
+  searchEnded(
+    reason: string,
+    now: Date,
+    waitsFor: SearchEndWaitsFor = 'team',
+  ): Pattern {
     if (!this.awaitsConfigChange) {
       return this;
     }
@@ -1424,7 +1432,7 @@ export class Pattern extends EventRecorder {
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
     })
       .surfaced(now)
-      .with({ searchEnd: { at: now, reason } });
+      .with({ searchEnd: { at: now, reason, waitsFor } });
     waiting.record(
       new PatternSearchEnded(
         this.s.id,

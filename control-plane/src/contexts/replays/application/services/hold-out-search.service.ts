@@ -1,4 +1,5 @@
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
@@ -20,6 +21,7 @@ export class HoldOutSearch {
     private readonly transaction: TransactionPort,
     private readonly healths: SetHealths,
     private readonly candidates: CandidateRepository,
+    private readonly signalled: SignalledReplays,
   ) {}
 
   async requested(searchId: SearchId): Promise<void> {
@@ -40,6 +42,20 @@ export class HoldOutSearch {
       throw new InconsistentStateError('search', 'keeps its seed candidate');
     }
 
+    const drops =
+      seen.aim === null
+        ? null
+        : await this.signalled.dropsOf(
+            seen,
+            (await this.replays.ofSearch(seen.id)).map((each) =>
+              each.outcome(),
+            ),
+          );
+
+    if (seen.aim !== null && drops === null) {
+      return;
+    }
+
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
 
@@ -56,6 +72,7 @@ export class HoldOutSearch {
         changedScoresOf(scores, seed, found),
         () => ReplayId.of(this.ids.generate()),
         this.clock.now(),
+        drops,
       );
 
       await this.searches.save(heldOutSearch);

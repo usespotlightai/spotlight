@@ -1,7 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { RunningSearchDto } from '@replays/application/dto/running-searches.dto';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
-import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
+import {
+  SEARCH_OBJECTIVES,
+  type SearchObjective,
+} from '@replays/domain/value-objects/search-objective';
 import { ACTIVE_SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { ReplayProgressResponseDto } from '@replays/presentation/http/dto/replay-checks.response.dto';
@@ -26,7 +29,7 @@ export class RunningSearchResponseDto {
   readonly trigger: string;
 
   @ApiProperty({ enum: SEARCH_OBJECTIVES })
-  readonly objective: 'success' | 'cost';
+  readonly objective: SearchObjective;
 
   @ApiProperty({ example: '2026-09-30T08:00:00.000Z' })
   readonly startedAt: string;

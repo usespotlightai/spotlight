@@ -20,6 +20,7 @@ import type {
   PatternConfigFixDto,
   ConfigFixPartDto,
   PatternSearchEndDto,
+  PatternSearchEndedDto,
   PatternTaskDraftDto,
   RateChangeDto,
   UsageFindingDto,
@@ -91,9 +92,17 @@ class PatternSearchEndResponseDto {
   })
   readonly reason: string;
 
-  constructor(end: PatternSearchEndDto) {
+  @ApiProperty({
+    enum: ['team', 'canary'],
+    description:
+      'Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.',
+  })
+  readonly waitsFor: 'team' | 'canary';
+
+  constructor(end: PatternSearchEndedDto) {
     this.at = end.at;
     this.reason = end.reason;
+    this.waitsFor = end.waitsFor;
   }
 }
 

@@ -37,6 +37,7 @@ import {
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  signalsShowing,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -218,6 +219,7 @@ const progress = () =>
     memory.replayRepository,
     healthsFor(),
     calibrationsFor(memory, suppliers, standard),
+    signalsShowing(),
     IDS,
     CLOCK,
     TRANSACTION,
@@ -245,6 +247,7 @@ const holdingOut = () =>
     TRANSACTION,
     healthsFor(),
     memory.candidateRepository,
+    signalsShowing(),
   );
 
 const cancelling = () =>

@@ -25,10 +25,20 @@ export interface SearchBriefingFacts {
   readonly objective: SearchObjective;
   readonly configCauses: readonly FailureCause[];
   readonly asks: readonly string[];
+  readonly pattern: PatternEvidence | null;
+}
+
+// The pattern a search compares on, fixed before the first proposer ran.
+interface PatternEvidence {
+  readonly shows: string;
+  readonly reproduction: string | null;
+  // The pattern's runs on tasks the proposers may see; runs of held-out tasks are left out.
+  readonly runs: readonly string[];
 }
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
+  pattern: `## What counts as better\n\nThis search was asked to fix one pattern of the station, and compares candidates on it. Spotlight scores every replay run on whether it shows the pattern. A candidate is better when its replays show the pattern on fewer of the pattern's tasks than the live config's replays did: at least 2 tasks fewer, or at most half as many. Success on the station's tasks only guards: a candidate that succeeds clearly less often than the live config is out, however much less it shows the pattern.`,
   cost: `## What counts as better\n\nThe live config already succeeds on nearly every task, so this search looks for the same success at less cost. A candidate is better when it costs less per run and succeeds as often as the live config, within noise. One that succeeds clearly less often is out, however cheap. Look for what the station spends without needing to: a cheaper model or a lower effort, a shorter prompt, fewer tools or skills.`,
 };
 
@@ -65,6 +75,24 @@ const askedOf = (asks: readonly string[]): string[] =>
         ].join('\n'),
       ];
 
+const patternOf = (pattern: PatternEvidence | null): string[] =>
+  pattern === null
+    ? []
+    : [
+        [
+          '## The pattern, and how a run shows it',
+          '',
+          `A run shows the pattern when: ${pattern.shows}.`,
+          ...(pattern.reproduction === null ? [] : ['', pattern.reproduction]),
+          ...(pattern.runs.length === 0
+            ? []
+            : [
+                '',
+                `Live runs that showed it: ${pattern.runs.map((each) => `\`${each}\``).join(', ')}. \`spotlight history\` writes the station's latest runs; where one of these is not among them, add \`--since\` with an earlier date.`,
+              ]),
+        ].join('\n'),
+      ];
+
 const money = (spend: Money): string =>
   `${spend.amount.toFixed(2)} ${spend.currency}`;
 
@@ -81,6 +109,7 @@ export const SearchBriefing = {
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
       AIMS[facts.objective],
+      ...patternOf(facts.pattern),
       ...askedOf(facts.asks),
       ...foundOf(facts.configCauses),
       `## Where the search started\n\nEvery candidate is a change to this station block, the station's live config when the search started:\n\n\`\`\`json\n${JSON.stringify(facts.seed.value, null, 2)}\n\`\`\``,

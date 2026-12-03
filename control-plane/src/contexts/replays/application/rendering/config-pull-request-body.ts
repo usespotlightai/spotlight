@@ -103,6 +103,8 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   success:
     'Spotlight picked it because it did better than the live config on the held-out tasks.',
   cost: 'Spotlight picked it because it costs less per run than the live config and succeeds as often on the held-out tasks, within noise.',
+  pattern:
+    'Spotlight picked it because its replays showed the pattern it was asked to fix on clearly fewer of the pattern’s tasks than the live config, and succeeded no less often.',
 };
 
 const BODY_LIMIT = 65_536;

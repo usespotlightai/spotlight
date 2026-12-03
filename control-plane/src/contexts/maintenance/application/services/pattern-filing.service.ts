@@ -38,6 +38,7 @@ import {
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
+import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -481,6 +482,7 @@ export class PatternFiling {
         stationId: pattern.searchedStation,
         requester: by,
         hypothesis: searchHypothesisOf(pattern, source),
+        evidence: searchEvidenceOf(pattern),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);

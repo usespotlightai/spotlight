@@ -763,6 +763,7 @@ describe('PatternReview', () => {
     at: '2026-11-30T01:24:54.668Z',
     reason:
       'Spotlight did not replay the candidate: the search reached its ceiling first.',
+    waitsFor: 'team' as const,
   };
 
   it('leads with the link and offers searching again only as a secondary action once a search ended without a change', () => {

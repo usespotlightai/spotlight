@@ -12,6 +12,7 @@ import type {
 import type { ChartStatus } from '@replays/application/queries/views/replayed-chart';
 import type { ShownOverLive } from '@replays/domain/services/shown-over-live';
 import type { ReplayedPeriodName } from '@replays/domain/value-objects/replayed-period.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 
 export interface ReplayedPeriodDto {
   readonly name: ReplayedPeriodName;
@@ -77,7 +78,7 @@ export interface ReplayedSearchVerdictDto {
 export interface ReplayedSearchDto {
   readonly searchId: string;
   readonly state: string;
-  readonly objective: 'success' | 'cost';
+  readonly objective: SearchObjective;
   readonly startedAt: string;
   readonly stopReason: string | null;
   readonly verdict: ReplayedSearchVerdictDto | null;
