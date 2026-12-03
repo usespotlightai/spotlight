@@ -34,7 +34,6 @@ export interface SearchSeedConfig {
   readonly hashes: StationHashes;
 }
 
-// A candidate that runs as the live config or the search's seed does would only measure that config again.
 const changesNothing = (
   proposed: Extract<ProposedBlock, { ok: true }>,
   seed: SearchSeedConfig,
@@ -110,7 +109,7 @@ export type SearchedRequest =
     })
   | Extract<SearchedProposal, { ok: false }>;
 
-// A search request that changes nothing is an ask: its hypothesis goes to the search agent as a problem to fix, and no candidate is made of it.
+// A search request that changes nothing is an ask for the search agent, not a candidate.
 export const searchedRequestOf = (input: {
   readonly mode: StationChangeTestMode;
   readonly name: string;

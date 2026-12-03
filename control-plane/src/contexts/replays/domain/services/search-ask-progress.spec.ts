@@ -56,7 +56,7 @@ const aSearch = (shape: Shape): Search => {
     requested: requests,
     dropped: shape.dropped ? requests : [],
     asks: (shape.asks ?? []).map(askNamed),
-    answered: () => shape.answered ?? false,
+    agentProposedFor: () => shape.answered ?? false,
     briefed: () => shape.briefed ?? true,
   });
 };

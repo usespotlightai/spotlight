@@ -9,6 +9,7 @@ import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 export class HoldOutSearch {
   constructor(
@@ -35,6 +36,10 @@ export class HoldOutSearch {
     ]);
     const seed = found.find((each) => each.id.equals(seen.seed.candidateId));
 
+    if (!seed) {
+      throw new InconsistentStateError('search', 'keeps its seed candidate');
+    }
+
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
 
@@ -48,7 +53,7 @@ export class HoldOutSearch {
         minGain,
       );
       const heldOutSearch = search.heldOutFrom(
-        seed ? changedScoresOf(scores, seed, found) : scores,
+        changedScoresOf(scores, seed, found),
         () => ReplayId.of(this.ids.generate()),
         this.clock.now(),
       );

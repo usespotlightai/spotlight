@@ -457,6 +457,19 @@ describe('StationChangeTests', () => {
     expect(search.asks.map((each) => each.name.value)).toEqual(['pattern-p2']);
   });
 
+  it('refuses an ask at a station with no search agent to answer it', async () => {
+    suppliers.dispatch.invalidAgent = {
+      field: 'harness',
+      reason: 'is unknown',
+    };
+    unchanged();
+
+    expect(
+      await asked({ mode: 'search', name: 'pattern-p3', fields: {} }),
+    ).toMatchObject({ outcome: 'refused', code: 'no-agent' });
+    expect(searches()).toEqual([]);
+  });
+
   it('rejects a test that changes nothing the station runs with', async () => {
     unchanged();
 

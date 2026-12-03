@@ -77,7 +77,6 @@ interface Proposal {
   readonly requester: UserId;
 }
 
-// A search request that changes nothing: its hypothesis goes to the search agent as a problem to fix.
 interface Ask {
   readonly name: CandidateName;
   readonly hypothesis: Hypothesis;

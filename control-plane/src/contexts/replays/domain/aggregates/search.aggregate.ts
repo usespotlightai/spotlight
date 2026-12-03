@@ -475,15 +475,13 @@ export class Search extends EventRecorder {
     );
   }
 
-  // Whether an agent iteration the ask briefs has run.
   briefed(ask: SearchAsk): boolean {
     return this.agentIterationsFor(ask).some(
       (each) => each.current === 'running' || each.current === 'ended',
     );
   }
 
-  // Whether the search agent proposed a candidate in an iteration the ask briefs.
-  answered(ask: SearchAsk): boolean {
+  agentProposedFor(ask: SearchAsk): boolean {
     return this.agentIterationsFor(ask).some((each) =>
       each.proposals.some((proposal) => proposal.requestedBy === null),
     );
@@ -565,7 +563,6 @@ export class Search extends EventRecorder {
     );
   }
 
-  // An ask joins only while an agent iteration it can brief is still to come.
   get takesAsks(): boolean {
     return (
       (this.state.state === 'seeding' || this.state.state === 'searching') &&
@@ -575,7 +572,6 @@ export class Search extends EventRecorder {
     );
   }
 
-  /** The first agent iteration an ask made now would brief: waiting requested candidates take the next one. */
   get askIteration(): number {
     const next = this.state.iterations.length + 1;
 

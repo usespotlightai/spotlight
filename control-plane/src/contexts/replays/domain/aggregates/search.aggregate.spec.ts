@@ -2293,8 +2293,10 @@ describe('a search asked to fix a problem without a change of its own', () => {
     const search = searching(fresh);
 
     expect(fresh.briefed(ask)).toBe(false);
-    expect(search.answered(ask)).toBe(false);
-    expect(proposing(search, 1, ['skip-nothing']).answered(ask)).toBe(true);
+    expect(search.agentProposedFor(ask)).toBe(false);
+    expect(proposing(search, 1, ['skip-nothing']).agentProposedFor(ask)).toBe(
+      true,
+    );
   });
 
   it('asks of the agent iteration after the one waiting requested candidates take, and never counts their candidates as an answer', () => {
@@ -2317,7 +2319,7 @@ describe('a search asked to fix a problem without a change of its own', () => {
     );
 
     expect(taken.proposals).toHaveLength(1);
-    expect(taken.answered(ask)).toBe(false);
+    expect(taken.agentProposedFor(ask)).toBe(false);
     expect(taken.briefed(ask)).toBe(false);
     expect(
       searching(

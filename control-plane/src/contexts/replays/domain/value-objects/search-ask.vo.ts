@@ -4,7 +4,7 @@ import type { CandidateName } from '@replays/domain/value-objects/candidate-name
 import type { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-// A problem someone asked a search to fix without proposing a change: the search agent gets it as evidence and must propose the change itself. The id counts it as a request at the station; no candidate has it.
+// The id keys the station's request count; no candidate has it.
 export class SearchAsk {
   private constructor(
     readonly id: CandidateId,

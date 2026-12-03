@@ -45,7 +45,7 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   if (ask && !search.briefed(ask)) {
     return { state: 'ended', end: { kind: 'unbriefed', stopReason } };
   }
-  if (ask && !search.answered(ask)) {
+  if (ask && !search.agentProposedFor(ask)) {
     return { state: 'ended', end: { kind: 'unanswered' } };
   }
 

@@ -68,7 +68,7 @@ const aSearch = (shape: Shape): Search => {
         ]
       : [],
     briefed: () => shape.asking?.briefed ?? false,
-    answered: () => false,
+    agentProposedFor: () => false,
   });
 };
 
@@ -145,7 +145,7 @@ describe('where a station search request is', () => {
     ).toEqual({
       state: 'ended',
       reason:
-        'The search agent proposed no change to the config that addresses it, so Spotlight replayed nothing for it.',
+        'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
     });
     expect(
       await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
