@@ -168,19 +168,32 @@ describe('judging a replay’s change in an assist session', () => {
     );
   });
 
-  it('lets the judge find a claim does not apply, from the task and the accepted change but never the candidate, numbering the rules after it', async () => {
+  it('lets the judge find a claim does not apply in a later round only, from the asks but never the candidate, numbering the rules after it', async () => {
     const sessions = new FakeAssistSessions(submitted(VERDICT));
 
     await judging(sessions, {
       ...REQUEST,
       claims: ['It retries the upload without a queue.'],
+      stationRound: { round: 2, asks: ['Rebase it.'] },
       guidanceRequested: true,
     });
+
+    const firstRound = new FakeAssistSessions(submitted(VERDICT));
+    await judging(firstRound, {
+      ...REQUEST,
+      claims: ['It retries the upload without a queue.'],
+    });
+    expect(firstOf(firstRound.orders)?.briefing).toContain(
+      '"applies": true, "met": true only',
+    );
+    expect(firstOf(firstRound.orders)?.briefing).not.toContain(
+      'Answer "applies": false',
+    );
 
     const briefing = firstOf(sessions.orders)?.briefing ?? '';
     expect(briefing).toContain('5. Answer "applies": false only for a claim');
     expect(briefing).toContain('never from what the candidate did');
-    expect(briefing).toContain('6. Answer "guidance"');
+    expect(briefing).toContain('7. Answer "guidance"');
     expect(briefing).toContain('"applies": true, "met": true');
   });
 

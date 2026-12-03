@@ -91,7 +91,7 @@ export const groundedVerdict = (
   return {
     grounded: true,
     reference: verdict.reference.met,
-    claimResults: claims.map((each) => each.applies && each.met),
+    claimResults: claims.map((each) => each.met),
     inapplicable: claims.flatMap((each, at) => (each.applies ? [] : [at])),
     reasons,
   };

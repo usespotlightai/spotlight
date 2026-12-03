@@ -70,7 +70,7 @@ describe('groundedVerdict', () => {
     ).toEqual([null, 0, 1, 2]);
   });
 
-  it('names the claims the judge found do not apply, and counts none of them met', () => {
+  it('names the claims the judge found do not apply', () => {
     expect(
       groundedVerdict(
         THREE_CLAIMS.claims,
@@ -86,7 +86,7 @@ describe('groundedVerdict', () => {
       ),
     ).toMatchObject({
       grounded: true,
-      claimResults: [true, false, false],
+      claimResults: [true, true, false],
       inapplicable: [1],
     });
   });

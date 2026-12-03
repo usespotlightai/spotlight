@@ -9,7 +9,10 @@ import type {
   SettledSession,
 } from '@replays/application/ports/session-outcomes';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
-import { inapplicableClaimsOf } from '@replays/domain/services/claim-applicability';
+import {
+  inapplicableClaimsOf,
+  judgeFoundInapplicable,
+} from '@replays/domain/services/claim-applicability';
 import { splitEffectClaims } from '@replays/domain/services/effect-claims';
 import { groundedVerdict } from '@replays/domain/services/grounded-verdict';
 import { guardedGuidanceOf } from '@replays/domain/services/guarded-guidance';
@@ -121,7 +124,11 @@ export class ChangeJudge implements ChangeJudgePort {
       claimResults,
       inapplicable: [
         ...inapplicable.map((each) => each.index),
-        ...grounded.inapplicable.flatMap((at) => {
+        ...judgeFoundInapplicable(
+          grounded.inapplicable,
+          asked.length,
+          evidence.stationRound !== null,
+        ).flatMap((at) => {
           const claim = itemAt(judged, at);
 
           return claim ? [claim.index] : [];

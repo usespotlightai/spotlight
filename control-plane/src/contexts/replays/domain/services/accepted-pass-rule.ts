@@ -44,10 +44,7 @@ export const successAtThresholdOf = (
     ? null
     : rule.succeededAtThreshold / runs;
 
-const thresholdOf = (
-  claims: number,
-  matched: readonly Judged[],
-): number | null => {
+const thresholdOf = (matched: readonly Judged[]): number | null => {
   if (matched.length < MIN_MATCHED_RUNS) {
     return null;
   }
@@ -58,8 +55,12 @@ const thresholdOf = (
       : claimShareOf(each.verdict.applicableResults),
   );
 
-  for (let met = claims; met > 0; met -= 1) {
-    const threshold = met / claims;
+  // Shares count only the claims that apply, so the steps are the shares runs reached.
+  const steps = [...new Set(shares)]
+    .filter((share) => share > 0)
+    .sort((one, other) => other - one);
+
+  for (const threshold of steps) {
     const reaching = shares.filter((share) =>
       passesAt(share, threshold),
     ).length;
@@ -119,7 +120,7 @@ export const passRuleOf = (
   const matched = judged.filter(
     (each) => each.verdict.reference && each.verdict.claims.length === claims,
   );
-  const passThreshold = thresholdOf(claims, matched);
+  const passThreshold = thresholdOf(matched);
 
   return {
     claims,

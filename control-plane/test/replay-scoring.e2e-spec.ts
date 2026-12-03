@@ -539,7 +539,7 @@ describe('a replay at a station that checks and judges', () => {
       await bearing(assignment.token)
         .post(`/api/runs/${assignment.runId}/events`, {
           events: changing(
-            // The judge finds the worse run's last claim does not apply.
+            // The judge excuses the worse run's last claim, which a first round cannot have.
             `Drained it: score(${score})${score === 2 ? ' n/a(3)' : ''}.`,
             'drain()',
           ),
@@ -687,7 +687,7 @@ describe('a replay at a station that checks and judges', () => {
       ]),
     ).toEqual([
       [first.runId, false, 0.2, true, true],
-      [second.runId, false, -0.3, false, true],
+      [second.runId, false, -0.4, false, true],
     ]);
 
     const [steady, worse] = comparison.map((row) =>
@@ -713,8 +713,8 @@ describe('a replay at a station that checks and judges', () => {
       why: null,
     });
     expect(worse?.verdict?.reference).toBe(true);
-    expect(worse?.verdict?.value).toBeCloseTo(0.5);
-    expect(worse?.verdict?.inapplicable).toEqual([3]);
+    expect(worse?.verdict?.value).toBeCloseTo(0.4);
+    expect(worse?.verdict?.inapplicable).toEqual([]);
     expect(worse?.verdict?.passes).toBe(false);
     expect(worse?.reasons.map((each) => each.code)).toEqual([
       'check-failed',

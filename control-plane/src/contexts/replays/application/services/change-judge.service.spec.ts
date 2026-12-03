@@ -499,33 +499,44 @@ describe('ChangeJudge', () => {
     ).toMatch(/^Does not apply: .* only docs/);
   });
 
-  it('keeps the claims the judge finds do not apply under their own index', async () => {
-    const { judgment } = await judging(
-      async (request) => ({
+  it('takes out a claim the judge finds does not apply only in a later round, under its own index, and only while it excuses at most half', async () => {
+    const answering =
+      (excused: readonly number[]) => async (request: ChangeJudgeRequest) => ({
         reference: { met: true, reasons: REFERENCE_MET },
         claims: request.claims.map((_, index) => ({
           index,
-          applies: index !== 1,
+          applies: !excused.includes(index),
           met: index === 0,
           reasons: [{ text: `Claim ${index}.`, steps: [2], hunks: [] }],
         })),
-      }),
-      {
-        criteria: JudgeCriteria.of({
-          claims: [
-            OPENED_NO_PULL_REQUEST_CLAIM,
-            'It drains the queue.',
-            'The note names what logging it adds.',
-          ],
-        }),
-      },
-    );
+      });
+    const criteria = JudgeCriteria.of({
+      claims: [
+        OPENED_NO_PULL_REQUEST_CLAIM,
+        'It drains the queue.',
+        'The note names what logging it adds.',
+      ],
+    });
+    const laterRound = {
+      ...runOf('+drain()'),
+      stationRound: { round: 2, asks: ['Rebase it.'] },
+    };
 
-    expect(judgment).toMatchObject({
+    expect(
+      (await judging(answering([1]), { criteria, replay: laterRound }))
+        .judgment,
+    ).toMatchObject({
       judged: true,
       claimResults: [true, true, false],
       inapplicable: [2],
     });
+    expect(
+      (await judging(answering([1]), { criteria })).judgment,
+    ).toMatchObject({ claimResults: [true, true, false], inapplicable: [] });
+    expect(
+      (await judging(answering([0, 1]), { criteria, replay: laterRound }))
+        .judgment,
+    ).toMatchObject({ inapplicable: [] });
   });
 
   it('hands the judge the round of the task at the station, with what was asked since', async () => {
