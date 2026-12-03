@@ -106,6 +106,10 @@ import {
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
 import {
+  RUN_MEASURES,
+  type RunMeasuresPort,
+} from '@maintenance/application/ports/run-measures.port';
+import {
   RUN_TRAILS,
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
@@ -151,6 +155,7 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -185,10 +190,12 @@ import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-ch
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
+import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
@@ -225,6 +232,7 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
@@ -364,6 +372,27 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: RUN_TRAILS,
     inject: [TASK_RUN_TRAILS],
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
+  },
+  {
+    provide: RUN_MEASURES,
+    inject: [TASK_RUN_TRAILS],
+    useFactory: (runs: TaskRunTrailsPort) => new RunMeasures(runs),
+  },
+  {
+    provide: PatternSignals,
+    inject: [RUN_TRAILS, RUN_MEASURES, CLOCK, LOGGER],
+    useFactory: (
+      trails: RunTrailsPort,
+      measures: RunMeasuresPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new PatternSignals(trails, measures, clock, logger),
+  },
+  {
+    provide: PATTERN_SIGNALS,
+    inject: [PatternSignals, LOGGER],
+    useFactory: (signals: PatternSignals, logger: LoggerPort) =>
+      new PatternSignalRuns(signals, logger),
   },
   {
     provide: FIX_CHECKS,
