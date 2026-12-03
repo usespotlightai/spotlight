@@ -1,5 +1,5 @@
 {
-  "id": "72d0b3d5-e89e-4097-93e1-479a81269505",
+  "id": "9c4333a2-3b53-4a28-a3dc-445d8a580834",
   "prevId": "78a5ba02-d162-4ea3-8bf1-69b55cf22b5d",
   "version": "7",
   "dialect": "postgresql",
@@ -11339,13 +11339,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_end_retries": {
-          "name": "search_end_retries",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "search_end_for_canary": {
           "name": "search_end_for_canary",
           "type": "boolean",
@@ -11403,6 +11396,24 @@
         },
         "fix_reverted_pull_request": {
           "name": "fix_reverted_pull_request",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "handed_back_at": {
+          "name": "handed_back_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "handed_back_by": {
+          "name": "handed_back_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hand_back_reason": {
+          "name": "hand_back_reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -11611,7 +11622,7 @@
         },
         "pattern_search_end_while_surfaced": {
           "name": "pattern_search_end_while_surfaced",
-          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced') and (not \"pattern\".\"search_end_for_canary\" or \"pattern\".\"search_ended_at\" is not null) and (not \"pattern\".\"search_end_retries\" or (\"pattern\".\"search_ended_at\" is not null and not \"pattern\".\"search_end_for_canary\"))"
+          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced') and (not \"pattern\".\"search_end_for_canary\" or \"pattern\".\"search_ended_at\" is not null)"
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
@@ -11628,6 +11639,10 @@
         "pattern_fix_revert_while_surfaced": {
           "name": "pattern_fix_revert_while_surfaced",
           "value": "(\"pattern\".\"fix_reverted_by\" is null or \"pattern\".\"fix_reverted_at\" is not null) and (\"pattern\".\"fix_reverted_at\" is null or \"pattern\".\"fix_reverted_by\" is not null or \"pattern\".\"fix_reverted_pull_request\" is not null) and (\"pattern\".\"fix_reverted_at\" is not null or (\"pattern\".\"fix_revert_reason\" is null and \"pattern\".\"fix_reverted_pull_request\" is null)) and (\"pattern\".\"fix_reverted_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+        },
+        "pattern_hand_back_while_surfaced": {
+          "name": "pattern_hand_back_while_surfaced",
+          "value": "(\"pattern\".\"handed_back_at\" is null) = (\"pattern\".\"handed_back_by\" is null) and (\"pattern\".\"handed_back_at\" is null) = (\"pattern\".\"hand_back_reason\" is null) and (\"pattern\".\"handed_back_at\" is null or \"pattern\".\"state\" = 'surfaced')"
         },
         "pattern_search_fix_whole": {
           "name": "pattern_search_fix_whole",
@@ -12100,6 +12115,90 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.usage_detection_schedule": {
+      "name": "usage_detection_schedule",
+      "schema": "",
+      "columns": {
+        "line_id": {
+          "name": "line_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sweep_due_at": {
+          "name": "sweep_due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digested_at": {
+          "name": "digested_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_attempts": {
+          "name": "job_attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "job_due_at": {
+          "name": "job_due_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "waiting_since": {
+          "name": "waiting_since",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "usage_detection_schedule_due_idx": {
+          "name": "usage_detection_schedule_due_idx",
+          "columns": [
+            {
+              "expression": "due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "usage_detection_schedule_attempts_not_negative": {
+          "name": "usage_detection_schedule_attempts_not_negative",
+          "value": "\"usage_detection_schedule\".\"job_attempts\" >= 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.duplicate_check": {
@@ -24843,7 +24942,6 @@
         "seed-unjudged",
         "replay-uncalibrated",
         "not-replay-provable",
-        "pattern-unmeasured",
         "requested"
       ]
     },

@@ -6,10 +6,12 @@ import type { FollowThrough } from '@maintenance/application/services/follow-thr
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
+import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -44,6 +46,7 @@ const recordingComments = () => {
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
+    partial<UsageDetectionSchedules>({}),
   ).find(
     (each) => each.name === 'maintenance.record-correction-from-review-comment',
   );
@@ -103,6 +106,7 @@ const recordingReviews = () => {
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
+    partial<UsageDetectionSchedules>({}),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
@@ -182,6 +186,7 @@ const erasingLines = () => {
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
+    partial<UsageDetectionSchedules>({}),
   ).find(
     (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
   );
@@ -226,6 +231,7 @@ const fillingLines = () => {
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
     partial<LearnLessons>({}),
+    partial<UsageDetectionSchedules>({}),
   ).find((each) => each.name === 'maintenance.fill-slots-of-changed-line');
 
   if (!subscriber) {
@@ -285,6 +291,7 @@ describe('maintenance digesting runs', () => {
       partial<DigestRuns>({ usageRecorded }),
       partial<FixProofs>({}),
       partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
     ).find((each) => each.name === 'maintenance.digest-run-of-recorded-usage');
 
     if (!subscriber) {
@@ -297,5 +304,121 @@ describe('maintenance digesting runs', () => {
       expect.objectContaining({ value: 'run_1' }),
       RECORDED.attempt,
     );
+  });
+});
+
+const subscriberOf = (
+  name: string,
+  over: {
+    following?: Partial<FollowThrough>;
+    detecting?: Partial<UsageDetectionSchedules>;
+  },
+) => {
+  const subscriber = maintenanceSubscribers(
+    partial<RecordCorrections>({}),
+    partial<GroupCorrections>({}),
+    partial<FollowThrough>(over.following ?? {}),
+    partial<PatternReactions>({}),
+    partial<EraseMaintenance>({}),
+    partial<DigestRuns>({}),
+    partial<FixProofs>({}),
+    partial<LearnLessons>({}),
+    partial<UsageDetectionSchedules>(over.detecting ?? {}),
+  ).find((each) => each.name === name);
+
+  if (!subscriber) {
+    throw new Error(`no subscriber ${name}`);
+  }
+
+  return subscriber;
+};
+
+describe('maintenance detecting usage patterns of digested runs', () => {
+  it('has the digest detectors look at the line of a run whose usage is recorded', async () => {
+    const digested = vi.fn(async () => {});
+
+    await subscriberOf('maintenance.detect-usage-patterns-of-digested-run', {
+      detecting: { digested },
+    }).handle(RECORDED, anOutboxRecord());
+
+    expect(digested).toHaveBeenCalledWith(
+      expect.objectContaining({ value: 'run_1' }),
+      RECORDED.attempt,
+    );
+  });
+});
+
+const ENDED: RunEndedIntegrationEvent = {
+  kind: 'runs.run-ended.v1',
+  runId: 'run_1',
+  workspaceId: 'ws_1',
+  requester: {
+    owner: 'work',
+    kind: 'task',
+    id: 'task_1',
+    token: '1',
+    team: 'team_1',
+  },
+  attempt: 1,
+  endedBy: 'turn',
+  outcome: 'completed',
+  failure: null,
+  exitCode: 0,
+  message: null,
+  stopped: false,
+  started: true,
+  askedAPerson: true,
+  handsOver: true,
+  reported: true,
+  report: {
+    next: 'review',
+    note: 'Fixed by #172 already.',
+    suggest: 'done',
+    files: [],
+  },
+  session: null,
+  claimedBy: null,
+  expiredLeases: 0,
+  endedAt: '2026-12-03T15:20:00.000Z',
+};
+
+describe('maintenance freeing the slot of a handed-back task', () => {
+  const handing = () => {
+    const handedBack = vi.fn(async (_input: object) => {});
+    const subscriber = subscriberOf(
+      'maintenance.free-slot-of-handed-back-task',
+      { following: { handedBack } },
+    );
+
+    return { handedBack, subscriber };
+  };
+
+  it('follows a task run that hands its task to a person, with what the agent suggests and why', async () => {
+    const { handedBack, subscriber } = handing();
+
+    await subscriber.handle(ENDED, anOutboxRecord());
+
+    expect(handedBack).toHaveBeenCalledOnce();
+    expect(handedBack.mock.calls[0]?.[0]).toMatchObject({
+      taskId: { value: 'task_1' },
+      suggest: 'done',
+      note: 'Fixed by #172 already.',
+    });
+  });
+
+  it('leaves a run that passes its task on, a run that failed, and a run of something else than a task', async () => {
+    const { handedBack, subscriber } = handing();
+    const report = ENDED.report ?? null;
+
+    for (const event of [
+      { ...ENDED, report: report && { ...report, next: 'code-review' } },
+      { ...ENDED, outcome: 'failed' as const },
+      { ...ENDED, requester: { ...ENDED.requester, kind: 'chat' } },
+      { ...ENDED, report: null },
+    ]) {
+      await subscriber.handle(event, anOutboxRecord());
+    }
+
+    expect(handedBack).not.toHaveBeenCalled();
   });
 });

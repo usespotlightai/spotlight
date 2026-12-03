@@ -4,8 +4,8 @@ import {
 } from '@identity/application/ports/session-reader.port';
 import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
 import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
-import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
+import { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { ENV } from '@platform/config/config.constants';
@@ -57,7 +57,7 @@ const withTimedJobsPaused = (app: INestApplication): void => {
   const jobs: readonly TimedJob[] = [
     app.get(AutoSearches),
     app.get(CheckRunFacts),
-    app.get(DetectUsagePatterns),
+    app.get(UsageDetectionSchedules),
     app.get(PurgeRunDigests),
     app.get(PurgeExpiredTombstones),
   ];
@@ -80,6 +80,16 @@ const resumedOnce = async (job: TimedJob, what: string): Promise<void> => {
 
 export const autoSearched = (app: INestApplication): Promise<void> =>
   resumedOnce(app.get(AutoSearches), 'automatic searches');
+
+export const usageDetectionLooked = async (
+  app: INestApplication,
+): Promise<void> => {
+  await resumedOnce(
+    app.get(UsageDetectionSchedules),
+    'usage pattern detection',
+  );
+  await app.get(UsageDetectionSchedules).idle();
+};
 
 export const expiredTombstonesPurged = (app: INestApplication): Promise<void> =>
   resumedOnce(app.get(PurgeExpiredTombstones), 'purging expired tombstones');

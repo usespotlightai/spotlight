@@ -75,7 +75,9 @@ export const canaryDtoOf = (canary: Canary): CanaryDto => {
     approvedBy:
       approval.by === 'person'
         ? `person:${approval.userId.value}`
-        : `review:${approval.login}`,
+        : approval.by === 'review'
+          ? `review:${approval.login}`
+          : 'spotlight',
     startedAt: canary.startedAt.toISOString(),
     endsAt: plan.endsAt.toISOString(),
     endedAt: end?.at.toISOString() ?? null,

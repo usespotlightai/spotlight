@@ -658,6 +658,107 @@ describe('following maintenance through', () => {
     );
   });
 
+  const followingHandBacks = (
+    filed: Pattern,
+    pullRequests: CompletedTask['pullRequests'],
+    saved: Pattern[],
+  ) =>
+    new FollowThrough(
+      partial<PatternRepository>({
+        fixedIn: async (taskId) =>
+          filed.fixedIn?.equals(taskId) ? filed : null,
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({
+        task: async (taskId) => ({
+          id: taskId,
+          workspaceId: filed.workspaceId,
+          teamId: filed.teamId,
+          lineId: filed.lineId,
+          title: 'Fix it',
+          pullRequests,
+        }),
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+  it('watches a pattern whose agent handed its task back as already fixed, freeing its slot (DOP-9)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_fixed', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'done',
+      note: 'Fixed already by #172.',
+    });
+
+    expect(saved.map((each) => [each.state, each.holdsSlot])).toEqual([
+      ['fixing', false],
+    ]);
+    expect(saved[0]?.fixingSince).toEqual(LATER);
+  });
+
+  it('gives a pattern back to the team with the agent’s reason when its cause is elsewhere, and does not file it again by itself (DOP-9)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_elsewhere', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'elsewhere',
+      note: 'The cause is the prompt of Code Review.',
+    });
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: {
+        at: LATER,
+        taskId,
+        reason: 'The cause is the prompt of Code Review.',
+      },
+    });
+  });
+
+  it('keeps the slot of a task handed to a person with a question, or with a pull request', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_asking', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: null,
+      note: 'Which retry limit do you want?',
+    });
+    await followingHandBacks(
+      filed,
+      [
+        {
+          url: 'https://github.com/acme/api/pull/7',
+          merged: false,
+          closed: false,
+        },
+      ],
+      saved,
+    ).handedBack({ taskId, suggest: 'done', note: 'Done.' });
+
+    expect(saved).toEqual([]);
+  });
+
   const handFixSweep = (now: Date) => {
     const marked = aSearchedPattern('pattern_marked', FIXED_AT)
       .searchEnded(ENDED_BECAUSE, FIXED_AT)
@@ -830,6 +931,7 @@ describe('following maintenance through', () => {
     files,
     searches: false,
     maxOpen: 2,
+    searchMaxOpen: 1,
     needsStation: false,
     station: null,
     stations: [],

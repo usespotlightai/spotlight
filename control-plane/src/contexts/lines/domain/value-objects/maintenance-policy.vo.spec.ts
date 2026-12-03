@@ -37,6 +37,37 @@ describe('the maintenance policy of a line', () => {
   });
 });
 
+describe('the slots of a line', () => {
+  it('keeps 2 maintenance tasks and 1 station search open at once apart, unless the line says otherwise, a line stored before the setting included (DOP-7)', () => {
+    expect(MaintenancePolicy.withDefaults({})).toMatchObject({
+      maxOpen: 2,
+      searchMaxOpen: 1,
+    });
+    expect(
+      MaintenancePolicy.withDefaults({ maxOpen: 3, searchMaxOpen: 2 }),
+    ).toMatchObject({ maxOpen: 3, searchMaxOpen: 2 });
+  });
+
+  it('refuses a number of open searches that is not a whole number from 1 to 20', () => {
+    for (const searchMaxOpen of [0, 21, 1.5]) {
+      expect(() => MaintenancePolicy.withDefaults({ searchMaxOpen })).toThrow(
+        new InvalidMaintenancePolicyError(
+          'searchMaxOpen',
+          'must be a whole number from 1 to 20',
+        ),
+      );
+    }
+  });
+
+  it('differs from one with other open searches', () => {
+    expect(
+      MaintenancePolicy.withDefaults({ searchMaxOpen: 2 }).equals(
+        MaintenancePolicy.withDefaults({}),
+      ),
+    ).toBe(false);
+  });
+});
+
 describe('the canary of a line', () => {
   it('tries an approved config on 30% of tasks for 14 days at a 0.05 margin and at most 0.10 of harm, and suggests the merge, unless the line says otherwise', () => {
     const canary = MaintenancePolicy.withDefaults({}).canary;

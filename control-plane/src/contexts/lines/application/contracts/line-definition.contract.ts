@@ -147,6 +147,7 @@ export type LineDefinitionMaintenance = {
   readonly enabled: boolean;
   readonly station?: string;
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly file: string;
   readonly search: string;
   readonly canary?: LineDefinitionCanary;

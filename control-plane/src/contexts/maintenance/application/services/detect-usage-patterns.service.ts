@@ -24,6 +24,7 @@ import {
   type MemoryHold,
   type UsageSettling,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { UsageDetectionScope } from '@maintenance/domain/aggregates/usage-detection-schedule.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -110,12 +111,9 @@ import type { WastedLookupsRead } from '@maintenance/domain/value-objects/wasted
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
-import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 interface DetectedPattern {
   readonly pattern: Pattern;
@@ -187,10 +185,8 @@ const handOffPairOf = (
   return from && to ? { from, to } : null;
 };
 
-export class DetectUsagePatterns implements PendingJobsPort {
+export class DetectUsagePatterns {
   readonly name = 'Usage pattern detection';
-
-  #sweptAt: Date | null = null;
 
   constructor(
     private readonly patterns: PatternRepository,
@@ -207,24 +203,15 @@ export class DetectUsagePatterns implements PendingJobsPort {
     private readonly reports: ErrorReportsPort,
   ) {}
 
-  async processDue(): Promise<void> {
-    const now = this.clock.now();
-
-    if (
-      this.#sweptAt &&
-      now.getTime() - this.#sweptAt.getTime() < SWEEP_EVERY_MS
-    ) {
-      return;
-    }
-
-    this.#sweptAt = now;
-    await this.sweep();
-  }
-
   async sweep(): Promise<void> {
     for (const line of await this.lines.all()) {
-      await this.reported(() => this.sweptLine(line));
+      await this.detected(line, 'sweep');
     }
+  }
+
+  // A sweep runs every detector on the line; a look at its digests runs only the detectors that read run digests.
+  detected(line: MaintainedLine, scope: UsageDetectionScope): Promise<void> {
+    return this.reported(() => this.sweptLine(line, scope));
   }
 
   private async reported(work: () => Promise<void>): Promise<void> {
@@ -235,7 +222,10 @@ export class DetectUsagePatterns implements PendingJobsPort {
     });
   }
 
-  private async sweptLine(line: MaintainedLine): Promise<void> {
+  private async sweptLine(
+    line: MaintainedLine,
+    scope: UsageDetectionScope,
+  ): Promise<void> {
     const known = new Map<string, readonly DetectedPattern[]>();
     const handOffs: Pattern[] = [];
     const byStation: Record<StationSweptDetector, Map<string, Pattern[]>> = {
@@ -289,16 +279,18 @@ export class DetectUsagePatterns implements PendingJobsPort {
     }
 
     for (const station of line.stations) {
-      await this.reported(() =>
-        this.sweptStation(line, station, known.get(station.id.value) ?? []),
-      );
-      await this.reported(() =>
-        this.sweptChecks(
-          line,
-          station,
-          byStation['checks-after-hand-over'].get(station.id.value) ?? [],
-        ),
-      );
+      if (scope === 'sweep') {
+        await this.reported(() =>
+          this.sweptStation(line, station, known.get(station.id.value) ?? []),
+        );
+        await this.reported(() =>
+          this.sweptChecks(
+            line,
+            station,
+            byStation['checks-after-hand-over'].get(station.id.value) ?? [],
+          ),
+        );
+      }
       await this.reported(() =>
         this.sweptDigests(line, station, {
           failing: byStation['failing-tool-call'].get(station.id.value) ?? [],
@@ -310,10 +302,12 @@ export class DetectUsagePatterns implements PendingJobsPort {
       );
     }
 
-    await this.reported(() => this.handOffsSwept(line, handOffs));
-    await this.reported(() =>
-      this.memoriesSwept(line, byStation['ineffective-memory']),
-    );
+    if (scope === 'sweep') {
+      await this.reported(() => this.handOffsSwept(line, handOffs));
+      await this.reported(() =>
+        this.memoriesSwept(line, byStation['ineffective-memory']),
+      );
+    }
   }
 
   private async handOffsSwept(

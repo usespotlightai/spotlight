@@ -3,6 +3,7 @@ import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 export type MaintenanceField =
   | 'station'
   | 'maxOpen'
+  | 'searchMaxOpen'
   | 'file'
   | 'search'
   | 'canary';

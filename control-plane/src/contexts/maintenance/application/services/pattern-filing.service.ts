@@ -215,6 +215,7 @@ export class PatternFiling {
               onLine,
               {
                 maxOpen: line.maxOpen,
+                searchMaxOpen: line.searchMaxOpen,
                 searchesOver,
                 tasks: line.station !== null,
                 searches: line.searches,

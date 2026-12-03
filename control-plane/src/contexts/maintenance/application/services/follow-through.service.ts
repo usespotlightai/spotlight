@@ -21,6 +21,7 @@ import {
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
 } from '@maintenance/domain/services/config-change-verdict';
+import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -138,6 +139,26 @@ export class FollowThrough implements PendingJobsPort {
         ),
       );
     }
+  }
+
+  // The agent of a pattern's task handed it back to a person with no pull request: the slot frees at once. Already fixed, the pattern is watched as after a completed task; with its cause elsewhere, it goes back to the team with the agent's reason.
+  async handedBack(input: {
+    taskId: TaskId;
+    suggest: string | null;
+    note: string | null;
+  }): Promise<void> {
+    const outcome = handBackOutcomeOf(input.suggest);
+    const task = outcome && (await this.work.task(input.taskId));
+
+    if (!task || task.pullRequests.length > 0) {
+      return;
+    }
+
+    await this.changed(input.taskId, (pattern, now) =>
+      outcome === 'fixed'
+        ? pattern.taskCompleted([], now, null)
+        : pattern.handedBack(input.taskId, input.note ?? '', now),
+    );
   }
 
   taskDismissed(taskId: TaskId): Promise<void> {

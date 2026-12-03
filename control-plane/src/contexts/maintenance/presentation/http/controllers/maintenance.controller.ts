@@ -4,6 +4,7 @@ import {
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
 import { FixPatternInConfigCommand } from '@maintenance/application/commands/fix-pattern-in-config.command';
+import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import type {
   GroupingSpendDto,
   LessonDto,
@@ -11,6 +12,7 @@ import type {
   PatternDetailDto,
   PatternMatchDto,
   PatternTaskDraftDto,
+  UsageSweepDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ListLessonsQuery } from '@maintenance/application/queries/list-lessons.query';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
@@ -34,6 +36,10 @@ import {
   TaskMaintenanceResponseDto,
 } from '@maintenance/presentation/http/dto/maintenance.response.dto';
 import {
+  SWEEP_DESCRIPTION,
+  UsageSweepResponseDto,
+} from '@maintenance/presentation/http/dto/usage-sweep.response.dto';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -46,6 +52,7 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiBody,
   ApiExtraModels,
@@ -122,6 +129,27 @@ export class MaintenanceController {
     return new LineMaintenanceResponseDto(
       await this.queryBus.execute<ListLinePatternsQuery, LineMaintenanceDto>(
         new ListLinePatternsQuery(teamId, lineId, user.id),
+      ),
+    );
+  }
+
+  @Post('lines/:lineId/maintenance/usage-sweep')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    operationId: 'sweepLineUsage',
+    summary: 'Run every usage pattern detector on a line now',
+    description: SWEEP_DESCRIPTION,
+  })
+  @ApiParam({ name: 'lineId', type: String })
+  @ApiAcceptedResponse({ type: UsageSweepResponseDto })
+  async sweepUsage(
+    @Param('teamId') teamId: string,
+    @Param('lineId') lineId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<UsageSweepResponseDto> {
+    return new UsageSweepResponseDto(
+      await this.commandBus.execute<SweepLineUsageCommand, UsageSweepDto>(
+        new SweepLineUsageCommand(lineId, { teamId, viewerId: user.id }),
       ),
     );
   }

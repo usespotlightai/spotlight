@@ -125,6 +125,9 @@ const columnsOf = (written: Pattern) => {
     fixRevertedBy: written.fixRevert?.by?.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
+    handedBackAt: written.handBack?.at ?? null,
+    handedBackBy: written.handBack?.taskId.value ?? null,
+    handBackReason: written.handBack?.reason ?? null,
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
       : null,

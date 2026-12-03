@@ -107,6 +107,7 @@ const filing = (pattern: Pattern) => {
       files: true,
       searches: false,
       maxOpen: 0,
+      searchMaxOpen: 1,
       needsStation: false,
       station: BUILD,
       stations: [BUILD, REVIEW],
@@ -190,6 +191,7 @@ const CHECKS_LINE: MaintainedLine = {
   files: false,
   searches: false,
   maxOpen: 1,
+  searchMaxOpen: 1,
   needsStation: false,
   station: BUILD,
   stations: [BUILD],
@@ -1004,41 +1006,39 @@ describe('filing station patterns to searches by itself', () => {
     expect(filed).toEqual([]);
   });
 
-  it('holds a slot while a pattern’s search still runs, and frees it once the search proposed a change', async () => {
+  it('holds a search slot while a pattern’s search still runs, and frees it once the search proposed a change', async () => {
     const running = searched(
       toolPattern('Skill', 'Unknown skill: release-notes'),
     );
-    const checks = checksPattern();
+    const next = missingBash();
 
-    const busy = searchFiling({ patterns: [running, checks] });
+    const busy = searchFiling({ patterns: [running, next] });
     await busy.service.fillSlots(CHECKS_LINE.id);
-    expect(busy.filed).toEqual([]);
+    expect(busy.asked).toEqual([]);
 
     const proposed = searchFiling({
-      patterns: [running, checks],
+      patterns: [running, next],
       progress: 'proposed',
     });
     await proposed.service.fillSlots(CHECKS_LINE.id);
-    expect(proposed.filed).toHaveLength(1);
+    expect(proposed.asked.map((each) => each.patternId)).toEqual([next.id]);
   });
 
-  it('holds a slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open', async () => {
+  it('holds a search slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open searches', async () => {
     const claimed = toolPattern(
       'Skill',
       'Unknown skill: release-notes',
     ).claimedForSearch(NOW);
-    const checks = checksPattern();
-    const { service, filed, asked } = searchFiling({
-      patterns: [claimed, checks],
+    const { service, asked } = searchFiling({
+      patterns: [claimed, missingBash()],
     });
 
     await service.fillSlots(CHECKS_LINE.id);
 
-    expect(filed).toEqual([]);
     expect(asked).toEqual([]);
   });
 
-  it('fills every free slot with searches it asked for, and stops at the line’s most open', async () => {
+  it('fills every free search slot, and stops at the line’s most open searches', async () => {
     const first = missingBash();
     const second = toolPattern(
       'Glob',
@@ -1048,12 +1048,38 @@ describe('filing station patterns to searches by itself', () => {
     const third = toolPattern('Skill', 'Unknown skill: changelog');
     const { service, asked } = searchFiling({
       patterns: [first, second, third],
-      line: { maxOpen: 2 },
+      line: { searchMaxOpen: 2 },
     });
 
     await service.fillSlots(CHECKS_LINE.id);
 
     expect(asked.map((each) => each.patternId)).toEqual([second.id, first.id]);
+  });
+
+  it('keeps tasks and searches apart: open maintenance tasks hold back no search, and a running search holds back no task', async () => {
+    const task = checksPattern('npm run lint');
+    const open = toolPattern('Glob', 'Unknown skill: glob');
+    const running = searched(
+      toolPattern('Skill', 'Unknown skill: release-notes'),
+    );
+    const both = searchFiling({
+      patterns: [task, missingBash()],
+      line: { maxOpen: 1, searchMaxOpen: 1 },
+    });
+
+    await both.service.fillSlots(CHECKS_LINE.id);
+
+    expect(both.filed).toHaveLength(1);
+    expect(both.asked).toHaveLength(1);
+
+    const searching = searchFiling({
+      patterns: [running, open, checksPattern()],
+    });
+
+    await searching.service.fillSlots(CHECKS_LINE.id);
+
+    expect(searching.asked).toEqual([]);
+    expect(searching.filed).toHaveLength(1);
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

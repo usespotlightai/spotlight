@@ -160,6 +160,13 @@ export interface PatternFixRevert {
   readonly fix: PullRequestUrl | null;
 }
 
+// The agent of its maintenance task handed the task back without a change, since the cause is not in the code it works on. Kept while the pattern waits for the team, so that Spotlight does not file it to a task again by itself.
+export interface PatternHandBack {
+  readonly at: Date;
+  readonly taskId: TaskId;
+  readonly reason: string;
+}
+
 // The config change a station search proposed for it merged: by which pull request, when, and Spotlight's before/after verdict once the window after the merge passed. Kept until the pattern goes to another search or the change is undone, so the verdict outlives a reopen and a fix by other means.
 export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
@@ -243,6 +250,7 @@ interface WaitingForTheTeam {
   readonly searchRefusal: PatternSearchRefusal | null;
   readonly configFix: UnappliedConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
+  readonly handBack: PatternHandBack | null;
 }
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
@@ -303,6 +311,7 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  handBack: null,
 };
 
 // What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or showed no effect on the pattern.
@@ -865,7 +874,8 @@ export class Pattern extends EventRecorder {
     return (
       this.s.type === 'codebase' &&
       this.state === 'surfaced' &&
-      this.fixRevert === null
+      this.fixRevert === null &&
+      this.handBack === null
     );
   }
 
@@ -877,7 +887,9 @@ export class Pattern extends EventRecorder {
     return (
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
+      // A search that found no replay can prove a fix leaves it to one that proposes a change for a canary; one stopped without a verdict, to another a day later.
       (end === null ||
+        end.waitsFor === 'canary' ||
         (end.waitsFor === 'retry' &&
           now.getTime() - end.at.getTime() >= SEARCH_RESTARTED_AFTER_MS)) &&
       this.fixRevert === null &&
@@ -889,6 +901,10 @@ export class Pattern extends EventRecorder {
   // It waits for a station search it went to, until its change merges, or for one it is being filed to.
   waitsForSearch(now: Date): boolean {
     return this.awaitsConfigChange || this.filingBlock(now) === 'search-asked';
+  }
+
+  get handBack(): PatternHandBack | null {
+    return this.waitingForTheTeam?.handBack ?? null;
   }
 
   get searchRefusal(): PatternSearchRefusal | null {
@@ -1897,6 +1913,23 @@ export class Pattern extends EventRecorder {
           : null,
       },
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
+  // The agent of the task it was filed to handed the task back with no pull request, since the cause is not in the code: the slot frees, and the pattern waits for the team with the agent's reason.
+  handedBack(taskId: TaskId, reason: string, now: Date): Pattern {
+    if (this.state !== 'filed' || !this.fixedIn?.equals(taskId)) {
+      return this;
+    }
+
+    const told = reason.trim();
+
+    return this.surfaced('handBack', now, {
+      handBack: {
+        at: now,
+        taskId,
+        reason: nonEmpty(told) ? told : 'The agent gave no reason.',
+      },
     });
   }
 

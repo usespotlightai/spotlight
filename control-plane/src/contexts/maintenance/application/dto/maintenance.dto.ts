@@ -91,6 +91,12 @@ export interface PatternFixRevertDto {
   readonly fixNumber: number | null;
 }
 
+export interface PatternHandBackDto {
+  readonly at: string;
+  readonly taskId: string;
+  readonly reason: string;
+}
+
 // A pattern a search found: enough to name it and open it.
 export interface PatternMatchDto {
   readonly id: string;
@@ -129,6 +135,7 @@ interface PatternBaseDto {
   readonly searchRefusal: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
+  readonly handBack: PatternHandBackDto | null;
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
@@ -233,6 +240,7 @@ export interface LineMaintenanceDto {
   readonly searches: boolean;
   readonly maxOpen: number;
   readonly open: number;
+  readonly searchMaxOpen: number;
   readonly station: string | null;
   readonly needsStation: boolean;
   readonly measures: MaintenanceMeasures;
@@ -265,6 +273,11 @@ export interface CheckCorrectionsDto {
   readonly summary: string;
   readonly setups: Readonly<Record<string, string>>;
   readonly corrections: readonly CheckCorrectionDto[];
+}
+
+export interface UsageSweepDto {
+  readonly lineId: string;
+  readonly sweepDueAt: string;
 }
 
 export interface RunDigestsRebuildDto {

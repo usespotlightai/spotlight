@@ -5041,6 +5041,52 @@
         ]
       }
     },
+    "/teams/{teamId}/lines/{lineId}/maintenance/usage-sweep": {
+      "post": {
+        "description": "Spotlight sweeps every usage pattern detector over the runs of each line every 6 hours, on a schedule it keeps across restarts, and runs the detectors that read run digests, such as failing tool calls and retry loops, about 2 minutes after a run of the line is digested. This makes the sweep of the line due now: it runs within seconds, and the patterns it surfaces show in the line’s patterns. The next sweep then comes 6 hours later.",
+        "operationId": "sweepLineUsage",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSweepResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "Run every usage pattern detector on a line now",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/grouping-spend": {
       "get": {
         "operationId": "readGroupingSpend",
@@ -15472,6 +15518,30 @@
           "fixNumber"
         ]
       },
+      "PatternHandBackResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T15:20:00.000Z"
+          },
+          "taskId": {
+            "type": "string",
+            "example": "task_1",
+            "description": "The task handed back"
+          },
+          "reason": {
+            "type": "string",
+            "example": "The cause is the prompt of Code Review, not the code.",
+            "description": "Why, as the agent’s hand-over note says"
+          }
+        },
+        "required": [
+          "at",
+          "taskId",
+          "reason"
+        ]
+      },
       "FixProofKind": {
         "type": "string",
         "enum": [
@@ -15846,6 +15916,16 @@
               }
             ]
           },
+          "handBack": {
+            "nullable": true,
+            "description": "When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternHandBackResponseDto"
+              }
+            ]
+          },
           "fixProofs": {
             "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
             "type": "array",
@@ -15950,6 +16030,7 @@
           "searchRefusal",
           "configFix",
           "fixRevert",
+          "handBack",
           "fixProofs",
           "dismissedUntil",
           "route",
@@ -16408,6 +16489,16 @@
               }
             ]
           },
+          "handBack": {
+            "nullable": true,
+            "description": "When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternHandBackResponseDto"
+              }
+            ]
+          },
           "fixProofs": {
             "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
             "type": "array",
@@ -16502,6 +16593,7 @@
           "searchRefusal",
           "configFix",
           "fixRevert",
+          "handBack",
           "fixProofs",
           "dismissedUntil",
           "route",
@@ -16625,6 +16717,11 @@
             "example": 1,
             "description": "Maintenance tasks open now"
           },
+          "searchMaxOpen": {
+            "type": "number",
+            "example": 1,
+            "description": "How many station searches the line asks for by itself at once, apart from its maintenance tasks"
+          },
           "station": {
             "type": "string",
             "nullable": true,
@@ -16674,11 +16771,30 @@
           "searches",
           "maxOpen",
           "open",
+          "searchMaxOpen",
           "station",
           "needsStation",
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "UsageSweepResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "sweepDueAt": {
+            "type": "string",
+            "example": "2026-12-03T15:20:00.000Z",
+            "description": "When the sweep is due: now, or the sweep already due. Spotlight runs it within seconds, and the patterns it surfaces show in the line’s patterns"
+          }
+        },
+        "required": [
+          "lineId",
+          "sweepDueAt"
         ]
       },
       "GroupingSpendResponseDto": {

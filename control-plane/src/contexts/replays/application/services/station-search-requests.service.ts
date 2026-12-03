@@ -109,6 +109,8 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
       runId: RunId.of(each.runId),
       taskId: TaskId.of(each.taskId),
     })),
+    proof: pattern.proof ?? 'replay',
+    removesSkills: pattern.removesSkills ?? false,
   });
 
 const canaryVerdictOf = (

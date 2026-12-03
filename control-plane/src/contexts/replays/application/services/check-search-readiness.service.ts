@@ -117,6 +117,7 @@ export class CheckSearchReadiness {
     const split = this.splitOf(
       id,
       set,
+      aim,
       input.schedule,
       aim === null
         ? []
@@ -215,12 +216,13 @@ export class CheckSearchReadiness {
   private splitOf(
     id: SearchId,
     set: ReplaySet,
+    aim: PatternAim | null,
     schedule: StationSearchSchedule,
     spent: readonly TaskId[],
   ): SplitReading {
     return HeldOutSplit.tryDraw({
       searchId: id,
-      entries: set.entries,
+      entries: aim ? aim.splitOf(set.entries) : set.entries,
       hash: (text) => this.hash.sha256(text),
       excluding: [...schedule.searchedTasks, ...spent],
     });
@@ -234,6 +236,11 @@ export class CheckSearchReadiness {
     policy: SearchPolicy,
     budget: SearchBudget,
   ): boolean {
+    // Proposing for a canary, a bound it cannot power is only noted: the canary is the proof.
+    if (aim?.provesOnCanary) {
+      return false;
+    }
+
     const control = new Set(
       set.entries
         .filter((each) => aim === null || !aim.isPatternTask(each.taskId))

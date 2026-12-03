@@ -270,7 +270,13 @@ export class Search extends EventRecorder {
       );
     }
 
-    if (!input.split.covers(set.runs)) {
+    if (
+      !input.split.covers(
+        (aim ? aim.splitOf(set.entries) : set.entries).map(
+          (each) => each.runId,
+        ),
+      )
+    ) {
       throw new InvalidSearchError(
         'must split exactly the runs of its replay set',
       );
@@ -423,12 +429,13 @@ export class Search extends EventRecorder {
     return this.state.aim;
   }
 
-  // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern.
+  // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern; a search that proposes for a canary never replays the pattern's tasks.
   get awaitsReproduction(): boolean {
     return (
       this.state.stage.kind === 'seeding' &&
       this.state.seed.replay.hasEnded &&
       this.state.aim !== null &&
+      !this.state.aim.provesOnCanary &&
       this.state.aim.reproduction === null
     );
   }
@@ -1029,15 +1036,20 @@ export class Search extends EventRecorder {
     const ceilings = this.ceilingSplit;
 
     if (seed.replay.is(replayId)) {
+      // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
+      const partOfSet = this.state.aim?.provesOnCanary === true;
+
       return {
         replayId,
         candidateId: seed.candidateId,
-        baseline: true,
-        calibration: calibrates,
+        baseline: !partOfSet,
+        calibration: calibrates && !partOfSet,
         ceiling: ceilings.seedReplay,
         unpricedRate: ceilings.perRun,
         repeats: budget.seedRepeats,
-        runSubset: null,
+        runSubset: partOfSet
+          ? [...split.searchedRuns, ...split.heldOutRuns]
+          : null,
         pairwiseReferenceId: null,
       };
     }
@@ -1404,8 +1416,13 @@ export class Search extends EventRecorder {
           proposal.candidateId.equals(candidateId) &&
           proposal.replay.hasFinished,
       );
-    const chosen =
-      objective === 'pattern'
+    // A search that proposes for a canary holds out what it found, for more control tasks to bound its loss on.
+    const chosen = this.state.aim?.provesOnCanary
+      ? rankedOf(
+          scores.candidates.filter((each) => finished(each.candidateId)),
+          'success',
+        )
+      : objective === 'pattern'
         ? patternHeldOutOf(scores, drops ?? new Map(), finished)
         : rankedOf(
             frontierOf([scores.seed, ...scores.candidates], objective).filter(
