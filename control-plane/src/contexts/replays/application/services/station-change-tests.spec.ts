@@ -206,6 +206,7 @@ const finished = (id: string, spent: number): Search =>
     NOW,
     searchRunIds(),
     true,
+    true,
   );
 
 const withSet = async (set: ReplaySet) => {

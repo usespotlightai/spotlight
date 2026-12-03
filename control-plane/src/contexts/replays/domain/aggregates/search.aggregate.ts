@@ -741,6 +741,12 @@ export class Search extends EventRecorder {
     return this.state.seed.replay.end === 'ceiling-reached';
   }
 
+  private get goesOnAfterSeed(): boolean {
+    return this.hasRequests
+      ? this.leavesRoomForRequests
+      : this.state.agent !== null && this.affordsIteration;
+  }
+
   private get leavesRoomForRequests(): boolean {
     return !this.spent
       .plus(this.ceilingSplit.heldOutReserve)
@@ -1014,12 +1020,7 @@ export class Search extends EventRecorder {
         return noted.searchingAt(at, runIds);
       }
 
-      if (
-        end === 'ceiling-reached' &&
-        noted.hasRequests &&
-        noted.leavesRoomForRequests &&
-        !judgedNone
-      ) {
+      if (end === 'ceiling-reached' && !judgedNone && noted.goesOnAfterSeed) {
         return noted.searchingAt(at, runIds);
       }
 
