@@ -18,6 +18,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -48,6 +49,20 @@ const countedOf = (
   return counted ? correction.attributedTo(counted) : change;
 };
 
+// How many held corrections each pattern holds, for the log.
+const heldByPattern = (
+  held: ReadonlyMap<string, readonly string[]>,
+): Record<string, number> => {
+  const counts: Record<string, number> = {};
+
+  for (const patterns of held.values()) {
+    for (const each of patterns) {
+      counts[each] = (counts[each] ?? 0) + 1;
+    }
+  }
+  return counts;
+};
+
 // Gives the corrections recorded before review feedback went to the run that wrote what it is about to that run, and moves their patterns with them. A pattern that leaves its search says so, and the search stops once no pattern waits for it.
 export class AttributeCorrections implements PendingJobsPort {
   readonly name = 'Correction attribution';
@@ -71,27 +86,49 @@ export class AttributeCorrections implements PendingJobsPort {
       return;
     }
 
-    const due = await this.corrections.unattributed(MAX_AT_ONCE);
+    let attributed = 0;
+    const held = new Map<string, readonly string[]>();
+    let after: Correction | null = null;
 
-    if (due.length === 0) {
-      return;
+    // Pages past corrections held by earlier pages, so a long hold never starves the rest of the queue.
+    for (;;) {
+      const due = await this.corrections.unattributed(MAX_AT_ONCE, after);
+      const last = itemAt(due, due.length - 1);
+
+      if (!last) {
+        break;
+      }
+
+      const found = await this.attributionsOf(due);
+      const kept = await this.transaction.inTransaction(async () => {
+        const holding = await this.patternsMoved(found, now);
+
+        await this.corrections.attributed(
+          due
+            .filter((each) => !holding.has(each.id.value))
+            .map((each) => each.id),
+        );
+        return holding;
+      });
+
+      attributed += due.length - kept.size;
+      kept.forEach((patterns, id) => held.set(id, patterns));
+      after = last;
+
+      if (due.length < MAX_AT_ONCE) {
+        break;
+      }
     }
 
-    const found = await this.attributionsOf(due);
-    const held = await this.transaction.inTransaction(async () => {
-      const kept = await this.patternsMoved(found, now);
-
-      await this.corrections.attributed(
-        due.filter((each) => !kept.has(each.id.value)).map((each) => each.id),
-      );
-      return kept;
-    });
+    if (attributed === 0 && held.size === 0) {
+      return;
+    }
 
     // A pattern being filed or fixed keeps its members a while: their corrections are tried again later.
     this.#restsUntil =
       held.size > 0 ? new Date(now.getTime() + HELD_RETRY_MS) : null;
     this.logger.info(
-      { attributed: due.length - held.size, held: held.size },
+      { attributed, held: held.size, heldBy: heldByPattern(held) },
       'Attributed corrections recorded before they went to the run that wrote the code',
     );
   }
@@ -121,18 +158,18 @@ export class AttributeCorrections implements PendingJobsPort {
     return found;
   }
 
-  // Saves each correction where it now counts, and moves pattern members to the run each pattern counts them against. Returns the corrections whose patterns keep their members for now.
+  // Saves each correction where it now counts, and moves pattern members to the run each pattern counts them against. Returns the corrections whose patterns keep their members for now, with those patterns.
   private async patternsMoved(
     found: readonly Attribution[],
     now: Date,
-  ): Promise<Set<string>> {
+  ): Promise<Map<string, string[]>> {
     const lineIds = new Map<string, LineId>(
       found.map((each) => [
         each.correction.lineId.value,
         each.correction.lineId,
       ]),
     );
-    const kept = new Set<string>();
+    const kept = new Map<string, string[]>();
 
     for (const lineId of lineIds.values()) {
       const line = await this.lines.line(lineId);
@@ -177,7 +214,14 @@ export class AttributeCorrections implements PendingJobsPort {
         }
 
         if (pattern.keepsMembers) {
-          elsewhere.forEach((each) => kept.add(each.correctionId.value));
+          const holder = `${pattern.key} (${pattern.state})`;
+
+          elsewhere.forEach((each) =>
+            kept.set(each.correctionId.value, [
+              ...(kept.get(each.correctionId.value) ?? []),
+              holder,
+            ]),
+          );
           continue;
         }
 
