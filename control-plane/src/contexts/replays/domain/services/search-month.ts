@@ -61,6 +61,13 @@ export interface MonthSpending {
 
 export type MonthTally = Readonly<Record<SpendPool, Money>>;
 
+// A running canary holds its ceiling until its extra spend passes it, as a running search does; an ended one counts what it cost.
+const canaryCommitment = (canary: Canary): number => {
+  const extra = Math.max(0, canary.reading?.extraCost ?? 0);
+
+  return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
+};
+
 // The month of a line from its searches, what judging their runs cost, and its canaries, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
@@ -88,10 +95,7 @@ export const monthSpendingOf = (input: {
     canaryExtra: input.canaries
       .filter((each) => each.plan.currency === currency)
       .reduce(
-        (sum, each) =>
-          sum.plus(
-            Money.of(Math.max(0, each.reading?.extraCost ?? 0), currency),
-          ),
+        (sum, each) => sum.plus(Money.of(canaryCommitment(each), currency)),
         Money.none(currency),
       ),
   };

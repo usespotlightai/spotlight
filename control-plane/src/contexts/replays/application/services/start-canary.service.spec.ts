@@ -96,16 +96,16 @@ const starting = (canaryCommitted: number) =>
   );
 
 describe('StartCanary', () => {
-  it('refuses to start once the line’s canary proposals and canaries spent the month’s canary ceiling, and says how to raise it', async () => {
+  it('refuses to start a canary whose ceiling no longer fits the line’s canary month, and says how to raise it', async () => {
     expect(
-      await starting(20).start(ConfigPullRequestId.of('pr_1'), {
+      await starting(12).start(ConfigPullRequestId.of('pr_1'), {
         by: 'spotlight',
       }),
     ).toEqual({
       outcome: 'refused',
       reason: 'canary-month-spent',
       detail:
-        "the line's canary proposals and canaries committed 20.00 USD of this month's canary ceiling, 20.00 USD. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform",
+        "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform",
     });
   });
 });

@@ -155,7 +155,7 @@ describe('the month tally', () => {
     expect(nearlySpent(ceilings, tallied(40))).toBe(true);
   });
 
-  it('sums each search’s judging and what canaries cost over live, in the line’s currency', () => {
+  it('sums each search’s judging and what canaries cost over live, a running one at least at its ceiling, in the line’s currency', () => {
     const judging = (searchId: string, amount: number, currency = 'USD') => ({
       workspaceId: WorkspaceId.of('ws_1'),
       purpose: 'replays.change-judge',
@@ -164,9 +164,10 @@ describe('the month tally', () => {
       spent: Money.of(amount, currency),
       at: new Date(),
     });
-    const canary = (extraCost: number, currency = 'USD') =>
+    const canary = (extraCost: number, currency = 'USD', isRunning = false) =>
       partial<Canary>({
-        plan: partial<Canary['plan']>({ currency }),
+        isRunning,
+        plan: partial<Canary['plan']>({ currency, ceiling: 10 }),
         reading: partial<NonNullable<Canary['reading']>>({ extraCost }),
       });
     const spent = monthSpendingOf({
@@ -177,7 +178,13 @@ describe('the month tally', () => {
         judging('b', 2),
         judging('b', 9, 'EUR'),
       ],
-      canaries: [canary(3), canary(-1), canary(4, 'EUR')],
+      canaries: [
+        canary(3),
+        canary(-1),
+        canary(4, 'EUR'),
+        canary(2, 'USD', true),
+        canary(12, 'USD', true),
+      ],
       currency: 'USD',
     });
 
@@ -187,6 +194,7 @@ describe('the month tally', () => {
         ['b', usd(2)],
       ]),
     );
-    expect(spent.canaryExtra).toEqual(usd(3));
+    // Running canaries hold their ceiling of 10 until they spend past it.
+    expect(spent.canaryExtra).toEqual(usd(3 + 10 + 12));
   });
 });

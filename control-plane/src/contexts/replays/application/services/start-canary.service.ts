@@ -23,9 +23,10 @@ import {
   type StationBaseline,
 } from '@replays/domain/services/canary-horizon';
 import type { CanaryOutlook } from '@replays/domain/services/canary-route';
+import { fitsMonth } from '@replays/domain/services/search-month';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import type { Money } from '@replays/domain/value-objects/money.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -182,7 +183,7 @@ export class StartCanary {
     }
 
     const spent = live.search
-      ? await this.monthSpent(lineId, live.search, now)
+      ? await this.monthSpent(lineId, live.search, ceiling, now)
       : null;
 
     if (spent !== null) {
@@ -297,18 +298,24 @@ export class StartCanary {
     return newest?.because === 'pattern-unclear';
   }
 
-  // A canary may start while the line's canary proposals and canaries left any of the month's canary ceiling; its own ceiling bounds what it adds.
+  // A canary starts when its ceiling fits what is left of the line's canary month, as a search must fit its own.
   private async monthSpent(
     lineId: LineId,
     policy: SearchPolicy,
+    ceiling: { readonly amount: number; readonly currency: string },
     now: Date,
   ): Promise<string | null> {
     const { ceilings, tally } = await this.months.of(lineId, policy, now);
     const amount = (of: Money) => `${of.amount.toFixed(2)} ${of.currency}`;
 
-    return tally.canary.meets(ceilings.canary)
-      ? `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform`
-      : null;
+    return fitsMonth(
+      ceilings,
+      tally,
+      'canary',
+      Money.of(ceiling.amount, ceiling.currency),
+    )
+      ? null
+      : `the line's canary proposals and canaries committed ${amount(tally.canary)} of this month's canary ceiling, ${amount(ceilings.canary)}, and a canary holds up to ${ceiling.amount.toFixed(2)} ${ceiling.currency}. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform`;
   }
 
   // A person and a review approving the same pull request at once start one canary.
