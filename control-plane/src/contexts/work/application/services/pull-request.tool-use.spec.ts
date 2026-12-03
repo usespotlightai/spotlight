@@ -7,12 +7,14 @@ import type { TaskToolContext } from '@work/application/ports/integration-tools.
 import type { OpenPullRequest } from '@work/application/services/open-pull-request.service';
 import { PullRequestToolUse } from '@work/application/services/pull-request.tool-use';
 import { InvalidPullRequestTitleError } from '@work/domain/exceptions/invalid-pull-request-title.error';
+import { InvalidTaskTitleError } from '@work/domain/exceptions/invalid-task-title.error';
 import { InvalidToolInputError } from '@work/domain/exceptions/invalid-tool-input.error';
 import {
   builtInTool,
   PULL_REQUEST,
 } from '@work/domain/value-objects/built-in-tools';
 import { PullRequestTitle } from '@work/domain/value-objects/pull-request-title.vo';
+import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -37,7 +39,18 @@ const using = () => {
     },
   });
 
-  return { opened, tool: new PullRequestToolUse(opening) };
+  const rests: { title: string; pullRequest: string }[] = [];
+  const proposer = {
+    proposeRest: async (
+      _context: TaskToolContext,
+      rest: { title: TaskTitle; pullRequest: string },
+    ) => {
+      rests.push({ title: rest.title.value, pullRequest: rest.pullRequest });
+      return 2;
+    },
+  };
+
+  return { opened, rests, tool: new PullRequestToolUse(opening, proposer) };
 };
 
 const DECLARED = builtInTool(PULL_REQUEST)?.declared;
@@ -102,6 +115,55 @@ describe('PullRequestToolUse', () => {
     await expect(
       tool.call(CONTEXT, ToolInputs.of({ title: '   ' })),
     ).rejects.toThrow(InvalidPullRequestTitleError);
+    expect(opened).toEqual([]);
+  });
+
+  it('proposes the rest of a task it opens only part of, and says so (R8-11)', async () => {
+    const { tool, rests } = using();
+
+    await expect(
+      tool.call(
+        CONTEXT,
+        ToolInputs.of({
+          title: 'web: show times in a chosen zone',
+          rest: '  CLI: --tz and TIDEPOOL_TZ ',
+        }),
+      ),
+    ).resolves.toEqual({
+      url: 'https://github.com/acme/widgets/pull/7',
+      rest: {
+        proposal: 2,
+        next: expect.stringContaining('blocked by this one') as unknown,
+      },
+    });
+    expect(rests).toEqual([
+      {
+        title: 'CLI: --tz and TIDEPOOL_TZ',
+        pullRequest: 'https://github.com/acme/widgets/pull/7',
+      },
+    ]);
+  });
+
+  it('proposes nothing where no rest is named', async () => {
+    const { tool, rests } = using();
+
+    await tool.call(
+      CONTEXT,
+      ToolInputs.of({ title: 'Fix the queue', rest: ' ' }),
+    );
+
+    expect(rests).toEqual([]);
+  });
+
+  it('opens nothing for a rest it cannot title', async () => {
+    const { tool, opened } = using();
+
+    await expect(
+      tool.call(
+        CONTEXT,
+        ToolInputs.of({ title: 'Fix the queue', rest: 'x'.repeat(1000) }),
+      ),
+    ).rejects.toThrow(InvalidTaskTitleError);
     expect(opened).toEqual([]);
   });
 });

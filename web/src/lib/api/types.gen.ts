@@ -19035,7 +19035,7 @@ export type SendTaskMessageErrors = {
    */
   404: unknown;
   /**
-   * The message answers a question that another person is the assignee of
+   * The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)
    */
   409: unknown;
 };

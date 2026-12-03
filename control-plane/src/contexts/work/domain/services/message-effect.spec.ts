@@ -104,6 +104,43 @@ describe('MessageEffect', () => {
     });
   });
 
+  describe('toTask', () => {
+    it('addresses the current run where it waits on an answer, so a message to the task answers it (R8-7)', () => {
+      expect(MessageEffect.toTask(task({ pending: question }))).toEqual(
+        CURRENT_RUN,
+      );
+      expect(MessageEffect.toTask(task({ pending: connectionOfBen }))).toEqual(
+        CURRENT_RUN,
+      );
+    });
+
+    it('addresses the task itself where no run waits on an answer', () => {
+      expect(MessageEffect.toTask(task())).toBe(TO_THE_TASK);
+      expect(
+        MessageEffect.toTask(task({ running: false, pending: question })),
+      ).toBe(TO_THE_TASK);
+      expect(MessageEffect.toTask(task({ pending: approvalOfBen }))).toBe(
+        TO_THE_TASK,
+      );
+    });
+  });
+
+  describe('awaitsDecision', () => {
+    it('holds only where the run waits on an approval, which a message cannot answer', () => {
+      expect(
+        MessageEffect.awaitsDecision(task({ pending: approvalOfBen })),
+      ).toBe(true);
+      expect(MessageEffect.awaitsDecision(task({ pending: question }))).toBe(
+        false,
+      );
+      expect(
+        MessageEffect.awaitsDecision(
+          task({ running: false, pending: approvalOfBen }),
+        ),
+      ).toBe(false);
+    });
+  });
+
   describe('answers', () => {
     it('answers through the current run of the task', () => {
       expect(MessageEffect.answers(true, CURRENT_RUN)).toBe(true);

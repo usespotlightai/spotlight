@@ -11,6 +11,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
@@ -26,6 +27,8 @@ import { MessageSending } from '@work/application/services/message-sending.servi
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
+import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import {
   lineMapOf,
@@ -38,6 +41,8 @@ import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TeamMembers } from '@work/domain/value-objects/team-members.vo';
 import { TeamStanding } from '@work/domain/value-objects/team-standing.vo';
+import { ToolCall } from '@work/domain/value-objects/tool-call.vo';
+import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -273,5 +278,58 @@ describe('a task whose agent did not start', () => {
     await expect(world(waiting()).start(OUTSIDER)).rejects.toThrow(
       'Task task_1 not found.',
     );
+  });
+});
+
+describe('a message to a task whose run waits on a person (R8-7)', () => {
+  const RUN = RunId.of('run_1');
+  const asking = (body: string) => ({
+    line: null,
+    body: TaskNoteBody.of(body),
+    at: NOW,
+    voice: Voice.station(RUN),
+  });
+  const running = () =>
+    Task.rehydrate({
+      ...Task.add({
+        line,
+        at: REVIEW,
+        title: TaskTitle.of('Fix the queue'),
+        rank: TaskRank.of('i'),
+        createdBy: OWNER,
+        now: NOW,
+        newId: () => 'task_1',
+      }),
+      currentRunId: RUN,
+    });
+
+  it('answers the question the run waits on, as a message to the run does', async () => {
+    const asked = running().putToAPerson(RUN, asking('Which queue?'));
+
+    await expect(world(asked).send('The default one.')).resolves.toEqual({
+      kind: 'sent',
+    });
+
+    expect(saved?.pendingConversation).toBeNull();
+    expect(saved?.currentRunId).toEqual(RUN);
+  });
+
+  it('refuses, naming the run, where the run waits on an approval, and keeps nothing', async () => {
+    const call = ApprovalSubject.toolCall(
+      ToolCall.of(Tool.of('linear.comment'), ToolInputs.of({ issue: 'ENG-1' })),
+    );
+    const { task } = running().clearFor(
+      call,
+      ApprovalNeeded.of('linear.comment', 'It posts publicly.'),
+      asking('Approve linear.comment?'),
+      RUN,
+      null,
+    );
+
+    await expect(world(task).send('Go ahead.')).resolves.toEqual({
+      kind: 'awaits-decision',
+      runId: 'run_1',
+    });
+    expect(saved).toBeUndefined();
   });
 });

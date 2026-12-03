@@ -66,6 +66,24 @@ export const MessageEffect = {
     };
   },
 
+  /** A message to the task answers the question its run waits on, as a message to that run does. */
+  toTask(task: Pick<MessagedTask, 'running' | 'pending'>): MessageAddress {
+    return task.running &&
+      task.pending !== null &&
+      ConversationAudience.answeredByMessage(task.pending.ask)
+      ? { toRun: true, currentRun: true, atTaskStation: true }
+      : TO_THE_TASK;
+  },
+
+  /** Its run waits on a decision, as on an approval, which a message cannot give. */
+  awaitsDecision(task: Pick<MessagedTask, 'running' | 'pending'>): boolean {
+    return (
+      task.running &&
+      task.pending !== null &&
+      !ConversationAudience.answeredByMessage(task.pending.ask)
+    );
+  },
+
   stationOn(line: LineMap | null, stationId: StationId): StationFacts {
     return {
       harnessed: Boolean(line?.stationAt(stationId)?.harness),
