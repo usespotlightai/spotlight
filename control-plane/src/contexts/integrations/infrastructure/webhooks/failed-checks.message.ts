@@ -17,6 +17,9 @@ const SUMMARY_CHARACTERS = 2_000;
 
 const CHECKS_DETAILED = 5;
 
+// Past this, further checks are named but not detailed, so the failed tests of many checks cannot swamp the brief.
+const DETAILS_CHARACTERS = 12_000;
+
 const COMMIT_SHOWN = 7;
 
 export interface FailedChecks {
@@ -127,17 +130,26 @@ const baseStateOf = (baseChecks: BaseChecks): string => {
   }
 };
 
-const onMerge = (checks: readonly FailedCheck[]): boolean =>
-  checks.some((each) => each.tested === 'merge') ||
-  checks.every((each) => each.tested === null);
+type Ran = 'merge' | 'maybe-merge' | 'head';
 
-const mergeInstruction = (base: string | null): string => {
+const ranOn = (checks: readonly FailedCheck[]): Ran => {
+  if (checks.some((each) => each.tested === 'merge')) {
+    return 'merge';
+  }
+
+  return checks.some((each) => each.tested === null) ? 'maybe-merge' : 'head';
+};
+
+const mergeInstruction = (base: string | null, ran: Ran): string => {
   const merged = nonEmpty(base)
     ? `\`git fetch origin ${base} && git merge --no-edit origin/${base}\``
     : '`git merge` the latest base branch';
+  const from = `a failure can come from ${branchOf(base)} or from how this change meets it, even when the branch alone passes.`;
 
   return [
-    `The checks of a pull request test this branch merged with ${branchOf(base)}, so a failure can come from ${branchOf(base)} or from how this change meets it, even when the branch alone passes.`,
+    ran === 'merge'
+      ? `A check that ran on the merge with ${branchOf(base)} tested more than this branch, so ${from}`
+      : `GitHub Actions runs the pull_request workflows of a pull request on its merge with ${branchOf(base)}; if these checks ran so, ${from}`,
     `Before you conclude, reproduce it on the merge: ${merged} locally, then run the failed tests.`,
     `If they fail there and ${branchOf(base)} alone fails them too, ${branchOf(base)} is broken: say so, name the tests and what in ${branchOf(base)} breaks them, and offer to fix it; a re-run would fail the same way.`,
     'If they fail only on the merge, fix this branch.',
@@ -148,21 +160,44 @@ const mergeInstruction = (base: string | null): string => {
 const OUTSIDE_THE_CHANGE =
   'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.';
 
+const withinBudget = (details: readonly string[]): string[] => {
+  const kept: string[] = [];
+  let used = 0;
+
+  for (const each of details) {
+    if (kept.length > 0 && used + each.length > DETAILS_CHARACTERS) {
+      break;
+    }
+
+    kept.push(each);
+    used += each.length;
+  }
+
+  return kept;
+};
+
 export const failedChecksMessage = ({
   checks,
   base,
   baseChecks,
-}: FailedChecks): string | null =>
-  checks.length > 0
-    ? [
-        `Failed: ${checks.map((check) => check.name).join(', ')}.`,
-        ...checks
-          .map((each) => detailOf(each, base))
-          .filter((each) => each !== null)
-          .slice(0, CHECKS_DETAILED),
-        baseChecks ? baseStateOf(baseChecks) : null,
-        onMerge(checks) ? mergeInstruction(base) : OUTSIDE_THE_CHANGE,
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-    : null;
+}: FailedChecks): string | null => {
+  if (checks.length === 0) {
+    return null;
+  }
+
+  const ran = ranOn(checks);
+
+  return [
+    `Failed: ${checks.map((check) => check.name).join(', ')}.`,
+    ...withinBudget(
+      checks
+        .map((each) => detailOf(each, base))
+        .filter((each) => each !== null)
+        .slice(0, CHECKS_DETAILED),
+    ),
+    baseChecks ? baseStateOf(baseChecks) : null,
+    ran === 'head' ? OUTSIDE_THE_CHANGE : mergeInstruction(base, ran),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+};

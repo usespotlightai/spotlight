@@ -265,7 +265,7 @@ describe('GitHubWebhookProvider', () => {
               log: null,
               tests: [],
               failures: [],
-              tested: null,
+              tested: 'head',
             },
           ],
         })

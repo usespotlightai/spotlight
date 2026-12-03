@@ -208,9 +208,47 @@ describe('failedChecksMessage', () => {
     });
   });
 
-  it('asks for the merge too when it cannot tell what a check ran on', () => {
-    expect(message([check({ tested: null, step: 'Test' })])).toContain(
-      'reproduce it on the merge',
+  it('asks for the merge too when it cannot tell what a check ran on, without saying it ran there', () => {
+    const body = message([check({ tested: null, step: 'Test' })]) ?? '';
+
+    expect(body).toContain(
+      'GitHub Actions runs the pull_request workflows of a pull request on its merge with `main`; if these checks ran so,',
     );
+    expect(body).toContain('reproduce it on the merge');
+  });
+
+  it('says a check ran on the merge only for the check that did', () => {
+    const body =
+      message([
+        check({ name: 'api', step: 'Test', tested: 'merge' }),
+        check({ name: 'deploy', step: 'Plan', tested: 'head' }),
+      ]) ?? '';
+
+    expect(body).toContain(
+      '**api** failed at the step "Test". It ran on this branch merged with `main`',
+    );
+    expect(body).toContain(
+      '**deploy** failed at the step "Plan". It ran on the head of this branch.',
+    );
+    expect(body).toContain(
+      'A check that ran on the merge with `main` tested more than this branch',
+    );
+  });
+
+  it('details no more checks once their details pass the budget, but names them all', () => {
+    const big = (name: string) =>
+      check({
+        name,
+        step: 'Test',
+        failures: Array.from(
+          { length: 30 },
+          (_, at) => `${name} ${at} ${'x'.repeat(180)}`,
+        ),
+      });
+    const body = message([big('a'), big('b'), big('c')]) ?? '';
+
+    expect(body).toContain('Failed: a, b, c.');
+    expect(body).toContain('**b** failed');
+    expect(body).not.toContain('**c** failed');
   });
 });
