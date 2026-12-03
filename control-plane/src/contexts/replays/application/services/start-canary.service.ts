@@ -18,14 +18,13 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 // The canary is judged at this error rate across all its guards.
 const CANARY_ALPHA = 0.05;
 
-const DEFAULT_CEILING = { amount: 10, currency: 'USD' } as const;
-
 const CANARY_REFUSALS = [
   'pull-request-not-open',
   'canary-off',
   'live-changed',
   'station-has-canary',
   'candidate-gone',
+  'no-ceiling',
   'variant-refused',
 ] as const;
 
@@ -100,6 +99,10 @@ export class StartCanary {
     const ceiling =
       (await this.lines.stationSettings(lineId, stationId))?.search?.ceiling ??
       null;
+
+    if (!ceiling) {
+      return refused('no-ceiling');
+    }
     const canary = Canary.start({
       id: CanaryId.of(this.ids.generate()),
       station: pullRequest.station,
@@ -115,8 +118,8 @@ export class StartCanary {
         alpha: CANARY_ALPHA,
         endsAt: new Date(now.getTime() + settings.windowMilliseconds),
         onPass: settings.onPass,
-        ceiling: ceiling?.amount ?? DEFAULT_CEILING.amount,
-        currency: ceiling?.currency ?? DEFAULT_CEILING.currency,
+        ceiling: ceiling.amount,
+        currency: ceiling.currency,
       },
       approval,
       at: now,

@@ -146,8 +146,21 @@ export class CanaryResponseDto {
   @ApiProperty({ type: CanaryArmResponseDto, nullable: true })
   readonly variant: CanaryArmResponseDto | null;
 
-  @ApiProperty({ type: Number, nullable: true })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'What the new config’s runs cost over as many live runs, estimated',
+  })
   readonly extraCost: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'The least that extra spend can be at the canary’s error rate; the canary fails on cost once it is over the ceiling',
+  })
+  readonly extraCostAtLeast: number | null;
 
   @ApiProperty({ type: CanaryGuardResponseDto, isArray: true })
   readonly guards: CanaryGuardResponseDto[];
@@ -190,6 +203,7 @@ export class CanaryResponseDto {
     this.live = canary.live && new CanaryArmResponseDto(canary.live);
     this.variant = canary.variant && new CanaryArmResponseDto(canary.variant);
     this.extraCost = canary.extraCost;
+    this.extraCostAtLeast = canary.extraCostAtLeast;
     this.guards = canary.guards.map((each) => new CanaryGuardResponseDto(each));
     this.patternFrom = canary.patternFrom;
     this.decision = canary.decision;

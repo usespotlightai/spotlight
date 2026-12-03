@@ -146,10 +146,12 @@ describe('the canary reading', () => {
     });
   });
 
-  it('fails a variant whose extra spend over live passes the ceiling, once both arms have enough costs', () => {
-    const runs = runsOf(200, { live: 0, variant: 0 }).map((each) =>
-      each.arm === 'variant' ? { ...each, cost: 2 } : each,
-    );
+  it('fails a variant whose extra spend over live is surely over the ceiling, once both arms have enough costs', () => {
+    const draw = drawsFrom(3);
+    const runs = runsOf(200, { live: 0, variant: 0 }).map((each) => ({
+      ...each,
+      cost: (each.arm === 'variant' ? 2 : 1) + draw() * 0.2,
+    }));
     const reading = canaryReadingOf(runs, TERMS, null);
     const early = canaryReadingOf(
       runs
@@ -159,9 +161,36 @@ describe('the canary reading', () => {
       null,
     );
 
-    expect(reading.extraCost).toBeCloseTo(reading.variant.costed);
+    expect(reading.extraCost).toBeCloseTo(reading.variant.costed, -1);
+    expect(reading.extraCostAtLeast).toBeGreaterThan(TERMS.ceiling);
     expect(reading.decision).toEqual({ kind: 'fail', on: 'cost' });
     expect(early.decision).toEqual({ kind: 'continue' });
+  });
+
+  it('does not fail on cost a variant that costs as much as live, however heavy the tail of its costs', () => {
+    let wronglyFailed = 0;
+    const canaries = 100;
+
+    for (let seed = 1; seed <= canaries; seed += 1) {
+      const draw = drawsFrom(seed * 9_973);
+      // A few runs cost forty times the rest, on either arm.
+      const runs = runsOf(1_000, { live: 0, variant: 0 }, seed).map((each) => ({
+        ...each,
+        cost: draw() < 0.03 ? 40 : 1,
+      }));
+
+      for (let read = 60; read <= runs.length; read += 20) {
+        if (
+          canaryReadingOf(runs.slice(0, read), TERMS, null).decision.kind ===
+          'fail'
+        ) {
+          wronglyFailed += 1;
+          break;
+        }
+      }
+    }
+
+    expect(wronglyFailed / canaries).toBeLessThanOrEqual(0.05);
   });
 
   it('decides nothing while most of an arm’s runs have not settled', () => {

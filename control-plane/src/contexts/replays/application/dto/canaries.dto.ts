@@ -42,6 +42,7 @@ export interface CanaryDto {
   readonly live: CanaryArmDto | null;
   readonly variant: CanaryArmDto | null;
   readonly extraCost: number | null;
+  readonly extraCostAtLeast: number | null;
   readonly guards: readonly CanaryGuardDto[];
   readonly patternFrom: string | null;
   readonly decision: CanaryDecision['kind'] | null;
@@ -75,6 +76,7 @@ export const canaryDtoOf = (canary: Canary): CanaryDto => {
     live: reading?.live ?? null,
     variant: reading?.variant ?? null,
     extraCost: reading?.extraCost ?? null,
+    extraCostAtLeast: reading?.extraCostAtLeast ?? null,
     guards: reading?.guards ?? [],
     patternFrom: reading?.patternFrom ?? null,
     decision: reading?.decision.kind ?? null,

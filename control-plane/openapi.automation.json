@@ -11024,7 +11024,13 @@
           },
           "extraCost": {
             "type": "number",
-            "nullable": true
+            "nullable": true,
+            "description": "What the new config’s runs cost over as many live runs, estimated"
+          },
+          "extraCostAtLeast": {
+            "type": "number",
+            "nullable": true,
+            "description": "The least that extra spend can be at the canary’s error rate; the canary fails on cost once it is over the ceiling"
           },
           "guards": {
             "type": "array",
@@ -11075,6 +11081,7 @@
           "live",
           "variant",
           "extraCost",
+          "extraCostAtLeast",
           "guards",
           "patternFrom",
           "decision"

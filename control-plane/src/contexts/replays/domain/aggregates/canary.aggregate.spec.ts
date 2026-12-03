@@ -50,6 +50,7 @@ const reading = (decision: CanaryReading['decision']): CanaryReading => ({
   live: { runs: 40, settled: 30, costed: 30, spent: 30 },
   variant: { runs: 30, settled: 25, costed: 25, spent: 25 },
   extraCost: 0,
+  extraCostAtLeast: 0,
   guards: [],
   patternFrom: null,
   decision,

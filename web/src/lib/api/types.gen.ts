@@ -10329,7 +10329,14 @@ export type CanaryResponseDto = {
   readAt: string | null;
   live: CanaryArmResponseDto | null;
   variant: CanaryArmResponseDto | null;
+  /**
+   * What the new config’s runs cost over as many live runs, estimated
+   */
   extraCost: number | null;
+  /**
+   * The least that extra spend can be at the canary’s error rate; the canary fails on cost once it is over the ceiling
+   */
+  extraCostAtLeast: number | null;
   guards: Array<CanaryGuardResponseDto>;
   /**
    * Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard

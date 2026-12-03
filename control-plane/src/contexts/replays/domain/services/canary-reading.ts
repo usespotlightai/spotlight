@@ -61,7 +61,9 @@ export type CanaryDecision =
 export interface CanaryReading {
   readonly live: ArmTally;
   readonly variant: ArmTally;
+  // What the variant's runs cost over as many live runs: the estimate, and the least it can be at the canary's error rate.
   readonly extraCost: number;
+  readonly extraCostAtLeast: number;
   readonly guards: readonly GuardReading[];
   readonly patternFrom: PatternSource | null;
   readonly decision: CanaryDecision;
@@ -164,12 +166,58 @@ const guardReadingOf = (
   };
 };
 
+const meanAndVarianceOf = (values: readonly number[]) => {
+  const mean = values.reduce((sum, each) => sum + each, 0) / values.length;
+
+  return {
+    mean,
+    variance:
+      values.reduce((sum, each) => sum + (each - mean) ** 2, 0) / values.length,
+  };
+};
+
+// The variant's extra spend over as many live runs, once both arms have enough costs to average, with a lower bound from the same confidence sequence as the guards.
+const extraCostOf = (
+  runs: readonly CanaryRun[],
+  alpha: number,
+): { readonly extraCost: number; readonly extraCostAtLeast: number } => {
+  const costsOf = (arm: CanaryArm) =>
+    runs.flatMap((each) =>
+      each.arm === arm && each.cost !== null ? [each.cost] : [],
+    );
+  const live = costsOf('live');
+  const variant = costsOf('variant');
+
+  if (
+    live.length < CANARY_LEAST_SETTLED ||
+    variant.length < CANARY_LEAST_SETTLED
+  ) {
+    return { extraCost: 0, extraCostAtLeast: 0 };
+  }
+
+  const t = live.length + variant.length;
+  const share = variant.length / t;
+  const ofLive = meanAndVarianceOf(live);
+  const ofVariant = meanAndVarianceOf(variant);
+  const difference = ofVariant.mean - ofLive.mean;
+  const halfWidth = halfWidthOf(
+    ofVariant.variance / share + ofLive.variance / (1 - share),
+    t,
+    alpha,
+  );
+
+  return {
+    extraCost: Math.max(0, variant.length * difference),
+    extraCostAtLeast: Math.max(0, variant.length * (difference - halfWidth)),
+  };
+};
+
 const decisionOf = (
   live: ArmTally,
   variant: ArmTally,
   guards: readonly GuardReading[],
   wanted: number,
-  extraCost: number,
+  extraCostAtLeast: number,
   terms: CanaryTerms,
 ): CanaryDecision => {
   const unsettled = [live, variant].some(
@@ -181,7 +229,7 @@ const decisionOf = (
   if (unsettled) {
     return { kind: 'continue' };
   }
-  if (extraCost > terms.ceiling) {
+  if (extraCostAtLeast > terms.ceiling) {
     return { kind: 'fail', on: 'cost' };
   }
 
@@ -207,31 +255,34 @@ export const canaryReadingOf = (
   const read = CANARY_GUARDS.filter(
     (guard) => guard !== 'pattern' || patternFrom !== null,
   );
-  // Bonferroni over the guards read, so the canary as a whole errs at most alpha.
+  // Bonferroni over the guards read and the cost ceiling, so the canary as a whole errs at most alpha.
+  const tests = read.length + 1;
   const guards = read.flatMap((guard) => {
-    const reading = guardReadingOf(runs, guard, terms.alpha / read.length);
+    const reading = guardReadingOf(runs, guard, terms.alpha / tests);
 
     return reading ? [reading] : [];
   });
-  // What the variant's runs cost over the same number of live runs, once both arms have enough costs to average.
-  const extraCost =
-    live.costed >= CANARY_LEAST_SETTLED &&
-    variant.costed >= CANARY_LEAST_SETTLED
-      ? Math.max(
-          0,
-          variant.costed *
-            (variant.spent / variant.costed - live.spent / live.costed),
-        )
-      : 0;
+  const { extraCost, extraCostAtLeast } = extraCostOf(
+    runs,
+    terms.alpha / tests,
+  );
 
   return {
     live,
     variant,
     extraCost,
+    extraCostAtLeast,
     guards,
     patternFrom: guards.some((each) => each.guard === 'pattern')
       ? patternFrom
       : null,
-    decision: decisionOf(live, variant, guards, read.length, extraCost, terms),
+    decision: decisionOf(
+      live,
+      variant,
+      guards,
+      read.length,
+      extraCostAtLeast,
+      terms,
+    ),
   };
 };
