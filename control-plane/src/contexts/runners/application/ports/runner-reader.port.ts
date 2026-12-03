@@ -1,4 +1,4 @@
-import type { LiveSandboxState } from '@runners/domain/aggregates/sandbox.aggregate';
+import type { LiveSandboxState } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface PlatformPoolSummary {

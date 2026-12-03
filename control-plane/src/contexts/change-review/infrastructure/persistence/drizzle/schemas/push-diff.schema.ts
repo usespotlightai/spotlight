@@ -1,4 +1,4 @@
-import { PUSH_DIFF_STATUSES } from '@change-review/domain/aggregates/push-diff.aggregate';
+import { PUSH_DIFF_STATUSES } from '@change-review/domain/lifecycles/push-diff.lifecycle';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {

@@ -1,3 +1,7 @@
+import {
+  SEARCH_ITERATION_LIFECYCLE,
+  type SearchIterationState,
+} from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
@@ -11,15 +15,6 @@ import type { SearchProposal } from '@replays/domain/value-objects/search-propos
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-export const SEARCH_ITERATION_STATES = [
-  'wanted',
-  'running',
-  'ended',
-  'failed',
-] as const;
-
-export type SearchIterationState = (typeof SEARCH_ITERATION_STATES)[number];
 
 export const SEARCH_ITERATION_KINDS = [
   'propose',
@@ -202,7 +197,7 @@ export class SearchIteration {
   get ownsActiveRun(): boolean {
     return (
       this.state.runId !== null &&
-      (this.state.state === 'wanted' || this.state.state === 'running')
+      !SEARCH_ITERATION_LIFECYCLE.isTerminal(this.state.state)
     );
   }
 
@@ -257,8 +252,10 @@ export class SearchIteration {
   }
 
   queued(): SearchIteration {
-    return this.state.state === 'wanted'
-      ? this.with({ state: 'running' })
+    return SEARCH_ITERATION_LIFECYCLE.can('queue', this.state.state)
+      ? this.with({
+          state: SEARCH_ITERATION_LIFECYCLE.next('queue', this.state.state),
+        })
       : this;
   }
 
@@ -268,7 +265,10 @@ export class SearchIteration {
     }
 
     return this.with({
-      state: failed ? 'failed' : 'ended',
+      state: SEARCH_ITERATION_LIFECYCLE.next(
+        failed ? 'fail' : 'end',
+        this.state.state,
+      ),
       agentSpent: this.state.agentSpent ?? (started ? null : ModelSpent.none()),
     });
   }
@@ -286,7 +286,7 @@ export class SearchIteration {
     }
 
     return this.with({
-      state: 'ended',
+      state: SEARCH_ITERATION_LIFECYCLE.next('take', this.state.state),
       proposals: [...proposals],
       attempts: proposals.length,
       agentSpent: ModelSpent.none(),
@@ -299,7 +299,7 @@ export class SearchIteration {
   ): SearchIteration {
     if (
       !this.reflects ||
-      this.state.state !== 'wanted' ||
+      !SEARCH_ITERATION_LIFECYCLE.can('findNoFailures', this.state.state) ||
       this.state.incumbent !== null
     ) {
       return this;
@@ -309,7 +309,10 @@ export class SearchIteration {
       ? this.with({ incumbent, reflectedOn: [...tasks] })
       : this.with({
           incumbent,
-          state: 'ended',
+          state: SEARCH_ITERATION_LIFECYCLE.next(
+            'findNoFailures',
+            this.state.state,
+          ),
           agentSpent: ModelSpent.none(),
           result: 'no-failures',
         });

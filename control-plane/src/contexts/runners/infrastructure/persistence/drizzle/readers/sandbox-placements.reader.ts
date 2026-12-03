@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
-import { LIVE_SANDBOX_STATES } from '@runners/domain/aggregates/sandbox.aggregate';
+import { LIVE_SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import { isIdleSandbox } from '@runners/infrastructure/persistence/drizzle/idle-sandboxes';
 import {

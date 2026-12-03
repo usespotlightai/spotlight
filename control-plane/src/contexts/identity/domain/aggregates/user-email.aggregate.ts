@@ -9,10 +9,15 @@ import { SignInEmailNotAdditionalError } from '@identity/domain/exceptions/sign-
 import { TooManyEmailsError } from '@identity/domain/exceptions/too-many-emails.error';
 import { TooManyVerificationsSentError } from '@identity/domain/exceptions/too-many-verifications-sent.error';
 import { VerificationSentRecentlyError } from '@identity/domain/exceptions/verification-sent-recently.error';
+import {
+  USER_EMAIL_LIFECYCLE,
+  type UserEmailStatus,
+} from '@identity/domain/lifecycles/user-email.lifecycle';
 import type { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import type { UserEmailId } from '@identity/domain/value-objects/user-email-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -27,8 +32,6 @@ const RESEND_AFTER = MINUTE;
 export const MOST_ADDITIONAL_EMAILS = 10;
 
 export const MOST_VERIFICATIONS_PER_HOUR = 10;
-
-export type UserEmailStatus = 'verified' | 'pending' | 'expired';
 
 interface State {
   readonly id: UserEmailId;
@@ -132,15 +135,17 @@ export class UserEmail extends EventRecorder implements State {
   }
 
   resend(tokenHash: TokenHash, now: Date, sentInLastHour: number): UserEmail {
-    if (this.verifiedAt) {
-      throw new EmailAlreadyVerifiedError(this.email.value);
-    }
+    USER_EMAIL_LIFECYCLE.next(
+      'resend',
+      this.statusAt(now),
+      () => new EmailAlreadyVerifiedError(this.email.value),
+    );
     if (now.getTime() - this.sentAt.getTime() < RESEND_AFTER) {
       throw new VerificationSentRecentlyError(this.email.value);
     }
     UserEmail.mayVerifyAgain(sentInLastHour);
 
-    return this.with({
+    return this.moved('resend', now, {
       tokenHash,
       sentAt: now,
       expiresAt: UserEmail.expiryFrom(now),
@@ -151,17 +156,21 @@ export class UserEmail extends EventRecorder implements State {
     if (!input.by.equals(this.userId)) {
       throw new NotYourEmailError(this.email.value);
     }
+    USER_EMAIL_LIFECYCLE.next(
+      'verify',
+      this.statusAt(input.now),
+      () => new EmailVerificationExpiredError(this.email.value),
+    );
     if (this.verifiedAt) {
       return this;
-    }
-    if (this.statusAt(input.now) === 'expired') {
-      throw new EmailVerificationExpiredError(this.email.value);
     }
     if (input.owner && !input.owner.equals(input.by)) {
       throw new EmailInUseError(this.email.value);
     }
 
-    const verified = this.with({ verifiedAt: input.now });
+    const verified = this.moved('verify', input.now, {
+      verifiedAt: input.now,
+    });
 
     verified.record(new UserEmailVerified(this.id, this.userId, this.email));
 
@@ -174,6 +183,19 @@ export class UserEmail extends EventRecorder implements State {
     removed.record(new UserEmailRemoved(this.id, this.userId, this.email));
 
     return removed;
+  }
+
+  private moved(
+    event: EventOf<typeof USER_EMAIL_LIFECYCLE>,
+    now: Date,
+    over: Partial<State>,
+  ): UserEmail {
+    const to = USER_EMAIL_LIFECYCLE.next(event, this.statusAt(now));
+    const next = this.with(over);
+
+    USER_EMAIL_LIFECYCLE.arrived(event, to, next.statusAt(now));
+
+    return next;
   }
 
   private with(over: Partial<State>): UserEmail {

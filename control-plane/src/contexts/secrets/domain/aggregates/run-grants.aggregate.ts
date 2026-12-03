@@ -1,12 +1,17 @@
 import { RecipientPinnedError } from '@secrets/domain/exceptions/recipient-pinned.error';
 import { RunGrantsEndedError } from '@secrets/domain/exceptions/run-grants-ended.error';
 import { RunLeaseOverError } from '@secrets/domain/exceptions/run-lease-over.error';
+import {
+  RUN_GRANTS_LIFECYCLE,
+  type RunGrantsStatus,
+} from '@secrets/domain/lifecycles/run-grants.lifecycle';
 import type { Recipient } from '@secrets/domain/value-objects/recipient.vo';
 import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import type { SecretFetcher } from '@secrets/domain/value-objects/secret-fetcher.vo';
 import type { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -120,18 +125,25 @@ export class RunGrants extends EventRecorder {
     this.guardRun(lease);
 
     if (
-      this.isEnded ||
+      !RUN_GRANTS_LIFECYCLE.can('loseLease', this.status) ||
       lease.precedes(this.state.lease) ||
       (lease.equals(this.state.lease) && this.state.leaseLost)
     ) {
       return this;
     }
 
-    return this.with({ lease, grants: [], fetcher: null, leaseLost: true });
+    return this.moved('loseLease', {
+      lease,
+      grants: [],
+      fetcher: null,
+      leaseLost: true,
+    });
   }
 
   end(now: Date): RunGrants {
-    return this.isEnded ? this : this.with({ grants: [], endedAt: now });
+    return this.isEnded
+      ? this
+      : this.moved('end', { grants: [], endedAt: now });
   }
 
   isPastRetention(now: Date): boolean {
@@ -189,6 +201,14 @@ export class RunGrants extends EventRecorder {
     return this.state.endedAt;
   }
 
+  get status(): RunGrantsStatus {
+    if (this.state.endedAt !== null) {
+      return 'ended';
+    }
+
+    return this.state.leaseLost ? 'lease-lost' : 'active';
+  }
+
   get isEnded(): boolean {
     return this.state.endedAt !== null;
   }
@@ -204,9 +224,11 @@ export class RunGrants extends EventRecorder {
   private atLease(lease: RunLease): RunGrants {
     this.guardRun(lease);
 
-    if (this.isEnded) {
-      throw new RunGrantsEndedError(this.runId.value);
-    }
+    RUN_GRANTS_LIFECYCLE.next(
+      'holdLease',
+      this.status,
+      () => new RunGrantsEndedError(this.runId.value),
+    );
 
     if (
       lease.precedes(this.state.lease) ||
@@ -217,13 +239,16 @@ export class RunGrants extends EventRecorder {
 
     return lease.equals(this.state.lease)
       ? this
-      : this.with({ lease, grants: [], fetcher: null, leaseLost: false });
+      : this.moved('holdLease', {
+          lease,
+          grants: [],
+          fetcher: null,
+          leaseLost: false,
+        });
   }
 
   private isActiveFor(lease: RunLease): boolean {
-    return (
-      !this.isEnded && !this.state.leaseLost && lease.equals(this.state.lease)
-    );
+    return this.status === 'active' && lease.equals(this.state.lease);
   }
 
   private includes(grant: SecretGrant): boolean {
@@ -257,6 +282,18 @@ export class RunGrants extends EventRecorder {
     discarded.inheritEvents(this);
 
     return discarded;
+  }
+
+  private moved(
+    event: EventOf<typeof RUN_GRANTS_LIFECYCLE>,
+    change: Partial<State>,
+  ): RunGrants {
+    const to = RUN_GRANTS_LIFECYCLE.next(event, this.status);
+    const next = this.with(change);
+
+    RUN_GRANTS_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(change: Partial<State>): RunGrants {

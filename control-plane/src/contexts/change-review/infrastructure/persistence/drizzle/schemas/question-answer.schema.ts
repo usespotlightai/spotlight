@@ -1,7 +1,7 @@
 import {
   ANSWER_GRADINGS,
   type AnswerGrading,
-} from '@change-review/domain/value-objects/answer-grading.vo';
+} from '@change-review/domain/lifecycles/question-answer.lifecycle';
 import {
   ANSWER_VERDICTS,
   type AnswerVerdict,

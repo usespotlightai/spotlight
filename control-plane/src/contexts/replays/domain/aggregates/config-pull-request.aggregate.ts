@@ -7,6 +7,11 @@ import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-re
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
+import {
+  CONFIG_PULL_REQUEST_LIFECYCLE,
+  type ConfigPullRequestEndEvent,
+  type ConfigPullRequestEvent,
+} from '@replays/domain/lifecycles/config-pull-request.lifecycle';
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -437,10 +442,8 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   open(opened: OpenedPullRequest, at: Date): ConfigPullRequest {
-    this.mustBe('opening');
-
     const next = this.with({
-      state: 'opened',
+      state: this.next('open'),
       repository: opened.repository,
       url: opened.url,
       number: opened.number,
@@ -472,7 +475,7 @@ export class ConfigPullRequest extends EventRecorder {
     const { state, basedOn, proposing } = this.state;
 
     return (
-      state === 'opened' &&
+      CONFIG_PULL_REQUEST_LIFECYCLE.can('closeAsStale', state) &&
       !(
         live &&
         ((basedOn && live.equals(basedOn)) ||
@@ -484,7 +487,7 @@ export class ConfigPullRequest extends EventRecorder {
   closeIfStale(live: StationFingerprint | null, at: Date): ConfigPullRequest {
     return this.isStale(live)
       ? this.with({
-          state: 'closing',
+          state: this.next('closeAsStale'),
           closedBecause: 'stale',
           retries: 0,
           dueAt: at,
@@ -511,31 +514,25 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   closeFailed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
-    this.mustBe('closing');
-
-    return this.with({ closeFailure: reason }).ended({ merged: false, at });
+    return this.with({ closeFailure: reason }).ended('giveUpClosing', at);
   }
 
   closed(at: Date): ConfigPullRequest {
-    this.mustBe('closing');
-
-    return this.ended({ merged: false, at });
+    return this.ended('close', at);
   }
 
   recordHostClose(close: HostClose): ConfigPullRequest {
-    const { state } = this.state;
+    const event = close.merged ? 'mergeOnHost' : 'closeOnHost';
 
-    if (state === 'opened' || state === 'closing') {
-      return this.ended(close);
-    }
-
-    return state === 'closed' && close.merged ? this.ended(close) : this;
+    return CONFIG_PULL_REQUEST_LIFECYCLE.can(event, this.state.state)
+      ? this.ended(event, close.at)
+      : this;
   }
 
   reopened(at: Date): ConfigPullRequest {
     const { state, closedBecause, proposing, station } = this.state;
 
-    if (state !== 'closed') {
+    if (!CONFIG_PULL_REQUEST_LIFECYCLE.can('reopen', state)) {
       return this;
     }
     if (!closedBecause || !proposing) {
@@ -546,7 +543,7 @@ export class ConfigPullRequest extends EventRecorder {
     }
 
     const reopened = this.with({
-      state: 'opened',
+      state: this.next('reopen'),
       closedBecause: null,
       closeFailure: null,
       checkedAt: at,
@@ -613,17 +610,18 @@ export class ConfigPullRequest extends EventRecorder {
     return this.with({ checkedAt: at });
   }
 
-  private ended(close: HostClose): ConfigPullRequest {
+  private ended(event: ConfigPullRequestEndEvent, at: Date): ConfigPullRequest {
     const { station, basedOn, proposing } = this.state;
+    const state = this.next(event);
 
-    if (close.merged) {
+    if (event === 'mergeOnHost') {
       const merged = this.with({
-        state: 'merged',
+        state,
         closedBecause: null,
         closeFailure: null,
         dueAt: null,
-        mergedAt: close.at,
-        updatedAt: close.at,
+        mergedAt: at,
+        updatedAt: at,
       });
 
       merged.record(
@@ -632,7 +630,7 @@ export class ConfigPullRequest extends EventRecorder {
           station.workspaceId,
           station.teamId,
           station.stationId,
-          close.at,
+          at,
         ),
       );
 
@@ -646,10 +644,10 @@ export class ConfigPullRequest extends EventRecorder {
     const because: ConfigPullRequestCloseReason =
       this.state.state === 'closing' ? 'stale' : 'by-person';
     const closed = this.with({
-      state: 'closed',
+      state,
       closedBecause: because,
       dueAt: null,
-      updatedAt: close.at,
+      updatedAt: at,
     });
 
     closed.record(
@@ -661,7 +659,7 @@ export class ConfigPullRequest extends EventRecorder {
         because,
         basedOn,
         proposing,
-        close.at,
+        at,
       ),
     );
 
@@ -669,10 +667,8 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   failed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
-    this.mustBe('opening');
-
     const failed = this.with({
-      state: 'failed',
+      state: this.next('fail'),
       reason,
       dueAt: null,
       updatedAt: at,
@@ -706,6 +702,19 @@ export class ConfigPullRequest extends EventRecorder {
     deleted.inheritEvents(this);
 
     return deleted;
+  }
+
+  private next(event: ConfigPullRequestEvent): ConfigPullRequestState {
+    return CONFIG_PULL_REQUEST_LIFECYCLE.next(
+      event,
+      this.state.state,
+      ({ from, allowed }) =>
+        new ConfigPullRequestTransitionError(
+          this.state.id.value,
+          from,
+          allowed,
+        ),
+    );
   }
 
   private mustBe(...states: readonly ConfigPullRequestState[]): void {

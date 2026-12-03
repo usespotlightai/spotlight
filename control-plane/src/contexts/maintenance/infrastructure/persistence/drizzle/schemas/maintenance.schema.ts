@@ -1,8 +1,8 @@
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   type EarlyReadKind,
   RUN_DIGEST_STATES,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import type {
   CHANGE_VERDICT_KINDS,
   ChangeVerdictConfidence,

@@ -1,6 +1,10 @@
 import { AssistSessionOrdered } from '@assist/domain/events/assist-session-ordered.event';
 import { AssistSessionSettled } from '@assist/domain/events/assist-session-settled.event';
 import { AssistResultNotAcceptedError } from '@assist/domain/exceptions/assist-result-not-accepted.error';
+import {
+  ASSIST_SESSION_LIFECYCLE,
+  type AssistProgressStatus,
+} from '@assist/domain/lifecycles/assist-session.lifecycle';
 import type { AssistFailureReason } from '@assist/domain/value-objects/assist-failure-reason.vo';
 import type { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import type { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
@@ -18,17 +22,16 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
  * Where the session is: `ordered` until its run is queued, `running` once it is, then `submitted` with the result
  * its run sent, or `failed`. `model` is the harness and model the run was queued with.
  */
-export type AssistProgress =
-  | { readonly status: 'ordered' }
-  | { readonly status: 'running'; readonly model: string }
-  | {
-      readonly status: 'submitted';
-      readonly model: string;
-      readonly result: JsonValue;
-    }
-  | { readonly status: 'failed'; readonly reason: AssistFailureReason };
+export type AssistProgress = {
+  readonly [K in AssistProgressStatus]: { readonly status: K } & ProgressIn[K];
+}[AssistProgressStatus];
 
-export type AssistProgressStatus = AssistProgress['status'];
+interface ProgressIn {
+  readonly ordered: Record<never, never>;
+  readonly running: { readonly model: string };
+  readonly submitted: { readonly model: string; readonly result: JsonValue };
+  readonly failed: { readonly reason: AssistFailureReason };
+}
 
 /** The harness a run was queued on, and the model when the run named one. */
 export interface AssistHarness {
@@ -53,7 +56,7 @@ interface AssistSessionFields {
 }
 
 const isSettled = (progress: AssistProgress): boolean =>
-  progress.status === 'submitted' || progress.status === 'failed';
+  ASSIST_SESSION_LIFECYCLE.isTerminal(progress.status);
 
 const modelOf = ({ harness, model }: AssistHarness): string =>
   nonEmpty(model) ? `${harness}/${model}` : harness;
@@ -205,8 +208,15 @@ export class AssistSession extends EventRecorder {
 
   /** Notes that its run is queued on the harness and model of the run it is based on. */
   runQueued(on: AssistHarness): AssistSession {
-    return this.fields.progress.status === 'ordered'
-      ? this.with({ progress: { status: 'running', model: modelOf(on) } })
+    const { status } = this.fields.progress;
+
+    return ASSIST_SESSION_LIFECYCLE.can('queue', status)
+      ? this.with({
+          progress: {
+            status: ASSIST_SESSION_LIFECYCLE.next('queue', status),
+            model: modelOf(on),
+          },
+        })
       : this;
   }
 
@@ -218,15 +228,27 @@ export class AssistSession extends EventRecorder {
     }
 
     return this.with({
-      progress: { status: 'submitted', model: progress.model, result },
+      progress: {
+        status: ASSIST_SESSION_LIFECYCLE.next('submit', progress.status),
+        model: progress.model,
+        result,
+      },
       settledAt: at,
     });
   }
 
   failed(reason: AssistFailureReason, at: Date): AssistSession {
-    return isSettled(this.fields.progress)
-      ? this
-      : this.with({ progress: { status: 'failed', reason }, settledAt: at });
+    const { status } = this.fields.progress;
+
+    return ASSIST_SESSION_LIFECYCLE.can('fail', status)
+      ? this.with({
+          progress: {
+            status: ASSIST_SESSION_LIFECYCLE.next('fail', status),
+            reason,
+          },
+          settledAt: at,
+        })
+      : this;
   }
 
   runEnded(failed: boolean, at: Date): AssistSession {

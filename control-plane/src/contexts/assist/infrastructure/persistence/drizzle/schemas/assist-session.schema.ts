@@ -1,4 +1,4 @@
-import type { AssistProgressStatus } from '@assist/domain/aggregates/assist-session.aggregate';
+import { ASSIST_SESSION_STATUSES } from '@assist/domain/lifecycles/assist-session.lifecycle';
 import { ASSIST_FAILURE_REASONS } from '@assist/domain/value-objects/assist-failure-reason.vo';
 import {
   amount,
@@ -18,13 +18,6 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
-
-export const ASSIST_SESSION_STATUSES = [
-  'ordered',
-  'running',
-  'submitted',
-  'failed',
-] as const satisfies readonly AssistProgressStatus[];
 
 export const assistSession = pgTable(
   'assist_session',

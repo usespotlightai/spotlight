@@ -1,6 +1,8 @@
 import {
   CHANGE_STACK_STATES,
   type ChangeStackState,
+} from '@change-review/domain/lifecycles/change-stack.lifecycle';
+import {
   STACK_FAILURES,
   type StackFailure,
 } from '@change-review/domain/value-objects/stack-progress.vo';
