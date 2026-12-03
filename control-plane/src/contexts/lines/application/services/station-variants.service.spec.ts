@@ -43,7 +43,9 @@ const inMemory = (): StationVariantRepository & {
     rows,
     atStation: async (stationId) => rows.get(stationId.value) ?? null,
     add: async (variant) => {
-      if (rows.has(variant.stationId.value)) {
+      const known = rows.get(variant.stationId.value);
+
+      if (known?.runsAt(variant.openedAt)) {
         return false;
       }
       rows.set(variant.stationId.value, variant);
@@ -196,6 +198,17 @@ describe('StationVariants', () => {
     expect(
       await variants.open(opening('canary_1', 'not a block')),
     ).toMatchObject({ reason: 'invalid-block' });
+  });
+
+  it('refuses a share outside 20% to 50%, or an end that already passed', async () => {
+    const { variants } = variantsWith();
+
+    expect(await variants.open({ ...opening(), share: 0.6 })).toMatchObject({
+      reason: 'invalid-terms',
+    });
+    expect(await variants.open({ ...opening(), endsAt: NOW })).toMatchObject({
+      reason: 'invalid-terms',
+    });
   });
 
   it('refuses a station that is not on the line', async () => {

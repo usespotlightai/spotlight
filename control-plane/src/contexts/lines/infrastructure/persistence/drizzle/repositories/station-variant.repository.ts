@@ -37,23 +37,31 @@ export class DrizzleStationVariantRepository implements StationVariantRepository
   }
 
   async add(variant: StationVariant): Promise<boolean> {
-    const added = await this.context.db
-      .insert(stationVariant)
-      .values({
-        stationId: variant.stationId.value,
-        id: variant.id,
-        workspaceId: variant.workspaceId.value,
-        lineId: variant.lineId.value,
-        block: variant.block,
-        share: variant.share,
-        openedAt: variant.openedAt,
-        endsAt: variant.endsAt,
-        version: variant.version,
-      })
-      .onConflictDoNothing()
-      .returning({ id: stationVariant.id });
+    return this.context.inTransaction(async () => {
+      const ended = await this.atStation(variant.stationId);
 
-    return added.length > 0;
+      if (ended && !ended.runsAt(variant.openedAt)) {
+        await this.remove(ended);
+      }
+
+      const added = await this.context.db
+        .insert(stationVariant)
+        .values({
+          stationId: variant.stationId.value,
+          id: variant.id,
+          workspaceId: variant.workspaceId.value,
+          lineId: variant.lineId.value,
+          block: variant.block,
+          share: variant.share,
+          openedAt: variant.openedAt,
+          endsAt: variant.endsAt,
+          version: variant.version,
+        })
+        .onConflictDoNothing()
+        .returning({ id: stationVariant.id });
+
+      return added.length > 0;
+    });
   }
 
   async remove(variant: StationVariant): Promise<void> {

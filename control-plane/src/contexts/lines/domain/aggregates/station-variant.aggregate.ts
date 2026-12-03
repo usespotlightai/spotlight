@@ -18,12 +18,13 @@ export interface StationVariantState {
   readonly version: number;
 }
 
+const takesShare = (share: number): boolean =>
+  Number.isFinite(share) &&
+  share >= CANARY_SHARE.least &&
+  share <= CANARY_SHARE.most;
+
 const problemOf = (state: StationVariantState): string | null => {
-  if (
-    !Number.isFinite(state.share) ||
-    state.share < CANARY_SHARE.least ||
-    state.share > CANARY_SHARE.most
-  ) {
+  if (!takesShare(state.share)) {
     return `runs on a share outside ${CANARY_SHARE.least} to ${CANARY_SHARE.most}`;
   }
 
@@ -35,6 +36,10 @@ const problemOf = (state: StationVariantState): string | null => {
 // A station config run on a share of a station's live tasks, chosen by task, in place of the station's own until it ends.
 export class StationVariant {
   private constructor(private readonly state: StationVariantState) {}
+
+  static takesShare(share: number): boolean {
+    return takesShare(share);
+  }
 
   static open(state: Omit<StationVariantState, 'version'>): StationVariant {
     return StationVariant.rehydrate({ ...state, version: 0 });

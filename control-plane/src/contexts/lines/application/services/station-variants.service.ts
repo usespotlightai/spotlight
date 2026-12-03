@@ -61,6 +61,12 @@ export class StationVariants implements StationVariantsPort {
     const now = this.clock.now();
 
     if (
+      !StationVariant.takesShare(opening.share) ||
+      opening.endsAt.getTime() <= now.getTime()
+    ) {
+      return refused('invalid-terms');
+    }
+    if (
       opening.endsAt.getTime() - now.getTime() >
       line.maintenance.canary.windowMilliseconds
     ) {
@@ -91,10 +97,6 @@ export class StationVariants implements StationVariantsPort {
         problems: preview.problems,
       };
     }
-    if (known) {
-      await this.variants.remove(known);
-    }
-
     const added = await this.variants.add(
       StationVariant.open({
         id: opening.id,

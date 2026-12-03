@@ -30,6 +30,7 @@ type StationVariantRefusal =
   | 'canary-off'
   | 'station-has-variant'
   | 'longer-than-window'
+  | 'invalid-terms'
   | 'invalid-block';
 
 export type StationVariantOpened =
