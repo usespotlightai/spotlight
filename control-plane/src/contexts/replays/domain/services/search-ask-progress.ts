@@ -15,6 +15,7 @@ export type SearchEndWithoutChange =
       readonly stopReason: SearchStopReason | null;
       readonly replayed: boolean;
     }
+  | { readonly kind: 'unbriefed'; readonly stopReason: SearchStopReason | null }
   | { readonly kind: 'unanswered' };
 
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change, or ended without one. Gone when no search took the candidate.
@@ -41,6 +42,9 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
 
   const ask = search.asks.find((each) => each.name.value === name);
 
+  if (ask && !search.briefed(ask)) {
+    return { state: 'ended', end: { kind: 'unbriefed', stopReason } };
+  }
   if (ask && !search.answered(ask)) {
     return { state: 'ended', end: { kind: 'unanswered' } };
   }

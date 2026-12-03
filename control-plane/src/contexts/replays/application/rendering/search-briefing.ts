@@ -54,7 +54,7 @@ const askedOf = (asks: readonly string[]): string[] =>
         [
           '## What you were asked to fix',
           '',
-          `Someone asked this search to fix ${asks.length === 1 ? 'a problem' : 'these problems'} at the station. Propose candidates that address ${asks.length === 1 ? 'it' : 'them'}, each a real change to the block below, and say in each hypothesis which problem it addresses and how. Spotlight rejects a candidate that runs as the live config does, since replaying it would only measure the live config again. If no change to the block can address a problem, propose nothing for it and say why before you end the run.`,
+          `Someone asked this search to fix ${asks.length === 1 ? 'a problem' : 'these problems'} at the station. Propose candidates that address ${asks.length === 1 ? 'it' : 'them'}, each a real change to the block below, and say in each hypothesis which problem it addresses and how. Spotlight rejects a candidate that runs as the live config or the block below does, since replaying it would only measure that config again. If no change to the block can address a problem, propose nothing for it.`,
           ...asks.flatMap((each, at) => [
             '',
             `### Problem ${at + 1}`,

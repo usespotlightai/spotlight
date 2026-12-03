@@ -30,6 +30,7 @@ interface Shape {
   readonly dropped?: boolean;
   readonly asks?: readonly string[];
   readonly answered?: boolean;
+  readonly briefed?: boolean;
 }
 
 const askNamed = (name: string) =>
@@ -56,6 +57,7 @@ const aSearch = (shape: Shape): Search => {
     dropped: shape.dropped ? requests : [],
     asks: (shape.asks ?? []).map(askNamed),
     answered: () => shape.answered ?? false,
+    briefed: () => shape.briefed ?? true,
   });
 };
 
@@ -187,6 +189,10 @@ describe('the progress of a candidate asked of a station search', () => {
         stopReason: 'stalled',
         replayed: true,
       },
+    });
+    expect(progressOf([aSearch({ ...declined, briefed: false })])).toEqual({
+      state: 'ended',
+      end: { kind: 'unbriefed', stopReason: 'stalled' },
     });
     expect(
       progressOf([aSearch({ asks: [NAME], stopReason: 'seed-failed' })]),

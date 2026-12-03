@@ -1,5 +1,6 @@
 import { InvalidCandidateError } from '@replays/domain/exceptions/invalid-candidate.error';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
+import type { StationChangeTestMode } from '@replays/domain/services/station-change-test';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -34,7 +35,7 @@ export interface SearchSeedConfig {
 }
 
 // A candidate that runs as the live config or the search's seed does would only measure that config again.
-export const changesNothing = (
+const changesNothing = (
   proposed: Extract<ProposedBlock, { ok: true }>,
   seed: SearchSeedConfig,
 ): boolean =>
@@ -88,12 +89,6 @@ const searchedOf = (
     : { ok: false, problems };
 };
 
-// The name and hypothesis of an ask, which proposes no change of its own.
-export const searchedAskOf = (input: {
-  readonly name: string;
-  readonly hypothesis: string;
-}): SearchedProposal => searchedOf(input, []);
-
 export const searchedProposalOf = (input: {
   readonly name: string;
   readonly hypothesis: string;
@@ -108,3 +103,28 @@ export const searchedProposalOf = (input: {
       ? [UNCHANGED]
       : []),
   ]);
+
+export type SearchedRequest =
+  | (Extract<SearchedProposal, { ok: true }> & {
+      readonly kind: 'proposal' | 'ask';
+    })
+  | Extract<SearchedProposal, { ok: false }>;
+
+// A search request that changes nothing is an ask: its hypothesis goes to the search agent as a problem to fix, and no candidate is made of it.
+export const searchedRequestOf = (input: {
+  readonly mode: StationChangeTestMode;
+  readonly name: string;
+  readonly hypothesis: string;
+  readonly seed: SearchSeedConfig;
+  readonly proposed: ProposedBlock;
+}): SearchedRequest => {
+  const asks =
+    input.mode === 'search' &&
+    input.proposed.ok &&
+    changesNothing(input.proposed, input.seed);
+  const searched = asks ? searchedOf(input, []) : searchedProposalOf(input);
+
+  return searched.ok
+    ? { ...searched, kind: asks ? 'ask' : 'proposal' }
+    : searched;
+};

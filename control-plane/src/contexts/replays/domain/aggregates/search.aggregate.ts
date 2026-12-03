@@ -201,6 +201,22 @@ export class Search extends EventRecorder {
         'takes an ask only with a search agent to answer it',
       );
     }
+    if (
+      asks.some((each) => each.from !== (input.requests.length > 0 ? 2 : 1))
+    ) {
+      throw new InvalidSearchError(
+        'starts with asks for its first agent iteration',
+      );
+    }
+    if (
+      [...input.requests, ...asks].some((each, at, all) =>
+        all.slice(0, at).some((other) => other.isNamed(each.name)),
+      )
+    ) {
+      throw new InvalidSearchError(
+        'starts with requested candidates and asks of different names',
+      );
+    }
     if (!agentFits(input)) {
       throw new InvalidSearchError(
         'runs without a search agent only to replay one requested iteration',
@@ -459,10 +475,23 @@ export class Search extends EventRecorder {
     );
   }
 
-  // Whether the search agent proposed a candidate in an iteration that the ask briefed.
+  // Whether an agent iteration the ask briefs has run.
+  briefed(ask: SearchAsk): boolean {
+    return this.agentIterationsFor(ask).some(
+      (each) => each.current === 'running' || each.current === 'ended',
+    );
+  }
+
+  // Whether the search agent proposed a candidate in an iteration the ask briefs.
   answered(ask: SearchAsk): boolean {
-    return this.state.iterations.some(
-      (each) => each.number >= ask.from && each.proposals.length > 0,
+    return this.agentIterationsFor(ask).some((each) =>
+      each.proposals.some((proposal) => proposal.requestedBy === null),
+    );
+  }
+
+  private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
+    return this.state.iterations.filter(
+      (each) => each.number >= ask.from && each.kind === 'propose',
     );
   }
 
@@ -536,19 +565,23 @@ export class Search extends EventRecorder {
     );
   }
 
-  // An ask joins only while a proposal iteration it can brief is still to come.
+  // An ask joins only while an agent iteration it can brief is still to come.
   get takesAsks(): boolean {
     return (
       (this.state.state === 'seeding' || this.state.state === 'searching') &&
       this.state.agent !== null &&
-      this.state.iterations.length < this.state.budget.iterations &&
+      this.askIteration <= this.state.budget.iterations &&
       this.affordsIteration
     );
   }
 
-  /** The first iteration an ask made now would brief. */
+  /** The first agent iteration an ask made now would brief: waiting requested candidates take the next one. */
   get askIteration(): number {
-    return this.state.iterations.length + 1;
+    const next = this.state.iterations.length + 1;
+
+    return this.hasRequests && !this.lastIteration?.awaitsRequests
+      ? next + 1
+      : next;
   }
 
   get heldOut(): readonly HeldOutReplay[] {

@@ -2287,14 +2287,46 @@ describe('a search asked to fix a problem without a change of its own', () => {
     );
   });
 
-  it('is answered once the agent proposes a candidate in an iteration the ask briefed', () => {
-    const search = searching(startedWith([askOf('pattern-a')]));
-    const [ask] = search.asks;
+  it('is briefed once an agent iteration it asks of runs, and answered once the agent proposes a candidate there', () => {
+    const fresh = startedWith([askOf('pattern-a')]);
+    const ask = present(fresh.asks[0]);
+    const search = searching(fresh);
 
-    expect(search.answered(present(ask))).toBe(false);
-    expect(proposing(search, 1, ['skip-nothing']).answered(present(ask))).toBe(
-      true,
+    expect(fresh.briefed(ask)).toBe(false);
+    expect(search.answered(ask)).toBe(false);
+    expect(proposing(search, 1, ['skip-nothing']).answered(ask)).toBe(true);
+  });
+
+  it('asks of the agent iteration after the one waiting requested candidates take, and never counts their candidates as an answer', () => {
+    const search = searching(
+      aSearch({
+        budget: aBudget({ iterations: 3 }),
+        requestedBy: 'user_asking',
+      }),
     );
+
+    expect(search.wantedIteration?.kind).toBe('request');
+    expect(search.askIteration).toBe(2);
+
+    const asked = search.ask(askOf('pattern-a', 2));
+    const ask = present(asked.asks[0]);
+    const taken = asked.requestsTaken(
+      () => ReplayId.of('replay_requested'),
+      NOW,
+      searchRunIds(),
+    );
+
+    expect(taken.proposals).toHaveLength(1);
+    expect(taken.answered(ask)).toBe(false);
+    expect(taken.briefed(ask)).toBe(false);
+    expect(
+      searching(
+        aSearch({
+          budget: aBudget({ iterations: 1 }),
+          requestedBy: 'user_asking',
+        }),
+      ).takesAsks,
+    ).toBe(false);
   });
 
   it('rejects a stored search asked for by a person that holds neither a candidate nor an ask', () => {

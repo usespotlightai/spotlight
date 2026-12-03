@@ -435,7 +435,7 @@ describe('StationChangeTests', () => {
     expect(searches()[0]?.asks).toHaveLength(1);
   });
 
-  it('adds an ask to a running search for its next iteration, and answers a retry with the earlier answer', async () => {
+  it('adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', async () => {
     await asked({ mode: 'search' });
     unchanged();
 
@@ -446,8 +446,8 @@ describe('StationChangeTests', () => {
       fields: {},
     };
 
-    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 1 });
-    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 1 });
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
+    expect(await asked(ask)).toMatchObject({ outcome: 'joined', iteration: 2 });
 
     const [search] = searches();
 

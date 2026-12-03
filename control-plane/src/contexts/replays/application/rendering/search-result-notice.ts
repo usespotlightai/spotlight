@@ -353,6 +353,10 @@ export const SearchResultWording = {
 
     const first = end.stopReason ? ENDED_FIRST[end.stopReason] : undefined;
 
+    if (end.kind === 'unbriefed') {
+      return `The search agent never took it up: ${first ?? 'the search ended first'}.`;
+    }
+
     return !end.replayed && first !== undefined
       ? `Spotlight did not replay the candidate: ${first}.`
       : DECLINES[end.reason];

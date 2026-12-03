@@ -45,11 +45,9 @@ import {
   requestRefusalOf,
 } from '@replays/domain/services/search-schedule';
 import {
-  changesNothing,
   nameProblem,
   type SearchSeedConfig,
-  searchedAskOf,
-  searchedProposalOf,
+  searchedRequestOf,
 } from '@replays/domain/services/searched-proposal';
 import { isBlock } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -554,22 +552,26 @@ export class StationChangeTests {
       return { ok: false, outcome: this.refused('station-gone') };
     }
 
-    const proposal = searchedProposalOf({
+    const proposal = searchedRequestOf({
+      mode: request.mode,
       name: request.name,
       hypothesis: request.hypothesis,
       seed,
       proposed: validated,
     });
 
-    if (
-      request.mode === 'search' &&
-      validated.ok &&
-      changesNothing(validated, seed)
-    ) {
-      return this.askOf(request);
-    }
     if (!proposal.ok) {
       return { ok: false, outcome: invalid(proposal.problems) };
+    }
+    if (proposal.kind === 'ask') {
+      return {
+        ok: true,
+        ask: {
+          name: proposal.name,
+          hypothesis: proposal.hypothesis,
+          requester: request.requester,
+        },
+      };
     }
     if (!validated.ok) {
       return { ok: false, outcome: invalid(validated.problems) };
@@ -585,21 +587,6 @@ export class StationChangeTests {
         requester: request.requester,
       },
     };
-  }
-
-  private askOf(request: StationChangeTestRequest): Checked {
-    const named = searchedAskOf(request);
-
-    return named.ok
-      ? {
-          ok: true,
-          ask: {
-            name: named.name,
-            hypothesis: named.hypothesis,
-            requester: request.requester,
-          },
-        }
-      : { ok: false, outcome: invalid(named.problems) };
   }
 
   private searchAskOf(ask: Ask, from: number): SearchAsk {

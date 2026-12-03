@@ -86,7 +86,7 @@ describe('SearchBriefing', () => {
       '### Problem 2\n\nThe agents keep writing vague PR titles.',
     );
     expect(briefing).toContain(
-      'Spotlight rejects a candidate that runs as the live config does',
+      'Spotlight rejects a candidate that runs as the live config or the block below does',
     );
   });
 });
