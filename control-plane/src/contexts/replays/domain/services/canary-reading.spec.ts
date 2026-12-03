@@ -359,7 +359,7 @@ describe('the canary reading', () => {
       });
     });
 
-    it('ends no-effect at the window end when the pattern did not go down, and unclear when a quality guard could not be bounded', () => {
+    it('ends pattern-unclear at the window end when the pattern did not go down significantly, and unclear when a quality guard could not be bounded', () => {
       const flat = patterned(
         400,
         { live: 0.05, variant: 0.05 },
@@ -373,7 +373,7 @@ describe('the canary reading', () => {
 
       expect(
         canaryReadingOf(flat, { ...AIMED, final: true }, 'signal').decision,
-      ).toEqual({ kind: 'no-effect' });
+      ).toEqual({ kind: 'pattern-unclear' });
       expect(
         canaryReadingOf(unbounded, { ...AIMED, final: true }, 'signal')
           .decision,

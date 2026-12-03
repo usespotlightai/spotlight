@@ -1,6 +1,7 @@
 import {
   type CanaryHorizon,
   canaryHorizonOf,
+  daysToShowDropOf,
   type HorizonTerms,
   type StationBaseline,
 } from '@replays/domain/services/canary-horizon';
@@ -125,7 +126,7 @@ const outcomesOf = (variant: Arm, canaries: number, salt: number) => {
           each.decision.kind === 'pass' && each.decision.confidence === 'high',
       ).length / canaries,
     fail: share('fail'),
-    noEffect: share('no-effect'),
+    patternUnclear: share('pattern-unclear'),
     unclear: share('unclear'),
     failDays: ended
       .filter((each) => each.decision.kind === 'fail')
@@ -183,6 +184,36 @@ describe('the canary horizon', () => {
     expect(halfRead.days).toBeGreaterThan(tidepool.days ?? 0);
   });
 
+  it('runs as long as a person asks, within the window, on a tighter harm margin', () => {
+    const asked = canaryHorizonOf(TIDEPOOL, { ...TERMS, atLeastDays: 14 });
+    const tidepool = canaryHorizonOf(TIDEPOOL, TERMS);
+
+    expect(asked).toMatchObject({ decidable: true, days: 14 });
+    expect(asked.decidable && tidepool.decidable).toBe(true);
+    expect(asked.decidable ? asked.harmMargin : 1).toBeLessThanOrEqual(
+      tidepool.decidable ? tidepool.harmMargin : 0,
+    );
+    expect(
+      canaryHorizonOf(TIDEPOOL, { ...TERMS, atLeastDays: 15 }),
+    ).toMatchObject({ decidable: false, days: 15 });
+  });
+
+  it('says how long a canary would need to show a drop it saw, and that none would show a rise', () => {
+    const halved = daysToShowDropOf(
+      { live: { count: 16, of: 400 }, variant: { count: 3, of: 160 } },
+      { share: 0.3, alpha: 0.05, runsPerDay: 40 },
+    );
+
+    expect(halved).toBeGreaterThan(11);
+    expect(halved).toBeLessThan(90);
+    expect(
+      daysToShowDropOf(
+        { live: { count: 16, of: 400 }, variant: { count: 8, of: 160 } },
+        { share: 0.3, alpha: 0.05, runsPerDay: 40 },
+      ),
+    ).toBeNull();
+  });
+
   it('cannot show a pattern gone that live runs barely show', () => {
     expect(
       canaryHorizonOf({ ...TIDEPOOL, pattern: { count: 0, of: 560 } }, TERMS),
@@ -208,7 +239,7 @@ describe('a pattern canary at tidepool volume', () => {
 
     expect(ended.pass).toBeLessThanOrEqual(TERMS.alpha);
     expect(ended.fail).toBeLessThanOrEqual(TERMS.alpha);
-    expect(ended.noEffect).toBeGreaterThan(0.9);
+    expect(ended.patternUnclear).toBeGreaterThan(0.9);
   });
 
   it('rarely passes a config that removes the pattern but sends back more work than the harm margin allows', () => {
@@ -227,6 +258,17 @@ describe('a pattern canary at tidepool volume', () => {
     expect(ended.pass).toBeGreaterThan(0.6);
     expect(ended.high).toBeLessThan(0.05);
     expect(ended.fail).toBeLessThanOrEqual(TERMS.alpha);
+  });
+
+  it('leaves a fix that halves the pattern inconclusive rather than failing it', () => {
+    const ended = outcomesOf(
+      { ...LIVE, pattern: PATTERN / 2 },
+      CANARIES,
+      65_537,
+    );
+
+    expect(ended.fail).toBeLessThanOrEqual(TERMS.alpha);
+    expect(ended.patternUnclear).toBeGreaterThan(0.5);
   });
 
   it('still fails a clearly worse config early', () => {

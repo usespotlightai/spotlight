@@ -54,7 +54,8 @@ interface OutcomePullRequest {
 interface OutcomeCanary {
   readonly id: string;
   readonly candidateId: string;
-  readonly result: 'passed' | 'worse' | 'other';
+  // Inconclusive: its window ended before the pattern clearly went down.
+  readonly result: 'passed' | 'worse' | 'inconclusive' | 'other';
   readonly at: Date;
 }
 

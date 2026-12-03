@@ -26,6 +26,19 @@ export const textAt = (
   return typeof value === 'string' ? value : rejectAt([field], reason);
 };
 
+// The days a person asked a canary to run, or null for as long as the station's volume needs.
+export const daysIn = (body: unknown): number | null => {
+  const days = fieldsOf(body).days;
+
+  if (days === undefined || days === null) {
+    return null;
+  }
+
+  return typeof days === 'number' && Number.isInteger(days) && days >= 1
+    ? days
+    : rejectAt(['days'], 'Days must be a whole number of days, at least 1.');
+};
+
 const countAt = (
   fields: Record<string, unknown>,
   at: readonly string[],

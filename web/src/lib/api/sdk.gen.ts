@@ -2704,12 +2704,16 @@ export const readCanary = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings; answers the canary it already runs, if any
+ * Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings, for as long as the station’s volume needs or the days asked for; answers the canary it already runs, if any
  */
 export const startCanary = <ThrowOnError extends boolean = false>(options: Options<StartCanaryData, ThrowOnError>): RequestResult<StartCanaryResponses, StartCanaryErrors, ThrowOnError> => (options.client ?? client).post<StartCanaryResponses, StartCanaryErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],
   url: '/teams/{teamId}/config-pull-requests/{pullRequestId}/canary',
-  ...options
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
 });
 
 /**

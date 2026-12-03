@@ -10104,9 +10104,9 @@ export type CandidatePullRequestResponseDto = {
    */
   state: 'opening' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
   /**
-   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks, canary-no-effect when its canary did not show the pattern going down; null unless it is closing or closed
+   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed
    */
-  closedBecause: 'stale' | 'by-person' | 'canary-failed' | 'canary-no-effect' | null;
+  closedBecause: 'stale' | 'by-person' | 'canary-failed' | null;
   /**
    * Why Spotlight could not close it on GitHub after the live config changed; null unless that close failed
    */
@@ -10592,7 +10592,7 @@ export type CanaryResponseDto = {
    */
   pullRequestId: string;
   searchId: string;
-  state: 'running' | 'passed' | 'failed' | 'no-effect' | 'inconclusive' | 'stopped';
+  state: 'running' | 'passed' | 'failed' | 'inconclusive' | 'stopped';
   /**
    * What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live
    */
@@ -10627,9 +10627,9 @@ export type CanaryResponseDto = {
   startedAt: string;
   endsAt: string;
   endedAt: string | null;
-  ending: 'no-worse' | 'improved' | 'likely-improved' | 'no-effect' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  ending: 'no-worse' | 'improved' | 'likely-improved' | 'pattern-unclear' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
   /**
-   * How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear
+   * How sure its verdict is: high only on always-valid bounds and the strict margin, medium for a pass on the wider margin or at the window end and for a window that ended before the pattern clearly went down; null while running, stopped or otherwise unclear
    */
   confidence: 'high' | 'medium' | null;
   readAt: string | null;
@@ -10648,11 +10648,18 @@ export type CanaryResponseDto = {
    * Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard
    */
   patternFrom: 'signal' | 'corrections' | null;
-  decision: 'continue' | 'pass' | 'fail' | 'no-effect' | 'unclear' | null;
+  decision: 'continue' | 'pass' | 'fail' | 'pattern-unclear' | 'unclear' | null;
 };
 
 export type CanariesResponseDto = {
   items: Array<CanaryResponseDto>;
+};
+
+export type StartCanaryRequestDto = {
+  /**
+   * How many days the canary should run, at least as many as the station’s volume needs and at most the line’s window; leave it out for as long as the volume needs, or for the whole window after a canary that ended before the pattern clearly went down. Ignored while the pull request’s canary still runs.
+   */
+  days?: number | null;
 };
 
 export type DiffHunkResponseDto = {
@@ -23786,7 +23793,7 @@ export type ReadCanaryResponses = {
 export type ReadCanaryResponse = ReadCanaryResponses[keyof ReadCanaryResponses];
 
 export type StartCanaryData = {
-  body?: never;
+  body?: StartCanaryRequestDto;
   headers?: {
     /**
      * The API version the client was written against; every response names the version that it uses
@@ -23823,7 +23830,7 @@ export type StartCanaryErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config
+   * The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, the station’s volume cannot decide it within the line’s window (undecidable), more days were asked for than the window allows, or the line does not take the config
    */
   409: ProblemResponseDto;
 };

@@ -44,9 +44,9 @@ interface StationSearchRevert {
   readonly reason: string | null;
 }
 
-// What the newest canary of the pull request said of the pattern: the change helped it, hurt the station, or showed no effect, and how sure that is.
+// What the newest canary of the pull request said of the pattern: the change helped it, hurt the station, or ended before the pattern clearly went down, and how sure that is.
 interface StationSearchCanary {
-  readonly verdict: 'helped' | 'hurt' | 'no-effect';
+  readonly verdict: 'helped' | 'hurt' | 'inconclusive';
   readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }

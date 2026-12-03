@@ -20,7 +20,6 @@ export const CONFIG_PULL_REQUEST_CLOSE_REASONS = [
   'stale',
   'by-person',
   'canary-failed',
-  'canary-no-effect',
 ] as const;
 
 export type ConfigPullRequestCloseReason =

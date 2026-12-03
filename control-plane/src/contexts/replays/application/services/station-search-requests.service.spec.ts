@@ -220,9 +220,7 @@ describe('where a station search request is', () => {
       expect(
         await progressOf(
           picked,
-          opened()
-            .closeAfterCanary(later(9), 'canary-failed')
-            .closed(later(10)),
+          opened().closeAfterCanary(later(9)).closed(later(10)),
         ),
       ).toMatchObject({
         pullRequest: {

@@ -2617,6 +2617,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartCanaryRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -2669,7 +2679,7 @@
             }
           },
           "409": {
-            "description": "The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config",
+            "description": "The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, the station’s volume cannot decide it within the line’s window (undecidable), more days were asked for than the window allows, or the line does not take the config",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2684,7 +2694,7 @@
             "bearer": []
           }
         ],
-        "summary": "Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings; answers the canary it already runs, if any",
+        "summary": "Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings, for as long as the station’s volume needs or the days asked for; answers the canary it already runs, if any",
         "tags": [
           "replays"
         ]
@@ -10235,11 +10245,10 @@
               "stale",
               "by-person",
               "canary-failed",
-              "canary-no-effect",
               null
             ],
             "example": null,
-            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks, canary-no-effect when its canary did not show the pattern going down; null unless it is closing or closed"
+            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed"
           },
           "closeFailure": {
             "nullable": true,
@@ -11313,7 +11322,6 @@
               "running",
               "passed",
               "failed",
-              "no-effect",
               "inconclusive",
               "stopped"
             ]
@@ -11380,7 +11388,7 @@
               "no-worse",
               "improved",
               "likely-improved",
-              "no-effect",
+              "pattern-unclear",
               "worse",
               "costlier",
               "window-ended",
@@ -11401,7 +11409,7 @@
               null
             ],
             "nullable": true,
-            "description": "How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear"
+            "description": "How sure its verdict is: high only on always-valid bounds and the strict margin, medium for a pass on the wider margin or at the window end and for a window that ended before the pattern clearly went down; null while running, stopped or otherwise unclear"
           },
           "readAt": {
             "type": "string",
@@ -11457,7 +11465,7 @@
               "continue",
               "pass",
               "fail",
-              "no-effect",
+              "pattern-unclear",
               "unclear",
               null
             ],
@@ -11509,6 +11517,17 @@
         "required": [
           "items"
         ]
+      },
+      "StartCanaryRequestDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "How many days the canary should run, at least as many as the station’s volume needs and at most the line’s window; leave it out for as long as the volume needs, or for the whole window after a canary that ended before the pattern clearly went down. Ignored while the pull request’s canary still runs."
+          }
+        }
       }
     }
   }

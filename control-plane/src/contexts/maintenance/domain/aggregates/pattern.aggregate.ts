@@ -314,11 +314,11 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   handBack: null,
 };
 
-// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or showed no effect on the pattern.
-// High confidence only for a verdict on always-valid bounds and the strict margin; a pass on the wider harm margin or at the window end, and no effect, are medium. Kept until the pattern goes to another search.
+// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or the canary ended before the pattern clearly went down.
+// High confidence only for a verdict on always-valid bounds and the strict margin; a pass on the wider harm margin or at the window end, and inconclusive, are medium. Kept until the pattern goes to another search.
 export interface PatternCanaryVerdict {
   readonly pullRequest: PullRequestUrl;
-  readonly kind: 'helped' | 'hurt' | 'no-effect';
+  readonly kind: 'helped' | 'hurt' | 'inconclusive';
   readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }

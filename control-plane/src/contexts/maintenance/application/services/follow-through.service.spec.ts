@@ -1156,7 +1156,7 @@ describe('following maintenance through', () => {
         canaryVerdict: { kind: 'hurt', confidence: 'high' },
       });
 
-      const noEffect = following({
+      const unclear = following({
         patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
         progress: {
           state: 'proposed',
@@ -1164,7 +1164,7 @@ describe('following maintenance through', () => {
             state: 'open',
             canary: {
               pullRequest: URL,
-              verdict: 'no-effect',
+              verdict: 'inconclusive',
               confidence: 'medium',
               at: MERGED_AT,
             },
@@ -1173,10 +1173,10 @@ describe('following maintenance through', () => {
         now: MERGED_AT,
       });
 
-      await noEffect.service.searchSettled(WorkspaceId.of('ws_1'));
+      await unclear.service.searchSettled(WorkspaceId.of('ws_1'));
 
-      expect(firstOf(noEffect.saved)?.canaryVerdict).toMatchObject({
-        kind: 'no-effect',
+      expect(firstOf(unclear.saved)?.canaryVerdict).toMatchObject({
+        kind: 'inconclusive',
         confidence: 'medium',
       });
     });

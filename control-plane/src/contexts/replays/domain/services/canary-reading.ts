@@ -76,12 +76,12 @@ export interface GuardReading {
   readonly upperAtEnd: number;
 }
 
-// Unclear: the window ended, and the pattern went down but a quality guard could not be bounded, or nothing could be read.
+// At the window end: pattern-unclear when the pattern did not go down significantly; unclear when it did but a quality guard could not be bounded, or nothing could be read.
 export type CanaryDecision =
   | { readonly kind: 'continue' }
   | { readonly kind: 'pass'; readonly confidence: CanaryConfidence }
   | { readonly kind: 'fail'; readonly on: CanaryGuard | 'cost' }
-  | { readonly kind: 'no-effect' }
+  | { readonly kind: 'pattern-unclear' }
   | { readonly kind: 'unclear' };
 
 export interface CanaryReading {
@@ -300,7 +300,7 @@ const patternDecisionOf = (
     return { kind: 'unclear' };
   }
   if (!(pattern.upperAtEnd < 0)) {
-    return { kind: 'no-effect' };
+    return { kind: 'pattern-unclear' };
   }
 
   return cheap && quality.every((each) => each.upperAtEnd < terms.harmMargin)

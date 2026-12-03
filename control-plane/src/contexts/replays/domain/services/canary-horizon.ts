@@ -33,6 +33,8 @@ export interface HorizonTerms {
   readonly harmMargin: number;
   readonly alpha: number;
   readonly windowDays: number;
+  // A person asked for a canary at least this long, after one that ran too short to show the pattern go down.
+  readonly atLeastDays?: number;
 }
 
 // When a canary at this station can decide: in how many days, on what harm margin, or that its window is too short.
@@ -126,7 +128,7 @@ export const canaryHorizonOf = (
   const aim: CanaryAim = pattern ? 'pattern' : 'no-worse';
   const fewest = Math.min(terms.share, 1 - terms.share);
 
-  for (let days = 1; days <= LONGEST_DAYS; days += 1) {
+  for (let days = terms.atLeastDays ?? 1; days <= LONGEST_DAYS; days += 1) {
     const n = baseline.runsPerDay * days;
 
     if (fewest * n < CANARY_LEAST_SETTLED) {
@@ -166,4 +168,28 @@ export const canaryWindowOf = (
         ? decidableBy
         : new Date(startedAt.getTime() + windowMilliseconds),
   };
+};
+
+// How many days a canary at this volume would need to show the drop the last one saw, with the canary's power; null when it saw no drop or would need over a year.
+export const daysToShowDropOf = (
+  seen: { readonly live: Count; readonly variant: Count },
+  terms: {
+    readonly share: number;
+    readonly alpha: number;
+    readonly runsPerDay: number;
+  },
+): number | null => {
+  const drop =
+    seen.live.count / seen.live.of - seen.variant.count / seen.variant.of;
+
+  if (!(drop > 0) || !(terms.runsPerDay > 0)) {
+    return null;
+  }
+
+  const reach =
+    normalQuantile(1 - endAlphaOf(terms.alpha)) + normalQuantile(POWER);
+  const variance = differenceVarianceOf(seen.live, seen.variant, terms.share);
+  const days = Math.ceil((variance * (reach / drop) ** 2) / terms.runsPerDay);
+
+  return days <= LONGEST_DAYS ? days : null;
 };

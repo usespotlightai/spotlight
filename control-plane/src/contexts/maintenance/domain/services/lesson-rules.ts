@@ -197,6 +197,19 @@ const pullRequestRecords = (outcome: SearchOutcome): LessonRecord[] => {
   ];
 };
 
+const CANARY_FINDINGS = {
+  passed: 'helped',
+  worse: 'hurt',
+  inconclusive: 'inconclusive',
+} as const;
+
+const CANARY_NOTES = {
+  passed: 'Its canary on live tasks did no worse than the live config.',
+  worse: 'Its canary on live tasks did worse than the live config.',
+  inconclusive:
+    'Its canary on live tasks ended before the pattern clearly went down: too few runs to tell a partial fix from none.',
+} as const;
+
 const canaryRecords = (outcome: SearchOutcome): LessonRecord[] => {
   const { canary } = outcome;
   const change = outcome.candidates.find(
@@ -215,11 +228,8 @@ const canaryRecords = (outcome: SearchOutcome): LessonRecord[] => {
         ref: canary.id,
         at: canary.at,
         proposerVisible: true,
-        finding: canary.result === 'passed' ? 'helped' : 'hurt',
-        note:
-          canary.result === 'passed'
-            ? 'Its canary on live tasks did no worse than the live config.'
-            : 'Its canary on live tasks did worse than the live config.',
+        finding: CANARY_FINDINGS[canary.result],
+        note: CANARY_NOTES[canary.result],
       },
     },
   ];

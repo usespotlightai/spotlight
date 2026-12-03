@@ -28,13 +28,13 @@ import {
 import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import {
   CANARY_FAILED_COMMENT,
-  CANARY_NO_EFFECT_COMMENT,
   CloseStaleConfigPullRequests,
 } from '@replays/application/services/close-stale-config-pull-requests.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import { CanaryRunningError } from '@replays/domain/exceptions/canary-running.error';
+import { CanaryVersionConflictError } from '@replays/domain/exceptions/canary-version-conflict.error';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import {
   CANARY_LEAST_SETTLED,
@@ -308,7 +308,11 @@ const settledAs = (sentBackOrHeld: boolean): RunSettlement => ({
   cost: { amount: 1, currency: 'USD' },
 });
 
-const readNow = async (reader: ReadCanaries, canaryId: string) => {
+// The app's own canary reader may save the canary in between: read it again then.
+const readNow = async (
+  reader: ReadCanaries,
+  canaryId: string,
+): Promise<Canary> => {
   const canary = await app
     .get(DrizzleCanaryRepository)
     .find(CanaryId.of(canaryId));
@@ -317,7 +321,14 @@ const readNow = async (reader: ReadCanaries, canaryId: string) => {
     throw new Error(`no canary ${canaryId}`);
   }
 
-  return reader.read(canary);
+  try {
+    return await reader.read(canary);
+  } catch (error) {
+    if (error instanceof CanaryVersionConflictError) {
+      return readNow(reader, canaryId);
+    }
+    throw error;
+  }
 };
 
 const pullRequestRow = async (id: string) =>
@@ -618,6 +629,7 @@ describe('a canary', () => {
     const endedAs = async (
       canaryId: string,
       decision: CanaryReading['decision'],
+      guards: CanaryReading['guards'] = [],
     ) => {
       const canaries = app.get(DrizzleCanaryRepository);
       const canary = await canaries.find(CanaryId.of(canaryId));
@@ -628,20 +640,28 @@ describe('a canary', () => {
 
       const arm = { runs: 200, settled: 200, costed: 200, spent: 200 };
 
-      await canaries.save(
+      const saved = canaries.save(
         canary.read(
           {
             live: arm,
             variant: arm,
             extraCost: 0,
             extraCostAtLeast: 0,
-            guards: [],
+            guards,
             patternFrom: 'signal',
             decision,
           },
           canary.plan.endsAt,
         ),
       );
+
+      // The app's own canary reader may save it in between: end it again then.
+      await saved.catch(async (error: unknown) => {
+        if (!(error instanceof CanaryVersionConflictError)) {
+          throw error;
+        }
+        await endedAs(canaryId, decision, guards);
+      });
     };
 
     it('plans its window to the station’s volume, says when it can decide, and on a medium-confidence pass only suggests the merge', async () => {
@@ -698,7 +718,7 @@ describe('a canary', () => {
       }
     });
 
-    it('ends with no effect when the pattern did not go down, and closes its pull request for that reason', async () => {
+    it('ends inconclusive when the pattern did not clearly go down, leaves its pull request open with the rates and how long a canary would need, and runs the whole window again or as long as asked', async () => {
       await canaryOn({ share: 0.3 });
       baselineOf = async () => TIDEPOOL;
       const pullRequest = await anOpenPullRequest('Build it, retry less.');
@@ -706,34 +726,77 @@ describe('a canary', () => {
       try {
         const canary = await started(pullRequest.id);
 
-        await endedAs(canary.canaryId, { kind: 'no-effect' });
+        // Halved: 4% of live's runs against 2% of the new config's.
+        await endedAs(canary.canaryId, { kind: 'pattern-unclear' }, [
+          {
+            guard: 'pattern',
+            live: { count: 16, of: 400 },
+            variant: { count: 3, of: 160 },
+            difference: 3 / 160 - 16 / 400,
+            lower: -0.06,
+            upper: 0.02,
+            upperAtEnd: 0.005,
+          },
+        ]);
 
         expect(await canaryRead(canary.canaryId)).toMatchObject({
-          state: 'no-effect',
-          ending: 'no-effect',
+          state: 'inconclusive',
+          ending: 'pattern-unclear',
           confidence: 'medium',
         });
-        await eventually(async () => {
-          await app.get(CloseStaleConfigPullRequests).processDue();
-          return (await pullRequestRow(pullRequest.id))?.state === 'closed';
-        }, WITHIN);
-        expect((await pullRequestRow(pullRequest.id))?.closedBecause).toBe(
-          'canary-no-effect',
+        await eventually(
+          async () =>
+            (await teamNotices()).some(
+              (each) =>
+                each.headline.startsWith(
+                  'The canary ended before the pattern clearly went down',
+                ) &&
+                each.points.some((point) => point.includes('2% of 160')) &&
+                each.points.some((point) => /about \d+ days/.test(point)),
+            ),
+          WITHIN,
         );
-        expect(github.comments).toContainEqual({
-          number: pullRequest.number,
-          body: CANARY_NO_EFFECT_COMMENT,
-        });
-        await eventually(async () => {
-          const schedule = await scheduleOf({
-            app,
-            db,
-            lineId: DELIVERY,
-            stationId: BUILD,
-          });
+        await app.get(CloseStaleConfigPullRequests).processDue();
+        expect((await pullRequestRow(pullRequest.id))?.state).toBe('opened');
+        expect(
+          (
+            await scheduleOf({ app, db, lineId: DELIVERY, stationId: BUILD })
+          )?.rejected.includes(pullRequest.proposing) ?? false,
+        ).toBe(false);
+        expect(await variantAtBuild()).toBeNull();
 
-          return schedule?.rejected.includes(pullRequest.proposing) ?? false;
-        }, WITHIN);
+        const again = await started(pullRequest.id);
+
+        expect(
+          (Date.parse(again.endsAt) - Date.parse(again.startedAt)) / 86_400_000,
+        ).toBe(14);
+        await owner()
+          .post(`${teamPath()}/canaries/${again.canaryId}/stop`)
+          .expect(204);
+        await owner()
+          .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
+          .send({ days: 15 })
+          .expect(409);
+        await owner()
+          .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
+          .send({ days: 0 })
+          .expect(422);
+
+        const longer = bodyOf<CanaryRead>(
+          await owner()
+            .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
+            .send({ days: 14 })
+            .expect(200),
+        );
+
+        expect(longer.canaryId).not.toBe(canary.canaryId);
+        expect(
+          (Date.parse(longer.endsAt) - Date.parse(longer.startedAt)) /
+            86_400_000,
+        ).toBe(14);
+        await owner()
+          .post(`${teamPath()}/canaries/${longer.canaryId}/stop`)
+          .expect(204);
       } finally {
         baselineOf = async () => BUSY;
       }

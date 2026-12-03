@@ -271,20 +271,17 @@ stateDiagram-v2
 
 ## replays: canary
 
-`CANARY_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/canary.lifecycle.ts`. Terminal: `passed`, `failed`, `no-effect`, `inconclusive`, `stopped`.
+`CANARY_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/canary.lifecycle.ts`. Terminal: `passed`, `failed`, `inconclusive`, `stopped`.
 
 ```mermaid
 stateDiagram-v2
-  state "no-effect" as no_effect
   [*] --> running
   running --> passed: pass
   running --> failed: fail
-  running --> no_effect: showNoEffect
   running --> inconclusive: runOut
   running --> stopped: stop
   passed --> [*]
   failed --> [*]
-  no_effect --> [*]
   inconclusive --> [*]
   stopped --> [*]
 ```
