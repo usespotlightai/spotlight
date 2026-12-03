@@ -24,6 +24,7 @@ import type { RecordReplayRunUsage } from '@replays/application/services/record-
 import type { RecordReplayVerdict } from '@replays/application/services/record-replay-verdict.service';
 import type { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import type { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { RequestReplayJudging } from '@replays/application/services/request-replay-judging.service';
 import type { RequestReplayRecheck } from '@replays/application/services/request-replay-recheck.service';
 import type { RequestReplayRejudging } from '@replays/application/services/request-replay-rejudging.service';
@@ -163,6 +164,7 @@ export interface ReplaysReactions {
   readonly baselines: StartWantedBaseline;
   readonly oracles: StartOracleReplay;
   readonly searching: RecordSearchProgress;
+  readonly calibrating: ReplayCalibrations;
   readonly iterating: DispatchSearchIteration;
   readonly holdingOut: HoldOutSearch;
   readonly cancellingSearches: CancelSearch;
@@ -439,6 +441,11 @@ export const replaysSubscribers = (
     (event) => reactions.deleting.replaysOfSet(event.setId),
     { callsOut: true },
   ),
+  subscribing<ReplaySetDeleted>(
+    'replays.delete-calibrations-of-deleted-set',
+    ['replay-set.deleted'],
+    (event) => reactions.deleting.calibrationsOfSet(event.setId),
+  ),
   subscribing<ReplayBaselineRequested>(
     'replays.start-wanted-baseline',
     ['replay.baseline-requested'],
@@ -467,6 +474,11 @@ export const replaysSubscribers = (
     'replays.record-search-replay-ended',
     ['replay.ended'],
     (event) => reactions.searching.replayEnded(event),
+  ),
+  subscribing<ReplayEnded>(
+    'replays.record-replay-calibration',
+    ['replay.ended'],
+    (event) => reactions.calibrating.replayEnded(event),
   ),
   subscribing<ReplaySpendChanged>(
     'replays.record-search-replay-spend',

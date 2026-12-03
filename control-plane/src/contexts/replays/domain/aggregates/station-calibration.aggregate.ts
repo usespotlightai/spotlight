@@ -1,0 +1,144 @@
+import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import {
+  type CalibrationFigures,
+  isEnoughToCalibrate,
+} from '@replays/domain/services/replay-calibration';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+
+interface State {
+  readonly station: ReplayedStation;
+  readonly setId: ReplaySetId;
+  readonly fingerprint: StationFingerprint;
+  readonly rubricVersion: RubricVersion | null;
+  readonly replayId: ReplayId;
+  readonly figures: CalibrationFigures;
+  readonly measuredAt: Date;
+  readonly version: number;
+}
+
+export interface CalibrationMeasure {
+  readonly replayId: ReplayId;
+  readonly figures: CalibrationFigures;
+  readonly at: Date;
+}
+
+const isCount = (value: number): boolean =>
+  Number.isInteger(value) && value >= 0;
+
+// How replay of a station's live config tracked live acceptance, for one
+// config and rubric: refreshed by each replay that measures it.
+export class StationCalibration {
+  private constructor(
+    private readonly state: State,
+    readonly isDeleted = false,
+  ) {}
+
+  static measured(
+    input: Omit<State, 'replayId' | 'figures' | 'measuredAt' | 'version'> &
+      CalibrationMeasure,
+  ): StationCalibration {
+    return StationCalibration.rehydrate({
+      station: input.station,
+      setId: input.setId,
+      fingerprint: input.fingerprint,
+      rubricVersion: input.rubricVersion,
+      replayId: input.replayId,
+      figures: input.figures,
+      measuredAt: input.at,
+      version: 0,
+    });
+  }
+
+  static rehydrate(state: State): StationCalibration {
+    const { figures } = state;
+
+    if (
+      ![
+        figures.runs,
+        figures.succeeded,
+        figures.pairedTasks,
+        figures.discordantTasks,
+      ].every(isCount) ||
+      figures.succeeded > figures.runs ||
+      figures.discordantTasks > figures.pairedTasks
+    ) {
+      throw new InconsistentStateError(
+        'station calibration',
+        'counts more successes or discordant tasks than it measured',
+      );
+    }
+
+    return new StationCalibration(state);
+  }
+
+  get station(): ReplayedStation {
+    return this.state.station;
+  }
+
+  get setId(): ReplaySetId {
+    return this.state.setId;
+  }
+
+  get fingerprint(): StationFingerprint {
+    return this.state.fingerprint;
+  }
+
+  get rubricVersion(): RubricVersion | null {
+    return this.state.rubricVersion;
+  }
+
+  get replayId(): ReplayId {
+    return this.state.replayId;
+  }
+
+  get figures(): CalibrationFigures {
+    return this.state.figures;
+  }
+
+  get measuredAt(): Date {
+    return this.state.measuredAt;
+  }
+
+  get version(): number {
+    return this.state.version;
+  }
+
+  delete(): StationCalibration {
+    return new StationCalibration(this.state, true);
+  }
+
+  // A newer replay replaces the reading, unless it paired too few tasks to
+  // say anything and the reading it would replace did not.
+  remeasured(
+    measure: CalibrationMeasure,
+    standard: CalibrationStandard,
+  ): StationCalibration {
+    if (
+      measure.replayId.equals(this.state.replayId)
+        ? sameFigures(measure.figures, this.state.figures)
+        : measure.at < this.state.measuredAt ||
+          (!isEnoughToCalibrate(measure.figures, standard) &&
+            isEnoughToCalibrate(this.state.figures, standard))
+    ) {
+      return this;
+    }
+
+    return new StationCalibration({
+      ...this.state,
+      replayId: measure.replayId,
+      figures: measure.figures,
+      measuredAt: measure.at,
+    });
+  }
+}
+
+const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
+  one.runs === other.runs &&
+  one.succeeded === other.succeeded &&
+  one.pairedTasks === other.pairedTasks &&
+  one.discordantTasks === other.discordantTasks;

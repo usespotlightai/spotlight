@@ -601,6 +601,8 @@ describe('NoticeSearchResults', () => {
         'noisy',
         'judge-unstable',
         'flaky-checks',
+        'replay-off-live',
+        'replay-uncalibrated',
       ].map((reason) => `${reason} ${NOW.toISOString()}`),
     );
     expect(advised[0]).toMatchObject({

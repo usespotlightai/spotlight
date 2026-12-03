@@ -540,6 +540,13 @@
       "when": 1796287035106,
       "tag": "20261203083715_pattern_search_refusal",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796290992730,
+      "tag": "20261203094312_station_calibration",
+      "breakpoints": true
     }
   ]
 }
