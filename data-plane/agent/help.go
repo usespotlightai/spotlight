@@ -102,7 +102,7 @@ var rememberHelp = help.Command{
 	Flags: []help.Flag{
 		{Name: "kind", Value: "<kind>", Usage: "One of rationale, rejected-approach, failure, environment, preference or correction. Required."},
 		{Name: "body", Value: "<text>", Usage: "What to remember. Use - to read standard input. Required."},
-		{Name: "path", Value: "<path>", Usage: "A file or folder the memory is about. Repeat for more than one."},
+		{Name: "path", Value: "<path>", Usage: "A file or folder of a checked-out repository the memory is about, relative to your working directory or absolute. Repeat for more than one."},
 		{Name: "scope", Value: "<scope>", Usage: "Where it applies: team, line or station. Choose the widest that is still true."},
 		{Name: "supersedes", Value: "<handle>", Usage: "The memory this one corrects, as M-12."},
 	},

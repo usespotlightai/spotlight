@@ -29,6 +29,25 @@ const aboutPaths = (paths: string[]) =>
   });
 
 describe('MemoryScope', () => {
+  it('matches the file a path remembered with its clone or memory folder in it is about', () => {
+    for (const stored of [
+      'api/src/uploads',
+      'repositories/acme/api/src/uploads',
+      'src/acme/api/src/uploads',
+      'src/src/uploads',
+    ]) {
+      expect(
+        aboutPaths([stored]).matches(touchedContext(['src/uploads/retry.ts'])),
+      ).toBe(true);
+    }
+    expect(
+      aboutPaths(['src/uploads']).matches(touchedContext(['uploads/retry.ts'])),
+    ).toBe(false);
+    expect(
+      aboutPaths(['api']).matches(touchedContext(['src/uploads/retry.ts'])),
+    ).toBe(false);
+  });
+
   it('matches a run context through a folder that contains a touched file', () => {
     expect(
       aboutPaths(['src/uploads']).matches(
