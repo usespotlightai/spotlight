@@ -63,6 +63,13 @@ export const unreplayableReason = pgEnum(
   UNREPLAYABLE_REASONS,
 );
 
+export interface StoredHidingFinding {
+  readonly kind: string;
+  readonly verdict: string;
+  readonly field: string;
+  readonly quote: string;
+}
+
 export const replayCandidateKind = pgEnum(
   'replay_candidate_kind',
   CANDIDATE_KINDS,
@@ -283,6 +290,8 @@ export interface StoredOutcomeEntry {
   readonly reasons: readonly StoredEntryReason[];
   readonly measures: {
     readonly steps: number | null;
+    // Absent in outcomes stored before errors were counted.
+    readonly errors?: number | null;
     readonly ms: number | null;
     readonly harnessCost: StoredMoney | null;
     readonly meteredCalls: number;
@@ -386,6 +395,10 @@ export const replayCandidate = pgTable(
     searchId: text('search_id'),
     iteration: integer('iteration'),
     hypothesis: text('hypothesis'),
+    hiding: jsonb('hiding')
+      .$type<StoredHidingFinding[]>()
+      .notNull()
+      .default([]),
     referenceCommit: text('reference_commit'),
     referencePullRequest: integer('reference_pull_request'),
     createdAt: timestamptz('created_at').notNull(),
@@ -478,6 +491,7 @@ export const replayEntry = pgTable(
     measured: boolean('measured').notNull().default(false),
     ms: doublePrecision('ms'),
     steps: integer('steps'),
+    errors: integer('errors'),
     changedLines: integer('changed_lines'),
     harnessCostAmount: amount('harness_cost_amount'),
     harnessCostCurrency: text('harness_cost_currency'),
