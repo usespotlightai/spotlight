@@ -306,6 +306,7 @@ export interface StoredPatternAim {
   // Absent on aims kept before DOP-16, whose removesSkills named no skill.
   readonly unusedSkills?: readonly string[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
+  readonly countsToolErrors?: boolean;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

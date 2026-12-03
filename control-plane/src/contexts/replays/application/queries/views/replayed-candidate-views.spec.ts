@@ -154,6 +154,7 @@ describe('replayedCandidatesView', () => {
         startedAt: search.startedAt,
         current: search.current,
         objective: search.objective,
+        aim: search.aim,
         stopReason: 'ceiling-reached',
         pick,
         proposals: search.proposals,

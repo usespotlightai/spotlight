@@ -55,6 +55,8 @@ export class PatternAim {
     // The skills the pattern proved no run used: its fix removes them, which the hiding checks would otherwise leave to a person.
     readonly unusedSkills: readonly string[],
     readonly recent: PatternRecent | null,
+    // Its signal is a failing tool call: a fix shows as fewer tool errors.
+    readonly countsToolErrors: boolean,
   ) {}
 
   static of(input: {
@@ -67,6 +69,7 @@ export class PatternAim {
     proof?: PatternProof;
     unusedSkills?: readonly string[];
     recent?: PatternRecent | null;
+    countsToolErrors?: boolean;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
     const recent = input.recent ?? null;
@@ -141,6 +144,7 @@ export class PatternAim {
       proof,
       [...(input.unusedSkills ?? [])],
       recent && { ...recent },
+      input.countsToolErrors ?? false,
     );
   }
 
@@ -172,6 +176,7 @@ export class PatternAim {
       proof: this.proof,
       unusedSkills: this.unusedSkills,
       recent: this.recent,
+      countsToolErrors: this.countsToolErrors,
     });
   }
 
@@ -186,6 +191,7 @@ export class PatternAim {
       proof: 'canary',
       unusedSkills: this.unusedSkills,
       recent: this.recent,
+      countsToolErrors: this.countsToolErrors,
     });
   }
 

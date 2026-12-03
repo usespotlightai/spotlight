@@ -105,6 +105,7 @@ export class Routes implements RoutesPort {
           taskId: each.taskId.value,
         })),
         recent: route.evidence.recent && { ...route.evidence.recent },
+        countsToolErrors: route.evidence.countsToolErrors,
       },
     });
 

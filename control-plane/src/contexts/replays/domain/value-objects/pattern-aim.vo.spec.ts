@@ -30,6 +30,21 @@ describe('the pattern a search aims at', () => {
     expect(aim().reproducedAs(seen(0, 0)).failureKind).toBe('unmeasured');
   });
 
+  it('keeps that its signal counts failing tool calls once reproduced, and when it goes to a canary', () => {
+    const failing = PatternAim.of({
+      code: 'code',
+      shows: 'The run calls a skill that does not exist',
+      gate: 'yes',
+      tasks: [TaskId.of('a')],
+      runs: [],
+      countsToolErrors: true,
+    });
+
+    expect(failing.reproducedAs(seen(2, 2)).countsToolErrors).toBe(true);
+    expect(failing.forCanary().countsToolErrors).toBe(true);
+    expect(aim().countsToolErrors).toBe(false);
+  });
+
   it('needs a conditional signal to show above the other tasks as well', () => {
     expect(aim('conditional').reproducedAs(seen(2, 4, 6, 10)).failureKind).toBe(
       'rate',

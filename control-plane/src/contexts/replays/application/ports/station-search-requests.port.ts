@@ -26,6 +26,8 @@ export interface SearchedPattern {
   readonly unusedSkills?: readonly string[];
   // How often it came lately: the tasks it was found on, over how many days.
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
+  // Its signal is a failing tool call, so a fix shows as fewer tool errors.
+  readonly countsToolErrors?: boolean;
 }
 
 export type StationSearchRequestOutcome =
