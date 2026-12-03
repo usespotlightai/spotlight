@@ -166,7 +166,10 @@ export class GitHubReviewComments implements ReviewCommentsPort {
       after = next;
     }
 
-    return null;
+    throw new UpstreamError(
+      'replying to a review comment',
+      `the pull request has more than ${MAX_THREAD_PAGES * 100} review threads, and the comment is not in them`,
+    );
   }
 
   private async comment(

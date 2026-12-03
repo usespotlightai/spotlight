@@ -26,6 +26,7 @@ const SHELL_TOOL = 'Bash';
 const SPOTLIGHT_COMMAND = /^spotlight(?:\s|$)/;
 
 // Spotlight failed or was not reached, rather than refused how it was called: the runner passes on the status of a failure, and only the reason of a refusal.
+// Error kinds spell numbers as N, so a status reads "N Bad Gateway".
 const SPOTLIGHT_FAILED: readonly RegExp[] = [
   /\b(?:N|\d{3}) (?:Unauthorized|Forbidden|Too Many Requests|Internal Server Error|Not Implemented|Bad Gateway|Service Unavailable|Gateway Timeout)\b/,
   /\breach Spotlight\b|\bdial tcp\b|\bconnection (?:refused|reset)\b|\bEOF\b|\bdeadline exceeded\b/,

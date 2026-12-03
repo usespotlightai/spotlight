@@ -1,5 +1,6 @@
 import type { ReviewCommentReply } from '@github/application/ports/review-comments.port';
 import { GitHubReviewComments } from '@github/infrastructure/github/github-review-comments';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -141,6 +142,27 @@ describe('GitHubReviewComments', () => {
     expect(named('resolveReviewThread')[0]).toMatchObject({
       variables: { thread: 'PRRT_one' },
     });
+  });
+
+  it('does not answer on the pull request where the threads run past what it reads', async () => {
+    const page = {
+      data: {
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              pageInfo: { hasNextPage: true, endCursor: 'more' },
+              nodes: [],
+            },
+          },
+        },
+      },
+    };
+    replies = Array.from({ length: 20 }, () => page);
+
+    await expect(
+      reviewComments().reply(replying({ resolve: true })),
+    ).rejects.toThrow(UpstreamError);
+    expect(requests.some((each) => each.url.includes('/issues/'))).toBe(false);
   });
 
   it('does not reply again where the same reply is already there', async () => {
