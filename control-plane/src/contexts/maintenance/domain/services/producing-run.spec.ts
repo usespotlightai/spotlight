@@ -127,6 +127,21 @@ describe('the run that wrote the pull request’s text (R8-22b)', () => {
     ).toBeNull();
   });
 
+  it('takes a write that names the owner only for that repository', () => {
+    const named = (repository: string) =>
+      pullRequestWriterOf(
+        [writing(review, [{ repository, at: minutes(12) }])],
+        {
+          repository: API,
+          at: AT,
+        },
+      )?.id ?? null;
+
+    expect(named('acme/api')).toBe('review');
+    expect(named('API')).toBe('review');
+    expect(named('other/api')).toBeNull();
+  });
+
   it('counts a review of the whole pull request against it only in a pattern about the pull request’s text', () => {
     const whole = {
       source: 'review-comment' as const,

@@ -1,9 +1,9 @@
 -- Custom SQL migration file, put your code below! --
--- The grouper names what a pattern's mistake is in from now on. A pattern from corrections named before it did is about a change, unless its summary names the pull request's title, description or labels. Its corrections are attributed again, so a review of the whole pull request counts against the run that wrote that text.
+-- The grouper names what a pattern's mistake is in from now on. A pattern from corrections named before it did is about a change, unless its summary names the pull request's title, description or labels right next to it, as in "the PR title" or "titles a pull request". Its corrections are attributed again, so a review of the whole pull request counts against the run that wrote that text.
 UPDATE "pattern"
 SET "concerns" = CASE
-  WHEN "summary" ~* '(pull[- ]requests?|\mPRs?\M)[^.]{0,40}\m(titles?|descriptions?|body|labels?)\M'
-    OR "summary" ~* '\m(titles?|descriptions?|body|labels?)\M[^.]{0,40}(pull[- ]requests?|\mPRs?\M)'
+  WHEN "summary" ~* '(pull[- ]requests?|\mPRs?\M)(''s)?\s+(titles?|descriptions?|labels?)\M'
+    OR "summary" ~* '\m(titles?|descriptions?|labels?)\M\s+(of\s+)?(a\s+|the\s+|its\s+)?(pull[- ]requests?|\mPRs?\M)'
   THEN 'pull-request'::"pattern_concern"
   ELSE 'change'::"pattern_concern"
 END

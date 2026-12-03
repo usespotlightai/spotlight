@@ -299,7 +299,7 @@ export class GroupCorrections implements PendingJobsPort {
           classification,
           absorbedInto,
         );
-        const counted = countedRunOf(concerns, correction, {
+        const counted = countedRunOf([...concerns.values()], correction, {
           change: null,
           pullRequest: writer,
         });
@@ -314,6 +314,7 @@ export class GroupCorrections implements PendingJobsPort {
           line.enabled,
           absorbedInto,
           writer,
+          concerns,
         );
       }
     });
@@ -394,21 +395,18 @@ export class GroupCorrections implements PendingJobsPort {
     lineId: LineId,
     classification: CorrectionClassification,
     absorbedInto: ReadonlyMap<string, string>,
-  ): Promise<PatternConcern[]> {
+  ): Promise<Map<string, PatternConcern>> {
+    const concerns = new Map<string, PatternConcern>();
+
     if (classification.verdict !== 'pattern') {
-      return [];
+      return concerns;
     }
 
-    const concerns: PatternConcern[] = [];
-
     for (const named of classification.patterns) {
-      const found = await this.patterns.withKey(
-        lineId,
-        'corrections',
-        keptKeyOf(absorbedInto, named.key),
-      );
+      const key = keptKeyOf(absorbedInto, named.key);
+      const found = await this.patterns.withKey(lineId, 'corrections', key);
 
-      concerns.push(found?.concerns ?? named.concerns ?? 'change');
+      concerns.set(key, found?.concerns ?? named.concerns ?? 'change');
     }
 
     return concerns;
@@ -420,6 +418,7 @@ export class GroupCorrections implements PendingJobsPort {
     surfaces: boolean,
     absorbedInto: ReadonlyMap<string, string>,
     writer: ProducingRun | null,
+    concernsOf: ReadonlyMap<string, PatternConcern>,
   ): Promise<void> {
     if (classification.verdict !== 'pattern') {
       return;
@@ -440,7 +439,7 @@ export class GroupCorrections implements PendingJobsPort {
         'corrections',
         key,
       );
-      const concerns = found?.concerns ?? named.concerns ?? 'change';
+      const concerns = concernsOf.get(key) ?? 'change';
       const member = {
         correctionId: correction.id,
         taskId: correction.taskId,

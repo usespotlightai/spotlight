@@ -110,17 +110,20 @@ export const producingRunOf = <Run extends ProducingRunCandidate>(
   return changedIt ?? firstOf(committing) ?? null;
 };
 
+// A write that names no repository went to the line's default one, the only repository of most tasks. One that names the owner must name this repository; a bare name, one of this name.
 const writesTo = (
   write: ProducingRunCandidate['pullRequestWrites'][number],
   repository: Repository,
 ): boolean => {
   const named = write.repository?.toLowerCase() ?? null;
 
-  return (
-    named === null ||
-    named === repository.value.toLowerCase() ||
-    named === repository.name.toLowerCase()
-  );
+  if (named === null) {
+    return true;
+  }
+
+  return named.includes('/')
+    ? named === repository.value.toLowerCase()
+    : named === repository.name.toLowerCase();
 };
 
 // The run that last opened the pull request or rewrote its title and description before the correction; null when no run did.
