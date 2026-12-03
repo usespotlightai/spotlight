@@ -19,14 +19,13 @@ import {
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { INestApplication } from '@nestjs/common';
-import { EventSubscribers } from '@platform/events/event-subscribers';
+import { EventOutbox } from '@platform/events/event-outbox';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { SystemClock } from '@platform/time/system-clock';
 import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
-import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -239,17 +238,10 @@ describe('a line switched to filing by itself', () => {
     expect(await stateOf(waiting)).toBe('surfaced');
 
     maintained = maintained && { ...maintained, files: true };
-    const changed = await lineChangedOf(
-      app.get(DRIZZLE),
-      team.line.id.value,
-      [],
-    );
-    for (const each of app
-      .get(EventSubscribers)
-      .subscribersHearing(changed.kind)) {
-      await each.handle(changed, anOutboxRecord());
-    }
+    await app
+      .get(EventOutbox)
+      .record([await lineChangedOf(app.get(DRIZZLE), team.line.id.value, [])]);
 
-    expect(await stateOf(waiting)).toBe('filed');
+    await eventually(async () => (await stateOf(waiting)) === 'filed');
   }, 60_000);
 });
