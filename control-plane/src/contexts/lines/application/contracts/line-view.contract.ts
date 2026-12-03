@@ -112,6 +112,7 @@ interface CanaryView {
   readonly window: string;
   readonly windowMilliseconds: number;
   readonly margin: number;
+  readonly harmMargin: number;
   readonly onPass: 'suggest' | 'merge';
 }
 

@@ -1005,7 +1005,7 @@ describe('following maintenance through', () => {
       });
     });
 
-    it('records a passed canary as helped and a failed one as hurt, at high confidence, before the pull request moves the pattern on', async () => {
+    it('records a canary’s verdict with its confidence before the pull request moves the pattern on', async () => {
       const passed = following({
         patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
         progress: {
@@ -1014,8 +1014,8 @@ describe('following maintenance through', () => {
             state: 'open',
             canary: {
               pullRequest: URL,
-              passed: true,
-              patternSignalRead: true,
+              verdict: 'helped',
+              confidence: 'high',
               at: MERGED_AT,
             },
           },
@@ -1031,8 +1031,8 @@ describe('following maintenance through', () => {
             reason: 'The canary did worse than the live config.',
             canary: {
               pullRequest: URL,
-              passed: false,
-              patternSignalRead: false,
+              verdict: 'hurt',
+              confidence: 'high',
               at: MERGED_AT,
             },
           },
@@ -1054,7 +1054,7 @@ describe('following maintenance through', () => {
         canaryVerdict: { kind: 'hurt', confidence: 'high' },
       });
 
-      const unread = following({
+      const noEffect = following({
         patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
         progress: {
           state: 'proposed',
@@ -1062,8 +1062,8 @@ describe('following maintenance through', () => {
             state: 'open',
             canary: {
               pullRequest: URL,
-              passed: true,
-              patternSignalRead: false,
+              verdict: 'no-effect',
+              confidence: 'medium',
               at: MERGED_AT,
             },
           },
@@ -1071,9 +1071,12 @@ describe('following maintenance through', () => {
         now: MERGED_AT,
       });
 
-      await unread.service.searchSettled(WorkspaceId.of('ws_1'));
+      await noEffect.service.searchSettled(WorkspaceId.of('ws_1'));
 
-      expect(firstOf(unread.saved)?.canaryVerdict ?? null).toBeNull();
+      expect(firstOf(noEffect.saved)?.canaryVerdict).toMatchObject({
+        kind: 'no-effect',
+        confidence: 'medium',
+      });
     });
 
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {

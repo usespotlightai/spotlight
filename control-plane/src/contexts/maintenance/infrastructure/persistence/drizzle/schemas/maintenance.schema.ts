@@ -83,8 +83,8 @@ export interface ChangeVerdictColumn {
 
 export interface CanaryVerdictColumn {
   readonly pullRequest: string;
-  readonly kind: 'helped' | 'hurt';
-  readonly confidence: 'high';
+  readonly kind: 'helped' | 'hurt' | 'no-effect';
+  readonly confidence: 'high' | 'medium';
   readonly at: string;
 }
 

@@ -10,7 +10,14 @@ import { describe, expect, it } from 'vitest';
 
 const SHARE = 0.3;
 
-const TERMS: CanaryTerms = { margin: 0.05, alpha: 0.05, ceiling: 10 };
+const TERMS: CanaryTerms = {
+  aim: 'no-worse',
+  margin: 0.05,
+  harmMargin: 0.05,
+  alpha: 0.05,
+  ceiling: 10,
+  final: false,
+};
 
 // A seeded generator, so each run of the test sees the same draws.
 const drawsFrom = (seed: number) => {
@@ -97,7 +104,7 @@ describe('the canary reading', () => {
     );
 
     expect(early.decision).toEqual({ kind: 'continue' });
-    expect(late.decision).toEqual({ kind: 'pass' });
+    expect(late.decision).toEqual({ kind: 'pass', confidence: 'high' });
     expect(late.guards.map((each) => each.guard)).toEqual([
       'sent-back-or-held',
       'check-failed',
@@ -138,11 +145,11 @@ describe('the canary reading', () => {
 
     expect(canaryReadingOf(unread, TERMS, 'signal')).toMatchObject({
       patternFrom: null,
-      decision: { kind: 'pass' },
+      decision: { kind: 'pass', confidence: 'high' },
     });
     expect(canaryReadingOf(read, TERMS, 'corrections')).toMatchObject({
       patternFrom: 'corrections',
-      decision: { kind: 'pass' },
+      decision: { kind: 'pass', confidence: 'high' },
     });
   });
 
@@ -154,6 +161,7 @@ describe('the canary reading', () => {
 
     expect(canaryReadingOf(runs, TERMS, 'signal').decision).toEqual({
       kind: 'pass',
+      confidence: 'high',
     });
   });
 
@@ -289,6 +297,134 @@ describe('the canary reading', () => {
     }
 
     expect(wronglyFailed / canaries).toBeLessThanOrEqual(0.05);
+  });
+
+  describe('aimed at a pattern', () => {
+    const AIMED: CanaryTerms = { ...TERMS, aim: 'pattern', harmMargin: 0.1 };
+
+    // Runs whose pattern shows at these rates per arm.
+    const patterned = (
+      count: number,
+      quality: { live: number; variant: number },
+      pattern: { live: number; variant: number },
+      seed = 11,
+    ): CanaryRun[] => {
+      // A second, unrelated generator (mulberry32), so the pattern does not follow the arm's draws.
+      let state = seed * 7_727;
+      const next = (): number => {
+        state = (state + 0x6d_2b_79_f5) | 0;
+        let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+        mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+        return ((mixed ^ (mixed >>> 14)) >>> 0) / 0x1_0000_0000;
+      };
+
+      return runsOf(count, quality, seed).map((each) => ({
+        ...each,
+        pattern: next() < pattern[each.arm],
+      }));
+    };
+
+    it('passes at high confidence once the pattern went down and every quality guard is inside the strict margin', () => {
+      const reading = canaryReadingOf(
+        patterned(
+          4_000,
+          { live: 0.05, variant: 0.05 },
+          { live: 0.2, variant: 0 },
+        ),
+        AIMED,
+        'signal',
+      );
+
+      expect(reading.decision).toEqual({ kind: 'pass', confidence: 'high' });
+    });
+
+    it('passes at medium confidence on the harm margin before the window ends, and not on a pattern that did not go down', () => {
+      const runs = patterned(
+        500,
+        { live: 0.05, variant: 0.05 },
+        { live: 0.3, variant: 0 },
+      );
+      const flat = patterned(
+        500,
+        { live: 0.05, variant: 0.05 },
+        { live: 0.3, variant: 0.3 },
+      );
+
+      expect(canaryReadingOf(runs, AIMED, 'signal').decision).toEqual({
+        kind: 'pass',
+        confidence: 'medium',
+      });
+      expect(canaryReadingOf(flat, AIMED, 'signal').decision).toEqual({
+        kind: 'continue',
+      });
+    });
+
+    it('ends no-effect at the window end when the pattern did not go down, and unclear when a quality guard could not be bounded', () => {
+      const flat = patterned(
+        400,
+        { live: 0.05, variant: 0.05 },
+        { live: 0.05, variant: 0.05 },
+      );
+      const unbounded = patterned(
+        400,
+        { live: 0.05, variant: 0.12 },
+        { live: 0.3, variant: 0 },
+      );
+
+      expect(
+        canaryReadingOf(flat, { ...AIMED, final: true }, 'signal').decision,
+      ).toEqual({ kind: 'no-effect' });
+      expect(
+        canaryReadingOf(unbounded, { ...AIMED, final: true }, 'signal')
+          .decision,
+      ).toEqual({ kind: 'unclear' });
+    });
+
+    it('passes at the window end on the fixed horizon what its always-valid bounds could not yet', () => {
+      const runs = patterned(
+        300,
+        { live: 0.05, variant: 0.05 },
+        { live: 0.1, variant: 0 },
+        5,
+      );
+
+      expect(canaryReadingOf(runs, AIMED, 'signal').decision).toEqual({
+        kind: 'continue',
+      });
+      expect(
+        canaryReadingOf(runs, { ...AIMED, final: true }, 'signal').decision,
+      ).toEqual({ kind: 'pass', confidence: 'medium' });
+    });
+
+    it('is unclear at the window end without the pattern read on its signal, and never passes on cost over the ceiling', () => {
+      const unread = runsOf(400, { live: 0.05, variant: 0.05 });
+      const costly = patterned(
+        4_000,
+        { live: 0.05, variant: 0.05 },
+        { live: 0.2, variant: 0 },
+      ).map((each) =>
+        each.arm === 'variant' ? { ...each, cost: 1.004 } : each,
+      );
+
+      expect(
+        canaryReadingOf(unread, { ...AIMED, final: true }, 'signal').decision,
+      ).toEqual({ kind: 'unclear' });
+      expect(
+        canaryReadingOf(
+          patterned(
+            400,
+            { live: 0.05, variant: 0.05 },
+            { live: 0.05, variant: 0.05 },
+          ),
+          { ...AIMED, final: true },
+          'corrections',
+        ).decision,
+      ).toEqual({ kind: 'unclear' });
+      expect(
+        canaryReadingOf(costly, { ...AIMED, ceiling: 1 }, 'signal').decision
+          .kind,
+      ).not.toBe('pass');
+    });
   });
 
   it('narrows its confidence sequence as runs come in', () => {

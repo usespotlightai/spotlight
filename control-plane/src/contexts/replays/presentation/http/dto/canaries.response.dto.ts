@@ -6,6 +6,7 @@ import type {
 } from '@replays/application/dto/canaries.dto';
 import { CANARY_GUARDS } from '@replays/domain/services/canary-reading';
 import {
+  CANARY_AIMS,
   CANARY_ENDINGS,
   CANARY_PASSES,
   CANARY_STATES,
@@ -48,6 +49,12 @@ export class CanaryGuardResponseDto {
   @ApiProperty()
   readonly upper: number;
 
+  @ApiProperty({
+    description:
+      'The one-sided upper bound at the fixed horizon, which a pattern canary reads once, when its window ends',
+  })
+  readonly upperAtEnd: number;
+
   constructor(guard: CanaryGuardDto) {
     this.guard = guard.guard;
     this.live = new CanaryCountResponseDto(guard.live);
@@ -55,6 +62,7 @@ export class CanaryGuardResponseDto {
     this.difference = guard.difference;
     this.lower = guard.lower;
     this.upper = guard.upper;
+    this.upperAtEnd = guard.upperAtEnd;
   }
 }
 
@@ -98,6 +106,13 @@ export class CanaryResponseDto {
   @ApiProperty({ enum: CANARY_STATES })
   readonly state: string;
 
+  @ApiProperty({
+    enum: CANARY_AIMS,
+    description:
+      'What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live',
+  })
+  readonly aim: string;
+
   @ApiProperty({ description: 'The share of the station’s tasks it runs on' })
   readonly share: number;
 
@@ -107,8 +122,20 @@ export class CanaryResponseDto {
   })
   readonly margin: number;
 
+  @ApiProperty({
+    description:
+      'How much worse than live a quality guard may be for a pattern canary to pass at medium confidence, sized to the station’s volume when it started',
+  })
+  readonly harmMargin: number;
+
   @ApiProperty()
   readonly alpha: number;
+
+  @ApiProperty({
+    description:
+      'When the station’s volume should let it decide, estimated when it started',
+  })
+  readonly decidableBy: string;
 
   @ApiProperty({ enum: CANARY_PASSES })
   readonly onPass: string;
@@ -136,6 +163,15 @@ export class CanaryResponseDto {
 
   @ApiProperty({ enum: [...CANARY_ENDINGS, null], nullable: true })
   readonly ending: string | null;
+
+  @ApiProperty({
+    type: String,
+    enum: ['high', 'medium', null],
+    nullable: true,
+    description:
+      'How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear',
+  })
+  readonly confidence: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   readonly readAt: string | null;
@@ -176,7 +212,7 @@ export class CanaryResponseDto {
 
   @ApiProperty({
     type: String,
-    enum: ['continue', 'pass', 'fail', null],
+    enum: ['continue', 'pass', 'fail', 'no-effect', 'unclear', null],
     nullable: true,
   })
   readonly decision: string | null;
@@ -188,9 +224,12 @@ export class CanaryResponseDto {
     this.pullRequestId = canary.pullRequestId;
     this.searchId = canary.searchId;
     this.state = canary.state;
+    this.aim = canary.aim;
     this.share = canary.share;
     this.margin = canary.margin;
+    this.harmMargin = canary.harmMargin;
     this.alpha = canary.alpha;
+    this.decidableBy = canary.decidableBy;
     this.onPass = canary.onPass;
     this.ceiling = canary.ceiling;
     this.currency = canary.currency;
@@ -199,6 +238,7 @@ export class CanaryResponseDto {
     this.endsAt = canary.endsAt;
     this.endedAt = canary.endedAt;
     this.ending = canary.ending;
+    this.confidence = canary.confidence;
     this.readAt = canary.readAt;
     this.live = canary.live && new CanaryArmResponseDto(canary.live);
     this.variant = canary.variant && new CanaryArmResponseDto(canary.variant);

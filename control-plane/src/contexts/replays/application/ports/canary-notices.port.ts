@@ -12,6 +12,8 @@ export interface CanaryNotice {
   readonly lineId: LineId;
   readonly stationId: StationId;
   readonly canaryId: CanaryId;
+  // A canary says when it started and when it ended, each in its own notice.
+  readonly on: 'start' | 'end';
   readonly headline: string;
   readonly points: readonly string[];
   readonly pullRequest: string | null;

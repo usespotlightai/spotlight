@@ -68,7 +68,7 @@ describe('the routes of a pattern', () => {
           state: 'closed',
           url: 'https://github.com/acme/config/pull/6',
           reason: 'Closed.',
-          canary: { passed: false, patternFrom: 'corrections', at },
+          canary: { verdict: 'hurt', confidence: 'high', at },
         },
       },
       {
@@ -111,8 +111,8 @@ describe('the routes of a pattern', () => {
           pullRequest: PullRequestUrl.of(
             'https://github.com/acme/config/pull/6',
           ),
-          passed: false,
-          patternSignalRead: false,
+          verdict: 'hurt',
+          confidence: 'high',
           at,
         },
       },
