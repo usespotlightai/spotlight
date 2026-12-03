@@ -608,6 +608,7 @@ import { ChatTaskProposer } from '@work/application/services/chat-task-proposer'
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { CiSetups } from '@work/application/services/ci-setups.service';
+import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
@@ -918,6 +919,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ClaimEvidence,
+    inject: [RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new ClaimEvidence(journals, readings),
+  },
+
+  {
     provide: TakeTurn,
     inject: [
       RUN_TURNS,
@@ -933,6 +943,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL_READINGS,
       ResumeTaskRun,
       LineResuming,
+      ClaimEvidence,
     ],
     useFactory: (
       turns: RunTurnsPort,
@@ -948,6 +959,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       readings: RunJournalReadingsPort,
       resuming: ResumeTaskRun,
       lineResuming: LineResuming,
+      claims: ClaimEvidence,
     ) =>
       new TakeTurn(
         turns,
@@ -963,6 +975,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         readings,
         resuming,
         lineResuming,
+        claims,
       ),
   },
 
@@ -2255,7 +2268,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       projections.register(workProjections(taskSandbox));
       subscribers.register([
         ...workSubscribers({
-          handOver: new HandOver(tasks, lines, routing, journals, readings),
+          handOver: new HandOver(
+            tasks,
+            lines,
+            routing,
+            journals,
+            readings,
+            new ClaimEvidence(journals, readings),
+          ),
           answeredRuns: new TakeUpAnsweredRun(
             tasks,
             dispatches,
