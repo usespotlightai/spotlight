@@ -73,7 +73,7 @@ jobs:
             || { echo "::error::Generated files are stale. Run 'npm run openapi:generate' and 'npm run auth:generate' in control-plane."; exit 1; }
 
   e2e:
-    name: e2e (${{ matrix.shard }}/4)
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -146,7 +146,7 @@ jobs:
         env:
           SPOTLIGHT_E2E_POOLER_URL: postgres://postgres:postgres@127.0.0.1:6432/postgres
           SPOTLIGHT_E2E_REDIS_URL: redis://127.0.0.1:6379
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4 --maxWorkers=2
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --maxWorkers=2
 
       - name: PgBouncer logs
         if: failure()
