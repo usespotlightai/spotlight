@@ -29,6 +29,7 @@ export interface MeasuredRunUsageFacts {
   readonly changedLines: number;
   readonly contextTokens: number | null;
   readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
   readonly totalCost: SpentFacts | null;
   readonly meteredCost: SpentFacts | null;
   readonly spent: RunSpentFacts;

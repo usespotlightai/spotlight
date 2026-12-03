@@ -1,0 +1,154 @@
+import { Get, HttpStatus, Param, Post, Res } from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+} from '@nestjs/swagger';
+import { CurrentActor } from '@platform/http/decorators/current-actor.decorator';
+import { CurrentPrincipal } from '@platform/http/decorators/current-principal.decorator';
+import { InAudience } from '@platform/http/decorators/in-audience.decorator';
+import {
+  ApiProblemResponse,
+  ConventionalApiController,
+} from '@platform/http/resources/conventional-api';
+import { ProblemException } from '@platform/http/resources/problem.exception';
+import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
+import type {
+  StationCalibrationDto,
+  StationCalibrationStarted,
+} from '@replays/application/dto/station-calibration.dto';
+import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
+import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
+import type { Principal } from '@shared-kernel/domain/value-objects/principal.vo';
+
+const KIND = 'replay calibration';
+
+interface Answerable {
+  status(code: number): unknown;
+}
+
+const REFUSALS = {
+  'no-replay-check': [
+    'Line has no replay_check',
+    'A calibration replays under the ceiling of the line’s replay_check. Please add one to the line.',
+  ],
+  'no-runs-to-replay': [
+    'Station has no runs to replay yet',
+    'The replay set of the station has no runs yet.',
+  ],
+  searching: [
+    'A search of the station is running',
+    'The running search measures the calibration with its own replay of the live config.',
+  ],
+} as const;
+
+@InAudience('automation')
+@ConventionalApiController('teams/:teamId', 'replays')
+@ApiParam({ name: 'teamId', type: String })
+@ApiParam({ name: 'stationId', type: String })
+@ApiProblemResponse(
+  HttpStatus.NOT_FOUND,
+  'No such team or station for this caller, or the station has no replay set or live config yet',
+)
+export class StationCalibrationsController {
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly queryBus: QueryBus,
+  ) {}
+
+  @Get('stations/:stationId/calibration')
+  @ApiOperation({
+    operationId: 'readStationCalibration',
+    summary:
+      'Read whether replays of a station’s live config track live acceptance, which searches rely on',
+    description:
+      'Every task of the replay set was accepted live. The reading compares how often replays of the live config succeed on them, and how often two repeats of a task disagree (the A/A), with the standard. It is kept per config and judge rubric, and measured again by each replay of the whole set that repeats every run.',
+  })
+  @ApiOkResponse({ type: StationCalibrationResponseDto })
+  async read(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<StationCalibrationResponseDto> {
+    return this.toResponse(teamId, stationId, principal);
+  }
+
+  @Post('stations/:stationId/calibration')
+  @ApiOperation({
+    operationId: 'startStationCalibration',
+    summary:
+      'Measure the calibration again: replay the whole set with the live config, each run twice, under the ceiling of the line’s replay_check',
+    description:
+      'A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.',
+  })
+  @ApiResponse({
+    status: HttpStatus.CREATED,
+    description: 'The calibration replay started; measuringReplayId names it',
+    type: StationCalibrationResponseDto,
+  })
+  @ApiOkResponse({
+    type: StationCalibrationResponseDto,
+    description:
+      'A replay that measures it is already running; nothing more started',
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'The line has no replay_check, the replay set has no runs, or a search of the station is running',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async start(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentActor() actor: Actor,
+    @Res({ passthrough: true }) response: Answerable,
+  ): Promise<StationCalibrationResponseDto> {
+    const started = await this.commandBus.execute<
+      StartStationCalibrationCommand,
+      StationCalibrationStarted
+    >(new StartStationCalibrationCommand(teamId, stationId, actor));
+
+    switch (started.outcome) {
+      case 'forbidden':
+        throw ProblemException.forbidden(KIND, started.act);
+      case 'started':
+        response.status(HttpStatus.CREATED);
+        break;
+      case 'measuring':
+        response.status(HttpStatus.OK);
+        break;
+      case 'no-replay-check':
+      case 'no-runs-to-replay':
+      case 'searching': {
+        const [title, detail] = REFUSALS[started.outcome];
+
+        throw ProblemException.of({
+          slug: started.outcome,
+          title,
+          status: HttpStatus.CONFLICT,
+          detail,
+        });
+      }
+    }
+
+    return this.toResponse(teamId, stationId, actor.principal);
+  }
+
+  private async toResponse(
+    teamId: string,
+    stationId: string,
+    principal: Principal,
+  ): Promise<StationCalibrationResponseDto> {
+    return new StationCalibrationResponseDto(
+      await this.queryBus.execute<
+        ReadStationCalibrationQuery,
+        StationCalibrationDto
+      >(new ReadStationCalibrationQuery(teamId, stationId, principal)),
+    );
+  }
+}

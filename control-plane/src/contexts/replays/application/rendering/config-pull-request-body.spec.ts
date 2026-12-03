@@ -383,6 +383,17 @@ describe('ConfigPullRequestBody', () => {
     expect(body).not.toContain('### Searched tasks');
   });
 
+  it('says Spotlight started a search it asked for by itself, for a pattern', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      search: { ...FACTS.search, trigger: 'pattern' },
+    });
+
+    expect(body).toContain(
+      '- Started by: Spotlight, for a pattern it found at the station, with nobody asking',
+    );
+  });
+
   it('says how the search ran, and what else Spotlight found', () => {
     const body = ConfigPullRequestBody.of(FACTS);
 

@@ -151,11 +151,15 @@ const withOtherCandidate = (): Search => {
     throw new Error('the search wants no agent iteration');
   }
 
-  return taken.acceptProposal(run, {
-    candidateId: CandidateId.of('candidate_other'),
-    name: CandidateName.searched('other'),
-    replayId: ReplayId.of('replay_other'),
-  });
+  return taken.acceptProposal(
+    run,
+    {
+      candidateId: CandidateId.of('candidate_other'),
+      name: CandidateName.searched('other'),
+      replayId: ReplayId.of('replay_other'),
+    },
+    null,
+  );
 };
 
 const ended = (search: Search, state: 'finished' | 'stopped') =>
@@ -459,7 +463,7 @@ describe('NoticeSearchResults', () => {
     expect(noticed[0]?.points).toEqual([
       'No candidate finished its replay of the searched tasks.',
       `Live config: 0% success on ${searched} searched tasks.`,
-      `The replay of asked stopped at the search ceiling: 100% success on 1 of ${searched} searched tasks. It spent 0.10 USD, and its share of the ceiling was 0.10 USD.`,
+      'Candidate asked: inconclusive: compared on 1 task (needs 5). It spent 0.10 USD, and its share of the ceiling was 0.10 USD.',
       'Checks did not run in 31 of 32 replayed runs: the checkout failed. A run without checks counts only when the judge fails it.',
       'Calibration of the live config replayed 10 tasks 3 times each. It spent 1.50 USD, and its share of the 40.00 USD search ceiling was 2.00 USD.',
     ]);
@@ -511,7 +515,7 @@ describe('NoticeSearchResults', () => {
           'Spotlight opened a config pull request for another candidate of the Build station',
         points: [
           'Candidate other became the config pull request.',
-          'Candidate asked did not beat the live config on the searched tasks. Searched gain: not measured',
+          'Candidate asked: inconclusive: compared on 0 tasks (needs 5).',
         ],
       },
     ]);
@@ -601,6 +605,8 @@ describe('NoticeSearchResults', () => {
         'noisy',
         'judge-unstable',
         'flaky-checks',
+        'replay-off-live',
+        'replay-uncalibrated',
       ].map((reason) => `${reason} ${NOW.toISOString()}`),
     );
     expect(advised[0]).toMatchObject({

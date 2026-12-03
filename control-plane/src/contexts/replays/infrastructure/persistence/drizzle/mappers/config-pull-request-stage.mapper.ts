@@ -1,5 +1,6 @@
 import type {
   ClosedAs,
+  ConfigPullRequestRevert,
   ConfigPullRequestSource,
   ConfigPullRequestStage,
   PullRequestOnHost,
@@ -29,6 +30,9 @@ export interface StoredConfigPullRequestStage {
   readonly closeFailure: ConfigPullRequestReason | null;
   readonly reason: ConfigPullRequestReason | null;
   readonly dueAt: Date | null;
+  readonly mergedAt: Date | null;
+  readonly appliedAt: Date | null;
+  readonly revert: ConfigPullRequestRevert | null;
 }
 
 type Stored = StoredConfigPullRequestStage;
@@ -47,6 +51,9 @@ const SOURCE =
   'knows the repository and file it opens against unless it failed';
 
 const DUE = 'is due to be tried when, and only when, it is opening or closing';
+
+const MERGE =
+  'knows when it merged, took effect or was undone only once merged';
 
 const inconsistent = (problem: string): InconsistentStateError =>
   new InconsistentStateError('config pull request', problem);
@@ -130,6 +137,14 @@ const closedAsOf = (stored: Stored): ClosedAs => {
   }
 };
 
+const refuseMergeFacts = (stored: Stored): void =>
+  refuseIf(
+    stored.mergedAt !== null ||
+      stored.appliedAt !== null ||
+      stored.revert !== null,
+    MERGE,
+  );
+
 const refuseOpenFacts = (stored: Stored): void => {
   refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
   refuseIf(stored.closedBecause !== null, CLOSE_REASON);
@@ -141,20 +156,36 @@ export const configPullRequestStageOf = (
 ): ConfigPullRequestStage => {
   const { state } = stored;
 
+  if (state !== 'merged') {
+    refuseMergeFacts(stored);
+  }
+
   switch (state) {
     case 'opening':
       refuseHostFacts(stored);
       refuseOpenFacts(stored);
 
       return { kind: state, ...sourceOf(stored), dueAt: dueAtOf(stored) };
-    case 'opened':
-    case 'merged': {
+    case 'opened': {
       const onHost = onHostOf(stored);
 
       refuseOpenFacts(stored);
       refuseIf(stored.dueAt !== null, DUE);
 
       return { kind: state, ...onHost };
+    }
+    case 'merged': {
+      const onHost = onHostOf(stored);
+      const { mergedAt, appliedAt, revert } = stored;
+
+      refuseOpenFacts(stored);
+      refuseIf(stored.dueAt !== null, DUE);
+
+      if (mergedAt === null) {
+        throw inconsistent(MERGE);
+      }
+
+      return { kind: state, ...onHost, mergedAt, appliedAt, revert };
     }
     case 'closing': {
       const onHost = onHostOf(stored);

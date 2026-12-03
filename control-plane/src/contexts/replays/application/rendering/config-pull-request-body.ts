@@ -43,7 +43,7 @@ interface ShownChange {
 }
 
 interface SearchFacts {
-  readonly trigger: 'schedule' | 'alert' | 'request';
+  readonly trigger: 'schedule' | 'alert' | 'request' | 'pattern';
   readonly iterations: number;
   readonly reflections: number;
   readonly maxIterations: number;
@@ -373,6 +373,8 @@ const TRIGGERS: Readonly<Record<SearchFacts['trigger'], string>> = {
   schedule: 'the schedule of the search policy',
   alert: 'a station alert',
   request: 'a person, from a chat that improves the station',
+  pattern:
+    'Spotlight, for a pattern it found at the station, with nobody asking',
 };
 
 const describeSearch = (

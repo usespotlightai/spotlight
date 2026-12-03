@@ -5,6 +5,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
+import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
 import {
   CONFIG_PULL_REQUEST_LIFECYCLE,
@@ -72,6 +73,13 @@ export interface HostClose {
   readonly at: Date;
 }
 
+// How a merged config pull request was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
+export interface ConfigPullRequestRevert {
+  readonly at: Date;
+  readonly by: PullRequestUrl | null;
+  readonly reason: string | null;
+}
+
 export interface HostPullRequest {
   readonly repository: Repository;
   readonly number: number;
@@ -105,7 +113,12 @@ export type ConfigPullRequestStage = StateOf<
     opening: ConfigPullRequestSource & { readonly dueAt: Date };
     opened: PullRequestOnHost;
     closing: PullRequestOnHost & { readonly dueAt: Date };
-    merged: PullRequestOnHost;
+    merged: PullRequestOnHost & {
+      // When it merged, when the station first took the config it proposed, and how it was undone.
+      readonly mergedAt: Date;
+      readonly appliedAt: Date | null;
+      readonly revert: ConfigPullRequestRevert | null;
+    };
     closed: PullRequestOnHost & ClosedAs;
     failed: {
       readonly source: ConfigPullRequestSource | null;
@@ -363,6 +376,24 @@ export class ConfigPullRequest extends EventRecorder {
       : null;
   }
 
+  get mergedAt(): Date | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'merged' ? stage.mergedAt : null;
+  }
+
+  get appliedAt(): Date | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'merged' ? stage.appliedAt : null;
+  }
+
+  get revert(): ConfigPullRequestRevert | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'merged' ? stage.revert : null;
+  }
+
   get createdAt(): Date {
     return this.state.createdAt;
   }
@@ -527,6 +558,51 @@ export class ConfigPullRequest extends EventRecorder {
     return reopened;
   }
 
+  // The live config of a merged pull request's station: the first time it is the proposed config, the change took effect; once it did, a live config back at the one it was based on undoes it.
+  liveSeen(live: StationFingerprint | null, at: Date): ConfigPullRequest {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'merged' || stage.revert !== null || !live) {
+      return this;
+    }
+
+    if (live.equals(stage.proposing)) {
+      return stage.appliedAt === null
+        ? this.with({ stage: { ...stage, appliedAt: at } })
+        : this;
+    }
+
+    return stage.appliedAt !== null && stage.basedOn.equals(live)
+      ? this.reverted({ at, by: null, reason: null })
+      : this;
+  }
+
+  reverted(revert: ConfigPullRequestRevert): ConfigPullRequest {
+    const { station, stage } = this.state;
+
+    if (stage.kind !== 'merged' || stage.revert !== null) {
+      return this;
+    }
+
+    const reverted = this.with({
+      stage: { ...stage, revert },
+      updatedAt: revert.at,
+    });
+
+    reverted.record(
+      new ConfigPullRequestReverted(
+        this.state.id,
+        station.workspaceId,
+        station.teamId,
+        station.stationId,
+        revert.by,
+        revert.at,
+      ),
+    );
+
+    return reverted;
+  }
+
   checked(at: Date): ConfigPullRequest {
     const opened = this.stageIn(['opened']);
 
@@ -546,7 +622,13 @@ export class ConfigPullRequest extends EventRecorder {
 
     if (event === 'mergeOnHost') {
       const merged = this.with({
-        stage: { ...onHost, kind: this.next(event) },
+        stage: {
+          ...onHost,
+          kind: this.next(event),
+          mergedAt: at,
+          appliedAt: null,
+          revert: null,
+        },
         updatedAt: at,
       });
 

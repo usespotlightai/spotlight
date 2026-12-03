@@ -14,6 +14,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -131,6 +132,7 @@ const tests = () => {
       memory.setRepository,
       healths,
       suppliers.dispatch,
+      calibrationsFor(memory, suppliers),
       { sha256: (text: string) => text },
       IDS,
       clock,
@@ -205,6 +207,7 @@ const finished = (id: string, spent: number): Search =>
     { spent: Money.of(spent, 'USD'), unpriced: 0 },
     NOW,
     searchRunIds(),
+    true,
     true,
   );
 
@@ -412,13 +415,14 @@ describe('StationChangeTests', () => {
     const [search] = searches();
 
     expect(search.trigger).toBe('request');
+    expect(search.startedBySpotlight).toBe(false);
     expect(search.requests).toEqual([]);
     expect(search.proposals).toEqual([]);
     expect(
       search.asks.map((each) => ({
         name: each.name.value,
         hypothesis: each.hypothesis.value,
-        requestedBy: each.requestedBy.value,
+        requestedBy: each.requestedBy?.value,
         from: each.from,
       })),
     ).toEqual([
@@ -433,6 +437,47 @@ describe('StationChangeTests', () => {
       await asked({ mode: 'search', name: 'pattern-p1', fields: {} }),
     ).toMatchObject({ outcome: 'started' });
     expect(searches()[0]?.asks).toHaveLength(1);
+  });
+
+  it('starts a search Spotlight asks by itself for a pattern, with no person behind the ask, and answers its retry with the earlier answer', async () => {
+    unchanged();
+
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-p1',
+        fields: {},
+        requester: null,
+      }),
+    ).toMatchObject({ outcome: 'started', mode: 'search' });
+
+    const [search] = searches();
+
+    expect(search.asks.map((each) => each.requestedBy)).toEqual([null]);
+    expect(search.startedBySpotlight).toBe(true);
+    expect(
+      await asked({
+        mode: 'search',
+        name: 'pattern-p1',
+        fields: {},
+        requester: null,
+      }),
+    ).toMatchObject({ outcome: 'started' });
+    expect(searches()[0]?.asks).toHaveLength(1);
+  });
+
+  it('refuses a config change Spotlight would propose by itself, since only a person proposes one', async () => {
+    expect(await asked({ mode: 'search', requester: null })).toEqual({
+      outcome: 'invalid',
+      problems: [
+        {
+          path: 'station',
+          reason:
+            'changes the config, and only a person proposes a change: Spotlight only asks a search to fix a pattern',
+        },
+      ],
+    });
+    expect(searches()).toEqual([]);
   });
 
   it('adds an ask to a running search for the agent iteration after the waiting requested candidate, and answers a retry with the earlier answer', async () => {

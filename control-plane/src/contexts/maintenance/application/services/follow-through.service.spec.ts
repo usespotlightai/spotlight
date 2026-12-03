@@ -7,6 +7,7 @@ import type {
   SearchAsk,
   SearchProgress,
 } from '@maintenance/application/ports/routes.port';
+import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
   CompletedTask,
   WorkPort,
@@ -27,6 +28,7 @@ import {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   type StationConfigRead,
@@ -63,6 +65,9 @@ describe('following maintenance through', () => {
     const saved: Pattern[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [changed, quiet],
         filedToTasks: async () => [],
         save: async (pattern) => {
@@ -79,6 +84,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -104,7 +110,9 @@ describe('following maintenance through', () => {
       partial<PatternRepository>({
         fixing: async () => [...patterns],
         filedToTasks: async () => [],
-        fixingBySearch: async (workspaceId) =>
+        awaitingChangeVerdict: async () => [],
+        resolvedBySearch: async () => [],
+        followingSearches: async (_since, workspaceId) =>
           patterns.filter((each) => each.workspaceId.equals(workspaceId)),
         save: async (pattern) => {
           saved.push(pattern);
@@ -122,6 +130,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -166,7 +175,7 @@ describe('following maintenance through', () => {
     const saved: Pattern[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
-        fixingBySearch: async () => [changed, ended],
+        followingSearches: async () => [changed, ended],
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
             throw new PatternVersionConflictError();
@@ -183,6 +192,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -198,10 +208,13 @@ describe('following maintenance through', () => {
   it('keeps a pattern fixing while its search proposed a config change, or when no search holds it', async () => {
     const saved: Pattern[] = [];
 
-    for (const state of ['proposed', 'gone'] as const) {
+    for (const progress of [
+      { state: 'proposed', pullRequest: { state: 'open' } },
+      { state: 'gone' },
+    ] as const) {
       const { following } = followingSearches(
-        [aSearchedPattern(`pattern_${state}`, FIXED_AT)],
-        () => ({ state }),
+        [aSearchedPattern(`pattern_${progress.state}`, FIXED_AT)],
+        () => progress,
         saved,
       );
 
@@ -272,6 +285,7 @@ describe('following maintenance through', () => {
         }),
         NO_LINES,
         partial<PatternFiling>({}),
+        partial<RunCountsPort>({}),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -350,6 +364,9 @@ describe('following maintenance through', () => {
       const reads: Date[] = [];
       const following = new FollowThrough(
         partial<PatternRepository>({
+          followingSearches: async () => [],
+          resolvedBySearch: async () => [],
+          awaitingChangeVerdict: async () => [],
           fixing: async () => [...patterns],
           filedToTasks: async () => [],
           save: async (pattern) => {
@@ -368,6 +385,7 @@ describe('following maintenance through', () => {
         }),
         NO_LINES,
         partial<PatternFiling>({}),
+        partial<RunCountsPort>({}),
         { now: () => now, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -469,6 +487,9 @@ describe('following maintenance through', () => {
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [fixing],
         filedToTasks: async () => [],
         fixedIn: async (taskId) =>
@@ -489,6 +510,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -578,6 +600,9 @@ describe('following maintenance through', () => {
     const asked: { after: Date; upTo: Date }[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [],
         filedToTasks: async () => [filed],
         fixedIn: async (taskId) =>
@@ -598,6 +623,7 @@ describe('following maintenance through', () => {
       }),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -635,6 +661,9 @@ describe('following maintenance through', () => {
     const read: Date[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [marked],
         filedToTasks: async () => [],
         save: async () => {},
@@ -655,6 +684,7 @@ describe('following maintenance through', () => {
       }),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => now, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -739,6 +769,9 @@ describe('following maintenance through', () => {
     const stuck = aFiledPattern('pattern_stuck', FIXED_AT);
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
         filedToTasks: async () => [broken, stuck],
         save: async (pattern) => {
@@ -763,6 +796,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({ appliedBetween: async () => null }),
       NO_LINES,
       partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial<LoggerPort>({
@@ -789,6 +823,7 @@ describe('following maintenance through', () => {
     repositories: [],
     enabled: true,
     files,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: null,
@@ -801,6 +836,9 @@ describe('following maintenance through', () => {
     const warned: unknown[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => [],
         filedToTasks: async () => [],
       }),
@@ -824,6 +862,7 @@ describe('following maintenance through', () => {
           filled.push(lineId.value);
         },
       }),
+      partial<RunCountsPort>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial<LoggerPort>({
@@ -844,6 +883,9 @@ describe('following maintenance through', () => {
     const filled: string[] = [];
     const following = new FollowThrough(
       partial<PatternRepository>({
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
         fixing: async () => {
           throw new Error('the patterns could not be read');
         },
@@ -859,6 +901,7 @@ describe('following maintenance through', () => {
           filled.push(lineId.value);
         },
       }),
+      partial<RunCountsPort>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -868,5 +911,205 @@ describe('following maintenance through', () => {
       'the patterns could not be read',
     );
     expect(filled).toEqual(['line_lab']);
+  });
+
+  describe('the config pull request of a pattern’s search (B2)', () => {
+    const URL = PullRequestUrl.of('https://github.com/acme/config/pull/7');
+    const MERGED_AT = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
+    const merged = (
+      revert: {
+        by: PullRequestUrl | null;
+        reason: string | null;
+      } | null = null,
+    ): SearchProgress => ({
+      state: 'proposed',
+      pullRequest: {
+        state: 'merged',
+        url: URL,
+        repository: 'acme/config',
+        path: 'teams/core/delivery.tf',
+        mergedAt: MERGED_AT,
+        revert: revert && { at: MERGED_AT, ...revert },
+      },
+    });
+
+    const following = (input: {
+      patterns: readonly Pattern[];
+      progress: SearchProgress;
+      now?: Date;
+      runs?: readonly number[];
+    }) => {
+      const saved: Pattern[] = [];
+      const windows: unknown[] = [];
+      const service = new FollowThrough(
+        partial<PatternRepository>({
+          fixing: async () =>
+            input.patterns.filter((each) => each.state === 'fixing'),
+          filedToTasks: async () => [],
+          followingSearches: async () => [...input.patterns],
+          resolvedBySearch: async () =>
+            input.patterns.filter((each) => each.state === 'resolved'),
+          awaitingChangeVerdict: async () =>
+            input.patterns.filter((each) => each.searchFix !== null),
+          save: async (pattern) => {
+            saved.push(pattern);
+          },
+        }),
+        partial<CorrectionRepository>({ ofTask: async () => [] }),
+        partial<RecordCorrections>({}),
+        partial<WorkPort>({}),
+        partial<RoutesPort>({ progress: async () => input.progress }),
+        partial<StationConfigChecks>({
+          filesOfChange: async (_pattern, repository, path) =>
+            repository === 'acme/config'
+              ? [path.slice(path.lastIndexOf('/') + 1)]
+              : null,
+          read: async () => ({ before: null, since: [] }),
+        }),
+        NO_LINES,
+        partial<PatternFiling>({}),
+        partial<RunCountsPort>({
+          atStation: async (_station, read) => {
+            windows.push(...read);
+            return input.runs ?? [];
+          },
+        }),
+        { now: () => input.now ?? LATER, sleep: async () => {} },
+        { inTransaction: (work) => work() },
+        quietLogger,
+      );
+
+      return { service, saved, windows };
+    };
+
+    it('watches a pattern as fixing from the merge once its search’s config pull request merged, and checks the files the change made', async () => {
+      const { service, saved } = following({
+        patterns: [aSearchedPattern('pattern_merged', FIXED_AT)],
+        progress: merged(),
+        now: MERGED_AT,
+      });
+
+      await service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        state: 'fixing',
+        fixingSince: MERGED_AT,
+        searchFix: { pullRequest: URL, mergedAt: MERGED_AT, verdict: null },
+        configFix: { mergedAt: MERGED_AT, files: ['delivery.tf'] },
+      });
+    });
+
+    it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {
+      const reason =
+        'A person closed the config pull request https://github.com/acme/config/pull/7 without merging it.';
+      const { service, saved } = following({
+        patterns: [aSearchedPattern('pattern_closed', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: { state: 'closed', reason },
+        },
+      });
+
+      await service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(saved[0]).toMatchObject({
+        state: 'surfaced',
+        searchEnd: { reason },
+      });
+      expect(saved[0]?.searchesAutomatically(LATER)).toBe(false);
+    });
+
+    it('takes a merged change that is undone as a reverted fix, also when the merge and the revert are heard together, or the pattern resolved', async () => {
+      const revert = {
+        by: PullRequestUrl.of('https://github.com/acme/config/pull/8'),
+        reason: 'Builds broke',
+      };
+      const late = following({
+        patterns: [aSearchedPattern('pattern_late', FIXED_AT)],
+        progress: merged(revert),
+      });
+
+      await late.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(late.saved[0]).toMatchObject({
+        state: 'surfaced',
+        fixRevert: { by: revert.by, reason: 'Builds broke', fix: URL },
+        history: { merged: 0, closed: 1 },
+      });
+
+      const resolved = aSearchedPattern('pattern_resolved', FIXED_AT)
+        .configChangeMerged({
+          pullRequest: URL,
+          files: null,
+          mergedAt: FIXED_AT,
+        })
+        .stationConfigRead({ before: null, since: [] }, LATER)
+        .quiet(LATER);
+      const swept = following({
+        patterns: [resolved],
+        progress: merged({ by: null, reason: null }),
+        now: new Date(LATER.getTime() + 60 * 60 * 1000),
+      });
+
+      expect(resolved.state).toBe('resolved');
+
+      await swept.service.processDue();
+
+      expect(swept.saved[0]).toMatchObject({
+        state: 'surfaced',
+        fixRevert: {
+          by: null,
+          reason:
+            'An apply brought back the station config from before the change.',
+          fix: URL,
+        },
+      });
+    });
+
+    it('records on its sweep a before/after verdict once four weeks passed since the merge, from the pattern’s corrections per run of its station', async () => {
+      const fixing = aSearchedPattern(
+        'pattern_judged',
+        FIXED_AT,
+      ).configChangeMerged({
+        pullRequest: URL,
+        files: null,
+        mergedAt: MERGED_AT,
+      });
+      const early = following({
+        patterns: [fixing],
+        progress: merged(),
+        now: new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS - 1),
+      });
+
+      await early.service.processDue();
+
+      expect(early.saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+
+      const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+      const { service, saved, windows } = following({
+        patterns: [fixing],
+        progress: merged(),
+        now: due,
+        runs: [40, 40],
+      });
+
+      await service.processDue();
+
+      expect(windows).toEqual([
+        {
+          from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
+          to: MERGED_AT,
+        },
+        { from: MERGED_AT, to: due },
+      ]);
+      expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
+        kind: 'inconclusive',
+        confidence: 'low',
+        before: { count: 3, runs: 40 },
+        after: { count: 0, runs: 40 },
+        at: due,
+      });
+    });
   });
 });

@@ -114,6 +114,7 @@ interface PatternBaseDto {
   readonly surfacedAt: string | null;
   readonly fixingSince: string | null;
   readonly searchEnd: PatternSearchEndDto | null;
+  readonly searchRefusal: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
   readonly fixProofs: readonly FixProofDto[];
@@ -215,6 +216,7 @@ export interface LineMaintenanceDto {
   readonly lineId: string;
   readonly enabled: boolean;
   readonly automatic: boolean;
+  readonly searches: boolean;
   readonly maxOpen: number;
   readonly open: number;
   readonly station: string | null;

@@ -4,13 +4,13 @@ import type { CandidateName } from '@replays/domain/value-objects/candidate-name
 import type { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-// The id keys the station's request count; no candidate has it.
+// The id keys the station's request count; no candidate has it. Asked by a person, or by Spotlight (null) for a pattern it found.
 export class SearchAsk {
   private constructor(
     readonly id: CandidateId,
     readonly name: CandidateName,
     readonly hypothesis: Hypothesis,
-    readonly requestedBy: UserId,
+    readonly requestedBy: UserId | null,
     readonly from: number,
   ) {}
 
@@ -18,7 +18,7 @@ export class SearchAsk {
     id: CandidateId;
     name: CandidateName;
     hypothesis: Hypothesis;
-    requestedBy: UserId;
+    requestedBy: UserId | null;
     from: number;
   }): SearchAsk {
     if (!Number.isInteger(input.from) || input.from < 1) {
@@ -36,5 +36,15 @@ export class SearchAsk {
 
   isNamed(name: CandidateName): boolean {
     return this.name.equals(name);
+  }
+
+  isAskedBy(requester: UserId | null): boolean {
+    return this.requestedBy === null
+      ? requester === null
+      : requester !== null && this.requestedBy.equals(requester);
+  }
+
+  get bySpotlight(): boolean {
+    return this.requestedBy === null;
   }
 }

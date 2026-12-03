@@ -1,13 +1,30 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { sentence } from '@maintenance/domain/services/usage-detectors/finding-text';
+import {
+  type NamedConfigElement,
+  namedConfigElementOf,
+} from '@maintenance/domain/services/usage-pattern-type';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
 const thresholdOf = (finding: UsageFinding): string =>
   `${Number(finding.measure.threshold.toFixed(6))} ${finding.measure.unit}`;
 
+const elementAskOf = (
+  element: NamedConfigElement,
+  finding: UsageFinding,
+): string =>
+  element.kind === 'tool'
+    ? `The agents call the tool ${element.name}, which the harness does not provide. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents which tool to call instead, or give them this one.`
+    : `The calls use the skill ${element.name} of the station config. Find a station config that brings it under ${thresholdOf(finding)}: fix the skill, or how the prompt tells the agents to use it.`;
+
 const askOf = (finding: UsageFinding): string => {
   const { about, proposal } = finding;
+  const element = namedConfigElementOf(finding);
+
+  if (element) {
+    return elementAskOf(element, finding);
+  }
 
   if (about?.kind === 'sequence' && proposal !== null) {
     return `${proposal}, and find a station config that brings it under ${thresholdOf(finding)}.`;

@@ -45,6 +45,9 @@ const NOTHING = {
   closeFailure: null,
   reason: null,
   dueAt: null,
+  mergedAt: null,
+  appliedAt: null,
+  revert: null,
 };
 
 const opening: StoredConfigPullRequestStage = {
@@ -82,9 +85,14 @@ describe('configPullRequestStageOf', () => {
         dueAt: AT,
       }),
     ).toEqual({ kind: 'closing', ...ON_HOST, dueAt: AT });
-    expect(configPullRequestStageOf({ ...opened, state: 'merged' })).toEqual({
+    expect(
+      configPullRequestStageOf({ ...opened, state: 'merged', mergedAt: AT }),
+    ).toEqual({
       kind: 'merged',
       ...ON_HOST,
+      mergedAt: AT,
+      appliedAt: null,
+      revert: null,
     });
     expect(
       configPullRequestStageOf({
@@ -226,6 +234,25 @@ describe('configPullRequestStageOf', () => {
         state: 'failed',
         reason: REASON,
         dueAt: AT,
+      }),
+    ).toThrow(problem);
+  });
+
+  it('refuses when it merged, took effect or was undone unless it merged', () => {
+    const problem = refusal(
+      'knows when it merged, took effect or was undone only once merged',
+    );
+
+    expect(() => configPullRequestStageOf({ ...opened, mergedAt: AT })).toThrow(
+      problem,
+    );
+    expect(() =>
+      configPullRequestStageOf({ ...opened, state: 'merged' }),
+    ).toThrow(problem);
+    expect(() =>
+      configPullRequestStageOf({
+        ...opened,
+        revert: { at: AT, by: null, reason: null },
       }),
     ).toThrow(problem);
   });

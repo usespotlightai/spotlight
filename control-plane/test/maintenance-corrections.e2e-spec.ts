@@ -476,6 +476,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: build,
@@ -1181,6 +1182,55 @@ describe('maintenance from corrections', () => {
       (await corrections.ofTask(third)).map((each) => each.stationId),
     ).toEqual([implementation]);
     lines.maintained = maintained;
+  });
+
+  it('reads the attribution queue a page at a time, after the last one read (R8-22c)', async () => {
+    const taskId = correctedTask();
+    const later = new Date('2099-01-01T00:00:00.000Z');
+    const atOf = (commentId: number) =>
+      new Date(later.getTime() + (commentId === 7203 ? 1 : 0));
+    for (const commentId of [7201, 7202, 7203]) {
+      const pullRequest = `https://github.com/acme/api/pull/${commentId}`;
+      work.pullRequests.set(pullRequest, taskId);
+      await recording.commented({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        commentId,
+        body: 'Name the missing resource',
+        path: 'src/errors.ts',
+        lines: { start: 3, end: 3 },
+        outside: false,
+        reviewedHead: null,
+        at: atOf(commentId),
+      });
+    }
+    const recorded = await corrections.ofTask(taskId);
+    const ids = recorded.map((each) => each.id.value);
+    await db
+      .insert(schema.unattributedCorrection)
+      .values(ids.map((correctionId) => ({ correctionId })));
+
+    try {
+      const first = await corrections.unattributed(1, {
+        at: new Date(later.getTime() - 1),
+        id: CorrectionId.of('0'),
+      });
+      const rest = await corrections.unattributed(2, itemAt(first, 0) ?? null);
+      const [tied, last] = [
+        recorded.filter((each) => each.at.getTime() === later.getTime()),
+        recorded.filter((each) => each.at.getTime() !== later.getTime()),
+      ];
+
+      expect([...first, ...rest].map((each) => each.id.value)).toEqual([
+        ...tied.map((each) => each.id.value).sort(),
+        ...last.map((each) => each.id.value),
+      ]);
+    } finally {
+      await db
+        .delete(schema.unattributedCorrection)
+        .where(inArray(schema.unattributedCorrection.correctionId, ids));
+    }
   });
 
   it('counts a review of a pull request’s title against the run that wrote the title, not the one that wrote the code (R8-22b)', async () => {

@@ -502,7 +502,20 @@ describe('TakeTurn', () => {
     it('tells the next station what the run’s commands do not show', async () => {
       const turn = turning({
         task: claimedByTheRun(),
-        attempts: [ranTests('npm test 2>&1 | tail -8', 'Tests  462 passed')],
+        attempts: [
+          ranTests(
+            'npm test 2>&1 | tail -8',
+            [
+              ' RUN  v5.1.2 /workspace/cli',
+              '',
+              '',
+              ' Test Files  24 passed (24)',
+              '      Tests  462 passed (462)',
+              '   Start at  04:20:45',
+              '   Duration  1.40s',
+            ].join('\n'),
+          ),
+        ],
       });
 
       await turn.take(claiming);
