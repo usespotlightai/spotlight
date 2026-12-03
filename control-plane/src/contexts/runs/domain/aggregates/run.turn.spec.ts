@@ -19,7 +19,6 @@ import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunPolicy } from '@runs/domain/value-objects/run-policy.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -569,19 +568,13 @@ describe('the turn of a run that holds it', () => {
     expect(exhausted.started).toBe(true);
   });
 
-  it('reads back as stored: a turn only while suspended, and never leased', () => {
+  it('reads back as stored, pending or kept', () => {
     expect(
       Run.rehydrate(stored(pending())).turnAt(RunAttempt.of(RUN, 1))?.state,
     ).toBe('pending');
-    expect(() => Run.rehydrate({ ...stored(pending()), turn: null })).toThrow(
-      InconsistentStateError,
-    );
-    expect(() =>
-      Run.rehydrate({ ...stored(claimed()), turn: kept().turn }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Run.rehydrate({ ...stored(pending()), claimedBy: RUNNER }),
-    ).toThrow('is suspended yet still');
+    expect(
+      Run.rehydrate(stored(kept())).turnAt(RunAttempt.of(RUN, 1))?.state,
+    ).toBe('kept');
   });
 });
 

@@ -92,19 +92,11 @@ const factsOf = (
   };
 };
 
-const progressFactsOf = (run: Run) => {
-  const turn = run.turn?.state ?? null;
-
-  return {
-    progress: runProgressOf({
-      state: run.state,
-      stopRequested: run.stopRequested,
-      turn,
-    }),
-    resumable: resumable(run.state, run.stopRequested, turn),
-    working: isWorking(run.state, run.stopRequested),
-  };
-};
+const progressFactsOf = (run: Run) => ({
+  progress: runProgressOf(run.stage),
+  resumable: resumable(run.stage),
+  working: isWorking(run.stage),
+});
 
 const waitOf = (run: Run, wait: QueuedRunWait | null) =>
   currentWait(
