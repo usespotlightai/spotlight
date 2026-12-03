@@ -184,7 +184,6 @@ export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
   if (any('pending')) {
     return { succeeded: null, reasons, concluded: false };
   }
-  // Scoring only the judge's failures here would drop just the runs that might have succeeded.
   if (any('unscorable')) {
     return ended(null, ...reasons);
   }

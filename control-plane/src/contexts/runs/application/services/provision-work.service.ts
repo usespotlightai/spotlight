@@ -299,7 +299,6 @@ export class ProvisionWork {
     });
     const settled = this.#settled.isSettledWith(workspaceId.value, inputs);
 
-    // Checks and diffs take seconds and a run waits on each, so they take the room first.
     await this.sweep(workspaceId, place, more, {
       sweeps: this.#reviewWorkSweeps,
       notesWaits: false,
@@ -376,7 +375,6 @@ export class ProvisionWork {
 
     await this.waits.note(waiting, this.clock.now());
 
-    // Review work placed first may have taken the room, so the queue settles only when nothing was placed.
     if (runsSwept === 'whole-queue' && placed.length === 0) {
       this.#settled.settle(workspaceId.value, inputs);
     } else {

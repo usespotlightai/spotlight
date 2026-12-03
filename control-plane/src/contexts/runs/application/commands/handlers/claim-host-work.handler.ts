@@ -226,7 +226,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         return requested;
       }
 
-      const review = await this.claimedReviewWork(registered, runner);
+      const review = await this.claimReviewWork(registered, runner);
 
       if (review) {
         return review;
@@ -252,8 +252,7 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     return found === 'requeued' ? null : found;
   }
 
-  // Checks and diffs take seconds and a run waits on each, so they go before runs: a steady queue of runs would otherwise starve them.
-  private async claimedReviewWork(
+  private async claimReviewWork(
     registered: RegisteredClaimant,
     runner: RunnerId,
   ): Promise<Claimed | null> {

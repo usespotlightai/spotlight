@@ -21,7 +21,6 @@ export const NO_CHECK_ASKED: CheckSkip = 'no-check-asked';
 
 const SKIPPED: CheckSkip = 'skipped';
 
-// No runner ever took the check, so it says nothing about the change.
 const NO_RUNNER: readonly CheckSkip[] = ['queue-timeout', 'provision-failed'];
 
 export const forWantOfARunner = (skip: string | null): boolean =>

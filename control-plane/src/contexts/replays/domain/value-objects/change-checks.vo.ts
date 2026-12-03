@@ -96,7 +96,6 @@ export class ChangeChecks {
     const unchecked = stacks.filter(
       (each) => each.state === 'not-generated' || each.state === 'skipped',
     );
-    // A stack no runner took leaves the run unscorable, whatever the other stacks say.
     const lost =
       unchecked.find((each) => forWantOfARunner(each.skip)) ??
       firstOf(unchecked);
