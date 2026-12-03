@@ -27,6 +27,7 @@ import {
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
@@ -90,7 +91,18 @@ import {
   WITHIN,
 } from './support/search-flow';
 
-openSearchFlow();
+// A station busy enough for a canary on no worse to decide in its window.
+openSearchFlow((module) =>
+  module.overrideProvider(CanaryBaselines).useValue({
+    of: async () => ({
+      runsPerDay: 400,
+      runs: 5_600,
+      sentBackOrHeld: { count: 280, of: 5_600 },
+      checkFailed: { count: 280, of: 5_600 },
+      pattern: null,
+    }),
+  }),
+);
 
 const patterns = () => app.get<PatternRepository>(PATTERNS);
 
@@ -464,7 +476,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       app.get(DrizzleConfigPullRequestRepository),
       app.get<CanaryStationsPort>(CANARY_STATIONS),
       app.get(StationConfigs),
-      { of: async () => runs },
+      { of: async () => runs, liveAt: async () => [] },
       settlements,
       app.get(DrizzleSearchRepository),
       app.get<CanaryPatternsPort>(CANARY_PATTERNS),

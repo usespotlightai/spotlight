@@ -2,6 +2,7 @@ import { timestamptz } from '@platform/persistence/drizzle/columns';
 import type { CanaryApproval } from '@replays/domain/aggregates/canary.aggregate';
 import type { CanaryReading } from '@replays/domain/services/canary-reading';
 import {
+  CANARY_AIMS,
   CANARY_ENDINGS,
   CANARY_PASSES,
   CANARY_STATES,
@@ -24,6 +25,8 @@ export const canaryEnding = pgEnum('canary_ending', CANARY_ENDINGS);
 
 export const canaryPass = pgEnum('canary_pass', CANARY_PASSES);
 
+export const canaryAim = pgEnum('canary_aim', CANARY_AIMS);
+
 // Dates in a stored reading are not read back as dates: it keeps none.
 export type CanaryReadingRow = CanaryReading;
 
@@ -45,9 +48,12 @@ export const canary = pgTable(
     basedOn: text('based_on').notNull(),
     proposing: text('proposing').notNull(),
     commit: text('commit'),
+    aim: canaryAim('aim').notNull(),
     share: doublePrecision('share').notNull(),
     margin: doublePrecision('margin').notNull(),
+    harmMargin: doublePrecision('harm_margin').notNull(),
     alpha: doublePrecision('alpha').notNull(),
+    decidableBy: timestamptz('decidable_by').notNull(),
     endsAt: timestamptz('ends_at').notNull(),
     onPass: canaryPass('on_pass').notNull(),
     ceiling: doublePrecision('ceiling').notNull(),

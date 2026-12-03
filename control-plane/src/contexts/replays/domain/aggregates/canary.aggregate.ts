@@ -13,6 +13,8 @@ import {
 import type { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import {
   CANARY_SHARE_RANGE,
+  type CanaryAim,
+  type CanaryConfidence,
   type CanaryEnding,
   type CanaryPass,
   type CanaryState,
@@ -27,9 +29,14 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 // The terms a canary is judged by, fixed when it starts.
 export interface CanaryPlan {
+  readonly aim: CanaryAim;
   readonly share: number;
   readonly margin: number;
+  // The widest a pattern canary's quality guards may be bounded to pass at medium confidence, sized to the station's volume.
+  readonly harmMargin: number;
   readonly alpha: number;
+  // When the station's volume should let it decide, and when its variant stops taking runs.
+  readonly decidableBy: Date;
   readonly endsAt: Date;
   readonly onPass: CanaryPass;
   // The most the variant arm may spend over what live would have for the same runs.
@@ -72,6 +79,9 @@ const AGGREGATE = 'canary';
 
 const MOST_MARGIN = 0.25;
 
+// After its window, a canary waits this long for its last runs to settle before it ends unclear.
+export const CANARY_SETTLE_ALLOWANCE_MS = 3 * 24 * 60 * 60_000;
+
 const problemOf = (state: State): string | null => {
   const { plan } = state;
 
@@ -81,14 +91,27 @@ const problemOf = (state: State): string | null => {
   ) {
     return 'runs on a share outside its range';
   }
-  if (!(plan.margin > 0 && plan.margin <= MOST_MARGIN)) {
-    return 'has a margin outside (0, 0.25]';
+  if (
+    !(plan.margin > 0 && plan.margin <= plan.harmMargin) ||
+    plan.harmMargin > MOST_MARGIN
+  ) {
+    return 'has a margin outside (0, harm margin] or a harm margin over 0.25';
   }
   if (!(plan.alpha > 0 && plan.alpha < 1) || !(plan.ceiling >= 0)) {
     return 'has an error rate or a ceiling it cannot be judged by';
   }
-  if (plan.endsAt.getTime() <= state.startedAt.getTime()) {
-    return 'ends before it starts';
+  if (
+    plan.decidableBy.getTime() <= state.startedAt.getTime() ||
+    plan.endsAt.getTime() < plan.decidableBy.getTime()
+  ) {
+    return 'decides before it starts, or after it ends';
+  }
+  if (
+    plan.aim === 'pattern'
+      ? plan.endsAt.getTime() !== plan.decidableBy.getTime()
+      : plan.harmMargin !== plan.margin
+  ) {
+    return 'aimed at a pattern without ending at its horizon, or at no worse with a harm margin';
   }
   if (state.basedOn.equals(state.proposing)) {
     return 'tries the config it is based on';
@@ -102,10 +125,14 @@ const problemOf = (state: State): string | null => {
 const eventOf = (because: CanaryEnding): CanaryEvent => {
   switch (because) {
     case 'no-worse':
+    case 'improved':
+    case 'likely-improved':
       return 'pass';
     case 'worse':
     case 'costlier':
       return 'fail';
+    case 'no-effect':
+      return 'showNoEffect';
     case 'window-ended':
       return 'runOut';
     case 'stopped-by-person':
@@ -251,7 +278,12 @@ export class Canary extends EventRecorder {
     return this.state.state === 'running';
   }
 
-  // The latest comparison: it ends the canary once it is clear, or once the window ran out.
+  // Its window ran out: the reading is the look at the fixed horizon.
+  windowEndedBy(at: Date): boolean {
+    return at.getTime() >= this.state.plan.endsAt.getTime();
+  }
+
+  // The latest comparison: it ends the canary once it is clear, or once the window ran out and its runs had time to settle.
   read(reading: CanaryReading, at: Date): Canary {
     if (!this.isRunning) {
       return this;
@@ -260,20 +292,55 @@ export class Canary extends EventRecorder {
     const read = this.with({ reading, readAt: at });
     const { decision } = reading;
 
-    if (decision.kind === 'pass') {
-      return read.ended('no-worse', at, null);
+    switch (decision.kind) {
+      case 'pass':
+        return read.ended(
+          this.state.plan.aim === 'no-worse'
+            ? 'no-worse'
+            : decision.confidence === 'high'
+              ? 'improved'
+              : 'likely-improved',
+          at,
+          null,
+        );
+      case 'fail':
+        return read.ended(
+          decision.on === 'cost' ? 'costlier' : 'worse',
+          at,
+          null,
+        );
+      case 'no-effect':
+        return read.ended('no-effect', at, null);
+      case 'unclear':
+        return read.ended('window-ended', at, null);
+      case 'continue':
+        return at.getTime() >=
+          this.state.plan.endsAt.getTime() + CANARY_SETTLE_ALLOWANCE_MS
+          ? read.ended('window-ended', at, null)
+          : read;
     }
-    if (decision.kind === 'fail') {
-      return read.ended(
-        decision.on === 'cost' ? 'costlier' : 'worse',
-        at,
-        null,
-      );
-    }
+  }
 
-    return at.getTime() >= this.state.plan.endsAt.getTime()
-      ? read.ended('window-ended', at, null)
-      : read;
+  // How sure its verdict is: high only for a verdict on always-valid bounds and the strict margin.
+  get confidence(): CanaryConfidence | null {
+    switch (this.state.end?.because) {
+      case 'no-worse':
+      case 'improved':
+      case 'worse':
+      case 'costlier':
+        return 'high';
+      case 'likely-improved':
+      case 'no-effect':
+        return 'medium';
+      case 'window-ended':
+      case 'stopped-by-person':
+      case 'pull-request-merged':
+      case 'pull-request-closed':
+      case 'live-changed':
+      case 'canary-off':
+      case undefined:
+        return null;
+    }
   }
 
   // A person stopped it, or its pull request, the live config or the line's canary setting moved on.

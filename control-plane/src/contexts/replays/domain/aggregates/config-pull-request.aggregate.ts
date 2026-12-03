@@ -100,7 +100,7 @@ export interface PullRequestOnHost extends OpenedPullRequest {
   readonly checkedAt: Date;
 }
 
-// Why Spotlight closes it: the live config moved on, or its canary did worse than live.
+// Why Spotlight closes it: the live config moved on, or its canary did worse than live or showed no effect.
 type SpotlightCloses = Exclude<ConfigPullRequestCloseReason, 'by-person'>;
 
 export type ClosedAs =
@@ -497,8 +497,11 @@ export class ConfigPullRequest extends EventRecorder {
       : this;
   }
 
-  // Its config ran worse than live on the station's own tasks, so Spotlight closes it.
-  closeAfterCanary(at: Date): ConfigPullRequest {
+  // Its config ran worse than live on the station's own tasks, or did not do what it was for, so Spotlight closes it.
+  closeAfterCanary(
+    at: Date,
+    because: 'canary-failed' | 'canary-no-effect',
+  ): ConfigPullRequest {
     const { stage } = this.state;
 
     return isStageAt(
@@ -510,7 +513,7 @@ export class ConfigPullRequest extends EventRecorder {
             ...onHostOf(stage),
             kind: this.next('closeAfterCanary'),
             dueAt: at,
-            closingBecause: 'canary-failed',
+            closingBecause: because,
           },
           retries: 0,
           updatedAt: at,

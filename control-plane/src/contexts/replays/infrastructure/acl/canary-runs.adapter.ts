@@ -3,6 +3,7 @@ import type {
   CanaryRunsPort,
 } from '@replays/application/ports/canary-runs.port';
 import type { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { VariantRunsPort } from '@work/application/ports/variant-runs.port';
 
 export class WorkCanaryRuns implements CanaryRunsPort {
@@ -14,5 +15,12 @@ export class WorkCanaryRuns implements CanaryRunsPort {
       taskId: each.taskId,
       arm: each.arm,
     }));
+  }
+
+  liveAt(
+    stationId: StationId,
+    since: Date,
+  ): Promise<readonly Omit<CanaryRunRef, 'arm'>[]> {
+    return this.runs.liveAt(stationId.value, since);
   }
 }

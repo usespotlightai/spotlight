@@ -137,6 +137,7 @@ type LineDefinitionCanary = {
   readonly share?: number;
   readonly window?: string;
   readonly margin?: number;
+  readonly harmMargin?: number;
   readonly onPass?: string;
 };
 

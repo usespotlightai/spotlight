@@ -47,6 +47,7 @@ import { ListCanariesHandler } from '@replays/application/queries/handlers/list-
 import { ReadCanaryHandler } from '@replays/application/queries/handlers/read-canary.handler';
 import { ListCanariesQuery } from '@replays/application/queries/list-canaries.query';
 import { ReadCanaryQuery } from '@replays/application/queries/read-canary.query';
+import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -117,6 +118,23 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
     useFactory: (notices: NoticesPort) => new CanaryNotices(notices),
   },
   {
+    provide: CanaryBaselines,
+    inject: [
+      CANARY_RUNS,
+      RUN_SETTLEMENTS,
+      DrizzleSearchRepository,
+      CANARY_PATTERNS,
+      CLOCK,
+    ],
+    useFactory: (
+      runs: CanaryRunsPort,
+      settlements: RunSettlementsPort,
+      searches: DrizzleSearchRepository,
+      patterns: CanaryPatternsPort,
+      clock: ClockPort,
+    ) => new CanaryBaselines(runs, settlements, searches, patterns, clock),
+  },
+  {
     provide: StartCanary,
     inject: [
       DrizzleCanaryRepository,
@@ -125,6 +143,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       REPLAYS_LINES,
       CANARY_STATIONS,
+      CanaryBaselines,
       ID_GENERATOR,
       CLOCK,
       LOGGER,
@@ -136,6 +155,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       configs: StationConfigs,
       lines: ReplaysLinesPort,
       stations: CanaryStationsPort,
+      baselines: CanaryBaselines,
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -147,6 +167,7 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         configs,
         lines,
         stations,
+        baselines,
         ids,
         clock,
         logger,

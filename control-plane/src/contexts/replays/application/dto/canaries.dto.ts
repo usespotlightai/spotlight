@@ -11,6 +11,7 @@ export interface CanaryGuardDto {
   readonly difference: number;
   readonly lower: number;
   readonly upper: number;
+  readonly upperAtEnd: number;
 }
 
 export interface CanaryArmDto {
@@ -27,9 +28,12 @@ export interface CanaryDto {
   readonly pullRequestId: string;
   readonly searchId: string;
   readonly state: string;
+  readonly aim: string;
   readonly share: number;
   readonly margin: number;
+  readonly harmMargin: number;
   readonly alpha: number;
+  readonly decidableBy: string;
   readonly onPass: string;
   readonly ceiling: number;
   readonly currency: string;
@@ -38,6 +42,7 @@ export interface CanaryDto {
   readonly endsAt: string;
   readonly endedAt: string | null;
   readonly ending: string | null;
+  readonly confidence: string | null;
   readonly readAt: string | null;
   readonly live: CanaryArmDto | null;
   readonly variant: CanaryArmDto | null;
@@ -58,9 +63,12 @@ export const canaryDtoOf = (canary: Canary): CanaryDto => {
     pullRequestId: canary.pullRequestId.value,
     searchId: canary.searchId.value,
     state: canary.current,
+    aim: plan.aim,
     share: plan.share,
     margin: plan.margin,
+    harmMargin: plan.harmMargin,
     alpha: plan.alpha,
+    decidableBy: plan.decidableBy.toISOString(),
     onPass: plan.onPass,
     ceiling: plan.ceiling,
     currency: plan.currency,
@@ -72,6 +80,7 @@ export const canaryDtoOf = (canary: Canary): CanaryDto => {
     endsAt: plan.endsAt.toISOString(),
     endedAt: end?.at.toISOString() ?? null,
     ending: end?.because ?? null,
+    confidence: canary.confidence,
     readAt: canary.readAt?.toISOString() ?? null,
     live: reading?.live ?? null,
     variant: reading?.variant ?? null,

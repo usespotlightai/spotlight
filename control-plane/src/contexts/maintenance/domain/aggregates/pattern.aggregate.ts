@@ -301,11 +301,12 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   fixRevert: null,
 };
 
-// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (it ran no worse than live) or hurt. The only evidence Spotlight holds at high confidence. Kept until the pattern goes to another search.
+// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or showed no effect on the pattern.
+// High confidence only for a verdict on always-valid bounds and the strict margin; a pass on the wider harm margin or at the window end, and no effect, are medium. Kept until the pattern goes to another search.
 export interface PatternCanaryVerdict {
   readonly pullRequest: PullRequestUrl;
-  readonly kind: 'helped' | 'hurt';
-  readonly confidence: 'high';
+  readonly kind: 'helped' | 'hurt' | 'no-effect';
+  readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }
 
@@ -1625,10 +1626,11 @@ export class Pattern extends EventRecorder {
     return judged;
   }
 
-  // The canary of its search's config pull request passed or failed on the station's live tasks: the newest one is kept, while the pattern still follows that search.
+  // The canary of its search's config pull request said something of the pattern on the station's live tasks: the newest one is kept, while the pattern still follows that search.
   canaryConcluded(canary: {
     readonly pullRequest: PullRequestUrl;
-    readonly passed: boolean;
+    readonly verdict: PatternCanaryVerdict['kind'];
+    readonly confidence: PatternCanaryVerdict['confidence'];
     readonly at: Date;
   }): Pattern {
     const known = this.s.canaryVerdict;
@@ -1644,8 +1646,8 @@ export class Pattern extends EventRecorder {
     return this.with({
       canaryVerdict: {
         pullRequest: canary.pullRequest,
-        kind: canary.passed ? 'helped' : 'hurt',
-        confidence: 'high',
+        kind: canary.verdict,
+        confidence: canary.confidence,
         at: canary.at,
       },
     });

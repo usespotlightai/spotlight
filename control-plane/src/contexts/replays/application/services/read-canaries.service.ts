@@ -88,9 +88,12 @@ export class ReadCanaries implements PendingJobsPort {
       canaryReadingOf(
         runs,
         {
+          aim: canary.plan.aim,
           margin: canary.plan.margin,
+          harmMargin: canary.plan.harmMargin,
           alpha: canary.plan.alpha,
           ceiling: canary.plan.ceiling,
+          final: canary.windowEndedBy(now),
         },
         patternFrom,
       ),
@@ -104,9 +107,10 @@ export class ReadCanaries implements PendingJobsPort {
   private due(canary: Canary, now: Date): boolean {
     const readAt = canary.readAt?.getTime() ?? 0;
 
+    // The first read after the window ends is its look at the fixed horizon.
     return (
       now.getTime() - readAt >= CANARY_READ_EVERY_MS ||
-      now.getTime() >= canary.plan.endsAt.getTime()
+      (canary.windowEndedBy(now) && readAt < canary.plan.endsAt.getTime())
     );
   }
 

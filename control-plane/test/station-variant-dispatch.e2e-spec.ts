@@ -147,6 +147,7 @@ describe('a station variant at dispatch', () => {
             share: 0.3,
             window: '14d',
             margin: 0.05,
+            harmMargin: 0.1,
             onPass: 'suggest',
           },
         },

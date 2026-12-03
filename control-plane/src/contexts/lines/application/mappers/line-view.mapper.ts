@@ -25,6 +25,7 @@ const maintenanceViewOf = ({
     window: policy.canary.window.text,
     windowMilliseconds: policy.canary.window.milliseconds,
     margin: policy.canary.margin,
+    harmMargin: policy.canary.harmMargin,
     onPass: policy.canary.onPass,
   },
   needsStation,

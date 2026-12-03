@@ -3043,37 +3043,41 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ).toBe(false);
   });
 
-  it('records the newest canary of its search’s pull request as helped or hurt at high confidence, until it goes to another search', () => {
+  it('records the newest canary of its search’s pull request with its verdict and confidence, until it goes to another search', () => {
     const passed = searching().canaryConcluded({
       pullRequest: CONFIG_CHANGE,
-      passed: true,
+      verdict: 'helped',
+      confidence: 'medium',
       at: at(5),
     });
 
     expect(passed.canaryVerdict).toEqual({
       pullRequest: CONFIG_CHANGE,
       kind: 'helped',
-      confidence: 'high',
+      confidence: 'medium',
       at: at(5),
     });
     expect(
       passed.canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(4),
       }),
     ).toBe(passed);
     expect(
       passed.canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(6),
       }).canaryVerdict,
     ).toMatchObject({ kind: 'hurt', at: at(6) });
     expect(
       searching().canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(6),
       }).canaryVerdict?.kind,
     ).toBe('hurt');
@@ -3083,7 +3087,8 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(
       surfacedStation().canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: true,
+        verdict: 'helped',
+        confidence: 'high',
         at: at(5),
       }).canaryVerdict,
     ).toBeNull();

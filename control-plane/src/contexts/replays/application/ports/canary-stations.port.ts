@@ -12,6 +12,7 @@ export interface CanarySettings {
   readonly share: number;
   readonly windowMilliseconds: number;
   readonly margin: number;
+  readonly harmMargin: number;
   readonly onPass: CanaryPass;
 }
 

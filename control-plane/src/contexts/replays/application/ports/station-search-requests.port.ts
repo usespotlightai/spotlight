@@ -40,11 +40,10 @@ interface StationSearchRevert {
   readonly reason: string | null;
 }
 
-// How the newest canary of the pull request ended, once it passed or failed.
+// What the newest canary of the pull request said of the pattern: the change helped it, hurt the station, or showed no effect, and how sure that is.
 interface StationSearchCanary {
-  readonly passed: boolean;
-  // How it read the pattern the search was asked for: on its per-run signal, on corrections of the runs, or not at all.
-  readonly patternFrom: 'signal' | 'corrections' | null;
+  readonly verdict: 'helped' | 'hurt' | 'no-effect';
+  readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }
 

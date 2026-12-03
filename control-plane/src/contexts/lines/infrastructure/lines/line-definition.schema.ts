@@ -158,6 +158,7 @@ const maintenanceSchema = z.object({
       share: z.number().optional(),
       window: z.string().optional(),
       margin: z.number().optional(),
+      harmMargin: z.number().optional(),
       onPass: z.string().optional(),
     })
     .optional(),
