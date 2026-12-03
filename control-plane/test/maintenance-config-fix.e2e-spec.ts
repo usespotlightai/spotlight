@@ -274,10 +274,11 @@ const ranAt = async (
   });
 };
 
-// A pattern of a tool call that fails at its station, filed to a task whose pull request then merges.
-const mergedFix = async (
-  files: readonly ChangedFile[],
-): Promise<{ patternId: string; stationId: string }> => {
+// A pattern of a tool call that fails at a new station of its own, waiting for the team.
+const surfacedAtStation = async (): Promise<{
+  pattern: Pattern;
+  stationId: string;
+}> => {
   const stationId = randomUUID();
   const now = clock.now();
   const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR_MS);
@@ -302,8 +303,6 @@ const mergedFix = async (
     kind: 'work',
   });
 
-  const fixTask = TaskId.of(randomUUID());
-  const pullRequest = `https://github.com/${REPOSITORY}/pull/${Math.floor(Math.random() * 1_000_000)}`;
   const pattern = Pattern.ofFinding({
     id: PatternId.of(randomUUID()),
     workspaceId: team.workspaceId,
@@ -314,7 +313,7 @@ const mergedFix = async (
     finding: UsageFinding.of({
       detector: 'failing-tool-call',
       stationId: StationId.of(stationId),
-      subject: `["bash",null,"No such tool available: bash ${stationId}"]`,
+      subject: `["bash",null,"bash exited with status 1 ${stationId}"]`,
       proposal:
         'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
       summary: `Implementation runs fail bash on 3 tasks in 14 days (${stationId})`,
@@ -337,7 +336,24 @@ const mergedFix = async (
       ],
       namedTasks: [],
     }),
-  }).filed({ kind: 'task', taskId: fixTask }, hoursAgo(1));
+  });
+
+  return { pattern, stationId };
+};
+
+// A pattern of a tool call that fails at its station, filed to a task whose pull request then merges.
+const mergedFix = async (
+  files: readonly ChangedFile[],
+): Promise<{ patternId: string; stationId: string }> => {
+  const { pattern: surfaced, stationId } = await surfacedAtStation();
+  const hoursAgo = (hours: number) =>
+    new Date(clock.now().getTime() - hours * HOUR_MS);
+  const fixTask = TaskId.of(randomUUID());
+  const pullRequest = `https://github.com/${REPOSITORY}/pull/${Math.floor(Math.random() * 1_000_000)}`;
+  const pattern = surfaced.filed(
+    { kind: 'task', taskId: fixTask },
+    hoursAgo(1),
+  );
 
   await patterns.add(pattern);
   withPullRequest.set(pullRequest, fixTask);
@@ -390,6 +406,7 @@ beforeAll(async () => {
     repositories: [REPOSITORY],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 5,
     needsStation: false,
     station: null,
@@ -513,5 +530,201 @@ describe('a maintenance fix that changed the station config', () => {
     expect(missed.configFix?.unappliedParts).toEqual([
       { kind: 'skill', key: 'conventions' },
     ]);
+  }, 120_000);
+});
+
+interface DetailBody {
+  readonly pattern: PatternBody & {
+    readonly route: {
+      readonly kind: string;
+      readonly by: string | null;
+    } | null;
+  };
+  readonly configChangedAt: string | null;
+}
+
+const detail = async (patternId: string): Promise<DetailBody> =>
+  bodyOf<DetailBody>(
+    await served(app)
+      .get(`/api/teams/${team.teamId.value}/maintenance/patterns/${patternId}`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  );
+
+const fixedInConfig = (patternId: string, as = team.owner.value) =>
+  served(app)
+    .post(
+      `/api/teams/${team.teamId.value}/maintenance/patterns/${patternId}/fixed-in-config`,
+    )
+    .set(TEST_USER_HEADER, as);
+
+describe('a fix a person made in the station config by hand (R8-26)', () => {
+  const waiting = async (): Promise<{
+    patternId: string;
+    stationId: string;
+  }> => {
+    const { pattern, stationId } = await surfacedAtStation();
+
+    await patterns.add(pattern);
+    for (const hours of [31, 5]) {
+      await ranAt(
+        stationId,
+        new Date(clock.now().getTime() - hours * HOUR_MS),
+        'old',
+      );
+    }
+    return { patternId: pattern.id.value, stationId };
+  };
+
+  it('offers the config change since the pattern surfaced, and watches it once the person says it fixed the pattern', async () => {
+    const { patternId, stationId } = await waiting();
+    const changedAt = new Date(clock.now().getTime() - HOUR_MS);
+
+    await ranAt(stationId, changedAt, 'newPrompt');
+
+    const justBefore = new Date(changedAt.getTime() - 1).toISOString();
+
+    expect((await detail(patternId)).configChangedAt).toBe(justBefore);
+
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(patternId).expect(200),
+    );
+
+    expect(fixed.pattern.state).toBe('fixing');
+    expect(fixed.pattern.route).toMatchObject({
+      kind: 'config',
+      by: team.owner.value,
+    });
+    expect(fixed.pattern.configFix).toMatchObject({
+      mergedAt: justBefore,
+      files: null,
+      unappliedAt: null,
+    });
+    expect(fixed.configChangedAt).toBeNull();
+
+    await ranAt(stationId, new Date(clock.now().getTime() - 1000), 'newPrompt');
+    clock.shifted(2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    expect(await listed(patternId)).toMatchObject({
+      state: 'fixing',
+      configFix: null,
+    });
+    await fixedInConfig(patternId).expect(422);
+  }, 120_000);
+
+  it('checks a hand fix the runs have not shown yet, and sends the pattern back when they keep the old config', async () => {
+    const { patternId, stationId } = await waiting();
+
+    expect((await detail(patternId)).configChangedAt).toBeNull();
+
+    const markedAt = clock.now();
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(patternId).expect(200),
+    );
+
+    // No change shows yet, so the fix is the config applied when the person said so.
+    const mergedAt = Date.parse(fixed.pattern.configFix?.mergedAt ?? '');
+    expect(mergedAt).toBeGreaterThanOrEqual(markedAt.getTime());
+    expect(mergedAt - markedAt.getTime()).toBeLessThan(60_000);
+
+    await ranAt(
+      stationId,
+      new Date(
+        markedAt.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + HOUR_MS,
+      ),
+      'old',
+    );
+    clock.shifted(CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + 2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    const missed = await listed(patternId);
+    expect(missed.state).toBe('surfaced');
+    expect(missed.configFix?.unappliedAt).not.toBeNull();
+  }, 120_000);
+
+  it('is only for people of the team', async () => {
+    const { patternId } = await waiting();
+
+    await fixedInConfig(patternId, randomUUID()).expect(404);
+    expect((await listed(patternId)).state).toBe('surfaced');
+  }, 120_000);
+});
+
+describe('the date of a hand fix (R8-26b)', () => {
+  const hoursAgo = (hours: number) =>
+    new Date(clock.now().getTime() - hours * HOUR_MS);
+
+  // A pattern seen from 30 to 3 hours ago, at a station whose runs used the old config before it.
+  const seen = async (): Promise<{
+    pattern: Pattern;
+    stationId: string;
+  }> => {
+    const found = await surfacedAtStation();
+
+    await ranAt(found.stationId, hoursAgo(31), 'old');
+    return found;
+  };
+
+  it('dates the fix at the first change since the pattern was last seen, past more than one page of runs', async () => {
+    const { pattern, stationId } = await seen();
+    const changedAt = hoursAgo(2);
+
+    await patterns.add(pattern);
+    await ranAt(stationId, hoursAgo(4), 'old');
+    await ranAt(stationId, changedAt, 'newPrompt');
+    for (let run = 1; run <= 60; run += 1) {
+      await ranAt(
+        stationId,
+        new Date(changedAt.getTime() + run * 60_000),
+        'newPrompt',
+      );
+    }
+
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(pattern.id.value).expect(200),
+    );
+
+    expect(fixed.pattern.configFix?.mergedAt).toBe(
+      new Date(changedAt.getTime() - 1).toISOString(),
+    );
+  }, 120_000);
+
+  it('watches without a config check when the config changed while the pattern was still being seen', async () => {
+    const { pattern, stationId } = await seen();
+
+    await patterns.add(pattern);
+    await ranAt(stationId, hoursAgo(10), 'newPrompt');
+
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(pattern.id.value).expect(200),
+    );
+
+    expect(fixed.pattern.state).toBe('fixing');
+    expect(fixed.pattern.configFix).toBeNull();
+  }, 120_000);
+
+  it('dates again a hand fix dated when it was marked, once the runs show the change before it', async () => {
+    const { pattern, stationId } = await seen();
+    const changedAt = hoursAgo(2);
+    const markedAt = clock.now();
+
+    await ranAt(stationId, hoursAgo(4), 'old');
+    await ranAt(stationId, changedAt, 'newPrompt');
+    await patterns.add(pattern.fixedInConfig(team.owner, markedAt, markedAt));
+
+    clock.shifted(2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    expect(await listed(pattern.id.value)).toMatchObject({
+      state: 'fixing',
+      configFix: null,
+    });
+
+    clock.shifted(CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + 2 * HOUR_MS);
+    await ranAt(stationId, hoursAgo(1), 'newPrompt');
+    await app.get(FollowThrough).processDue();
+
+    expect((await listed(pattern.id.value)).state).toBe('fixing');
   }, 120_000);
 });

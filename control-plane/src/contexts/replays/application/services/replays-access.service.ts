@@ -81,6 +81,19 @@ export class ReplaysAccess {
     return set;
   }
 
+  async setOfStationOn(
+    access: TeamAccess,
+    stationId: string,
+  ): Promise<ReplaySet> {
+    const set = await this.sets.ofStation(StationId.of(stationId));
+
+    if (!set || !access.sees(set.station)) {
+      throw new UnknownStationError(stationId);
+    }
+
+    return set;
+  }
+
   async replayOn(access: TeamAccess, replayId: string): Promise<Replay> {
     const replay = await this.replays.find(ReplayId.of(replayId));
 

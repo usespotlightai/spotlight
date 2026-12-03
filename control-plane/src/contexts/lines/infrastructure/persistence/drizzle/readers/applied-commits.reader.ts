@@ -12,7 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { SourceCommit } from '@shared-kernel/domain/value-objects/source-commit.vo';
-import { and, desc, eq, gt, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lte } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleAppliedCommits
@@ -77,5 +77,24 @@ export class DrizzleAppliedCommits
     );
 
     return row ? SourceCommit.of(row) : null;
+  }
+
+  async firstAppliedAt(window: AppliedWindow): Promise<Date | null> {
+    const row = firstOf(
+      await this.context.db
+        .select({ appliedAt: appliedCommit.appliedAt })
+        .from(appliedCommit)
+        .where(
+          and(
+            eq(appliedCommit.stationId, window.stationId.value),
+            gt(appliedCommit.appliedAt, window.after),
+            lte(appliedCommit.appliedAt, window.upTo),
+          ),
+        )
+        .orderBy(asc(appliedCommit.appliedAt))
+        .limit(1),
+    );
+
+    return row?.appliedAt ?? null;
   }
 }

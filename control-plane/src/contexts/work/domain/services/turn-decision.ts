@@ -1,4 +1,5 @@
 import type { Task } from '@work/domain/aggregates/task.aggregate';
+import type { UnbackedClaim } from '@work/domain/services/claimed-checks';
 import { HandoverFor } from '@work/domain/services/handover-for';
 import {
   putsItToAPerson,
@@ -30,6 +31,7 @@ export const TurnDecision = {
     readonly handover: Handover | null;
     readonly lastWords: string | null;
     readonly stopRequested: boolean;
+    readonly unbacked?: readonly UnbackedClaim[];
   }): TurnDecision {
     const { task, line } = turn;
     const handover = HandoverFor.after({
@@ -38,6 +40,7 @@ export const TurnDecision = {
       line,
       currentStation: task.stationId,
       lastWords: turn.lastWords,
+      unbacked: turn.unbacked,
     });
 
     if (turn.stopRequested || !turn.outcome.handsOver) {

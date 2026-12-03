@@ -1,0 +1,484 @@
+import { randomUUID } from 'node:crypto';
+
+import type { INestApplication } from '@nestjs/common';
+import { EventSubscribers } from '@platform/events/event-subscribers';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import {
+  ATTACHMENT_STORE,
+  type AttachmentStorePort,
+} from '@work/application/ports/attachment-store.port';
+import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
+import { keptSet } from './support/kept-sets';
+import { aDispatch, requestedByTask } from './support/runs';
+import * as schema from './support/schema';
+import { insertStations } from './support/stations';
+import { createTeam } from './support/team';
+
+const DELIVERY = randomUUID();
+const BUILD = randomUUID();
+const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
+const TOKEN_HEADER = 'spotlight-workspace-token';
+const TASKS = 10;
+
+const attachmentStore = partial<AttachmentStorePort>({
+  received: async () => [],
+  stored: async () => true,
+  taken: async () => undefined,
+  open: async () => ({ bytes: new Uint8Array([1]), contentType: 'image/png' }),
+});
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: Awaited<ReturnType<typeof createTeam>>;
+let readToken: string;
+let planToken: string;
+
+interface CalibrationRead {
+  readonly stationId: string;
+  readonly setId: string;
+  readonly status: string;
+  readonly shortfalls: readonly string[];
+  readonly reading: {
+    readonly replayId: string;
+    readonly runs: number;
+    readonly succeeded: number;
+    readonly success: number | null;
+    readonly pairedTasks: number;
+    readonly discordantTasks: number;
+    readonly discordance: number | null;
+  } | null;
+  readonly measuringReplayId: string | null;
+  readonly refuses: boolean;
+  readonly minSuccess: number;
+  readonly maxDiscordance: number;
+}
+
+const http = () => served(app);
+
+const calibrationPath = () =>
+  `/api/teams/${team.teamId.value}/stations/${BUILD}/calibration`;
+
+const bearing = (token: string) => ({
+  get: (path: string) =>
+    http().get(path).set('Authorization', `Bearer ${token}`),
+  post: (path: string) =>
+    http()
+      .post(path)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Spotlight-Client', 'cli/1.2.3')
+      .send({}),
+});
+
+const tokenWith = async (scopes: readonly string[]) => {
+  const issued = await http()
+    .post(`/api/v1/resources/workspaces/${team.workspaceId.value}/tokens`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .set('Idempotency-Key', randomUUID())
+    .send({ name: `calibration-${scopes.join('-')}`, scopes });
+
+  expect(issued.status).toBe(201);
+
+  return issued.headers[TOKEN_HEADER];
+};
+
+const anOriginal = async (): Promise<string> => {
+  const taskId = randomUUID();
+  const runId = randomUUID();
+  const archiveId = randomUUID();
+  const at = new Date();
+
+  await db.insert(schema.task).values({
+    id: taskId,
+    branch: `feat/test-${taskId}`,
+    openedFrom: 'person',
+    workspaceId: team.workspaceId.value,
+    stationId: BUILD,
+    title: `Drain queue ${runId.slice(0, 4)}`,
+    description: 'It stalls on restart.',
+    originStationId: BUILD,
+    createdById: team.owner.value,
+    assigneeId: team.owner.value,
+    finishedAt: at,
+    workingCopyReleasedAt: at,
+  });
+  await insertRuns(db, {
+    id: runId,
+    workspaceId: team.workspaceId.value,
+    ...requestedByTask(taskId, { teamId: team.teamId.value }),
+    harness: 'claude-code',
+    state: 'completed',
+    exitCode: 0,
+    endedAt: at,
+    spec: {
+      checkouts: [
+        {
+          remote: 'spotlight:repository',
+          path: 'api',
+          branch: `feat/test-${taskId}`,
+        },
+      ],
+      command: { executable: 'claude-agent-acp', args: [] },
+      briefing: 'Drain the queue.',
+      handover: { options: ['ship', 'review'], noteLimit: 0 },
+      resume: {},
+      startingPoint: true,
+    },
+    startedFromArchiveId: archiveId,
+    startedFromCheckouts: [{ path: 'api', commit: COMMIT }],
+    startedFromAttempt: 1,
+    startedFromAt: at,
+  });
+  await db.insert(schema.dispatch).values(
+    aDispatch({
+      runId,
+      workspaceId: team.workspaceId.value,
+      taskId,
+      stationId: BUILD,
+      briefedTask: BriefedTask.of({
+        stationId: StationId.of(BUILD),
+        title: 'Drain the queue',
+        description: 'It stalls on restart.',
+        reviewing: null,
+        attachments: [],
+        notes: [],
+        openReviewComments: [],
+      }).parts,
+      orderedAt: at,
+      endedAt: at,
+    }),
+  );
+  await db.insert(schema.workingCopyArchive).values({
+    id: archiveId,
+    workspaceId: team.workspaceId.value,
+    workingCopyKey: `work/task-${taskId}`,
+    grantedToRunId: runId,
+    size: 1_024,
+    sha256: 'a'.repeat(64),
+    grantedAt: at,
+    completedAt: at,
+  });
+  await journaledChange(db, runId);
+  await acceptedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId: BUILD,
+      taskId,
+      runId,
+    },
+    at,
+  );
+
+  return runId;
+};
+
+const endReplay = async (
+  replayId: string,
+  succeeded: (task: number, repeat: number) => boolean,
+) => {
+  await db.transaction(async (tx) => {
+    const entries = await tx
+      .select({
+        position: schema.replayEntry.position,
+        original: schema.replayEntry.originalRunId,
+        repeat: schema.replayEntry.repeat,
+      })
+      .from(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
+    const originals = [...new Set(entries.map((each) => each.original))].sort();
+
+    for (const { position, original, repeat } of entries) {
+      const scored = succeeded(originals.indexOf(original), repeat);
+
+      await tx
+        .update(schema.replayEntry)
+        .set({
+          runId: randomUUID(),
+          queued: true,
+          waiting: false,
+          occupying: false,
+          unconfirmed: false,
+          result: 'completed',
+          stopped: false,
+          asked: false,
+          next: 'ship',
+          endedAt: new Date(),
+          measured: true,
+          steps: 10,
+          ms: 60_000,
+          changedLines: 4,
+          harnessCostAmount: 0.25,
+          harnessCostCurrency: 'USD',
+          checks: {
+            state: scored ? 'passed' : 'failed',
+            failedAt: scored ? [] : ['api'],
+            why: null,
+          },
+          judging: {
+            verdict: {
+              reference: true,
+              claimResults: [],
+              claims: [],
+              passThreshold: 1,
+              model: 'stub/judge',
+              reasons: [],
+              guidance: null,
+            },
+            unjudged: null,
+          },
+          succeeded: scored,
+          reasons: scored
+            ? []
+            : [{ code: 'check-failed', detail: 'api', steps: [], hunks: [] }],
+        })
+        .where(
+          sql`${schema.replayEntry.replayId} = ${replayId} and ${schema.replayEntry.position} = ${position}`,
+        );
+    }
+
+    await tx
+      .update(schema.replay)
+      .set({
+        state: 'finished',
+        endedAt: new Date(),
+        version: sql`${schema.replay.version} + 1`,
+      })
+      .where(eq(schema.replay.id, replayId));
+  });
+};
+
+const replayEnded = async (replayId: string) => {
+  const subscriber = present(
+    app.get(EventSubscribers).named('replays.record-replay-calibration'),
+  );
+
+  await subscriber.handle(
+    new ReplayEnded(
+      ReplayId.of(replayId),
+      WorkspaceId.of(team.workspaceId.value),
+      null,
+      'finished',
+    ),
+    anOutboxRecord(),
+  );
+};
+
+const read = async (): Promise<CalibrationRead> =>
+  bodyOf<CalibrationRead>(
+    await bearing(readToken).get(calibrationPath()).expect(200),
+  );
+
+const calibrationRows = () =>
+  db
+    .select()
+    .from(schema.stationCalibration)
+    .where(eq(schema.stationCalibration.stationId, BUILD));
+
+beforeAll(async () => {
+  app = await openApp(
+    (module) =>
+      module.overrideProvider(ATTACHMENT_STORE).useValue(attachmentStore),
+    { env: { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse' } },
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `calibration-${randomUUID().slice(0, 8)}`,
+  );
+
+  await db.insert(schema.line).values({
+    id: DELIVERY,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    key: 'delivery',
+    name: 'Delivery',
+    replayCheck: {
+      maxRegressions: 0,
+      ceiling: 4,
+      currency: 'USD',
+      minGain: 0.05,
+    },
+  });
+  await db.insert(schema.lineRepository).values({
+    lineId: DELIVERY,
+    repository: Repository.of('acme/api').value,
+    setup: 'npm ci',
+  });
+  await insertStations(db, [
+    {
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'backlog',
+      name: 'Backlog',
+      position: 0,
+      kind: 'backlog',
+    },
+    {
+      id: BUILD,
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'build',
+      name: 'Build',
+      position: 1,
+      kind: 'work',
+      harness: 'claude-code',
+      agentPrompt: 'Build it.',
+      check: 'npm test',
+      diffs: true,
+    },
+    {
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'completed',
+      name: 'Completed',
+      position: 2,
+      kind: 'completed',
+    },
+  ]);
+
+  readToken = await tokenWith(['read']);
+  planToken = await tokenWith(['plan']);
+}, 60_000);
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('a station’s replay calibration', () => {
+  it('is not found while the station has no replay set', async () => {
+    await bearing(readToken).get(calibrationPath()).expect(404);
+  });
+
+  it('reads missing, under the default standard, once the station has a replay set', async () => {
+    const originals: string[] = [];
+
+    for (let at = 0; at < TASKS; at += 1) {
+      originals.push(await anOriginal());
+    }
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: BUILD },
+      originals,
+    );
+
+    expect(await read()).toMatchObject({
+      stationId: BUILD,
+      status: 'missing',
+      reading: null,
+      measuringReplayId: null,
+      refuses: true,
+      minSuccess: 0.7,
+      maxDiscordance: 0.2,
+    });
+  }, 120_000);
+
+  it('is started only by those who may plan, and starts one replay at a time', async () => {
+    await bearing(readToken).post(calibrationPath()).expect(403);
+
+    const started = bodyOf<CalibrationRead>(
+      await bearing(planToken).post(calibrationPath()).expect(201),
+    );
+    const replayId = present(started.measuringReplayId);
+    const [replay] = await db
+      .select()
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId));
+
+    const entries = await db
+      .select({ position: schema.replayEntry.position })
+      .from(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
+
+    expect(entries).toHaveLength(2 * TASKS);
+    expect(replay).toMatchObject({
+      repeats: 2,
+      liveCandidate: true,
+      runSubset: null,
+      searchId: null,
+      ceilingAmount: 4,
+    });
+    expect(
+      bodyOf<CalibrationRead>(
+        await bearing(planToken).post(calibrationPath()).expect(200),
+      ).measuringReplayId,
+    ).toBe(replayId);
+  });
+
+  it('keeps the reading once the replay ends, and reads replay success on the accepted tasks against the standard', async () => {
+    const { measuringReplayId } = await read();
+    const replayId = present(measuringReplayId);
+
+    // Four tasks fail in both repeats and three in the second only.
+    await endReplay(
+      replayId,
+      (task, repeat) => task >= 7 || (task >= 4 && repeat === 1),
+    );
+    await replayEnded(replayId);
+
+    const [row] = await calibrationRows();
+    const calibration = await read();
+
+    expect(row).toMatchObject({ replayId, version: 0 });
+    expect(calibration.reading).toMatchObject({
+      replayId,
+      runs: 2 * TASKS,
+      succeeded: 9,
+      success: 0.45,
+      pairedTasks: TASKS,
+      discordantTasks: 3,
+      discordance: 0.3,
+    });
+    expect(calibration.status).toBe('off-live');
+    expect(calibration.shortfalls).toEqual(['success', 'discordance']);
+    expect(calibration.measuringReplayId).toBeNull();
+  });
+
+  it('refuses a new calibration without a replay_check on the line', async () => {
+    await db
+      .update(schema.line)
+      .set({ replayCheck: null })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      const refused = bodyOf<{ type: string }>(
+        await bearing(planToken).post(calibrationPath()).expect(409),
+      );
+
+      expect(refused.type).toBe('urn:spotlight:problem:no-replay-check');
+    } finally {
+      await db
+        .update(schema.line)
+        .set({
+          replayCheck: {
+            maxRegressions: 0,
+            ceiling: 4,
+            currency: 'USD',
+            minGain: 0.05,
+          },
+        })
+        .where(eq(schema.line.id, DELIVERY));
+    }
+  });
+});

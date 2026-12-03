@@ -7,13 +7,16 @@ import { SearchIterationRequested } from '@replays/domain/events/search-iteratio
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
+import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
+import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
 import { SearchNotReflectingError } from '@replays/domain/exceptions/search-not-reflecting.error';
 import { SearchProposalsExhaustedError } from '@replays/domain/exceptions/search-proposals-exhausted.error';
 import { SearchReflectingError } from '@replays/domain/exceptions/search-reflecting.error';
 import { SearchTakesNoRequestsError } from '@replays/domain/exceptions/search-takes-no-requests.error';
+import { SearchUnfundedError } from '@replays/domain/exceptions/search-unfunded.error';
 import { UnknownSearchTaskError } from '@replays/domain/exceptions/unknown-search-task.error';
 import {
   isStillSearching,
@@ -21,6 +24,7 @@ import {
   type SearchEndEvent,
 } from '@replays/domain/lifecycles/search.lifecycle';
 import { frontierOf } from '@replays/domain/services/frontier';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
@@ -36,6 +40,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type {
   SearchBudget,
   SearchCeilingSplit,
@@ -66,6 +71,7 @@ import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo'
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -135,6 +141,7 @@ interface State {
   readonly iterations: readonly SearchIteration[];
   readonly requests: readonly SearchRequest[];
   readonly dropped: readonly SearchRequest[];
+  readonly asks: readonly SearchAsk[];
   readonly heldOut: readonly HeldOutReplay[];
   readonly state: SearchState;
   readonly stopReason: SearchStopReason | null;
@@ -173,16 +180,42 @@ export class Search extends EventRecorder {
     seed: { candidate: SeedCandidate; replayId: ReplayId };
     trigger: SearchTrigger;
     requests: readonly SearchRequest[];
+    asks?: readonly SearchAsk[];
     at: Date;
     by: ChangeActor;
   }): Search {
     const { set, seed } = input;
+    const asks = input.asks ?? [];
 
     set.stillAtItsStation();
 
-    if ((input.trigger === 'request') !== input.requests.length > 0) {
+    if (
+      (input.trigger === 'request') !==
+      input.requests.length + asks.length > 0
+    ) {
       throw new InvalidSearchError(
-        'starts with a requested candidate when, and only when, a person asked for it',
+        'starts with a requested candidate or ask when, and only when, a person asked for it',
+      );
+    }
+    if (asks.length > 0 && input.agent === null) {
+      throw new InvalidSearchError(
+        'takes an ask only with a search agent to answer it',
+      );
+    }
+    if (
+      asks.some((each) => each.from !== (input.requests.length > 0 ? 2 : 1))
+    ) {
+      throw new InvalidSearchError(
+        'starts with asks for its first agent iteration',
+      );
+    }
+    if (
+      [...input.requests, ...asks].some((each, at, all) =>
+        all.slice(0, at).some((other) => other.isNamed(each.name)),
+      )
+    ) {
+      throw new InvalidSearchError(
+        'starts with requested candidates and asks of different names',
       );
     }
     if (!agentFits(input)) {
@@ -224,6 +257,7 @@ export class Search extends EventRecorder {
       iterations: [],
       requests: [...input.requests],
       dropped: [],
+      asks: [...asks],
       heldOut: [],
       state: 'seeding',
       stopReason: null,
@@ -306,9 +340,15 @@ export class Search extends EventRecorder {
         'drops requested candidates only once it stopped searching',
       );
     }
+    if (state.asks.length > 0 && state.agent === null) {
+      throw new InconsistentStateError(
+        'search',
+        'takes an ask only with a search agent to answer it',
+      );
+    }
     if (
       state.trigger === 'request' &&
-      state.requests.length + state.dropped.length === 0 &&
+      state.requests.length + state.dropped.length + state.asks.length === 0 &&
       !state.iterations.some((each) =>
         each.proposals.some((proposal) => proposal.requestedBy !== null),
       )
@@ -331,6 +371,7 @@ export class Search extends EventRecorder {
       iterations: [...state.iterations],
       requests: [...state.requests],
       dropped: [...state.dropped],
+      asks: [...state.asks],
       heldOut: [...state.heldOut],
     });
   }
@@ -379,11 +420,15 @@ export class Search extends EventRecorder {
     return this.state.split.searchedRuns;
   }
 
+  private shares: SearchCeilingSplit | null = null;
+
   get ceilingSplit(): SearchCeilingSplit {
-    return this.state.budget.splitCeiling(
+    this.shares ??= this.state.budget.splitCeiling(
       this.state.split,
       this.state.calibrates,
     );
+
+    return this.shares;
   }
 
   get calibrates(): boolean {
@@ -408,6 +453,36 @@ export class Search extends EventRecorder {
 
   get dropped(): readonly SearchRequest[] {
     return this.state.dropped;
+  }
+
+  get asks(): readonly SearchAsk[] {
+    return this.state.asks;
+  }
+
+  askedAs(requester: UserId | null, name: CandidateName): SearchAsk | null {
+    return (
+      this.state.asks.find(
+        (each) => each.isAskedBy(requester) && each.isNamed(name),
+      ) ?? null
+    );
+  }
+
+  briefed(ask: SearchAsk): boolean {
+    return this.agentIterationsFor(ask).some(
+      (each) => each.current === 'running' || each.current === 'ended',
+    );
+  }
+
+  agentProposedFor(ask: SearchAsk): boolean {
+    return this.agentIterationsFor(ask).some((each) =>
+      each.proposals.some((proposal) => proposal.requestedBy === null),
+    );
+  }
+
+  private agentIterationsFor(ask: SearchAsk): readonly SearchIteration[] {
+    return this.state.iterations.filter(
+      (each) => each.number >= ask.from && each.kind === 'propose',
+    );
   }
 
   get requesters(): readonly UserId[] {
@@ -449,13 +524,30 @@ export class Search extends EventRecorder {
   }
 
   holdsRequest(candidateId: CandidateId): boolean {
-    return this.requested.some((each) => each.candidateId.equals(candidateId));
+    return (
+      this.requested.some((each) => each.candidateId.equals(candidateId)) ||
+      this.state.asks.some((each) => each.id.equals(candidateId))
+    );
   }
 
   get openingRequest(): CandidateId | null {
     return this.state.trigger === 'request'
-      ? (this.requested[0]?.candidateId ?? null)
+      ? (firstOf(this.requested)?.candidateId ??
+          firstOf(this.state.asks)?.id ??
+          null)
       : null;
+  }
+
+  // Spotlight asked for it by itself, for a pattern it found, and no person did.
+  get startedBySpotlight(): boolean {
+    const opening = this.openingRequest;
+
+    return (
+      opening !== null &&
+      this.state.asks.some(
+        (each) => each.id.equals(opening) && each.bySpotlight,
+      )
+    );
   }
 
   get requestIteration(): number {
@@ -473,6 +565,23 @@ export class Search extends EventRecorder {
       this.state.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
+  }
+
+  get takesAsks(): boolean {
+    return (
+      (this.state.state === 'seeding' || this.state.state === 'searching') &&
+      this.state.agent !== null &&
+      this.askIteration <= this.state.budget.iterations &&
+      this.affordsIteration
+    );
+  }
+
+  get askIteration(): number {
+    const next = this.state.iterations.length + 1;
+
+    return this.hasRequests && !this.lastIteration?.awaitsRequests
+      ? next + 1
+      : next;
   }
 
   get heldOut(): readonly HeldOutReplay[] {
@@ -622,13 +731,229 @@ export class Search extends EventRecorder {
       .map((each) => each.replayId);
   }
 
+  private comparedCeiling(searched: SearchProposal | null): Money {
+    if (!searched) {
+      return this.heldOutCeiling;
+    }
+
+    return (
+      searched.replay.ceiling ??
+      (searched.requestedBy
+        ? this.requestedCeiling
+        : this.ceilingSplit.searchReplay)
+    );
+  }
+
+  // A run of the live config as the seed measured it, or the planned share of one until it has.
+  get perRunCost(): Money {
+    const planned = this.ceilingSplit.perRun;
+    const { spent, unpriced, measured } = this.state.seed.replay;
+
+    const observed =
+      spent && measured > 0 && spent.sameCurrencyAs(planned)
+        ? spent.plus(planned.scaled(unpriced, 1)).scaled(1, measured)
+        : null;
+
+    return observed && observed.amount > 0 ? observed : planned;
+  }
+
+  // The replay handed the answer runs only after a seed that finished.
+  private get oracleReserve(): Money {
+    const { end } = this.state.seed.replay;
+
+    return end === null || end === 'finished'
+      ? this.ceilingSplit.oracle
+      : Money.none(this.state.budget.ceiling.currency);
+  }
+
+  // What the search spent, what it funded replays still running with, the seed's share while it runs, and the agent runs not yet charged.
+  private get committed(): Money {
+    const seed = this.state.seed.replay;
+    const funded = [
+      ...(seed.hasEnded ? [] : [this.ceilingSplit.seedReplay]),
+      ...this.replays.flatMap((each) =>
+        !each.hasEnded && each.ceiling ? [each.ceiling] : [],
+      ),
+    ];
+    const agents = this.state.iterations
+      .filter((each) => each.runId !== null && each.agentSpent === null)
+      .map(() => this.ceilingSplit.agentRun);
+
+    return [...funded, ...agents].reduce(
+      (sum, each) => sum.plus(each),
+      this.spent,
+    );
+  }
+
+  // Enough to hold out one candidate on as many tasks as a comparison needs, or the planned share where that is more.
+  private get heldOutReserve(): Money {
+    const planned = this.ceilingSplit.heldOutReserve;
+    const needed = this.comparisonCost(this.state.split.heldOutRuns.length);
+
+    return planned.isWithin(needed) ? needed : planned;
+  }
+
+  private comparisonCost(runs: number): Money {
+    return this.state.budget.comparisonCost(
+      this.perRunCost,
+      Math.min(MIN_PAIRED_TASKS, runs),
+    );
+  }
+
+  private get candidateMinimum(): Money {
+    return this.comparisonCost(this.state.split.searchedRuns.length);
+  }
+
+  // seedRan: the runs the seed replayed, which bound what a candidate can pair on once it stopped at its ceiling.
+  private candidateFull(seedRan: readonly RunId[] | null): Money {
+    return this.state.budget.comparisonCost(
+      this.perRunCost,
+      this.comparableRuns(this.state.split.searchedRuns, seedRan).length,
+    );
+  }
+
+  // What searched candidates may still spend, beside the held-out reserve.
+  private get candidateFunds(): Money {
+    return this.committed
+      .plus(this.oracleReserve)
+      .plus(this.heldOutReserve)
+      .leftUnder(this.state.budget.ceiling);
+  }
+
+  // Each candidate, in the order the agent proposes them, gets enough for every searched task or else all that is left; none runs on less than a comparison needs.
+  private fundingFrom(
+    left: Money,
+    seedRan: readonly RunId[] | null,
+  ): Money | null {
+    if (!this.candidateMinimum.isWithin(left)) {
+      return null;
+    }
+
+    const full = this.candidateFull(seedRan);
+
+    return full.isWithin(left) ? full : left;
+  }
+
+  // How many more candidates the search can replay in this iteration.
+  fundedProposals(seedRan: readonly RunId[] | null): number {
+    const proposed = this.lastIteration?.proposals.length ?? 0;
+    let left = this.candidateFunds;
+    let funded = 0;
+
+    while (funded < this.state.budget.perIteration - proposed) {
+      const funding = this.fundingFrom(left, seedRan);
+
+      if (!funding) {
+        break;
+      }
+
+      left = funding.leftUnder(left);
+      funded += 1;
+    }
+
+    return funded;
+  }
+
+  // The best candidates the money left holds out on every held-out task, and always the best one.
+  private get heldOutFunded(): number {
+    const left = this.committed
+      .plus(this.oracleReserve)
+      .leftUnder(this.state.budget.ceiling);
+    const each = this.state.budget.comparisonCost(
+      this.perRunCost,
+      this.state.split.heldOutRuns.length,
+    );
+    const funded = each.amount > 0 ? Math.floor(left.amount / each.amount) : 1;
+
+    return Math.min(this.state.budget.perIteration, Math.max(1, funded));
+  }
+
+  // The held-out replays share what is left once searching stopped.
+  private get heldOutCeiling(): Money {
+    const waiting = this.state.heldOut.filter(
+      (each) => !each.replay.hasEnded,
+    ).length;
+    const left = this.committed
+      .plus(this.oracleReserve)
+      .leftUnder(this.state.budget.ceiling)
+      .scaled(1, Math.max(1, waiting));
+
+    return left.amount > 0 ? left : this.ceilingSplit.heldOutReplay;
+  }
+
+  // A replay funded for fewer runs than it could pair replays only those, so it can finish; never fewer than a comparison needs.
+  private fundedRuns(runs: readonly RunId[], ceiling: Money): readonly RunId[] {
+    const funded = this.state.budget.runsFundedBy(ceiling, this.perRunCost);
+
+    return funded >= MIN_PAIRED_TASKS && funded < runs.length
+      ? runs.slice(0, funded)
+      : runs;
+  }
+
+  private get seedCapped(): boolean {
+    return this.state.seed.replay.end === 'ceiling-reached';
+  }
+
+  private get goesOnAfterSeed(): boolean {
+    return this.hasRequests
+      ? this.leavesRoomForRequests
+      : this.state.agent !== null && this.affordsIteration;
+  }
+
+  // A person's test runs on what is left even below a comparison's minimum, and its result says when it was inconclusive.
+  private get leavesRoomForRequests(): boolean {
+    return !this.committed
+      .plus(this.oracleReserve)
+      .plus(this.ceilingSplit.heldOutReserve)
+      .meets(this.state.budget.ceiling);
+  }
+
+  // A requested candidate may spend what the seed left, beside the held-out reserve, shared with the other requested ones still to run.
+  private get requestedCeiling(): Money {
+    const ceilings = this.ceilingSplit;
+    const waiting = this.proposals.filter(
+      (each) => each.requestedBy !== null && !each.replay.hasEnded,
+    ).length;
+    const left = this.committed
+      .plus(this.oracleReserve)
+      .plus(ceilings.heldOutReserve)
+      .leftUnder(this.state.budget.ceiling)
+      .scaled(1, Math.max(1, waiting));
+
+    if (this.seedCapped || ceilings.searchReplay.isWithin(left)) {
+      return left;
+    }
+
+    return ceilings.searchReplay;
+  }
+
+  // Once the seed stopped at its ceiling, a candidate replays only the runs the seed replayed, so each one has a pair.
+  private comparableRuns(
+    runs: readonly RunId[],
+    seedRan: readonly RunId[] | null,
+  ): readonly RunId[] {
+    if (!this.seedCapped || !seedRan) {
+      return runs;
+    }
+
+    const paired = runs.filter((run) =>
+      seedRan.some((each) => each.equals(run)),
+    );
+
+    return paired.length > 0 ? paired : runs;
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
       .map((each) => each.replayId);
   }
 
-  plannedReplay(replayId: ReplayId): SearchReplayTerms | null {
+  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling.
+  plannedReplay(
+    replayId: ReplayId,
+    seedRan: readonly RunId[] | null,
+  ): SearchReplayTerms | null {
     const { seed, split, budget, calibrates } = this.state;
     const ceilings = this.ceilingSplit;
 
@@ -650,29 +975,52 @@ export class Search extends EventRecorder {
     const heldOut = this.state.heldOut.find((each) => each.replay.is(replayId));
     const compared = searched ?? heldOut;
 
-    return compared
-      ? {
-          replayId,
-          candidateId: compared.candidateId,
-          baseline: false,
-          calibration: false,
-          ceiling: searched ? ceilings.searchReplay : ceilings.heldOutReplay,
-          unpricedRate: ceilings.perRun,
-          repeats: budget.repeats,
-          runSubset: searched ? split.searchedRuns : split.heldOutRuns,
-          pairwiseReferenceId: seed.replay.replayId,
-        }
-      : null;
+    if (!compared) {
+      return null;
+    }
+
+    const ceiling = this.comparedCeiling(searched ?? null);
+
+    return {
+      replayId,
+      candidateId: compared.candidateId,
+      baseline: false,
+      calibration: false,
+      ceiling,
+      unpricedRate: ceilings.perRun,
+      repeats: budget.repeats,
+      runSubset: this.fundedRuns(
+        this.comparableRuns(
+          searched ? split.searchedRuns : split.heldOutRuns,
+          seedRan,
+        ),
+        ceiling,
+      ),
+      pairwiseReferenceId: seed.replay.replayId,
+    };
   }
 
-  acceptProposal(run: RunId, proposal: AcceptedProposal): Search {
+  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling.
+  acceptProposal(
+    run: RunId,
+    proposal: AcceptedProposal,
+    seedRan: readonly RunId[] | null,
+  ): Search {
     const iteration = this.proposingIn(run);
 
-    if (
-      this.proposals.some((each) => each.isNamed(proposal.name)) ||
-      this.state.requests.some((each) => each.isNamed(proposal.name))
-    ) {
+    if (this.names(proposal.name)) {
       throw new SearchCandidateNameTakenError(proposal.name.value);
+    }
+
+    const left = this.candidateFunds;
+    const funding = this.fundingFrom(left, seedRan);
+
+    if (!funding) {
+      throw new SearchUnfundedError(
+        left,
+        this.candidateMinimum,
+        Math.min(MIN_PAIRED_TASKS, this.state.split.searchedRuns.length),
+      );
     }
 
     return this.changingIteration(run, () =>
@@ -680,7 +1028,7 @@ export class Search extends EventRecorder {
         SearchProposal.of({
           candidateId: proposal.candidateId,
           name: proposal.name,
-          replay: SearchReplay.planned(proposal.replayId),
+          replay: SearchReplay.planned(proposal.replayId, funding),
           improved: null,
           requestedBy: null,
         }),
@@ -692,14 +1040,30 @@ export class Search extends EventRecorder {
     if (!this.takesRequests) {
       throw new SearchTakesNoRequestsError(this.id.value);
     }
-    if (
-      this.proposals.some((each) => each.isNamed(request.name)) ||
-      this.state.requests.some((each) => each.isNamed(request.name))
-    ) {
+    if (this.names(request.name)) {
       throw new SearchCandidateNameTakenError(request.name.value);
     }
 
     return this.with({ requests: [...this.state.requests, request] });
+  }
+
+  ask(ask: SearchAsk): Search {
+    if (!this.takesAsks || ask.from !== this.askIteration) {
+      throw new SearchTakesNoRequestsError(this.id.value);
+    }
+    if (this.names(ask.name)) {
+      throw new SearchCandidateNameTakenError(ask.name.value);
+    }
+
+    return this.with({ asks: [...this.state.asks, ask] });
+  }
+
+  private names(name: CandidateName): boolean {
+    return (
+      this.proposals.some((each) => each.isNamed(name)) ||
+      this.state.requests.some((each) => each.isNamed(name)) ||
+      this.state.asks.some((each) => each.isNamed(name))
+    );
   }
 
   requestsTaken(
@@ -813,6 +1177,7 @@ export class Search extends EventRecorder {
     runIds: () => RunId,
     improved: boolean,
     judgedNone = false,
+    uncalibrated = false,
   ): Search {
     const { seed } = this.state;
 
@@ -831,7 +1196,18 @@ export class Search extends EventRecorder {
       if (end === 'finished' && judgedNone) {
         return noted.cutShort('seed-unjudged', at);
       }
+      if (
+        uncalibrated &&
+        !judgedNone &&
+        (end === 'finished' || end === 'ceiling-reached')
+      ) {
+        return noted.cutShort('replay-uncalibrated', at);
+      }
       if (end === 'finished') {
+        return noted.searchingAt(at, runIds);
+      }
+
+      if (end === 'ceiling-reached' && !judgedNone && noted.goesOnAfterSeed) {
         return noted.searchingAt(at, runIds);
       }
 
@@ -952,7 +1328,7 @@ export class Search extends EventRecorder {
           ),
       ),
       objective,
-    ).slice(0, this.state.budget.perIteration);
+    ).slice(0, this.heldOutFunded);
 
     const heldOut = chosen.map((each) => ({
       candidateId: each.candidateId,
@@ -966,6 +1342,36 @@ export class Search extends EventRecorder {
 
   turnOff(at: Date): Search {
     return this.isActive ? this.cutShort('turned-off', at) : this;
+  }
+
+  stop(at: Date, by: ChangeActor): Search {
+    if (!this.isActive) {
+      throw new SearchEndedError(this.id.value);
+    }
+
+    const stopped = this.cutShort('requested', at);
+
+    stopped.record(
+      new SearchStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, by),
+      ),
+    );
+
+    return stopped;
+  }
+
+  // The candidates and asks of these names are no longer wanted. A search started only for them stops; one that searches for more goes on.
+  withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
+    const asked = [...this.requested, ...this.state.asks];
+
+    return this.isActive &&
+      this.state.trigger === 'request' &&
+      asked.length > 0 &&
+      asked.every((each) => names.includes(each.name.value))
+      ? this.stop(at, by)
+      : this;
   }
 
   picked(pick: SearchPick): Search {
@@ -1083,11 +1489,17 @@ export class Search extends EventRecorder {
   }
 
   private get affordsIteration(): boolean {
-    return this.state.budget.allowsIteration(
-      this.spent,
-      this.state.split,
-      this.state.calibrates,
-    );
+    return this.affordsIterationAfter(this.ceilingSplit.agentRun);
+  }
+
+  // Whether one more agent run, and a candidate on as many tasks as a comparison needs, fit beside what is committed.
+  private affordsIterationAfter(agentRuns: Money): boolean {
+    return this.committed
+      .plus(this.oracleReserve)
+      .plus(this.heldOutReserve)
+      .plus(agentRuns)
+      .plus(this.candidateMinimum)
+      .isWithin(this.state.budget.ceiling);
   }
 
   private advancedAt(at: Date, runIds: () => RunId): Search {
@@ -1122,15 +1534,12 @@ export class Search extends EventRecorder {
   }
 
   private get roomToReflect(): boolean {
-    const { budget, split, iterations } = this.state;
+    const { budget, iterations } = this.state;
+    const agentRun = this.ceilingSplit.agentRun;
 
     return (
       budget.iterations - iterations.length >= REFLECTION_AND_ONE_MORE &&
-      budget.allowsIteration(
-        this.spent.plus(this.ceilingSplit.agentRun),
-        split,
-        this.state.calibrates,
-      )
+      this.affordsIterationAfter(agentRun.plus(agentRun))
     );
   }
 

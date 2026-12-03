@@ -8,6 +8,7 @@ import {
   DEFAULT_MIN_GAIN,
   gainBetween,
   gainEstimateOf,
+  pairedTasksBetween,
 } from '@replays/domain/services/gain-estimate';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -126,5 +127,33 @@ describe('gainBetween', () => {
         RunId.of('original_3'),
       ]),
     ).toMatchObject({ gain: 0, tasks: 1, significance: 'within-noise' });
+  });
+});
+
+describe('pairedTasksBetween', () => {
+  it('counts the tasks both replays scored, within the runs asked about', () => {
+    const set = aSet(6);
+    const candidate = replayedAs(
+      replayFor(set, 'replay_candidate', 'candidate_proposed', [
+        RunId.of('original_0'),
+        RunId.of('original_1'),
+        RunId.of('original_2'),
+      ]),
+      () => 'completed',
+    );
+    const baseline = replayedAs(
+      replayFor(set, 'replay_live', candidateOf('live').id.value, null, true),
+      () => 'failed',
+    );
+
+    expect(
+      pairedTasksBetween(candidate.outcome(), baseline.outcome(), null),
+    ).toBe(3);
+    expect(
+      pairedTasksBetween(candidate.outcome(), baseline.outcome(), [
+        RunId.of('original_2'),
+        RunId.of('original_5'),
+      ]),
+    ).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { SEED_NAME } from '@replays/domain/value-objects/candidate-name.vo';
 import type { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
@@ -23,6 +24,7 @@ export interface SearchBriefingFacts {
   readonly heldOutTasks: number;
   readonly objective: SearchObjective;
   readonly configCauses: readonly FailureCause[];
+  readonly asks: readonly string[];
 }
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
@@ -46,6 +48,23 @@ const foundOf = (causes: readonly FailureCause[]): string[] =>
         ].join('\n'),
       ];
 
+const askedOf = (asks: readonly string[]): string[] =>
+  asks.length === 0
+    ? []
+    : [
+        [
+          '## What you were asked to fix',
+          '',
+          `Someone asked this search to fix ${asks.length === 1 ? 'a problem' : 'these problems'} at the station. Propose candidates that address ${asks.length === 1 ? 'it' : 'them'}, each a real change to the block below, and say in each hypothesis which problem it addresses and how. Spotlight rejects a candidate that runs as the live config or the block below does, since replaying it would only measure that config again. If no change to the block can address a problem, propose nothing for it.`,
+          ...asks.flatMap((each, at) => [
+            '',
+            `### Problem ${at + 1}`,
+            '',
+            each,
+          ]),
+        ].join('\n'),
+      ];
+
 const money = (spend: Money): string =>
   `${spend.amount.toFixed(2)} ${spend.currency}`;
 
@@ -62,12 +81,13 @@ export const SearchBriefing = {
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
       AIMS[facts.objective],
+      ...askedOf(facts.asks),
       ...foundOf(facts.configCauses),
       `## Where the search started\n\nEvery candidate is a change to this station block, the station's live config when the search started:\n\n\`\`\`json\n${JSON.stringify(facts.seed.value, null, 2)}\n\`\`\``,
       [
         '## What you have to spend',
         '',
-        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run.`,
+        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run, the one you expect most from first. Spotlight replays them in that order, each on as many searched tasks as the money left pays for, and refuses one it cannot pay to replay on the ${MIN_PAIRED_TASKS} tasks a comparison needs.`,
         `- ${money(facts.left)} of the search's ${money(facts.ceiling)} are left, for every replay and agent run still to come.`,
         `- ${afterThis === 0 ? 'No iterations come after this one' : `${plural(afterThis, 'more iteration')} may follow this one, each starting from what the candidates so far scored`}.`,
       ].join('\n'),

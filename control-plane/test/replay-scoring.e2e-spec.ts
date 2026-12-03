@@ -4,7 +4,10 @@ import {
   CHANGE_STACK_GENERATOR,
   type ChangeStackGeneratorPort,
 } from '@change-review/application/ports/change-stack-generator.port';
+import { ExpireWaitingReviewWork } from '@change-review/application/services/expire-waiting-review-work.service';
 import { WorkChangeStacks } from '@change-review/application/services/work-change-stacks.service';
+import { DrizzlePushDiffRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/push-diff.repository';
+import { DrizzleStackCheckRepository } from '@change-review/infrastructure/persistence/drizzle/repositories/stack-check.repository';
 import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -95,36 +98,44 @@ const archiveStore: WorkingCopyArchiveStorePort = {
   remove: async () => {},
 };
 
+let drafts = 0;
+
 const generator: ChangeStackGeneratorPort = {
-  generate: async ({ diff }) => ({
-    status: 'drafted' as const,
-    usage: {
-      inputTokens: 1_000,
-      outputTokens: 100,
-      cost: { amount: 0.02, currency: 'USD' },
-    },
-    cohorts: [
-      {
-        kind: 'change',
-        title: 'Drain the queue',
-        intent: 'Drain it in order',
-        layers: [
-          {
-            title: 'Drain in order',
-            summary: 'Drains the queue oldest first',
-            dependsOn: [],
-            hunks: diff.hunks.map((each) => ({ hunk: each.id })),
-            notes: [
-              ...new Set(
-                diff.hunks.flatMap((each) => diff.fileOf(each.id)?.path ?? []),
-              ),
-            ].map((path) => ({ path, note: 'Drains the queue' })),
-            questions: [],
-          },
-        ],
+  generate: async ({ diff }) => {
+    drafts += 1;
+
+    return {
+      status: 'drafted' as const,
+      usage: {
+        inputTokens: 1_000,
+        outputTokens: 100,
+        cost: { amount: 0.02, currency: 'USD' },
       },
-    ],
-  }),
+      cohorts: [
+        {
+          kind: 'change',
+          title: 'Drain the queue',
+          intent: 'Drain it in order',
+          layers: [
+            {
+              title: 'Drain in order',
+              summary: 'Drains the queue oldest first',
+              dependsOn: [],
+              hunks: diff.hunks.map((each) => ({ hunk: each.id })),
+              notes: [
+                ...new Set(
+                  diff.hunks.flatMap(
+                    (each) => diff.fileOf(each.id)?.path ?? [],
+                  ),
+                ),
+              ].map((path) => ({ path, note: 'Drains the queue' })),
+              questions: [],
+            },
+          ],
+        },
+      ],
+    };
+  },
 };
 
 const SCORED = /score\((\d)\)/;
@@ -483,7 +494,7 @@ afterAll(async () => {
 });
 
 describe('a replay at a station that checks and judges', () => {
-  it('generates each replay’s change stack, checks it with the candidate’s own check, judges it against the change people accepted, and takes one worse attempt against one as noise', async () => {
+  it('stacks each replay’s change without drafting it, checks it with the candidate’s own check, judges it against the change people accepted, and takes one worse attempt against one as noise', async () => {
     const first = await anOriginal();
     const second = await anOriginal();
     const setId = await keptSet(
@@ -677,8 +688,9 @@ describe('a replay at a station that checks and judges', () => {
         unpriced: spent.unpriced,
       };
 
+    expect(drafts).toBe(0);
     expect(spentOf(steady?.generationSpent)).toEqual({
-      spends: [{ amount: 0.02, currency: 'USD' }],
+      spends: [],
       unpriced: 0,
     });
     expect(worse?.checks).toMatchObject({
@@ -702,8 +714,10 @@ describe('a replay at a station that checks and judges', () => {
     expect(steady?.verdict?.passes).toBe(true);
 
     expect(
-      requests.every((each) =>
-        each.reference.hunks[0]?.lines.includes('+drainInOrder()'),
+      requests.every(
+        (each) =>
+          each.reference.source !== 'accepted-handover' &&
+          each.reference.hunks[0]?.lines.includes('+drainInOrder()'),
       ),
     ).toBe(true);
     expect(requests.every((each) => each.claims.join() === CLAIMS.join())).toBe(
@@ -746,6 +760,122 @@ describe('a replay at a station that checks and judges', () => {
       ).map((each) => each.trial),
     ).toEqual([true, true, true, true]);
     expect(await db.select().from(schema.assistSession)).toEqual([]);
+  }, 120_000);
+
+  it('leaves unscored, not failed, a run whose check no runner took in time, though the judge failed it', async () => {
+    const original = await anOriginal();
+    const setId = await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: BUILD },
+      [original.runId],
+    );
+    const candidate = await proposed('Build it, and time out its checks.');
+    const started = await startedReplay(app, setId, { candidate, amount: 5 });
+    const both = [started.id, present(started.baselineId)];
+    const expiry = new ExpireWaitingReviewWork(
+      app.get(DrizzleStackCheckRepository),
+      app.get(DrizzlePushDiffRepository),
+      { now: () => new Date(), sleep: async () => {} },
+      { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    );
+
+    const entries = () =>
+      db
+        .select()
+        .from(schema.replayEntry)
+        .where(inArray(schema.replayEntry.replayId, both));
+
+    // Every check waiting in the workspace times out, and every queued run, this test's or one an earlier replay left, is claimed.
+    const timedOut = async () => {
+      await db
+        .update(schema.stackCheck)
+        .set({ waitingSince: new Date(Date.now() - 61 * 60_000) })
+        .where(
+          and(
+            eq(schema.stackCheck.workspaceId, team.workspaceId.value),
+            eq(schema.stackCheck.status, 'waiting'),
+          ),
+        );
+      await expiry.processDue();
+    };
+
+    const runQueued = async () =>
+      (
+        await db
+          .select({ id: schema.run.id })
+          .from(schema.run)
+          .where(
+            and(
+              eq(schema.run.workspaceId, team.workspaceId.value),
+              eq(schema.run.state, 'queued'),
+            ),
+          )
+      ).length > 0;
+
+    await eventually(async () => {
+      await app.get(DispatchReplayRuns).processDue();
+      await processed();
+      await timedOut();
+
+      if (await runQueued()) {
+        const assignment = await claimed();
+
+        // A check that turned up since is let go unreported, to time out on the next turn.
+        if (assignment.kind === 'check') {
+          await db
+            .update(schema.stackCheck)
+            .set({ leaseExpiresAt: new Date(Date.now() - 60_000) })
+            .where(eq(schema.stackCheck.stackId, assignment.stackId ?? ''));
+
+          return false;
+        }
+
+        await bearing(assignment.token)
+          .post(`/api/runs/${assignment.runId}/events`, {
+            events: changing('Drained it: score(2).', 'drain()'),
+          })
+          .expect(204);
+        await bearing(assignment.token)
+          .post(`/api/runs/${assignment.runId}/change-stacks`, {
+            diff: diffOf('drain()'),
+            repository: 'api',
+            base: COMMIT,
+          })
+          .expect(204);
+        await bearing(assignment.token)
+          .post(`/api/runs/${assignment.runId}/completion`, {
+            exitCode: 0,
+            failed: false,
+            handover: { next: 'ship', note: 'Drained.' },
+            sessionId: 'session_1',
+          })
+          .expect(204);
+      }
+
+      return (
+        (await replayState(both[0] ?? '')) === 'finished' &&
+        (await replayState(both[1] ?? '')) === 'finished'
+      );
+    }, 90_000);
+
+    const scored = await entries();
+
+    expect(scored).toHaveLength(2);
+
+    for (const each of scored) {
+      expect(each.succeeded).toBeNull();
+      expect(each.reasons.map((reason) => reason.code)).toEqual(
+        expect.arrayContaining(['check-skipped', 'judge-failed']),
+      );
+      expect(each.reasons[0]).toMatchObject({
+        code: 'check-skipped',
+        detail: 'queue-timeout',
+      });
+    }
+
+    expect(totalsOf((await replayOf(app, started.id)).outcome())).toMatchObject(
+      { scored: 0, unscored: 1 },
+    );
   }, 120_000);
 });
 

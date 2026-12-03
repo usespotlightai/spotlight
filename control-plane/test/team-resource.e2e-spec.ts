@@ -334,6 +334,7 @@ describe('a team, created through the resource API (e2e)', () => {
       'insights.delete-pull-requests-of-deleted-team',
       'insights.delete-runs-of-deleted-team',
       'insights.delete-task-actions-of-deleted-team',
+      'insights.delete-team-run-spend-of-deleted-team',
       'integrations.delete-hooks-of-deleted-team',
       'integrations.delete-integrations-of-deleted-team',
       'integrations.disconnect-connections-of-deleted-team',

@@ -9,6 +9,14 @@ const (
 	MaintenanceNotCheckable = "not-checkable"
 )
 
+// Why Spotlight cannot check a correction, as the control plane says it in MaintenanceCorrection.Uncheckable.
+const (
+	MaintenanceUncheckableMessage           = "message"
+	MaintenanceUncheckableRevert            = "revert"
+	MaintenanceUncheckableAwaitingAgentPush = "awaiting-agent-push"
+	MaintenanceUncheckableUnknownReviewed   = "unknown-reviewed-commit"
+)
+
 const (
 	MaintenanceMaxPaths      = 100
 	MaintenanceMaxPathLength = 1_000
@@ -47,6 +55,8 @@ type MaintenanceCorrection struct {
 	Lines      *MaintenanceLines `json:"lines"`
 	Before     *string           `json:"before"`
 	After      *string           `json:"after"`
+	// Why the correction has no commit pair to check, or nil when it has one.
+	Uncheckable *string `json:"uncheckable,omitempty"`
 }
 
 type MaintenanceLines struct {
@@ -57,6 +67,13 @@ type MaintenanceLines struct {
 type MaintenanceCheck struct {
 	Command string              `json:"command"`
 	Results []MaintenanceResult `json:"results"`
+	// Commits are the commits the check ran on: for each repository whose clone had nothing uncommitted, its HEAD. Spotlight shows a check only on the head of a pull request that it ran on.
+	Commits []MaintenanceCommit `json:"commits,omitempty"`
+}
+
+type MaintenanceCommit struct {
+	Repository string `json:"repository"`
+	Commit     string `json:"commit"`
 }
 
 type MaintenanceResult struct {

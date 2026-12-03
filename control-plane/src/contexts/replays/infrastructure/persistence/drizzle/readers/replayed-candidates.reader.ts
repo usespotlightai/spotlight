@@ -30,6 +30,7 @@ import {
   reasonOf,
 } from '@replays/infrastructure/persistence/drizzle/mappers/config-pull-request-reason.mapper';
 import { outcomeFrom } from '@replays/infrastructure/persistence/drizzle/mappers/replay-outcome.mapper';
+import { pickOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-pick.mapper';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import {
   configPullRequest,
@@ -356,6 +357,8 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
       startedAt: row.startedAt,
       current: row.state,
       objective: row.objective,
+      stopReason: row.stopReason,
+      pick: pickOf(row.pick),
       budget: { ceiling: { currency: row.ceilingCurrency } },
       split: HeldOutSplit.rehydrate({
         searched: splitEntriesOf(row.split.searched),

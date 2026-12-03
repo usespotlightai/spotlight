@@ -123,7 +123,7 @@ const toLine = (
     search: lineSearchOf(line.search),
     source: line.source ? ConfigSource.of(line.source) : null,
     maintenance: line.maintenance
-      ? MaintenancePolicy.of(line.maintenance)
+      ? MaintenancePolicy.withDefaults(line.maintenance)
       : null,
     placement: RunnerPlacement.of(line.runners),
     warmSandboxes: WarmSandboxCount.of(line.warmSandboxes),

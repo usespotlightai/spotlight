@@ -40,6 +40,7 @@ export class RecordHistoryCheckHandler implements CommandHandlerPort<
           paths: each.paths,
           pathsOmitted: each.pathsOmitted,
         })),
+        commits: command.commits,
       });
 
       if (replayedAsOf) {

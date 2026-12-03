@@ -46,6 +46,11 @@ const fakeGitHub = () => {
         throw new Error('GitHub did not answer');
       }
     }),
+    requestOf: vi.fn(async (attemptId: string) => ({
+      headers: { 'x-github-delivery': attemptId },
+      body: {},
+      raw: new Uint8Array(),
+    })),
   };
 
   return {
@@ -171,6 +176,49 @@ describe('HookRedeliveries', () => {
     await redeliveries.redeliver();
 
     expect(github.port.redeliver).not.toHaveBeenCalled();
+  });
+
+  it('names the deliveries that failed and did not get through since, oldest first', async () => {
+    const { redeliveries, github, ago } = setup();
+    github.attempt('review-2', 500, ago(MINUTE_MS));
+    const first = github.attempt('review-1', 502, ago(3 * MINUTE_MS));
+    github.attempt('closed-3', 500, ago(4 * MINUTE_MS));
+    github.attempt('closed-3', 204, ago(2 * MINUTE_MS));
+    github.attempt('unsigned', 401, ago(MINUTE_MS));
+
+    await redeliveries.redeliver();
+
+    expect(redeliveries.missed()).toEqual([
+      { guid: 'review-1', attemptId: first.id },
+      expect.objectContaining({ guid: 'review-2' }),
+    ]);
+  });
+
+  it('reads a missed delivery back from the log of GitHub', async () => {
+    const { redeliveries, github, ago } = setup();
+    const failed = github.attempt('review-4', 500, ago(MINUTE_MS));
+    await redeliveries.redeliver();
+
+    const request = await redeliveries.requestOf(redeliveries.missed()[0]);
+
+    expect(github.port.requestOf).toHaveBeenCalledExactlyOnceWith(failed.id);
+    expect(request.headers).toEqual({ 'x-github-delivery': failed.id });
+  });
+
+  it('stops asking for a delivery that Spotlight took in another way', async () => {
+    const { redeliveries, github, later, now } = setup();
+    github.attempt('review-5', 500, now());
+    later(MINUTE_MS);
+    await redeliveries.redeliver();
+
+    redeliveries.recovered('review-5');
+    github.attempt('review-5', 500, now());
+    later(60 * MINUTE_MS);
+    await redeliveries.redeliver();
+
+    expect(github.port.redeliver).toHaveBeenCalledTimes(1);
+    expect(redeliveries.missed()).toEqual([]);
+    expect(redeliveries.health().undelivered).toBe(0);
   });
 
   it('reads no further back than GitHub keeps deliveries', async () => {

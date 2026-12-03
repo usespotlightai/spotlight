@@ -81,6 +81,12 @@ describe('InstallationPermissions', () => {
     expect(
       InstallationPermissions.of({
         contents: 'write',
+        checks: 'write',
+      }).grantsBeyond(code),
+    ).toBe(true);
+    expect(
+      InstallationPermissions.of({
+        contents: 'write',
         issues: 'write',
       }).grantsBeyond(InstallationPermissions.of({})),
     ).toBe(false);

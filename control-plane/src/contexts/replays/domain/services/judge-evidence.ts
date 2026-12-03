@@ -34,18 +34,71 @@ export interface JudgedHunk {
   readonly lines: readonly string[];
 }
 
-export type ReferenceSource = 'pull-request' | 'accepted-run';
+/** Where the change a replay is compared with comes from. */
+type ChangeSource = 'pull-request' | 'accepted-run';
 
-export interface AcceptedChange {
-  readonly source: ReferenceSource;
-  readonly hunks: readonly JudgedHunk[];
+/**
+ * Where what a replay is compared with comes from: a change, or, where the accepted run changed no file, the note it
+ * handed the task over with.
+ */
+export type ReferenceSource = ChangeSource | 'accepted-handover';
+
+/**
+ * Where a run handed its task: to a person, to the station named, or on to the end of its line. The name is null where
+ * the line no longer names the station.
+ */
+export type HandedTo =
+  | { readonly kind: 'person' }
+  | { readonly kind: 'station'; readonly name: string | null }
+  | { readonly kind: 'onward' };
+
+/** The note a run handed its task over with, and where it handed it. */
+export interface JudgedHandover {
+  readonly note: string;
+  readonly to: HandedTo;
 }
 
-export interface ReferenceChange {
-  readonly source: ReferenceSource;
+export type AcceptedChange =
+  | { readonly source: ChangeSource; readonly hunks: readonly JudgedHunk[] }
+  | {
+      readonly source: 'accepted-handover';
+      readonly handover: JudgedHandover;
+    };
+
+interface ChangeReference {
+  readonly source: ChangeSource;
   readonly hunks: readonly JudgedHunk[];
   readonly hunksLeftOut: number;
 }
+
+interface HandoverReference {
+  readonly source: 'accepted-handover';
+  readonly handover: JudgedHandover;
+}
+
+/** What the judge compares a replay with: the accepted change, or the note the accepted run handed the task over with. */
+export type JudgedReference = ChangeReference | HandoverReference;
+
+/**
+ * What the run people accepted gives the judge where its pinned stacks give no change: the change the run made, or,
+ * where it changed no file and pinned no stack, the note it handed the task over with. A run that pinned a stack
+ * changed code, so its note is never the reference.
+ */
+export const acceptedChangeOfRun = (
+  run: {
+    readonly hunks: readonly JudgedHunk[];
+    readonly handover: JudgedHandover | null;
+  } | null,
+  pinnedStacks: boolean,
+): AcceptedChange | null => {
+  if (run && run.hunks.length > 0) {
+    return { source: 'accepted-run', hunks: run.hunks };
+  }
+
+  return !pinnedStacks && run?.handover
+    ? { source: 'accepted-handover', handover: run.handover }
+    : null;
+};
 
 export interface CitedReason {
   readonly text: string;
@@ -144,7 +197,17 @@ export class JudgeEvidence {
     );
   }
 
-  referenceOf(accepted: AcceptedChange): ReferenceChange | null {
+  referenceOf(accepted: AcceptedChange): JudgedReference | null {
+    if (accepted.source === 'accepted-handover') {
+      return {
+        source: accepted.source,
+        handover: {
+          note: clipped(accepted.handover.note, MAX_PROMPT_DESCRIPTION_CHARS),
+          to: accepted.handover.to,
+        },
+      };
+    }
+
     const selected = firstWithin(
       accepted.hunks.map((hunk) => ({
         ...hunk,

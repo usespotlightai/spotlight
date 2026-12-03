@@ -35,6 +35,7 @@ const filed = (pattern: Pattern): Pattern => {
           ? PROPOSED_MEMORY
           : null,
     upkeepId: pattern.filesTo === 'memory-change' ? UPKEEP_ID : null,
+    by: null,
   };
 
   if (pattern.source === 'corrections') {

@@ -31,6 +31,8 @@ const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   heldOutGain: gain('better'),
   searchedPairs: null,
   heldOutPairs: null,
+  searchedTasks: 6,
+  heldOutTasks: 6,
   searchedSignificance: 'better',
   heldOutSignificance: 'better',
   regressions: regressionsOf(0, 0),
@@ -73,6 +75,66 @@ const scoresOf = (...candidates: Scored[]): SearchScores => ({
 });
 
 describe('autoPickOf', () => {
+  it('calls it inconclusive, not a decline, when no candidate was compared on as many tasks as the gate needs', () => {
+    const unfinished = (name: string, tasks: number) =>
+      scored(name, {
+        finished: false,
+        searchedGain: null,
+        heldOutGain: null,
+        searchedSignificance: null,
+        heldOutSignificance: null,
+        heldOutReplayId: null,
+        heldOutScore: null,
+        searchedTasks: tasks,
+        heldOutTasks: 0,
+      });
+
+    expect(
+      autoPickOf(
+        scoresOf(
+          unfinished('runbook-sync', 4),
+          unfinished('runbook-verify', 3),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 4 });
+    expect(
+      autoPickOf(
+        scoresOf(
+          scored('thin', {
+            heldOutSignificance: 'within-noise',
+            heldOutTasks: 3,
+          }),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 3 });
+  });
+
+  it('declines as not better once one candidate was compared on enough tasks', () => {
+    expect(
+      autoPickOf(
+        scoresOf(
+          scored('thin', {
+            heldOutSignificance: 'within-noise',
+            heldOutTasks: 3,
+          }),
+          scored('flat', { heldOutSignificance: 'within-noise' }),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'no-held-out-gain' });
+    expect(
+      autoPickOf(scoresOf(), 'success', THRESHOLD, NO_CONSTRAINTS),
+    ).toEqual({ outcome: 'declined', reason: 'no-candidate' });
+  });
+
   it('picks the top-ranked candidate that beat the live config on the held-out tasks', () => {
     expect(
       autoPickOf(

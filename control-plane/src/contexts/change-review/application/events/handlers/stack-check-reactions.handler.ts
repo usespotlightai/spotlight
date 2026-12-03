@@ -2,6 +2,7 @@ import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggrega
 import type { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { StackCheckRepository } from '@change-review/domain/repositories/stack-check.repository';
+import { supersededIn } from '@change-review/domain/services/held-stacks';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -27,9 +28,19 @@ export class StackCheckReactions {
   async onLayersFailed(stackId: ChangeStackId): Promise<void> {
     const stack = await this.stacks.find(stackId);
 
-    if (stack) {
-      await this.stacks.save(stack.requestRedraft());
+    if (!stack) {
+      return;
     }
+
+    if (
+      stack.taskId &&
+      supersededIn(stack, await this.stacks.ofTask(stack.taskId))
+    ) {
+      await this.onRedraftingEnded(stackId);
+      return;
+    }
+
+    await this.stacks.save(stack.requestRedraft());
   }
 
   async onRedrafted(stackId: ChangeStackId): Promise<void> {

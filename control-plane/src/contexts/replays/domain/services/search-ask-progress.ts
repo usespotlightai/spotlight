@@ -1,4 +1,6 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 import {
   isCutShort,
@@ -14,11 +16,23 @@ export type SearchEndWithoutChange =
       readonly reason: SearchPickDecline;
       readonly stopReason: SearchStopReason | null;
       readonly replayed: boolean;
-    };
+    }
+  | {
+      readonly kind: 'inconclusive';
+      readonly compared: number;
+      readonly stopReason: SearchStopReason | null;
+    }
+  | { readonly kind: 'unbriefed'; readonly stopReason: SearchStopReason | null }
+  | { readonly kind: 'unanswered' };
 
-// Where the newest search that took the asked candidate is: still searching or picking, proposed a config change, or ended without one. Gone when no search took the candidate.
+// Where the newest search that took the asked candidate is: still searching or picking, proposed a config change (the candidate it picked), or ended without one. Gone when no search took the candidate.
 export type SearchAskProgress =
-  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'searching' | 'gone' }
+  | {
+      readonly state: 'proposed';
+      readonly searchId: SearchId;
+      readonly candidateId: CandidateId;
+    }
   | { readonly state: 'ended'; readonly end: SearchEndWithoutChange };
 
 const progressOf = (search: Search, name: string): SearchAskProgress => {
@@ -29,7 +43,11 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
   const { pick, stopReason } = search;
 
   if (pick?.outcome === 'picked') {
-    return { state: 'proposed' };
+    return {
+      state: 'proposed',
+      searchId: search.id,
+      candidateId: pick.candidateId,
+    };
   }
 
   if (pick === null) {
@@ -38,14 +56,26 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
       : { state: 'searching' };
   }
 
+  const ask = search.asks.find((each) => each.name.value === name);
+
+  if (ask && !search.briefed(ask)) {
+    return { state: 'ended', end: { kind: 'unbriefed', stopReason } };
+  }
+  if (ask && !search.agentProposedFor(ask)) {
+    return { state: 'ended', end: { kind: 'unanswered' } };
+  }
+  const replayed = !search.dropped.some((each) => each.name.value === name);
+
+  if (replayed && pick.reason === 'inconclusive') {
+    return {
+      state: 'ended',
+      end: { kind: 'inconclusive', compared: pick.compared ?? 0, stopReason },
+    };
+  }
+
   return {
     state: 'ended',
-    end: {
-      kind: 'declined',
-      reason: pick.reason,
-      stopReason,
-      replayed: !search.dropped.some((each) => each.name.value === name),
-    },
+    end: { kind: 'declined', reason: pick.reason, stopReason, replayed },
   };
 };
 
@@ -54,7 +84,11 @@ export const searchAskProgressOf = (
   name: string,
 ): SearchAskProgress => {
   const newest = searches
-    .filter((each) => each.requested.some((asked) => asked.name.value === name))
+    .filter(
+      (each) =>
+        each.requested.some((asked) => asked.name.value === name) ||
+        each.asks.some((asked) => asked.name.value === name),
+    )
     .reduce<Search | null>(
       (found, each) =>
         found === null || each.startedAt.getTime() > found.startedAt.getTime()

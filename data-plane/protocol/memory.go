@@ -10,6 +10,7 @@ type RememberRequest struct {
 	Body       string   `json:"body"`
 	Scope      string   `json:"scope,omitempty"`
 	Paths      []string `json:"paths,omitempty"`
+	Cwd        string   `json:"cwd,omitempty"`
 	Supersedes string   `json:"supersedes,omitempty"`
 }
 

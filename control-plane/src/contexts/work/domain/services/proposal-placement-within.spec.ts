@@ -1,3 +1,4 @@
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
@@ -7,8 +8,12 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { NowhereToProposeError } from '@work/domain/exceptions/nowhere-to-propose.error';
-import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
 import {
+  proposalPlacementWithin,
+  restPlacementOn,
+} from '@work/domain/services/proposal-placement-within';
+import {
+  deliveryLineOf,
   lineMapOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
@@ -73,5 +78,26 @@ describe('proposalPlacementWithin', () => {
         station: 'Back Log!',
       }),
     ).toThrow(/its stations are: backlog, completed/);
+  });
+});
+
+describe('restPlacementOn (R8-11)', () => {
+  it('starts the rest at the first agent station, not at Code Review, where the pull request opens', () => {
+    let next = 0;
+    const delivery = deliveryLineOf({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      harness: HarnessId.of('claude-code'),
+      newId: () => `id_${(next += 1)}`,
+    });
+    const placed = restPlacementOn(delivery);
+
+    expect(placed.lineId).toEqual(delivery.id);
+    expect(placed.stationId).toEqual(delivery.entry?.id);
+    expect(delivery.entry?.name.value).toBe('Triage');
+  });
+
+  it('refuses a line where no agent works', () => {
+    expect(() => restPlacementOn(LINE)).toThrow(NowhereToProposeError);
   });
 });

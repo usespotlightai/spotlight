@@ -54,6 +54,9 @@ const SHARED_MAINTENANCE = z.strictObject({
         pathsOmitted: z.number(),
       }),
     ),
+    commits: z.array(
+      z.strictObject({ repository: z.string(), commit: z.string() }),
+    ),
   }),
   tally: z.strictObject({
     caught: z.number(),

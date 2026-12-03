@@ -31,3 +31,12 @@ export const proposalPlacementWithin = (
 
   return ProposalPlacement.of({ lineId: line.id, stationId: station.id });
 };
+
+/** The rest of a split task starts where a task that waited for another starts once released: the line's first agent station. */
+export const restPlacementOn = (line: LineMap): ProposalPlacement => {
+  if (!line.entry) {
+    throw new NowhereToProposeError(`no agent works on ${line.name.value}`);
+  }
+
+  return ProposalPlacement.of({ lineId: line.id, stationId: line.entry.id });
+};

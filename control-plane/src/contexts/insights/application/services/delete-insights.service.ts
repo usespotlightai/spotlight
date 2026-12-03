@@ -1,5 +1,6 @@
 import type { ChatsPort } from '@insights/application/ports/chats.port';
 import type { DeletionsPort } from '@insights/application/ports/deletions.port';
+import type { TeamRunSpendPort } from '@insights/application/ports/team-run-spend.port';
 import type { ConfigChangeOutcomeCommentRepository } from '@insights/domain/repositories/config-change-outcome-comment.repository';
 import type { ConfigChangeOutcomeRepository } from '@insights/domain/repositories/config-change-outcome.repository';
 import type { PullRequestRecordRepository } from '@insights/domain/repositories/pull-request-record.repository';
@@ -26,6 +27,7 @@ export interface InsightsRepositories {
   readonly pullRequests: PullRequestRecordRepository;
   readonly alertStates: StationAlertStateRepository;
   readonly chats: ChatsPort;
+  readonly teamRunSpend: TeamRunSpendPort;
   readonly outcomes: ConfigChangeOutcomeRepository;
   readonly outcomeComments: ConfigChangeOutcomeCommentRepository;
 }
@@ -109,6 +111,10 @@ export class DeleteInsights {
 
   chats(scope: DeletionScope): Promise<void> {
     return this.eraseNoted(scope, this.repositories.chats);
+  }
+
+  teamRunSpend(scope: DeletionScope): Promise<void> {
+    return this.eraseNoted(scope, this.repositories.teamRunSpend);
   }
 
   private async erase<A>(

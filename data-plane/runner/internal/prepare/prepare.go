@@ -245,7 +245,11 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		start = base
 	}
 
-	if err := onBranch(repo, checkout.Branch, start); err != nil {
+	if o.Frozen {
+		if err := onBranchAt(repo, checkout.Branch); err != nil {
+			return err
+		}
+	} else if err := onBranch(repo, checkout.Branch, start); err != nil {
 		return err
 	}
 
@@ -257,6 +261,9 @@ func (o Options) checkout(ctx context.Context, checkout protocol.Checkout, out *
 		)
 	}
 
+	if o.Frozen {
+		return nil
+	}
 	return catchUp(repo, checkout.Branch)
 }
 
@@ -283,6 +290,17 @@ func onBranch(repo repository, branch, start string) error {
 	default:
 		return repo.git("switch", "--quiet", "-c", branch, start)
 	}
+}
+
+// onBranchAt puts the branch where HEAD is, the commit the run starts from, tracking the remote's branch if it has one.
+func onBranchAt(repo repository, branch string) error {
+	if err := repo.git("switch", "--quiet", "-C", branch); err != nil {
+		return err
+	}
+	if repo.has("refs/remotes/origin/" + branch) {
+		return repo.git("branch", "--quiet", "--set-upstream-to=origin/"+branch)
+	}
+	return nil
 }
 
 func catchUp(repo repository, branch string) error {

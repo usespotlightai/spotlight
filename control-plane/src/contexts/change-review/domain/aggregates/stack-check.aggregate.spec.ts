@@ -1308,6 +1308,21 @@ describe('StackCheck, rechecked', () => {
     ).toEqual([{ kind: 'stack-check.checked', recheck: true }]);
   });
 
+  it('never requests to redraft a trial’s stack, which no person reads, and passes on the whole change', () => {
+    const found = trialCheck().recordResult(
+      RUNNER,
+      planned(),
+      [step(WHOLE_STEP, true), step('c1.l1', false)],
+      LATER,
+    );
+
+    expect(found.status).toBe('checked');
+    expect(found.wholeFailed).toBe(false);
+    expect(found.pullEvents().map((event) => event.kind)).toEqual([
+      'stack-check.checked',
+    ]);
+  });
+
   it('is recheckable only as a trial’s first check that found something', () => {
     expect(passedOnce().recheckable).toBe(true);
     expect(trialCheck().recheckable).toBe(false);

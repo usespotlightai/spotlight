@@ -190,6 +190,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -311,6 +313,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -414,6 +418,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -517,6 +523,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -674,6 +682,8 @@ const STATIONS = (): Readonly<
                 state: 'searching',
                 objective: 'success',
                 startedAt: hoursAgo(3),
+                stopReason: null,
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -778,6 +788,8 @@ const STATIONS = (): Readonly<
                 state: 'searching',
                 objective: 'success',
                 startedAt: hoursAgo(3),
+                stopReason: null,
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -945,6 +957,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1048,6 +1062,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1158,6 +1174,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1338,6 +1356,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1437,6 +1457,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1536,6 +1558,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1692,6 +1716,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(50),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1795,6 +1821,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(50),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1971,6 +1999,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2081,6 +2111,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2184,6 +2216,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2356,6 +2390,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(30),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -2459,6 +2495,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(30),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {

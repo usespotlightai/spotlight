@@ -7,6 +7,10 @@ import {
   type RunCheckFailuresPort,
 } from '@change-review/application/ports/run-check-failures.port';
 import {
+  CHECK_RUNS,
+  type CheckRunsPort,
+} from '@github/application/ports/check-runs.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -31,18 +35,28 @@ import {
   type StationWindowRunsPort,
 } from '@insights/application/ports/station-window-runs.port';
 import {
+  APPLIED_COMMITS,
+  type AppliedCommitsPort,
+} from '@lines/application/ports/applied-commits.port';
+import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
 import { DismissPatternCommand } from '@maintenance/application/commands/dismiss-pattern.command';
 import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
+import { FixPatternInConfigCommand } from '@maintenance/application/commands/fix-pattern-in-config.command';
 import { DismissPatternHandler } from '@maintenance/application/commands/handlers/dismiss-pattern.handler';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
+import { FixPatternInConfigHandler } from '@maintenance/application/commands/handlers/fix-pattern-in-config.handler';
 import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import {
+  CONFIG_APPLIES,
+  type ConfigAppliesPort,
+} from '@maintenance/application/ports/config-applies.port';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -51,6 +65,10 @@ import {
   FIX_CHANGES,
   type FixChangesPort,
 } from '@maintenance/application/ports/fix-changes.port';
+import {
+  FIX_CHECKS,
+  type FixChecksPort,
+} from '@maintenance/application/ports/fix-checks.port';
 import {
   HAND_OFFS,
   type HandOffsPort,
@@ -88,6 +106,10 @@ import {
   type RunCountsPort,
 } from '@maintenance/application/ports/run-counts.port';
 import {
+  RUN_MEASURES,
+  type RunMeasuresPort,
+} from '@maintenance/application/ports/run-measures.port';
+import {
   RUN_TRAILS,
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
@@ -122,15 +144,18 @@ import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -157,16 +182,20 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
+import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
+import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
 import { Routes } from '@maintenance/infrastructure/acl/routes.adapter';
 import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter';
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
+import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
@@ -203,6 +232,7 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
@@ -252,6 +282,10 @@ import {
   type TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
 import {
+  TASK_RUN_OUTPUTS,
+  type TaskRunOutputsPort,
+} from '@work/application/ports/task-run-outputs.port';
+import {
   TASK_RUN_TRAILS,
   type TaskRunTrailsPort,
 } from '@work/application/ports/task-run-trails.port';
@@ -275,12 +309,13 @@ export const MAINTENANCE_CONTROLLERS: readonly Type[] = [
 export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   {
     provide: WORK,
-    inject: [TASK_HISTORY, WORK_TASK_LOOKUP, FILED_TASKS],
+    inject: [TASK_HISTORY, WORK_TASK_LOOKUP, FILED_TASKS, TASK_RUN_OUTPUTS],
     useFactory: (
       history: TaskHistoryPort,
       lookup: WorkTaskLookupPort,
       filed: FiledTasksPort,
-    ) => new Work(history, lookup, filed),
+      outputs: TaskRunOutputsPort,
+    ) => new Work(history, lookup, filed, outputs),
   },
   {
     provide: HELD_RUNS,
@@ -339,9 +374,41 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
   },
   {
+    provide: RUN_MEASURES,
+    inject: [TASK_RUN_TRAILS],
+    useFactory: (runs: TaskRunTrailsPort) => new RunMeasures(runs),
+  },
+  {
+    provide: PatternSignals,
+    inject: [RUN_TRAILS, RUN_MEASURES, CLOCK, LOGGER],
+    useFactory: (
+      trails: RunTrailsPort,
+      measures: RunMeasuresPort,
+      clock: ClockPort,
+      logger: LoggerPort,
+    ) => new PatternSignals(trails, measures, clock, logger),
+  },
+  {
+    provide: PATTERN_SIGNALS,
+    inject: [PatternSignals, LOGGER],
+    useFactory: (signals: PatternSignals, logger: LoggerPort) =>
+      new PatternSignalRuns(signals, logger),
+  },
+  {
+    provide: FIX_CHECKS,
+    inject: [CHECK_RUNS, PULL_REQUESTS],
+    useFactory: (checkRuns: CheckRunsPort, pullRequests: PullRequestPort) =>
+      new FixChecks(checkRuns, pullRequests),
+  },
+  {
     provide: FIX_CHANGES,
     inject: [PULL_REQUESTS],
     useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
+  },
+  {
+    provide: CONFIG_APPLIES,
+    inject: [APPLIED_COMMITS],
+    useFactory: (applied: AppliedCommitsPort) => new ConfigApplies(applied),
   },
   {
     provide: RUN_CONFIGS,
@@ -426,14 +493,33 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, CLOCK],
+    inject: [
+      CORRECTIONS,
+      PATTERNS,
+      LINES,
+      RUN_COUNTS,
+      WORK,
+      StationConfigChecks,
+      CLOCK,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
+      work: WorkPort,
+      configs: StationConfigChecks,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, clock),
+    ) =>
+      new PatternViews(
+        corrections,
+        patterns,
+        lines,
+        runs,
+        work,
+        configs,
+        clock,
+      ),
   },
   {
     provide: RecordCorrections,
@@ -446,6 +532,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TRANSACTION,
       LOGGER,
+      CLOCK,
     ],
     useFactory: (
       work: WorkPort,
@@ -456,6 +543,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      clock: ClockPort,
     ) =>
       new RecordCorrections(
         work,
@@ -466,6 +554,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         ids,
         transaction,
         logger,
+        clock,
       ),
   },
   {
@@ -540,14 +629,45 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StationConfigChecks,
-    inject: [LINES, FIX_CHANGES, STATION_RUNS, RUN_CONFIGS, LOGGER],
+    inject: [
+      LINES,
+      FIX_CHANGES,
+      STATION_RUNS,
+      RUN_CONFIGS,
+      CONFIG_APPLIES,
+      LOGGER,
+    ],
     useFactory: (
       lines: LinesPort,
       changes: FixChangesPort,
       runs: StationRunsPort,
       configs: RunConfigsPort,
+      applies: ConfigAppliesPort,
       logger: LoggerPort,
-    ) => new StationConfigChecks(lines, changes, runs, configs, logger),
+    ) =>
+      new StationConfigChecks(lines, changes, runs, configs, applies, logger),
+  },
+  {
+    provide: AttributeCorrections,
+    inject: [CORRECTIONS, PATTERNS, WORK, LINES, CLOCK, TRANSACTION, LOGGER],
+    useFactory: (
+      corrections: CorrectionRepository,
+      patterns: PatternRepository,
+      work: WorkPort,
+      lines: LinesPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new AttributeCorrections(
+        corrections,
+        patterns,
+        work,
+        lines,
+        clock,
+        transaction,
+        logger,
+      ),
   },
   {
     provide: FollowThrough,
@@ -558,8 +678,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       WORK,
       ROUTES,
       StationConfigChecks,
+      LINES,
+      PatternFiling,
+      RUN_COUNTS,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -568,8 +692,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       work: WorkPort,
       routes: RoutesPort,
       configs: StationConfigChecks,
+      lines: LinesPort,
+      filing: PatternFiling,
+      runCounts: RunCountsPort,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -578,8 +706,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         work,
         routes,
         configs,
+        lines,
+        filing,
+        runCounts,
         clock,
         transaction,
+        logger,
       ),
   },
   {
@@ -629,13 +761,66 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternReactions,
-    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES],
+    inject: [
+      PATTERN_NOTICES,
+      PatternFiling,
+      WORK,
+      LINES,
+      FIX_CHECKS,
+      PATTERNS,
+      ROUTES,
+      LOGGER,
+    ],
     useFactory: (
       notices: PatternNoticesPort,
       filing: PatternFiling,
       work: WorkPort,
       lines: LinesPort,
-    ) => new PatternReactions(notices, filing, work, lines),
+      checks: FixChecksPort,
+      patterns: PatternRepository,
+      routes: RoutesPort,
+      logger: LoggerPort,
+    ) =>
+      new PatternReactions(
+        notices,
+        filing,
+        work,
+        lines,
+        checks,
+        patterns,
+        routes,
+        logger,
+      ),
+  },
+  {
+    provide: FixProofs,
+    inject: [
+      PATTERNS,
+      WORK,
+      FIX_CHECKS,
+      StationConfigChecks,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      patterns: PatternRepository,
+      work: WorkPort,
+      checks: FixChecksPort,
+      configs: StationConfigChecks,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new FixProofs(
+        patterns,
+        work,
+        checks,
+        configs,
+        clock,
+        transaction,
+        logger,
+      ),
   },
   {
     provide: EraseMaintenance,
@@ -673,6 +858,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ]),
   ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
     TeamPatterns,
+    PATTERNS,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(FixPatternInConfigCommand, FixPatternInConfigHandler, [
+    TeamPatterns,
+    StationConfigChecks,
     PATTERNS,
     CLOCK,
   ]),
@@ -721,6 +912,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: PendingJobWorker,
     inject: [
       CatchUpRunDigests,
+      AttributeCorrections,
       GroupCorrections,
       FollowThrough,
       DetectUsagePatterns,
@@ -729,6 +921,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       catchingUp: CatchUpRunDigests,
+      attributing: AttributeCorrections,
       grouping: GroupCorrections,
       following: FollowThrough,
       detecting: DetectUsagePatterns,
@@ -736,7 +929,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
-        [catchingUp, grouping, following, detecting, purging],
+        [catchingUp, attributing, grouping, following, detecting, purging],
         logger,
       ),
   },
@@ -751,6 +944,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PatternReactions,
       EraseMaintenance,
       DigestRuns,
+      FixProofs,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -761,6 +955,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       reactions: PatternReactions,
       erasing: EraseMaintenance,
       digesting: DigestRuns,
+      proofs: FixProofs,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -771,6 +966,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           reactions,
           erasing,
           digesting,
+          proofs,
         ),
       );
       return true;

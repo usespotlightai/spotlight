@@ -31,6 +31,7 @@ import {
 } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import { CurrentUser } from '@platform/http/decorators/current-user.decorator';
+import { ProblemException } from '@platform/http/resources/problem.exception';
 import { mapPage, type Page } from '@shared-kernel/application/dto/page.dto';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AssignTaskCommand } from '@work/application/commands/assign-task.command';
@@ -44,7 +45,10 @@ import { DeleteTaskCommand } from '@work/application/commands/delete-task.comman
 import { MoveTaskCommand } from '@work/application/commands/move-task.command';
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
-import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import {
+  SendTaskMessageCommand,
+  type TaskMessageSent,
+} from '@work/application/commands/send-task-message.command';
 import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
@@ -898,7 +902,7 @@ export class TaskController {
     operationId: 'sendTaskMessage',
     summary: 'Send a message to a task at the station it stands at',
     description:
-      'For a task with no run at its station, for example because its agent could not start. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.',
+      'For a task with no run at its station, for example because its agent could not start, or whose run waits on a person’s answer. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, so a run waiting on an answer takes it up, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.',
   })
   @ApiParam({
     name: 'taskId',
@@ -908,7 +912,7 @@ export class TaskController {
   @ApiNotFoundResponse({ description: 'No such task for this caller' })
   @ApiConflictResponse({
     description:
-      'The message answers a question that another person is the assignee of',
+      'The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)',
   })
   @ApiForbiddenResponse({
     description:
@@ -920,7 +924,10 @@ export class TaskController {
     @Body() body: SendMessageRequestDto,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<TaskResponseDto> {
-    await this.commandBus.execute<SendTaskMessageCommand, void>(
+    const sent = await this.commandBus.execute<
+      SendTaskMessageCommand,
+      TaskMessageSent
+    >(
       new SendTaskMessageCommand(
         teamId,
         taskId,
@@ -931,6 +938,15 @@ export class TaskController {
         draftGenerationInput(body.draftGeneration),
       ),
     );
+
+    if (sent.kind === 'awaits-decision') {
+      throw ProblemException.of({
+        slug: 'run-awaits-decision',
+        title: 'The task’s run waits on a decision',
+        status: HttpStatus.CONFLICT,
+        detail: `Run ${sent.runId} waits for a person to decide on an approval, which a message cannot answer. Decide it from its inbox item. Nothing was sent.`,
+      });
+    }
 
     return this.readBack(teamId, taskId, user);
   }

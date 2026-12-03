@@ -1,14 +1,26 @@
 import type { StationSearchAsk } from '@replays/application/ports/station-search-requests.port';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import { StationSearchRequests } from '@replays/application/services/station-search-requests.service';
+import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -37,10 +49,13 @@ interface Shape {
   readonly stopReason?: SearchStopReason | null;
   readonly asked?: readonly string[];
   readonly dropped?: boolean;
+  readonly asking?: { readonly briefed: boolean };
 }
 
 const aSearch = (shape: Shape): Search => {
-  const requests = (shape.asked ?? [NAME]).map(requestNamed);
+  const requests = (shape.asked ?? (shape.asking ? [] : [NAME])).map(
+    requestNamed,
+  );
 
   return partial<Search>({
     startedAt: shape.startedAt ?? new Date('2026-11-30T01:00:00.000Z'),
@@ -51,13 +66,34 @@ const aSearch = (shape: Shape): Search => {
     stopReason: shape.stopReason ?? null,
     requested: requests,
     dropped: shape.dropped ? requests : [],
+    asks: shape.asking
+      ? [
+          SearchAsk.of({
+            id: CandidateId.of(`ask_${NAME}`),
+            name: CandidateName.searched(NAME),
+            hypothesis: Hypothesis.of('The agents skip the CHANGELOG.'),
+            requestedBy: UserId.of('user_1'),
+            from: 2,
+          }),
+        ]
+      : [],
+    briefed: () => shape.asking?.briefed ?? false,
+    agentProposedFor: () => false,
   });
 };
 
-const progressOf = (searches: readonly Search[]) =>
+const progressOf = (
+  searches: readonly Search[],
+  pullRequest: ConfigPullRequest | null = null,
+) =>
   new StationSearchRequests(
     partial<StationChangeTests>({}),
     partial<SearchRepository>({ ofStation: async () => searches }),
+    partial<ConfigPullRequestRepository>({
+      forCandidate: async () => pullRequest,
+    }),
+    partial<ClockPort>({}),
+    partial<TransactionPort>({}),
   ).progress(ASK);
 
 describe('where a station search request is', () => {
@@ -70,15 +106,118 @@ describe('where a station search request is', () => {
     });
   });
 
-  it('proposed a change once the search picked a candidate', async () => {
-    expect(
-      await progressOf([
-        aSearch({
-          pick: { outcome: 'picked', candidateId: CandidateId.of('cand_x') },
-          stopReason: 'iterations-spent',
-        }),
-      ]),
-    ).toEqual({ state: 'proposed' });
+  describe('once the search picked a candidate (B2)', () => {
+    const picked = [
+      aSearch({
+        pick: { outcome: 'picked', candidateId: CandidateId.of('cand_x') },
+        stopReason: 'iterations-spent',
+      }),
+    ];
+    const URL = 'https://github.com/acme/config/pull/7';
+    const pullRequest = (source = true) =>
+      ConfigPullRequest.pick({
+        id: ConfigPullRequestId.of('pr_1'),
+        searchId: SearchId.of('search_1'),
+        candidateId: CandidateId.of('cand_x'),
+        station: STATION,
+        stationKey: 'build',
+        candidateName: CandidateName.rehydrate('terse'),
+        lineKey: 'delivery',
+        source: source
+          ? {
+              repository: Repository.of('acme/config'),
+              path: 'teams/core/delivery.tf',
+            }
+          : null,
+        at: NOW,
+        by: BY,
+      });
+    const opened = () =>
+      pullRequest().open(
+        {
+          url: PullRequestUrl.of(URL),
+          number: 7,
+          hostId: 707,
+          repository: Repository.of('acme/config'),
+          basedOn: StationFingerprint.of('d'.repeat(64)),
+          proposing: StationFingerprint.of('e'.repeat(64)),
+        },
+        later(5),
+      );
+
+    it('proposed a change whose pull request is open until it merges, also before Spotlight opened it', async () => {
+      for (const each of [null, pullRequest(), opened()]) {
+        expect(await progressOf(picked, each)).toEqual({
+          state: 'proposed',
+          pullRequest: {
+            state: 'open',
+            url: each?.url?.value ?? null,
+          },
+        });
+      }
+    });
+
+    it('names where and when its pull request merged, and how it was undone', async () => {
+      const merged = opened().recordHostClose({ merged: true, at: later(9) });
+      const revert = {
+        at: later(12),
+        by: PullRequestUrl.of('https://github.com/acme/config/pull/8'),
+        reason: 'It broke builds',
+      };
+
+      expect(await progressOf(picked, merged)).toEqual({
+        state: 'proposed',
+        pullRequest: {
+          state: 'merged',
+          url: URL,
+          repository: 'acme/config',
+          path: 'teams/core/delivery.tf',
+          mergedAt: later(9),
+          revert: null,
+        },
+      });
+      expect(await progressOf(picked, merged.reverted(revert))).toMatchObject({
+        pullRequest: {
+          state: 'merged',
+          revert: {
+            at: later(12),
+            by: 'https://github.com/acme/config/pull/8',
+            reason: 'It broke builds',
+          },
+        },
+      });
+    });
+
+    it('says why its pull request closed without a merge, or never opened', async () => {
+      const closed = opened().recordHostClose({ merged: false, at: later(9) });
+      const stale = opened()
+        .closeIfStale(StationFingerprint.of('c'.repeat(64)), later(9))
+        .closed(later(10));
+
+      expect(await progressOf(picked, closed)).toEqual({
+        state: 'proposed',
+        pullRequest: {
+          state: 'closed',
+          url: URL,
+          reason: `A person closed the config pull request ${URL} without merging it.`,
+        },
+      });
+      expect(await progressOf(picked, stale)).toMatchObject({
+        pullRequest: {
+          state: 'closed',
+          reason: `The config of the station changed while the config pull request ${URL} was open, so Spotlight closed it.`,
+        },
+      });
+      expect(await progressOf(picked, pullRequest(false))).toMatchObject({
+        pullRequest: {
+          state: 'closed',
+          url: null,
+          reason: expect.stringMatching(
+            /^Spotlight could not open the config pull request: Line delivery has no Terraform source/,
+          ) as unknown,
+        },
+      });
+    });
   });
 
   it('ended, and says why, when the search reached its ceiling before it replayed the asked candidate', async () => {
@@ -116,6 +255,28 @@ describe('where a station search request is', () => {
     });
   });
 
+  it('says an ask ended without a change because the agent proposed nothing for it, or never took it up', async () => {
+    const declined = {
+      pick: { outcome: 'declined', reason: 'no-candidate' },
+      stopReason: 'ceiling-reached',
+    } as const;
+
+    expect(
+      await progressOf([aSearch({ ...declined, asking: { briefed: true } })]),
+    ).toEqual({
+      state: 'ended',
+      reason:
+        'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
+    });
+    expect(
+      await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
+    ).toEqual({
+      state: 'ended',
+      reason:
+        'The search agent never took it up: the search reached its ceiling first.',
+    });
+  });
+
   it('reads the newest search of the workspace that took the asked candidate, and is gone when none did', async () => {
     expect(
       await progressOf([
@@ -139,5 +300,63 @@ describe('where a station search request is', () => {
     expect(await progressOf([aSearch({ asked: ['pattern-other'] })])).toEqual({
       state: 'gone',
     });
+  });
+});
+
+describe('withdrawing station search requests', () => {
+  const withdrawing = (active: Search | null) => {
+    const saved: Search[] = [];
+    const requests = new StationSearchRequests(
+      partial<StationChangeTests>({}),
+      partial<SearchRepository>({
+        activeAtStation: async () => active,
+        locked: async () => active,
+        save: async (search) => {
+          saved.push(search);
+        },
+      }),
+      partial<ConfigPullRequestRepository>({}),
+      {
+        now: () => new Date('2026-12-03T05:00:00.000Z'),
+        sleep: async () => {},
+      },
+      { inTransaction: (work) => work() },
+    );
+
+    return { requests, saved };
+  };
+
+  const withdrawal = (workspaceId = 'ws_1') => ({
+    workspaceId,
+    stationId: 'station_1',
+    names: [NAME],
+  });
+
+  it('saves the search its withdrawn requests stop (R8-22)', async () => {
+    const stopped = aSearch({ isActive: false });
+    const active = partial<Search>({
+      ...aSearch({ isActive: true }),
+      workspaceId: WorkspaceId.of('ws_1'),
+      withdrawn: () => stopped,
+    });
+    const { requests, saved } = withdrawing(active);
+
+    await requests.withdraw(withdrawal());
+
+    expect(saved).toEqual([stopped]);
+  });
+
+  it('leaves a search that goes on, or one of another workspace', async () => {
+    const active: Search = partial<Search>({
+      workspaceId: WorkspaceId.of('ws_1'),
+      withdrawn: () => active,
+    });
+    const { requests, saved } = withdrawing(active);
+
+    await requests.withdraw(withdrawal());
+    await requests.withdraw(withdrawal('ws_2'));
+    await withdrawing(null).requests.withdraw(withdrawal());
+
+    expect(saved).toEqual([]);
   });
 });

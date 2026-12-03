@@ -28,11 +28,15 @@ const seeded = (): Search =>
   );
 
 const withTerse = (): Search =>
-  seeded().acceptProposal(RunId.of('search_run_1'), {
-    candidateId: CandidateId.of('candidate_terse'),
-    name: CandidateName.searched('terse'),
-    replayId: ReplayId.of('replay_terse'),
-  });
+  seeded().acceptProposal(
+    RunId.of('search_run_1'),
+    {
+      candidateId: CandidateId.of('candidate_terse'),
+      name: CandidateName.searched('terse'),
+      replayId: ReplayId.of('replay_terse'),
+    },
+    null,
+  );
 
 const seedFailing = (failing: ReadonlySet<string>) =>
   replayedAs(

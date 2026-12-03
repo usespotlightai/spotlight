@@ -111,6 +111,7 @@ interface MaintenanceView {
   readonly station: string | null;
   readonly maxOpen: number;
   readonly file: 'ask' | 'automatic';
+  readonly search: 'ask' | 'automatic';
   readonly needsStation: boolean;
 }
 

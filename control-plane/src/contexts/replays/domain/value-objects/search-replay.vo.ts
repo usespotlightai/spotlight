@@ -4,6 +4,11 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
+const isCount = (value: number): boolean =>
+  Number.isInteger(value) && value >= 0;
+
+// ceiling: what the search funded the replay with when it planned it; null where it is set when the replay starts.
+// measured: the runs whose spend was measured, which prices a run of it.
 export class SearchReplay {
   private constructor(
     readonly replayId: ReplayId,
@@ -11,10 +16,15 @@ export class SearchReplay {
     readonly end: ReplayEndState | null,
     readonly spent: Money | null,
     readonly unpriced: number,
+    readonly measured: number,
+    readonly ceiling: Money | null,
   ) {}
 
-  static planned(replayId: ReplayId): SearchReplay {
-    return new SearchReplay(replayId, false, null, null, 0);
+  static planned(
+    replayId: ReplayId,
+    ceiling: Money | null = null,
+  ): SearchReplay {
+    return new SearchReplay(replayId, false, null, null, 0, 0, ceiling);
   }
 
   static rehydrate(input: {
@@ -23,6 +33,8 @@ export class SearchReplay {
     end: ReplayEndState | null;
     spent: Money | null;
     unpriced: number;
+    measured: number;
+    ceiling: Money | null;
   }): SearchReplay {
     if ((input.end === null) !== (input.spent === null)) {
       throw new InconsistentStateError(
@@ -30,10 +42,10 @@ export class SearchReplay {
         'knows what it spent when, and only when, it ended',
       );
     }
-    if (!Number.isInteger(input.unpriced) || input.unpriced < 0) {
+    if (!isCount(input.unpriced) || !isCount(input.measured)) {
       throw new InconsistentStateError(
         'search replay',
-        `counts ${input.unpriced} unpriced runs and calls, not a count`,
+        `counts ${input.unpriced} unpriced and ${input.measured} measured runs, not counts`,
       );
     }
 
@@ -43,6 +55,8 @@ export class SearchReplay {
       input.end,
       input.spent,
       input.unpriced,
+      input.measured,
+      input.ceiling,
     );
   }
 
@@ -63,26 +77,18 @@ export class SearchReplay {
   }
 
   asStarted(): SearchReplay {
-    return this.started
-      ? this
-      : new SearchReplay(
-          this.replayId,
-          true,
-          this.end,
-          this.spent,
-          this.unpriced,
-        );
+    return this.started ? this : this.with({ started: true });
   }
 
   endedAs(end: ReplayEndState, charge: ReplayCharge): SearchReplay {
     return this.end === null
-      ? new SearchReplay(
-          this.replayId,
-          true,
+      ? this.with({
+          started: true,
           end,
-          charge.spent,
-          charge.unpriced,
-        )
+          spent: charge.spent,
+          unpriced: charge.unpriced,
+          measured: charge.measured ?? this.measured,
+        })
       : this.spentAs(charge);
   }
 
@@ -93,18 +99,19 @@ export class SearchReplay {
       this.end === null ||
       recorded === null ||
       !recorded.sameCurrencyAs(charge.spent) ||
-      (charge.spent.isWithin(recorded) && charge.unpriced <= this.unpriced)
+      (charge.spent.isWithin(recorded) &&
+        charge.unpriced <= this.unpriced &&
+        (charge.measured ?? 0) <= this.measured)
     ) {
       return this;
     }
 
-    return new SearchReplay(
-      this.replayId,
-      true,
-      this.end,
-      charge.spent,
-      charge.unpriced,
-    );
+    return this.with({
+      started: true,
+      spent: charge.spent,
+      unpriced: charge.unpriced,
+      measured: Math.max(this.measured, charge.measured ?? 0),
+    });
   }
 
   equals(other: SearchReplay): boolean {
@@ -113,10 +120,28 @@ export class SearchReplay {
       this.started === other.started &&
       this.end === other.end &&
       this.unpriced === other.unpriced &&
-      ((this.spent === null && other.spent === null) ||
-        (this.spent !== null &&
-          other.spent !== null &&
-          this.spent.equals(other.spent)))
+      this.measured === other.measured &&
+      sameMoney(this.spent, other.spent) &&
+      sameMoney(this.ceiling, other.ceiling)
+    );
+  }
+
+  private with(
+    part: Partial<
+      Pick<SearchReplay, 'started' | 'end' | 'spent' | 'unpriced' | 'measured'>
+    >,
+  ): SearchReplay {
+    return new SearchReplay(
+      this.replayId,
+      part.started ?? this.started,
+      part.end ?? this.end,
+      part.spent ?? this.spent,
+      part.unpriced ?? this.unpriced,
+      part.measured ?? this.measured,
+      this.ceiling,
     );
   }
 }
+
+const sameMoney = (one: Money | null, other: Money | null): boolean =>
+  one === null ? other === null : other !== null && one.equals(other);

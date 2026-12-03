@@ -3,21 +3,26 @@ import { randomUUID } from 'node:crypto';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { CreateTaskFromProposal } from '@work/application/events/handlers/create-task-from-proposal.handler';
 import { DeleteTaskProposals } from '@work/application/events/handlers/delete-task-proposals.handler';
+import { ReleaseBlockedTasks } from '@work/application/events/handlers/release-blocked-tasks.handler';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { AttachmentCopies } from '@work/application/services/attachment-copies';
 import { CreateTask } from '@work/application/services/create-task';
 import { FilesLoader } from '@work/application/services/files-loader.service';
+import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskProposalSet } from '@work/domain/aggregates/task-proposal-set.aggregate';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
+import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import { TaskOpened } from '@work/domain/events/task-opened.event';
 import { TaskProposalVersionConflictError } from '@work/domain/exceptions/task-proposal-version-conflict.error';
@@ -27,8 +32,10 @@ import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskProposalSetRepository } from '@work/infrastructure/persistence/drizzle/repositories/task-proposal-set.repository';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
@@ -131,6 +138,42 @@ const proposed = (
     at: NOW,
     ...more,
   });
+
+const restProposer = (): TaskRunProposer =>
+  new TaskRunProposer(
+    proposalSets,
+    lines(),
+    tasks,
+    new AttachmentCopies(noFiles),
+    { generate: () => randomUUID() },
+    clock,
+  );
+
+const found = async (id: TaskId): Promise<Task> => {
+  const task = await tasks.find(id);
+
+  if (!task) {
+    throw new Error(`task ${id.value} is gone`);
+  }
+
+  return task;
+};
+
+const stationNamed = async (id: TaskId): Promise<string | undefined> =>
+  line.stationAt((await found(id)).stationId)?.name.value;
+
+const lastAccepted = (): ProposalAccepted => {
+  const accepted = committed.filter(
+    (each): each is ProposalAccepted => each instanceof ProposalAccepted,
+  );
+  const last = itemAt(accepted, accepted.length - 1);
+
+  if (!last) {
+    throw new Error('no proposal was accepted');
+  }
+
+  return last;
+};
 
 const startedFor = (task: Task): TaskProposalSet =>
   TaskProposalSet.start({ taskId: task.id, workspaceId: task.workspaceId });
@@ -307,6 +350,101 @@ describe('proposals of a task, against Postgres (e2e)', () => {
     expect(became.entryOf(1).proposal.state).toBe('created');
     expect(became.entryOf(1).proposal.taskId).toEqual(createdId);
     expect(became.version).toBe(3);
+  });
+
+  it("starts the rest of a split task at the line's first agent station, whether accepted before or after the first pull request merges (R8-11)", async () => {
+    const codeReview = line.stationKeyed(StationKey.of('code-review'));
+
+    if (!codeReview) {
+      throw new Error('the delivery line has a code review station');
+    }
+
+    const split = Task.add({
+      line,
+      at: codeReview.id,
+      title: TaskTitle.of('Incident watchers (API, then web)'),
+      rank: TaskRank.of('i'),
+      createdBy: owner,
+      now: NOW,
+      newId: () => randomUUID(),
+    }).assignRun(RUN, line);
+    await tasks.add(split);
+
+    const opened = {
+      kind: 'task',
+      runId: RUN,
+      workspaceId: split.workspaceId,
+      taskId: split.id,
+      stationId: codeReview.id,
+      requester: null,
+    } as const;
+    const pullRequest = 'https://github.com/acme/tidepool/pull/217';
+    await restProposer().proposeRest(opened, {
+      title: TaskTitle.of('Web: show incident watchers'),
+      pullRequest,
+    });
+    await restProposer().proposeRest(opened, {
+      title: TaskTitle.of('CLI: list incident watchers'),
+      pullRequest,
+    });
+
+    const set = await stored(split);
+    expect(set.entryOf(1).proposal.placement.stationId).toEqual(line.entry?.id);
+    expect(set.entryOf(1).proposal.blockedByTasks).toEqual([split.id]);
+
+    await proposalSets.save(set.accept(1, owner, NOW));
+    await acceptances().onProposalAccepted(lastAccepted());
+
+    const early = TaskId.of(
+      (await createdFrom(split)).find((each) => each.number === 1)?.id ??
+        'missing',
+    );
+    expect(await stationNamed(early)).toBe('Backlog');
+    expect((await found(early)).blockedBy).toEqual([split.id]);
+
+    await tasks.save(
+      (await found(split.id)).moveTo(
+        line,
+        line.completed.id,
+        TaskRank.of('i'),
+        {
+          line,
+          body: TaskNoteBody.movedTo(line.completed.name),
+          at: NOW,
+          voice: Voice.person(owner),
+        },
+        { mover: owner },
+      ),
+    );
+    const completed = committed.find(
+      (each): each is TaskCompleted =>
+        each instanceof TaskCompleted && each.taskId.equals(split.id),
+    );
+    if (!completed) {
+      throw new Error('the split task did not complete');
+    }
+
+    await new ReleaseBlockedTasks(
+      tasks,
+      lines(),
+      { placementsAt: async () => [] },
+      { runIdFor: async () => RunId.of(randomUUID()) },
+      context,
+      clock,
+    ).onCompleted(completed);
+
+    expect(await stationNamed(early)).toBe('Triage');
+    expect((await found(early)).blockedBy).toEqual([]);
+
+    await proposalSets.save((await stored(split)).accept(2, owner, NOW));
+    await acceptances().onProposalAccepted(lastAccepted());
+
+    const late = TaskId.of(
+      (await createdFrom(split)).find((each) => each.number === 2)?.id ??
+        'missing',
+    );
+    expect(await stationNamed(late)).toBe('Triage');
+    expect((await found(late)).blockedBy).toEqual([]);
   });
 
   it('deletes the proposals of a deleted task, and the task with them', async () => {

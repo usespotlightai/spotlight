@@ -11,4 +11,5 @@ export type ReviewSubmittedIntegrationEvent = {
   readonly byBot: boolean;
   readonly outside: boolean;
   readonly submittedAt: string | null;
+  readonly commitId: string | null;
 };

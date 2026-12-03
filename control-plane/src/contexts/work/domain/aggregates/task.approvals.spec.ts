@@ -13,6 +13,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { InvalidTaskTransitionError } from '@work/domain/exceptions/invalid-task-transition.error';
+import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { TeamMembershipRequiredError } from '@work/domain/exceptions/team-membership-required.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ApprovalCheck } from '@work/domain/value-objects/approval-check';
@@ -723,5 +724,18 @@ describe('an approval asked of a person by name', () => {
         'approved',
       ),
     ).toThrow(InvalidTaskTransitionError);
+  });
+});
+
+describe('a message to a task whose run waits on an approval', () => {
+  it('is refused, naming the run, because only a decision answers an approval (R8-7)', () => {
+    const { asked } = askedOnce();
+
+    expect(() =>
+      asked.receiveMessage(null, person('Go ahead.'), null, member()),
+    ).toThrow(RunAwaitsDecisionError);
+    expect(() =>
+      asked.receiveMessage(null, person('Go ahead.'), null, member()),
+    ).toThrow(/run_1/);
   });
 });

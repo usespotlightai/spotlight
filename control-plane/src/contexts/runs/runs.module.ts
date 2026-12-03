@@ -21,7 +21,10 @@ import { RUN_JOURNAL_READINGS } from '@runs/application/ports/run-journal-readin
 import { RUN_JOURNALS } from '@runs/application/ports/run-journals.port';
 import { RUN_LEASES } from '@runs/application/ports/run-leases.port';
 import { RUN_PROGRESS } from '@runs/application/ports/run-progress.port';
-import { RUN_REQUESTER_LABELS } from '@runs/application/ports/run-requester-labels.port';
+import {
+  RUN_REQUESTER_LABELS,
+  RUN_REQUESTER_PURPOSES,
+} from '@runs/application/ports/run-requester-labels.port';
 import { RUN_START_GATES } from '@runs/application/ports/run-start-gates.port';
 import { RUN_TURNS } from '@runs/application/ports/run-turns.port';
 import { RUN_USAGES } from '@runs/application/ports/run-usage-reader.port';
@@ -59,6 +62,7 @@ const BINDINGS = contextBindings([
     RUN_FILES,
     ARCHIVE_HOLDERS,
     RUN_REQUESTER_LABELS,
+    RUN_REQUESTER_PURPOSES,
     HARNESS_LAUNCH,
     HARNESS_COMMANDS,
     HARNESS_TOOL_NAMES,

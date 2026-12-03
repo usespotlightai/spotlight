@@ -85,8 +85,18 @@ const github = (
     if (url.includes('/check-suites/42/check-runs')) {
       return answering(200, over.runs ?? RUNS);
     }
+    if (url.endsWith('/actions/runs/1')) {
+      return answering(200, { event: 'pull_request' });
+    }
+    if (url.endsWith('/branches/release/2026')) {
+      return answering(200, { commit: { sha: 'def456' } });
+    }
+    if (url.includes('/commits/def456/check-runs')) {
+      return answering(200, over.runs ?? RUNS);
+    }
     if (url.endsWith('/actions/jobs/11')) {
       return answering(200, {
+        run_id: 1,
         steps: [
           { name: 'Install', conclusion: 'success' },
           { name: 'Build', conclusion: 'failure' },
@@ -277,6 +287,9 @@ describe('GitHubCheckRuns', () => {
               'src/app.ts(3,1): error TS2322',
               '##[error]Process completed with exit code 2.',
             ].join('\n'),
+            tests: [],
+            failures: ['src/app.ts(3,1): error TS2322'],
+            tested: 'merge',
           },
           {
             name: 'CodeQL',
@@ -285,6 +298,9 @@ describe('GitHubCheckRuns', () => {
             step: null,
             summary: '1 new alert\n\nUse of a weak hash.',
             log: null,
+            tests: [],
+            failures: [],
+            tested: null,
           },
         ],
       });
@@ -512,6 +528,120 @@ describe('GitHubCheckRuns', () => {
       );
 
       expect(failed[0]?.log).toBe('failed\n##[error]exit 1');
+    });
+  });
+
+  describe('the failed tests of a failed job', () => {
+    const PASSING_WORKSPACE = Array.from(
+      { length: 250 },
+      (_, at) =>
+        `2026-12-03T00:29:20.0000000Z  ✓ test/web-${at}.test.ts (3 tests) 12ms`,
+    );
+    const WORKSPACES_LOG = [
+      '2026-12-03T00:29:16.0000000Z \u001b[31m     \u001b[31m×\u001b[31m registers the same routes in the same order\u001b[39m 21ms',
+      '2026-12-03T00:29:17.0000000Z \u001b[2m      Tests \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m | 1450 passed (1451)',
+      '2026-12-03T00:29:17.0000000Z \u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m test/route-order.test.ts > route registration > registers the same routes in the same order',
+      "2026-12-03T00:29:17.0000000Z \u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'ALL /*', …(100) ] to deeply equal [ 'ALL /*', …(98) ]\u001b[39m",
+      '2026-12-03T00:29:17.0000000Z \u001b[31m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[39m',
+      ...PASSING_WORKSPACE,
+      '2026-12-03T00:29:44.0000000Z ##[error]Process completed with exit code 1.',
+    ].join('\n');
+
+    const read = async (
+      run: { status: number; event?: string } = {
+        status: 200,
+        event: 'push',
+      },
+    ) => {
+      vi.stubGlobal('fetch', async (url: string) =>
+        url.endsWith('/logs')
+          ? new Response(WORKSPACES_LOG)
+          : url.endsWith('/actions/jobs/11')
+            ? answering(200, { run_id: 1, steps: [] })
+            : url.endsWith('/actions/runs/1')
+              ? answering(run.status, { event: run.event })
+              : answering(200, RUNS),
+      );
+
+      return firstOf(
+        await new GitHubCheckRuns(access).failedInSuite(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          42,
+        ),
+      );
+    };
+
+    it('names the failed tests and why they failed, though the end of the log is past them', async () => {
+      const first = await read();
+
+      expect(first?.log).not.toContain('route-order');
+      expect(first?.tests).toEqual([
+        'test/route-order.test.ts > route registration > registers the same routes in the same order',
+      ]);
+      expect(first?.failures).toEqual([
+        'FAIL test/route-order.test.ts > route registration > registers the same routes in the same order',
+        "AssertionError: expected [ 'ALL /*', …(100) ] to deeply equal [ 'ALL /*', …(98) ]",
+        'Tests 1 failed | 1450 passed (1451)',
+      ]);
+    });
+
+    it('says a job of a push workflow ran on the pushed commit, not on a merge', async () => {
+      expect((await read())?.tested).toBe('head');
+    });
+
+    it('cannot tell what a job ran on for another event, or when GitHub would not return its run', async () => {
+      expect(
+        (await read({ status: 200, event: 'pull_request_target' }))?.tested,
+      ).toBeNull();
+      expect((await read({ status: 404 }))?.tested).toBeNull();
+    });
+
+    it('names no failed test when the log shows none', async () => {
+      github();
+
+      const [, codeQl] = await new GitHubCheckRuns(access).failedInSuite(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        42,
+      );
+
+      expect(codeQl).toMatchObject({ tests: [], failures: [], tested: null });
+    });
+  });
+
+  describe('the checks on a branch', () => {
+    it('reads the checks on the latest commit of the branch', async () => {
+      github();
+
+      const read = await new GitHubCheckRuns(access).branchState(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        'release/2026',
+      );
+
+      expect(read.commit).toBe('def456');
+      expect(read.state).toBe('failing');
+      expect(
+        read.checks
+          .filter((each) => each.state === 'failed')
+          .map((each) => each.name),
+      ).toEqual(['web / build', 'CodeQL']);
+      expect(requested).toContain(
+        'https://api.github.com/repos/acme/api/branches/release/2026',
+      );
+    });
+
+    it('fails when GitHub would not return the branch', async () => {
+      github();
+
+      await expect(
+        new GitHubCheckRuns(access).branchState(
+          WORKSPACE,
+          Repository.of('acme/api'),
+          'gone',
+        ),
+      ).rejects.toThrow('GitHub would not return the branch gone of acme/api');
     });
   });
 

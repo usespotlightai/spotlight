@@ -12,7 +12,10 @@ import {
   submitted,
 } from '@replays/infrastructure/judging/assist-sessions.fake-spec';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { REFERENCE_QUESTION } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import {
+  CHANGE_QUESTION,
+  HANDOVER_QUESTION,
+} from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -81,7 +84,7 @@ describe('judging a replay’s change in an assist session', () => {
       key: 'change-judging:replay_1:1:1',
       basedOnRun: 'replay_1',
     });
-    expect(order?.briefing).toContain(REFERENCE_QUESTION);
+    expect(order?.briefing).toContain(CHANGE_QUESTION);
     expect(order?.briefing).toContain(referenceDescriptionOf('pull-request'));
     expect(order?.briefing).not.toContain(
       referenceDescriptionOf('accepted-run'),
@@ -118,6 +121,37 @@ describe('judging a replay’s change in an assist session', () => {
     });
   });
 
+  it('asks of a station whose accepted run changed no file whether the replay came to what its note came to, with that note as the reference', async () => {
+    const sessions = new FakeAssistSessions(submitted(VERDICT));
+
+    await judging(sessions, {
+      ...REQUEST,
+      hunks: [],
+      hunksLeftOut: 0,
+      reference: {
+        source: 'accepted-handover',
+        handover: {
+          note: 'The request comes down to retrying uploads.\n\nClear to plan: yes.',
+          to: { kind: 'station', name: 'Spec' },
+        },
+      },
+    });
+
+    const order = firstOf(sessions.orders);
+    expect(order?.briefing).toContain(HANDOVER_QUESTION);
+    expect(order?.briefing).not.toContain(CHANGE_QUESTION);
+    expect(order?.briefing).toContain(
+      referenceDescriptionOf('accepted-handover'),
+    );
+    expect(order?.briefing).not.toContain('—');
+    expect(JSON.parse(order?.files['evidence.json'] ?? '')).toMatchObject({
+      reference: {
+        note: 'The request comes down to retrying uploads.\n\nClear to plan: yes.',
+        handed_to: 'Spec',
+      },
+    });
+  });
+
   it('lists the station’s claims after the reference question', async () => {
     const sessions = new FakeAssistSessions(submitted(VERDICT));
 
@@ -128,7 +162,7 @@ describe('judging a replay’s change in an assist session', () => {
 
     const briefing = firstOf(sessions.orders)?.briefing ?? '';
     expect(briefing).toContain('0. It retries the upload without a queue.');
-    expect(briefing.indexOf(REFERENCE_QUESTION)).toBeLessThan(
+    expect(briefing.indexOf(CHANGE_QUESTION)).toBeLessThan(
       briefing.indexOf('<claims>'),
     );
   });

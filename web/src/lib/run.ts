@@ -15,6 +15,8 @@ export type YourMessage = Run['yourMessage'];
 
 const REFUSED: Partial<Record<YourMessage, string>> = {
   'awaits-another': 'It waits for another person to answer.',
+  'awaits-decision':
+    'Its run waits for a decision on an approval, which a message cannot give. Decide it from the inbox.',
   'not-acting':
     'You do not act on the tasks of this team, so you cannot message it.',
   'moved-on':

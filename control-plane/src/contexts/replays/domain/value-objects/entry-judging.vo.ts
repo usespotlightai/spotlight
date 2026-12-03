@@ -4,6 +4,7 @@ import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.v
 const UNJUDGED_BECAUSE = [
   'unavailable',
   'no-reference',
+  'unlike-pair',
   'no-evidence',
   'request-failed',
   'insufficient-credits',

@@ -14,6 +14,7 @@ import type { RecordStationPass } from '@insights/application/services/record-st
 import type { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import type { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import type { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
+import type { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
 import type { WatchStations } from '@insights/application/services/watch-stations.service';
 import type { PullRequestRecordClosed } from '@insights/domain/events/pull-request-record-closed.event';
 import type { RunOutcomeChanged } from '@insights/domain/events/run-outcome-changed.event';
@@ -133,6 +134,7 @@ export interface InsightsHandlers {
   readonly recordingTaskActions: RecordTaskAction;
   readonly chatting: RecordChat;
   readonly spendingInChats: RecordChatSpend;
+  readonly spendingForTeams: RecordTeamRunSpend;
   readonly recording: RecordPullRequests;
   readonly shaping: RecordChangeShape;
   readonly watching: WatchStations;
@@ -214,6 +216,11 @@ const ERASED: readonly {
     name: 'chats',
     scopes: ['team', 'workspace'],
     erase: (deleting, scope) => deleting.chats(scope),
+  },
+  {
+    name: 'team-run-spend',
+    scopes: ['team', 'workspace'],
+    erase: (deleting, scope) => deleting.teamRunSpend(scope),
   },
 ];
 
@@ -321,6 +328,25 @@ export const insightsSubscribers = (
             workspaceId: event.workspaceId,
             requester: event.requester,
             listed: event.listed,
+            ...event.usage,
+          },
+          record.recordedAt,
+        );
+      }
+    },
+  ),
+  subscribing<RunUsageRecordedIntegrationEvent>(
+    'insights.record-team-run-spend',
+    [RUN_USAGE_RECORDED],
+    async (event, record) => {
+      if (event.usage.known) {
+        await handlers.spendingForTeams.usageRecorded(
+          {
+            runId: event.runId,
+            workspaceId: event.workspaceId,
+            requester: event.requester,
+            listed: event.listed,
+            attempt: event.attempt,
             ...event.usage,
           },
           record.recordedAt,
