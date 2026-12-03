@@ -199,12 +199,19 @@ export class PatternViews {
   }
 
   // The station's config changed since the pattern surfaced, so the person may say that change fixed it.
-  private configChangedAt(pattern: Pattern, now: Date): Promise<Date | null> {
+  private async configChangedAt(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Date | null> {
     const since = pattern.surfacedAt;
 
-    return pattern.state === 'surfaced' && pattern.fixesInConfig && since
-      ? this.configs.changedSince(pattern, since, now)
-      : Promise.resolve(null);
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig || !since) {
+      return null;
+    }
+
+    const change = await this.configs.changedSince(pattern, since, now);
+
+    return change.kind === 'changed' ? change.at : null;
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {

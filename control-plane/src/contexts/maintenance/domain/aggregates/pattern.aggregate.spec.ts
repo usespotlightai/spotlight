@@ -2552,6 +2552,17 @@ describe('a pattern a person fixed in the station config by hand', () => {
     expect(kinds(again)).toContain('pattern.reopened');
   });
 
+  it('is watched without a config check when Spotlight cannot tell when the config changed', () => {
+    const fixed = ended().fixedInConfig(BY, null, at(3));
+
+    expect(fixed.state).toBe('fixing');
+    expect(fixed.configFix).toBeNull();
+    expect(fixed.checksConfigFix).toBe(false);
+    expect(fixed.quiet(at(3 + RESOLVED_AFTER_MS / DAY_MS)).state).toBe(
+      'resolved',
+    );
+  });
+
   it('lets a watched pattern be fixed at once, and a code pattern too', () => {
     const watched = started(member('task_1'), true, 'station');
 

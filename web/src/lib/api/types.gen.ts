@@ -5159,13 +5159,13 @@ export type FixProofResponseDto = {
 };
 
 /**
- * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+ * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
-export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
+export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change' | 'config';
 
 export type PatternRouteResponseDto = {
   /**
-   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
+   * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
    */
   kind: PatternRouteKind;
   taskId: string | null;
@@ -5174,7 +5174,16 @@ export type PatternRouteResponseDto = {
    * The memory review the change waits in
    */
   upkeepId: string | null;
+  /**
+   * The person who changed the station config by hand
+   */
+  by: string | null;
 };
+
+/**
+ * Where filing it sends the fix
+ */
+export type PatternFilingKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
 
 export type HistoryCheckResponseDto = {
   command: string;
@@ -5289,7 +5298,7 @@ export type PatternFromCorrectionsResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * People or reviewing agents corrected the agents for the same thing
    */
@@ -5347,6 +5356,10 @@ export type PatternFromCorrectionsDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
   corrections: Array<CorrectionResponseDto>;
 };
 
@@ -5487,7 +5500,7 @@ export type PatternFromUsageResponseDto = {
   /**
    * Where filing it sends the fix
    */
-  filesTo: PatternRouteKind;
+  filesTo: PatternFilingKind;
   /**
    * A detector found it in the runs
    */
@@ -5511,6 +5524,10 @@ export type PatternFromUsageDetailResponseDto = {
    * What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed
    */
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
+  /**
+   * When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change
+   */
+  configChangedAt: string | null;
 };
 
 export type MaintenanceMeasuresResponseDto = {
@@ -20100,6 +20117,41 @@ export type DismissPatternResponses = {
 };
 
 export type DismissPatternResponse = DismissPatternResponses[keyof DismissPatternResponses];
+
+export type FixPatternInConfigData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config';
+};
+
+export type FixPatternInConfigErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern does not wait for the team, or is not about a station config or the code its agents write
+   */
+  422: unknown;
+};
+
+export type FixPatternInConfigResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
+};
+
+export type FixPatternInConfigResponse = FixPatternInConfigResponses[keyof FixPatternInConfigResponses];
 
 export type ReadTaskMaintenanceData = {
   body?: never;

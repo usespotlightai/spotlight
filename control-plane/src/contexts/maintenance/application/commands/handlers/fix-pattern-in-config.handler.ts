@@ -17,7 +17,7 @@ export class FixPatternInConfigHandler implements CommandHandlerPort<
     private readonly clock: ClockPort,
   ) {}
 
-  // The fix is the first config change of the station since the pattern surfaced; with none seen yet, the one applied by now, so the runs from here on must show it.
+  // The fix is the first config change of the station since the pattern surfaced. With none in the runs yet, it is the config applied by now, which the runs from here on must show; when Spotlight cannot tell, it watches the pattern without checking the config.
   async execute(command: FixPatternInConfigCommand): Promise<void> {
     try {
       const { viewer, pattern } = await this.seen.seen(command);
@@ -25,12 +25,18 @@ export class FixPatternInConfigHandler implements CommandHandlerPort<
 
       pattern.ensureFileable(now);
 
-      const appliedAt = pattern.surfacedAt
+      const change = pattern.surfacedAt
         ? await this.configs.changedSince(pattern, pattern.surfacedAt, now)
-        : null;
+        : ({ kind: 'unchanged' } as const);
+      const appliedAt =
+        change.kind === 'changed'
+          ? change.at
+          : change.kind === 'unchanged'
+            ? now
+            : null;
 
       await this.patterns.save(
-        pattern.fixedInConfig(viewer.by, appliedAt ?? now, now),
+        pattern.fixedInConfig(viewer.by, appliedAt, now),
       );
     } catch (error) {
       rethrowAsApplicationError(error);

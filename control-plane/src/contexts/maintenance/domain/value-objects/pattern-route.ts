@@ -1,19 +1,21 @@
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-export const PATTERN_ROUTE_KINDS = [
+// Where filing sends a pattern.
+export const PATTERN_FILING_KINDS = [
   'task',
   'search',
   'memory',
   'team',
   'memory-change',
-  'config',
 ] as const;
 
-export type PatternRouteKind = (typeof PATTERN_ROUTE_KINDS)[number];
+export type PatternFilingKind = (typeof PATTERN_FILING_KINDS)[number];
 
-// Where filing sends a pattern: everywhere but a fix a person made by hand.
-export type PatternFilingKind = Exclude<PatternRouteKind, 'config'>;
+// And a fix a person made in the station config by hand.
+export const PATTERN_ROUTE_KINDS = [...PATTERN_FILING_KINDS, 'config'] as const;
+
+export type PatternRouteKind = (typeof PATTERN_ROUTE_KINDS)[number];
 
 export type PatternRoute =
   | { readonly kind: 'task'; readonly taskId: TaskId }

@@ -2,7 +2,7 @@ import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   configFixFeedsOf,
-  configChangedAt,
+  configChangeOf,
   stationConfigFilesOf,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
@@ -391,27 +391,51 @@ describe('what the runs show of a config fix', () => {
   });
 });
 
-describe('when the runs of a station first show another config', () => {
+describe('whether the runs of a station show another config since a moment', () => {
   const run = (minutes: number, agentFingerprint: string | null) => ({
     beganAt: new Date(Date.UTC(2026, 11, 3, 5, minutes)),
     agentFingerprint,
   });
+  const NEWEST_FIRST = [
+    run(40, 'newer'),
+    run(30, 'new'),
+    run(20, null),
+    run(10, 'old'),
+  ];
 
-  it('is just before the earliest run on another config than the run before', () => {
-    expect(
-      configChangedAt(run(0, 'old'), [
-        run(40, 'newer'),
-        run(30, 'new'),
-        run(20, null),
-        run(10, 'old'),
-      ]),
-    ).toEqual(new Date(run(30, 'new').beganAt.getTime() - 1));
+  it('changed just before the earliest run on another config than the run before', () => {
+    expect(configChangeOf(run(0, 'old'), NEWEST_FIRST, false)).toEqual({
+      kind: 'changed',
+      at: new Date(run(30, 'new').beganAt.getTime() - 1),
+    });
+    expect(configChangeOf(run(0, 'old'), NEWEST_FIRST, true)).toEqual({
+      kind: 'changed',
+      at: new Date(run(30, 'new').beganAt.getTime() - 1),
+    });
   });
 
-  it('is none while the runs keep the config, or no run before shows one', () => {
-    expect(configChangedAt(run(0, 'old'), [run(10, 'old')])).toBeNull();
-    expect(configChangedAt(run(0, 'old'), [])).toBeNull();
-    expect(configChangedAt(run(0, null), [run(10, 'new')])).toBeNull();
-    expect(configChangedAt(null, [run(10, 'new')])).toBeNull();
+  it('is unchanged while the runs keep the config, also when not all were read', () => {
+    expect(configChangeOf(run(0, 'old'), [run(10, 'old')], true)).toEqual({
+      kind: 'unchanged',
+    });
+    expect(configChangeOf(run(0, 'old'), [], false)).toEqual({
+      kind: 'unchanged',
+    });
+  });
+
+  it('is unknown with no config before, or when the change may lie before the runs read', () => {
+    expect(configChangeOf(run(0, null), [run(10, 'new')], false)).toEqual({
+      kind: 'unknown',
+    });
+    expect(configChangeOf(null, [], false)).toEqual({ kind: 'unknown' });
+    expect(
+      configChangeOf(run(0, 'old'), [run(40, 'new'), run(30, 'new')], true),
+    ).toEqual({ kind: 'unknown' });
+    expect(
+      configChangeOf(run(0, 'old'), [run(40, 'new'), run(30, 'new')], false),
+    ).toEqual({
+      kind: 'changed',
+      at: new Date(run(30, 'new').beganAt.getTime() - 1),
+    });
   });
 });

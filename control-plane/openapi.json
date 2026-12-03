@@ -37496,6 +37496,17 @@
           "by"
         ]
       },
+      "PatternFilingKind": {
+        "type": "string",
+        "enum": [
+          "task",
+          "search",
+          "memory",
+          "team",
+          "memory-change"
+        ],
+        "description": "Where filing it sends the fix"
+      },
       "HistoryCheckResponseDto": {
         "type": "object",
         "properties": {
@@ -37748,7 +37759,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -38286,7 +38297,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },

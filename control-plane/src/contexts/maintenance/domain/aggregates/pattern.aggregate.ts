@@ -1179,8 +1179,8 @@ export class Pattern extends EventRecorder {
     return filed;
   }
 
-  // A person changed the station config by hand to fix it, as a search that ended without a change advises. It is watched as a merged fix is: Spotlight checks that the runs of its station took the config applied at appliedAt, then settles it.
-  fixedInConfig(by: UserId, appliedAt: Date, now: Date): Pattern {
+  // A person changed the station config by hand to fix it, as a search that ended without a change advises. It is watched as a merged fix is: Spotlight checks that the runs of its station took the config applied at appliedAt, then settles it. Null when Spotlight cannot tell when the config changed, so it does not check it.
+  fixedInConfig(by: UserId, appliedAt: Date | null, now: Date): Pattern {
     this.ensureFileable(now);
 
     if (!this.fixesInConfig) {
@@ -1194,12 +1194,14 @@ export class Pattern extends EventRecorder {
       state: 'fixing',
       route: { kind: 'config', by },
       fixingSince: now,
-      configFix: {
-        mergedAt: appliedAt,
-        files: null,
-        unappliedAt: null,
-        unappliedParts: null,
-      },
+      configFix: appliedAt
+        ? {
+            mergedAt: appliedAt,
+            files: null,
+            unappliedAt: null,
+            unappliedParts: null,
+          }
+        : null,
       history: {
         ...history,
         filed: history.filed + 1,

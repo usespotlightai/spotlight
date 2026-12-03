@@ -10,7 +10,8 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CONFIG_BEFORE_FIX_WITHIN_MS,
   CONFIG_FIX_RUNS,
-  configChangedAt,
+  type ConfigChange,
+  configChangeOf,
   stationConfigFilesOf,
   type StationConfigOfRun,
   type StationConfigRead,
@@ -88,12 +89,12 @@ export class StationConfigChecks {
     );
   }
 
-  // When the pattern's station got another config after `since`: the first apply of a commit of the line's config, or else the first run on another config than the run before `since`. Null when neither shows one.
+  // Whether the pattern's station got another config after `since`: the first apply of a commit of the line's config, or else what the runs show against the run before `since`.
   async changedSince(
     pattern: Pattern,
     since: Date,
     now: Date,
-  ): Promise<Date | null> {
+  ): Promise<ConfigChange> {
     const applied = await this.applies.firstAppliedAt(
       pattern.searchedStation,
       since,
@@ -101,7 +102,7 @@ export class StationConfigChecks {
     );
 
     if (applied) {
-      return applied;
+      return { kind: 'changed', at: applied };
     }
 
     const place = {
@@ -116,17 +117,17 @@ export class StationConfigChecks {
         count: 1,
       }),
     );
+    const after = await this.runs.between(place, {
+      after: since,
+      until: now,
+      count: CONFIG_FIX_RUNS,
+    });
 
-    return before
-      ? configChangedAt(
-          before,
-          await this.runs.between(place, {
-            after: since,
-            until: now,
-            count: CONFIG_FIX_RUNS,
-          }),
-        )
-      : null;
+    return configChangeOf(
+      before ?? null,
+      after,
+      after.length >= CONFIG_FIX_RUNS,
+    );
   }
 
   async read(

@@ -40,7 +40,10 @@ import {
   CHECK_OUTCOMES,
   type CheckTally,
 } from '@maintenance/domain/value-objects/history-check';
-import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
+import {
+  PATTERN_FILING_KINDS,
+  PATTERN_ROUTE_KINDS,
+} from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { CONFIG_FIX_PART_KINDS } from '@maintenance/domain/value-objects/run-config';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
@@ -526,8 +529,8 @@ class PatternBaseResponseDto {
   readonly route: PatternRouteResponseDto | null;
 
   @ApiProperty({
-    enum: PATTERN_ROUTE_KINDS,
-    enumName: 'PatternRouteKind',
+    enum: PATTERN_FILING_KINDS,
+    enumName: 'PatternFilingKind',
     description: 'Where filing it sends the fix',
   })
   readonly filesTo: PatternDto['filesTo'];
