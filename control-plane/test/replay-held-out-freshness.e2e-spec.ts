@@ -183,7 +183,6 @@ describe('a station whose held-out tasks earlier searches all used (DOP-18)', ()
             shows: 'Implementation never calls the tool checks',
             gate: 'no',
             proof: 'canary',
-            removesSkills: true,
             tasks: patternTasks.map((each) => each.taskId),
             runs: patternTasks.map((each) => ({
               runId: each.runId,
