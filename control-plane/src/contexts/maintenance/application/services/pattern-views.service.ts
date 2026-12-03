@@ -11,6 +11,12 @@ import type {
 } from '@maintenance/application/dto/maintenance.dto';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type { WorkPort } from '@maintenance/application/ports/work.port';
+import {
+  addressedOf,
+  addressedOfEach,
+} from '@maintenance/application/services/addressed-patterns';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   type CorrectionEvidence,
@@ -21,11 +27,17 @@ import {
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
   filingBlockOf,
 } from '@maintenance/domain/services/filing-block';
+import {
+  conclusionOf,
+  fixProofReport,
+} from '@maintenance/domain/services/fix-proof';
 import {
   DAY_MS,
   everyRunCountsAt,
@@ -116,13 +128,18 @@ export class PatternViews {
     private readonly patterns: PatternRepository,
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
+    private readonly work: WorkPort,
+    private readonly configs: StationConfigChecks,
     private readonly clock: ClockPort,
   ) {}
 
   async summaries(patterns: readonly Pattern[]): Promise<PatternDto[]> {
     const now = this.clock.now();
+    const addressed = await addressedOfEach(this.work, patterns);
     const viewed = await Promise.all(
-      patterns.map((each) => this.summaryOf(each, now)),
+      patterns.map((each) =>
+        this.summaryOf(each, now, addressed.get(each.id.value) ?? null),
+      ),
     );
 
     return viewed.sort(
@@ -134,12 +151,14 @@ export class PatternViews {
     const now = this.clock.now();
     const { evidence } = pattern;
     const filingBlock = await this.filingBlockOf(pattern, now);
+    const configChangedAt = iso(await this.configChangedAt(pattern, now));
 
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
         pattern: this.fromUsageOf(pattern, evidence, now),
         filingBlock,
+        configChangedAt,
       };
     }
 
@@ -154,8 +173,14 @@ export class PatternViews {
 
     return {
       source: 'corrections',
-      pattern: await this.fromCorrectionsOf(pattern, evidence, now),
+      pattern: await this.fromCorrectionsOf(
+        pattern,
+        evidence,
+        now,
+        await addressedOf(this.work, pattern),
+      ),
       filingBlock,
+      configChangedAt,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -172,6 +197,25 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
+  private async configChangedAt(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Date | null> {
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
+      return null;
+    }
+
+    const change = await this.configs.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
+      CONFIG_FIX_RUNS,
+    );
+
+    return change.kind === 'changed' ? change.at : null;
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {
@@ -265,12 +309,16 @@ export class PatternViews {
     );
   }
 
-  private async summaryOf(pattern: Pattern, now: Date): Promise<PatternDto> {
+  private async summaryOf(
+    pattern: Pattern,
+    now: Date,
+    addressed: AddressedCorrections | null,
+  ): Promise<PatternDto> {
     const { evidence } = pattern;
 
     return evidence.source === 'usage'
       ? this.fromUsageOf(pattern, evidence, now)
-      : this.fromCorrectionsOf(pattern, evidence, now);
+      : this.fromCorrectionsOf(pattern, evidence, now, addressed);
   }
 
   private baseOf(pattern: Pattern, now: Date) {
@@ -321,6 +369,14 @@ export class PatternViews {
             fixNumber: pattern.fixRevert.fix?.number ?? null,
           }
         : null,
+      fixProofs: pattern.fixProofs.map((each) => ({
+        pullRequest: each.pullRequest,
+        head: each.head,
+        kind: each.proof.kind,
+        conclusion: conclusionOf(each.proof.kind),
+        ...fixProofReport(each.proof, each.head),
+        at: each.at.toISOString(),
+      })),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {
@@ -331,6 +387,7 @@ export class PatternViews {
                 ? route.memoryId
                 : null,
             upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
+            by: route.kind === 'config' ? route.by.value : null,
           }
         : null,
       filesTo: pattern.filesTo,
@@ -356,6 +413,7 @@ export class PatternViews {
     pattern: Pattern,
     evidence: CorrectionEvidence,
     now: Date,
+    addressed: AddressedCorrections | null,
   ): Promise<PatternFromCorrectionsDto> {
     const check = evidence.historyCheck;
 
@@ -371,6 +429,7 @@ export class PatternViews {
         ? { command: check.command, at: check.at.toISOString(), ...check.tally }
         : null,
       fix: await this.fixOf(pattern, now),
+      addressed,
     };
   }
 }
@@ -385,4 +444,5 @@ export const checkCorrectionOf = (each: Correction): CheckCorrectionDto => ({
   lines: each.place?.lines ?? null,
   before: each.pair?.before ?? null,
   after: each.pair?.after ?? null,
+  uncheckable: each.uncheckable,
 });

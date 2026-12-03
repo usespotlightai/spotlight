@@ -1,7 +1,12 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
+import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
+import {
+  ReplayCheckUnstoppableError,
+  type UnstoppableBecause,
+} from '@replays/domain/exceptions/replay-check-unstoppable.error';
 import {
   SCORING_FIELDS,
   type ScoringField,
@@ -53,6 +58,13 @@ interface State {
   readonly baseline: BaselineStatus;
   readonly createdAt: Date;
   readonly version: number;
+}
+
+export interface CheckStopping {
+  readonly result: CheckResult;
+  readonly replay: Replay | null;
+  readonly baseline: Replay | null;
+  readonly baselineMeasuredByOthers: boolean;
 }
 
 const REUSABLE: readonly CheckResult[] = ['running', 'passed', 'failed'];
@@ -319,6 +331,67 @@ export class ReplayCheck extends EventRecorder {
     }
 
     return evidence.own ? this.recordBaseline() : this;
+  }
+
+  // A stop ends the check's own replay, and the baseline it started for itself unless another running check measures against it.
+  stop(
+    stopping: CheckStopping,
+    by: ChangeActor,
+  ): { readonly check: ReplayCheck; readonly replays: readonly Replay[] } {
+    const { result, replay, baseline } = stopping;
+    const ownBaseline =
+      baseline &&
+      this.needsOwnBaseline &&
+      baseline.baseline &&
+      !stopping.baselineMeasuredByOthers
+        ? baseline
+        : null;
+    const replays = [replay, ownBaseline].filter(
+      (each): each is Replay => each?.isStoppable ?? false,
+    );
+    const awaiting = result === 'running' && this.awaitsBaseline;
+
+    if (
+      result === 'passed' ||
+      result === 'failed' ||
+      (result === 'undecided' && replays.length === 0)
+    ) {
+      throw new ReplayCheckUnstoppableError(this.id.value, 'ended');
+    }
+    if (replays.length === 0 && !awaiting) {
+      throw new ReplayCheckUnstoppableError(
+        this.id.value,
+        this.nothingToStopBecause(baseline),
+      );
+    }
+
+    const stopped = awaiting ? this.markBaselineUnavailable() : this.with({});
+
+    stopped.record(
+      new ReplayCheckStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, by),
+      ),
+    );
+
+    return { check: stopped, replays };
+  }
+
+  private nothingToStopBecause(baseline: Replay | null): UnstoppableBecause {
+    if (!this.state.replayId) {
+      return 'not-its-own';
+    }
+
+    return baseline?.isStoppable ? 'shared-baseline' : 'judging';
+  }
+
+  private get whatChanged() {
+    return {
+      resource: 'replay-check' as const,
+      id: this.id.value,
+      key: this.ref.label ?? this.id.value,
+    };
   }
 
   private withBaseline(baseline: BaselineStatus): ReplayCheck {

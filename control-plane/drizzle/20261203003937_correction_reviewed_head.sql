@@ -1,0 +1,2 @@
+ALTER TABLE "correction" ADD COLUMN "reviewed_head" text;--> statement-breakpoint
+ALTER TABLE "correction" ADD CONSTRAINT "correction_reviewed_head_unpaired" CHECK ("correction"."reviewed_head" is null or ("correction"."source" = 'review-comment' and "correction"."before" is null));

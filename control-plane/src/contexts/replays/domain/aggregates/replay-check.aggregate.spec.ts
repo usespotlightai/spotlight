@@ -1,7 +1,12 @@
-import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import {
+  type CheckStopping,
+  ReplayCheck,
+} from '@replays/domain/aggregates/replay-check.aggregate';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
+import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { InvalidMoneyError } from '@replays/domain/exceptions/invalid-money.error';
 import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
+import { ReplayCheckUnstoppableError } from '@replays/domain/exceptions/replay-check-unstoppable.error';
 import {
   aSet,
   BY,
@@ -12,6 +17,8 @@ import {
   LIVE_HASHES,
   NOW,
   OTHER_ENTRIES,
+  replayedAs,
+  replayFor,
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -439,5 +446,94 @@ describe('ReplayCheck, reusing a search’s replays', () => {
   it('stops its own replay once it has failed', () => {
     expect(started().stopsItsReplayOn('failed')).toBe(true);
     expect(started().stopsItsReplayOn('running')).toBe(false);
+  });
+});
+
+describe('ReplayCheck, stopped', () => {
+  const own = () => replayFor(SET, 'replay_1', 'candidate_planned', null);
+  const baseline = () =>
+    replayFor(SET, 'replay_base', 'candidate_live', null, true, 3);
+  const stopping = (more: Partial<CheckStopping> = {}): CheckStopping => ({
+    result: 'running',
+    replay: own(),
+    baseline: baseline(),
+    baselineMeasuredByOthers: false,
+    ...more,
+  });
+
+  it('stops its own replay and the baseline it started, recording who asked', () => {
+    const check = started();
+    check.pullEvents();
+
+    const { check: stopped, replays } = check.stop(stopping(), BY);
+
+    expect(replays.map((each) => each.id.value)).toEqual([
+      'replay_1',
+      'replay_base',
+    ]);
+    expect(stopped.baseline).toBe('unavailable');
+    expect(
+      instanceOf(ReplayCheckStopRequested, stopped.pullEvents()[0]).change,
+    ).toMatchObject({ resource: 'replay-check', action: 'updated', by: BY });
+  });
+
+  it('keeps a baseline another running check measures against, or one a search seeded', () => {
+    expect(
+      started()
+        .stop(stopping({ baselineMeasuredByOthers: true }), BY)
+        .replays.map((each) => each.id.value),
+    ).toEqual(['replay_1']);
+    expect(
+      started({
+        reused: ReusedReplays.of({
+          seed: ReplayId.of('replay_base'),
+          parts: [
+            { replayId: ReplayId.of('replay_searched'), runs: [SET.runs[0]] },
+          ],
+        }),
+      })
+        .stop(stopping(), BY)
+        .replays.map((each) => each.id.value),
+    ).toEqual(['replay_1']);
+  });
+
+  it('stops its baseline still running once its own replay stopped, and refuses once nothing is left or it decided', () => {
+    const halted = own().stop(NOW, BY, 'superseded');
+
+    expect(
+      started()
+        .stop(stopping({ result: 'undecided', replay: halted }), BY)
+        .replays.map((each) => each.id.value),
+    ).toEqual(['replay_base']);
+    expect(() =>
+      started().stop(
+        stopping({ result: 'undecided', replay: halted, baseline: null }),
+        BY,
+      ),
+    ).toThrow(ReplayCheckUnstoppableError);
+    expect(() => started().stop(stopping({ result: 'passed' }), BY)).toThrow(
+      /has already ended/,
+    );
+  });
+
+  it('says why a running check has nothing of its own to stop', () => {
+    const judging = replayedAs(own(), () => 'completed');
+    const check = started().recordBaseline();
+
+    expect(() =>
+      check.stop(
+        stopping({ replay: judging, baselineMeasuredByOthers: true }),
+        BY,
+      ),
+    ).toThrow(/shares with other checks or a search/);
+    expect(() =>
+      check.stop(
+        stopping({
+          replay: judging,
+          baseline: replayedAs(baseline(), () => 'completed'),
+        }),
+        BY,
+      ),
+    ).toThrow(/only being judged/);
   });
 });

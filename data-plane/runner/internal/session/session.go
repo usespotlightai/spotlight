@@ -348,11 +348,11 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 				return nil, notAllowedInAssist("propose a memory")
 			}
 
-			within, err := checkedOutPaths(space.Dir, run.Spec.Checkouts, remembered.Paths)
+			within, err := rememberedPaths(space.Dir, remembered.Cwd, run.Spec.Checkouts, remembered.Paths)
 			if err != nil {
 				return nil, err
 			}
-			remembered.Paths = within
+			remembered.Paths, remembered.Cwd = within, ""
 
 			journal.flush(ctx)
 			return opts.Journal.Remember(ctx, run.ID, remembered)
@@ -449,8 +449,6 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		},
 		func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error) {
 			switch {
-			case replays(run):
-				return nil, notAllowedInReplay("record a maintenance check")
 			case searches(run):
 				return nil, notAllowedInSearch("record a maintenance check")
 			case assists(run):

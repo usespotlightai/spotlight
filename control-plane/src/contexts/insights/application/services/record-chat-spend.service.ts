@@ -4,10 +4,11 @@ import type {
   RunRequester,
   WorkPort,
 } from '@insights/application/ports/work.port';
-import type { RunUsageReceived } from '@insights/application/services/record-run-usage-summary.service';
+import {
+  type RunUsageReceived,
+  runUsageOf,
+} from '@insights/application/services/record-run-usage-summary.service';
 import { FactOwner } from '@insights/domain/value-objects/fact-owner.vo';
-import { MeteredSpend } from '@insights/domain/value-objects/metered-spend.vo';
-import { RunUsage } from '@insights/domain/value-objects/run-usage.vo';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -32,24 +33,7 @@ export class RecordChatSpend {
       return;
     }
 
-    const usage = RunUsage.of({
-      ms: event.ms,
-      steps: event.steps,
-      errors: event.errors,
-      changedLines: event.changedLines,
-      contextTokens: event.contextTokens,
-      contextWindow: event.contextWindow,
-      contextOverflowed: event.contextOverflowed,
-      harnessCost: event.harnessCost,
-      harnessCurrency: event.harnessCurrency,
-      metered: MeteredSpend.of(event.metered),
-      tokens: {
-        input: event.inputTokens,
-        output: event.outputTokens,
-        cacheRead: event.cacheReadTokens,
-        cacheWrite: event.cacheWriteTokens,
-      },
-    });
+    const usage = runUsageOf(event);
 
     await this.transaction.inTransaction(async () => {
       const tombstones = await this.deletions.tombstonesOf(

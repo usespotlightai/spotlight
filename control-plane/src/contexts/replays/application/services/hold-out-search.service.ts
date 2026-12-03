@@ -1,12 +1,15 @@
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { scoresOf } from '@replays/domain/services/search-scores';
+import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 export class HoldOutSearch {
   constructor(
@@ -16,6 +19,7 @@ export class HoldOutSearch {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly healths: SetHealths,
+    private readonly candidates: CandidateRepository,
   ) {}
 
   async requested(searchId: SearchId): Promise<void> {
@@ -26,6 +30,15 @@ export class HoldOutSearch {
     }
 
     const { minGain } = await this.healths.standardAt(seen.station);
+    const found = await this.candidates.findMany([
+      seen.seed.candidateId,
+      ...seen.proposals.map((each) => each.candidateId),
+    ]);
+    const seed = found.find((each) => each.id.equals(seen.seed.candidateId));
+
+    if (!seed) {
+      throw new InconsistentStateError('search', 'keeps its seed candidate');
+    }
 
     return this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(searchId);
@@ -34,14 +47,13 @@ export class HoldOutSearch {
         return;
       }
 
+      const scores = scoresOf(
+        search,
+        (await this.replays.ofSearch(search.id)).map((each) => each.outcome()),
+        minGain,
+      );
       const heldOutSearch = search.heldOutFrom(
-        scoresOf(
-          search,
-          (await this.replays.ofSearch(search.id)).map((each) =>
-            each.outcome(),
-          ),
-          minGain,
-        ),
+        changedScoresOf(scores, seed, found),
         () => ReplayId.of(this.ids.generate()),
         this.clock.now(),
       );

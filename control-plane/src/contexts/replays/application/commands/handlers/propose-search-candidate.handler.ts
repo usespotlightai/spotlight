@@ -98,7 +98,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       const proposal = searchedProposalOf({
         name: textOf(command.name),
         hypothesis: textOf(command.hypothesis),
-        seed: seed.block,
+        seed,
         proposed: validated,
       });
 

@@ -687,6 +687,14 @@ export class Replay extends EventRecorder {
       .map((each) => each.original);
   }
 
+  get ranOriginals(): readonly RunId[] {
+    const ran = this.state.entries.filter((each) => each.end !== null);
+
+    return this.originals.filter((original) =>
+      ran.some((each) => each.original.equals(original)),
+    );
+  }
+
   get spent(): Money {
     return spentIn(
       spendOf(this.state.entries.map((each) => each.spent)),

@@ -3,11 +3,16 @@ import {
   aBudget,
   aSearch,
   aSet,
+  endOf,
+  FINGERPRINT,
   later,
+  measuresOf,
   NOW,
   replayedAs,
   replayFor,
+  runIds,
   searchRunIds,
+  slots,
   unjudgedAs,
 } from '@replays/domain/replays.fake-spec';
 import {
@@ -20,6 +25,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -217,6 +223,20 @@ describe('seedJudgedNone', () => {
         unjudgedAs(seedReplay(), 'interrupted').outcome(),
       ]),
     ).toBe(false);
+  });
+
+  it('is false for a seed stopped at its ceiling once one of its runs ended, though the rest were never run', () => {
+    const reserved = seedReplay().reserving(slots(1), runIds());
+    const run = present(reserved.entries.find((each) => each.run)?.run);
+    const capped = reserved
+      .confirm(run, FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('completed'))
+      .measure(run, measuresOf(200, 60_000, 10), later(1))
+      .ceilingReachedAt(later(2));
+
+    expect(capped.current).toBe('ceiling-reached');
+    expect(capped.ranOriginals).toHaveLength(1);
+    expect(seedJudgedNone(search(), SEED, [capped.outcome()])).toBe(false);
   });
 
   it('is false when the seed judged an entry, did not finish, or the replay is not the seed', () => {

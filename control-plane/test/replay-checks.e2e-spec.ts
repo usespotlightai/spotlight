@@ -962,6 +962,49 @@ describe('a replay check', () => {
     });
   });
 
+  it('is stopped by those who may plan: its replay and the baseline it started stop, and it ends undecided, saying someone asked', async () => {
+    await createSet([originals[0], await anOriginal()]);
+    const check = await startCheck(
+      planned({ prompt: 'Build it, until told.' }),
+    );
+    const baseline = await baselineOf(check);
+    const stop = `${teamPath()}/replay-checks/${check.id}/stop`;
+
+    await bearing(readToken).post(stop, {}, null).expect(403);
+    await http()
+      .post(stop)
+      .set(TEST_USER_HEADER, stranger)
+      .send({})
+      .expect(404);
+
+    const stopped = bodyOf<
+      CheckRead & {
+        candidate: { state: string; stoppedBecause: string | null };
+        baseline: { state: string; stoppedBecause: string | null };
+      }
+    >(await bearing(planToken).post(stop, {}, null).expect(200));
+
+    expect(stopped).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      baselineReplayId: baseline,
+      candidate: { state: 'stopped', stoppedBecause: 'requested' },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+    });
+    expect(
+      (
+        await db
+          .select()
+          .from(schema.configurationChange)
+          .where(eq(schema.configurationChange.resourceId, check.id))
+      ).map((each) => [each.resource, each.action]),
+    ).toEqual([
+      ['replay-check', 'created'],
+      ['replay-check', 'updated'],
+    ]);
+    await bearing(planToken).post(stop, {}, null).expect(409);
+  });
+
   it('are no longer listed per set, and the line shows its threshold', async () => {
     await bearing(readToken)
       .get(`${teamPath()}/replay-sets/${keptSetId}/replay-checks`)

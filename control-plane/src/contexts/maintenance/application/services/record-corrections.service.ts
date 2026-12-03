@@ -1,3 +1,4 @@
+import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PeoplePort } from '@maintenance/application/ports/people.port';
 import type {
@@ -11,6 +12,10 @@ import { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggre
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { reviewedHandOverOf } from '@maintenance/domain/services/agent-review';
+import {
+  correctedWorkOf,
+  producingRunOf,
+} from '@maintenance/domain/services/producing-run';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -19,6 +24,7 @@ import {
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -41,6 +47,7 @@ export interface ReviewComment {
   readonly path: string;
   readonly lines: { readonly start: number; readonly end: number } | null;
   readonly outside: boolean;
+  readonly reviewedHead: string | null;
   readonly at: Date;
 }
 
@@ -50,7 +57,10 @@ export interface SubmittedReview {
   readonly repository: string;
   readonly reviewId: number;
   readonly body: string;
+  // An approval asks for no change, whatever its body says.
+  readonly approves: boolean;
   readonly outside: boolean;
+  readonly reviewedHead: string | null;
   readonly at: Date;
 }
 
@@ -61,6 +71,10 @@ export interface PersonPush {
   readonly head: string;
   readonly at: Date;
 }
+
+export type AgentPush = PersonPush;
+
+export const AGENT_PUSH_KEPT_WITHIN_MS = 2 * 60_000;
 
 export interface PullRequestRevert {
   readonly workspaceId: WorkspaceId;
@@ -86,10 +100,14 @@ interface Recorded {
   readonly text: string | null;
   readonly place: CorrectionPlace | null;
   readonly pair: CorrectionPair | null;
+  readonly reviewedHead: string | null;
   readonly notePosition: number | null;
   readonly author: UserId | null;
   readonly at: Date;
 }
+
+// What a person writes on a task: a message, or an answer to what its agent asked.
+const SAID_BY_A_PERSON: ReadonlySet<string> = new Set(['message', 'answered']);
 
 const DECIDING_ACTIONS: ReadonlySet<string> = new Set([
   'accepted',
@@ -113,6 +131,7 @@ export class RecordCorrections {
     private readonly ids: IdGeneratorPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async noted(
@@ -120,7 +139,7 @@ export class RecordCorrections {
     position: number,
     noteKind: string,
   ): Promise<void> {
-    if (noteKind !== 'message') {
+    if (!SAID_BY_A_PERSON.has(noteKind)) {
       return;
     }
 
@@ -176,6 +195,7 @@ export class RecordCorrections {
         lines: comment.lines,
       }),
       pair: null,
+      reviewedHead: comment.reviewedHead,
       notePosition: null,
       author: null,
       at: comment.at,
@@ -184,6 +204,11 @@ export class RecordCorrections {
 
   async reviewed(review: SubmittedReview): Promise<void> {
     const key = `review:${review.reviewId}`;
+
+    if (review.approves) {
+      this.skipped(review, key, 'approval');
+      return;
+    }
 
     if (!nonEmpty(review.body.trim())) {
       this.skipped(review, key, 'empty-review-body');
@@ -204,6 +229,7 @@ export class RecordCorrections {
         repository: Repository.of(review.repository),
       }),
       pair: null,
+      reviewedHead: review.reviewedHead,
       notePosition: null,
       author: null,
       at: review.at,
@@ -235,10 +261,44 @@ export class RecordCorrections {
       text: null,
       place: CorrectionPlace.of({ repository }),
       pair: CorrectionPair.of({ repository, before, after: push.head }),
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at: push.at,
     });
+  }
+
+  async agentPushed(push: AgentPush): Promise<void> {
+    const task = await this.taskOf(
+      push.workspaceId,
+      push.pullRequest,
+      push.repository,
+    );
+
+    if (!task) {
+      return;
+    }
+
+    if ((await this.work.pushedHead(task.id, push.repository)) !== push.head) {
+      if (
+        this.clock.now().getTime() - push.at.getTime() <
+        AGENT_PUSH_KEPT_WITHIN_MS
+      ) {
+        throw new AgentPushNotKeptError(task.id.value, push.head);
+      }
+
+      return;
+    }
+
+    const repository = Repository.of(push.repository);
+
+    for (const awaiting of await this.corrections.awaitingAgentPush(task.id)) {
+      const answered = awaiting.answered(repository, push.head);
+
+      if (answered !== awaiting) {
+        await this.corrections.save(answered);
+      }
+    }
   }
 
   async reverted(revert: PullRequestRevert): Promise<void> {
@@ -265,6 +325,7 @@ export class RecordCorrections {
         repository: Repository.of(revert.repository),
       }),
       pair: null,
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at: revert.at,
@@ -309,6 +370,7 @@ export class RecordCorrections {
         text: note.text,
         place: null,
         pair: null,
+        reviewedHead: null,
         notePosition: note.position,
         author: null,
         at: note.at,
@@ -380,7 +442,9 @@ export class RecordCorrections {
     task: CorrectedTask,
     recorded: Recorded,
   ): Promise<void> {
-    const run = await this.work.agentRunBefore(task.id, recorded.at);
+    const run =
+      (await this.producingRun(task, recorded)) ??
+      (await this.work.agentRunBefore(task.id, recorded.at));
 
     if (run) {
       await this.recordedOn(task, run, recorded);
@@ -416,6 +480,20 @@ export class RecordCorrections {
     }
   }
 
+  // A correction about the pull request's code belongs to the run that wrote it, not to the run it was said during.
+  private async producingRun(
+    task: CorrectedTask,
+    recorded: Recorded,
+  ): Promise<CorrectedRun | null> {
+    const about = correctedWorkOf(recorded);
+    const run =
+      about && producingRunOf(await this.work.producingRuns(task.id), about);
+
+    return run
+      ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
+      : null;
+  }
+
   private fromNote(note: PersonNote, source: CorrectionSource): Recorded {
     return {
       source,
@@ -423,6 +501,7 @@ export class RecordCorrections {
       text: note.text,
       place: null,
       pair: null,
+      reviewedHead: null,
       notePosition: note.position,
       author: note.author,
       at: note.at,

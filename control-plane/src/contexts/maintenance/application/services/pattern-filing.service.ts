@@ -5,12 +5,14 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import { addressedOf } from '@maintenance/application/services/addressed-patterns';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
 import {
   ensureFilesTask,
   ensureTaskChangeFits,
@@ -29,7 +31,7 @@ import {
 } from '@maintenance/domain/services/maintenance-brief';
 import {
   ensureSlotFree,
-  slotsFull,
+  filedNext,
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
@@ -40,6 +42,7 @@ import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-rou
 import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -66,6 +69,7 @@ export interface TaskDraft {
   readonly description: string;
   readonly station: MaintainedStation | null;
   readonly stations: readonly MaintainedStation[];
+  readonly addressed: AddressedCorrections | null;
 }
 
 type Filing =
@@ -93,13 +97,19 @@ export class PatternFiling {
 
     ensureFilesTask(pattern.filesTo);
 
-    const { title, description } = await this.briefOf(pattern, line.source);
+    const addressed = await addressedOf(this.work, pattern);
+    const { title, description } = await this.briefOf(
+      pattern,
+      line.source,
+      addressed,
+    );
 
     return {
       title,
       description,
       station: line.station,
       stations: line.stations,
+      addressed,
     };
   }
 
@@ -161,30 +171,56 @@ export class PatternFiling {
       : this.searched(filing.claim);
   }
 
-  fileAutomatically(patternId: PatternId): Promise<void> {
-    return this.transaction.inTransaction(async () => {
-      const locked = await this.locked(patternId);
+  // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
+  // The lock on the line's patterns keeps two fillings from filing one twice.
+  async fillSlots(lineId: LineId): Promise<void> {
+    const failed: PatternId[] = [];
+    let failure: { error: unknown } | null = null;
 
-      if (
-        !locked?.line.files ||
-        !locked.pattern.filesAutomatically ||
-        !locked.line.station
-      ) {
-        return;
+    for (;;) {
+      const trying: { id: PatternId | null } = { id: null };
+
+      try {
+        const filed = await this.transaction.inTransaction(async () => {
+          const line = await this.lines.line(lineId);
+
+          if (!line?.files || !line.station) {
+            return false;
+          }
+
+          const onLine = await this.patterns.ofLineLocked(lineId);
+          const next = filedNext(
+            onLine,
+            line.maxOpen,
+            this.clock.now(),
+            failed,
+          );
+
+          if (!next) {
+            return false;
+          }
+
+          trying.id = next.id;
+          await this.filedToTask(next, line, onLine, null, NO_EDIT);
+          return true;
+        });
+
+        if (!filed) {
+          break;
+        }
+      } catch (error) {
+        if (!trying.id) {
+          throw error;
+        }
+
+        failed.push(trying.id);
+        failure ??= { error };
       }
+    }
 
-      if (slotsFull(locked.onLine, locked.line.maxOpen)) {
-        return;
-      }
-
-      await this.filedToTask(
-        locked.pattern,
-        locked.line,
-        locked.onLine,
-        null,
-        NO_EDIT,
-      );
-    });
+    if (failure) {
+      throw failure.error;
+    }
   }
 
   private async lockedOrUnknown(patternId: PatternId): Promise<{
@@ -230,7 +266,11 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const brief = await this.briefOf(pattern, line.source);
+    const brief = await this.briefOf(
+      pattern,
+      line.source,
+      await addressedOf(this.work, pattern),
+    );
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
@@ -246,6 +286,7 @@ export class PatternFiling {
   private async briefOf(
     pattern: Pattern,
     source: ConfigSource | null,
+    addressed: AddressedCorrections | null,
   ): Promise<{
     title: string;
     description: string;
@@ -285,6 +326,7 @@ export class PatternFiling {
         corrections,
         await this.taskNamesOf(corrections),
         source,
+        addressed,
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };

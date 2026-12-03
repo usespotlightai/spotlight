@@ -20,6 +20,7 @@ import {
   PersonNameResponseDto,
   SpreadResponseDto,
 } from '@insights/presentation/http/dto/insights-common.response.dto';
+import { PurposeSliceResponseDto } from '@insights/presentation/http/dto/insights-cost.response.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 
@@ -28,13 +29,13 @@ export class HeadlineResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency',
+      'Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency',
   })
   readonly spend: MoneyResponseDto | null;
 
   @ApiProperty({
     example: 1,
-    description: 'Runs, of stations or Agent chats, that ran with no price',
+    description: 'Runs that ran with no price',
   })
   readonly unpriced: number;
 
@@ -72,7 +73,7 @@ export class HeadlineResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     nullable: true,
-    description: 'Spend, Agent chats included, over merged pull requests',
+    description: 'All spend over merged pull requests',
   })
   readonly costPerMerge: MoneyResponseDto | null;
 
@@ -256,7 +257,7 @@ export class DayOutputResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     nullable: true,
-    description: 'What the stations’ and the Agent chats’ runs spent that day',
+    description: 'What all the team’s runs spent that day',
   })
   readonly spend: MoneyResponseDto | null;
 
@@ -473,6 +474,14 @@ export class InsightsOverviewResponseDto {
   readonly outputMixedCurrencies: boolean;
 
   @ApiProperty({
+    type: PurposeSliceResponseDto,
+    isArray: true,
+    description:
+      'The headline spend by what it paid for, the most first; empty where it has none',
+  })
+  readonly spendByPurpose: readonly PurposeSliceResponseDto[];
+
+  @ApiProperty({
     type: StationWorthImprovingResponseDto,
     isArray: true,
     description:
@@ -498,6 +507,9 @@ export class InsightsOverviewResponseDto {
     this.output = overview.output.map((each) => new DayOutputResponseDto(each));
     this.outputCurrency = overview.outputCurrency;
     this.outputMixedCurrencies = overview.outputMixedCurrencies;
+    this.spendByPurpose = overview.spendByPurpose.map(
+      (each) => new PurposeSliceResponseDto(each),
+    );
     this.worthImproving = overview.worthImproving.map(
       (each) => new StationWorthImprovingResponseDto(each),
     );

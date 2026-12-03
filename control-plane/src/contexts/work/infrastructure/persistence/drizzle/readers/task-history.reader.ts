@@ -12,11 +12,15 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type {
   AgentRun,
   HistoryHandoverNote,
+  HistoryMergedPullRequest,
+  HistoryMergedTask,
   HistoryNote,
+  HistoryPullRequestWrite,
   HistoryTask,
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   task,
@@ -24,12 +28,27 @@ import {
   taskPullRequest,
   taskPushedHead,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import { toolUse } from '@work/infrastructure/persistence/drizzle/schemas/tool-use.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  min,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 const NOTE_COLUMNS = {
   position: taskNote.position,
   kind: taskNote.kind,
+  form: taskNote.form,
   voice: taskNote.voice,
   authorId: taskNote.authorId,
   body: taskNote.body,
@@ -39,15 +58,31 @@ const NOTE_COLUMNS = {
 type NoteRow = {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly authorId: string | null;
   readonly body: string;
   readonly at: Date;
 };
 
+const agentRunOf = (row: {
+  readonly runId: string;
+  readonly orderedAt: Date;
+  readonly stationId: string;
+  readonly lineId: string;
+  readonly teamId: string;
+}): AgentRun => ({
+  runId: RunId.of(row.runId),
+  teamId: TeamId.of(row.teamId),
+  lineId: LineId.of(row.lineId),
+  stationId: StationId.of(row.stationId),
+  orderedAt: row.orderedAt,
+});
+
 const noteOf = (row: NoteRow): HistoryNote => ({
   position: row.position,
   kind: row.kind,
+  form: row.form,
   voice: row.voice,
   author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
   text: row.body,
@@ -65,6 +100,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
           id: task.id,
           workspaceId: task.workspaceId,
           title: task.title,
+          createdAt: task.createdAt,
+          finishedAt: task.finishedAt,
           stationId: task.stationId,
           teamId: workStation.teamId,
           lineId: workStation.lineId,
@@ -97,6 +134,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       stationId: StationId.of(row.stationId),
       stationKind: row.stationKind,
       title: row.title,
+      createdAt: row.createdAt,
+      finishedAt: row.finishedAt,
       pullRequests: pullRequests.map((each) => ({
         url: each.url,
         merged: each.merged,
@@ -148,37 +187,76 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null> {
     const row = firstOf(
-      await this.context.db
-        .select({
-          runId: dispatch.id,
-          orderedAt: dispatch.orderedAt,
-          stationId: workStation.stationId,
-          lineId: workStation.lineId,
-          teamId: workStation.teamId,
-        })
-        .from(dispatch)
-        .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
-        .where(
-          and(
-            eq(dispatch.taskId, taskId.value),
-            eq(dispatch.kind, 'task'),
-            eq(dispatch.enqueued, true),
-            lt(dispatch.orderedAt, at),
-          ),
-        )
+      await this.agentRunRows(taskId, lt(dispatch.orderedAt, at))
         .orderBy(desc(dispatch.orderedAt))
         .limit(1),
     );
 
-    return row
-      ? {
-          runId: RunId.of(row.runId),
-          teamId: TeamId.of(row.teamId),
-          lineId: LineId.of(row.lineId),
-          stationId: StationId.of(row.stationId),
-          orderedAt: row.orderedAt,
-        }
-      : null;
+    return row ? agentRunOf(row) : null;
+  }
+
+  async agentRuns(taskId: TaskId): Promise<AgentRun[]> {
+    const rows = await this.agentRunRows(taskId).orderBy(
+      asc(dispatch.orderedAt),
+      asc(dispatch.id),
+    );
+
+    return rows.map(agentRunOf);
+  }
+
+  async pullRequestWrites(taskId: TaskId): Promise<HistoryPullRequestWrite[]> {
+    const rows = await this.context.db
+      .select({
+        runId: toolUse.runId,
+        inputs: toolUse.inputs,
+        at: toolUse.at,
+      })
+      .from(toolUse)
+      .innerJoin(dispatch, eq(dispatch.id, toolUse.runId))
+      .where(
+        and(
+          eq(dispatch.taskId, taskId.value),
+          eq(dispatch.kind, 'task'),
+          eq(toolUse.tool, PULL_REQUEST.value),
+          eq(toolUse.failed, false),
+        ),
+      )
+      .orderBy(asc(toolUse.at));
+
+    return rows.map((row) => {
+      const repository = row.inputs['repository'];
+
+      return {
+        runId: RunId.of(row.runId),
+        repository:
+          typeof repository === 'string' && nonEmpty(repository.trim())
+            ? repository.trim()
+            : null,
+        at: row.at,
+      };
+    });
+  }
+
+  private agentRunRows(taskId: TaskId, narrowedTo?: SQL) {
+    return this.context.db
+      .select({
+        runId: dispatch.id,
+        orderedAt: dispatch.orderedAt,
+        stationId: workStation.stationId,
+        lineId: workStation.lineId,
+        teamId: workStation.teamId,
+      })
+      .from(dispatch)
+      .innerJoin(workStation, eq(workStation.stationId, dispatch.stationId))
+      .where(
+        and(
+          eq(dispatch.taskId, taskId.value),
+          eq(dispatch.kind, 'task'),
+          eq(dispatch.enqueued, true),
+          narrowedTo,
+        ),
+      )
+      .$dynamic();
   }
 
   async handoverNotes(
@@ -277,5 +355,77 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return row?.commit ?? null;
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<HistoryMergedPullRequest[]> {
+    if (taskIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        taskId: taskPullRequest.taskId,
+        url: taskPullRequest.url,
+        closedAt: taskPullRequest.closedAt,
+      })
+      .from(taskPullRequest)
+      .where(
+        and(
+          inArray(
+            taskPullRequest.taskId,
+            taskIds.map((each) => each.value),
+          ),
+          eq(taskPullRequest.merged, true),
+          isNotNull(taskPullRequest.closedAt),
+        ),
+      );
+
+    return rows.flatMap((row) =>
+      row.closedAt
+        ? [
+            {
+              taskId: TaskId.of(row.taskId),
+              url: row.url,
+              mergedAt: row.closedAt,
+            },
+          ]
+        : [],
+    );
+  }
+
+  async tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<HistoryMergedTask[]> {
+    if (stationIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        taskId: taskPullRequest.taskId,
+        mergedAt: min(taskPullRequest.closedAt),
+      })
+      .from(taskPullRequest)
+      .innerJoin(dispatch, eq(dispatch.taskId, taskPullRequest.taskId))
+      .where(
+        and(
+          inArray(
+            dispatch.stationId,
+            stationIds.map((each) => each.value),
+          ),
+          eq(taskPullRequest.merged, true),
+          gt(taskPullRequest.closedAt, since),
+        ),
+      )
+      .groupBy(taskPullRequest.taskId);
+
+    return rows.flatMap((row) =>
+      row.mergedAt
+        ? [{ taskId: TaskId.of(row.taskId), mergedAt: row.mergedAt }]
+        : [],
+    );
   }
 }

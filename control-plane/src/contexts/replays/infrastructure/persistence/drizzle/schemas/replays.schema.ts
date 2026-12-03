@@ -171,6 +171,8 @@ export interface StoredEntryPairing {
         readonly text: string;
         readonly ownHunks: readonly string[];
         readonly theirHunks: readonly string[];
+        readonly ownSteps?: readonly number[];
+        readonly theirSteps?: readonly number[];
       }[];
     }[];
   } | null;
@@ -222,6 +224,14 @@ export interface StoredSearchRequest {
   readonly candidateId: string;
   readonly name: string;
   readonly requestedBy: string;
+}
+
+export interface StoredSearchAsk {
+  readonly id: string;
+  readonly name: string;
+  readonly hypothesis: string;
+  readonly requestedBy: string;
+  readonly from: number;
 }
 
 export interface StoredReflectedTask {
@@ -585,6 +595,10 @@ export const replaySearch = pgTable(
       .default(sql`'[]'::jsonb`),
     droppedRequests: jsonb('dropped_requests')
       .$type<StoredSearchRequest[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    asks: jsonb('asks')
+      .$type<StoredSearchAsk[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
     heldOut: jsonb('held_out')

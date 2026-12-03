@@ -1,5 +1,6 @@
 import { ChangeStackBecameReady } from '@change-review/domain/events/change-stack-became-ready.event';
 import { ChangeStackCompleted } from '@change-review/domain/events/change-stack-completed.event';
+import { ChangeStackHeld } from '@change-review/domain/events/change-stack-held.event';
 import { ChangeStackRedrafted } from '@change-review/domain/events/change-stack-redrafted.event';
 import { ChangeStackRedraftingEnded } from '@change-review/domain/events/change-stack-redrafting-ended.event';
 import { DecisionDisputed } from '@change-review/domain/events/decision-disputed.event';
@@ -75,6 +76,7 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ChangeStackRedrafted,
   ChangeStackRedraftingEnded,
   ChangeStackCompleted,
+  ChangeStackHeld,
   ChangeStackBecameReady,
   StackCheckReservationDropped,
   PushDiffId,

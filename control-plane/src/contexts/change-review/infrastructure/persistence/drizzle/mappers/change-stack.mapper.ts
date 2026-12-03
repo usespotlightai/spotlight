@@ -144,14 +144,22 @@ export const stageOf = (row: {
   failure: StackFailure | null;
   completedAt: Date | null;
   redrafting: boolean;
+  held: boolean;
   cohorts: readonly StackCohort[];
   removed: readonly RemovedLayer[];
 }): ChangeStackStage => {
-  const { state, failure, completedAt, redrafting, cohorts, removed } = row;
+  const { state, failure, completedAt, redrafting, held, cohorts, removed } =
+    row;
   const redraftedWhileNotReady = (): InconsistentStateError =>
     inconsistentStack(`is redrafted while ${state}`);
   const removesWhileNotReady = (): InconsistentStateError =>
     inconsistentStack(`removes layers while ${state}`);
+
+  if (held && state !== 'generating') {
+    throw inconsistentStack(
+      'is held back from drafting, yet is already drafted',
+    );
+  }
 
   switch (state) {
     case 'generating':
@@ -170,7 +178,7 @@ export const stageOf = (row: {
       if (removed.length > 0) {
         throw removesWhileNotReady();
       }
-      return { kind: state };
+      return { kind: state, held };
     case 'ready':
       if (completedAt === null) {
         throw completedWhileGenerating();

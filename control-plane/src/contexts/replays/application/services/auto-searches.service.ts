@@ -152,6 +152,7 @@ export class AutoSearches implements PendingJobsPort {
       stationAgent,
       iterations: policy.iterations,
       agentless: false,
+      requested: false,
     });
 
     if (readiness.kind === 'skip') {

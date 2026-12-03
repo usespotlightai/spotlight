@@ -1,5 +1,9 @@
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
-import type { DiffFacts } from '@change-review/domain/services/diff-facts';
+import { arranged } from '@change-review/domain/services/arrange-stack';
+import {
+  type DiffFacts,
+  placedHunks,
+} from '@change-review/domain/services/diff-facts';
 import {
   derivedDependencies,
   factProblems,
@@ -203,4 +207,32 @@ const accepted = (
   return numbered(revised.cohorts, input.facts, revised.revisions);
 };
 
-export const StackProposal = { accepted };
+const WHOLE_CHANGE = 'The whole change';
+
+const whole = (input: Proposal): StackCohort[] => {
+  const hunks = placedHunks(input.facts).map((hunk) => ({ hunk }));
+  const change: ProposedCohort[] =
+    hunks.length > 0
+      ? [
+          {
+            kind: 'change',
+            title: WHOLE_CHANGE,
+            intent: 'Checked as one change, without layers.',
+            layers: [
+              {
+                title: WHOLE_CHANGE,
+                summary: 'Not drafted into layers.',
+                dependsOn: [],
+                hunks,
+                notes: [],
+                questions: [],
+              },
+            ],
+          },
+        ]
+      : [];
+
+  return numbered(arranged(input.diff, input.facts, change), input.facts, null);
+};
+
+export const StackProposal = { accepted, whole };

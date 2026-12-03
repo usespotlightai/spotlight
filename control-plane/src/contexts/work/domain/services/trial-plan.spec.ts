@@ -14,6 +14,7 @@ import {
   type TrialOriginal,
   trialPlanFor,
 } from '@work/domain/services/trial-plan';
+import { Branch } from '@work/domain/value-objects/branch.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import {
   lineMapOf,
@@ -26,6 +27,10 @@ const BUILD = StationId.of('station_build');
 const ACME_API = Repository.of('acme/api');
 const FORK_API = Repository.of('fork/api');
 const COMMIT = 'a'.repeat(40);
+const TASK = {
+  branch: Branch.of('feat/drain-the-queue'),
+  base: Branch.of('release/2'),
+};
 
 const station = (
   id: string,
@@ -101,6 +106,7 @@ describe('trialPlanFor', () => {
     const plan = trialPlanFor({
       original: original(FORK_API),
       briefed: briefed(FORK_API),
+      task: TASK,
       candidate: LINE,
     });
 
@@ -121,6 +127,7 @@ describe('trialPlanFor', () => {
     const plan = trialPlanFor({
       original: original(FORK_API, ACME_API),
       briefed: briefed(null),
+      task: TASK,
       candidate: LINE,
     });
 
@@ -130,12 +137,41 @@ describe('trialPlanFor', () => {
     ]);
   });
 
+  it('starts each checkout on the task’s branch and base at the original’s commit, as the live run started', () => {
+    const plan = trialPlanFor({
+      original: original(FORK_API, ACME_API),
+      briefed: briefed(null),
+      task: TASK,
+      candidate: LINE,
+    });
+
+    expect(plan.at.checkouts).toEqual([
+      {
+        repository: FORK_API,
+        branch: TASK.branch,
+        base: TASK.base,
+        ref: COMMIT,
+        diffOf: 'worktree',
+        setup: null,
+      },
+      {
+        repository: ACME_API,
+        branch: TASK.branch,
+        base: TASK.base,
+        ref: COMMIT,
+        diffOf: 'worktree',
+        setup: 'npm ci',
+      },
+    ]);
+  });
+
   it('refuses a run that started without a repository the candidate checks out, such as one from before the line had it', () => {
     expect(
       reasonOf(() =>
         trialPlanFor({
           original: original(),
           briefed: briefed(null),
+          task: TASK,
           candidate: LINE,
         }),
       ),
@@ -145,6 +181,7 @@ describe('trialPlanFor', () => {
         trialPlanFor({
           original: original(FORK_API),
           briefed: briefed(null),
+          task: TASK,
           candidate: LINE,
         }),
       ),
@@ -157,6 +194,7 @@ describe('trialPlanFor', () => {
         trialPlanFor({
           original: original(null),
           briefed: briefed(null),
+          task: TASK,
           candidate: LINE,
         }),
       ),
@@ -166,6 +204,7 @@ describe('trialPlanFor', () => {
         trialPlanFor({
           original: original(FORK_API),
           briefed: briefed(ACME_API),
+          task: TASK,
           candidate: LINE,
         }),
       ),

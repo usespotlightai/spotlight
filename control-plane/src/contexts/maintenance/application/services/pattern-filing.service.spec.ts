@@ -16,6 +16,7 @@ import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/mainte
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { MergedPullRequest } from '@maintenance/domain/services/addressed-corrections';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -191,13 +192,17 @@ const CHECKS_LINE: MaintainedLine = {
 
 let made = 0;
 
-const checksPattern = (command = 'npm test'): Pattern => {
+const checksPattern = (
+  command = 'npm test',
+  tasks = ['task_a', 'task_b', 'task_c'],
+  surfacedAt = NOW,
+): Pattern => {
   made += 1;
   const detected = checksAfterHandOverFindings({
     station: BUILD,
     read: {
       kind: 'read',
-      failures: ['task_a', 'task_b', 'task_c'].map((task, index) => ({
+      failures: tasks.map((task, index) => ({
         runId: RunId.of(`run_${made}_${index}`),
         taskId: TaskId.of(task),
         beganAt: new Date(NOW.getTime() - (3 - index) * 60_000),
@@ -222,7 +227,7 @@ const checksPattern = (command = 'npm test'): Pattern => {
     teamId: CHECKS_LINE.teamId,
     lineId: CHECKS_LINE.id,
     finding,
-    now: NOW,
+    now: surfacedAt,
     surfaces: true,
   });
 };
@@ -230,6 +235,7 @@ const checksPattern = (command = 'npm test'): Pattern => {
 const checksFiling = (input: {
   patterns: Pattern[];
   line?: MaintainedLine;
+  refuses?: (task: FiledMaintenanceTask) => boolean;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
@@ -247,6 +253,9 @@ const checksFiling = (input: {
   };
   const work = partial<WorkPort>({
     file: async (task) => {
+      if (input.refuses?.(task)) {
+        throw new Error('the task could not be filed');
+      }
       filed.push(task);
       return TaskId.of(`task_fix_${filed.length}`);
     },
@@ -313,12 +322,111 @@ describe('filing a pattern of checks that fail after hand-over', () => {
       line: { ...CHECKS_LINE, files: true },
     });
 
-    await service.fileAutomatically(first.id);
-    await service.fileAutomatically(second.id);
+    await service.fillSlots(CHECKS_LINE.id);
+    await service.fillSlots(CHECKS_LINE.id);
 
     expect(filed.map((each) => each.filedBy)).toEqual([null]);
     expect(stored.get(first.id.value)?.state).toBe('filed');
     expect(stored.get(second.id.value)?.state).toBe('surfaced');
+  });
+
+  it('files the highest ranked waiting pattern once a slot frees', async () => {
+    const holder = checksPattern();
+    const lower = checksPattern('npm run lint');
+    const higher = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const { service, filed, stored } = checksFiling({
+      patterns: [holder, lower, higher],
+      line: { ...CHECKS_LINE, files: true },
+    });
+
+    await service.file(holder.id, UserId.of('user_1'));
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(filed).toHaveLength(1);
+
+    const freed = stored.get(holder.id.value)?.abandoned(NOW);
+    if (freed) {
+      stored.set(holder.id.value, freed);
+    }
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toHaveLength(2);
+    expect(filed[1].filedBy).toBeNull();
+    expect(stored.get(higher.id.value)?.state).toBe('filed');
+    expect(stored.get(lower.id.value)?.state).toBe('surfaced');
+  });
+
+  it('fills every free slot, the highest ranked first', async () => {
+    const lowest = checksPattern();
+    const highest = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+      'task_e',
+    ]);
+    const middle = checksPattern('npm run lint', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const { service, filed, stored } = checksFiling({
+      patterns: [lowest, highest, middle],
+      line: { ...CHECKS_LINE, files: true, maxOpen: 2 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toHaveLength(2);
+    expect(stored.get(highest.id.value)?.state).toBe('filed');
+    expect(stored.get(middle.id.value)?.state).toBe('filed');
+    expect(stored.get(lowest.id.value)?.state).toBe('surfaced');
+  });
+
+  it('files the longest waiting first among patterns that rank the same', async () => {
+    const later = checksPattern();
+    const earlier = checksPattern(
+      'npm run lint',
+      ['task_a', 'task_b', 'task_c'],
+      new Date(NOW.getTime() - 60_000),
+    );
+    const { service, stored } = checksFiling({
+      patterns: [later, earlier],
+      line: { ...CHECKS_LINE, files: true },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(stored.get(earlier.id.value)?.state).toBe('filed');
+    expect(stored.get(later.id.value)?.state).toBe('surfaced');
+  });
+
+  it('leaves the slot to the next pattern when one cannot be filed, and says so', async () => {
+    const refused = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const next = checksPattern('npm run lint');
+    const { service, filed, stored } = checksFiling({
+      patterns: [refused, next],
+      line: { ...CHECKS_LINE, files: true },
+      refuses: (task) => task.title.includes('npm run e2e'),
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toThrow(
+      'the task could not be filed',
+    );
+
+    expect(filed).toHaveLength(1);
+    expect(stored.get(next.id.value)?.state).toBe('filed');
+    expect(stored.get(refused.id.value)?.state).toBe('surfaced');
   });
 
   it('shows the task it would file, and the work stations it can go to, before filing it', async () => {
@@ -401,7 +509,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     const pattern = checksPattern();
     const { service, filed, stored } = checksFiling({ patterns: [pattern] });
 
-    await service.fileAutomatically(pattern.id);
+    await service.fillSlots(CHECKS_LINE.id);
 
     expect(filed).toEqual([]);
     expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
@@ -543,7 +651,12 @@ const watchedCorrections = (): Pattern =>
     surfaces: true,
   });
 
-const watchedFiling = (patterns: Pattern[]) => {
+const watchedFiling = (
+  patterns: Pattern[],
+  merged: readonly MergedPullRequest[] = [],
+  line: MaintainedLine = CHECKS_LINE,
+  mergedSince: readonly MergedPullRequest[] = [],
+) => {
   const stored = new Map(patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
 
@@ -559,12 +672,18 @@ const watchedFiling = (patterns: Pattern[]) => {
         },
       }),
       partial<CorrectionRepository>({ find: async () => [] }),
-      { line: async () => CHECKS_LINE, all: async () => [CHECKS_LINE] },
+      { line: async () => line, all: async () => [line] },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
           return TaskId.of('task_fix');
         },
+        mergedPullRequests: async (taskIds) =>
+          merged.filter((each) =>
+            taskIds.some((taskId) => taskId.equals(each.taskId)),
+          ),
+        tasksMergedAt: async (_stationIds, since) =>
+          mergedSince.filter((each) => each.mergedAt > since),
       }),
       partial<RoutesPort>({}),
       { now: () => NOW, sleep: async () => {} },
@@ -602,5 +721,72 @@ describe('filing a pattern of corrections that is still watched', () => {
       MaintenanceSlotsFullError,
     );
     expect(stored.get(pattern.id.value)?.state).toBe('watching');
+  });
+});
+
+const MERGED_AFTER = {
+  taskId: TaskId.of('task_a'),
+  url: 'https://github.com/acme/api/pull/135',
+  mergedAt: new Date(NOW.getTime() + 60 * 60 * 1000),
+};
+
+const CLEAN_SINCE = [1, 2, 3].map((each) => ({
+  taskId: TaskId.of(`task_later_${each}`),
+  url: `https://github.com/acme/api/pull/${200 + each}`,
+  mergedAt: new Date(NOW.getTime() + (1 + each) * 60 * 60 * 1000),
+}));
+
+describe('filing a pattern whose corrections a merged change possibly fixed', () => {
+  it('warns in the draft, and has the brief check whether the merged change removed the cause first', async () => {
+    const pattern = watchedCorrections();
+    const { service } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE,
+    );
+
+    const draft = await service.draft(pattern.id);
+
+    expect(draft.addressed).toEqual({
+      corrections: 1,
+      pullRequest: 'https://github.com/acme/api/pull/135',
+      tasksSince: 3,
+    });
+    expect(draft.description).toContain(
+      '## Addressed before\n\nThe correction above was fixed on its task in https://github.com/acme/api/pull/135. No one has corrected the same mistake on the 3 tasks merged since at the same stations.',
+    );
+    expect(draft.description).toContain(
+      'If it did, make no change, and say in your hand-over note which change removed it.',
+    );
+  });
+
+  it('neither warns nor adds the section while too few tasks merged since', async () => {
+    const pattern = watchedCorrections();
+    const { service } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE.slice(1),
+    );
+
+    const draft = await service.draft(pattern.id);
+
+    expect(draft.addressed).toBeNull();
+    expect(draft.description).not.toContain('## Addressed before');
+  });
+
+  it('still files it when a person asks, with the section in the brief', async () => {
+    const pattern = watchedCorrections();
+    const { service, filed } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE,
+    );
+
+    await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(filed[0]?.description).toContain('## Addressed before');
   });
 });

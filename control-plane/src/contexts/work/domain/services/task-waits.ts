@@ -7,7 +7,6 @@ import {
   MessageEffect,
   type MessagedTask,
   type MessageOutcome,
-  TO_THE_TASK,
 } from '@work/domain/services/message-effect';
 
 export interface ViewerWaiting {
@@ -19,7 +18,7 @@ export const TaskWaits = {
   forViewer(
     task: MessagedTask,
     viewer: ConversationViewer,
-    to: MessageAddress = TO_THE_TASK,
+    to: MessageAddress = MessageEffect.toTask(task),
   ): ViewerWaiting {
     return {
       waitingForYou:

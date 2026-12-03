@@ -33,15 +33,17 @@ describe('stageOf', () => {
         failure: null,
         completedAt: null,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
-    ).toEqual({ kind: 'generating' });
+    ).toEqual({ kind: 'generating', held: false });
     expect(
       stageOf({
         state: 'ready',
         failure: null,
         completedAt: DONE,
         redrafting: true,
+        held: false,
         ...LAYOUT,
       }),
     ).toEqual({
@@ -56,6 +58,7 @@ describe('stageOf', () => {
         failure: 'broke-rules',
         completedAt: DONE,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
     ).toEqual({ kind: 'failed', completedAt: DONE, failure: 'broke-rules' });
@@ -68,6 +71,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: DONE,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('is completed and generating at once');
@@ -77,6 +81,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: null,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('is completed and generating at once');
@@ -89,6 +94,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: DONE,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('has a failure that does not match its state');
@@ -98,9 +104,34 @@ describe('stageOf', () => {
         failure: 'not-generated',
         completedAt: DONE,
         redrafting: false,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('has a failure that does not match its state');
+  });
+
+  it('takes back a held stack only while it is generating', () => {
+    expect(
+      stageOf({
+        state: 'generating',
+        failure: null,
+        completedAt: null,
+        redrafting: false,
+        held: true,
+        ...LAYOUT,
+      }),
+    ).toEqual({ kind: 'generating', held: true });
+    expect(() =>
+      stageOf({
+        state: 'ready',
+        failure: null,
+        completedAt: DONE,
+        redrafting: false,
+        held: true,
+        cohorts: [COHORT],
+        removed: [],
+      }),
+    ).toThrow('is held back from drafting, yet is already drafted');
   });
 
   it('rejects a stack redrafted while it is not ready', () => {
@@ -110,6 +141,7 @@ describe('stageOf', () => {
         failure: 'not-generated',
         completedAt: DONE,
         redrafting: true,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('is redrafted while failed');
@@ -119,6 +151,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: null,
         redrafting: true,
+        held: false,
         ...LAYOUT,
       }),
     ).toThrow('is redrafted while generating');
@@ -131,6 +164,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: null,
         redrafting: false,
+        held: false,
         cohorts: [COHORT],
         removed: [],
       }),
@@ -141,6 +175,7 @@ describe('stageOf', () => {
         failure: 'not-generated',
         completedAt: DONE,
         redrafting: false,
+        held: false,
         cohorts: [COHORT],
         removed: [],
       }),
@@ -154,6 +189,7 @@ describe('stageOf', () => {
         failure: null,
         completedAt: null,
         redrafting: false,
+        held: false,
         cohorts: [],
         removed: [REMOVED],
       }),
@@ -164,6 +200,7 @@ describe('stageOf', () => {
         failure: 'not-generated',
         completedAt: DONE,
         redrafting: false,
+        held: false,
         cohorts: [],
         removed: [REMOVED],
       }),

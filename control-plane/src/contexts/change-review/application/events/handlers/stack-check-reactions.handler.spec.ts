@@ -88,13 +88,18 @@ const stackWith = (request: CheckRequest | null) =>
     now: NOW,
   }).propose([cohort([['h1'], ['h2']])], LATER);
 
-const reacting = (stack: ChangeStack | null, check: StackCheck | null) => {
+const reacting = (
+  stack: ChangeStack | null,
+  check: StackCheck | null,
+  taskStacks: readonly ChangeStack[] = stack ? [stack] : [],
+) => {
   const added: StackCheck[] = [];
   const saved: StackCheck[] = [];
   const savedStacks: ChangeStack[] = [];
 
   const stacks = partial<ChangeStackRepository>({
     find: async () => stack,
+    ofTask: async () => taskStacks,
     save: async (each: ChangeStack) => {
       savedStacks.push(each);
     },
@@ -168,6 +173,51 @@ describe('StackCheckReactions', () => {
     await reactions.onLayersFailed(STACK);
 
     expect(savedStacks[0]?.redrafting).toBe(true);
+  });
+
+  it('redrafts no stack a newer one of its task superseded, and keeps its checked layers', async () => {
+    const stack = stackWith(CheckRequest.of('npm test', null));
+    const newer = ChangeStack.startGeneration({
+      id: ChangeStackId.of('stack-2'),
+      origin: StackOrigin.run(RunId.of('run-2')),
+      taskId: TASK,
+      teamOfRun: null,
+      trial: false,
+      checkouts: 1,
+      workspaceId: WorkspaceId.of('workspace-1'),
+      owner: 'acme',
+      repository: null,
+      base: null,
+      diff: DIFF,
+      facts: StackFacts.of({ hunks: [], links: [], imports: [] }),
+      request: null,
+      now: LATER,
+    });
+    const failing = checkFor(stack)
+      .claimedFor(CHECKER, RunnerOffer.none(), LATER)
+      .recordResult(
+        CHECKER,
+        { steps: stack.checkSteps(stack.entries()), layers: stack.layers() },
+        [
+          { step: 'whole', passed: true, output: '', durationMs: 1 },
+          {
+            step: stack.layers()[0],
+            passed: false,
+            output: 'no',
+            durationMs: 1,
+          },
+        ],
+        LATER,
+      );
+    const { reactions, saved, savedStacks } = reacting(stack, failing, [
+      stack,
+      newer,
+    ]);
+
+    await reactions.onLayersFailed(STACK);
+
+    expect(savedStacks).toEqual([]);
+    expect(saved[0]?.status).toBe('checked');
   });
 
   it('hands the redrafted layers to the check', async () => {

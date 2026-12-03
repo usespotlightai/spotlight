@@ -10,6 +10,7 @@ import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-r
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
+import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
@@ -33,6 +34,7 @@ import { SearchIterationRequested } from '@replays/domain/events/search-iteratio
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
+import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
@@ -88,6 +90,7 @@ import { ReplaysRequester } from '@replays/domain/value-objects/replays-requeste
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
@@ -155,6 +158,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchIteration,
   SearchProposal,
   SearchReplay,
+  SearchAsk,
   SearchRequest,
   SearchStartDetail,
   OracleReference,
@@ -191,6 +195,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchHoldingOutRequested,
   SearchIterationRequested,
   SearchStarted,
+  SearchStopRequested,
   SearchCandidatePicked,
   SearchPickDeclined,
   SearchReplaysPlanned,
@@ -201,6 +206,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchPolicy,
   ReplayedPeriod,
   ReplayCheckStarted,
+  ReplayCheckStopRequested,
   StationHashes,
   PlannedLine,
   PlannedChanges,

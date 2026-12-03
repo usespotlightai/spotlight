@@ -12,7 +12,11 @@ import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T22:50:00.000Z');
 
-const watching = (id: string, line = 'line_1'): Pattern =>
+const watching = (
+  id: string,
+  line = 'line_1',
+  concerns: 'change' | 'pull-request' = 'change',
+): Pattern =>
   Pattern.ofCorrection({
     id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -21,6 +25,7 @@ const watching = (id: string, line = 'line_1'): Pattern =>
     key: `key-of-${id}`,
     summary: 'The agent writes a bare "not found"',
     type: 'codebase',
+    concerns,
     member: {
       correctionId: CorrectionId.of(`${id}_1`),
       taskId: TaskId.of(`task_of_${id}`),
@@ -93,5 +98,14 @@ describe('absorbing one of two patterns that name the same mistake', () => {
     ).toBeNull();
     const one = watching('a');
     expect(patternAbsorptionOf(one, one)).toBeNull();
+  });
+
+  it('absorbs nothing between a pattern about the change and one about the pull request’s text (R8-22b)', () => {
+    expect(
+      patternAbsorptionOf(
+        watching('a'),
+        watching('b', 'line_1', 'pull-request'),
+      ),
+    ).toBeNull();
   });
 });

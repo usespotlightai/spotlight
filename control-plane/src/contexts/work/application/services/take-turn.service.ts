@@ -11,6 +11,7 @@ import type { LifecycleHooksPort } from '@work/application/ports/lifecycle-hooks
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
 import type { TaskViewsPort } from '@work/application/ports/task-views.port';
+import type { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { LineResuming } from '@work/application/services/line-resuming.service';
 import type { ResumeTaskRun } from '@work/application/services/resume-task-run.service';
@@ -41,6 +42,7 @@ export class TakeTurn {
     private readonly readings: RunJournalReadingsPort,
     private readonly resuming: ResumeTaskRun,
     private readonly lineResuming: LineResuming,
+    private readonly claims: ClaimEvidence,
   ) {}
 
   async take(runId: RunId, attempt: number): Promise<void> {
@@ -107,6 +109,9 @@ export class TakeTurn {
             task.lastPersonNoteAt,
           ),
       stopRequested: turn.stopRequested,
+      unbacked: outcome.handsOver
+        ? await this.claims.unbackedIn(runId, handover)
+        : [],
     });
 
     if (decision.kind === 'resume') {

@@ -104,6 +104,7 @@ type LineCommentDetails = {
   readonly body: string;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  readonly commitId: string | null;
 } & CommentPlace;
 
 export interface PullRequestComment {
@@ -587,6 +588,7 @@ export class PullRequest extends EventRecorder {
             byBot: review.byBot,
             outside: said.outside,
             submittedAt: review.at,
+            commitId: said.commitId,
           }),
         )
       : recorded;

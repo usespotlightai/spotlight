@@ -76,12 +76,14 @@ describe('GitHubWebhookParser', () => {
         branch: 'spotlight/task_1',
         pullRequest: 'https://github.com/acme/api/pull/7',
         label: null,
+        labelledWithOpening: false,
         details: null,
         reviewComment: null,
         ignoredAsBot: false,
         sentByBot: false,
         checkSuite: null,
         failedChecks: [],
+        baseChecks: null,
         closedAt: null,
       });
     });
@@ -130,6 +132,58 @@ describe('GitHubWebhookParser', () => {
           pull_request: pull({ merged: false }),
         }),
       ).toMatchObject({ activity: 'opened', label: null });
+    });
+
+    it('reads the labels a pull request opens with as labellings that came with its opening', () => {
+      const activities = (action: string) =>
+        eventsOf('pull_request', {
+          action,
+          pull_request: pull({
+            merged: false,
+            labels: [{ name: 'bug' }, { name: ' spotlight ' }, {}],
+          }),
+        }).flatMap((each) =>
+          each.kind === 'pull-request-activity'
+            ? [
+                [
+                  each.activity.activity,
+                  each.activity.label,
+                  each.activity.labelledWithOpening,
+                ],
+              ]
+            : [],
+        );
+
+      expect(activities('opened')).toEqual([
+        ['opened', null, false],
+        ['labelled', 'bug', true],
+        ['labelled', 'spotlight', true],
+      ]);
+      expect(activities('ready_for_review')).toEqual([
+        ['opened', null, false],
+        ['labelled', 'bug', false],
+        ['labelled', 'spotlight', false],
+      ]);
+    });
+
+    it('says whether a labelling came with the opening of the pull request', () => {
+      const labelled = (updatedAt: string) =>
+        activity('pull_request', {
+          action: 'labeled',
+          label: { name: 'spotlight' },
+          pull_request: pull({
+            merged: false,
+            created_at: '2026-12-03T00:47:44Z',
+            updated_at: updatedAt,
+          }),
+        });
+
+      expect(labelled('2026-12-03T00:47:46Z')).toMatchObject({
+        labelledWithOpening: true,
+      });
+      expect(labelled('2026-12-03T00:55:44Z')).toMatchObject({
+        labelledWithOpening: false,
+      });
     });
 
     it('says nothing of a pull request edited or pushed to', () => {
@@ -421,6 +475,7 @@ describe('GitHubWebhookParser', () => {
             body: '',
             user: { login: 'ada', type: 'User' },
             submitted_at: '2026-09-21T09:30:00Z',
+            commit_id: 'abc1234def',
           },
         }).filter((each) => each.kind === 'pull-request-reviewed'),
       ).toEqual([
@@ -435,6 +490,7 @@ describe('GitHubWebhookParser', () => {
           byBot: false,
           outside: true,
           submittedAt: new Date('2026-09-21T09:30:00Z'),
+          commitId: 'abc1234def',
         },
       ]);
     });
@@ -478,6 +534,7 @@ describe('GitHubWebhookParser', () => {
         pullRequest: null,
         checkSuite: null,
         failedChecks: [],
+        baseChecks: null,
         closedAt: null,
       });
     });
@@ -537,6 +594,7 @@ describe('GitHubWebhookParser', () => {
         activity: 'checks-failed',
         branch: 'feature/login',
         pullRequest: 'https://github.com/acme/api/pull/7',
+        checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
       });
     });
 
@@ -1204,6 +1262,7 @@ describe('GitHubWebhookParser', () => {
       user: { login: 'octocat' },
       author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
+      commit_id: 'abc1234def',
     };
 
     it('reads a review comment made, changed or deleted on a pull request', () => {
@@ -1226,6 +1285,7 @@ describe('GitHubWebhookParser', () => {
             outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
+            commitId: 'abc1234def',
           },
           snapshot: null,
         },

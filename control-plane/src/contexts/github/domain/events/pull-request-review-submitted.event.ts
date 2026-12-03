@@ -11,6 +11,7 @@ export interface SubmittedReview {
   readonly byBot: boolean;
   readonly outside: boolean;
   readonly submittedAt: Date | null;
+  readonly commitId: string | null;
 }
 
 export class PullRequestReviewSubmitted implements DomainEvent {
@@ -23,4 +24,4 @@ export class PullRequestReviewSubmitted implements DomainEvent {
   ) {}
 }
 
-export type ReviewSaid = Pick<SubmittedReview, 'body' | 'outside'>;
+export type ReviewSaid = Pick<SubmittedReview, 'body' | 'outside' | 'commitId'>;

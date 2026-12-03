@@ -1,4 +1,5 @@
 import { InvalidCorrectionError } from '@maintenance/domain/exceptions/invalid-correction.error';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { CorrectionPatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 const KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -13,6 +14,8 @@ export interface PatternNaming {
   readonly key: string;
   readonly summary: string;
   readonly type: CorrectionPatternType;
+  // A change unless the grouper says the mistake is in the pull request's own text.
+  readonly concerns?: PatternConcern;
 }
 
 export type CorrectionClassification =
@@ -45,7 +48,12 @@ const namingOf = (input: PatternNaming): PatternNaming => {
     );
   }
 
-  return { key: patternKeyOf(input.key), summary, type: input.type };
+  return {
+    key: patternKeyOf(input.key),
+    summary,
+    type: input.type,
+    ...(input.concerns ? { concerns: input.concerns } : {}),
+  };
 };
 
 export const patternClassification = (

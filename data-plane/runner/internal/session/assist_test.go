@@ -137,20 +137,41 @@ func TestSearchesAndReplaysRecordNoDecision(t *testing.T) {
 			written := run(t, callingAll(t, ""), adjust)
 
 			output := agentOutput(t, written)
-			for _, want := range []string{
-				"decisions 422 a " + name + " may not record a decision",
-				"maintenance/checks 422 a " + name + " may not record a maintenance check",
-			} {
-				if !strings.Contains(output, want) {
-					t.Errorf("the agent wrote %q, missing %q", output, want)
-				}
+			if want := "decisions 422 a " + name + " may not record a decision"; !strings.Contains(output, want) {
+				t.Errorf("the agent wrote %q, missing %q", output, want)
 			}
 			written.mu.Lock()
 			defer written.mu.Unlock()
-			if len(written.decided) != 0 || len(written.checked) != 0 {
-				t.Errorf("decided %+v, checked %+v", written.decided, written.checked)
+			if len(written.decided) != 0 {
+				t.Errorf("decided %+v", written.decided)
 			}
 		})
+	}
+}
+
+func TestASearchRecordsNoMaintenanceCheck(t *testing.T) {
+	written := run(t, callingAll(t, ""), searching)
+
+	if want := "maintenance/checks 422 a search may not record a maintenance check"; !strings.Contains(agentOutput(t, written), want) {
+		t.Errorf("the agent wrote %q, missing %q", agentOutput(t, written), want)
+	}
+	written.mu.Lock()
+	defer written.mu.Unlock()
+	if len(written.checked) != 0 {
+		t.Errorf("checked %+v", written.checked)
+	}
+}
+
+func TestAReplayGetsItsMaintenanceCheckTalliedByTheControlPlane(t *testing.T) {
+	written := run(t, callingAll(t, ""), func(o *runOptions) { o.replay = &protocol.Replay{} })
+
+	if want := `maintenance/checks 200 {"caught":0,"missed":0,"tooWide":0,"notCheckable":0}`; !strings.Contains(agentOutput(t, written), want) {
+		t.Errorf("the agent wrote %q, missing %q", agentOutput(t, written), want)
+	}
+	written.mu.Lock()
+	defer written.mu.Unlock()
+	if len(written.checked) != 1 || written.checked[0].Command != "make lint" {
+		t.Errorf("checked %+v", written.checked)
 	}
 }
 

@@ -99,6 +99,7 @@ const routes: RoutesPort = {
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
   progress: async () => searchProgress,
+  withdraw: async () => undefined,
 };
 
 let app: INestApplication;
@@ -345,7 +346,7 @@ describe('maintenance from an unused skill', () => {
     });
     expect(notice.points).toEqual([
       ENDED_BECAUSE,
-      'Nothing fixes the pattern now. Change the station config by hand, or dismiss the pattern.',
+      'Nothing fixes the pattern now. Change the station config by hand and mark the pattern fixed in the station config, so Spotlight checks the change, or dismiss the pattern.',
     ]);
 
     searchProgress = { state: 'searching' };

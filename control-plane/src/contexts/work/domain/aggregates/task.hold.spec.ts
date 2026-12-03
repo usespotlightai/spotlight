@@ -16,6 +16,7 @@ import { Task } from '@work/domain/aggregates/task.aggregate';
 import { TaskNote } from '@work/domain/entities/task-note.entity';
 import { LineResumed } from '@work/domain/events/line-resumed.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
+import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskAsked } from '@work/domain/events/task-asked.event';
 import { TaskFailed } from '@work/domain/events/task-failed.event';
 import { TaskHeld } from '@work/domain/events/task-held.event';
@@ -1181,6 +1182,30 @@ describe('a message to a station run', () => {
     expect(sent.openHold).toBeNull();
     expect(sent.assignee).toEqual(LEON);
     expect(sent.pendingConversation).not.toBeNull();
+  });
+
+  it('answers the question its current run waits on with a message to the task itself, as a message to that run does (R8-7)', () => {
+    const asking = working().putToAPerson(
+      LINE_RUN,
+      said('Which queue should I drain?', Voice.station(LINE_RUN)),
+    );
+    asking.pullEvents();
+    const words = said('Use a bounded queue.', Voice.person(LEON));
+
+    expect(asking.holdsOnMessage(null, Voice.person(LEON), null, line)).toBe(
+      false,
+    );
+
+    const sent = asking.receiveMessage(null, words, null, {
+      person: LEON,
+      team: ACTING,
+    });
+
+    expect(sent.openHold).toBeNull();
+    expect(sent.pendingConversation).toBeNull();
+    expect(sent.pullEvents()).toContainEqual(
+      new TaskAnswered(sent.id, sent.workspaceId, LINE_RUN, null),
+    );
   });
 
   it('does not hold the task for what the line or a station says', () => {

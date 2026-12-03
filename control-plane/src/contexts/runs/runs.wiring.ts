@@ -178,7 +178,10 @@ import { RUN_JOURNAL } from '@runs/application/ports/run-journal.port';
 import { RUN_JOURNALS } from '@runs/application/ports/run-journals.port';
 import { RUN_LEASES } from '@runs/application/ports/run-leases.port';
 import { RUN_PROGRESS } from '@runs/application/ports/run-progress.port';
-import { RUN_REQUESTER_LABELS } from '@runs/application/ports/run-requester-labels.port';
+import {
+  RUN_REQUESTER_LABELS,
+  RUN_REQUESTER_PURPOSES,
+} from '@runs/application/ports/run-requester-labels.port';
 import { RUN_START_GATES } from '@runs/application/ports/run-start-gates.port';
 import type { RunStreamPort } from '@runs/application/ports/run-stream.port';
 import { RUN_STREAM } from '@runs/application/ports/run-stream.port';
@@ -655,6 +658,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: RUN_REQUESTER_LABELS, useExisting: RunRequesterLabels },
+  { provide: RUN_REQUESTER_PURPOSES, useExisting: RunRequesterLabels },
 
   {
     provide: RunTitles,
