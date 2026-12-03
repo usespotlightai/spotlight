@@ -671,6 +671,22 @@ describe('StationTrials', () => {
       },
     ],
     [
+      'asked-a-person',
+      () => {
+        taskNotes = [
+          TaskNote.of({
+            position: NotePosition.of(0),
+            station: StationName.of('Build'),
+            stationId: BUILD,
+            body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
+            at: NOW,
+            voice: Voice.station(ORIGINAL),
+            kind: 'asked',
+          }),
+        ];
+      },
+    ],
+    [
       'cannot-start',
       () => {
         candidate = candidateOf(LINE, BUILD, {

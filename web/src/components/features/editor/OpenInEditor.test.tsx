@@ -205,6 +205,32 @@ describe.each(presentations)('%s', (name, renderControl) => {
     expect(screen.queryByText('Set up this computer once')).toBeNull();
   });
 
+  it('stops watching once the editor connects, and does not show the setup again later', () => {
+    vi.useFakeTimers();
+    const { rerender } = renderControl();
+
+    fireEvent.click(screen.getByRole('link', { name: 'Open in VS Code' }));
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    connection.answer = { data: true };
+    rerender(
+      name === 'OpenInEditor' ? (
+        <OpenInEditor slug="acme" target={task} />
+      ) : (
+        <OpenInEditorRow slug="acme" target={task} />
+      ),
+    );
+    expect(connection.watched.at(-1)).toBe(false);
+
+    connection.answer = { data: undefined };
+    act(() => {
+      vi.advanceTimersByTime(10 * 60_000);
+    });
+
+    expect(screen.queryByText('Set up this computer once')).toBeNull();
+  });
+
   it('stops watching after 10 minutes and shows nothing then', () => {
     vi.useFakeTimers();
     const { rerender } = renderControl();

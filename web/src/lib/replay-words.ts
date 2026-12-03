@@ -175,12 +175,21 @@ const ANSWER_DEFINITION =
 
 type OracleReading = NonNullable<SetHealth['oracle']>;
 
-const LOST: readonly string[] = ['stopped', 'ceiling-reached', 'gone'];
+type ReferenceState = NonNullable<OracleReading['referenceState']>;
+
+const LOST = {
+  queued: false,
+  running: false,
+  finished: false,
+  stopped: true,
+  'ceiling-reached': true,
+  gone: true,
+} satisfies Record<ReferenceState, boolean>;
 
 const oracleLost = (oracle: OracleReading): boolean =>
   oracle.state === 'stopped' ||
   oracle.state === 'ceiling-reached' ||
-  (oracle.referenceState !== null && LOST.includes(oracle.referenceState));
+  (oracle.referenceState !== null && LOST[oracle.referenceState]);
 
 const liveRoomReading = (
   saturation: SetHealth['saturation'],

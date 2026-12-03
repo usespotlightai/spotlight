@@ -26,7 +26,7 @@ describe('visiblePaths', () => {
         tab('b', '/w/acme/team/team_1/runs?state=failed'),
       ],
       activeId: 'a',
-      splitId: 'b',
+      split: { id: 'b', side: 'right' },
     });
     const keys: string[] = [];
 

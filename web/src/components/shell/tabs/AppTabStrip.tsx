@@ -26,7 +26,7 @@ const STRIP_SPACING: CSSProperties & Record<`--${string}`, string> = {
 type AppTabStripProps = {
   tabs: readonly AppTab[];
   activeId: string;
-  splitId?: string;
+  splitId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
   canGoBack: boolean;

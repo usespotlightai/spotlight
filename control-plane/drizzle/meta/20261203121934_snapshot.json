@@ -1,6 +1,6 @@
 {
-  "id": "221f0941-f603-4128-ab47-f6037ea99910",
-  "prevId": "0ef9937c-de07-4667-bc64-8719882a9138",
+  "id": "06bc966d-6901-4fd1-9150-227617149eb6",
+  "prevId": "a4a4b01c-aa3b-48c1-ab64-8af5a4a420c4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -16147,6 +16147,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "pass_rule": {
+          "name": "pass_rule",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "measured_at": {
           "name": "measured_at",
           "type": "timestamp (3) with time zone",
@@ -24247,6 +24253,7 @@
         "archive-gone",
         "attachments-gone",
         "answer-gone",
+        "asked-a-person",
         "repository-gone",
         "repository-missing",
         "not-at-the-station",

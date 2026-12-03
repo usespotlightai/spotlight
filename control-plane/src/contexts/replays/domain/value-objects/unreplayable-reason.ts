@@ -8,6 +8,7 @@ export const UNREPLAYABLE_REASONS = [
   'archive-gone',
   'attachments-gone',
   'answer-gone',
+  'asked-a-person',
   'repository-gone',
   'repository-missing',
   'not-at-the-station',

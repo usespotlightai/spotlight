@@ -63,6 +63,7 @@ interface CalibrationRead {
     readonly pairedTasks: number;
     readonly discordantTasks: number;
     readonly discordance: number | null;
+    readonly passRule: Record<string, unknown> | null;
   } | null;
   readonly measuringReplayId: string | null;
   readonly refuses: boolean;
@@ -236,8 +237,8 @@ const endReplay = async (
           judging: {
             verdict: {
               reference: true,
-              claimResults: [],
-              claims: [],
+              claimResults: [true, scored],
+              claims: ['Does the task.', 'Says what it tested.'],
               passThreshold: 1,
               model: 'stub/judge',
               reasons: [],
@@ -449,7 +450,16 @@ describe('a station’s replay calibration', () => {
       pairedTasks: TASKS,
       discordantTasks: 3,
       discordance: 0.3,
+      passRule: {
+        claims: 2,
+        matchedRuns: 2 * TASKS,
+        claimsMet: [2 * TASKS, 9],
+        passThreshold: 0.5,
+        succeededAtThreshold: 9,
+        successAtThreshold: 0.45,
+      },
     });
+    expect(row.passRule).toMatchObject({ passThreshold: 0.5 });
     expect(calibration.status).toBe('off-live');
     expect(calibration.shortfalls).toEqual(['success', 'discordance']);
     expect(calibration.measuringReplayId).toBeNull();

@@ -4,9 +4,10 @@ import { send } from '@/lib/send';
 type UploadAttachmentInput = {
   slug: string;
   file: File;
+  signal: AbortSignal;
 };
 
-const grant = async (slug: string, file: File) => {
+const grant = async (slug: string, file: File, signal: AbortSignal) => {
   const { data } = await grantAttachmentUpload({
     path: { slug },
     body: {
@@ -15,6 +16,7 @@ const grant = async (slug: string, file: File) => {
       size: file.size,
     },
     throwOnError: true,
+    signal,
   });
 
   return data;
@@ -23,10 +25,11 @@ const grant = async (slug: string, file: File) => {
 export const uploadAttachment = async ({
   slug,
   file,
+  signal,
 }: UploadAttachmentInput): Promise<{ id: string }> => {
-  const { id, url, headers } = await grant(slug, file);
+  const { id, url, headers } = await grant(slug, file, signal);
 
-  const put = await send(url, { method: 'PUT', headers, body: file });
+  const put = await send(url, { method: 'PUT', headers, body: file, signal });
 
   if (!put.ok) {
     throw new Error(

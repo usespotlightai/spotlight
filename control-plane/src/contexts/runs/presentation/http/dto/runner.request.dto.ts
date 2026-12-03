@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MAX_HANDOVER_ATTACHMENTS } from '@runs/domain/value-objects/handover.vo';
+import { RUN_COMPLETION_OUTCOMES } from '@runs/domain/value-objects/run-completion.vo';
 import { MAX_STARTED_CHECKOUTS } from '@runs/domain/value-objects/starting-point.vo';
 
 const ASSIGNED_ATTEMPT =
@@ -73,24 +74,21 @@ export class CompleteRunRequestDto {
   @ApiProperty({ example: 0 })
   readonly exitCode!: number;
 
-  @ApiProperty({ example: false })
-  readonly failed!: boolean;
+  @ApiProperty({
+    enum: RUN_COMPLETION_OUTCOMES,
+    example: 'ended',
+    description:
+      'How the turn ended. ended: the agent finished, exit code 0. failed: the agent failed, any other exit code. ' +
+      'setup-failed: it failed while the runner made its working copy ready, before the agent was handed the run; exit code -1. ' +
+      'timed-out: its host stopped it for running past its time, and the run is treated as a runner that went silent, as after its lease expired; exit code -1. ' +
+      'stopped: a person stopped the run rather than the agent finishing it. ' +
+      'setup-failed and timed-out carry no handover, session or heads.',
+  })
+  readonly outcome!: string;
 
   @ApiPropertyOptional({
-    example: false,
-    description:
-      'With failed: it failed before the agent was handed the run, while the runner made its working copy ready',
+    description: 'Why it failed. Only for failed, setup-failed and timed-out.',
   })
-  readonly setupFailed?: boolean;
-
-  @ApiPropertyOptional({
-    example: false,
-    description:
-      'With failed: its host stopped it for running past its time; the run is then treated as a runner that went silent, as after its lease expired',
-  })
-  readonly timedOut?: boolean;
-
-  @ApiPropertyOptional()
   readonly message?: string;
 
   @ApiPropertyOptional({ type: HandoverDto })
@@ -103,12 +101,6 @@ export class CompleteRunRequestDto {
       'remembered by the runner, because the next run may fall to another one.',
   })
   readonly sessionId?: string;
-
-  @ApiPropertyOptional({
-    example: false,
-    description: 'A person stopped the run rather than the agent finishing it.',
-  })
-  readonly stopped?: boolean;
 
   @ApiPropertyOptional({
     type: () => CheckoutHeadRequestDto,

@@ -1413,25 +1413,19 @@ export type HandoverDto = {
 
 export type CompleteRunRequestDto = {
   exitCode: number;
-  failed: boolean;
   /**
-   * With failed: it failed before the agent was handed the run, while the runner made its working copy ready
+   * How the turn ended. ended: the agent finished, exit code 0. failed: the agent failed, any other exit code. setup-failed: it failed while the runner made its working copy ready, before the agent was handed the run; exit code -1. timed-out: its host stopped it for running past its time, and the run is treated as a runner that went silent, as after its lease expired; exit code -1. stopped: a person stopped the run rather than the agent finishing it. setup-failed and timed-out carry no handover, session or heads.
    */
-  setupFailed?: boolean;
+  outcome: 'ended' | 'failed' | 'setup-failed' | 'timed-out' | 'stopped';
   /**
-   * With failed: its host stopped it for running past its time; the run is then treated as a runner that went silent, as after its lease expired
+   * Why it failed. Only for failed, setup-failed and timed-out.
    */
-  timedOut?: boolean;
   message?: string;
   handover?: HandoverDto;
   /**
    * What the harness called this conversation. Reported rather than remembered by the runner, because the next run may fall to another one.
    */
   sessionId?: string;
-  /**
-   * A person stopped the run rather than the agent finishing it.
-   */
-  stopped?: boolean;
   /**
    * The commit HEAD was at in each checkout when the turn ended, as the run received the checkouts. Sent only by runs that report their starting point.
    */
@@ -10168,6 +10162,33 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationPassRuleResponseDto = {
+  /**
+   * Claims the judge checks on each run
+   */
+  claims: number;
+  /**
+   * Scored runs whose change the judge found to do what the accepted change did
+   */
+  matchedRuns: number;
+  /**
+   * For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without
+   */
+  claimsMet: Array<number>;
+  /**
+   * The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one
+   */
+  passThreshold: number | null;
+  /**
+   * Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it
+   */
+  succeededAtThreshold: number | null;
+  /**
+   * succeededAtThreshold out of runs
+   */
+  successAtThreshold: number | null;
+};
+
 export type CalibrationReadingResponseDto = {
   /**
    * The replay of the live config it was measured from: the whole replay set, each run at least twice
@@ -10206,6 +10227,10 @@ export type CalibrationReadingResponseDto = {
    * discordantTasks out of pairedTasks
    */
   discordance: number | null;
+  /**
+   * What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured
+   */
+  passRule: CalibrationPassRuleResponseDto | null;
 };
 
 export type StationCalibrationResponseDto = {
@@ -14747,6 +14772,10 @@ export type CompleteRunErrors = {
    * Missing, no longer valid or wrong runner token
    */
   401: unknown;
+  /**
+   * An outcome that is unknown or does not fit its exit code, message, handover, session or heads
+   */
+  422: unknown;
 };
 
 export type CompleteRunResponses = {

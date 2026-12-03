@@ -25,6 +25,15 @@ import {
   setLive,
 } from '@/lib/live';
 import {
+  answerWaitOf,
+  connectionsOf,
+  firstConnection,
+  isLive,
+  type LiveConnection,
+  type LiveConnectionEvent,
+  liveConnectionMachine,
+} from '@/lib/live-connection-machine';
+import {
   LIVE_SEQUENCES_KEY,
   liveSequences,
   type Sequences,
@@ -32,8 +41,6 @@ import {
 } from '@/lib/live-sequences';
 import type { InboxNotification } from '@/lib/notifications';
 
-export const REOPEN_MS = 1_000;
-const REOPEN_LIMIT_MS = 30_000;
 export const READY_WAIT_MS = 5_000;
 export const GAP_WAIT_MS = 2_000;
 
@@ -109,13 +116,12 @@ type Listeners = Readonly<
   Record<string, (event: MessageEvent<string>) => void>
 >;
 
-interface LiveConnection {
-  readonly stream: EventSource;
+interface LiveStream {
   readonly resumed: boolean;
   close(): void;
 }
 
-const connected = (since: Sequences, listeners: Listeners): LiveConnection => {
+const connected = (since: Sequences, listeners: Listeners): LiveStream => {
   const query = sinceQuery(since);
   const stream = new EventSource(query ? `${LIVE_URL}?${query}` : LIVE_URL, {
     withCredentials: true,
@@ -126,7 +132,6 @@ const connected = (since: Sequences, listeners: Listeners): LiveConnection => {
   }
 
   return {
-    stream,
     resumed: query.length > 0,
     close: () => {
       for (const [type, listener] of Object.entries(listeners)) {
@@ -152,13 +157,17 @@ export function useLiveStream(
     const stored =
       queryClient.getQueryData<Sequences>(LIVE_SEQUENCES_KEY) ?? {};
     const pending = new Map<string, QueryKey>();
-    let current: LiveConnection | null = null;
-    let replacing: LiveConnection | null = null;
+    const sources = new Map<number, LiveStream>();
+    let live: LiveConnection = firstConnection(1);
+    let opened = 1;
+    const nextConnection = () => {
+      opened += 1;
+      return opened;
+    };
     let flushing: ReturnType<typeof setTimeout> | undefined;
     let reopening: ReturnType<typeof setTimeout> | undefined;
     let gapping: ReturnType<typeof setTimeout> | undefined;
     let waitingReady: ReturnType<typeof setTimeout> | undefined;
-    let reopenMs = REOPEN_MS;
     let settling: Promise<unknown> = Promise.resolve();
     let stopped = false;
 
@@ -223,29 +232,63 @@ export function useLiveStream(
       refreshed(null, liveSequences.applied());
     };
 
-    const replace = () => {
-      if (!replacing) {
-        replacing = open();
+    const step = (event: LiveConnectionEvent): boolean => {
+      const before = live;
+      const after = liveConnectionMachine(before, event);
+
+      if (after === before) {
+        return false;
       }
+
+      live = after;
+      const kept = new Set(connectionsOf(after));
+
+      for (const [id, source] of sources) {
+        if (!kept.has(id)) {
+          source.close();
+          sources.delete(id);
+        }
+      }
+
+      for (const id of kept) {
+        if (!sources.has(id)) {
+          sources.set(id, open(id));
+        }
+      }
+
+      if (after.state === 'waiting') {
+        reopening = setTimeout(
+          () => step({ type: 'reopen', connection: nextConnection() }),
+          after.delayMs,
+        );
+      }
+
+      setLive(isLive(after));
+
+      if (isLive(before) && !isLive(after)) {
+        setFresh(false);
+      }
+
+      return true;
     };
 
-    const ready = (connection: LiveConnection, data: string) => {
+    const replace = () => {
+      step({ type: 'replace', connection: nextConnection() });
+    };
+
+    const ready = (id: number, source: LiveStream, data: string) => {
+      if (!step({ type: 'ready', connection: id })) {
+        return;
+      }
+
       const { complete, heads } = readyOf(data);
 
       clearTimeout(waitingReady);
       waitingReady = undefined;
-      setLive(true);
-      reopenMs = REOPEN_MS;
-
-      if (connection === replacing) {
-        current?.close();
-        current = connection;
-        replacing = null;
-      }
 
       if (complete) {
         liveSequences.caughtUp(heads);
-      } else if (connection.resumed) {
+      } else if (source.resumed) {
         liveSequences.restarted(heads);
         refetchEverything();
       } else {
@@ -305,52 +348,34 @@ export function useLiveStream(
       }
     };
 
-    const lost = (connection: LiveConnection) => {
-      connection.close();
-
-      if (connection === replacing) {
-        replacing = null;
-        return;
-      }
-
-      if (connection !== current) {
-        return;
-      }
-
-      setLive(false);
-      setFresh(false);
-      current = replacing;
-      replacing = null;
-
-      if (!current) {
-        reopening = setTimeout(() => {
-          current = open();
-        }, reopenMs);
-        reopenMs = Math.min(reopenMs * 2, REOPEN_LIMIT_MS);
-      }
-    };
-
-    function open(): LiveConnection {
-      const answering = setTimeout(() => {
-        if (connection === replacing) {
-          connection.close();
-          replacing = null;
-          watchGap();
-        }
-      }, READY_WAIT_MS);
-      const connection: LiveConnection = connected(liveSequences.applied(), {
+    function open(id: number): LiveStream {
+      const answering = setTimeout(
+        () => {
+          if (step({ type: 'unanswered', connection: id })) {
+            watchGap();
+          }
+        },
+        answerWaitOf(live, READY_WAIT_MS),
+      );
+      const source = connected(liveSequences.applied(), {
         ready: (event) => {
           clearTimeout(answering);
-          ready(connection, event.data);
+          ready(id, source, event.data);
         },
         changed,
         resync: replace,
         reopen: replace,
         notification,
-        error: () => lost(connection),
+        error: () => step({ type: 'lost', connection: id }),
       });
 
-      return connection;
+      return {
+        resumed: source.resumed,
+        close: () => {
+          clearTimeout(answering);
+          source.close();
+        },
+      };
     }
 
     liveSequences.reset(stored);
@@ -364,7 +389,9 @@ export function useLiveStream(
       }, READY_WAIT_MS);
     }
 
-    current = open();
+    for (const id of connectionsOf(live)) {
+      sources.set(id, open(id));
+    }
 
     return () => {
       stopped = true;
@@ -372,8 +399,10 @@ export function useLiveStream(
       clearTimeout(reopening);
       clearTimeout(gapping);
       clearTimeout(waitingReady);
-      current?.close();
-      replacing?.close();
+      for (const source of sources.values()) {
+        source.close();
+      }
+      sources.clear();
       setLive(false);
       setFresh(false);
     };

@@ -1,6 +1,6 @@
 import { useCommands } from '@/hooks/useCommands';
 import { type FocusWithinResult, useFocusWithin } from '@/hooks/useFocusWithin';
-import type { ApprovalMode } from '@/lib/approval';
+import type { ApprovalMode } from '@/lib/approval-card-machine';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ApproveKey = {

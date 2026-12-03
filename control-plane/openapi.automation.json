@@ -10233,6 +10233,51 @@
           "replayRunsAtOnce"
         ]
       },
+      "CalibrationPassRuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "claims": {
+            "type": "number",
+            "description": "Claims the judge checks on each run"
+          },
+          "matchedRuns": {
+            "type": "number",
+            "description": "Scored runs whose change the judge found to do what the accepted change did"
+          },
+          "claimsMet": {
+            "description": "For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "passThreshold": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.8,
+            "description": "The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one"
+          },
+          "succeededAtThreshold": {
+            "type": "number",
+            "nullable": true,
+            "description": "Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it"
+          },
+          "successAtThreshold": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.86,
+            "description": "succeededAtThreshold out of runs"
+          }
+        },
+        "required": [
+          "claims",
+          "matchedRuns",
+          "claimsMet",
+          "passThreshold",
+          "succeededAtThreshold",
+          "successAtThreshold"
+        ]
+      },
       "CalibrationReadingResponseDto": {
         "type": "object",
         "properties": {
@@ -10280,6 +10325,16 @@
             "nullable": true,
             "example": 0.2,
             "description": "discordantTasks out of pairedTasks"
+          },
+          "passRule": {
+            "nullable": true,
+            "description": "What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationPassRuleResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -10292,7 +10347,8 @@
           "success",
           "pairedTasks",
           "discordantTasks",
-          "discordance"
+          "discordance",
+          "passRule"
         ]
       },
       "StationCalibrationResponseDto": {

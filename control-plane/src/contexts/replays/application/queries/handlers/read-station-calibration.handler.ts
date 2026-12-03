@@ -4,6 +4,7 @@ import type { ReplayCalibrations } from '@replays/application/services/replay-ca
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
+import { successAtThresholdOf } from '@replays/domain/services/accepted-pass-rule';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -27,6 +28,13 @@ const calibrationView = (
       rubricVersion: calibration.rubricVersion,
       measuredAt: calibration.measuredAt.toISOString(),
       ...calibration.figures,
+      passRule: calibration.passRule && {
+        ...calibration.passRule,
+        successAtThreshold: successAtThresholdOf(
+          calibration.passRule,
+          calibration.figures.runs,
+        ),
+      },
     },
     measuringReplayId: status.measuring?.value ?? null,
     refuses: standard.refuses,

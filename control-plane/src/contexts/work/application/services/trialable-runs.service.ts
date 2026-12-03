@@ -61,6 +61,7 @@ const summaryOf = (
       archive: TrialabilityMapper.archiveOf(run),
       briefed: ran?.briefed ?? false,
       taskExists: ran?.taskExists ?? false,
+      askedAPerson: ran?.askedAPerson ?? false,
     },
     onLineOf(run, ran, line),
   );
