@@ -16,7 +16,10 @@ import type {
   PullRequestSize,
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
-import { ignoredAsBot } from '@github/domain/services/pull-request-activity-policy';
+import {
+  ignoredAsBot,
+  labelledWithOpening,
+} from '@github/domain/services/pull-request-activity-policy';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
@@ -111,6 +114,7 @@ interface Pull extends DetailsPayload {
   readonly changed_files?: unknown;
   readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
   readonly base?: { readonly sha?: unknown };
+  readonly labels?: readonly { readonly name?: unknown }[];
 }
 
 interface CommentPayload {
@@ -291,6 +295,28 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   ];
 };
 
+const labelsOnOpening = (
+  payload: Payload,
+  opening: PullRequestActivity,
+): PullRequestActivity[] =>
+  opening.activity === 'opened'
+    ? (payload.pull_request?.labels ?? []).flatMap((each) => {
+        const label = text(each.name)?.trim();
+
+        return nonEmpty(label)
+          ? [
+              {
+                ...opening,
+                activity: 'labelled' as const,
+                label,
+                labelledWithOpening: payload.action === 'opened',
+                ignoredAsBot: ignoredAsBot('labelled', opening.sentByBot),
+              },
+            ]
+          : [];
+      })
+    : [];
+
 const pullRequestActivity = (
   event: string | undefined,
   payload: Payload,
@@ -321,6 +347,12 @@ const pullRequestActivity = (
       activity === 'labelled'
         ? (text(payload.label?.name)?.trim() ?? null)
         : null,
+    labelledWithOpening:
+      activity === 'labelled' &&
+      labelledWithOpening(
+        writtenAt(payload.pull_request?.created_at),
+        writtenAt(payload.pull_request?.updated_at),
+      ),
     details:
       detailsOf(payload.pull_request, mergedIn(payload)) ??
       detailsOf(payload.issue, mergedIn(payload)),
@@ -340,7 +372,12 @@ const pullRequestActivity = (
         : null,
   };
 
-  return [{ kind: 'pull-request-activity', activity: read }];
+  return [read, ...labelsOnOpening(payload, read)].map(
+    (each): WebhookEvent => ({
+      kind: 'pull-request-activity',
+      activity: each,
+    }),
+  );
 };
 
 const counted = (value: unknown): number | null =>

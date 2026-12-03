@@ -57,6 +57,7 @@ export interface PullRequestActivity {
   readonly branch: string | null;
   readonly pullRequest: string | null;
   readonly label: string | null;
+  readonly labelledWithOpening: boolean;
   readonly details: PullRequestDetails | null;
   readonly reviewComment: PullRequestReviewComment | null;
   readonly ignoredAsBot: boolean;

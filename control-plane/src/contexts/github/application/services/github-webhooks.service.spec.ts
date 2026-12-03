@@ -56,6 +56,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     branch: 'spotlight/task_1',
     pullRequest: 'https://github.com/acme/api/pull/7',
     label: null,
+    labelledWithOpening: false,
     details: null,
     reviewComment: null,
     ignoredAsBot: false,

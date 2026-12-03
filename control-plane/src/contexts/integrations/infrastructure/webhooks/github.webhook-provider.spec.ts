@@ -16,6 +16,7 @@ const MERGED: PullRequestActivity = {
   branch: 'spotlight/task_1',
   pullRequest: 'https://github.com/acme/api/pull/7',
   label: null,
+  labelledWithOpening: false,
   details: null,
   reviewComment: null,
   ignoredAsBot: false,
@@ -31,6 +32,7 @@ const OPENED: PullRequestActivity = {
   branch: 'fix-uploads',
   pullRequest: 'https://github.com/acme/api/pull/7',
   label: null,
+  labelledWithOpening: false,
   details: {
     title: 'Retry uploads',
     body: 'They give up too soon.',
@@ -479,6 +481,25 @@ describe('GitHubWebhookProvider', () => {
         review: { trigger: 'labelled', label: 'spotlight' },
       },
     });
+  });
+
+  it('gives a label that came with the opening one occurrence, so that it asks for one review', async () => {
+    const atOpening = await readOne({
+      ...OPENED,
+      activity: 'labelled',
+      label: 'spotlight',
+      labelledWithOpening: true,
+    });
+    const later = await readOne({
+      ...OPENED,
+      activity: 'labelled',
+      label: 'spotlight',
+    });
+
+    expect(atOpening.occurrence).toBe(
+      'pull-request-opening-label\nhttps://github.com/acme/api/pull/7\nspotlight',
+    );
+    expect(later).not.toHaveProperty('occurrence');
   });
 
   it('says whether the pull request a review is requested of is already merged', async () => {
