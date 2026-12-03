@@ -456,6 +456,35 @@ describe('GenerateChangeStack', () => {
     expect(waiting.job.waitingSince).not.toBeNull();
   });
 
+  it('drafts a trial’s stack in no session, checking its whole change as one layer', async () => {
+    const { service, stacks, saved, dispatched, requests } = generating({
+      answers: [],
+    });
+
+    const stack = await service.begin(
+      { ...RUN, trial: true },
+      {
+        diff: DIFF,
+        owner: 'acme',
+        repository: 'web',
+        base: null,
+        request: CheckRequest.of('npm test', null),
+      },
+    );
+    await stacks.save(await service.generated(stack));
+
+    const ready = saved[saved.length - 1];
+    expect(requests).toEqual([]);
+    expect(ready.state).toBe('ready');
+    expect(ready.usage.calls).toBe(0);
+    expect(ready.cohorts.map((each) => each.layers.length)).toEqual([1]);
+    expect(ready.cohorts[0]?.layers[0]?.hunks).toHaveLength(2);
+    expect(dispatched.map((each) => each.kind)).toEqual([
+      'change-stack.completed',
+      'change-stack.trial-settled',
+    ]);
+  });
+
   it('rejects text that is not a diff, storing nothing', async () => {
     const { service, saved } = generating();
 
