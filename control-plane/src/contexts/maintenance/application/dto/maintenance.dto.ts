@@ -67,7 +67,7 @@ export interface PatternSearchEndDto {
 }
 
 export interface PatternSearchEndedDto extends PatternSearchEndDto {
-  readonly waitsFor: 'team' | 'canary';
+  readonly waitsFor: 'team' | 'canary' | 'retry';
 }
 
 export interface ConfigFixPartDto {

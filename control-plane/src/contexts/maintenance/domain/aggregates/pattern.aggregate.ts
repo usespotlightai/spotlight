@@ -95,6 +95,9 @@ export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 // How long a line that searches by itself waits before it asks again for a search the station refused.
 const SEARCH_RETRIED_AFTER_MS = 60 * 60 * 1_000;
 
+// A day: a person's stop holds for the day, and what stopped the search (the live config, calibration, the seed's spend) has time to change.
+export const SEARCH_RESTARTED_AFTER_MS = 24 * 60 * 60 * 1_000;
+
 export interface PatternMember {
   readonly correctionId: CorrectionId;
   readonly taskId: TaskId;
@@ -110,7 +113,8 @@ export interface PatternDismissal {
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
 // Team: the team changes the config by hand or dismisses it. Canary: replay cannot prove a fix, so a canary on live tasks has to.
-export type SearchEndWaitsFor = 'team' | 'canary';
+// Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
+export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
 
 export interface PatternSearchEnd {
   readonly at: Date;
@@ -864,14 +868,17 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended without a change: then the team decides. A station that refused is asked again once a while passed.
+  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides. A search stopped without one, and a station that refused, are asked again once a while passed.
   searchesAutomatically(now: Date): boolean {
     const refusal = this.searchRefusal;
+    const end = this.searchEnd;
 
     return (
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
-      this.searchEnd === null &&
+      (end === null ||
+        (end.waitsFor === 'retry' &&
+          now.getTime() - end.at.getTime() >= SEARCH_RESTARTED_AFTER_MS)) &&
       this.fixRevert === null &&
       (refusal === null ||
         now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS)

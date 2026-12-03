@@ -5069,9 +5069,9 @@ export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
   /**
-   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day.
    */
-  waitsFor: 'team' | 'canary';
+  waitsFor: 'team' | 'canary' | 'retry';
 };
 
 export type PatternSearchRefusalResponseDto = {
@@ -9942,7 +9942,7 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */

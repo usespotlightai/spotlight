@@ -76,6 +76,7 @@ export class StartSearchReplays {
           ...(terms.runSubset ? { runSubset: terms.runSubset } : {}),
           pairwiseReferenceId: terms.pairwiseReferenceId,
           searchId: search.id,
+          firstTasks: search.aim?.tasks ?? [],
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),
         }),

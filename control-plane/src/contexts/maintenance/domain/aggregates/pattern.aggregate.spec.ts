@@ -9,6 +9,7 @@ import {
   READY_WITHIN_MS,
   RESOLVED_AFTER_MS,
   SEARCH_CLAIM_MS,
+  SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
@@ -2904,6 +2905,26 @@ describe('a usage pattern whose evidence names the station config', () => {
 
     expect(ended.state).toBe('surfaced');
     expect(ended.searchesAutomatically(at(2))).toBe(false);
+  });
+
+  it('is searched by itself again a day after a search for it stopped without a verdict, such as a person’s stop (DOP-11)', () => {
+    const filed = toolPattern().claimedForSearch(NOW).filedToSearch(NOW, NOW);
+    const stopped = filed.searchEnded(
+      'Someone stopped the search before it ended.',
+      at(1),
+      'retry',
+    );
+    const atDay = new Date(at(1).getTime() + SEARCH_RESTARTED_AFTER_MS);
+
+    expect(stopped.searchesAutomatically(new Date(atDay.getTime() - 1))).toBe(
+      false,
+    );
+    expect(stopped.searchesAutomatically(atDay)).toBe(true);
+    expect(
+      filed
+        .searchEnded('A replay cannot prove a fix.', at(1), 'canary')
+        .searchesAutomatically(atDay),
+    ).toBe(false);
   });
 
   it('stays about the code when the error names no part of the station config', () => {

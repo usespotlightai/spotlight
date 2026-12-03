@@ -12,7 +12,7 @@ import {
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -20,7 +20,10 @@ import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import {
+  anOriginal,
   app,
+  owner,
+  teamPath,
   BUILD,
   createSet,
   DELIVERY,
@@ -84,10 +87,14 @@ const briefingOf = (spec: unknown): string =>
 const requests = (): StationSearchRequestsPort =>
   app.get<StationSearchRequestsPort>(STATION_SEARCH_REQUESTS);
 
-const asked = (name: string): StationSearchRequest => {
-  // Every task, so both the searched and the held-out split hold some.
-  const patternTasks = tenTasks;
-
+// By default every task, so both the searched and the held-out split hold some.
+const asked = (
+  name: string,
+  patternTasks: readonly {
+    readonly taskId: string;
+    readonly runId: string;
+  }[] = tenTasks,
+): StationSearchRequest => {
   return {
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
@@ -109,8 +116,12 @@ const asked = (name: string): StationSearchRequest => {
   };
 };
 
-const startedFor = async (name: string, tasks: readonly string[]) => {
-  expect(await requests().request(asked(name))).toEqual({
+const startedFor = async (
+  name: string,
+  tasks: readonly string[],
+  patternTasks?: readonly { readonly taskId: string; readonly runId: string }[],
+) => {
+  expect(await requests().request(asked(name, patternTasks))).toEqual({
     outcome: 'started',
   });
 
@@ -127,9 +138,101 @@ const startedFor = async (name: string, tasks: readonly string[]) => {
 };
 
 describe('a station search asked to fix a pattern', () => {
+  it('replays the pattern’s tasks first when they join an existing set, and stops before the rest of its seed once they do not show it (DOP-10)', async () => {
+    await createSet(tenTasks.slice(0, 7));
+    await policyAt(searchedAt(), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 10,
+    });
+
+    const pattern = [
+      await anOriginal(),
+      await anOriginal(),
+      await anOriginal(),
+    ];
+    const started = await startedFor(`pattern-${randomUUID()}`, [], pattern);
+    const seedEntries = async () =>
+      db
+        .select()
+        .from(schema.replayEntry)
+        .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
+        .orderBy(asc(schema.replayEntry.position));
+    const patternRuns = new Set(pattern.map((each) => each.runId));
+    const placed = await eventually(async () => {
+      const entries = await seedEntries();
+
+      return entries.length > 0 ? entries : null;
+    }, WITHIN);
+
+    expect(
+      placed
+        .filter((each) => each.repeat === 1)
+        .slice(0, pattern.length)
+        .every((each) => patternRuns.has(each.originalRunId)),
+    ).toBe(true);
+
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await eventually(
+      async () => (await searchState(started.id)) === 'stopped',
+      WITHIN,
+    );
+
+    const row = await searchRow(started.id);
+    const ran = (await seedEntries()).filter((each) => each.runId !== null);
+
+    expect(row?.stopReason).toBe('not-replay-provable');
+    expect(row?.aim?.reproduction).toMatchObject({ tasks: 3, shown: 0 });
+    expect(ran.length).toBeLessThan(placed.length);
+    expect(
+      (await seedEntries())
+        .filter(
+          (each) => patternRuns.has(each.originalRunId) && each.repeat <= 2,
+        )
+        .every((each) => each.runId !== null),
+    ).toBe(true);
+  }, 180_000);
+
+  it('asks for another search of a pattern a day after a person stopped its search, since a stop is no verdict (DOP-11)', async () => {
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(name, []);
+
+    await owner().post(`${teamPath()}/searches/${started.id}/stop`).expect(204);
+    await eventually(
+      async () => (await searchState(started.id)) === 'stopped',
+      WITHIN,
+    );
+
+    expect((await searchRow(started.id))?.stopReason).toBe('requested');
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({ state: 'ended', waitsFor: 'retry' });
+  }, 180_000);
+
+  it('refuses a pattern search whose tasks have no run it can replay, before spending on a seed (DOP-10)', async () => {
+    const elsewhere = [{ taskId: randomUUID(), runId: randomUUID() }];
+
+    const outcome = await requests().request(
+      asked(`pattern-${randomUUID()}`, elsewhere),
+    );
+
+    expect(outcome.outcome).toBe('refused');
+    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
+      /^None of the pattern’s tasks has a run/,
+    );
+  });
+
   it('ends as not provable by replay when the seed does not reproduce the pattern on its tasks, and sends the pattern on to a canary', async () => {
     await createSet(tenTasks);
-    await policyAt(searchedAt(), { iterations: 1, ceiling: 60 });
+    await policyAt(searchedAt(), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 10,
+    });
 
     const name = `pattern-${randomUUID()}`;
     const started = await startedFor(name, []);

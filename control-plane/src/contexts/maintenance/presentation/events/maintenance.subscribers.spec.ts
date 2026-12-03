@@ -225,6 +225,7 @@ const fillingLines = () => {
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
+    partial<LearnLessons>({}),
   ).find((each) => each.name === 'maintenance.fill-slots-of-changed-line');
 
   if (!subscriber) {

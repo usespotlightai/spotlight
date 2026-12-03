@@ -74,6 +74,7 @@ import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -144,6 +145,17 @@ const PAIRED_REPEATS = 2;
 
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
+// The entries of the given tasks first, each group in the set's order.
+const firstOf = (
+  entries: readonly ReplaySetEntry[],
+  tasks: readonly TaskId[],
+): readonly ReplaySetEntry[] => {
+  const first = (entry: ReplaySetEntry): boolean =>
+    tasks.some((task) => task.equals(entry.taskId));
+
+  return [...entries.filter(first), ...entries.filter((each) => !first(each))];
+};
+
 const repeatsOf = (
   entries: readonly ReplaySetEntry[],
   repeats: number,
@@ -196,6 +208,8 @@ export class Replay extends EventRecorder {
     pairwiseReferenceId?: ReplayId | null;
     searchId?: SearchId;
     unpricedRate?: Money;
+    // Tasks to replay before the others, as a pattern search's own tasks are.
+    firstTasks?: readonly TaskId[];
   }): Replay {
     const { set } = input;
     const wanting = input.wanting ?? null;
@@ -316,9 +330,12 @@ export class Replay extends EventRecorder {
       searchId: input.searchId ?? null,
       stage: { kind: 'queued' },
       entries: repeatsOf(
-        set.entries.filter(
-          (each) =>
-            !runSubset || runSubset.some((run) => run.equals(each.runId)),
+        firstOf(
+          set.entries.filter(
+            (each) =>
+              !runSubset || runSubset.some((run) => run.equals(each.runId)),
+          ),
+          input.firstTasks ?? [],
         ),
         repeats,
       ),

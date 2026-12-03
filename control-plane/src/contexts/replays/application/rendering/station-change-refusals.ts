@@ -5,6 +5,7 @@ import type { CeilingShortfall } from '@replays/domain/services/comparable-sampl
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 
 interface RequestLimit {
   readonly perDay: number;
@@ -16,6 +17,16 @@ export interface RefusalDetail {
   readonly warning?: SearchWarning | null;
   readonly claimFlips?: readonly ClaimFlips[];
   readonly shortfall?: CeilingShortfall | null;
+  readonly patternCost?: PatternCost;
+}
+
+// What replaying a pattern's tasks first, in pairs, would cost the seed.
+interface PatternCost {
+  readonly tasks: number;
+  readonly runs: number;
+  readonly perRun: Money;
+  readonly needed: Money;
+  readonly ceiling: Money;
 }
 
 const NO_DETAIL: RefusalDetail = {};
@@ -100,6 +111,11 @@ const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
   return `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed. Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
 };
 
+const patternUnaffordable = (cost: PatternCost | undefined): string =>
+  cost
+    ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. Raise the search ceiling of the station or the line in Terraform.`
+    : 'The search ceiling does not cover replaying the pattern’s tasks twice each. Raise the search ceiling of the station or the line in Terraform.';
+
 const REASONS: Readonly<
   Record<
     Exclude<
@@ -108,11 +124,14 @@ const REASONS: Readonly<
       | 'judge-unstable'
       | 'replay-off-live'
       | 'replay-uncalibrated'
+      | 'pattern-unaffordable'
     >,
     string
   >
 > = {
   'station-gone': 'The station is no longer on the line.',
+  'pattern-tasks-unreplayable':
+    'None of the pattern’s tasks has a run Spotlight can replay: a finished run at the station whose change the team accepted. A replay cannot tell whether the pattern recurs on its tasks.',
   'not-replayable': 'The station has no live config that Spotlight can replay.',
   'search-off': 'Search is off for the station in the Terraform of the line.',
   'no-replay-set':
@@ -159,6 +178,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'replay-off-live') {
     return replayOffLive(detail.warning);
+  }
+  if (refusal === 'pattern-unaffordable') {
+    return patternUnaffordable(detail.patternCost);
   }
   if (refusal === 'replay-uncalibrated') {
     return replayUncalibrated(detail.warning);

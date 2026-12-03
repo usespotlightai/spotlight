@@ -4,6 +4,7 @@ import type { SignalledReplays } from '@replays/application/services/signalled-r
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
 import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -11,6 +12,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import {
   dropsPattern,
   type PatternDrop,
+  patternTasksReplayed,
   reproductionOf,
   type SignalledRun,
 } from '@replays/domain/services/pattern-recurrence';
@@ -103,14 +105,32 @@ export class RecordSearchProgress {
     );
   }
 
-  replaySpendChanged(event: ReplaySpendChanged): Promise<void> {
-    return this.changing(event.searchId, async (search) => {
-      const replay = await this.replays.find(event.replayId);
+  // A seed entry ended: once the pattern's tasks, which run first, all did, the search can tell whether its seed reproduces the pattern.
+  async entryConcluded(event: ReplayEntryConcluded): Promise<void> {
+    const replay = await this.replays.find(event.replayId);
+    const searchId = replay?.searchId;
 
-      return replay
-        ? search.replaySpent(event.replayId, chargeOf(replay))
-        : search;
-    });
+    if (searchId) {
+      await this.changing(searchId, async (search) => search, {
+        seed: true,
+        drops: false,
+      });
+    }
+  }
+
+  replaySpendChanged(event: ReplaySpendChanged): Promise<void> {
+    return this.changing(
+      event.searchId,
+      async (search) => {
+        const replay = await this.replays.find(event.replayId);
+
+        return replay
+          ? search.replaySpent(event.replayId, chargeOf(replay))
+          : search;
+      },
+      // A seed run ended: maybe the last of the pattern's tasks.
+      { seed: true, drops: false },
+    );
   }
 
   async runEnded(event: SearchRunEnded): Promise<void> {
@@ -211,20 +231,25 @@ export class RecordSearchProgress {
     );
     const seed = outcomes.find((each) => seen.seed.replay.is(each.id)) ?? null;
 
+    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended.
+    const known =
+      seed !== null &&
+      (seed.endedAt !== null || patternTasksReplayed(seen.aim, seed.entries));
+
     return {
       seedRuns:
-        wants.seed && seen.aim.reproduction === null
+        wants.seed && seen.aim.reproduction === null && known
           ? await this.signalled.of(seen, seed)
           : null,
       drops: wants.drops ? await this.signalled.dropsOf(seen, outcomes) : null,
     };
   }
 
-  // A search that aims at a pattern goes on only once its seed's replays reproduce it.
+  // A search that aims at a pattern goes on only once its seed's replays reproduce it, and stops before the rest of its seed when they do not.
   private reproducing(search: Search, read: PatternRead): Search {
     const { aim } = search;
 
-    if (!search.awaitsReproduction || aim === null || read.seedRuns === null) {
+    if (!search.wantsReproduction || aim === null || read.seedRuns === null) {
       return search;
     }
 

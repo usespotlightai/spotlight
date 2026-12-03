@@ -12,6 +12,7 @@ export interface SearchPolicyTerms {
   readonly ceiling: number;
   readonly repeats?: number;
   readonly objective?: 'success' | 'cost';
+  readonly requestsPerDay?: number;
 }
 
 export interface SearchedStation {
@@ -53,6 +54,9 @@ export const policyAt = async (
         iterations: terms.iterations,
         repeats: terms.repeats ?? null,
         objective: terms.objective ?? null,
+        ...(terms.requestsPerDay === undefined
+          ? {}
+          : { requestsPerDay: terms.requestsPerDay }),
       },
     })
     .where(eq(schema.station.id, stationId));

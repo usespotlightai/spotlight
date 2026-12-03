@@ -603,6 +603,13 @@
       "when": 1796310193617,
       "tag": "20261203150313_lessons_store",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796313336589,
+      "tag": "20261203155536_pattern_search_retry",
+      "breakpoints": true
     }
   ]
 }

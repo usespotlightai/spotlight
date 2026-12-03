@@ -319,6 +319,11 @@ export const replaysSubscribers = (
     (event) => reactions.stoppingFailedChecks.concluded(event),
   ),
   subscribing<ReplayEntryConcluded>(
+    'replays.reproduce-pattern-from-seed-entries',
+    ['replay.entry-concluded'],
+    (event) => reactions.searching.entryConcluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
     'replays.find-replays-to-pair',
     ['replay.entry-concluded'],
     (event) => reactions.pairing.concluded(event),

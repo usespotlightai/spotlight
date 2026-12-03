@@ -8,7 +8,10 @@ import type {
   StationSearchRequestsPort,
   StationSearchWithdrawal,
 } from '@replays/application/ports/station-search-requests.port';
-import { notReplayProvable } from '@replays/application/rendering/pattern-reproduction';
+import {
+  notReplayProvable,
+  patternUnmeasured,
+} from '@replays/application/rendering/pattern-reproduction';
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -18,6 +21,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import {
   type SearchEndWithoutChange,
   searchAskProgressOf,
+  waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -106,21 +110,36 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
     })),
   });
 
-// Only a rate failure waits for a canary; a seed that left nothing to score leaves the pattern to the team.
-const endedOf = (end: SearchEndWithoutChange): StationSearchProgress =>
-  end.kind === 'stopped' &&
-  end.reason === 'not-replay-provable' &&
-  end.aim !== null
-    ? {
-        state: 'ended',
-        reason: notReplayProvable(end.aim),
-        waitsFor: end.aim.failureKind === 'rate' ? 'canary' : 'team',
-      }
-    : {
-        state: 'ended',
-        reason: SearchResultWording.endedWithoutChange(end),
-        waitsFor: 'team',
-      };
+const reasonOf = (end: SearchEndWithoutChange): string => {
+  if (end.kind === 'stopped' && end.aim !== null) {
+    if (end.reason === 'not-replay-provable') {
+      return notReplayProvable(end.aim);
+    }
+    if (end.reason === 'pattern-unmeasured') {
+      return patternUnmeasured(end.aim);
+    }
+  }
+
+  return SearchResultWording.endedWithoutChange(end);
+};
+
+const SEARCHED_AGAIN =
+  'That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.';
+
+const endedOf = (end: SearchEndWithoutChange): StationSearchProgress => {
+  const waitsFor = waitsForOf(end);
+  const reason = reasonOf(end);
+
+  return {
+    state: 'ended',
+    reason:
+      waitsFor === 'retry' &&
+      !(end.kind === 'stopped' && end.reason === 'pattern-unmeasured')
+        ? `${reason} ${SEARCHED_AGAIN}`
+        : reason,
+    waitsFor,
+  };
+};
 
 export class StationSearchRequests implements StationSearchRequestsPort {
   constructor(

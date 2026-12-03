@@ -41,6 +41,28 @@ export type SearchAskProgress =
     }
   | { readonly state: 'ended'; readonly end: SearchEndWithoutChange };
 
+// What the asker of a search that ended without a change waits for: a canary, when replay cannot prove a fix; another search later, when the search stopped without a verdict on what it was asked; else the team.
+export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
+
+const WITHOUT_A_VERDICT: readonly SearchCutShort[] = [
+  'requested',
+  'turned-off',
+  'seed-failed',
+  'replay-uncalibrated',
+  'pattern-unmeasured',
+];
+
+export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
+  if (end.kind !== 'stopped') {
+    return 'team';
+  }
+  if (end.reason === 'not-replay-provable') {
+    return 'canary';
+  }
+
+  return WITHOUT_A_VERDICT.includes(end.reason) ? 'retry' : 'team';
+};
+
 const progressOf = (search: Search, name: string): SearchAskProgress => {
   if (search.isActive || search.awaitsPick) {
     return { state: 'searching' };

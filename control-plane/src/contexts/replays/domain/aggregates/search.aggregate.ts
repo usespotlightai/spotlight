@@ -433,6 +433,15 @@ export class Search extends EventRecorder {
     );
   }
 
+  // While it seeds and does not know yet whether its seed reproduces the pattern: the pattern's tasks run first, so it can tell before the seed ends.
+  get wantsReproduction(): boolean {
+    return (
+      this.state.stage.kind === 'seeding' &&
+      this.state.aim !== null &&
+      this.state.aim.reproduction === null
+    );
+  }
+
   reproduced(
     reproduction: PatternReproduction,
     at: Date,
@@ -440,16 +449,24 @@ export class Search extends EventRecorder {
   ): Search {
     const { aim } = this.state;
 
-    if (!this.awaitsReproduction || aim === null) {
+    if (!this.wantsReproduction || aim === null) {
       return this;
     }
 
     const measured = aim.reproducedAs(reproduction);
     const noted = this.with({ aim: measured });
 
-    return measured.failureKind === 'task-bound'
-      ? noted.searchingAt(at, runIds)
-      : noted.cutShort('not-replay-provable', at);
+    switch (measured.failureKind) {
+      case 'task-bound':
+        return this.state.seed.replay.hasEnded
+          ? noted.searchingAt(at, runIds)
+          : noted;
+      case 'rate':
+        return noted.cutShort('not-replay-provable', at);
+      case 'unmeasured':
+      case null:
+        return noted.cutShort('pattern-unmeasured', at);
+    }
   }
 
   get split(): HeldOutSplit {

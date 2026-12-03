@@ -24,6 +24,7 @@ import {
   HeldOutSplit,
   type SplitRefusal,
 } from '@replays/domain/value-objects/held-out-split.vo';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -74,6 +75,18 @@ export class CheckSearchReadiness {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
   ) {}
+
+  // What a run of the live config cost when it was last replayed, or null when no replay of it was priced.
+  async liveCostPerRun(
+    set: ReplaySet,
+    currency: string,
+  ): Promise<Money | null> {
+    const { fingerprint } = await this.healths.standardAt(set.station);
+
+    return fingerprint === null
+      ? null
+      : this.healths.liveCostPerRun(set, fingerprint, currency);
+  }
 
   async check(input: ReadinessInput): Promise<SearchReadiness> {
     const { policy } = input;
