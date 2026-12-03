@@ -6,19 +6,22 @@ import type {
   StationRun,
   StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   CONFIG_BEFORE_FIX_WITHIN_MS,
+  CONFIG_CHANGE_RUNS,
   CONFIG_FIX_RUNS,
   type ConfigChange,
   configChangeOf,
+  handFixAppliedAt,
   stationConfigFilesOf,
   type StationConfigOfRun,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const configOfRun = (
@@ -90,10 +93,12 @@ export class StationConfigChecks {
   }
 
   // Whether the pattern's station got another config after `since`: the first apply of a commit of the line's config, or else what the runs show against the run before `since`.
+  // runs: how many of the latest runs since then to read at most.
   async changedSince(
     pattern: Pattern,
     since: Date,
     now: Date,
+    runs = CONFIG_CHANGE_RUNS,
   ): Promise<ConfigChange> {
     const applied = await this.applies.firstAppliedAt(
       pattern.searchedStation,
@@ -117,17 +122,66 @@ export class StationConfigChecks {
         count: 1,
       }),
     );
-    const after = await this.runs.between(place, {
-      after: since,
-      until: now,
-      count: CONFIG_FIX_RUNS,
-    });
+    const after = await this.runsSince(place, since, now, runs);
 
-    return configChangeOf(
-      before ?? null,
-      after,
-      after.length >= CONFIG_FIX_RUNS,
+    return configChangeOf(before ?? null, after.runs, after.full);
+  }
+
+  // When a hand fix to the pattern's station config was applied, or null when the runs cannot tell. markedAt: when the person marked it, which bounds the evidence read as its first sign.
+  async handFixAppliedAt(
+    pattern: Pattern,
+    now: Date,
+    markedAt = now,
+  ): Promise<Date | null> {
+    const sinceLastSeen = await this.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
     );
+
+    return handFixAppliedAt(
+      sinceLastSeen,
+      sinceLastSeen.kind === 'unchanged'
+        ? await this.changedSince(pattern, pattern.firstSeenAt(markedAt), now)
+        : sinceLastSeen,
+      now,
+    );
+  }
+
+  // The runs of the station since `since`, newest first, page by page up to `most`; full when there may be earlier ones.
+  private async runsSince(
+    place: UsageRunsPlace,
+    since: Date,
+    now: Date,
+    most: number,
+  ): Promise<{ runs: readonly StationRun[]; full: boolean }> {
+    const read = new Map<string, StationRun>();
+    let until = now;
+
+    while (read.size < most) {
+      const page = await this.runs.between(place, {
+        after: since,
+        until,
+        count: CONFIG_FIX_RUNS,
+      });
+      const before = read.size;
+      page.forEach((each) => read.set(each.runId.value, each));
+
+      const oldest = itemAt(page, page.length - 1);
+
+      if (page.length < CONFIG_FIX_RUNS || !oldest) {
+        return { runs: [...read.values()], full: false };
+      }
+
+      // The next page starts at the oldest run read, so runs that began in the same instant are not skipped.
+      if (read.size === before) {
+        break;
+      }
+
+      until = oldest.beganAt;
+    }
+
+    return { runs: [...read.values()], full: true };
   }
 
   async read(

@@ -16683,7 +16683,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config": {
       "post": {
-        "description": "The fix is the first change to the config of the pattern's station since the pattern surfaced, or the config applied by now when none shows yet. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+        "description": "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
         "operationId": "fixPatternInConfig",
         "parameters": [
           {
@@ -37967,7 +37967,7 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           },
           "corrections": {
             "type": "array",
@@ -38394,7 +38394,7 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           }
         },
         "required": [

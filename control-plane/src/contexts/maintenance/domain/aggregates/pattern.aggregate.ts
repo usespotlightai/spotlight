@@ -11,6 +11,7 @@ import {
 } from '@maintenance/domain/events/pattern-surfaced.event';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
@@ -773,6 +774,56 @@ export class Pattern extends EventRecorder {
     return evidence.source === 'corrections'
       ? new Date(Math.max(...evidence.members.map((each) => each.at.getTime())))
       : evidence.finding.to;
+  }
+
+  // The first sign of the pattern in the evidence that makes it surface now: the corrections of its window, or its finding.
+  firstSeenAt(now: Date): Date {
+    const { evidence } = this.s;
+
+    if (evidence.source === 'usage') {
+      return evidence.finding.from;
+    }
+
+    const recent = evidence.members.filter(
+      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+    );
+
+    return new Date(
+      Math.min(
+        ...(recent.length > 0 ? recent : evidence.members).map((each) =>
+          each.at.getTime(),
+        ),
+      ),
+    );
+  }
+
+  // A hand fix dated when the person marked it, whose config Spotlight still checks before the check can fail it: the runs may date the change earlier.
+  redatesHandFix(now: Date): boolean {
+    const since = this.s.fixingSince;
+
+    return (
+      this.s.route?.kind === 'config' &&
+      this.checksConfigFix &&
+      since !== null &&
+      this.s.configFix?.mergedAt.getTime() === since.getTime() &&
+      now.getTime() < since.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS
+    );
+  }
+
+  // The runs date a hand fix earlier than when the person marked it: the check then compares from that change.
+  handFixRedated(appliedAt: Date | null, now: Date): Pattern {
+    const fix = this.s.configFix;
+
+    if (
+      !this.redatesHandFix(now) ||
+      !fix ||
+      appliedAt === null ||
+      appliedAt.getTime() >= fix.mergedAt.getTime()
+    ) {
+      return this;
+    }
+
+    return this.with({ configFix: { ...fix, mergedAt: appliedAt } });
   }
 
   get filesTo(): PatternFilingKind {

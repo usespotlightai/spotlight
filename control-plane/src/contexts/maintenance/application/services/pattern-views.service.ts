@@ -28,6 +28,7 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
@@ -198,18 +199,21 @@ export class PatternViews {
     };
   }
 
-  // The station's config changed since the pattern surfaced, so the person may say that change fixed it.
+  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
   private async configChangedAt(
     pattern: Pattern,
     now: Date,
   ): Promise<Date | null> {
-    const since = pattern.surfacedAt;
-
-    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig || !since) {
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
       return null;
     }
 
-    const change = await this.configs.changedSince(pattern, since, now);
+    const change = await this.configs.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
+      CONFIG_FIX_RUNS,
+    );
 
     return change.kind === 'changed' ? change.at : null;
   }

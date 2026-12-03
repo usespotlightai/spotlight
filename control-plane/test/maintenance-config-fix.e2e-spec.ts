@@ -564,11 +564,13 @@ describe('a fix a person made in the station config by hand (R8-26)', () => {
     const { pattern, stationId } = await surfacedAtStation();
 
     await patterns.add(pattern);
-    await ranAt(
-      stationId,
-      new Date(clock.now().getTime() - 5 * HOUR_MS),
-      'old',
-    );
+    for (const hours of [31, 5]) {
+      await ranAt(
+        stationId,
+        new Date(clock.now().getTime() - hours * HOUR_MS),
+        'old',
+      );
+    }
     return { patternId: pattern.id.value, stationId };
   };
 
@@ -644,5 +646,83 @@ describe('a fix a person made in the station config by hand (R8-26)', () => {
 
     await fixedInConfig(patternId, randomUUID()).expect(404);
     expect((await listed(patternId)).state).toBe('surfaced');
+  }, 120_000);
+});
+
+describe('the date of a hand fix (R8-26b)', () => {
+  const hoursAgo = (hours: number) =>
+    new Date(clock.now().getTime() - hours * HOUR_MS);
+
+  // A pattern seen from 30 to 3 hours ago, at a station whose runs used the old config before it.
+  const seen = async (): Promise<{
+    pattern: Pattern;
+    stationId: string;
+  }> => {
+    const found = await surfacedAtStation();
+
+    await ranAt(found.stationId, hoursAgo(31), 'old');
+    return found;
+  };
+
+  it('dates the fix at the first change since the pattern was last seen, past more than one page of runs', async () => {
+    const { pattern, stationId } = await seen();
+    const changedAt = hoursAgo(2);
+
+    await patterns.add(pattern);
+    await ranAt(stationId, hoursAgo(4), 'old');
+    await ranAt(stationId, changedAt, 'newPrompt');
+    for (let run = 1; run <= 60; run += 1) {
+      await ranAt(
+        stationId,
+        new Date(changedAt.getTime() + run * 60_000),
+        'newPrompt',
+      );
+    }
+
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(pattern.id.value).expect(200),
+    );
+
+    expect(fixed.pattern.configFix?.mergedAt).toBe(
+      new Date(changedAt.getTime() - 1).toISOString(),
+    );
+  }, 120_000);
+
+  it('watches without a config check when the config changed while the pattern was still being seen', async () => {
+    const { pattern, stationId } = await seen();
+
+    await patterns.add(pattern);
+    await ranAt(stationId, hoursAgo(10), 'newPrompt');
+
+    const fixed = bodyOf<DetailBody>(
+      await fixedInConfig(pattern.id.value).expect(200),
+    );
+
+    expect(fixed.pattern.state).toBe('fixing');
+    expect(fixed.pattern.configFix).toBeNull();
+  }, 120_000);
+
+  it('dates again a hand fix dated when it was marked, once the runs show the change before it', async () => {
+    const { pattern, stationId } = await seen();
+    const changedAt = hoursAgo(2);
+    const markedAt = clock.now();
+
+    await ranAt(stationId, hoursAgo(4), 'old');
+    await ranAt(stationId, changedAt, 'newPrompt');
+    await patterns.add(pattern.fixedInConfig(team.owner, markedAt, markedAt));
+
+    clock.shifted(2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    expect(await listed(pattern.id.value)).toMatchObject({
+      state: 'fixing',
+      configFix: null,
+    });
+
+    clock.shifted(CONFIG_FIX_TAKES_EFFECT_WITHIN_MS + 2 * HOUR_MS);
+    await ranAt(stationId, hoursAgo(1), 'newPrompt');
+    await app.get(FollowThrough).processDue();
+
+    expect((await listed(pattern.id.value)).state).toBe('fixing');
   }, 120_000);
 });

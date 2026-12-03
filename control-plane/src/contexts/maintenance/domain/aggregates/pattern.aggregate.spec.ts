@@ -8,6 +8,7 @@ import {
   SEARCH_CLAIM_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -2581,6 +2582,43 @@ describe('a pattern a person fixed in the station config by hand', () => {
     expect(fixed.quiet(at(3 + RESOLVED_AFTER_MS / DAY_MS)).state).toBe(
       'resolved',
     );
+  });
+
+  it('is first seen at its earliest correction in the window, and its finding starts it', () => {
+    const old = member('task_1', at(-1 - READY_WITHIN_MS / DAY_MS));
+    const pattern = started(old)
+      .joined(member('task_1', at(-3)), true)
+      .joined(member('task_2', at(-2)), true);
+
+    expect(pattern.firstSeenAt(NOW)).toEqual(at(-3));
+    expect(pattern.lastSeenAt).toEqual(at(-2));
+    expect(started(old).firstSeenAt(NOW)).toEqual(old.at);
+  });
+
+  it('dates again only a hand fix dated when it was marked, only earlier, and only before the check can fail it', () => {
+    const marked = ended().fixedInConfig(BY, at(3), at(3));
+    const dated = ended().fixedInConfig(BY, at(2), at(3));
+    const due = at(3 + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS / DAY_MS);
+
+    expect(marked.redatesHandFix(at(4))).toBe(true);
+    expect(marked.redatesHandFix(due)).toBe(false);
+    expect(dated.redatesHandFix(at(4))).toBe(false);
+    expect(marked.handFixRedated(at(2), at(4)).configFix?.mergedAt).toEqual(
+      at(2),
+    );
+    expect(marked.handFixRedated(at(2), at(4)).redatesHandFix(at(4))).toBe(
+      false,
+    );
+    expect(marked.handFixRedated(at(4), at(4))).toBe(marked);
+    expect(marked.handFixRedated(null, at(4))).toBe(marked);
+    expect(marked.handFixRedated(at(2), due)).toBe(marked);
+    expect(dated.handFixRedated(at(1), at(4))).toBe(dated);
+    expect(
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .merged(NOW, ['a.md'])
+        .handFixRedated(at(-1), at(1)).configFix?.mergedAt,
+    ).toEqual(NOW);
   });
 
   it('lets a watched pattern be fixed at once, and a code pattern too', () => {
