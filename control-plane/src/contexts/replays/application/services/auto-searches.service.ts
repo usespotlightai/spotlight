@@ -152,12 +152,20 @@ export class AutoSearches implements PendingJobsPort {
       stationAgent,
       iterations: policy.iterations,
       agentless: false,
-      requested: false,
     });
 
     if (readiness.kind === 'skip') {
       await this.skipped(due, readiness.reason, readiness.checkAfter);
       return;
+    }
+    if (readiness.calibrationWarning) {
+      this.logger.warn(
+        {
+          stationId: due.stationId.value,
+          calibration: readiness.calibrationWarning,
+        },
+        'Replays at the station do not track live acceptance. The search starts because replay calibration only warns.',
+      );
     }
 
     try {

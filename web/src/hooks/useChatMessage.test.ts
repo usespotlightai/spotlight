@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { createEditor, type LexicalEditor } from 'lexical';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useChatMessage } from '@/hooks/useChatMessage';
+import { type Unsent, useChatMessage } from '@/hooks/useChatMessage';
 import type { SharedDraft } from '@/hooks/useSharedDraft';
 import type { SharedAttachment } from '@/lib/shared-draft';
 import { partial } from '@/test/partial';
@@ -58,6 +58,22 @@ const watched = (shared: SharedDraft) => {
   return { ...hook, update };
 };
 
+const released = (message: {
+  readonly current: ReturnType<typeof useChatMessage>;
+}): Unsent => {
+  const sent: Unsent[] = [];
+  act(() => {
+    sent.push(message.current.release());
+  });
+  const unsent = sent.at(0);
+
+  if (!unsent) {
+    throw new Error('Nothing was released');
+  }
+
+  return unsent;
+};
+
 beforeEach(() => {
   uploaded.mockReset();
 });
@@ -87,6 +103,29 @@ describe('useChatMessage in a shared draft', () => {
     expect(result.current.images).toEqual([]);
   });
 
+  it('never hands a file to the draft once it was removed while going up', async () => {
+    let land: (granted: { id: string }) => void = () => {};
+    uploaded.mockReturnValue(
+      new Promise((resolve) => {
+        land = resolve;
+      }),
+    );
+    const share = vi.fn();
+    const { result } = renderHook(() =>
+      useChatMessage('acme', [], '', draft([], 0, share)),
+    );
+
+    act(() => result.current.attach([image()]));
+    const key = result.current.images[0]?.key ?? '';
+    act(() => result.current.remove(key));
+    await act(async () => {
+      land({ id: 'att_1' });
+    });
+
+    expect(share).not.toHaveBeenCalled();
+    expect(result.current.images).toEqual([]);
+  });
+
   it('sends the image a teammate handed to the draft', () => {
     const { result } = renderHook(() =>
       useChatMessage(
@@ -106,6 +145,39 @@ describe('useChatMessage in a shared draft', () => {
     expect(result.current.images[0]?.imageSource).toEqual({
       url: '/api/workspaces/acme/attachments/att_2',
     });
+  });
+});
+
+describe('useChatMessage attachments readiness', () => {
+  it('is uploading while an image goes up, then ready', async () => {
+    let land: (granted: { id: string }) => void = () => {};
+    uploaded.mockReturnValue(
+      new Promise((resolve) => {
+        land = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useChatMessage('acme', [], ''));
+
+    act(() => result.current.attach([image()]));
+    expect(result.current.attachmentsReadiness).toBe('uploading');
+
+    await act(async () => {
+      land({ id: 'att_1' });
+    });
+    expect(result.current.attachmentsReadiness).toBe('ready');
+  });
+
+  it('is failed while a failed image is in the message, so nothing is dropped silently', async () => {
+    uploaded.mockRejectedValue(new Error('down'));
+    const { result } = renderHook(() => useChatMessage('acme', [], ''));
+
+    act(() => result.current.attach([image()]));
+    await waitFor(() =>
+      expect(result.current.attachmentsReadiness).toBe('failed'),
+    );
+
+    act(() => result.current.remove(result.current.images[0]?.key ?? ''));
+    expect(result.current.attachmentsReadiness).toBe('ready');
   });
 });
 
@@ -136,8 +208,8 @@ describe('useChatMessage putting back a refused message', () => {
     );
     result.current.editor.current = editorWith(update);
 
-    act(() => result.current.release());
-    act(() => result.current.restore());
+    const unsent = released(result);
+    act(() => result.current.restore(unsent));
 
     expect(update).toHaveBeenCalledTimes(2);
   });
@@ -147,22 +219,31 @@ describe('useChatMessage putting back a refused message', () => {
       useChatMessage('acme', [], 'try again'),
     );
 
-    act(() => result.current.release());
-    act(() => result.current.restore());
+    const unsent = released(result);
+    act(() => result.current.restore(unsent));
 
     expect(captureException).toHaveBeenCalledOnce();
   });
 
-  it('puts nothing back when nothing was sent', () => {
-    const update = vi.fn();
-    const { result } = renderHook(() =>
-      useChatMessage('acme', [], 'try again'),
+  it('puts back the message of each refused send, not the latest one', async () => {
+    uploaded.mockResolvedValueOnce({ id: 'att_1' });
+    uploaded.mockResolvedValueOnce({ id: 'att_2' });
+    const { result } = renderHook(() => useChatMessage('acme', [], ''));
+
+    act(() => result.current.attach([image()]));
+    await waitFor(() =>
+      expect(result.current.outgoing.attachments).toEqual(['att_1']),
     );
-    result.current.editor.current = editorWith(update);
+    const first = released(result);
 
-    act(() => result.current.restore());
+    act(() => result.current.attach([image()]));
+    await waitFor(() =>
+      expect(result.current.outgoing.attachments).toEqual(['att_2']),
+    );
+    released(result);
 
-    expect(update).not.toHaveBeenCalled();
+    act(() => result.current.restore(first));
+    expect(result.current.outgoing.attachments).toEqual(['att_1']);
   });
 
   it('puts an uploaded file back after the box cleared it', async () => {
@@ -176,10 +257,10 @@ describe('useChatMessage putting back a refused message', () => {
       expect(result.current.outgoing.attachments).toEqual(['att_1']),
     );
 
-    act(() => result.current.release());
+    const unsent = released(result);
     expect(result.current.outgoing.attachments).toEqual([]);
 
-    act(() => result.current.restore());
+    act(() => result.current.restore(unsent));
     expect(result.current.outgoing.attachments).toEqual(['att_1']);
     expect(result.current.outgoing.files).toEqual([
       { id: 'att_1', name: 'shot.png', size: 3, contentType: 'image/png' },

@@ -1,14 +1,16 @@
-import { AssistSession } from '@assist/domain/aggregates/assist-session.aggregate';
+import {
+  type AssistProgress,
+  AssistSession,
+} from '@assist/domain/aggregates/assist-session.aggregate';
 import { AssistSessionOrdered } from '@assist/domain/events/assist-session-ordered.event';
 import { AssistSessionSettled } from '@assist/domain/events/assist-session-settled.event';
 import { AssistResultNotAcceptedError } from '@assist/domain/exceptions/assist-result-not-accepted.error';
 import { AssistPurpose } from '@assist/domain/value-objects/assist-purpose.vo';
 import { AssistSessionId } from '@assist/domain/value-objects/assist-session-id.vo';
 import { AssistSessionKey } from '@assist/domain/value-objects/assist-session-key.vo';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const at = (minute: number) =>
   new Date(`2026-11-21T10:${String(minute).padStart(2, '0')}:00.000Z`);
@@ -61,7 +63,7 @@ describe('AssistSession', () => {
       const [event] = session.pullEvents();
 
       expect(session.state).toEqual({ status: 'waiting', since: at(0) });
-      expect(session.progress).toEqual({ status: 'ordered' });
+      expect(session.progress).toEqual({ kind: 'ordered' });
       expect(event).toBeInstanceOf(AssistSessionOrdered);
       expect(event).toMatchObject({
         run: RunId.of('run_2'),
@@ -79,11 +81,11 @@ describe('AssistSession', () => {
     });
 
     it('names the harness and model its run was queued with', () => {
-      expect(running.progress).toEqual({ status: 'running', model: MODEL });
+      expect(running.progress).toEqual({ kind: 'running', model: MODEL });
       expect(running.takesResults).toBe(true);
       expect(
         ordered.runQueued({ harness: 'codex', model: null }).progress,
-      ).toEqual({ status: 'running', model: 'codex' });
+      ).toEqual({ kind: 'running', model: 'codex' });
     });
 
     it('notes its run once', () => {
@@ -253,23 +255,9 @@ describe('AssistSession', () => {
     });
   });
 
-  it('refuses a stored session settled while it waits for its run', () => {
-    expect(() =>
-      AssistSession.rehydrate({
-        id: ordered.id,
-        workspaceId: ordered.workspaceId,
-        purpose: ordered.purpose,
-        key: ordered.key,
-        basedOn: ordered.basedOn,
-        run: ordered.run,
-        resultSchema: SCHEMA,
-        progress: { status: 'running', model: MODEL },
-        usage: null,
-        orderedAt: at(0),
-        settledAt: at(1),
-        runEndedAt: null,
-        version: 0,
-      }),
-    ).toThrow(InconsistentStateError);
+  it('is settled exactly when it submitted or failed', () => {
+    expectTypeOf<
+      Extract<AssistProgress, { settledAt: Date }>['kind']
+    >().toEqualTypeOf<'submitted' | 'failed'>();
   });
 });

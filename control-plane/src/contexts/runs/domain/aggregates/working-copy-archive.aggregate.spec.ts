@@ -329,6 +329,28 @@ describe('WorkingCopyArchive', () => {
     expect(aCompletedArchive().remove(later(1), gone).isDiscarded).toBe(true);
   });
 
+  it('stays removed when removed or completed again', () => {
+    const gone: ArchiveFacts = {
+      holder: null,
+      supersededAt: null,
+      lastStartedFromAt: null,
+      pinned: false,
+    };
+    const removed = aCompletedArchive().remove(later(1), gone);
+
+    expect(removed.complete(null, later(2))).toBe(removed);
+    expect(removed.remove(later(2), gone).isDiscarded).toBe(true);
+
+    const removedUnfinished = anArchive().remove(later(DAY), owned);
+    const completedLate = removedUnfinished.complete(
+      storedAs(1_024),
+      later(DAY + 1),
+    );
+
+    expect(completedLate.isDiscarded).toBe(true);
+    expect(completedLate.completedAt).toEqual(later(DAY + 1));
+  });
+
   it('cannot be removed while a later run may still restore it', () => {
     expect(() => aCompletedArchive().remove(later(365 * DAY), owned)).toThrow(
       InvalidWorkingCopyArchiveTransitionError,

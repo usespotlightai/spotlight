@@ -1,23 +1,29 @@
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
+import {
+  DUPLICATE_CHECK_LIFECYCLE,
+  type DuplicateCheckState,
+} from '@memory/domain/lifecycles/duplicate-check.lifecycle';
 import type { DuplicateQuestion } from '@memory/domain/value-objects/duplicate-question.vo';
 import type { DuplicateVerdict } from '@memory/domain/value-objects/duplicate-verdict.vo';
 import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import type { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const DUPLICATE_CHECK_STATES = [
-  'pending',
-  'compared',
-  'failed',
-] as const;
-
-export type DuplicateCheckState = (typeof DUPLICATE_CHECK_STATES)[number];
+export type DuplicateCheckStage = StateOf<
+  DuplicateCheckState,
+  {
+    pending: object;
+    compared: { verdicts: readonly DuplicateVerdict[] };
+    failed: object;
+  }
+>;
 
 interface CheckFields {
   readonly runId: RunId;
@@ -26,10 +32,9 @@ interface CheckFields {
   readonly taskId: TaskId;
   readonly setId: MemoryProposalSetId;
   readonly createdAt: Date;
-  readonly state: DuplicateCheckState;
+  readonly stage: DuplicateCheckStage;
   readonly job: PendingJob;
   readonly question: DuplicateQuestion | null;
-  readonly verdicts: readonly DuplicateVerdict[];
   readonly version: number;
 }
 
@@ -71,10 +76,9 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
       taskId: input.taskId,
       setId: input.setId,
       createdAt: input.now,
-      state: 'pending',
+      stage: { kind: 'pending' },
       job: PendingJob.fresh(),
       question: null,
-      verdicts: [],
       version: 0,
     });
   }
@@ -88,8 +92,8 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
     }
 
     if (
-      (fields.state !== 'compared' && fields.verdicts.length > 0) ||
-      !verdictsFit(fields.question, fields.verdicts)
+      fields.stage.kind === 'compared' &&
+      !verdictsFit(fields.question, fields.stage.verdicts)
     ) {
       throw new InconsistentStateError(
         'duplicate check',
@@ -125,7 +129,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
   }
 
   get state(): DuplicateCheckState {
-    return this.c.state;
+    return this.c.stage.kind;
   }
 
   get job(): PendingJob {
@@ -138,7 +142,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
   }
 
   get verdicts(): readonly DuplicateVerdict[] {
-    return this.c.verdicts;
+    return this.c.stage.kind === 'compared' ? this.c.stage.verdicts : [];
   }
 
   get version(): number {
@@ -146,7 +150,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
   }
 
   get hasPendingJob(): boolean {
-    return this.c.state === 'pending';
+    return this.c.stage.kind === 'pending';
   }
 
   get jobExhausted(): boolean {
@@ -198,7 +202,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
 
   /** Records the question its session is ordered with. It asks once: a check that asked already keeps its question. */
   asking(question: DuplicateQuestion): DuplicateCheck {
-    if (!this.hasPendingJob) {
+    if (this.c.stage.kind !== 'pending') {
       throw new InvalidMemoryError('asks only while due', 'duplicate check');
     }
 
@@ -210,7 +214,7 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
    * proposal, and names only a memory it compared that proposal with. With no question, it compared nothing.
    */
   compared(verdicts: readonly DuplicateVerdict[]): DuplicateCheck {
-    if (!this.hasPendingJob) {
+    if (!DUPLICATE_CHECK_LIFECYCLE.can('compare', this.c.stage.kind)) {
       return this;
     }
 
@@ -221,12 +225,23 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
       );
     }
 
-    return this.with({ state: 'compared', job: PendingJob.fresh(), verdicts });
+    return this.with({
+      stage: {
+        kind: DUPLICATE_CHECK_LIFECYCLE.next('compare', this.c.stage.kind),
+        verdicts,
+      },
+      job: PendingJob.fresh(),
+    });
   }
 
   failed(): DuplicateCheck {
-    return this.hasPendingJob
-      ? this.with({ state: 'failed', job: PendingJob.fresh(), verdicts: [] })
+    return DUPLICATE_CHECK_LIFECYCLE.can('fail', this.c.stage.kind)
+      ? this.with({
+          stage: {
+            kind: DUPLICATE_CHECK_LIFECYCLE.next('fail', this.c.stage.kind),
+          },
+          job: PendingJob.fresh(),
+        })
       : this;
   }
 
@@ -236,12 +251,12 @@ export class DuplicateCheck implements HasPendingJob<DuplicateCheck> {
 
   /** What the model said about the proposal, or null when the check holds no verdict on it. */
   verdictFor(proposal: MemoryId): DuplicateVerdict | null {
-    return this.c.verdicts.find((each) => each.isAbout(proposal)) ?? null;
+    return this.verdicts.find((each) => each.isAbout(proposal)) ?? null;
   }
 
   /** The memories its verdicts say a proposal repeats. */
   get repeatedMemories(): readonly MemoryId[] {
-    return this.c.verdicts.flatMap((each) =>
+    return this.verdicts.flatMap((each) =>
       each.repeats ? [each.repeats] : [],
     );
   }

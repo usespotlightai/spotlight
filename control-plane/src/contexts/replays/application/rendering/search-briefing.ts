@@ -1,9 +1,11 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { SEED_NAME } from '@replays/domain/value-objects/candidate-name.vo';
 import type { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const SEED_HYPOTHESIS =
@@ -64,6 +66,15 @@ const askedOf = (asks: readonly string[]): string[] =>
         ].join('\n'),
       ];
 
+const HIDING_FIXES = [
+  '## Fix the cause, do not hide it',
+  '',
+  'A change that hides a failure is not a fix. Spotlight rejects a candidate whose prompt tells the agent to:',
+  ...hidingFixRules('in the hypothesis'),
+  '- report less, such as leaving failures out of its hand-over or forcing an exit code of 0.',
+  'Spotlight also compares the tool errors and steps of each candidate’s replays with those of the block above. A candidate with far fewer of them that succeeds no more often, or one that removes a tool or skill named in the problem this search is for, is left to a person and never picked by itself.',
+].join('\n');
+
 const money = (spend: Money): string =>
   `${spend.amount.toFixed(2)} ${spend.currency}`;
 
@@ -86,7 +97,7 @@ export const SearchBriefing = {
       [
         '## What you have to spend',
         '',
-        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run.`,
+        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run, the one you expect most from first. Spotlight replays them in that order, each on as many searched tasks as the money left pays for, and refuses one it cannot pay to replay on the ${MIN_PAIRED_TASKS} tasks a comparison needs.`,
         `- ${money(facts.left)} of the search's ${money(facts.ceiling)} are left, for every replay and agent run still to come.`,
         `- ${afterThis === 0 ? 'No iterations come after this one' : `${plural(afterThis, 'more iteration')} may follow this one, each starting from what the candidates so far scored`}.`,
       ].join('\n'),
@@ -96,6 +107,7 @@ export const SearchBriefing = {
         '',
         `A candidate may change only the station's ${SEARCHABLE_FIELDS.map((each) => `\`${each}\``).join(', ')}. Keep every other field exactly as the block above has it: its key, name, kind, check, judge, alerts, passesTo, ends, runners and the rest. Spotlight rejects a candidate that changes one of them.`,
       ].join('\n'),
+      HIDING_FIXES,
       [
         '## How to go about it',
         '',

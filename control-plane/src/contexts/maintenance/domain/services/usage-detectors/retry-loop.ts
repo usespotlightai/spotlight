@@ -42,7 +42,7 @@ const MAX_LISTED_LENGTHS = 10;
 
 const SETTLE_DAYS = Math.round(RULE.settle.withinMs / DAY_MS);
 
-const subjectOf = (loop: {
+export const loopSubjectOf = (loop: {
   readonly tool: string;
   readonly command: string | null;
 }): string => JSON.stringify([loop.tool, loop.command]);
@@ -55,7 +55,7 @@ export const runLoopsOf = (
 
   for (const digest of [...digests].sort((a, b) => a.attempt - b.attempt)) {
     for (const loop of digest.loops) {
-      const key = subjectOf(loop);
+      const key = loopSubjectOf(loop);
       const known = bySubject.get(key);
 
       bySubject.set(
@@ -168,7 +168,7 @@ const findingOf = ({
   return UsageFinding.found({
     detector: DETECTOR,
     stationId: station.id,
-    subject: subjectOf(first),
+    subject: loopSubjectOf(first),
     summary: `${station.name} runs repeat ${called} up to ${counted(longest, 'time', 'times')} in a row on ${counted(tasks, 'task', 'tasks')} ${which}`,
     proposal: `Make ${called} say what to change when it does not give the agents what they need, or add a guard that stops the repeat`,
     measure: {
@@ -210,7 +210,7 @@ const findingOf = ({
 
 export const RETRY_LOOP_DETECTION = digestDetection<LoopedToolCall>({
   detector: DETECTOR,
-  subjectOf,
+  subjectOf: loopSubjectOf,
   findingOf,
   itemsOf: runLoopsOf,
 });

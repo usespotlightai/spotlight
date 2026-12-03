@@ -5,7 +5,8 @@ export interface StationSearchRequest {
   readonly teamId: string;
   readonly lineId: string;
   readonly stationId: string;
-  readonly requester: string;
+  // Null when Spotlight asks by itself, for a pattern it found.
+  readonly requester: string | null;
   readonly name: string;
   readonly hypothesis: string;
 }
@@ -21,9 +22,37 @@ export interface StationSearchAsk {
   readonly name: string;
 }
 
-// Where the newest search that took the asked candidate is: still searching or picking, proposed a config change, or ended without one, and why. Gone when no search holds the candidate.
+// How a merged config pull request was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
+interface StationSearchRevert {
+  readonly at: Date;
+  readonly by: string | null;
+  readonly reason: string | null;
+}
+
+// The config pull request of a search's pick: still open (or not opened yet), merged into the config's file in its repository, or closed without a merge, and why.
+export type StationSearchPullRequest =
+  | { readonly state: 'open'; readonly url: string | null }
+  | {
+      readonly state: 'merged';
+      readonly url: string;
+      readonly repository: string;
+      readonly path: string;
+      readonly mergedAt: Date;
+      readonly revert: StationSearchRevert | null;
+    }
+  | {
+      readonly state: 'closed';
+      readonly url: string | null;
+      readonly reason: string;
+    };
+
+// Where the newest search that took the asked candidate is: still searching or picking, proposed a config change and where its pull request is, or ended without one, and why. Gone when no search holds the candidate.
 export type StationSearchProgress =
-  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'searching' | 'gone' }
+  | {
+      readonly state: 'proposed';
+      readonly pullRequest: StationSearchPullRequest;
+    }
   | { readonly state: 'ended'; readonly reason: string };
 
 // Candidates asked for by name at a station whose asker no longer waits for them.

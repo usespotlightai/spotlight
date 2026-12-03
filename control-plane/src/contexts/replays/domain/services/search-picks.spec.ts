@@ -31,9 +31,12 @@ const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   heldOutGain: gain('better'),
   searchedPairs: null,
   heldOutPairs: null,
+  searchedTasks: 6,
+  heldOutTasks: 6,
   searchedSignificance: 'better',
   heldOutSignificance: 'better',
   regressions: regressionsOf(0, 0),
+  observability: null,
   replayId: ReplayId.of(`replay_${name}`),
   heldOutReplayId: ReplayId.of(`held_out_${name}`),
   seed: false,
@@ -73,6 +76,66 @@ const scoresOf = (...candidates: Scored[]): SearchScores => ({
 });
 
 describe('autoPickOf', () => {
+  it('calls it inconclusive, not a decline, when no candidate was compared on as many tasks as the gate needs', () => {
+    const unfinished = (name: string, tasks: number) =>
+      scored(name, {
+        finished: false,
+        searchedGain: null,
+        heldOutGain: null,
+        searchedSignificance: null,
+        heldOutSignificance: null,
+        heldOutReplayId: null,
+        heldOutScore: null,
+        searchedTasks: tasks,
+        heldOutTasks: 0,
+      });
+
+    expect(
+      autoPickOf(
+        scoresOf(
+          unfinished('runbook-sync', 4),
+          unfinished('runbook-verify', 3),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 4 });
+    expect(
+      autoPickOf(
+        scoresOf(
+          scored('thin', {
+            heldOutSignificance: 'within-noise',
+            heldOutTasks: 3,
+          }),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 3 });
+  });
+
+  it('declines as not better once one candidate was compared on enough tasks', () => {
+    expect(
+      autoPickOf(
+        scoresOf(
+          scored('thin', {
+            heldOutSignificance: 'within-noise',
+            heldOutTasks: 3,
+          }),
+          scored('flat', { heldOutSignificance: 'within-noise' }),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'no-held-out-gain' });
+    expect(
+      autoPickOf(scoresOf(), 'success', THRESHOLD, NO_CONSTRAINTS),
+    ).toEqual({ outcome: 'declined', reason: 'no-candidate' });
+  });
+
   it('picks the top-ranked candidate that beat the live config on the held-out tasks', () => {
     expect(
       autoPickOf(
@@ -270,5 +333,63 @@ describe('autoPickOf', () => {
         reason: 'not-cheaper',
       });
     }
+  });
+
+  it('leaves to a person a candidate the observability guard or a hiding check flagged, and picks the next one that passes', () => {
+    const flagged = scored('quiet', {
+      heldOutScore: 0.9,
+      observability: { changes: [], outcomeUnchanged: true, flagged: true },
+    });
+    const removedTool = scored('fewer-tools', { heldOutScore: 0.85 });
+
+    expect(
+      autoPickOf(scoresOf(flagged), 'success', THRESHOLD, NO_CONSTRAINTS),
+    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    expect(
+      autoPickOf(scoresOf(removedTool), 'success', THRESHOLD, {
+        ...NO_CONSTRAINTS,
+        hiding: [
+          {
+            candidateId: CandidateId.of('fewer-tools'),
+            findings: [
+              {
+                kind: 'removed-pattern-tool',
+                verdict: 'needs-a-person',
+                field: 'tools',
+                quote: 'linear',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    expect(
+      autoPickOf(
+        scoresOf(flagged, scored('good', { heldOutScore: 0.8 })),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('good') });
+  });
+
+  it('declines for the gain first when a flagged candidate did not beat the live config either', () => {
+    expect(
+      autoPickOf(
+        scoresOf(
+          scored('quiet', {
+            heldOutSignificance: 'within-noise',
+            observability: {
+              changes: [],
+              outcomeUnchanged: true,
+              flagged: true,
+            },
+          }),
+        ),
+        'success',
+        THRESHOLD,
+        NO_CONSTRAINTS,
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'no-held-out-gain' });
   });
 });

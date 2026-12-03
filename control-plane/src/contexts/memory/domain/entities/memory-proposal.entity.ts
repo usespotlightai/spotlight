@@ -1,6 +1,10 @@
 import type { Memory } from '@memory/domain/aggregates/memory.aggregate';
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
+import {
+  MEMORY_PROPOSAL_LIFECYCLE,
+  type MemoryProposalState,
+} from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import { inactiveOf } from '@memory/domain/services/memory-lapse';
 import { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import type { MemoryCitation } from '@memory/domain/value-objects/memory-citation';
@@ -11,17 +15,9 @@ import { MemoryProvenance } from '@memory/domain/value-objects/memory-provenance
 import type { MemoryScope } from '@memory/domain/value-objects/memory-scope.vo';
 import type { MemorySource } from '@memory/domain/value-objects/memory-source';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-
-export const MEMORY_PROPOSAL_STATES = [
-  'proposed',
-  'approved',
-  'rejected',
-  'lapsed',
-] as const;
-
-export type MemoryProposalState = (typeof MEMORY_PROPOSAL_STATES)[number];
 
 const KIND_CITED: Readonly<Record<MemoryCitation['from'], MemoryKind>> = {
   person: 'correction',
@@ -58,6 +54,16 @@ const reasonOf = (raw: string): string => {
   return reason;
 };
 
+export type MemoryProposalStage = StateOf<
+  MemoryProposalState,
+  {
+    proposed: object;
+    approved: { decision: MemoryDecision };
+    rejected: { decision: MemoryDecision };
+    lapsed: { decision: MemoryDecision };
+  }
+>;
+
 export interface Retiring {
   readonly memory: MemoryId;
   readonly reason: string;
@@ -74,8 +80,7 @@ export class MemoryProposal {
     readonly supersedes: MemoryId | null,
     readonly retires: Retiring | null,
     readonly recordedAt: Date,
-    readonly state: MemoryProposalState,
-    readonly decision: MemoryDecision | null,
+    readonly stage: MemoryProposalStage,
   ) {}
 
   static of(input: {
@@ -102,8 +107,7 @@ export class MemoryProposal {
       input.supersedes,
       null,
       input.recordedAt,
-      'proposed',
-      null,
+      { kind: 'proposed' },
     );
   }
 
@@ -161,8 +165,7 @@ export class MemoryProposal {
       null,
       { memory: input.retired.id, reason: reasonOf(input.reason) },
       input.recordedAt,
-      'proposed',
-      null,
+      { kind: 'proposed' },
     );
   }
 
@@ -176,17 +179,9 @@ export class MemoryProposal {
     supersedes: MemoryId | null;
     retires: Retiring | null;
     recordedAt: Date;
-    state: MemoryProposalState;
-    decision: MemoryDecision | null;
+    stage: MemoryProposalStage;
   }): MemoryProposal {
-    if ((input.state === 'proposed') !== (input.decision === null)) {
-      throw new InconsistentStateError(
-        'memory proposal',
-        'is decided without saying who decided it and when, or says so while still proposed',
-      );
-    }
-
-    if (input.state === 'lapsed' && !input.retires) {
+    if (input.stage.kind === 'lapsed' && !input.retires) {
       throw new InconsistentStateError(
         'memory proposal',
         'lapsed without retiring a memory',
@@ -210,13 +205,20 @@ export class MemoryProposal {
       input.supersedes,
       input.retires,
       input.recordedAt,
-      input.state,
-      input.decision,
+      input.stage,
     );
   }
 
+  get state(): MemoryProposalState {
+    return this.stage.kind;
+  }
+
+  get decision(): MemoryDecision | null {
+    return this.stage.kind === 'proposed' ? null : this.stage.decision;
+  }
+
   get proposed(): boolean {
-    return this.state === 'proposed';
+    return this.stage.kind === 'proposed';
   }
 
   get editable(): boolean {
@@ -261,22 +263,26 @@ export class MemoryProposal {
     }
 
     return this.decided(
-      'approved',
+      'approve',
       decision,
       body === undefined ? this.body : MemoryBody.of(body),
     );
   }
 
   reject(decision: MemoryDecision): MemoryProposal {
-    return this.decided('rejected', decision, this.body);
+    return this.decided('reject', decision, this.body);
   }
 
   lapse(): MemoryProposal {
-    if (this.state !== 'approved' || !this.retires || !this.decision) {
-      throw new InconsistentStateError(
+    const onlyApprovedRetirementsLapse = (): InconsistentStateError =>
+      new InconsistentStateError(
         'memory proposal',
         'lapses only an approved retirement',
       );
+    const { stage } = this;
+
+    if (stage.kind !== 'approved' || !this.retires) {
+      throw onlyApprovedRetirementsLapse();
     }
 
     return new MemoryProposal(
@@ -289,15 +295,19 @@ export class MemoryProposal {
       this.supersedes,
       this.retires,
       this.recordedAt,
-      'lapsed',
-      this.decision,
+      {
+        kind: MEMORY_PROPOSAL_LIFECYCLE.next('lapse', stage.kind),
+        decision: stage.decision,
+      },
     );
   }
 
   restore(): MemoryProposal {
-    if (this.state !== 'rejected') {
-      throw new MemoryAlreadyDecidedError(this.id.value, this.state);
-    }
+    const proposed = MEMORY_PROPOSAL_LIFECYCLE.next(
+      'restore',
+      this.state,
+      () => this.alreadyDecided,
+    );
 
     return new MemoryProposal(
       this.id,
@@ -309,19 +319,24 @@ export class MemoryProposal {
       this.supersedes,
       this.retires,
       this.recordedAt,
-      'proposed',
-      null,
+      { kind: proposed },
     );
   }
 
+  private get alreadyDecided(): MemoryAlreadyDecidedError {
+    return new MemoryAlreadyDecidedError(this.id.value, this.state);
+  }
+
   private decided(
-    state: MemoryProposalState,
+    event: 'approve' | 'reject',
     decision: MemoryDecision,
     body: MemoryBody,
   ): MemoryProposal {
-    if (!this.proposed) {
-      throw new MemoryAlreadyDecidedError(this.id.value, this.state);
-    }
+    const kind = MEMORY_PROPOSAL_LIFECYCLE.next(
+      event,
+      this.state,
+      () => this.alreadyDecided,
+    );
 
     return new MemoryProposal(
       this.id,
@@ -333,8 +348,7 @@ export class MemoryProposal {
       this.supersedes,
       this.retires,
       this.recordedAt,
-      state,
-      decision,
+      { kind, decision },
     );
   }
 }

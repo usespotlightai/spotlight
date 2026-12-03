@@ -273,7 +273,7 @@ export class MaintenanceController {
     summary:
       'Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is',
     description:
-      "The fix is the first change to the config of the pattern's station since the pattern surfaced, or the config applied by now when none shows yet. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+      "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
   })
   @ApiParam({ name: 'patternId', type: String })
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })

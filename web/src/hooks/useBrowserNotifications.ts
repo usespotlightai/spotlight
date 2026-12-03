@@ -11,20 +11,14 @@ import { subscribeToPush, unsubscribeFromPush } from '@/lib/api';
 import { desktopApp } from '@/lib/desktop';
 import { nonEmpty } from '@/lib/non-empty';
 import {
+  type BrowserNotificationState,
   currentPushSubscription,
   keysOf,
   notificationsSupported,
   pushSupported,
+  SHOWN_IN_TAB,
   subscribedPush,
 } from '@/lib/notifications';
-
-export type BrowserNotificationState =
-  | 'desktop'
-  | 'unsupported'
-  | 'blocked'
-  | 'off'
-  | 'on-while-open'
-  | 'on';
 
 const browserPushKeys = {
   all: ['browser-push'] as const,
@@ -38,7 +32,7 @@ type BrowserPush = {
   endpoint: string | null;
 };
 
-export function useBrowserPush(): UseQueryResult<BrowserPush> {
+function useBrowserPush(): UseQueryResult<BrowserPush> {
   return useQuery({
     queryKey: browserPushKeys.all,
     queryFn: async () => {
@@ -72,11 +66,43 @@ const stateOf = (
     return 'off';
   }
 
-  if (nonEmpty(publicKey) && pushSupported()) {
-    return nonEmpty(browser.endpoint) ? 'on' : 'off';
+  if (nonEmpty(browser.endpoint)) {
+    return 'on';
   }
 
-  return 'on-while-open';
+  return nonEmpty(publicKey) && pushSupported() ? 'off' : 'on-while-open';
+};
+
+const notificationStateOf = (
+  key: UseQueryResult<string | null>,
+  browser: UseQueryResult<BrowserPush>,
+): BrowserNotificationState | null => {
+  if (desktopApp()) {
+    return 'desktop';
+  }
+
+  if (!browser.data || (key.data === undefined && !key.isError)) {
+    return null;
+  }
+
+  return stateOf(browser.data, key.data ?? null);
+};
+
+export function useShownInTab(): boolean {
+  const state = notificationStateOf(usePushKey(), useBrowserPush());
+
+  return state !== null && SHOWN_IN_TAB[state];
+}
+
+const subscribedOnServer = async (publicKey: string) => {
+  const subscription = await subscribedPush(publicKey);
+
+  try {
+    await subscribeToPush({ body: keysOf(subscription), throwOnError: true });
+  } catch (error) {
+    await subscription.unsubscribe();
+    throw error;
+  }
 };
 
 type BrowserNotificationsResult = {
@@ -103,10 +129,7 @@ export function useBrowserNotifications(): BrowserNotificationsResult {
       }
 
       if (nonEmpty(publicKey) && pushSupported() && !desktopApp()) {
-        await subscribeToPush({
-          body: keysOf(await subscribedPush(publicKey)),
-          throwOnError: true,
-        });
+        await subscribedOnServer(publicKey);
       }
     },
     onSettled: refreshed,
@@ -120,9 +143,15 @@ export function useBrowserNotifications(): BrowserNotificationsResult {
         return;
       }
 
-      const { endpoint } = subscription;
+      const { error, response } = await unsubscribeFromPush({
+        body: { endpoint: subscription.endpoint },
+      });
+
+      if (error !== undefined && response?.status !== 404) {
+        throw new Error('Sorry, notifications couldn’t be turned off.');
+      }
+
       await subscription.unsubscribe();
-      await unsubscribeFromPush({ body: { endpoint } });
     },
     onSettled: refreshed,
   });
@@ -130,11 +159,7 @@ export function useBrowserNotifications(): BrowserNotificationsResult {
   return {
     key,
     browser,
-    state: desktopApp()
-      ? 'desktop'
-      : key.data !== undefined && browser.data
-        ? stateOf(browser.data, publicKey)
-        : null,
+    state: notificationStateOf(key, browser),
     turnOn,
     turnOff,
   };

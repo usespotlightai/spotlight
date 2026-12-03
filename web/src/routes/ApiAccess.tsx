@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useReducer, useState } from 'react';
 import { Navigate, useParams } from 'react-router';
 
 import { OidcTrustsSection } from '@/components/features/oidc-trusts/OidcTrustsSection';
@@ -18,7 +18,7 @@ import { useWorkspaceTokens } from '@/hooks/api/useWorkspaceTokens';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { isAdmin } from '@/lib/role';
-import type { WorkspaceToken } from '@/lib/token';
+import { TOKEN_DIALOG_CLOSED, tokenDialog } from '@/lib/token-dialog-machine';
 import { workspacePath } from '@/lib/workspace';
 
 export function ApiAccess() {
@@ -27,9 +27,8 @@ export function ApiAccess() {
   const admin = workspace ? isAdmin(workspace.role) : false;
   const workspaceId = admin ? workspace?.id : undefined;
   const tokens = useWorkspaceTokens(workspaceId);
-  const [creating, setCreating] = useState(false);
+  const [dialog, dispatch] = useReducer(tokenDialog, TOKEN_DIALOG_CLOSED);
   const [created, setCreated] = useState<CreatedWorkspaceToken | null>(null);
-  const [revoking, setRevoking] = useState<WorkspaceToken | null>(null);
 
   if (!nonEmpty(slug)) {
     return null;
@@ -60,7 +59,7 @@ export function ApiAccess() {
           action={
             <Button
               variant="outline"
-              onClick={() => setCreating(true)}
+              onClick={() => dispatch({ type: 'create' })}
               disabled={!nonEmpty(workspaceId)}
             >
               Create token
@@ -93,7 +92,7 @@ export function ApiAccess() {
             <TokenRow
               key={token.id}
               token={token}
-              onRevoke={() => setRevoking(token)}
+              onRevoke={() => dispatch({ type: 'revoke', token })}
             />
           ))}
         </SettingsSection>
@@ -102,16 +101,16 @@ export function ApiAccess() {
       </SettingsPage>
 
       <CreateTokenDialog
-        open={creating}
-        onOpenChange={setCreating}
+        open={dialog.state === 'creating'}
+        onOpenChange={(open) => !open && dispatch({ type: 'close' })}
         workspaceId={workspaceId}
         onCreated={setCreated}
       />
 
       <RevokeTokenDialog
         workspaceId={workspaceId}
-        token={revoking}
-        onClose={() => setRevoking(null)}
+        token={dialog.state === 'revoking' ? dialog.token : null}
+        onClose={() => dispatch({ type: 'close' })}
       />
     </>
   );

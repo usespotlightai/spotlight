@@ -1,6 +1,5 @@
 import { MemoryUpkeepSchedule } from '@memory/domain/aggregates/memory-upkeep-schedule.aggregate';
 import { MemoryUpkeep } from '@memory/domain/aggregates/memory-upkeep.aggregate';
-import { UpkeepProposal } from '@memory/domain/entities/upkeep-proposal.entity';
 import { MemoryUpkeepScheduleVersionConflictError } from '@memory/domain/exceptions/memory-upkeep-schedule-version-conflict.error';
 import { MemoryUpkeepVersionConflictError } from '@memory/domain/exceptions/memory-upkeep-version-conflict.error';
 import type {
@@ -9,12 +8,13 @@ import type {
   MemoryUpkeepScheduleRepository,
 } from '@memory/domain/repositories/memory-upkeep.repository';
 import type { UpkeepHistory } from '@memory/domain/services/held-back';
-import { MemoryBody } from '@memory/domain/value-objects/memory-body';
-import { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
 import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
 import { MemoryUpkeepId } from '@memory/domain/value-objects/memory-upkeep-id.vo';
 import type { UpkeepFinding } from '@memory/domain/value-objects/upkeep-change';
-import { UpkeepProposalId } from '@memory/domain/value-objects/upkeep-proposal-id.vo';
+import {
+  decisionOf,
+  toUpkeepProposal,
+} from '@memory/infrastructure/persistence/drizzle/mappers/upkeep-proposal.mapper';
 import {
   memoryUpkeep,
   memoryUpkeepProposal,
@@ -27,45 +27,15 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 
 type UpkeepRow = typeof memoryUpkeep.$inferSelect;
-type ProposalRow = typeof memoryUpkeepProposal.$inferSelect;
+
 type ScheduleRow = typeof memoryUpkeepSchedule.$inferSelect;
-
-const decisionOf = (
-  row: Pick<ProposalRow, 'decidedById' | 'decidedAt'>,
-): MemoryDecision | null => {
-  if ((row.decidedById === null) !== (row.decidedAt === null)) {
-    throw new InconsistentStateError(
-      'memory upkeep proposal',
-      'has half a decision',
-    );
-  }
-
-  return nonEmpty(row.decidedById) && row.decidedAt
-    ? MemoryDecision.of({ by: UserId.of(row.decidedById), at: row.decidedAt })
-    : null;
-};
-
-const proposalOf = (row: ProposalRow): UpkeepProposal =>
-  UpkeepProposal.rehydrate({
-    id: UpkeepProposalId.of(row.id),
-    change: row.change,
-    finding: row.finding,
-    memories: row.memoryIds.map((each) => MemoryId.of(each)),
-    body: row.body === null ? null : MemoryBody.of(row.body),
-    reason: row.reason,
-    state: row.state,
-    decision: decisionOf(row),
-  });
 
 const proposalRows = (upkeep: MemoryUpkeep) =>
   upkeep.proposals.map(
@@ -316,7 +286,7 @@ export class DrizzleMemoryUpkeepRepository implements MemoryUpkeepRepository {
       workspaceId: WorkspaceId.of(row.workspaceId),
       teamId: TeamId.of(row.teamId),
       sweptAt: row.sweptAt,
-      proposals: proposals.map(proposalOf),
+      proposals: proposals.map(toUpkeepProposal),
       version: row.version,
     });
   }

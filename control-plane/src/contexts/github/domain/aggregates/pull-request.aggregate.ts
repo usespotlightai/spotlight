@@ -18,6 +18,10 @@ import {
   type CommentPlace,
   ReviewCommentReceived,
 } from '@github/domain/events/review-comment-received.event';
+import {
+  PULL_REQUEST_LIFECYCLE,
+  type PullRequestEvent,
+} from '@github/domain/lifecycles/pull-request.lifecycle';
 import { pastRetention } from '@github/domain/services/pull-request-retention';
 import {
   type RevertTarget,
@@ -46,6 +50,12 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+const ENTERED_BY: Readonly<Record<PullRequestState, PullRequestEvent>> = {
+  open: 'reopen',
+  merged: 'merge',
+  closed: 'close',
+};
 
 export interface PullRequestSize {
   readonly additions: number;
@@ -465,8 +475,12 @@ export class PullRequest extends EventRecorder {
     const closes = this.props.state === 'open' && seen !== 'open';
     const merge = mergeOf(seen === 'merged', snapshot.mergeCommit);
     // A close is applied only with its announcement, and a merge is announced only with its commit, so a snapshot of a merge without one leaves the pull request open until a close proves it.
-    const state: PullRequestState =
+    const shown: PullRequestState =
       closes && merge.outcome === 'unproven' ? 'open' : seen;
+    const state =
+      shown === this.props.state
+        ? shown
+        : PULL_REQUEST_LIFECYCLE.next(ENTERED_BY[shown], this.props.state);
     const closedAt =
       state === 'open'
         ? null
@@ -873,11 +887,14 @@ export class PullRequest extends EventRecorder {
     closing: PullRequestClosing,
     reconciled: boolean,
   ): PullRequest {
-    if (this.props.state !== 'open') {
+    if (!PULL_REQUEST_LIFECYCLE.can('close', this.props.state)) {
       return this;
     }
 
-    const state: PullRequestState = closing.merge ? 'merged' : 'closed';
+    const state = PULL_REQUEST_LIFECYCLE.next(
+      closing.merge ? 'merge' : 'close',
+      this.props.state,
+    );
     const closedAt = closing.closedAt ?? this.props.closedAt;
     const updated = this.withEvent({
       ...this.props,

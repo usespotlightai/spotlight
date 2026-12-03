@@ -151,11 +151,15 @@ const withOtherCandidate = (): Search => {
     throw new Error('the search wants no agent iteration');
   }
 
-  return taken.acceptProposal(run, {
-    candidateId: CandidateId.of('candidate_other'),
-    name: CandidateName.searched('other'),
-    replayId: ReplayId.of('replay_other'),
-  });
+  return taken.acceptProposal(
+    run,
+    {
+      candidateId: CandidateId.of('candidate_other'),
+      name: CandidateName.searched('other'),
+      replayId: ReplayId.of('replay_other'),
+    },
+    null,
+  );
 };
 
 const ended = (search: Search, state: 'finished' | 'stopped') =>
@@ -459,7 +463,7 @@ describe('NoticeSearchResults', () => {
     expect(noticed[0]?.points).toEqual([
       'No candidate finished its replay of the searched tasks.',
       `Live config: 0% success on ${searched} searched tasks.`,
-      `The replay of asked stopped at the search ceiling: 100% success on 1 of ${searched} searched tasks. It spent 0.10 USD, and its share of the ceiling was 0.10 USD.`,
+      'Candidate asked: inconclusive: compared on 1 task (needs 5). It spent 0.10 USD, and its share of the ceiling was 0.10 USD.',
       'Checks did not run in 31 of 32 replayed runs: the checkout failed. A run without checks counts only when the judge fails it.',
       'Calibration of the live config replayed 10 tasks 3 times each. It spent 1.50 USD, and its share of the 40.00 USD search ceiling was 2.00 USD.',
     ]);
@@ -479,6 +483,48 @@ describe('NoticeSearchResults', () => {
 
     expect(noticed).toHaveLength(2);
     expect(noticed[1]).toEqual(noticed[0]);
+  });
+
+  it('leaves a candidate a hiding check flagged to a person: it tells the person who asked, and advises the team whoever asked', async () => {
+    const search = withOtherCandidate();
+    const declined = new SearchPickDeclined(
+      search.id,
+      search.workspaceId,
+      'needs-a-person',
+    );
+    const flag =
+      'Candidate other: It removes the tool `linear`, which the pattern it was asked to fix names. Removing it can hide the failure instead of fixing its cause.';
+
+    await memory.searchRepository.add(search);
+    await memory.candidateRepository.add(
+      candidateOf('searched', 'candidate_other', null, null, FINGERPRINT, [
+        {
+          kind: 'removed-pattern-tool',
+          verdict: 'needs-a-person',
+          field: 'tools',
+          quote: 'linear',
+        },
+      ]),
+    );
+    await noticing().requestersOfDecline(declined);
+    await noticing().pickDeclined(declined);
+    await noticing().leftToAPerson(declined);
+    await noticing().leftToAPerson(
+      new SearchPickDeclined(search.id, search.workspaceId, 'no-candidate'),
+    );
+
+    expect(noticed[0]?.points.slice(0, 2)).toEqual([
+      'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+      flag,
+    ]);
+    expect(advised).toMatchObject([
+      {
+        about: `needs a person ${search.id.value}`,
+        headline:
+          'A candidate for the Build station needs a person before it becomes a config change',
+        points: [flag, expect.stringContaining('yourself')],
+      },
+    ]);
   });
 
   it('tells nobody of a declined search that nobody asked for', async () => {
@@ -511,7 +557,7 @@ describe('NoticeSearchResults', () => {
           'Spotlight opened a config pull request for another candidate of the Build station',
         points: [
           'Candidate other became the config pull request.',
-          'Candidate asked did not beat the live config on the searched tasks. Searched gain: not measured',
+          'Candidate asked: inconclusive: compared on 0 tasks (needs 5).',
         ],
       },
     ]);
@@ -601,6 +647,8 @@ describe('NoticeSearchResults', () => {
         'noisy',
         'judge-unstable',
         'flaky-checks',
+        'replay-off-live',
+        'replay-uncalibrated',
       ].map((reason) => `${reason} ${NOW.toISOString()}`),
     );
     expect(advised[0]).toMatchObject({

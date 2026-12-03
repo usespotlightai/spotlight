@@ -57,6 +57,7 @@ const searchedCandidate = (name: string): Candidate =>
       searchId: SEARCH_ID,
       iteration: 1,
       hypothesis: Hypothesis.of(`Being ${name} keeps it on task.`),
+      hiding: [],
     },
   });
 
@@ -138,16 +139,24 @@ export const replayedWorld = (holdingOut = false): ReplayedWorld => {
       ids,
       true,
     )
-    .acceptProposal(RUN_ONE, {
-      candidateId: CandidateId.of('candidate_terse'),
-      name: CandidateName.searched('terse'),
-      replayId: ReplayId.of('replay_terse'),
-    })
-    .acceptProposal(RUN_ONE, {
-      candidateId: CandidateId.of('candidate_wordy'),
-      name: CandidateName.searched('wordy'),
-      replayId: ReplayId.of('replay_wordy'),
-    });
+    .acceptProposal(
+      RUN_ONE,
+      {
+        candidateId: CandidateId.of('candidate_terse'),
+        name: CandidateName.searched('terse'),
+        replayId: ReplayId.of('replay_terse'),
+      },
+      null,
+    )
+    .acceptProposal(
+      RUN_ONE,
+      {
+        candidateId: CandidateId.of('candidate_wordy'),
+        name: CandidateName.searched('wordy'),
+        replayId: ReplayId.of('replay_wordy'),
+      },
+      null,
+    );
   const missed = searching.split.searchedRuns[0]?.value;
   const searched = [
     replayedAs(

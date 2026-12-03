@@ -8,6 +8,7 @@ import {
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import {
   correction,
@@ -31,6 +32,7 @@ import {
   asc,
   count,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -54,8 +56,11 @@ const classificationOf = (row: Row): CorrectionClassification | null => {
   const patterns = named.flatMap((each) => {
     const type = CORRECTION_PATTERN_TYPES.find((known) => known === each.type);
 
+    const concerns =
+      PATTERN_CONCERNS.find((known) => known === each.concerns) ?? 'change';
+
     return nonEmpty(each.key) && nonEmpty(each.summary) && type
-      ? [{ key: each.key, summary: each.summary, type }]
+      ? [{ key: each.key, summary: each.summary, type, concerns }]
       : [];
   });
 
@@ -305,13 +310,27 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     }
   }
 
-  async unattributed(limit: number): Promise<Correction[]> {
+  async unattributed(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+  ): Promise<Correction[]> {
     const rows = await this.context.db
       .select()
       .from(correction)
       .innerJoin(
         unattributedCorrection,
         eq(unattributedCorrection.correctionId, correction.id),
+      )
+      .where(
+        after
+          ? or(
+              gt(correction.at, after.at),
+              and(
+                eq(correction.at, after.at),
+                gt(correction.id, after.id.value),
+              ),
+            )
+          : undefined,
       )
       .orderBy(asc(correction.at), asc(correction.id))
       .limit(limit);

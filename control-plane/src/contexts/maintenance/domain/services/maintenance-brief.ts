@@ -16,6 +16,7 @@ import type {
   UsageExample,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -181,7 +182,7 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
   return [
     '## The last fix was reverted',
     [
-      `${fixed}, and a person reverted that change in ${revert.by.value}, so the pattern is not fixed.`,
+      `${fixed}, and ${revert.by === null ? 'an apply brought back the station config from before that change' : `a person reverted that change in ${revert.by.value}`}, so the pattern is not fixed.`,
       why,
       'Do not make that change again. Find out why it was reverted, and remove the cause another way.',
     ].join('\n'),
@@ -190,10 +191,7 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
 
 const HIDING_FIXES = [
   'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
-  '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit, unless you show that the limit itself is the cause and say why in your hand-over note;',
-  '- add a retry;',
-  '- skip, remove or loosen a test or a check;',
-  '- catch an error and ignore it.',
+  ...hidingFixRules('in your hand-over note'),
   'A fix of the cause makes the thing that went wrong go right: a slow test or setup becomes fast, a failing call gets what it needs, the agents stop making the mistake. If the cause is outside this repository, or you cannot fix it, make no change and say why in your hand-over note.',
 ].join('\n');
 

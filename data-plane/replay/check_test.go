@@ -485,6 +485,7 @@ func TestCheckExitsByTheWorstResult(t *testing.T) {
 		"undecided": {results: []string{"undecided"}, want: undecidedExit, contains: "fewer than half the tasks were scored on both sides"},
 		"stopped":   {results: []string{"stopped"}, want: undecidedExit, contains: "undecided: the replay was stopped; the replay of the plan stopped because the judge model account has insufficient credits"},
 		"timed out": {results: nil, want: undecidedExit, contains: "still running after 1m0s"},
+		"unknown":   {results: []string{"waived"}, want: errorExit, contains: "does not know"},
 		"conflict": {
 			post: func(w http.ResponseWriter) bool {
 				w.WriteHeader(http.StatusConflict)
@@ -1204,5 +1205,33 @@ func TestReadPlanLeavesUndecidedTheWorkStationsOfAReplacedLine(t *testing.T) {
 func TestUndecidedSaysWhyThereIsNoBaseline(t *testing.T) {
 	if !strings.Contains(describeUndecided("no-baseline"), "none can come") {
 		t.Fatal(describeUndecided("no-baseline"))
+	}
+}
+
+func TestTheCheckKnowsEveryResultSpotlightSends(t *testing.T) {
+	raw, err := os.ReadFile("../protocol/testdata/replay-check-results.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Results []string `json:"results"`
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(shared.Results, checkResults) {
+		t.Errorf("protocol/testdata/replay-check-results.json lists %v, the CLI %v", shared.Results, checkResults)
+	}
+}
+
+func TestEveryStatusHasAnExitCode(t *testing.T) {
+	for status, want := range map[string]int{
+		checkPassed: 0, checkUnchanged: 0, checkFailed: regressedExit, checkUndecided: undecidedExit,
+		checkRunning: undecidedExit, checkErrored: errorExit, "": errorExit, "waived": errorExit,
+	} {
+		report := checkReport{Stations: []*stationCheck{{Status: status}}}
+		if got := report.exitCode(); got != want {
+			t.Errorf("%q exits %d, want %d", status, got, want)
+		}
 	}
 }

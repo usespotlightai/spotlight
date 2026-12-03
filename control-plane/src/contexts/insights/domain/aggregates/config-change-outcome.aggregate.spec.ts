@@ -2,6 +2,7 @@ import {
   ConfigChangeOutcome,
   MAX_LOOKUPS,
   type OutcomeSample,
+  type OutcomeStage,
 } from '@insights/domain/aggregates/config-change-outcome.aggregate';
 import { ConfigChangeOutcomeClosed } from '@insights/domain/events/config-change-outcome-closed.event';
 import { ConfigChangeOutcomeConcluded } from '@insights/domain/events/config-change-outcome-concluded.event';
@@ -25,7 +26,7 @@ import { SourceCommit } from '@shared-kernel/domain/value-objects/source-commit.
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const BEFORE = ConfigFingerprint.of('a'.repeat(64));
 
@@ -226,7 +227,7 @@ describe('ConfigChangeOutcome', () => {
     expect(closed.collected).toBe(OUTCOME_WINDOW_RUNS);
     expect(closed.closing).toEqual({
       at: AT,
-      window: 'closed',
+      kind: 'closed',
       baseline: 'previous-config',
       measures: measureOutcomesOf(before, window, 'outcome_1'),
     });
@@ -311,7 +312,7 @@ describe('ConfigChangeOutcome', () => {
     expect(superseded.worse).toBe(false);
     expect(superseded.closing).toEqual({
       at: AT,
-      window: 'superseded',
+      kind: 'superseded',
       baseline: 'previous-config',
       measures: partialOutcomesOf(before, window, 'outcome_1'),
     });
@@ -371,24 +372,9 @@ describe('ConfigChangeOutcome', () => {
     expect(short.remeasureAt).toBeNull();
     expect(full.window).toBe('collecting');
     expect(full.remeasureAt).toEqual(sooner);
-    expect(() =>
-      ConfigChangeOutcome.rehydrate({
-        id: full.id,
-        station: full.station,
-        change: full.change,
-        link: full.link,
-        collected: OUTCOME_WINDOW_RUNS,
-        closing: opened().measured(
-          sampleOf({
-            before: beforeRuns(30),
-            after: afterRuns(OUTCOME_WINDOW_RUNS),
-          }),
-          AT,
-        ).closing,
-        remeasureAt: sooner,
-        version: 1,
-      }),
-    ).toThrow(InconsistentStateError);
+    expectTypeOf<
+      Extract<OutcomeStage, { remeasureAt: unknown }>['kind']
+    >().toEqualTypeOf<'collecting'>();
   });
 
   it('rehydrates a superseded outcome only below a full window and without a verdict', () => {
@@ -408,7 +394,6 @@ describe('ConfigChangeOutcome', () => {
       AT,
     );
     const parts = {
-      remeasureAt: null,
       id: superseded.id,
       station,
       change,
@@ -420,21 +405,21 @@ describe('ConfigChangeOutcome', () => {
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: 4,
-        closing: superseded.closing,
+        stage: present(superseded.closing),
       }).window,
     ).toBe('superseded');
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: OUTCOME_WINDOW_RUNS,
-        closing: { ...present(closed.closing), window: 'superseded' },
+        stage: { ...present(closed.closing), kind: 'superseded' },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: 4,
-        closing: { ...present(superseded.closing), window: 'closed' },
+        stage: { ...present(superseded.closing), kind: 'closed' },
       }),
     ).toThrow(InconsistentStateError);
   });
@@ -450,7 +435,6 @@ describe('ConfigChangeOutcome', () => {
     const closing = present(closed.closing);
     const [first, ...rest] = closing.measures;
     const parts = {
-      remeasureAt: null,
       id: closed.id,
       station,
       change,
@@ -468,13 +452,13 @@ describe('ConfigChangeOutcome', () => {
     expect(
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: { ...closing, measures: [uncompared, ...rest] },
+        stage: { ...closing, measures: [uncompared, ...rest] },
       }).closing?.measures[0]?.verdict,
     ).toBeNull();
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: {
+        stage: {
           ...closing,
           measures: [
             { ...uncompared, verdict: 'no-clear-difference' },
@@ -486,7 +470,7 @@ describe('ConfigChangeOutcome', () => {
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: {
+        stage: {
           ...closing,
           measures: [{ ...present(first), verdict: null }, ...rest],
         },
@@ -495,7 +479,7 @@ describe('ConfigChangeOutcome', () => {
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: {
+        stage: {
           ...closing,
           measures: [{ ...uncompared, uncompared: null }, ...rest],
         },
@@ -523,7 +507,7 @@ describe('ConfigChangeOutcome', () => {
 
       expect(closed.closing).toEqual({
         at: AT,
-        window: 'closed',
+        kind: 'closed',
         baseline: 'restored-config',
         measures: measureOutcomesOf(compared, after, 'outcome_1'),
       });
@@ -638,7 +622,6 @@ describe('ConfigChangeOutcome', () => {
       AT,
     );
     const parts = {
-      remeasureAt: null,
       id: closed.id,
       station,
       change,
@@ -650,30 +633,30 @@ describe('ConfigChangeOutcome', () => {
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: OUTCOME_WINDOW_RUNS,
-        closing: closed.closing,
+        stage: present(closed.closing),
       }).window,
     ).toBe('closed');
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: OUTCOME_WINDOW_RUNS + 1,
-        closing: null,
+        stage: { kind: 'collecting', remeasureAt: null },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: OUTCOME_WINDOW_RUNS - 1,
-        closing: closed.closing,
+        stage: present(closed.closing),
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
         collected: OUTCOME_WINDOW_RUNS,
-        closing: {
+        stage: {
+          kind: 'closed',
           at: AT,
-          window: 'closed',
           baseline: 'previous-config',
           measures: closed.closing?.measures.slice(1) ?? [],
         },
@@ -691,7 +674,6 @@ describe('ConfigChangeOutcome', () => {
     );
     const measures = present(closed.closing).measures;
     const parts = {
-      remeasureAt: null,
       id: closed.id,
       station,
       change,
@@ -702,9 +684,9 @@ describe('ConfigChangeOutcome', () => {
     const closedWith = (kept: typeof measures) =>
       ConfigChangeOutcome.rehydrate({
         ...parts,
-        closing: {
+        stage: {
+          kind: 'closed',
           at: AT,
-          window: 'closed',
           baseline: 'previous-config',
           measures: kept,
         },
@@ -831,12 +813,11 @@ describe('ConfigChangeOutcome', () => {
     it('rehydrates a lookup only for a commit with no pull request and lookups left', () => {
       const pending = openedByCommit();
       const parts = {
-        remeasureAt: null,
         id: pending.id,
         station,
         change,
         collected: 0,
-        closing: null,
+        stage: pending.stage,
         version: 1,
       };
 

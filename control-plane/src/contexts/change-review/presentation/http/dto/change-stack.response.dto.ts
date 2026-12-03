@@ -120,7 +120,7 @@ export class QuestionAnswerResponseDto {
     description:
       'Where grading the reply stands: pending until a session grades it, failed when none could, graded once the verdict is in. An answer of "I don’t know" is graded at once',
   })
-  readonly grading: 'pending' | 'graded' | 'failed';
+  readonly grading: (typeof ANSWER_GRADING_NAMES)[number];
 
   @ApiProperty({
     enum: [...ANSWER_VERDICT_NAMES, null],
@@ -155,7 +155,7 @@ export class QuestionAnswerResponseDto {
   constructor(
     questionId: string,
     reply: string | null,
-    grading: 'pending' | 'graded' | 'failed',
+    grading: (typeof ANSWER_GRADING_NAMES)[number],
     verdict: 'right' | 'partly-right' | 'missed' | null,
     feedback: string | null,
     expected: string | null,
@@ -442,7 +442,7 @@ export class ChangeStackResponseDto {
   readonly repository: string | null;
 
   @ApiProperty({ enum: CHANGE_STACK_STATE_NAMES })
-  readonly state: 'generating' | 'ready' | 'failed';
+  readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
 
   @ApiProperty({ nullable: true, type: String })
   readonly failure: string | null;
@@ -485,7 +485,7 @@ export class ChangeStackResponseDto {
   constructor(
     id: string,
     repository: string | null,
-    state: 'generating' | 'ready' | 'failed',
+    state: (typeof CHANGE_STACK_STATE_NAMES)[number],
     failure: string | null,
     files: readonly DiffFileResponseDto[],
     cohorts: readonly StackCohortResponseDto[],
@@ -525,7 +525,7 @@ export class LatestChangeStackResponseDto {
   readonly repository: string | null;
 
   @ApiProperty({ enum: CHANGE_STACK_STATE_NAMES })
-  readonly state: 'generating' | 'ready' | 'failed';
+  readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
 
   @ApiProperty({ enum: [...STACK_CHECK_STATUS_NAMES, null], nullable: true })
   readonly checkStatus: (typeof STACK_CHECK_STATUS_NAMES)[number] | null;
@@ -538,7 +538,7 @@ export class LatestChangeStackResponseDto {
 
   constructor(
     repository: string | null,
-    state: 'generating' | 'ready' | 'failed',
+    state: (typeof CHANGE_STACK_STATE_NAMES)[number],
     checkStatus: (typeof STACK_CHECK_STATUS_NAMES)[number] | null,
     added: number,
     removed: number,

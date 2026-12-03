@@ -3,6 +3,7 @@ import {
   type SessionReaderPort,
 } from '@identity/application/ports/session-reader.port';
 import { CheckRunFacts } from '@insights/application/services/check-run-facts.service';
+import { PurgeExpiredTombstones } from '@insights/application/services/purge-expired-tombstones.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
 import type { INestApplication } from '@nestjs/common';
@@ -58,6 +59,7 @@ const withTimedJobsPaused = (app: INestApplication): void => {
     app.get(CheckRunFacts),
     app.get(DetectUsagePatterns),
     app.get(PurgeRunDigests),
+    app.get(PurgeExpiredTombstones),
   ];
 
   for (const job of jobs) {
@@ -66,15 +68,21 @@ const withTimedJobsPaused = (app: INestApplication): void => {
   }
 };
 
-export const autoSearched = async (app: INestApplication): Promise<void> => {
-  const start = pausedJobs.get(app.get(AutoSearches));
+const resumedOnce = async (job: TimedJob, what: string): Promise<void> => {
+  const start = pausedJobs.get(job);
 
   if (!start) {
-    throw new Error('Open the app with openApp to start automatic searches');
+    throw new Error(`Open the app with openApp to start ${what}`);
   }
 
   await start();
 };
+
+export const autoSearched = (app: INestApplication): Promise<void> =>
+  resumedOnce(app.get(AutoSearches), 'automatic searches');
+
+export const expiredTombstonesPurged = (app: INestApplication): Promise<void> =>
+  resumedOnce(app.get(PurgeExpiredTombstones), 'purging expired tombstones');
 
 const databases = new WeakMap<INestApplication, string>();
 

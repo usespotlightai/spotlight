@@ -35,9 +35,12 @@ const gaveUp = (id: string): InboundDelivery => {
     body: received.body,
     causeFiringId: received.causeFiringId,
     receivedAt: received.receivedAt,
-    progress: { kind: 'failed', at: RECEIVED },
+    progress: {
+      kind: 'failed',
+      at: RECEIVED,
+      failure: 'A stored task has two pull requests in one repository',
+    },
     attempts: 8,
-    failure: 'A stored task has two pull requests in one repository',
     version: 3,
   });
 };
@@ -81,8 +84,8 @@ describe('RedeliverFailedDeliveriesHandler', () => {
     ).resolves.toEqual({ queued: 2, truncated: false });
     expect(failedSince).toHaveBeenCalledWith(RECEIVED, 11);
     expect(saved.map((each) => [each.id.value, each.progress])).toEqual([
-      ['d_1', { kind: 'pending', dueAt: NOW }],
-      ['d_2', { kind: 'pending', dueAt: NOW }],
+      ['d_1', { kind: 'pending', dueAt: NOW, failure: null }],
+      ['d_2', { kind: 'pending', dueAt: NOW, failure: null }],
     ]);
     expect(saved.every((each) => each.attempts === 0)).toBe(true);
   });

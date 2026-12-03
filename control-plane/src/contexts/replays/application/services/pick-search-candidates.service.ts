@@ -3,6 +3,7 @@ import type {
   StationView,
 } from '@replays/application/ports/lines.port';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
@@ -86,7 +87,7 @@ export class PickSearchCandidates {
         scores,
         search.objective,
         standard.threshold,
-        await this.pickConstraintsOf(search, stationGone),
+        await this.pickConstraintsOf(search, stationGone, found),
       );
 
       await this.searches.save(search.picked(pick));
@@ -96,6 +97,7 @@ export class PickSearchCandidates {
   private async pickConstraintsOf(
     search: Search,
     stationGone: boolean,
+    found: readonly Candidate[],
   ): Promise<PickConstraints> {
     const { stationId } = search.station;
     const schedule = await this.schedules.ofStation(stationId);
@@ -110,6 +112,10 @@ export class PickSearchCandidates {
       rejected: proposed
         .filter((each) => schedule?.hasRejected(each.fingerprint) === true)
         .map((each) => each.id),
+      hiding: found.map((each) => ({
+        candidateId: each.id,
+        findings: each.search?.hiding ?? [],
+      })),
       pullRequestOpen,
       stationGone,
     };

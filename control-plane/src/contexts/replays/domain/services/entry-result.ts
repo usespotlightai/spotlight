@@ -1,6 +1,7 @@
 import { blamesTheCandidate } from '@replays/domain/services/failure-blame';
 import type { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import {
+  forWantOfARunner,
   NO_CHECK_ASKED,
   NOT_GENERATED,
 } from '@replays/domain/value-objects/check-skip';
@@ -37,7 +38,7 @@ type Part =
   | { readonly kind: 'pending' }
   | { readonly kind: 'absent' }
   | {
-      readonly kind: 'passed' | 'failed' | 'unscored';
+      readonly kind: 'passed' | 'failed' | 'unscored' | 'unscorable';
       readonly reasons: readonly EntryReason[];
     };
 
@@ -94,7 +95,7 @@ const checkedBy = (
       };
     case 'unchecked':
       return {
-        kind: 'unscored',
+        kind: forWantOfARunner(checks.why) ? 'unscorable' : 'unscored',
         reasons: [
           checks.why === NOT_GENERATED
             ? reasonOf('change-not-generated')
@@ -182,6 +183,9 @@ export const resultOf = (facts: EntryFacts, scoring: Scoring): EntryResult => {
 
   if (any('pending')) {
     return { succeeded: null, reasons, concluded: false };
+  }
+  if (any('unscorable')) {
+    return ended(null, ...reasons);
   }
   if (any('failed')) {
     return ended(false, ...reasons);

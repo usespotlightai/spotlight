@@ -7,6 +7,10 @@ import { IncludedCommentReturned } from '@change-review/domain/events/included-c
 import { ReviewPosted } from '@change-review/domain/events/review-posted.event';
 import { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import { InvalidReviewError } from '@change-review/domain/exceptions/invalid-review.error';
+import {
+  REVIEW_LIFECYCLE,
+  type ReviewState,
+} from '@change-review/domain/lifecycles/review.lifecycle';
 import { isOneOf } from '@change-review/domain/services/one-of';
 import type { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
@@ -32,15 +36,6 @@ export const REVIEW_VERDICTS = [
 ] as const;
 
 export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
-
-export const REVIEW_STATES = [
-  'submitted',
-  'posted',
-  'failed',
-  'discarded',
-] as const;
-
-export type ReviewState = (typeof REVIEW_STATES)[number];
 
 export const isListedReview = (state: ReviewState): boolean =>
   state !== 'discarded';
@@ -246,9 +241,11 @@ export class Review extends EventRecorder {
     onLinesOnGitHub: readonly (OnGitHub | null)[];
     now: Date;
   }): Review {
-    if (this.state !== 'submitted') {
-      throw new InvalidReviewError('is already posted to GitHub');
-    }
+    const state = REVIEW_LIFECYCLE.next(
+      'post',
+      this.state,
+      () => new InvalidReviewError('is already posted to GitHub'),
+    );
 
     if (!Review.takesOnGitHub(this.verdict, input.verdictOnGitHub)) {
       throw new InvalidReviewError(
@@ -257,7 +254,7 @@ export class Review extends EventRecorder {
     }
 
     const plan = this.postingPlan(input.comments);
-    const posted = this.with('posted', input.githubId, input.now, null, {
+    const posted = this.with(state, input.githubId, input.now, null, {
       verdictOnGitHub: input.verdictOnGitHub,
     });
 
@@ -279,14 +276,17 @@ export class Review extends EventRecorder {
   }
 
   discard(comments: readonly (ReviewComment | null)[]): Review {
-    if (this.state !== 'submitted') {
-      throw new InvalidReviewError('cannot be discarded after it is posted');
-    }
+    const state = REVIEW_LIFECYCLE.next(
+      'discard',
+      this.state,
+      () => new InvalidReviewError('cannot be discarded after it is posted'),
+    );
+
     if (!this.postingPlan(comments).empty) {
       throw new InvalidReviewError('can only be discarded when it is empty');
     }
 
-    const discarded = this.with('discarded', null, null, null);
+    const discarded = this.with(state, null, null, null);
 
     discarded.returnCommentsToDraft();
 
@@ -294,11 +294,16 @@ export class Review extends EventRecorder {
   }
 
   failedToPost(failure: DeliveryFailure): Review {
-    if (this.state !== 'submitted') {
+    if (!REVIEW_LIFECYCLE.can('fail', this.state)) {
       return this;
     }
 
-    const failed = this.with('failed', null, null, failure);
+    const failed = this.with(
+      REVIEW_LIFECYCLE.next('fail', this.state),
+      null,
+      null,
+      failure,
+    );
 
     failed.returnCommentsToDraft();
 

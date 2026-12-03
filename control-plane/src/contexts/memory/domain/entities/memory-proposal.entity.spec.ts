@@ -34,8 +34,10 @@ const stored = (
     supersedes: null,
     retires,
     recordedAt: NOW,
-    state,
-    decision: state === 'proposed' ? null : DECIDED,
+    stage:
+      state === 'proposed'
+        ? { kind: state }
+        : { kind: state, decision: DECIDED },
   });
 
 describe('MemoryProposal', () => {

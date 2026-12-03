@@ -4,12 +4,10 @@ import {
   UNIQUE_VIOLATION,
   violates,
 } from '@platform/persistence/drizzle/violations';
-import {
-  SANDBOX_STATES,
-  Sandbox,
-} from '@runners/domain/aggregates/sandbox.aggregate';
+import { Sandbox } from '@runners/domain/aggregates/sandbox.aggregate';
 import { SandboxKeyTakenError } from '@runners/domain/exceptions/sandbox-key-taken.error';
 import { SandboxVersionConflictError } from '@runners/domain/exceptions/sandbox-version-conflict.error';
+import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';

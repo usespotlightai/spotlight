@@ -20,9 +20,8 @@ const doneAt = (at: Date): InboundDelivery =>
     body: {},
     causeFiringId: null,
     receivedAt: at,
-    progress: { kind: 'done', at },
+    progress: { kind: 'done', at, failure: null },
     attempts: 1,
-    failure: null,
     version: 2,
   });
 

@@ -18,6 +18,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 interface OutcomeMeasures {
   readonly steps: number | null;
+  readonly errors: number | null;
   readonly ms: number | null;
   readonly harnessCost: Money | null;
   readonly meteredCalls: number;
@@ -139,6 +140,12 @@ export class ReplayOutcome {
     });
   }
 
+  withoutUnrun(): ReplayOutcome {
+    return ReplayOutcome.of({
+      ...this.state,
+      entries: this.state.entries.filter((each) => each.ending !== 'not-run'),
+    });
+  }
   get id(): ReplayId {
     return this.state.id;
   }

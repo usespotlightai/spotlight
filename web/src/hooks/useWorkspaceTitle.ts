@@ -1,9 +1,9 @@
 import { useWindowTitle } from '@/hooks/useWindowTitle';
-import { type AppTabs, activeTabOf, shownTitleOf } from '@/lib/app-tabs';
+import { activeTabOf, type ShownTabs, shownTitleOf } from '@/lib/app-tabs';
 import { windowTitleOf } from '@/lib/tab-title';
 
 export function useWorkspaceTitle(
-  tabs: AppTabs,
+  tabs: ShownTabs,
   workspace: string | undefined,
 ): string {
   const shown = shownTitleOf(activeTabOf(tabs));

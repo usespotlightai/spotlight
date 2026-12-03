@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"usespotlight.ai/data-plane/control"
@@ -349,10 +350,11 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 	}
 	defer cancel()
 
-	var journal session.Journal = client
+	var reporter session.Journal = client
 	if r.supervised {
-		journal = stoppingFirst{Journal: client, stop: func() { r.stopLeftovers(r.log) }}
+		reporter = stoppingFirst{Journal: client, stop: func() { r.stopLeftovers(r.log) }}
 	}
+	journal := &reportedOnce{Journal: reporter}
 
 	var sandbox session.ArchivingSandbox
 	if r.archives != nil {
@@ -382,9 +384,16 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 	}
 
 	r.log.Error("run failed", "run", run.ID, "error", err)
-	if errors.Is(running.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+	if ranOutOfTime(ctx, running, err) {
 		r.timedOut(ctx, journal, run.ID)
 	}
+}
+
+func ranOutOfTime(host, running context.Context, err error) bool {
+	if session.RunLost(err) {
+		return false
+	}
+	return errors.Is(running.Err(), context.DeadlineExceeded) && host.Err() == nil
 }
 
 func (r runner) unreadyFor(run protocol.Run) error {
@@ -432,15 +441,39 @@ func (s stoppingFirst) Complete(ctx context.Context, runID string, done protocol
 	return s.Journal.Complete(ctx, runID, done)
 }
 
+var errReported = errors.New("the run's turn was already reported")
+
+type reportedOnce struct {
+	session.Journal
+	mu       sync.Mutex
+	reported bool
+}
+
+func (o *reportedOnce) Complete(ctx context.Context, runID string, done protocol.Completion) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.reported {
+		return errReported
+	}
+	if err := o.Journal.Complete(ctx, runID, done); err != nil {
+		return err
+	}
+	o.reported = true
+	return nil
+}
+
 func (r runner) timedOut(ctx context.Context, client session.Journal, runID string) {
 	r.log.Warn("the run ran past its time", "run", runID, "timeout", r.cfg.RunTimeout)
 
-	if err := client.Complete(ctx, runID, protocol.Completion{
-		ExitCode: -1,
-		Failed:   true,
-		TimedOut: true,
+	err := client.Complete(ctx, runID, protocol.Completion{
+		Outcome:  protocol.CompletionTimedOut,
+		ExitCode: protocol.NotRun,
 		Message:  fmt.Sprintf("Run stopped at the host's time limit. Time limit: %s", r.cfg.RunTimeout),
-	}); err != nil {
+	})
+	switch {
+	case errors.Is(err, errReported):
+		r.log.Info("the run reported its turn before it ran out of time")
+	case err != nil:
 		r.log.Warn("could not say the run ran out of time; its lease will expire instead", "error", err)
 	}
 }

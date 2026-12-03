@@ -21,6 +21,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import {
   type CorrectionEvidence,
   type Pattern,
+  type PatternFixRevert,
   READY_AT,
   RESOLVED_AFTER_MS,
   type UsageEvidence,
@@ -28,6 +29,7 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
@@ -50,6 +52,22 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+// An apply that undid a config change names no revert, so the link is the change it undid.
+const revertLinkOf = (
+  revert: PatternFixRevert,
+): { pullRequest: string; number: number | null } => {
+  const link = revert.by ?? revert.fix;
+
+  if (!link) {
+    throw new InconsistentStateError(
+      'pattern',
+      'names neither the revert nor the fix',
+    );
+  }
+
+  return { pullRequest: link.value, number: link.number };
+};
 
 const findingOf = (finding: UsageFinding): UsageFindingDto => ({
   proposal: finding.proposal,
@@ -198,18 +216,21 @@ export class PatternViews {
     };
   }
 
-  // The station's config changed since the pattern surfaced, so the person may say that change fixed it.
+  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
   private async configChangedAt(
     pattern: Pattern,
     now: Date,
   ): Promise<Date | null> {
-    const since = pattern.surfacedAt;
-
-    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig || !since) {
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
       return null;
     }
 
-    const change = await this.configs.changedSince(pattern, since, now);
+    const change = await this.configs.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
+      CONFIG_FIX_RUNS,
+    );
 
     return change.kind === 'changed' ? change.at : null;
   }
@@ -343,6 +364,12 @@ export class PatternViews {
             reason: pattern.searchEnd.reason,
           }
         : null,
+      searchRefusal: pattern.searchRefusal
+        ? {
+            at: pattern.searchRefusal.at.toISOString(),
+            reason: pattern.searchRefusal.reason,
+          }
+        : null,
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),
@@ -358,8 +385,7 @@ export class PatternViews {
       fixRevert: pattern.fixRevert
         ? {
             at: pattern.fixRevert.at.toISOString(),
-            pullRequest: pattern.fixRevert.by.value,
-            number: pattern.fixRevert.by.number,
+            ...revertLinkOf(pattern.fixRevert),
             reason: pattern.fixRevert.reason,
             fix: pattern.fixRevert.fix?.value ?? null,
             fixNumber: pattern.fixRevert.fix?.number ?? null,

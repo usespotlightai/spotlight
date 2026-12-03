@@ -2,13 +2,17 @@ import type { Workspace } from '@identity/domain/aggregates/workspace.aggregate'
 import { WorkspaceInviteAccepted } from '@identity/domain/events/workspace-invite-accepted.event';
 import { WorkspaceInviteCreated } from '@identity/domain/events/workspace-invite-created.event';
 import { WorkspaceInviteRevoked } from '@identity/domain/events/workspace-invite-revoked.event';
-import { InviteNotPendingError } from '@identity/domain/exceptions/invite-not-pending.error';
 import { NotYourInviteError } from '@identity/domain/exceptions/not-your-invite.error';
+import {
+  type InviteStatus,
+  WORKSPACE_INVITE_LIFECYCLE,
+} from '@identity/domain/lifecycles/workspace-invite.lifecycle';
 import type { EmailAddress } from '@identity/domain/value-objects/email-address.vo';
 import type { InviteId } from '@identity/domain/value-objects/invite-id.vo';
 import type { InviteSpec } from '@identity/domain/value-objects/invite-spec.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -17,20 +21,12 @@ export const INVITE_LASTS_FOR_DAYS = 14;
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export type InviteStatus = 'pending' | 'accepted' | 'revoked' | 'expired';
-
 export type InviteOffer =
   | { readonly outcome: 'already-a-member' }
   | {
       readonly outcome: 'invited' | 'resent';
       readonly invite: WorkspaceInvite;
     };
-
-const NOT_PENDING_BECAUSE: Record<Exclude<InviteStatus, 'pending'>, string> = {
-  accepted: 'has already been accepted',
-  revoked: 'has been revoked',
-  expired: 'has expired. Please request a new one',
-};
 
 interface State {
   readonly id: InviteId;
@@ -195,9 +191,7 @@ export class WorkspaceInvite extends EventRecorder implements State {
   }
 
   hasEndedAt(now: Date): boolean {
-    const status = this.statusAt(now);
-
-    return status === 'accepted' || status === 'revoked';
+    return WORKSPACE_INVITE_LIFECYCLE.isTerminal(this.statusAt(now));
   }
 
   resend(input: {
@@ -206,13 +200,7 @@ export class WorkspaceInvite extends EventRecorder implements State {
     by: UserId;
     now: Date;
   }): WorkspaceInvite {
-    const status = this.statusAt(input.now);
-
-    if (status === 'accepted' || status === 'revoked') {
-      throw new InviteNotPendingError(NOT_PENDING_BECAUSE[status]);
-    }
-
-    const resent = this.with({
+    const resent = this.moved('resend', input.now, {
       spec: input.spec,
       tokenHash: input.tokenHash,
       invitedBy: input.by,
@@ -230,16 +218,16 @@ export class WorkspaceInvite extends EventRecorder implements State {
     signedInAs: EmailAddress,
     now: Date,
   ): WorkspaceInvite {
-    const status = this.statusAt(now);
+    WORKSPACE_INVITE_LIFECYCLE.next('accept', this.statusAt(now));
 
-    if (status !== 'pending') {
-      throw new InviteNotPendingError(NOT_PENDING_BECAUSE[status]);
-    }
     if (!this.email.equals(signedInAs)) {
       throw new NotYourInviteError(this.email.value);
     }
 
-    const accepted = this.with({ acceptedAt: now, acceptedBy: who });
+    const accepted = this.moved('accept', now, {
+      acceptedAt: now,
+      acceptedBy: who,
+    });
 
     accepted.record(
       new WorkspaceInviteAccepted(this.id, this.workspaceId, this.spec, who),
@@ -249,14 +237,13 @@ export class WorkspaceInvite extends EventRecorder implements State {
   }
 
   revoke(by: UserId, now: Date): WorkspaceInvite {
-    if (this.acceptedAt) {
-      throw new InviteNotPendingError(NOT_PENDING_BECAUSE.accepted);
-    }
+    WORKSPACE_INVITE_LIFECYCLE.next('revoke', this.statusAt(now));
+
     if (this.revokedAt) {
       return this;
     }
 
-    const revoked = this.with({ revokedAt: now });
+    const revoked = this.moved('revoke', now, { revokedAt: now });
 
     revoked.record(
       new WorkspaceInviteRevoked(this.id, this.workspaceId, this.email, by),
@@ -285,6 +272,19 @@ export class WorkspaceInvite extends EventRecorder implements State {
       by,
       resent,
     );
+  }
+
+  private moved(
+    event: EventOf<typeof WORKSPACE_INVITE_LIFECYCLE>,
+    now: Date,
+    over: Partial<State>,
+  ): WorkspaceInvite {
+    const to = WORKSPACE_INVITE_LIFECYCLE.next(event, this.statusAt(now));
+    const next = this.with(over);
+
+    WORKSPACE_INVITE_LIFECYCLE.arrived(event, to, next.statusAt(now));
+
+    return next;
   }
 
   private with(over: Partial<State>): WorkspaceInvite {

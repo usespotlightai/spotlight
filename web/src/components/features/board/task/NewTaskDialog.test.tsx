@@ -66,6 +66,29 @@ describe('NewTaskDialog', () => {
     expect(heading).toHaveTextContent('New task');
   });
 
+  it('stays open while it creates the task, and closes once it is created', async () => {
+    const user = userEvent.setup();
+    let finish = () => {};
+    created.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderDialog();
+
+    await user.type(title(), 'Fix the queue');
+    await user.click(create());
+    await user.keyboard('{Escape}');
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    finish();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+  });
+
   it('does not create a task with no title', () => {
     renderDialog();
 
@@ -138,6 +161,18 @@ describe('NewTaskDialog', () => {
 
     await user.type(title(), 'Fix the queue');
     attach();
+
+    expect(create()).toBeDisabled();
+  });
+
+  it('creates no task while a file failed to go up, until it is removed', async () => {
+    const user = userEvent.setup();
+    uploaded.mockRejectedValue(new Error('down'));
+    renderDialog();
+
+    await user.type(title(), 'Fix the queue');
+    attach();
+    expect(await screen.findByText('Upload failed')).toBeInTheDocument();
 
     expect(create()).toBeDisabled();
   });

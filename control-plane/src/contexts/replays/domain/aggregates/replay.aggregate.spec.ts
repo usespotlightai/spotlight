@@ -94,12 +94,9 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   referenceReplayId: replay.referenceReplayId,
   pairwiseReferenceId: replay.pairwiseReferenceId,
   searchId: replay.searchId,
-  state: replay.current,
+  stage: replay.stage,
   entries: replay.entries,
   startedAt: replay.startedAt,
-  endedAt: replay.endedAt,
-  stoppedAt: replay.stoppedAt,
-  stoppedBecause: replay.stoppedBecause,
   version: replay.version,
 });
 
@@ -108,12 +105,6 @@ describe('Replay', () => {
     const stored = stateOf(aReplay({ count: 2 }));
 
     expect(Replay.rehydrate(stored).current).toBe('queued');
-    expect(() => Replay.rehydrate({ ...stored, endedAt: NOW })).toThrow(
-      InconsistentStateError,
-    );
-    expect(() => Replay.rehydrate({ ...stored, state: 'finished' })).toThrow(
-      InconsistentStateError,
-    );
     expect(() => Replay.rehydrate({ ...stored, entries: [] })).toThrow(
       InconsistentStateError,
     );
@@ -217,6 +208,23 @@ describe('Replay', () => {
         'original_1',
       ]);
       expect(aReplay().repeats).toBe(1);
+    });
+
+    it('sends out the first two repeats of each run together, and later repeats after every pair', () => {
+      const replay = reserved(aReplay({ count: 2, repeats: 3 }), 6);
+      const order = replay.entries
+        .filter((each) => each.slot !== null)
+        .sort((one, other) => (one.slot ?? 0) - (other.slot ?? 0))
+        .map((each) => [each.original.value, each.repeat]);
+
+      expect(order).toEqual([
+        ['original_0', 1],
+        ['original_0', 2],
+        ['original_1', 1],
+        ['original_1', 2],
+        ['original_0', 3],
+        ['original_1', 3],
+      ]);
     });
 
     it('replays each run from 1 to 5 times', () => {
@@ -678,8 +686,7 @@ describe('Replay', () => {
         .recordRunEnd(run(0), endOf('cancelled'));
       const finishedBefore = Replay.rehydrate({
         ...stateOf(ended),
-        state: 'finished',
-        endedAt: later(1),
+        stage: { kind: 'finished', endedAt: later(1), stop: null },
       });
 
       ended.pullEvents();
@@ -700,8 +707,7 @@ describe('Replay', () => {
         .recordRunEnd(run(0), endOf('cancelled'));
       const finishedBefore = Replay.rehydrate({
         ...stateOf(ended),
-        state: 'finished',
-        endedAt: later(1),
+        stage: { kind: 'finished', endedAt: later(1), stop: null },
       });
       const unsearched = Replay.rehydrate({
         ...stateOf(
@@ -710,8 +716,7 @@ describe('Replay', () => {
             endOf('cancelled'),
           ),
         ),
-        state: 'finished',
-        endedAt: later(1),
+        stage: { kind: 'finished', endedAt: later(1), stop: null },
       });
 
       const spendChanged = (replay: Replay) =>
@@ -772,6 +777,7 @@ describe('Replay', () => {
           EntryMeasures.of({
             ms: null,
             steps: 0,
+            errors: null,
             changedLines: null,
             harnessCost: null,
             metered: MeteredUse.NONE,

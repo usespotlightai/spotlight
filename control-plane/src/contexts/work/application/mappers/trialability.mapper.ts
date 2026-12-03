@@ -21,6 +21,7 @@ const REASONS: Readonly<Record<UntrialableReason, UntrialableReasonCode>> = {
   'archive-gone': 'archive-gone',
   'attachments-gone': 'attachments-gone',
   'answer-gone': 'answer-gone',
+  'asked-a-person': 'asked-a-person',
   'repository-gone': 'repository-gone',
   'repository-missing': 'repository-missing',
   'not-at-the-station': 'not-at-the-station',

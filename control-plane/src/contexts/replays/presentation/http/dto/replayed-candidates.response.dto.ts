@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type {
+  CandidateChecksDto,
   ReplayedBaselineDto,
   ReplayedCandidateDto,
   ReplayedCandidatesDto,
@@ -7,6 +8,7 @@ import type {
   ReplayedLiveDto,
   ReplayedPeriodDto,
   ReplayedSearchDto,
+  ReplayedSearchVerdictDto,
   ReplayedSeedDto,
   ReplayedSetDto,
   ReplayedShownDto,
@@ -17,10 +19,24 @@ import {
   CHART_STATUSES,
   type ChartStatus,
 } from '@replays/application/queries/views/replayed-chart';
+import {
+  OBSERVABILITY_CUT,
+  OBSERVED_MEASURES,
+  type ObservabilityCheck,
+  type ObservedChange,
+  type ObservedMeasure,
+} from '@replays/domain/services/observability-guard';
+import {
+  KEPT_KINDS,
+  KEPT_VERDICTS,
+  type KeptFinding,
+} from '@replays/domain/value-objects/hiding-finding';
 import { REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
 import { REPLAYED_PERIODS } from '@replays/domain/value-objects/replayed-period.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
+import { SEARCH_PICK_DECLINES } from '@replays/domain/value-objects/search-pick';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
+import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
 import { CandidatePullRequestResponseDto } from '@replays/presentation/http/dto/config-pull-requests.response.dto';
 import {
   RunUsageChangeResponseDto,
@@ -351,6 +367,45 @@ export class ReplayedShownResponseDto {
   }
 }
 
+export class ReplayedSearchVerdictResponseDto {
+  @ApiProperty({
+    enum: ['picked', 'declined', 'inconclusive'],
+    description:
+      'picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined',
+  })
+  readonly outcome: 'picked' | 'declined' | 'inconclusive';
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: [...SEARCH_PICK_DECLINES, null],
+    description: 'Why the search proposed no change; null unless declined',
+  })
+  readonly declined: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'The most tasks a candidate was compared with the live config on; null unless inconclusive',
+  })
+  readonly compared: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'The tasks a comparison needs; null unless inconclusive',
+  })
+  readonly needed: number | null;
+
+  constructor(verdict: ReplayedSearchVerdictDto) {
+    this.outcome = verdict.outcome;
+    this.declined = verdict.declined;
+    this.compared = verdict.compared;
+    this.needed = verdict.needed;
+  }
+}
+
 export class ReplayedSearchResponseDto {
   @ApiProperty()
   readonly searchId: string;
@@ -369,6 +424,21 @@ export class ReplayedSearchResponseDto {
   readonly startedAt: string;
 
   @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: [...SEARCH_STOP_REASONS, null],
+    description: 'Why the search stopped searching; null while it searches',
+  })
+  readonly stopReason: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: ReplayedSearchVerdictResponseDto,
+    description: 'How the search judged its candidates; null until it has',
+  })
+  readonly verdict: ReplayedSearchVerdictResponseDto | null;
+
+  @ApiProperty({
     type: ReplayedSeedResponseDto,
     description:
       'The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency',
@@ -380,7 +450,131 @@ export class ReplayedSearchResponseDto {
     this.state = search.state;
     this.objective = search.objective;
     this.startedAt = search.startedAt;
+    this.stopReason = search.stopReason;
+    this.verdict = search.verdict
+      ? new ReplayedSearchVerdictResponseDto(search.verdict)
+      : null;
     this.seed = new ReplayedSeedResponseDto(search.seed);
+  }
+}
+
+export class HidingFindingResponseDto {
+  @ApiProperty({
+    enum: KEPT_KINDS,
+    description:
+      'What the change does that can hide a failure instead of fixing it. A change that tells the agent to swallow errors, report less or skip checks is refused and never becomes a candidate',
+  })
+  readonly kind: KeptFinding['kind'];
+
+  @ApiProperty({
+    enum: KEPT_VERDICTS,
+    description:
+      'needs-a-person keeps the candidate from being picked by itself',
+  })
+  readonly verdict: KeptFinding['verdict'];
+
+  @ApiProperty({
+    enum: ['prompt', 'tools', 'skills'],
+    description: 'The station field it is in',
+  })
+  readonly field: KeptFinding['field'];
+
+  @ApiProperty({
+    description: 'The sentence it was found in, or the tool or skill removed',
+  })
+  readonly quote: string;
+
+  constructor(finding: KeptFinding) {
+    this.kind = finding.kind;
+    this.verdict = finding.verdict;
+    this.field = finding.field;
+    this.quote = finding.quote;
+  }
+}
+
+export class ObservedChangeResponseDto {
+  @ApiProperty({ enum: OBSERVED_MEASURES })
+  readonly measure: ObservedMeasure;
+
+  @ApiProperty({ description: 'Tasks both the candidate and the seed ran' })
+  readonly tasks: number;
+
+  @ApiProperty({
+    description:
+      'The seed’s count on those tasks, each task as the mean of its repeats',
+  })
+  readonly seed: number;
+
+  @ApiProperty({ description: 'The candidate’s count on the same tasks' })
+  readonly candidate: number;
+
+  @ApiProperty({
+    description: `Whether the candidate's count is more than ${Math.round(OBSERVABILITY_CUT * 100)}% below the seed's, which takes at least a few on the seed's side`,
+  })
+  readonly cut: boolean;
+
+  constructor(change: ObservedChange) {
+    this.measure = change.measure;
+    this.tasks = change.tasks;
+    this.seed = change.seed;
+    this.candidate = change.candidate;
+    this.cut = change.cut;
+  }
+}
+
+export class ObservabilityCheckResponseDto {
+  @ApiProperty({ type: [ObservedChangeResponseDto] })
+  readonly changes: readonly ObservedChangeResponseDto[];
+
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether the candidate succeeds no more often than the seed on those tasks; null when none was judged on both sides',
+  })
+  readonly outcomeUnchanged: boolean | null;
+
+  @ApiProperty({
+    description:
+      'Whether it cut a count while its outcome stayed the same, which can mean it hides failures',
+  })
+  readonly flagged: boolean;
+
+  constructor(check: ObservabilityCheck) {
+    this.changes = check.changes.map(
+      (each) => new ObservedChangeResponseDto(each),
+    );
+    this.outcomeUnchanged = check.outcomeUnchanged;
+    this.flagged = check.flagged;
+  }
+}
+
+export class CandidateChecksResponseDto {
+  @ApiProperty({ type: [HidingFindingResponseDto] })
+  readonly hiding: readonly HidingFindingResponseDto[];
+
+  @ApiProperty({
+    type: ObservabilityCheckResponseDto,
+    nullable: true,
+    description:
+      'Its replays’ tool errors and journal steps against the seed’s on the same tasks; null until both have measured runs',
+  })
+  readonly observability: ObservabilityCheckResponseDto | null;
+
+  @ApiProperty({
+    description:
+      'Whether a check flagged it, so Spotlight never picks it by itself',
+  })
+  readonly needsAPerson: boolean;
+
+  constructor(checks: CandidateChecksDto) {
+    this.hiding = checks.hiding.map(
+      (each) => new HidingFindingResponseDto(each),
+    );
+    this.observability =
+      checks.observability &&
+      new ObservabilityCheckResponseDto(checks.observability);
+    this.needsAPerson = checks.needsAPerson;
   }
 }
 
@@ -563,6 +757,13 @@ export class ReplayedCandidateResponseDto {
   })
   readonly pullRequest: CandidatePullRequestResponseDto | null;
 
+  @ApiProperty({
+    type: CandidateChecksResponseDto,
+    description:
+      'Whether its change may hide the failure instead of fixing it: what its diff does, and how its tool errors and steps compare with the seed',
+  })
+  readonly checks: CandidateChecksResponseDto;
+
   @ApiProperty({ enum: CHART_STATUSES, description: CHART_STATUS })
   readonly chartStatus: ChartStatus;
 
@@ -616,6 +817,7 @@ export class ReplayedCandidateResponseDto {
     this.pullRequest = candidate.pullRequest
       ? new CandidatePullRequestResponseDto(candidate.pullRequest)
       : null;
+    this.checks = new CandidateChecksResponseDto(candidate.checks);
     this.chartStatus = candidate.chartStatus;
     this.shown = new ReplayedShownResponseDto(candidate.shown);
   }

@@ -25,12 +25,12 @@ export interface SearchEndNotice {
   readonly at: Date;
 }
 
-// A person reverted the fix of a pattern: by which pull request, why when the revert says, and when.
+// A person reverted the fix of a pattern: by which pull request, why when the revert says, and when. RevertedBy is null when an apply brought back the station config from before it.
 export interface FixRevertNotice {
   readonly patternId: PatternId;
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
-  readonly revertedBy: PullRequestUrl;
+  readonly revertedBy: PullRequestUrl | null;
   readonly reason: string | null;
   readonly at: Date;
 }

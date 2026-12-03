@@ -1,6 +1,7 @@
 import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -13,6 +14,10 @@ import { DispatchOrdered } from '@work/domain/events/dispatch-ordered.event';
 import { DispatchRefused } from '@work/domain/events/dispatch-refused.event';
 import { DispatchSuperseded } from '@work/domain/events/dispatch-superseded.event';
 import { InvalidDispatchTransitionError } from '@work/domain/exceptions/invalid-dispatch-transition.error';
+import {
+  DISPATCH_LIFECYCLE,
+  type DispatchStatus,
+} from '@work/domain/lifecycles/dispatch.lifecycle';
 import { handsOverOnEnd } from '@work/domain/services/hand-over';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import type { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
@@ -311,8 +316,16 @@ export class Dispatch extends EventRecorder {
     return this.state.version;
   }
 
+  get status(): DispatchStatus {
+    if (this.state.refused) {
+      return 'refused';
+    }
+
+    return this.state.enqueued ? 'enqueued' : 'ordered';
+  }
+
   get settled(): boolean {
-    return this.state.enqueued || this.state.refused !== null;
+    return DISPATCH_LIFECYCLE.isTerminal(this.status);
   }
 
   enqueuedAsRun(): Dispatch {
@@ -322,17 +335,22 @@ export class Dispatch extends EventRecorder {
       );
     }
 
-    if (this.state.refused) {
-      throw new InvalidDispatchTransitionError(
-        `Run ${this.id.value} was refused. It cannot be enqueued.`,
-      );
-    }
+    const status = this.status;
 
-    if (this.state.enqueued) {
+    DISPATCH_LIFECYCLE.next(
+      'enqueue',
+      status,
+      () =>
+        new InvalidDispatchTransitionError(
+          `Run ${this.id.value} was refused. It cannot be enqueued.`,
+        ),
+    );
+
+    if (status === 'enqueued') {
       return this;
     }
 
-    const enqueued = this.with({ enqueued: true, order: null });
+    const enqueued = this.moved('enqueue', { enqueued: true, order: null });
 
     if (this.state.briefedMemories.briefed.length > 0) {
       enqueued.record(
@@ -352,21 +370,29 @@ export class Dispatch extends EventRecorder {
   }
 
   refusedFor(because: DispatchRefusal): Dispatch {
-    if (this.state.refused) {
+    const status = this.status;
+
+    DISPATCH_LIFECYCLE.next('refuse', status, () => this.cannotBeRefused());
+
+    if (status === 'refused') {
       return this;
     }
 
-    if (this.state.enqueued || this.state.ending) {
-      throw new InvalidDispatchTransitionError(
-        `Run ${this.id.value} is already ${this.state.ending ? 'ended' : 'enqueued'}. It cannot be refused.`,
-      );
+    if (this.state.ending) {
+      throw this.cannotBeRefused();
     }
 
-    const refused = this.with({ refused: because, order: null });
+    const refused = this.moved('refuse', { refused: because, order: null });
 
     refused.recordRefusal(because);
 
     return refused;
+  }
+
+  private cannotBeRefused(): InvalidDispatchTransitionError {
+    return new InvalidDispatchTransitionError(
+      `Run ${this.id.value} is already ${this.state.ending ? 'ended' : 'enqueued'}. It cannot be refused.`,
+    );
   }
 
   private recordRefusal(because: DispatchRefusal): void {
@@ -466,6 +492,18 @@ export class Dispatch extends EventRecorder {
     );
 
     return superseded;
+  }
+
+  private moved(
+    event: EventOf<typeof DISPATCH_LIFECYCLE>,
+    part: Partial<DispatchState>,
+  ): Dispatch {
+    const to = DISPATCH_LIFECYCLE.next(event, this.status);
+    const next = this.with(part);
+
+    DISPATCH_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(part: Partial<DispatchState>): Dispatch {

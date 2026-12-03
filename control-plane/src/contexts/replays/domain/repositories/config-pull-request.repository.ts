@@ -39,6 +39,12 @@ export interface ConfigPullRequestRepository {
 
   openedOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]>;
 
+  // Merged since a moment and not undone.
+  mergedOnLine(
+    lineId: LineId,
+    since: Date,
+  ): Promise<readonly ConfigPullRequest[]>;
+
   dueForCheck(
     checkedBefore: Date,
     limit: number,

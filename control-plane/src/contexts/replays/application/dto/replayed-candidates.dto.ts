@@ -10,7 +10,9 @@ import type {
   StationChangeDto,
 } from '@replays/application/dto/replays.dto';
 import type { ChartStatus } from '@replays/application/queries/views/replayed-chart';
+import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { ShownOverLive } from '@replays/domain/services/shown-over-live';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayedPeriodName } from '@replays/domain/value-objects/replayed-period.vo';
 
 export interface ReplayedPeriodDto {
@@ -66,12 +68,28 @@ export interface ReplayedSeedDto {
   readonly chartStatus: ChartStatus;
 }
 
+// How a finished search judged its candidates; inconclusive when none was compared on as many tasks as the gate needs.
+export interface ReplayedSearchVerdictDto {
+  readonly outcome: 'picked' | 'declined' | 'inconclusive';
+  readonly declined: string | null;
+  readonly compared: number | null;
+  readonly needed: number | null;
+}
+
 export interface ReplayedSearchDto {
   readonly searchId: string;
   readonly state: string;
   readonly objective: 'success' | 'cost';
   readonly startedAt: string;
+  readonly stopReason: string | null;
+  readonly verdict: ReplayedSearchVerdictDto | null;
   readonly seed: ReplayedSeedDto;
+}
+
+export interface CandidateChecksDto {
+  readonly hiding: readonly KeptFinding[];
+  readonly observability: ObservabilityCheck | null;
+  readonly needsAPerson: boolean;
 }
 
 export interface ReplayedCandidateDto {
@@ -103,6 +121,7 @@ export interface ReplayedCandidateDto {
   readonly onFrontier: boolean | null;
   readonly search: ReplayedSearchDto | null;
   readonly pullRequest: CandidatePullRequestDto | null;
+  readonly checks: CandidateChecksDto;
   readonly chartStatus: ChartStatus;
   readonly shown: ReplayedShownDto;
 }

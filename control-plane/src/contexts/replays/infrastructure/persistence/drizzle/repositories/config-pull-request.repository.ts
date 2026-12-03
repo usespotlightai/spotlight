@@ -25,19 +25,32 @@ import {
   closeFailureOf,
   reasonOf,
 } from '@replays/infrastructure/persistence/drizzle/mappers/config-pull-request-reason.mapper';
+import { configPullRequestStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/config-pull-request-stage.mapper';
 import { configPullRequest } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 const OPEN_AT_STATION = 'config_pull_request_open_station_idx';
 
@@ -46,39 +59,71 @@ type PullRequestRow = typeof configPullRequest.$inferSelect;
 const fingerprintOf = (raw: string | null): StationFingerprint | null =>
   raw === null ? null : StationFingerprint.of(raw);
 
-const toPullRequest = (row: PullRequestRow): ConfigPullRequest =>
-  ConfigPullRequest.rehydrate({
-    id: ConfigPullRequestId.of(row.id),
-    searchId: SearchId.of(row.searchId),
-    candidateId: CandidateId.of(row.candidateId),
-    station: {
-      workspaceId: WorkspaceId.of(row.workspaceId),
-      teamId: TeamId.of(row.teamId),
-      lineId: LineId.of(row.lineId),
-      stationId: StationId.of(row.stationId),
-    },
+const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
+  const id = ConfigPullRequestId.of(row.id);
+  const searchId = SearchId.of(row.searchId);
+  const candidateId = CandidateId.of(row.candidateId);
+  const station = {
+    workspaceId: WorkspaceId.of(row.workspaceId),
+    teamId: TeamId.of(row.teamId),
+    lineId: LineId.of(row.lineId),
+    stationId: StationId.of(row.stationId),
+  };
+  const candidateName = CandidateName.rehydrate(row.candidateName);
+  const repository =
+    row.repository === null ? null : Repository.of(row.repository);
+  const path = row.path === null ? null : ConfigPath.of(row.path);
+  const branch = BranchName.of(row.branch);
+  const url = row.url === null ? null : PullRequestUrl.of(row.url);
+  const basedOn = fingerprintOf(row.basedOn);
+  const proposing = fingerprintOf(row.proposing);
+  const closeFailure = closeFailureOf(row);
+  const reason = reasonOf(row);
+  const lastCommit =
+    row.lastCommit === null ? null : CommitSha.of(row.lastCommit);
+
+  return ConfigPullRequest.rehydrate({
+    id,
+    searchId,
+    candidateId,
+    station,
     stationKey: row.stationKey,
-    candidateName: CandidateName.rehydrate(row.candidateName),
-    repository: row.repository === null ? null : Repository.of(row.repository),
-    path: row.path === null ? null : ConfigPath.of(row.path),
-    branch: BranchName.of(row.branch),
-    state: row.state,
-    url: row.url === null ? null : PullRequestUrl.of(row.url),
-    number: row.number,
-    hostId: row.hostId,
-    basedOn: fingerprintOf(row.basedOn),
-    proposing: fingerprintOf(row.proposing),
-    checkedAt: row.checkedAt,
-    closedBecause: row.closedBecause,
-    closeFailure: closeFailureOf(row),
-    reason: reasonOf(row),
+    candidateName,
+    branch,
+    stage: configPullRequestStageOf({
+      state: row.state,
+      repository,
+      path,
+      url,
+      number: row.number,
+      hostId: row.hostId,
+      basedOn,
+      proposing,
+      checkedAt: row.checkedAt,
+      closedBecause: row.closedBecause,
+      closeFailure,
+      reason,
+      dueAt: row.dueAt,
+      mergedAt: row.mergedAt,
+      appliedAt: row.appliedAt,
+      revert:
+        row.revertedAt === null
+          ? null
+          : {
+              at: row.revertedAt,
+              by: nonEmpty(row.revertedBy)
+                ? PullRequestUrl.of(row.revertedBy)
+                : null,
+              reason: row.revertReason,
+            },
+    }),
     retries: row.retries,
-    lastCommit: row.lastCommit === null ? null : CommitSha.of(row.lastCommit),
-    dueAt: row.dueAt,
+    lastCommit,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     version: row.version,
   });
+};
 
 const columnsOf = (aggregate: ConfigPullRequest) => ({
   workspaceId: aggregate.workspaceId.value,
@@ -111,6 +156,11 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   retries: aggregate.retries,
   lastCommit: aggregate.lastCommit,
   dueAt: aggregate.dueAt,
+  mergedAt: aggregate.mergedAt,
+  appliedAt: aggregate.appliedAt,
+  revertedAt: aggregate.revert?.at ?? null,
+  revertedBy: aggregate.revert?.by?.value ?? null,
+  revertReason: aggregate.revert?.reason ?? null,
   createdAt: aggregate.createdAt,
   updatedAt: aggregate.updatedAt,
 });
@@ -244,6 +294,20 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
       and(
         eq(configPullRequest.lineId, lineId.value),
         eq(configPullRequest.state, 'opened'),
+      ),
+    );
+  }
+
+  mergedOnLine(
+    lineId: LineId,
+    since: Date,
+  ): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.lineId, lineId.value),
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.revertedAt),
+        gte(configPullRequest.mergedAt, since),
       ),
     );
   }

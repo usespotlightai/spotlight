@@ -5,15 +5,17 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFiledPattern,
   aSearchedPattern,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -55,16 +57,25 @@ const BUILT: ProducingRun = {
   orderedAt: new Date(AT.getTime() - 60_000),
   heads: [{ folder: 'api', started: 'c0', ended: 'c1' }],
   changed: [],
+  pullRequestWrites: [],
 };
 
-const sweep = (patterns: readonly Pattern[]) => {
-  const due = ['p_1', 'p_2', 'p_3'].map(commented);
+const sweep = (
+  patterns: readonly Pattern[],
+  runs: readonly ProducingRun[] = [BUILT],
+  classified: (correction: Correction) => Correction = (each) => each,
+) => {
+  const due = ['p_1', 'p_2', 'p_3'].map(commented).map(classified);
   const savedPatterns: Pattern[] = [];
+  const saved: Correction[] = [];
   const done: string[] = [];
+  const logged: unknown[] = [];
   const service = new AttributeCorrections(
     partial<CorrectionRepository>({
       unattributed: async () => due,
-      save: async () => {},
+      save: async (correction) => {
+        saved.push(correction);
+      },
       attributed: async (ids) => {
         done.push(...ids.map((each) => each.value));
       },
@@ -75,14 +86,18 @@ const sweep = (patterns: readonly Pattern[]) => {
         savedPatterns.push(pattern);
       },
     }),
-    partial<WorkPort>({ producingRuns: async () => [BUILT] }),
+    partial<WorkPort>({ producingRuns: async () => [...runs] }),
     partial<LinesPort>({ line: async () => null }),
     { now: () => AT, sleep: async () => {} },
     { inTransaction: (work) => work() },
-    partial<LoggerPort>({ info: () => {} }),
+    partial<LoggerPort>({
+      info: (fields) => {
+        logged.push(fields);
+      },
+    }),
   );
 
-  return { service, savedPatterns, done };
+  return { service, savedPatterns, saved, done, logged };
 };
 
 describe('attributing corrections recorded before attribution (R8-22)', () => {
@@ -100,12 +115,146 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
   });
 
   it('keeps on the queue the corrections of a pattern that keeps its members for now, and tries them later', async () => {
-    const { service, savedPatterns, done } = sweep([aFiledPattern('p', AT)]);
+    const { service, savedPatterns, done, logged } = sweep([
+      aFiledPattern('p', AT),
+    ]);
 
     await service.processDue();
     await service.processDue();
 
     expect(savedPatterns).toEqual([]);
     expect(done).toEqual([]);
+    expect(logged).toEqual([
+      { attributed: 0, held: 3, heldBy: { 'key-of-p (filed)': 3 } },
+    ]);
+  });
+
+  it('reaches the corrections queued behind a full page of held ones (R8-22c)', async () => {
+    const ids = Array.from(
+      { length: 201 },
+      (_, at) => `q_${String(at).padStart(3, '0')}`,
+    );
+    const memberOf = (id: string) => ({
+      correctionId: CorrectionId.of(id),
+      taskId: TaskId.of('task_1'),
+      stationId: StationId.of('station_build'),
+      at: AT,
+    });
+    const held = ids
+      .slice(1, 200)
+      .reduce(
+        (pattern, id) => pattern.joined(memberOf(id), true),
+        Pattern.ofCorrection({
+          id: PatternId.of('held'),
+          workspaceId: WorkspaceId.of('ws_1'),
+          teamId: TeamId.of('team_1'),
+          lineId: LineId.of('line_1'),
+          key: 'held',
+          summary: 'Held while its fix is filed',
+          type: 'station',
+          member: memberOf(ids[0] ?? ''),
+          surfaces: true,
+        }),
+      )
+      .filed({ kind: 'task', taskId: TaskId.of('fix_held') }, AT);
+    const searched = Pattern.ofCorrection({
+      id: PatternId.of('late'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'late',
+      summary: 'Queued after the held ones',
+      type: 'station',
+      member: memberOf(ids[200] ?? ''),
+      surfaces: true,
+    });
+    const queue = ids.map(commented);
+    const done: string[] = [];
+    const savedPatterns: Pattern[] = [];
+    const service = new AttributeCorrections(
+      partial<CorrectionRepository>({
+        unattributed: async (limit, after) =>
+          queue
+            .filter((each) => !done.includes(each.id.value))
+            .filter((each) => !after || each.id.value > after.id.value)
+            .slice(0, limit),
+        save: async () => {},
+        attributed: async (attributed) => {
+          done.push(...attributed.map((each) => each.value));
+        },
+      }),
+      partial<PatternRepository>({
+        ofLineLocked: async () => [held, searched],
+        save: async (pattern) => {
+          savedPatterns.push(pattern);
+        },
+      }),
+      partial<WorkPort>({ producingRuns: async () => [BUILT] }),
+      partial<LinesPort>({ line: async () => null }),
+      { now: () => AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({ info: () => {} }),
+    );
+
+    await service.processDue();
+
+    expect(done).toEqual([ids[200]]);
+    expect(savedPatterns.map((each) => each.key)).toEqual(['late']);
+  });
+
+  it('counts a review of the whole pull request against the run that wrote its title, in a pattern about that text (R8-22b)', async () => {
+    const reviewing = StationId.of('station_review');
+    const opened: ProducingRun = {
+      ...BUILT,
+      runId: RunId.of('run_opened'),
+      stationId: reviewing,
+      orderedAt: new Date(AT.getTime() - 30_000),
+      heads: [],
+      pullRequestWrites: [
+        { repository: null, at: new Date(AT.getTime() - 20_000) },
+      ],
+    };
+    const titles = Pattern.ofCorrection({
+      id: PatternId.of('titles'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'pr-title-off-convention',
+      summary: 'The pull request title leaves out the area',
+      type: 'station',
+      concerns: 'pull-request',
+      member: {
+        correctionId: CorrectionId.of('p_1'),
+        taskId: TaskId.of('task_1'),
+        stationId: StationId.of('station_build'),
+        at: AT,
+      },
+      surfaces: true,
+    });
+    const { service, savedPatterns, saved } = sweep(
+      [titles],
+      [BUILT, opened],
+      (each) =>
+        each.classifiedAs(
+          patternClassification({
+            key: 'pr-title-off-convention',
+            summary: 'The pull request title leaves out the area',
+            type: 'station',
+          }),
+        ),
+    );
+
+    await service.processDue();
+
+    expect(
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.stationId),
+      ),
+    ).toEqual([reviewing]);
+    expect(saved.map((each) => [each.id.value, each.runId.value])).toEqual([
+      ['p_1', 'run_opened'],
+      ['p_2', 'run_build'],
+      ['p_3', 'run_build'],
+    ]);
   });
 });

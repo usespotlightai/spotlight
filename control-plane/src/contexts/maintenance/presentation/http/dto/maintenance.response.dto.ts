@@ -27,7 +27,7 @@ import type {
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,
@@ -94,6 +94,21 @@ class PatternSearchEndResponseDto {
   constructor(end: PatternSearchEndDto) {
     this.at = end.at;
     this.reason = end.reason;
+  }
+}
+
+class PatternSearchRefusalResponseDto {
+  @ApiProperty({ example: '2026-12-03T09:12:40.120Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example: 'Search is off for the station in the Terraform of the line.',
+  })
+  readonly reason: string;
+
+  constructor(refusal: PatternSearchEndDto) {
+    this.at = refusal.at;
+    this.reason = refusal.reason;
   }
 }
 
@@ -494,6 +509,14 @@ class PatternBaseResponseDto {
   readonly searchEnd: PatternSearchEndResponseDto | null;
 
   @ApiProperty({
+    type: PatternSearchRefusalResponseDto,
+    nullable: true,
+    description:
+      'When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later',
+  })
+  readonly searchRefusal: PatternSearchRefusalResponseDto | null;
+
+  @ApiProperty({
     type: PatternConfigFixResponseDto,
     nullable: true,
     description:
@@ -552,6 +575,9 @@ class PatternBaseResponseDto {
     this.fixingSince = pattern.fixingSince;
     this.searchEnd = pattern.searchEnd
       ? new PatternSearchEndResponseDto(pattern.searchEnd)
+      : null;
+    this.searchRefusal = pattern.searchRefusal
+      ? new PatternSearchRefusalResponseDto(pattern.searchRefusal)
       : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)
@@ -898,7 +924,7 @@ const CONFIG_CHANGED_AT = {
   format: 'date-time',
   nullable: true,
   description:
-    "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
+    "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
 };
 
 const FILING_BLOCK = {
@@ -1087,6 +1113,12 @@ export class LineMaintenanceResponseDto {
   })
   readonly automatic: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether station patterns go to a station search without asking, under Spotlight as the asker',
+  })
+  readonly searches: boolean;
+
   @ApiProperty({ example: 2 })
   readonly maxOpen: number;
 
@@ -1124,6 +1156,7 @@ export class LineMaintenanceResponseDto {
     this.lineId = line.lineId;
     this.enabled = line.enabled;
     this.automatic = line.automatic;
+    this.searches = line.searches;
     this.maxOpen = line.maxOpen;
     this.open = line.open;
     this.station = line.station;

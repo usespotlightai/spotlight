@@ -29,6 +29,7 @@ export class TaskRunOutputs implements TaskRunOutputsPort {
         each,
       ]),
     );
+    const writes = await this.history.pullRequestWrites(taskId);
     const changes = new Map(
       (await this.journals.changesOfTask(taskId)).map((each) => [
         each.runId,
@@ -49,6 +50,9 @@ export class TaskRunOutputs implements TaskRunOutputsPort {
           ended: head.commit,
         })),
         changed: changes.get(run.runId.value) ?? [],
+        pullRequestWrites: writes
+          .filter((each) => each.runId.equals(run.runId))
+          .map((each) => ({ repository: each.repository, at: each.at })),
       };
     });
   }

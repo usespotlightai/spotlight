@@ -1,4 +1,4 @@
-import type { AnswerGrading } from '@change-review/domain/value-objects/answer-grading.vo';
+import type { AnswerGrading } from '@change-review/domain/lifecycles/question-answer.lifecycle';
 import type { AnswerVerdict } from '@change-review/domain/value-objects/answer-verdict.vo';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { QuestionAnswerId } from '@change-review/domain/value-objects/question-answer-id.vo';

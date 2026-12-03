@@ -1,4 +1,7 @@
-import { HookFiring } from '@integrations/domain/aggregates/hook-firing.aggregate';
+import {
+  HookFiring,
+  type HookFiringProgress,
+} from '@integrations/domain/aggregates/hook-firing.aggregate';
 import { InvalidHookFiringTransitionError } from '@integrations/domain/exceptions/invalid-hook-firing-transition.error';
 import { CausalChain } from '@integrations/domain/value-objects/causal-chain.vo';
 import { HookDefinitionId } from '@integrations/domain/value-objects/hook-definition-id.vo';
@@ -27,7 +30,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const NOW = new Date('2026-09-26T10:00:00.000Z');
 
@@ -90,7 +93,6 @@ const stateOf = (firing: HookFiring) => ({
   steps: firing.steps,
   progress: firing.progress,
   attempts: firing.attempts,
-  failure: firing.failure,
   version: firing.version,
 });
 
@@ -145,7 +147,11 @@ describe('HookFiring', () => {
   it('waits to be worked from the moment it fired', () => {
     const firing = fired();
 
-    expect(firing.progress).toEqual({ kind: 'pending', dueAt: NOW });
+    expect(firing.progress).toEqual({
+      kind: 'pending',
+      dueAt: NOW,
+      failure: null,
+    });
     expect(firing.attempts).toBe(0);
     expect(firing.isNew).toBe(true);
   });
@@ -174,7 +180,11 @@ describe('HookFiring', () => {
 
   describe('being claimed', () => {
     it('is claimed once it is due', () => {
-      expect(working().progress).toEqual({ kind: 'working', claimedAt: NOW });
+      expect(working().progress).toEqual({
+        kind: 'working',
+        claimedAt: NOW,
+        failure: null,
+      });
     });
 
     it('is not claimed before it is due', () => {
@@ -201,6 +211,7 @@ describe('HookFiring', () => {
       expect(leased.claimed(later(10 * 60_000 + 1)).progress).toEqual({
         kind: 'working',
         claimedAt: later(10 * 60_000 + 1),
+        failure: null,
       });
     });
 
@@ -269,6 +280,7 @@ describe('HookFiring', () => {
       expect(waiting.progress).toEqual({
         kind: 'pending',
         dueAt: later(2_000),
+        failure: null,
       });
       expect(waiting.attempts).toBe(0);
 
@@ -352,7 +364,11 @@ describe('HookFiring', () => {
     it('is worked, spending an attempt', () => {
       const done = working().worked(later(1_000));
 
-      expect(done.progress).toEqual({ kind: 'done', at: later(1_000) });
+      expect(done.progress).toEqual({
+        kind: 'done',
+        at: later(1_000),
+        failure: null,
+      });
       expect(done.attempts).toBe(1);
       expect(done.finished).toBe(true);
     });
@@ -383,7 +399,11 @@ describe('HookFiring', () => {
         false,
       );
 
-      expect(failed.progress).toEqual({ kind: 'pending', dueAt: later(2_000) });
+      expect(failed.progress).toEqual({
+        kind: 'pending',
+        dueAt: later(2_000),
+        failure: failed.failure,
+      });
       expect(failed.attempts).toBe(1);
       expect(failed.failure?.code).toBe('server-error');
       expect(failed.willRetry(HookFailure.of('server-error', 'x'), NOW)).toBe(
@@ -406,7 +426,11 @@ describe('HookFiring', () => {
         false,
       );
 
-      expect(ended.progress).toEqual({ kind: 'failed', at: NOW });
+      expect(ended.progress).toEqual({
+        kind: 'failed',
+        at: NOW,
+        failure: ended.failure,
+      });
       expect(ended.attempts).toBe(8);
     });
 
@@ -417,7 +441,11 @@ describe('HookFiring', () => {
         false,
       );
 
-      expect(ended.progress).toEqual({ kind: 'failed', at: NOW });
+      expect(ended.progress).toEqual({
+        kind: 'failed',
+        at: NOW,
+        failure: ended.failure,
+      });
       expect(ended.failure?.code).toBe('rejected');
     });
 
@@ -428,7 +456,11 @@ describe('HookFiring', () => {
         true,
       );
 
-      expect(ended.progress).toEqual({ kind: 'superseded', at: NOW });
+      expect(ended.progress).toEqual({
+        kind: 'superseded',
+        at: NOW,
+        failure: ended.failure,
+      });
       expect(ended.failure).toEqual(
         HookFailure.of('superseded', 'was answered 404'),
       );
@@ -507,7 +539,11 @@ describe('HookFiring', () => {
         true,
       );
 
-      expect(again.progress).toEqual({ kind: 'pending', dueAt: later(2_000) });
+      expect(again.progress).toEqual({
+        kind: 'pending',
+        dueAt: later(2_000),
+        failure: again.failure,
+      });
       expect(again.failure).toBe(LOOP);
     });
 
@@ -559,14 +595,13 @@ describe('HookFiring', () => {
       expect(() => stored(fired(), 0)).toThrow(InconsistentStateError);
     });
 
-    it('rejects a failed firing that says no failure', () => {
-      expect(() =>
-        HookFiring.rehydrate({
-          ...stateOf(fired()),
-          progress: { kind: 'failed', at: NOW },
-          version: 1,
-        }),
-      ).toThrow(InconsistentStateError);
+    it('holds a failure in every failed firing', () => {
+      expectTypeOf<
+        Extract<
+          HookFiringProgress,
+          { kind: 'failed' | 'superseded' }
+        >['failure']
+      >().toEqualTypeOf<HookFailure>();
     });
   });
 
@@ -578,7 +613,11 @@ describe('HookFiring', () => {
     expect(broken.failure?.reason).toBe(
       'Hook audit is broken. Reason: unreadable',
     );
-    expect(gone.progress).toEqual({ kind: 'superseded', at: NOW });
+    expect(gone.progress).toEqual({
+      kind: 'superseded',
+      at: NOW,
+      failure: gone.failure,
+    });
     expect(gone.failure?.code).toBe('superseded');
   });
 

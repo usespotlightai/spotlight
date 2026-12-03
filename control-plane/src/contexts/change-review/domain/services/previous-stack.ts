@@ -1,3 +1,4 @@
+import type { ChangeStackState } from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import {
   type DiffFacts,
   placedHunks,
@@ -22,7 +23,6 @@ import type {
   HunkId,
   LayerId,
 } from '@change-review/domain/value-objects/stack-ids';
-import type { ChangeStackState } from '@change-review/domain/value-objects/stack-progress.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 

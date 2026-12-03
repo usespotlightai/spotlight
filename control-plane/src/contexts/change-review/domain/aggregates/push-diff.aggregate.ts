@@ -4,6 +4,11 @@ import { PushDiffReservationDropped } from '@change-review/domain/events/push-di
 import { InvalidPushDiffError } from '@change-review/domain/exceptions/invalid-push-diff.error';
 import { PushDiffNotLeasedError } from '@change-review/domain/exceptions/push-diff-not-leased.error';
 import { PushDiffStateConflictError } from '@change-review/domain/exceptions/push-diff-state-conflict.error';
+import {
+  PUSH_DIFF_LIFECYCLE,
+  type PushDiffEvent,
+  type PushDiffStatus,
+} from '@change-review/domain/lifecycles/push-diff.lifecycle';
 import type { CommitSha } from '@change-review/domain/value-objects/commit-sha.vo';
 import type { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import type { Pusher } from '@change-review/domain/value-objects/pusher.vo';
@@ -26,15 +31,6 @@ import type { RunnerReservation } from '@shared-kernel/domain/value-objects/runn
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const PUSH_DIFF_STATUSES = [
-  'waiting',
-  'diffed',
-  'failed',
-  'superseded',
-] as const;
-
-export type PushDiffStatus = (typeof PUSH_DIFF_STATUSES)[number];
-
 const MAX_FAILURE = 2_000;
 
 const failureOf = (reason: string): string =>
@@ -49,20 +45,18 @@ export type PushSettlement =
 
 const outcomeOf = (
   settlement: PushSettlement,
-): { readonly status: PushDiffStatus; readonly failure: string | null } => {
+): { readonly event: PushDiffEvent; readonly failure: string | null } => {
   if (typeof settlement === 'object') {
-    return { status: 'failed', failure: failureOf(settlement.refused) };
+    return { event: 'fail', failure: failureOf(settlement.refused) };
   }
 
   if (settlement === 'task-gone') {
-    return { status: 'failed', failure: 'The task of the push is gone.' };
+    return { event: 'fail', failure: 'The task of the push is gone.' };
   }
 
   return {
-    status:
-      settlement === 'stacked' || settlement === 'shown'
-        ? 'diffed'
-        : 'superseded',
+    event:
+      settlement === 'stacked' || settlement === 'shown' ? 'diff' : 'supersede',
     failure: null,
   };
 };
@@ -228,7 +222,7 @@ export class PushDiff extends EventRecorder {
   }
 
   get settled(): boolean {
-    return this.status !== 'waiting';
+    return PUSH_DIFF_LIFECYCLE.isTerminal(this.status);
   }
 
   answerableBy(runner: RunnerId, now: Date): boolean {
@@ -253,9 +247,12 @@ export class PushDiff extends EventRecorder {
     }
     this.assertDiffedBy(runner, now);
 
+    const { event, failure } = outcomeOf(settlement);
+
     return this.leaseReleased(
       this.with({
-        ...outcomeOf(settlement),
+        status: PUSH_DIFF_LIFECYCLE.next(event, this.status),
+        failure,
         assignment: this.assignment.released(),
       }),
     );
@@ -272,7 +269,7 @@ export class PushDiff extends EventRecorder {
     return this.leaseReleased(
       released.claim.exhausted
         ? this.with({
-            status: 'failed',
+            status: PUSH_DIFF_LIFECYCLE.next('fail', this.status),
             failure: failureOf(reason),
             assignment: released,
           })
@@ -281,14 +278,17 @@ export class PushDiff extends EventRecorder {
   }
 
   supersededAt(now: Date): PushDiff {
-    if (this.status !== 'waiting' || this.assignment.isLeasedAt(now)) {
+    if (
+      !PUSH_DIFF_LIFECYCLE.can('supersede', this.status) ||
+      this.assignment.isLeasedAt(now)
+    ) {
       return this;
     }
 
     const dropped = this.droppingReservation();
 
     return dropped.with({
-      status: 'superseded',
+      status: PUSH_DIFF_LIFECYCLE.next('supersede', this.status),
       assignment: dropped.assignment.released(),
     });
   }
@@ -311,7 +311,7 @@ export class PushDiff extends EventRecorder {
     const dropped = this.droppingReservation();
 
     return dropped.with({
-      status: 'failed',
+      status: PUSH_DIFF_LIFECYCLE.next('expire', this.status),
       assignment: dropped.assignment.released(),
       failure: this.claim.exhausted
         ? 'No runner finished making the diff.'
@@ -381,7 +381,7 @@ export class PushDiff extends EventRecorder {
 
     return failed.provisioning.exhausted
       ? failed.with({
-          status: 'failed',
+          status: PUSH_DIFF_LIFECYCLE.next('fail', failed.status),
           failure: 'No runner could be provisioned to make the diff.',
           assignment: failed.assignment.released(),
         })

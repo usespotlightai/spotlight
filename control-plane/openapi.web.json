@@ -5377,7 +5377,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config": {
       "post": {
-        "description": "The fix is the first change to the config of the pattern's station since the pattern surfaced, or the config applied by now when none shows yet. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+        "description": "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
         "operationId": "fixPatternInConfig",
         "parameters": [
           {
@@ -15261,6 +15261,23 @@
           "reason"
         ]
       },
+      "PatternSearchRefusalResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Search is off for the station in the Terraform of the line."
+          }
+        },
+        "required": [
+          "at",
+          "reason"
+        ]
+      },
       "ConfigFixPartKind": {
         "type": "string",
         "enum": [
@@ -15721,6 +15738,16 @@
               }
             ]
           },
+          "searchRefusal": {
+            "nullable": true,
+            "description": "When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -15831,6 +15858,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "searchRefusal",
           "configFix",
           "fixRevert",
           "fixProofs",
@@ -15974,7 +16002,7 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           },
           "corrections": {
             "type": "array",
@@ -16259,6 +16287,16 @@
               }
             ]
           },
+          "searchRefusal": {
+            "nullable": true,
+            "description": "When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -16359,6 +16397,7 @@
           "surfacedAt",
           "fixingSince",
           "searchEnd",
+          "searchRefusal",
           "configFix",
           "fixRevert",
           "fixProofs",
@@ -16401,7 +16440,7 @@
             "type": "string",
             "format": "date-time",
             "nullable": true,
-            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+            "description": "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           }
         },
         "required": [
@@ -16469,6 +16508,10 @@
             "type": "boolean",
             "description": "Whether codebase patterns are filed as tasks without asking"
           },
+          "searches": {
+            "type": "boolean",
+            "description": "Whether station patterns go to a station search without asking, under Spotlight as the asker"
+          },
           "maxOpen": {
             "type": "number",
             "example": 2
@@ -16524,6 +16567,7 @@
           "lineId",
           "enabled",
           "automatic",
+          "searches",
           "maxOpen",
           "open",
           "station",

@@ -230,7 +230,7 @@ func TestAStoppedTaskRunHandsOverNoChange(t *testing.T) {
 		t.Fatalf("execute: %v", err)
 	}
 
-	if written.done == nil || !written.done.Stopped {
+	if written.done == nil || written.done.Outcome != protocol.CompletionStopped {
 		t.Fatalf("completed %+v, want a stopped run", written.done)
 	}
 	if len(written.generated) != 0 {

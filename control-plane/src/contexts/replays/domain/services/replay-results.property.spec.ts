@@ -105,6 +105,7 @@ const entriesOf = (
       reasons: [],
       measures: {
         steps: 10,
+        errors: null,
         ms: 60_000,
         harnessCost: null,
         meteredCalls: 0,

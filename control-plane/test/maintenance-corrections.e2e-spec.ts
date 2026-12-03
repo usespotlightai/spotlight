@@ -259,6 +259,8 @@ let classifiedAs = 'missing-null-check';
 
 let classifiedType: 'codebase' | 'station' = 'codebase';
 
+let classifiedConcerns: 'change' | 'pull-request' = 'change';
+
 let alsoClassifiedAs: readonly string[] = [];
 
 let sameMistakes: readonly SameMistake[] = [];
@@ -313,6 +315,7 @@ const answered = (
           key,
           summary: 'Agents forget the null check on optional settings',
           type: classifiedType,
+          concerns: classifiedConcerns,
         })),
       ),
     ]),
@@ -473,6 +476,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: build,
@@ -1087,6 +1091,7 @@ describe('maintenance from corrections', () => {
           orderedAt: new Date(AT.getTime() - 60_000),
           heads: [{ folder: 'api', started: 'aaa1111', ended: 'bbb2222' }],
           changed: ['api/CHANGELOG.md'],
+          pullRequestWrites: [],
         },
       ]);
     const first = correctedTask();
@@ -1177,6 +1182,133 @@ describe('maintenance from corrections', () => {
       (await corrections.ofTask(third)).map((each) => each.stationId),
     ).toEqual([implementation]);
     lines.maintained = maintained;
+  });
+
+  it('reads the attribution queue a page at a time, after the last one read (R8-22c)', async () => {
+    const taskId = correctedTask();
+    const later = new Date('2099-01-01T00:00:00.000Z');
+    const atOf = (commentId: number) =>
+      new Date(later.getTime() + (commentId === 7203 ? 1 : 0));
+    for (const commentId of [7201, 7202, 7203]) {
+      const pullRequest = `https://github.com/acme/api/pull/${commentId}`;
+      work.pullRequests.set(pullRequest, taskId);
+      await recording.commented({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        commentId,
+        body: 'Name the missing resource',
+        path: 'src/errors.ts',
+        lines: { start: 3, end: 3 },
+        outside: false,
+        reviewedHead: null,
+        at: atOf(commentId),
+      });
+    }
+    const recorded = await corrections.ofTask(taskId);
+    const ids = recorded.map((each) => each.id.value);
+    await db
+      .insert(schema.unattributedCorrection)
+      .values(ids.map((correctionId) => ({ correctionId })));
+
+    try {
+      const first = await corrections.unattributed(1, {
+        at: new Date(later.getTime() - 1),
+        id: CorrectionId.of('0'),
+      });
+      const rest = await corrections.unattributed(2, itemAt(first, 0) ?? null);
+      const [tied, last] = [
+        recorded.filter((each) => each.at.getTime() === later.getTime()),
+        recorded.filter((each) => each.at.getTime() !== later.getTime()),
+      ];
+
+      expect([...first, ...rest].map((each) => each.id.value)).toEqual([
+        ...tied.map((each) => each.id.value).sort(),
+        ...last.map((each) => each.id.value),
+      ]);
+    } finally {
+      await db
+        .delete(schema.unattributedCorrection)
+        .where(inArray(schema.unattributedCorrection.correctionId, ids));
+    }
+  });
+
+  it('counts a review of a pull request’s title against the run that wrote the title, not the one that wrote the code (R8-22b)', async () => {
+    const opening = StationId.of(randomUUID());
+    const implementation = StationId.of(randomUUID());
+    classifiedAs = 'pr-title-off-convention';
+    classifiedType = 'station';
+    classifiedConcerns = 'pull-request';
+    const titled = async (taskId: TaskId, reviewId: number) => {
+      const pullRequest = `https://github.com/acme/api/pull/${reviewId}`;
+      work.pullRequests.set(pullRequest, taskId);
+      work.runs.set(taskId.value, [
+        {
+          runId: RunId.of(`build-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: implementation,
+          orderedAt: new Date(AT.getTime() - 120_000),
+          heads: [{ folder: 'api', started: 'aaa1111', ended: 'bbb2222' }],
+          changed: ['api/src/oncall.ts'],
+          pullRequestWrites: [],
+        },
+        {
+          runId: RunId.of(`open-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: opening,
+          orderedAt: new Date(AT.getTime() - 60_000),
+          heads: [{ folder: 'api', started: 'bbb2222', ended: 'bbb2222' }],
+          changed: [],
+          pullRequestWrites: [
+            { repository: null, at: new Date(AT.getTime() - 30_000) },
+          ],
+        },
+      ]);
+      await recording.reviewed({
+        workspaceId: team.workspaceId,
+        pullRequest,
+        repository: 'acme/api',
+        reviewId,
+        body: 'Title: "api: add GET /oncall/:team/next", like our other PRs.',
+        approves: false,
+        outside: false,
+        reviewedHead: null,
+        at: AT,
+      });
+    };
+    const first = correctedTask();
+    const second = correctedTask();
+    await titled(first, 8101);
+    await titled(second, 8102);
+
+    expect(
+      (await corrections.ofTasks([first, second])).map(
+        (each) => each.stationId,
+      ),
+    ).toEqual([implementation, implementation]);
+
+    await grouped(first, second);
+    classifiedAs = 'missing-null-check';
+    classifiedType = 'codebase';
+    classifiedConcerns = 'change';
+
+    expect(
+      (await corrections.ofTasks([first, second])).map((each) => [
+        each.stationId,
+        each.runId.value.startsWith('open-of-'),
+      ]),
+    ).toEqual([
+      [opening, true],
+      [opening, true],
+    ]);
+    const titles = await app
+      .get<PatternRepository>(PATTERNS)
+      .withKey(work.lineId, 'corrections', 'pr-title-off-convention');
+    expect(titles?.concerns).toBe('pull-request');
+    expect(titles?.members.map((each) => each.stationId)).toEqual([
+      opening,
+      opening,
+    ]);
   });
 
   it('erases the maintenance of a deleted line and resolves its pattern notices', async () => {
