@@ -90,7 +90,11 @@ export class RunRouting {
   ): Promise<Task> {
     const { read, unread } = await this.checksBeforeDone(given, task);
     const handover = HandoverFor.finishing(
-      given,
+      HandoverFor.unopened(given, {
+        station: line?.stationAt(task.stationId) ?? null,
+        pullRequests: task.pullRequests,
+        drivenByAPerson: task.drivenByAPerson(run),
+      }),
       task.abandonedPullRequests,
       read,
       unread,

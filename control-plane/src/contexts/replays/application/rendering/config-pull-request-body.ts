@@ -53,12 +53,19 @@ interface ShownChange {
 }
 
 interface SearchFacts {
-  readonly trigger: 'schedule' | 'alert' | 'request' | 'pattern';
+  readonly trigger:
+    | 'schedule'
+    | 'alert'
+    | 'request'
+    | 'pattern'
+    | 'pattern-request';
   readonly iterations: number;
   readonly reflections: number;
   readonly maxIterations: number;
   readonly perIteration: number;
   readonly spent: number;
+  // Spent by the replays of a gate reopened after the search ended, which run on money of their own beyond the ceiling.
+  readonly spentBeyondCeiling: number;
   readonly ceiling: number;
   readonly agent: {
     readonly harness: string;
@@ -68,6 +75,8 @@ interface SearchFacts {
   readonly setRuns: number;
   readonly refreshedAt: Date | null;
   readonly spread: number | null;
+  // The live config's A/A discordance from the station's calibration, once measured.
+  readonly discordance: number | null;
   readonly minGain: number;
 }
 
@@ -496,6 +505,7 @@ const TRIGGERS: Readonly<Record<SearchFacts['trigger'], string>> = {
   request: 'a person, from a chat that improves the station',
   pattern:
     'Spotlight, for a pattern it found at the station, with nobody asking',
+  'pattern-request': 'a person, for a pattern Spotlight found at the station',
 };
 
 const describeSearch = (
@@ -510,10 +520,23 @@ const describeSearch = (
   const refreshed = search.refreshedAt
     ? `refreshed ${search.refreshedAt.toISOString().slice(0, 10)}`
     : 'not refreshed yet';
+  const calibrated =
+    search.discordance === null
+      ? null
+      : `Two replays of the live config on the same task disagreed on ${percent(search.discordance)}% of the tasks of its calibration (A/A discordance).`;
   const noise =
     search.spread === null
-      ? 'Spotlight has not measured the noise of the replay set yet.'
-      : `Success on the replay set moves by up to ${percent(search.spread)} points between repeats of the same runs.`;
+      ? (calibrated ??
+        'Spotlight has not measured the noise of the replay set yet.')
+      : [
+          `Success on the replay set moves by up to ${percent(search.spread)} points between repeats of the same runs.`,
+          ...(calibrated === null ? [] : [calibrated]),
+        ].join(' ');
+  const ownSpend = search.spentBeyondCeiling;
+  const spent =
+    ownSpend > 0
+      ? `${cost(search.spent, facts.currency)}: ${cost(search.spent - ownSpend, facts.currency)} of the ${cost(search.ceiling, facts.currency)} ceiling, and ${cost(ownSpend, facts.currency)} on replays of new tasks after the search ended, which run on money of their own beyond the ceiling`
+      : `${cost(search.spent, facts.currency)} of the ${cost(search.ceiling, facts.currency)} ceiling`;
 
   return [
     '## About this search',
@@ -525,7 +548,7 @@ const describeSearch = (
           `- Reflections: ${search.reflections} of the iterations looked into why tasks failed`,
         ]
       : []),
-    `- Spent: ${cost(search.spent, facts.currency)} of the ${cost(search.ceiling, facts.currency)} ceiling`,
+    `- Spent: ${spent}`,
     `- Search agent: ${agent}`,
     `- Tasks: ${facts.searchedTasks} searched, ${facts.heldOutTasks} held out`,
     `- Replay set: ${plural(search.setRuns, 'run')}, ${refreshed}`,

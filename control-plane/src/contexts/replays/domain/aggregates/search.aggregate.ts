@@ -806,11 +806,7 @@ export class Search extends EventRecorder {
       spends
         .filter((each) => each.sameCurrencyAs(ceiling))
         .reduce((sum, each) => sum.plus(each), Money.none(ceiling.currency));
-    const replays = this.replays.map((each) =>
-      inCurrency(each.spent ? [each.spent] : []).plus(
-        ceilingSplit.perRun.scaled(each.unpriced, 1),
-      ),
-    );
+    const replays = this.replays.map((each) => this.priced(each));
     const agents = this.state.iterations.map((each) => {
       const priced = inCurrency(each.agentSpent?.spends ?? []);
 
@@ -824,6 +820,30 @@ export class Search extends EventRecorder {
       (sum, each) => sum.plus(each),
       Money.none(ceiling.currency),
     );
+  }
+
+  // The part of what it spent that the replays of a gate reopened after it ended spent: they run on money of their own, beyond the ceiling.
+  get spentBeyondCeiling(): Money {
+    const { gate, budget } = this.state;
+    const own =
+      gate?.isReopened && gate.seed
+        ? [gate.seed, ...gate.replays.map((each) => each.replay)]
+        : [];
+
+    return own.reduce(
+      (sum, each) => sum.plus(this.priced(each)),
+      Money.none(budget.ceiling.currency),
+    );
+  }
+
+  private priced(replay: SearchReplay): Money {
+    const { ceiling } = this.state.budget;
+    const priced =
+      replay.spent?.sameCurrencyAs(ceiling) === true
+        ? replay.spent
+        : Money.none(ceiling.currency);
+
+    return priced.plus(this.ceilingSplit.perRun.scaled(replay.unpriced, 1));
   }
 
   private get replays(): readonly SearchReplay[] {

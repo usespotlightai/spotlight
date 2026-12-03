@@ -254,3 +254,61 @@ func TestAnAssistFileThatEscapesItsFolderFailsTheSetup(t *testing.T) {
 		})
 	}
 }
+
+func handingOverDone(t *testing.T, before string) string {
+	t.Helper()
+
+	script := filepath.Join(t.TempDir(), "done.js")
+	body := `
+const call = async (path, body) => {
+  const answer = await fetch(process.env.SPOTLIGHT_AGENT_API_URL + path, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + process.env.SPOTLIGHT_AGENT_API_TOKEN },
+    body: JSON.stringify(body),
+  });
+  return (path || "handover") + " " + answer.status;
+};
+(async () => {
+  const results = [` + before + `await call("", { next: "done" })];
+  process.stdout.write(results.join("\n"));
+})();
+`
+	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	return harness(t, "output = execSync(\"node "+script+"\").toString();", "end_turn")
+}
+
+func openingPullRequests(o *runOptions) {
+	o.handover = []string{"done", "review"}
+	o.manifest = []protocol.ToolManifest{{Name: protocol.PullRequestTool}}
+	o.owesPR = true
+}
+
+func TestATaskRunWithThePullRequestToolHandsOverDoneOnlyOnceItCalledIt(t *testing.T) {
+	refused := agentOutput(t, run(t, handingOverDone(t, ""), openingPullRequests))
+	if !strings.HasPrefix(refused, "handover 422") || strings.Contains(refused, "204") {
+		t.Errorf("without the pull request, the agent wrote %q", refused)
+	}
+
+	opened := agentOutput(t, run(t, handingOverDone(t, `await call("tools/pull-request", { title: "Fix the queue" }), `), openingPullRequests))
+	if opened != "tools/pull-request 200\nhandover 204" {
+		t.Errorf("with the pull request, the agent wrote %q", opened)
+	}
+}
+
+func TestOnlyATaskRunSpotlightSaysOwesOneIsHeldToAPullRequest(t *testing.T) {
+	for name, adjust := range map[string]func(*runOptions){
+		"search":           searching,
+		"replay":           func(o *runOptions) { o.replay = &protocol.Replay{} },
+		"not owed":         func(o *runOptions) { o.owesPR = false },
+		"without the tool": func(o *runOptions) { o.manifest = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if output := agentOutput(t, run(t, handingOverDone(t, ""), openingPullRequests, adjust)); output != "handover 204" {
+				t.Errorf("the agent wrote %q", output)
+			}
+		})
+	}
+}

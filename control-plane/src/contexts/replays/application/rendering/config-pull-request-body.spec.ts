@@ -115,11 +115,13 @@ const FACTS = {
     maxIterations: 3,
     perIteration: 2,
     spent: 1.5,
+    spentBeyondCeiling: 0,
     ceiling: 5,
     agent: { harness: 'claude-code', model: 'opus', effort: null },
     setRuns: 12,
     refreshedAt: new Date('2026-10-27T08:00:00.000Z'),
     spread: 0.06,
+    discordance: null,
     minGain: 0.05,
   },
   found: [
@@ -571,6 +573,39 @@ describe('ConfigPullRequestBody', () => {
 
     expect(body).toContain(
       '- Started by: Spotlight, for a pattern it found at the station, with nobody asking',
+    );
+  });
+
+  it('says a person filed it from a pattern, what the reopened gate spent beyond the ceiling, and the noise its calibration measured (DOP-22)', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      search: {
+        ...FACTS.search,
+        trigger: 'pattern-request',
+        spent: 10.73,
+        spentBeyondCeiling: 2.09,
+        ceiling: 10,
+        spread: null,
+        discordance: 0,
+      },
+    });
+
+    expect(body).toContain(
+      '- Started by: a person, for a pattern Spotlight found at the station',
+    );
+    expect(body).toContain(
+      '- Spent: 10.73 USD: 8.64 USD of the 10.00 USD ceiling, and 2.09 USD on replays of new tasks after the search ended, which run on money of their own beyond the ceiling',
+    );
+    expect(body).toContain(
+      '- Noise: Two replays of the live config on the same task disagreed on 0% of the tasks of its calibration (A/A discordance). The line counts',
+    );
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        search: { ...FACTS.search, discordance: 0.11 },
+      }),
+    ).toContain(
+      'between repeats of the same runs. Two replays of the live config on the same task disagreed on 11% of the tasks',
     );
   });
 

@@ -18,6 +18,10 @@ export interface BuiltInTool {
 
 export const PULL_REQUEST = Tool.of('pull-request');
 
+/** A station with the pull-request tool lands its task's change as a pull request. */
+export const opensPullRequests = (tools: readonly Tool[]): boolean =>
+  tools.some((each) => each.equals(PULL_REQUEST));
+
 export const CHECKS = Tool.of('checks');
 
 export const OPEN_TASKS = Tool.of('open-tasks');

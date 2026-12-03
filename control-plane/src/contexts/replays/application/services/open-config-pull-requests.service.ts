@@ -12,6 +12,7 @@ import {
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
@@ -104,6 +105,10 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     private readonly sets: ReplaySetRepository,
     private readonly findings: SearchFindings,
     private readonly canaries: Pick<StartCanary, 'outlook'>,
+    private readonly calibrations: Pick<
+      ReplayCalibrations,
+      'measuredDiscordanceOn'
+    >,
   ) {}
 
   async processDue(): Promise<void> {
@@ -370,6 +375,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       replayOf(picked?.heldOutReplayId),
     );
     const health = set ? await this.healths.ofSet(set, live) : null;
+    const discordance = set
+      ? await this.calibrations.measuredDiscordanceOn(set)
+      : null;
 
     return {
       objective: search.objective,
@@ -418,12 +426,17 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       ...regressionLimitOf(regressions, live.threshold),
       tasks,
       search: {
-        trigger: search.startedBySpotlight ? 'pattern' : search.trigger,
+        trigger: search.startedBySpotlight
+          ? 'pattern'
+          : search.trigger === 'request' && search.aim !== null
+            ? 'pattern-request'
+            : search.trigger,
         iterations: search.iterations.length,
         reflections: search.iterations.filter((each) => each.reflects).length,
         maxIterations: search.budget.iterations,
         perIteration: search.budget.perIteration,
         spent: search.spent.amount,
+        spentBeyondCeiling: search.spentBeyondCeiling.amount,
         ceiling: search.budget.ceiling.amount,
         agent: search.agent && {
           harness: search.agent.harness,
@@ -433,6 +446,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         setRuns: set?.entries.length ?? 0,
         refreshedAt: set?.refreshedAt ?? null,
         spread: health?.noise?.spread ?? null,
+        discordance,
         minGain: live.minGain,
       },
       found,

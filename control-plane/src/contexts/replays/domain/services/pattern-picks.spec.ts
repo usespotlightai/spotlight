@@ -232,6 +232,23 @@ describe('picking a candidate for a pattern', () => {
   });
 });
 
+describe('the pick shape of search a81d7bb9 (DOP-13b)', () => {
+  // One searched pattern task, cut; held out: one win and one tie; gate (b) held; every task succeeded on both sides.
+  const shape = (observability: Scored['observability']) =>
+    keptForGateOf(
+      scoresOf(heldOut('ffc7b86a', { observability })),
+      new Map([['ffc7b86a', { tasks: 1, seedRecurs: 1, candidateRecurs: 0 }]]),
+      null,
+      gated(proof('ffc7b86a', 1)),
+    ).map((each) => each.value);
+
+  it('keeps the candidate for new gate tasks once the guard does not count its fewer tool errors as hiding', () => {
+    expect(
+      shape({ changes: [], outcomeUnchanged: true, flagged: false }),
+    ).toEqual(['ffc7b86a']);
+  });
+});
+
 describe('picking a change to propose for a canary', () => {
   it('picks the candidate that succeeded most, even on a bound too few control tasks could power', () => {
     expect(

@@ -64,6 +64,7 @@ interface SearchedReplay {
 
 export interface ScoredSearch {
   readonly objective: SearchObjective;
+  readonly aim: { readonly countsToolErrors: boolean } | null;
   readonly budget: { readonly ceiling: { readonly currency: string } };
   readonly seed: SearchedReplay;
   readonly proposals: readonly SearchedReplay[];
@@ -239,6 +240,7 @@ export const scoresOf = (
             ...search.split.heldOutRuns,
           ]),
           objective: search.objective,
+          signalCountsToolErrors: search.aim?.countsToolErrors === true,
         }),
         replayId: proposal.replay.replayId,
         heldOutReplayId: heldOutId,

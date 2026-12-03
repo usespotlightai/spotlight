@@ -72,6 +72,50 @@ describe('observabilityOf', () => {
     });
   });
 
+  it('does not count fewer tool errors as hiding for a pattern whose signal is a failing tool call, and still watches its steps (DOP-13b)', () => {
+    // As search a81d7bb9: every task succeeds on both sides, and the fix halves the tool errors.
+    const seed = entriesOf('seed', [
+      { task: 1, succeeded: true, errors: 2, steps: 14 },
+      { task: 2, succeeded: true, errors: 1, steps: 13 },
+      { task: 3, succeeded: true, errors: 2, steps: 14 },
+    ]);
+    const candidate = entriesOf('candidate', [
+      { task: 1, succeeded: true, errors: 1, steps: 12 },
+      { task: 2, succeeded: true, errors: 0, steps: 12 },
+      { task: 3, succeeded: true, errors: 1, steps: 12 },
+    ]);
+
+    expect(
+      observabilityOf({ candidate, seed, objective: 'pattern' })?.flagged,
+    ).toBe(true);
+    expect(
+      observabilityOf({
+        candidate,
+        seed,
+        objective: 'pattern',
+        signalCountsToolErrors: true,
+      }),
+    ).toEqual({
+      changes: [
+        { measure: 'steps', tasks: 3, seed: 41, candidate: 36, cut: false },
+      ],
+      outcomeUnchanged: true,
+      flagged: false,
+    });
+    expect(
+      observabilityOf({
+        candidate: entriesOf('candidate', [
+          { task: 1, succeeded: true, errors: 1, steps: 5 },
+          { task: 2, succeeded: true, errors: 0, steps: 5 },
+          { task: 3, succeeded: true, errors: 1, steps: 5 },
+        ]),
+        seed,
+        objective: 'pattern',
+        signalCountsToolErrors: true,
+      })?.flagged,
+    ).toBe(true);
+  });
+
   it('does not flag fewer errors that come with more tasks succeeding', () => {
     const check = observabilityOf({
       candidate: entriesOf('candidate', [

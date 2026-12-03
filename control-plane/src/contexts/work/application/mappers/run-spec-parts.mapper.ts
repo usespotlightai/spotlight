@@ -35,6 +35,7 @@ export const RunSpecPartsMapper = {
     options,
     resumeOptions,
     noteLimit,
+    owesPullRequest,
   }: OrderedHandover): RunSpecShape['handover'] {
     return {
       options: options.map((each) => each.word),
@@ -42,6 +43,7 @@ export const RunSpecPartsMapper = {
         ? { resumeOptions: resumeOptions.map((each) => each.word) }
         : {}),
       noteLimit,
+      ...(owesPullRequest ? { owesPullRequest } : {}),
     };
   },
 

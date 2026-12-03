@@ -8,6 +8,7 @@ import type { StationId } from '@shared-kernel/domain/value-objects/station-id.v
 import type { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { opensPullRequests } from '@work/domain/value-objects/built-in-tools';
 import type { JudgeSettings } from '@work/domain/value-objects/judge-settings.vo';
 
 export type StationKind = 'backlog' | 'work' | 'completed';
@@ -97,6 +98,10 @@ export class Station {
 
   get isCompleted(): boolean {
     return this.kind === 'completed';
+  }
+
+  get opensPullRequests(): boolean {
+    return opensPullRequests(this.tools);
   }
 
   get isAgentStation(): boolean {

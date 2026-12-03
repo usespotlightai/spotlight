@@ -216,6 +216,7 @@ stateDiagram-v2
   filed --> fixing: merge
   filed --> dismissed: abandon
   fixing --> surfaced: endSearch
+  surfaced --> fixing: resumeSearch
   fixing --> surfaced: findUnapplied
   fixing --> resolved: resolve
   fixing --> surfaced: reopen

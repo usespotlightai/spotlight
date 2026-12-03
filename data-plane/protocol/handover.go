@@ -27,6 +27,9 @@ const (
 	HandoverDone   = "done"
 )
 
+// PullRequestTool opens or updates a task's pull request.
+const PullRequestTool = "pull-request"
+
 const (
 	MaxHandoverFiles     = 10
 	MaxHandoverFileBytes = 25 * 1024 * 1024

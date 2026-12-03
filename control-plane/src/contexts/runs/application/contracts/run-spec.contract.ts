@@ -46,6 +46,7 @@ interface RunHandoverShape {
   readonly options: readonly string[];
   readonly resumeOptions?: readonly string[];
   readonly noteLimit: number;
+  readonly owesPullRequest?: boolean;
 }
 
 export interface RunResumeShape {

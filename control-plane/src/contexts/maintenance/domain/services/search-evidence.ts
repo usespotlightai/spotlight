@@ -21,6 +21,8 @@ export interface SearchEvidence {
   readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
   // How often it came: the tasks it was found on over the days since it was first seen, which tells the search whether new gate tasks will come in time.
   readonly recent: PatternRecent | null;
+  // Its signal is a failing tool call, so a fix shows as fewer tool errors.
+  readonly countsToolErrors: boolean;
 }
 
 interface PatternRecent {
@@ -112,6 +114,7 @@ export const searchEvidenceOf = (
       tasks,
       runs: runsOf(pattern),
       recent: null,
+      countsToolErrors: false,
     };
   }
   if (!readable) {
@@ -127,5 +130,6 @@ export const searchEvidenceOf = (
     tasks,
     runs: runsOf(pattern),
     recent: recentOf(pattern, now),
+    countsToolErrors: evidence.finding.detector === 'failing-tool-call',
   };
 };

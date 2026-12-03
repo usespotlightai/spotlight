@@ -219,10 +219,11 @@ export class FollowThrough implements PendingJobsPort {
       }
     }
 
-    // A merged config change can be undone after its pattern resolved.
-    for (const pattern of await this.patterns.resolvedBySearch(
-      this.followedSince(),
-    )) {
+    // A merged config change can be undone after its pattern resolved; a search that ended can look again.
+    for (const pattern of [
+      ...(await this.patterns.resolvedBySearch(this.followedSince())),
+      ...(await this.patterns.afterEndedSearches(this.followedSince())),
+    ]) {
       const next = await this.searchFollowed(pattern);
 
       if (next !== pattern) {
@@ -347,6 +348,9 @@ export class FollowThrough implements PendingJobsPort {
 
   // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
   private async searchFollowed(pattern: Pattern): Promise<Pattern> {
+    if (pattern.state === 'surfaced' && pattern.searchEnd !== null) {
+      return this.searchLookedAgain(pattern);
+    }
     if (
       pattern.route?.kind !== 'search' ||
       (pattern.state !== 'fixing' && pattern.state !== 'resolved')
@@ -370,6 +374,31 @@ export class FollowThrough implements PendingJobsPort {
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);
       case 'waiting':
+      case 'searching':
+      case 'gone':
+        return pattern;
+    }
+  }
+
+  // A search that ended without a change and then reopened its gate (a) waits for new tasks or proposed a change: the pattern follows it again.
+  private async searchLookedAgain(pattern: Pattern): Promise<Pattern> {
+    const progress = await this.routes.progress({
+      patternId: pattern.id,
+      workspaceId: pattern.workspaceId,
+      stationId: pattern.searchedStation,
+    });
+
+    switch (progress.state) {
+      case 'waiting':
+        return pattern.searchResumed(this.clock.now());
+      case 'proposed':
+        return progress.pullRequest.state === 'closed'
+          ? pattern
+          : this.pullRequestFollowed(
+              pattern.searchResumed(this.clock.now()),
+              progress.pullRequest,
+            );
+      case 'ended':
       case 'searching':
       case 'gone':
         return pattern;

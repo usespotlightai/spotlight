@@ -1153,6 +1153,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       SearchFindings,
       StartCanary,
+      ReplayCalibrations,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1171,6 +1172,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       sets: DrizzleReplaySetRepository,
       findings: SearchFindings,
       canaries: StartCanary,
+      calibrations: ReplayCalibrations,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1189,6 +1191,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         sets,
         findings,
         canaries,
+        calibrations,
       ),
   },
   {

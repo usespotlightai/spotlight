@@ -245,6 +245,7 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     reproduction: stored.reproduction && { ...stored.reproduction },
     proof: stored.proof ?? 'replay',
     recent: stored.recent ?? null,
+    countsToolErrors: stored.countsToolErrors ?? false,
     unusedSkills: stored.unusedSkills ?? [],
   });
 
@@ -261,6 +262,7 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     reproduction: aim.reproduction && { ...aim.reproduction },
     proof: aim.proof,
     recent: aim.recent,
+    countsToolErrors: aim.countsToolErrors,
     unusedSkills: [...aim.unusedSkills],
   };
 
