@@ -22,6 +22,8 @@ export interface SearchedPattern {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // replay: a seed replay of its tasks decides whether replay can prove a fix; canary: none can, so the search proposes one change for a canary.
   readonly proof?: 'replay' | 'canary';
+  // Its fix removes the skills it names, as for a skill never used.
+  readonly removesSkills?: boolean;
 }
 
 export type StationSearchRequestOutcome =

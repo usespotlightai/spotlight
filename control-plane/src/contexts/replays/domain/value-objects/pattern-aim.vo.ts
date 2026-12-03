@@ -46,6 +46,8 @@ export class PatternAim {
     readonly runs: readonly PatternRun[],
     readonly reproduction: PatternReproduction | null,
     readonly proof: PatternProof,
+    // An unused skill's fix removes the skill it names, which the hiding checks would otherwise leave to a person.
+    readonly removesSkills: boolean,
   ) {}
 
   static of(input: {
@@ -56,12 +58,18 @@ export class PatternAim {
     runs: readonly PatternRun[];
     reproduction?: PatternReproduction | null;
     proof?: PatternProof;
+    removesSkills?: boolean;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
 
     if (!nonEmpty(input.code.trim()) || !nonEmpty(input.shows.trim())) {
       throw new InvalidSearchError(
         'aims at a pattern only with its signal and what it shows',
+      );
+    }
+    if (proof === 'canary' && input.reproduction) {
+      throw new InvalidSearchError(
+        'replays no pattern task when it proposes a change for a canary',
       );
     }
     if (proof === 'replay' && input.gate === 'no') {
@@ -108,6 +116,7 @@ export class PatternAim {
       input.runs.map((each) => ({ ...each })),
       reproduction,
       proof,
+      input.removesSkills ?? false,
     );
   }
 
@@ -137,6 +146,7 @@ export class PatternAim {
       runs: this.runs,
       reproduction,
       proof: this.proof,
+      removesSkills: this.removesSkills,
     });
   }
 

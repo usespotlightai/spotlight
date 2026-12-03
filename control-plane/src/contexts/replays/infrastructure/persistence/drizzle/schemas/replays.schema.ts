@@ -298,6 +298,7 @@ export interface StoredPatternAim {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
+  readonly removesSkills?: boolean;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

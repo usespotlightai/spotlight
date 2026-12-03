@@ -239,6 +239,7 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     })),
     reproduction: stored.reproduction && { ...stored.reproduction },
     proof: stored.proof ?? 'replay',
+    removesSkills: stored.removesSkills ?? false,
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -253,6 +254,7 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     })),
     reproduction: aim.reproduction && { ...aim.reproduction },
     proof: aim.proof,
+    removesSkills: aim.removesSkills,
   };
 
 const toSearch = (

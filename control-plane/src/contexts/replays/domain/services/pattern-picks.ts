@@ -188,6 +188,13 @@ const canaryDeclineOf = (
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
 ): SearchPickDecline | null => {
+  if (
+    (candidate.heldOutSignificance ?? candidate.searchedSignificance) ===
+    'worse'
+  ) {
+    return 'success-regressed';
+  }
+
   const control = controlDeclineOf(
     proofOf(constraints, candidate.candidateId),
     false,

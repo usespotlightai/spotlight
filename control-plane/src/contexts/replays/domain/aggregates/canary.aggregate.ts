@@ -154,6 +154,7 @@ export class Canary extends EventRecorder {
     super();
   }
 
+  // A change Spotlight started a canary on by itself, never reviewed, only suggests its merge: a person merges it.
   static start(input: {
     id: CanaryId;
     station: ReplayedStation;
@@ -176,7 +177,10 @@ export class Canary extends EventRecorder {
       basedOn: input.basedOn,
       proposing: input.proposing,
       commit: input.commit,
-      plan: input.plan,
+      plan:
+        input.approval.by === 'spotlight'
+          ? { ...input.plan, onPass: 'suggest' }
+          : input.plan,
       approval: input.approval,
       startedAt: input.at,
       state: 'running',

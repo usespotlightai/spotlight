@@ -114,7 +114,7 @@ export interface ConfigPullRequestFacts {
 
 const forCanaryOf = (facts: ConfigPullRequestFacts): string | null =>
   facts.forCanary
-    ? `Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (${defused(facts.forCanary.shows)}), so it replayed the change only on the station's other tasks, to bound how much success it could lose there. Once this pull request opens, Spotlight runs it as a canary on a share of the station's live tasks, if the line runs canaries; the canary decides.`
+    ? `Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (${defused(facts.forCanary.shows)}), so it replayed the change only on the station's other tasks, to bound how much success it could lose there. Once this pull request opens, Spotlight runs it as a canary on a share of the station's live tasks, if the line runs canaries. Spotlight never merges it by itself: merge it once the canary passes.`
     : null;
 
 const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {

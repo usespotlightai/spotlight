@@ -293,7 +293,11 @@ describe('a station search asked to fix a pattern', () => {
           maxOpen: 2,
           file: 'ask',
           search: 'automatic',
-          canary: { ...CanaryPolicy.DEFAULT.toPrimitives(), enabled: true },
+          canary: {
+            ...CanaryPolicy.DEFAULT.toPrimitives(),
+            enabled: true,
+            onPass: 'merge',
+          },
         },
       })
       .where(eq(schema.line.id, DELIVERY));
@@ -383,6 +387,8 @@ describe('a station search asked to fix a pattern', () => {
     }, WITHIN);
 
     expect(canary.approval).toEqual({ by: 'spotlight' });
+    // Never reviewed, so a person merges it, whatever the line says.
+    expect(canary.onPass).toBe('suggest');
     expect(
       await requests().progress({
         workspaceId: team.workspaceId.value,

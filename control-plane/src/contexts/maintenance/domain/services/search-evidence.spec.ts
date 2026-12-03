@@ -97,6 +97,7 @@ describe('what a station search compares on for a pattern', () => {
       shows: 'Implementation never loads the skill release-notes',
       gate: 'no',
       proof: 'canary',
+      removesSkills: true,
       tasks: [TaskId.of('task_a'), TaskId.of('task_b')],
       runs: [],
     });

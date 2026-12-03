@@ -14,6 +14,8 @@ export interface SearchEvidence {
   readonly gate: 'yes' | 'conditional' | 'no';
   // replay: the search's seed replays the pattern's tasks to see whether replay can prove a fix. canary: no replay can, so the search proposes one change for a canary on live tasks.
   readonly proof: 'replay' | 'canary';
+  // The fix removes the skills the pattern names: an unused skill.
+  readonly removesSkills: boolean;
   readonly tasks: readonly TaskId[];
   readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
 }
@@ -63,21 +65,22 @@ export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
   const tasks = tasksOf(pattern);
   const forCanary = pattern.searchEnd?.waitsFor === 'canary';
 
-  if (rule.gate === 'no') {
+  const readable =
+    defined.observable && defined.gate !== 'judge-stable' && tasks.length > 0;
+
+  // No replay can show it by its mode, or a search found it hits runs at random: a canary decides.
+  if (rule.gate === 'no' || (forCanary && !readable)) {
     return {
       code: JSON.stringify({ mode: evidence.finding.detector }),
       shows: pattern.summary,
       gate: 'no',
       proof: 'canary',
+      removesSkills: evidence.finding.detector === 'unused-skill',
       tasks,
       runs: runsOf(pattern),
     };
   }
-  if (
-    !defined.observable ||
-    defined.gate === 'judge-stable' ||
-    tasks.length === 0
-  ) {
+  if (!readable) {
     return null;
   }
 
@@ -86,6 +89,7 @@ export const searchEvidenceOf = (pattern: Pattern): SearchEvidence | null => {
     shows: defined.shows,
     gate: defined.gate,
     proof: forCanary ? 'canary' : 'replay',
+    removesSkills: false,
     tasks,
     runs: runsOf(pattern),
   };
