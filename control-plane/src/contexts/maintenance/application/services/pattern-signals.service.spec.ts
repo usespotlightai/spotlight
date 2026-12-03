@@ -140,7 +140,7 @@ describe('scoring runs on a pattern signal', () => {
       ['clean', false],
       ['unrecorded', null],
     ]);
-    expect(read).toEqual(['hit:1', 'hit:2', 'clean:1']);
+    expect([...read].sort()).toEqual(['clean:1', 'hit:1', 'hit:2']);
   });
 
   it('leaves a run whose journal is missing or cannot be read unscored, and scores the others', async () => {

@@ -35,6 +35,9 @@ const FROM_JOURNAL: readonly PatternSignal['mode'][] = [
 
 const NO_MEASURE: RunMeasure = { context: null, cost: null };
 
+// Journals read at once; a replay scores tens of runs.
+const RUNS_AT_ONCE = 8;
+
 // Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, or from what they measured.
 export class PatternSignals {
   constructor(
@@ -58,22 +61,30 @@ export class PatternSignals {
         : await this.measures.of(runIds);
     const scored = new Map<string, boolean | null>();
 
-    for (const each of read.runs) {
-      const digests = fromJournal
-        ? await this.digestsOf(read, each, attempts.get(each.runId.value) ?? [])
-        : [];
-      const measure = measures.get(each.runId.value) ?? NO_MEASURE;
-
-      scored.set(
-        each.runId.value,
-        showsSignal(read.signal, {
-          // Only the detectors' grouping reads when a run began.
-          run: { ...each, beganAt: this.clock.now() },
-          digests,
-          context: measure.context,
-          cost: measure.cost,
-        }),
+    for (let at = 0; at < read.runs.length; at += RUNS_AT_ONCE) {
+      const batch = read.runs.slice(at, at + RUNS_AT_ONCE);
+      const digests = await Promise.all(
+        batch.map((each) =>
+          fromJournal
+            ? this.digestsOf(read, each, attempts.get(each.runId.value) ?? [])
+            : Promise.resolve([]),
+        ),
       );
+
+      batch.forEach((each, place) => {
+        const measure = measures.get(each.runId.value) ?? NO_MEASURE;
+
+        scored.set(
+          each.runId.value,
+          showsSignal(read.signal, {
+            // Only the detectors' grouping reads when a run began.
+            run: { ...each, beganAt: this.clock.now() },
+            digests: digests[place] ?? [],
+            context: measure.context,
+            cost: measure.cost,
+          }),
+        );
+      });
     }
 
     return scored;

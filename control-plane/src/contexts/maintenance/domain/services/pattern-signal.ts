@@ -164,7 +164,8 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
               amount: measure.threshold,
               currency: measure.currency,
             },
-            `The run costs ${moneyOf(measure.threshold, measure.currency)} or more`,
+            // The finding's bar is twice the cost per accepted run before it; one run is held to it on its own cost.
+            `The run alone costs ${moneyOf(measure.threshold, measure.currency)} or more, twice what the station spent per accepted run before the pattern`,
           );
     case 'unused-skill':
     case 'hand-off-bounce':
@@ -224,7 +225,7 @@ const contextShows = (
   return context.tokens / context.window >= share;
 };
 
-// From the attempts that could be read; a run with an attempt that could not is clear only when the others already show it.
+// From the attempts that could be read: shown when they show it; otherwise a run with an attempt that could not be read tells nothing.
 const fromJournal = (
   run: SignalRun,
   shows: (digests: readonly RunDigest[]) => boolean | null,

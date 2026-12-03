@@ -5,6 +5,7 @@ import type {
   RunSignal,
   SignalRunsRequest,
 } from '@replays/application/ports/pattern-signals.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -19,12 +20,22 @@ const runSignalOf = (shown: boolean | null | undefined): RunSignal => {
 };
 
 export class PatternSignalRuns implements PatternSignalsPort {
-  constructor(private readonly signals: PatternSignals) {}
+  constructor(
+    private readonly signals: PatternSignals,
+    private readonly logger: LoggerPort,
+  ) {}
 
   async scored(
     request: SignalRunsRequest,
   ): Promise<ReadonlyMap<string, RunSignal>> {
     const signal = signalOfCode(request.code);
+
+    if (!signal) {
+      this.logger.error(
+        { code: request.code },
+        'A search holds a pattern signal Spotlight cannot read, so none of its runs can be scored on it.',
+      );
+    }
     const scored = signal
       ? await this.signals.scored({
           workspaceId: WorkspaceId.of(request.workspaceId),

@@ -390,8 +390,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PATTERN_SIGNALS,
-    inject: [PatternSignals],
-    useFactory: (signals: PatternSignals) => new PatternSignalRuns(signals),
+    inject: [PatternSignals, LOGGER],
+    useFactory: (signals: PatternSignals, logger: LoggerPort) =>
+      new PatternSignalRuns(signals, logger),
   },
   {
     provide: FIX_CHECKS,

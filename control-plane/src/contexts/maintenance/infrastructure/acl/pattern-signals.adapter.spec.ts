@@ -1,6 +1,7 @@
 import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import { signalCodeOf } from '@maintenance/domain/services/pattern-signal';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
 
@@ -24,6 +25,7 @@ describe('pattern signals for the replays', () => {
           ]);
         },
       }),
+      partial<LoggerPort>({}),
     );
 
     const scored = await adapter.scored({
@@ -41,11 +43,17 @@ describe('pattern signals for the replays', () => {
     ]);
   });
 
-  it('leaves every run unread for a code it cannot read', async () => {
+  it('leaves every run unread for a code it cannot read, and says so', async () => {
+    const logged: unknown[] = [];
     const adapter = new PatternSignalRuns(
       partial<PatternSignals>({
         scored: async () => {
           throw new Error('not asked');
+        },
+      }),
+      partial<LoggerPort>({
+        error: (fields: unknown) => {
+          logged.push(fields);
         },
       }),
     );
@@ -58,5 +66,6 @@ describe('pattern signals for the replays', () => {
     });
 
     expect([...scored.values()]).toEqual(['unread', 'unread', 'unread']);
+    expect(logged).toEqual([{ code: '{"mode":"unknown"}' }]);
   });
 });
