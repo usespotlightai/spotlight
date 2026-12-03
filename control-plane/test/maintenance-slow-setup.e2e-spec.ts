@@ -46,7 +46,7 @@ import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { connected, said } from './support/harness-events';
 import { measuredUsageRow } from './support/run-usages';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -238,6 +238,7 @@ const ranTask = async (input: {
     },
     createdAt: new Date(input.beganAt.getTime() - HOUR_MS),
     queuedAt: input.beganAt,
+    ranIn: RAN_IN,
     startedAt: input.beganAt,
     firstStartedAt: input.beganAt,
     endedAt,

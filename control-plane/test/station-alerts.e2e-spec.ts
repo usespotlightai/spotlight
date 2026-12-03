@@ -30,7 +30,7 @@ import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations, lineChangedOf } from './support/stations';
 import { createTeam } from './support/team';
@@ -82,6 +82,7 @@ const ranAndEnded = async (minutesAgo: number) => {
     ...outcomeOf('completed'),
     spec: SPEC,
     createdAt: ago(minutesAgo + 5),
+    ranIn: RAN_IN,
     startedAt: ago(minutesAgo + 4),
     firstStartedAt: ago(minutesAgo + 4),
     queuedMs: MINUTE,

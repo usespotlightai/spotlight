@@ -44,7 +44,7 @@ import {
   toolChanged,
 } from './support/harness-events';
 import { measuredUsageRow } from './support/run-usages';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
@@ -239,6 +239,7 @@ const ranTask = async (input: {
     },
     createdAt: input.beganAt,
     queuedAt: input.beganAt,
+    ranIn: RAN_IN,
     startedAt: input.beganAt,
     firstStartedAt: input.beganAt,
     endedAt,
