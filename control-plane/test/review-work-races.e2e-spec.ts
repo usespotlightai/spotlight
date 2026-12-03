@@ -754,7 +754,8 @@ describe('a leased check raced by its runner, another runner and the sweeper', (
         fulfilled(outcomes).every(
           (each) =>
             each.action.kind !== 'report' ||
-            (each.action.when === 'early' && each.action.by.equals(HOLDER)) ||
+            (each.action.by.equals(HOLDER) &&
+              leaseRanAt(renewed(outcomes, HOLDER), each.action.when)) ||
             (each.action.by.equals(OTHER) &&
               claimedByOther(outcomes).length > 0),
         ),
