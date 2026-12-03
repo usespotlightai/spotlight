@@ -500,7 +500,7 @@ export class ConfigPullRequest extends EventRecorder {
   // Its config ran worse than live on the station's own tasks, or did not do what it was for, so Spotlight closes it.
   closeAfterCanary(
     at: Date,
-    because: 'canary-failed' | 'canary-no-effect' = 'canary-failed',
+    because: 'canary-failed' | 'canary-no-effect',
   ): ConfigPullRequest {
     const { stage } = this.state;
 

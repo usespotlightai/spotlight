@@ -12,6 +12,9 @@ const BASELINE_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60_000;
 
+// The latest runs the rates are read on: enough for a rate, and a bounded lookup at a busy station.
+const MOST_RUNS_READ = 1_000;
+
 // How the station's live runs went over the last days: its volume, and its guards' rates on settled runs.
 export class CanaryBaselines {
   constructor(
@@ -28,19 +31,20 @@ export class CanaryBaselines {
   ): Promise<StationBaseline> {
     const since = new Date(this.clock.now().getTime() - BASELINE_DAYS * DAY_MS);
     const live = await this.runs.liveAt(station.stationId, since);
+    const read = live.slice(-MOST_RUNS_READ);
     const settled = [
-      ...(await this.settlements.of(live.map((each) => each.runId))).values(),
+      ...(await this.settlements.of(read.map((each) => each.runId))).values(),
     ].filter((each) => each.settled);
     const search = await this.searches.find(searchId);
     const askNames = search?.asks.map((each) => each.name.value) ?? [];
     const pattern =
-      askNames.length === 0 || live.length === 0
+      askNames.length === 0 || read.length === 0
         ? null
         : await this.patterns.read({
             workspaceId: station.workspaceId.value,
             teamId: station.teamId.value,
             askNames,
-            runs: live,
+            runs: read,
           });
     const shown =
       pattern?.from === 'signal'
@@ -49,7 +53,7 @@ export class CanaryBaselines {
 
     return {
       runsPerDay: live.length / BASELINE_DAYS,
-      runs: live.length,
+      runs: read.length,
       sentBackOrHeld: {
         count: settled.filter((each) => each.sentBackOrHeld).length,
         of: settled.length,
