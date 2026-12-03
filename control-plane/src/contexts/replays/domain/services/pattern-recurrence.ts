@@ -1,0 +1,82 @@
+import type {
+  PatternAim,
+  PatternReproduction,
+} from '@replays/domain/value-objects/pattern-aim.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+
+// A replay run scored on the pattern's signal; one that left nothing to tell is left out.
+export interface SignalledRun {
+  readonly taskId: TaskId;
+  readonly shown: boolean;
+}
+
+export const reproductionOf = (
+  aim: PatternAim,
+  seed: readonly SignalledRun[],
+): PatternReproduction => {
+  const own = seed.filter((each) => aim.isPatternTask(each.taskId));
+  const other = seed.filter((each) => !aim.isPatternTask(each.taskId));
+
+  return {
+    tasks: new Set(own.map((each) => each.taskId.value)).size,
+    shown: own.filter((each) => each.shown).length,
+    scored: own.length,
+    otherShown: other.filter((each) => each.shown).length,
+    otherScored: other.length,
+  };
+};
+
+// The pattern's tasks both sides replayed, and on how many of them each showed it in at least half its replays.
+export interface PatternDrop {
+  readonly tasks: number;
+  readonly seedRecurs: number;
+  readonly candidateRecurs: number;
+}
+
+const byTask = (
+  aim: PatternAim,
+  runs: readonly SignalledRun[],
+): ReadonlyMap<string, boolean> => {
+  const tallies = new Map<string, { shown: number; scored: number }>();
+
+  for (const each of runs.filter((run) => aim.isPatternTask(run.taskId))) {
+    const tally = tallies.get(each.taskId.value) ?? { shown: 0, scored: 0 };
+
+    tallies.set(each.taskId.value, {
+      shown: tally.shown + (each.shown ? 1 : 0),
+      scored: tally.scored + 1,
+    });
+  }
+
+  return new Map(
+    [...tallies.entries()].map(([task, tally]) => [
+      task,
+      tally.shown > 0 && tally.shown * 2 >= tally.scored,
+    ]),
+  );
+};
+
+export const patternDropOf = (
+  aim: PatternAim,
+  seed: readonly SignalledRun[],
+  candidate: readonly SignalledRun[],
+): PatternDrop => {
+  const seedTasks = byTask(aim, seed);
+  const candidateTasks = byTask(aim, candidate);
+  const paired = [...candidateTasks.keys()].filter((task) =>
+    seedTasks.has(task),
+  );
+
+  return {
+    tasks: paired.length,
+    seedRecurs: paired.filter((task) => seedTasks.get(task) === true).length,
+    candidateRecurs: paired.filter((task) => candidateTasks.get(task) === true)
+      .length,
+  };
+};
+
+// Lenient by design, as a screen: at least 2 fewer recurring tasks, or at most half the seed's.
+export const dropsPattern = (drop: PatternDrop): boolean =>
+  drop.candidateRecurs < drop.seedRecurs &&
+  (drop.seedRecurs - drop.candidateRecurs >= 2 ||
+    drop.candidateRecurs * 2 <= drop.seedRecurs);

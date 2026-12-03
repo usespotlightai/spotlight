@@ -16,6 +16,7 @@ import {
 import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-connections.port';
 import type { LineDefinitionStation } from '@lines/application/contracts/line-definition.contract';
 import type { INestApplication } from '@nestjs/common';
+import type { TestingModuleBuilder } from '@nestjs/testing';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -980,7 +981,11 @@ export let tenTasks: Original[];
 // oxlint-disable-next-line import/no-mutable-exports -- openSearchFlow sets it in beforeAll; specs read the live binding
 export let fiveTasks: Original[];
 
-export const openSearchFlow = (): void => {
+export const openSearchFlow = (
+  overriding: (module: TestingModuleBuilder) => TestingModuleBuilder = (
+    module,
+  ) => module,
+): void => {
   beforeAll(async () => {
     github.files.clear();
     github.commits.length = 0;
@@ -993,7 +998,7 @@ export const openSearchFlow = (): void => {
     github.commentFailing = null;
     heldSearchRuns.length = 0;
     app = await openApp((module) =>
-      module
+      overriding(module)
         .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
         .useValue(archiveStore)
         .overrideProvider(ATTACHMENT_STORE)

@@ -11,6 +11,15 @@ export interface SignalRunsRequest {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
 }
 
+/**
+ * Scores runs on a pattern's per-run signal (maintenance owns the failure-mode
+ * catalogue and provides this port). Any run counts, live or replayed.
+ * - `code` is the signal as registered for the pattern (`SearchedPattern.code`
+ *   on a search ask); pass it back unchanged.
+ * - The answer has one entry per asked run: `shown`, `clear`, or `unread`
+ *   when the run left nothing to tell or the code could not be read.
+ * - It reads journals, so call it outside a transaction that holds a lock.
+ */
 export interface PatternSignalsPort {
   scored(request: SignalRunsRequest): Promise<ReadonlyMap<string, RunSignal>>;
 }

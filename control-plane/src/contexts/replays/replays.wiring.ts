@@ -109,6 +109,10 @@ import {
   type PairJudgePort,
 } from '@replays/application/ports/pair-judge.port';
 import {
+  PATTERN_SIGNALS,
+  type PatternSignalsPort,
+} from '@replays/application/ports/pattern-signals.port';
+import {
   PEOPLE,
   type PeoplePort,
 } from '@replays/application/ports/people.port';
@@ -225,6 +229,7 @@ import { SearchSchedules } from '@replays/application/services/search-schedules.
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
+import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
@@ -1231,12 +1236,19 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: SignalledReplays,
+    inject: [PATTERN_SIGNALS, LOGGER],
+    useFactory: (signals: PatternSignalsPort, logger: LoggerPort) =>
+      new SignalledReplays(signals, logger),
+  },
+  {
     provide: RecordSearchProgress,
     inject: [
       DrizzleSearchRepository,
       DrizzleReplayRepository,
       SetHealths,
       ReplayCalibrations,
+      SignalledReplays,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1246,6 +1258,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       healths: SetHealths,
       calibrations: ReplayCalibrations,
+      signalled: SignalledReplays,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1255,6 +1268,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         replays,
         healths,
         calibrations,
+        signalled,
         ids,
         clock,
         transaction,
@@ -1306,6 +1320,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       SetHealths,
       DrizzleCandidateRepository,
+      SignalledReplays,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1315,6 +1330,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       healths: SetHealths,
       candidates: DrizzleCandidateRepository,
+      signalled: SignalledReplays,
     ) =>
       new HoldOutSearch(
         searches,
@@ -1324,6 +1340,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         healths,
         candidates,
+        signalled,
       ),
   },
   {
@@ -1770,6 +1787,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleCandidateRepository,
       DrizzleStationSearchScheduleRepository,
       SetHealths,
+      SignalledReplays,
       REPLAYS_LINES,
       ID_GENERATOR,
       CLOCK,
@@ -1782,6 +1800,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       candidates: DrizzleCandidateRepository,
       schedules: DrizzleStationSearchScheduleRepository,
       healths: SetHealths,
+      signalled: SignalledReplays,
       lines: ReplaysLinesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -1794,6 +1813,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         candidates,
         schedules,
         healths,
+        signalled,
         lines,
         ids,
         clock,

@@ -9,6 +9,17 @@ export interface StationSearchRequest {
   readonly requester: string | null;
   readonly name: string;
   readonly hypothesis: string;
+  // The pattern the search is asked to fix, when a replay can see it in one run; the search then compares on it.
+  readonly pattern?: SearchedPattern | null;
+}
+
+export interface SearchedPattern {
+  // The per-run signal as maintenance registered it; replays keep it and hand it back to score runs.
+  readonly code: string;
+  readonly shows: string;
+  readonly gate: 'yes' | 'conditional';
+  readonly tasks: readonly string[];
+  readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
 }
 
 export type StationSearchRequestOutcome =
@@ -62,7 +73,12 @@ export type StationSearchProgress =
       readonly state: 'proposed';
       readonly pullRequest: StationSearchPullRequest;
     }
-  | { readonly state: 'ended'; readonly reason: string };
+  // An ended search sends the pattern back to the team, or, when replay cannot prove a fix for it, on to a canary on live tasks.
+  | {
+      readonly state: 'ended';
+      readonly reason: string;
+      readonly waitsFor: 'team' | 'canary';
+    };
 
 // Candidates asked for by name at a station whose asker no longer waits for them.
 export interface StationSearchWithdrawal {

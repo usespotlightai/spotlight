@@ -183,6 +183,7 @@ const judgingRow = (judging: EntryJudging | null): StoredEntryJudging | null =>
     verdict: judging.verdict && {
       reference: judging.verdict.reference,
       claimResults: [...judging.verdict.claimResults],
+      inapplicable: [...judging.verdict.inapplicable],
       claims: [...judging.verdict.claims],
       passThreshold: judging.verdict.passThreshold,
       model: judging.verdict.model,

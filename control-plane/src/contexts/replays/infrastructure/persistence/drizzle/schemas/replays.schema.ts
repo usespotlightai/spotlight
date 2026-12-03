@@ -167,6 +167,8 @@ export interface StoredEntryReason {
 export interface StoredEntryVerdict {
   readonly reference: boolean;
   readonly claimResults: readonly boolean[];
+  /** Absent on verdicts stored before claims could be inapplicable. */
+  readonly inapplicable?: readonly number[];
   readonly claims: readonly string[];
   readonly passThreshold: number;
   readonly model: string;
@@ -255,6 +257,21 @@ export interface StoredSearchAsk {
   // Null when Spotlight asked by itself.
   readonly requestedBy: string | null;
   readonly from: number;
+}
+
+export interface StoredPatternAim {
+  readonly code: string;
+  readonly shows: string;
+  readonly gate: 'yes' | 'conditional';
+  readonly tasks: readonly string[];
+  readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  readonly reproduction: {
+    readonly tasks: number;
+    readonly shown: number;
+    readonly scored: number;
+    readonly otherShown: number;
+    readonly otherScored: number;
+  } | null;
 }
 
 export interface StoredReflectedTask {
@@ -614,6 +631,7 @@ export const replaySearch = pgTable(
     repeats: integer('repeats').notNull(),
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
+    aim: jsonb('aim').$type<StoredPatternAim>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),
     calibrates: boolean('calibrates').notNull(),
     seedCandidateId: text('seed_candidate_id').notNull(),

@@ -33,6 +33,7 @@ import {
   searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
+import { regressionsOf } from '@replays/domain/services/search-regressions';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
@@ -40,6 +41,7 @@ import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
@@ -1835,6 +1837,7 @@ describe('Search', () => {
       agent: search.agent,
       budget: search.budget,
       objective: search.objective,
+      aim: null,
       split: search.split,
       calibrates: false,
       seed: search.seed,
@@ -2088,6 +2091,7 @@ describe('a search that a person asked for', () => {
       agent: search.agent,
       budget: search.budget,
       objective: search.objective,
+      aim: null,
       split: search.split,
       calibrates: false,
       seed: search.seed,
@@ -2284,6 +2288,7 @@ describe('a search asked to fix a problem without a change of its own', () => {
       agent: search.agent,
       budget: search.budget,
       objective: search.objective,
+      aim: null,
       split: search.split,
       calibrates: false,
       seed: search.seed,
@@ -2298,6 +2303,191 @@ describe('a search asked to fix a problem without a change of its own', () => {
       1,
     );
     expect(() => Search.rehydrate({ ...state, asks: [] })).toThrow(
+      InconsistentStateError,
+    );
+  });
+});
+
+describe('a search that aims at a pattern', () => {
+  const set = aSet(10);
+  const ask = SearchAsk.of({
+    id: CandidateId.of('ask_pattern'),
+    name: CandidateName.searched('pattern-a'),
+    hypothesis: Hypothesis.of('The runs call bash, which the harness lacks.'),
+    requestedBy: null,
+    from: 1,
+  });
+  const aim = PatternAim.of({
+    code: '{"mode":"failing-tool-call","failure":"f"}',
+    shows: 'The run calls bash, and the call fails',
+    gate: 'yes',
+    tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+    runs: [],
+  });
+  const startedFor = (
+    input: {
+      aim?: PatternAim | null;
+      objective?: 'pattern' | 'success';
+      budget?: SearchBudget;
+    } = {},
+  ) =>
+    Search.start({
+      id: SEARCH_ID,
+      calibrates: false,
+      set: set.snapshot,
+      agent: AGENT,
+      budget: input.budget ?? aBudget(),
+      objective: input.objective ?? 'pattern',
+      aim: input.aim === undefined ? aim : input.aim,
+      split: HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: set.entries,
+        hash: sha256,
+      }),
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [],
+      asks: [ask],
+      at: NOW,
+      by: BY,
+    });
+  const seen = (shown: number, scored: number) => ({
+    tasks: 3,
+    shown,
+    scored,
+    otherShown: 1,
+    otherScored: 14,
+  });
+
+  it('compares on the pattern when, and only when, it aims at one', () => {
+    expect(startedFor().objective).toBe('pattern');
+    expect(() => startedFor({ aim: null })).toThrow(InvalidSearchError);
+    expect(() => startedFor({ objective: 'success' })).toThrow(
+      InvalidSearchError,
+    );
+  });
+
+  it('waits after its seed until the seed’s replays show whether they reproduce the pattern', () => {
+    const runIds = searchRunIds();
+    const seeded = searching(startedFor(), runIds);
+
+    expect(seeded.current).toBe('seeding');
+    expect(seeded.awaitsReproduction).toBe(true);
+    expect(seeded.wantedIteration).toBeNull();
+
+    const going = seeded.reproduced(seen(4, 6), later(1), runIds);
+
+    expect(going.current).toBe('searching');
+    expect(going.wantedIteration?.kind).toBe('propose');
+    expect(going.aim?.failureKind).toBe('task-bound');
+    expect(going.awaitsReproduction).toBe(false);
+    expect(going.reproduced(seen(0, 6), later(2), runIds)).toBe(going);
+  });
+
+  it('ends as not provable by replay when the seed shows the pattern in fewer than half its replays of the pattern’s tasks', () => {
+    const runIds = searchRunIds();
+    const ended = searching(startedFor(), runIds).reproduced(
+      seen(1, 6),
+      later(1),
+      runIds,
+    );
+
+    expect(ended.current).toBe('stopped');
+    expect(ended.stopReason).toBe('not-replay-provable');
+    expect(ended.aim?.failureKind).toBe('rate');
+    expect(ended.aim?.reproduction).toEqual(seen(1, 6));
+  });
+
+  it('answers only its own ask: it takes no other ask or requested candidate', () => {
+    const runIds = searchRunIds();
+    const going = searching(startedFor(), runIds).reproduced(
+      seen(4, 6),
+      later(1),
+      runIds,
+    );
+
+    expect(going.takesAsks).toBe(false);
+    expect(going.takesRequests).toBe(false);
+  });
+
+  it('holds out the candidates whose searched replays cut the pattern, the most first', () => {
+    const runIds = searchRunIds();
+    const reproduced = searching(
+      startedFor({ budget: aBudget({ iterations: 1 }) }),
+      runIds,
+    ).reproduced(seen(4, 6), later(1), runIds);
+    const holding = iterated(reproduced, 1, ['one', 'two'], runIds);
+    const scoredAs = (name: string, seed = false) => ({
+      candidateId: CandidateId.of(seed ? 'live' : `candidate_${name}`),
+      searchedGain: null,
+      heldOutGain: null,
+      searchedPairs: null,
+      heldOutPairs: null,
+      searchedSignificance: null,
+      heldOutSignificance: null,
+      regressions: regressionsOf(0, 0),
+      replayId: seed ? SEED : ReplayId.of(`replay_${name}`),
+      heldOutReplayId: null,
+      seed,
+      finished: true,
+      searchScore: 0.5,
+      searchInterval: null,
+      searchScored: 7,
+      searchedTasks: 7,
+      heldOutTasks: 0,
+      observability: null,
+      heldOutScore: null,
+      heldOutInterval: null,
+      costPerRun: 1,
+      spent: usd(1),
+    });
+
+    expect(holding.current).toBe('holding-out');
+
+    const held = holding.heldOutFrom(
+      {
+        seed: {
+          ...scoredAs('live', true),
+          candidateId: holding.seed.candidateId,
+        },
+        candidates: [scoredAs('one'), scoredAs('two')],
+      },
+      () => ReplayId.of('held_out_1'),
+      later(2),
+      new Map([
+        ['candidate_one', { tasks: 3, seedRecurs: 3, candidateRecurs: 3 }],
+        ['candidate_two', { tasks: 3, seedRecurs: 3, candidateRecurs: 0 }],
+      ]),
+    );
+
+    expect(held.heldOut.map((each) => each.candidateId.value)).toEqual([
+      'candidate_two',
+    ]);
+  });
+
+  it('keeps its aim when stored, and refuses a stored pattern search without one', () => {
+    const search = startedFor();
+    const state = {
+      id: search.id,
+      station: search.station,
+      setId: search.setId,
+      agent: search.agent,
+      budget: search.budget,
+      objective: search.objective,
+      aim: search.aim,
+      split: search.split,
+      calibrates: false,
+      seed: search.seed,
+      iterations: [],
+      stage: { kind: 'seeding' as const, requests: [] },
+      asks: search.asks,
+      trigger: 'request' as const,
+      startedAt: NOW,
+      version: 1,
+    };
+
+    expect(Search.rehydrate(state).aim).toBe(search.aim);
+    expect(() => Search.rehydrate({ ...state, aim: null })).toThrow(
       InconsistentStateError,
     );
   });

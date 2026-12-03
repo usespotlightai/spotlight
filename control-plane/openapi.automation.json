@@ -9743,6 +9743,8 @@
               "pull-request-open",
               "rejected-before",
               "inconclusive",
+              "pattern-not-dropped",
+              "success-regressed",
               "needs-a-person",
               null
             ],
@@ -9833,7 +9835,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ],
             "description": "What the search looks for, which decides whether this candidate is on its frontier"
           },
@@ -9853,6 +9856,7 @@
               "seed-failed",
               "seed-unjudged",
               "replay-uncalibrated",
+              "not-replay-provable",
               "requested",
               null
             ],
@@ -10596,7 +10600,8 @@
             "type": "string",
             "enum": [
               "success",
-              "cost"
+              "cost",
+              "pattern"
             ]
           },
           "startedAt": {

@@ -1,6 +1,6 @@
 {
-  "id": "3f9b06d4-cb79-4983-806a-59205e411c62",
-  "prevId": "1eeee7ae-a48b-49c8-be7b-405615555ecc",
+  "id": "6c98619c-c988-4e20-b295-e1a1f954bf5e",
+  "prevId": "d884dcec-e099-4ec0-a248-aed439746410",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11151,6 +11151,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "search_end_for_canary": {
+          "name": "search_end_for_canary",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "search_refused_at": {
           "name": "search_refused_at",
           "type": "timestamp (3) with time zone",
@@ -11409,7 +11416,7 @@
         },
         "pattern_search_end_while_surfaced": {
           "name": "pattern_search_end_while_surfaced",
-          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced')"
+          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced') and (not \"pattern\".\"search_end_for_canary\" or \"pattern\".\"search_ended_at\" is not null)"
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
@@ -15647,6 +15654,12 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "aim": {
+          "name": "aim",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "split": {
           "name": "split",
@@ -24512,7 +24525,8 @@
       "schema": "public",
       "values": [
         "success",
-        "cost"
+        "cost",
+        "pattern"
       ]
     },
     "public.replay_search_reflection_result": {
@@ -24549,6 +24563,7 @@
         "seed-failed",
         "seed-unjudged",
         "replay-uncalibrated",
+        "not-replay-provable",
         "requested"
       ]
     },

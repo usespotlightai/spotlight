@@ -76,6 +76,7 @@ import { MovesOnWords } from '@replays/domain/value-objects/moves-on-words.vo';
 import { OracleReference } from '@replays/domain/value-objects/oracle-reference.vo';
 import { PairReason } from '@replays/domain/value-objects/pair-reason.vo';
 import { PairingReference } from '@replays/domain/value-objects/pairing-reference.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { PlannedChanges } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
@@ -158,6 +159,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   StationFingerprint,
   PlannedRef,
   HeldOutSplit,
+  PatternAim,
   Hypothesis,
   SearchAgent,
   SearchBudget,

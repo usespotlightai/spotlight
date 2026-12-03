@@ -221,6 +221,9 @@ export const pattern = pgTable(
     // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
     searchEndedAt: timestamptz('search_ended_at'),
     searchEndReason: text('search_end_reason'),
+    searchEndForCanary: boolean('search_end_for_canary')
+      .notNull()
+      .default(false),
     // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),
@@ -280,7 +283,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_search_end_while_surfaced',
-      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
+      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced') and (not ${table.searchEndForCanary} or ${table.searchEndedAt} is not null)`,
     ),
     check(
       'pattern_search_refusal_while_surfaced',

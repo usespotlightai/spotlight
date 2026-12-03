@@ -148,7 +148,7 @@ describe('following maintenance through', () => {
       [ended, running],
       (ask) =>
         ask.patternId.equals(ended.id)
-          ? { state: 'ended', reason: ENDED_BECAUSE }
+          ? { state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }
           : { state: 'searching' },
       saved,
     );
@@ -188,7 +188,11 @@ describe('following maintenance through', () => {
       partial<RecordCorrections>({}),
       partial<WorkPort>({}),
       partial<RoutesPort>({
-        progress: async () => ({ state: 'ended', reason: ENDED_BECAUSE }),
+        progress: async () => ({
+          state: 'ended',
+          reason: ENDED_BECAUSE,
+          waitsFor: 'team',
+        }),
       }),
       partial<StationConfigChecks>({}),
       NO_LINES,
@@ -232,7 +236,7 @@ describe('following maintenance through', () => {
         aSearchedPattern('pattern_stuck', FIXED_AT),
         aFixingPattern('pattern_task', FIXED_AT),
       ],
-      () => ({ state: 'ended', reason: ENDED_BECAUSE }),
+      () => ({ state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }),
       saved,
     );
 

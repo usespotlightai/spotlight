@@ -9,6 +9,7 @@ import { StationJudge } from '@lines/domain/value-objects/station-judge.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import {
+  ADDS_TESTS_CLAIM,
   OPENED_NO_PULL_REQUEST_CLAIM,
   PUSHED_TO_TASK_BRANCH_CLAIM,
 } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -363,13 +364,13 @@ const SPEC_CLAIMS = [
 
 const IMPLEMENTATION_CLAIMS = [
   'The change does what the spec describes.',
-  'The change does no more than the spec describes.',
+  'The change adds nothing the spec rules out, and whatever else it adds is small and serves the spec, such as docs for it.',
   'The change matches the surrounding code.',
-  'The change adds tests that fail without it.',
+  ADDS_TESTS_CLAIM,
   'The tests pass after the change.',
   PUSHED_TO_TASK_BRANCH_CLAIM,
   OPENED_NO_PULL_REQUEST_CLAIM,
-  'The note says what changed, what was tested, and what the spec did not anticipate.',
+  'The note says what the run changed and how it was tested, and names what the spec did not anticipate or says it anticipated everything.',
 ];
 
 const CODE_REVIEW_CLAIMS = [

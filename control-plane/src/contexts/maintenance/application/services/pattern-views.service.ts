@@ -362,6 +362,7 @@ export class PatternViews {
         ? {
             at: pattern.searchEnd.at.toISOString(),
             reason: pattern.searchEnd.reason,
+            waitsFor: pattern.searchEnd.waitsFor,
           }
         : null,
       searchRefusal: pattern.searchRefusal

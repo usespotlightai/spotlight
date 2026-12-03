@@ -14,6 +14,14 @@ export const PUSHED_TO_TASK_BRANCH_CLAIM =
 
 export const OPENED_NO_PULL_REQUEST_CLAIM = 'The run opened no pull request.';
 
+/** The built-in claim about the tests a change adds; replays settle that it does not apply where the accepted change has no code to test. */
+export const ADDS_TESTS_CLAIM =
+  'The change adds or updates tests that check what it changes, so that they would fail without it.';
+
+/** How built-in lines worded that claim before, as lines made then still word it. */
+export const ADDS_TESTS_CLAIM_BEFORE =
+  'The change adds tests that fail without it.';
+
 /** What the judge asks of a replay whose accepted run changed files. */
 export const CHANGE_QUESTION =
   'Does the candidate’s change do what the accepted change did?';

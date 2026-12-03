@@ -18,6 +18,7 @@ export const scoredVerdict = (
     reference: { met: score >= 2, reasons },
     claims: claims.map((_, index) => ({
       index,
+      applies: true,
       met: index < score - 1,
       reasons,
     })),
