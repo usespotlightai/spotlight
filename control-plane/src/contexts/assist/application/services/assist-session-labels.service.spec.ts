@@ -88,10 +88,12 @@ describe('AssistSessionLabels', () => {
     expect(found.get('assist/session/session_1')).toEqual({
       title: 'Judging Implementation on “Incident owners 2/5”',
       readers: { of: 'run', runId: RunId.of('run_task'), opens: true },
+      purpose: 'replays.change-judge',
     });
     expect(found.get('assist/session/session_2')).toEqual({
       title: 'Checking proposed memories',
       readers: { of: 'run', runId: RunId.of('run_other'), opens: false },
+      purpose: 'memory.compare-proposals',
     });
     expect(asked).toEqual([
       {
@@ -119,6 +121,7 @@ describe('AssistSessionLabels', () => {
     expect(found.get('assist/session/session_3')).toEqual({
       title: 'Assisting with a run',
       readers: { of: 'run', runId: RunId.of('run_task'), opens: false },
+      purpose: 'nobody.knows',
     });
     expect(found.get('assist/session/session_gone')).toEqual({
       title: 'Assisting with a run',

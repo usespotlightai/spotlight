@@ -11,6 +11,7 @@ import type { LeftOutCause } from '@insights/domain/value-objects/left-out-cause
 import type { Money } from '@insights/domain/value-objects/run-usage.vo';
 import { configMarkers } from '@insights/infrastructure/persistence/drizzle/readers/insights/config-markers.sql';
 import {
+  sourcesIn,
   spentIn,
   spentInOrder,
   spentPriced,
@@ -243,6 +244,7 @@ export const overviewCountsIn = async (
   const markers = await markersIn(db, team);
   const failingBefore = await failingIn(db, team, team.period.previous);
   const spending = await spendingIn(db, team);
+  const sources = await sourcesIn(db, team);
   const spentOn = new Map(
     spending.flatMap((row) =>
       row.all_days === 0 && row.day !== null ? [[row.day, row] as const] : [],
@@ -276,6 +278,7 @@ export const overviewCountsIn = async (
         return runs > 0 || spent ? [[day, { runs, ...spendingOf(spent) }]] : [];
       }),
     ),
+    sources,
     markers,
     stations,
     failingBefore,

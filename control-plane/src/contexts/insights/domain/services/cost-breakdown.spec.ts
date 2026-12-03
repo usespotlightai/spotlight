@@ -1,6 +1,7 @@
 import {
   type CostCounts,
   costBreakdownFrom,
+  purposeSlicesFrom,
 } from '@insights/domain/services/cost-breakdown';
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +10,10 @@ const COUNTS: CostCounts = {
   meteredSpend: { amount: 0.5, currency: 'USD' },
   unpriced: 0,
   mixedCurrencies: false,
+  sources: [
+    { source: 'work.task', amount: 2, runs: 4 },
+    { source: 'work.chat', amount: 1, runs: 2 },
+  ],
   shares: [
     {
       part: 'station',
@@ -75,6 +80,7 @@ describe('costBreakdownFrom', () => {
     const breakdown = costBreakdownFrom({
       ...COUNTS,
       spend: { amount: 2, currency: 'USD' },
+      sources: [{ source: 'work.task', amount: 2, runs: 3 }],
       shares: [
         {
           part: 'harness',
@@ -194,5 +200,52 @@ describe('costBreakdownFrom', () => {
       { key: 'sonnet', traced: true },
       { key: 'opus', traced: false },
     ]);
+  });
+
+  it('counts every run the team paid for in the spend, and splits the runs’ slices against the stations’ and Agent chats’ part', () => {
+    const cost = costBreakdownFrom({
+      ...COUNTS,
+      spend: { amount: 6, currency: 'USD' },
+      sources: [
+        ...COUNTS.sources,
+        { source: 'assist.change-review.change-stack', amount: 2, runs: 20 },
+        { source: 'replays.replay', amount: 0.5, runs: 3 },
+        { source: 'assist.insights.judge', amount: 0.5, runs: 5 },
+      ],
+    });
+
+    expect(cost.spend).toEqual({ amount: 6, currency: 'USD' });
+    expect(cost.runSpend).toEqual({ amount: 3, currency: 'USD' });
+    expect(cost.byPurpose).toEqual([
+      { purpose: 'task-runs', amount: 2, share: 2 / 6, runs: 4 },
+      { purpose: 'change-review', amount: 2, share: 2 / 6, runs: 20 },
+      { purpose: 'agent-chats', amount: 1, share: 1 / 6, runs: 2 },
+      { purpose: 'judging', amount: 0.5, share: 0.5 / 6, runs: 5 },
+      { purpose: 'replays', amount: 0.5, share: 0.5 / 6, runs: 3 },
+    ]);
+    expect(cost.byStation.map((each) => each.share)).toEqual([2 / 3, 1 / 3]);
+  });
+});
+
+describe('purposeSlicesFrom', () => {
+  it('adds the sources of one purpose together', () => {
+    expect(
+      purposeSlicesFrom({ amount: 4, currency: 'USD' }, [
+        { source: 'assist.replays.change-judge', amount: 1, runs: 2 },
+        { source: 'assist.insights.judge', amount: 1, runs: 3 },
+        { source: 'assist.memory.compare-proposals', amount: 1, runs: 1 },
+        { source: 'deployment.probe', amount: 1, runs: 1 },
+      ]),
+    ).toEqual([
+      { purpose: 'judging', amount: 2, share: 0.5, runs: 5 },
+      { purpose: 'memory', amount: 1, share: 0.25, runs: 1 },
+      { purpose: 'other', amount: 1, share: 0.25, runs: 1 },
+    ]);
+  });
+
+  it('shows nothing where the period has no spend', () => {
+    expect(
+      purposeSlicesFrom(null, [{ source: 'work.task', amount: 1, runs: 1 }]),
+    ).toEqual([]);
   });
 });
