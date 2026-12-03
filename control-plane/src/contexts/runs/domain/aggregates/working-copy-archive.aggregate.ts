@@ -63,10 +63,7 @@ type WorkingCopyArchiveStage = StateOf<
   }
 >;
 
-type StoredArchiveStage = Exclude<
-  WorkingCopyArchiveStage,
-  { kind: 'removed' }
->;
+type StoredArchiveStage = Exclude<WorkingCopyArchiveStage, { kind: 'removed' }>;
 
 interface State {
   readonly id: WorkingCopyArchiveId;
