@@ -3,6 +3,11 @@ import type {
   Search,
 } from '@replays/domain/aggregates/search.aggregate';
 import { candidateStagesOf } from '@replays/domain/services/candidate-stages';
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
+import { signTestOf } from '@replays/domain/services/sign-test';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type {
   SearchPick,
@@ -100,8 +105,60 @@ describe('how far each candidate of an ended search got', () => {
     expect(declined('pattern-not-dropped')(['cand_a']).cand_a).toBe(
       'gate-failed',
     );
+    expect(declined('catastrophic-loss')(['cand_a']).cand_a).toBe(
+      'gate-regressed',
+    );
+    expect(declined('pattern-not-proven')(['cand_a']).cand_a).toBe(
+      'gate-failed',
+    );
+    expect(declined('control-underpowered')(['cand_a']).cand_a).toBe(
+      'not-picked',
+    );
     expect(declined('likely-overfit')(['cand_a']).cand_a).toBe('not-picked');
     expect(declined('needs-a-person')(['cand_a']).cand_a).toBe('not-picked');
+  });
+
+  it('reads each held-out candidate’s own gate statistics, beside another one picked', () => {
+    const sizing = controlSizingOf(0.1, 0.25, { candidate: 2, seed: 2 });
+    const proofOf = (
+      id: string,
+      losses: readonly number[],
+      passes: boolean,
+    ) => ({
+      candidateId: CandidateId.of(id),
+      pattern: {
+        ...signTestOf({ wins: passes ? 6 : 1, losses: 0, ties: 0 }, 2),
+        searchedDrop: null,
+        heldOutDrop: null,
+        fitted: false,
+      },
+      control: catastropheBoundOf(
+        losses.map((loss) => ({ candidate: 1 - loss, baseline: 1 })),
+        sizing,
+      ),
+    });
+
+    expect(
+      stagesOf(
+        aSearch({
+          proposals: ['cand_a', 'cand_b', 'cand_c'],
+          heldOut: ['cand_a', 'cand_b', 'cand_c'],
+          pick: {
+            outcome: 'picked',
+            candidateId: CandidateId.of('cand_c'),
+            proofs: [
+              proofOf('cand_a', Array(10).fill(1), true),
+              proofOf('cand_b', Array(10).fill(0), false),
+              proofOf('cand_c', Array(10).fill(0), true),
+            ],
+          },
+        }),
+      ),
+    ).toEqual({
+      cand_a: 'gate-regressed',
+      cand_b: 'gate-failed',
+      cand_c: 'picked',
+    });
   });
 
   it('has nothing to say while the search runs, or when it stopped before a pick', () => {

@@ -1,7 +1,16 @@
 import type { TaskRow } from '@replays/application/dto/task-rows.dto';
 import { ConfigPullRequestBody } from '@replays/application/rendering/config-pull-request-body';
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
+import { signTestOf } from '@replays/domain/services/sign-test';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { describe, expect, it } from 'vitest';
+
+const TWO_A_SIDE = { candidate: 2, seed: 2 };
 
 const row = (title: string | null, over: Partial<TaskRow> = {}): TaskRow => ({
   taskId: `task_${title}`,
@@ -128,6 +137,7 @@ const FACTS = {
       flagged: false,
     },
   },
+  proof: null as CandidateProof | null,
 };
 
 describe('ConfigPullRequestBody', () => {
@@ -143,6 +153,31 @@ describe('ConfigPullRequestBody', () => {
     expect(body).toContain('`effort`');
     expect(body).not.toContain('Spotlight](');
     expect(body).not.toMatch(/https?:\/\//);
+  });
+
+  it('lists the gate statistics under Gates, and leaves the section out without them', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      objective: 'pattern',
+      proof: {
+        candidateId: CandidateId.of('fix'),
+        pattern: {
+          ...signTestOf({ wins: 6, losses: 0, ties: 0 }, 1),
+          searchedDrop: 1,
+          heldOutDrop: 1,
+          fitted: false,
+        },
+        control: catastropheBoundOf(
+          Array.from({ length: 8 }, () => ({ candidate: 1, baseline: 1 })),
+          controlSizingOf(0.107, 0.25, TWO_A_SIDE),
+        ),
+      },
+    });
+
+    expect(body).toContain(
+      '## Gates\n\n- Gate (a), the pattern on the held-out tasks: 6 wins, 0 losses, 0 ties; one-sided sign test p = 0.016 against α = 0.05: passed.\n- Gate (b), success on 8 control tasks:',
+    );
+    expect(ConfigPullRequestBody.of(FACTS)).not.toContain('## Gates');
   });
 
   it('says why Spotlight picked the candidate, after the objective of the search', () => {

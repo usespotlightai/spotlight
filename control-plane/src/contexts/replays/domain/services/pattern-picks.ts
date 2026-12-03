@@ -3,9 +3,14 @@ import {
   dropsPattern,
   type PatternDrop,
 } from '@replays/domain/services/pattern-recurrence';
-import type { PickConstraints } from '@replays/domain/services/search-picks';
+import {
+  controlDeclineOf,
+  type PickConstraints,
+  proofOf,
+} from '@replays/domain/services/search-picks';
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type {
   SearchPick,
@@ -24,16 +29,26 @@ const fewer = (drop: PatternDrop | undefined): number =>
 const successOf = (candidate: Scored): number =>
   candidate.heldOutScore ?? candidate.searchScore ?? 0;
 
-// The pattern decides; station success only guards against a loss, on the held-out tasks once the candidate was held out.
+const pValueOf = (proof: CandidateProof | null): number =>
+  proof?.pattern?.pValue ?? 1;
+
+// Gate (a) on the held-out pattern tasks decides; gate (b) guards station success on the control tasks.
 const declineOf = (
   candidate: Scored,
-  drop: PatternDrop | undefined,
+  screen: PatternDrop | undefined,
   threshold: ReplayThreshold | null,
-  hiding: PickConstraints['hiding'],
+  constraints: PickConstraints,
 ): SearchPickDecline | null => {
-  if (!drop || !dropsPattern(drop)) {
-    return 'pattern-not-dropped';
+  const proof = proofOf(constraints, candidate.candidateId);
+
+  if (!proof?.pattern?.passes) {
+    return candidate.heldOutReplayId === null &&
+      !(screen && dropsPattern(screen))
+      ? 'pattern-not-dropped'
+      : 'pattern-not-proven';
   }
+
+  // The bootstrap stays a guard: gate (b) leaves out the pattern's own tasks.
   if (
     (candidate.heldOutSignificance ?? candidate.searchedSignificance) ===
     'worse'
@@ -41,14 +56,20 @@ const declineOf = (
     return 'success-regressed';
   }
 
+  const control = controlDeclineOf(proof, constraints.requiresPower);
+
+  if (control) {
+    return control;
+  }
   if (exceedsRegressionLimit(candidate.regressions, threshold)) {
     return 'over-regression-limit';
   }
 
   // A candidate that may hide the failure cuts the signal without fixing it.
   const findings =
-    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
-      ?.findings ?? [];
+    constraints.hiding.find((each) =>
+      each.candidateId.equals(candidate.candidateId),
+    )?.findings ?? [];
 
   return leftToAPerson(findings, candidate.observability)
     ? 'needs-a-person'
@@ -57,13 +78,21 @@ const declineOf = (
 
 const rankedBy = (
   candidates: readonly Scored[],
-  drops: ReadonlyMap<string, PatternDrop>,
+  screens: ReadonlyMap<string, PatternDrop>,
+  proofs: readonly CandidateProof[] = [],
 ): Scored[] => {
-  const dropOf = (candidate: Scored) => drops.get(candidate.candidateId.value);
+  const screenOf = (candidate: Scored) =>
+    screens.get(candidate.candidateId.value);
+  const pOf = (candidate: Scored) =>
+    pValueOf(
+      proofs.find((each) => each.candidateId.equals(candidate.candidateId)) ??
+        null,
+    );
 
   return [...candidates].sort(
     (one, other) =>
-      fewer(dropOf(other)) - fewer(dropOf(one)) ||
+      pOf(one) - pOf(other) ||
+      fewer(screenOf(other)) - fewer(screenOf(one)) ||
       successOf(other) - successOf(one) ||
       (one.costPerRun ?? Number.POSITIVE_INFINITY) -
         (other.costPerRun ?? Number.POSITIVE_INFINITY) ||
@@ -88,9 +117,10 @@ export const patternHeldOutOf = (
     drops,
   );
 
+// screens: how far each candidate's searched replay cut the pattern.
 export const patternPickOf = (
   scores: SearchScores,
-  drops: ReadonlyMap<string, PatternDrop>,
+  screens: ReadonlyMap<string, PatternDrop>,
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
 ): SearchPick => {
@@ -98,10 +128,10 @@ export const patternPickOf = (
     return { outcome: 'declined', reason: 'station-gone' };
   }
 
-  const dropOf = (candidate: Scored) => drops.get(candidate.candidateId.value);
   const ranked = rankedBy(
     scores.candidates.filter((each) => each.finished),
-    drops,
+    screens,
+    constraints.proofs,
   );
   const top = firstOf(ranked);
 
@@ -109,14 +139,27 @@ export const patternPickOf = (
     return { outcome: 'declined', reason: 'no-candidate' };
   }
   // No candidate replayed a pattern task the seed replayed too: nothing was compared.
-  if (ranked.every((each) => (dropOf(each)?.tasks ?? 0) === 0)) {
+  if (
+    ranked.every(
+      (each) => (screens.get(each.candidateId.value)?.tasks ?? 0) === 0,
+    ) &&
+    ranked.every((each) => {
+      const gate = proofOf(constraints, each.candidateId)?.pattern;
+
+      return !gate || gate.wins + gate.losses + gate.ties === 0;
+    })
+  ) {
     return { outcome: 'declined', reason: 'inconclusive', compared: 0 };
   }
 
-  const passing = ranked.filter(
-    (each) =>
-      declineOf(each, dropOf(each), threshold, constraints.hiding) === null,
-  );
+  const declineFor = (candidate: Scored) =>
+    declineOf(
+      candidate,
+      screens.get(candidate.candidateId.value),
+      threshold,
+      constraints,
+    );
+  const passing = ranked.filter((each) => declineFor(each) === null);
   const fresh = passing.find(
     (each) =>
       !constraints.rejected.some((rejected) =>
@@ -136,7 +179,6 @@ export const patternPickOf = (
     reason:
       passing.length > 0
         ? 'rejected-before'
-        : (declineOf(top, dropOf(top), threshold, constraints.hiding) ??
-          'no-candidate'),
+        : (declineFor(top) ?? 'no-candidate'),
   };
 };

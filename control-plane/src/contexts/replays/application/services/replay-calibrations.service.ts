@@ -17,8 +17,13 @@ import {
   type CalibrationStatus,
   calibrationFrom,
   calibrationStatusOf,
+  measuredDiscordanceOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
+import {
+  controlSizingOf,
+  type SideRepeats,
+} from '@replays/domain/services/catastrophe-bound';
 import {
   calibrationFiguresOf,
   calibrationPassRuleOf,
@@ -26,6 +31,7 @@ import {
   measuresCalibration,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -173,6 +179,24 @@ export class ReplayCalibrations {
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
     });
+  }
+
+  // How many control tasks gate (b) needs at the station: from the live config's measured A/A discordance, else from the most the standard allows, which can only flag.
+  controlSizingOf(
+    status: CalibrationStatus | null,
+    margin: number,
+    repeats: SideRepeats,
+  ): { readonly sizing: ControlSizing; readonly measured: boolean } {
+    const measured = measuredDiscordanceOf(status, this.standard);
+
+    return {
+      sizing: controlSizingOf(
+        measured ?? this.standard.maxDiscordance,
+        margin,
+        repeats,
+      ),
+      measured: measured !== null,
+    };
   }
 
   async start(set: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {

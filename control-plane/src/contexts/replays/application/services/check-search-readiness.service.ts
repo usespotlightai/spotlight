@@ -5,12 +5,17 @@ import type { SetHealths } from '@replays/application/services/set-healths.servi
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
-import { calibrationGateOf } from '@replays/domain/services/calibration-status';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import {
+  type CalibrationStatus,
+  calibrationGateOf,
+} from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type CeilingShortfall,
   comparableShortfall,
 } from '@replays/domain/services/comparable-sample';
+import { spentGateTasksOf } from '@replays/domain/services/pattern-gate';
 import { objectiveFor } from '@replays/domain/services/search-objective';
 import {
   type SetSkipReason,
@@ -25,6 +30,7 @@ import {
   type SplitRefusal,
 } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -32,6 +38,7 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 type SplitReading = SplitRefusal | HeldOutSplit;
 
@@ -63,11 +70,13 @@ export interface ReadinessInput {
   readonly stationAgent: SearchAgent | null;
   readonly iterations: number | null;
   readonly agentless: boolean;
+  readonly aim?: PatternAim | null;
 }
 
 export class CheckSearchReadiness {
   constructor(
     private readonly sets: ReplaySetRepository,
+    private readonly searches: SearchRepository,
     private readonly healths: SetHealths,
     private readonly searchRuns: SearchRunDispatching,
     private readonly calibrations: ReplayCalibrations,
@@ -104,7 +113,18 @@ export class CheckSearchReadiness {
           repeats: policy.repeats,
         });
     const id = SearchId.of(this.ids.generate());
-    const split = this.splitOf(id, set, input.schedule);
+    const aim = input.aim ?? null;
+    const split = this.splitOf(
+      id,
+      set,
+      input.schedule,
+      aim === null
+        ? []
+        : spentGateTasksOf(
+            await this.searches.ofStation(set.station.stationId),
+            aim,
+          ),
+    );
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
@@ -168,6 +188,17 @@ export class CheckSearchReadiness {
       };
     }
 
+    if (this.underpowered(set, aim, calibration, policy, budget)) {
+      return {
+        kind: 'skip',
+        reason: 'control-underpowered',
+        checkAfter: this.clock.now(),
+        warning: null,
+        claimFlips: [],
+        shortfall: null,
+      };
+    }
+
     return {
       kind: 'go',
       calibrationWarning: gate?.kind === 'go' ? gate.warning : null,
@@ -185,13 +216,39 @@ export class CheckSearchReadiness {
     id: SearchId,
     set: ReplaySet,
     schedule: StationSearchSchedule,
+    spent: readonly TaskId[],
   ): SplitReading {
     return HeldOutSplit.tryDraw({
       searchId: id,
       entries: set.entries,
       hash: (text) => this.hash.sha256(text),
-      excluding: schedule.searchedTasks,
+      excluding: [...schedule.searchedTasks, ...spent],
     });
+  }
+
+  // Gate (b) needs enough control tasks, outside the pattern's, to bound a loss at the line's margin; strict calibration refuses a set without them.
+  private underpowered(
+    set: ReplaySet,
+    aim: PatternAim | null,
+    calibration: CalibrationStatus | null,
+    policy: SearchPolicy,
+    budget: SearchBudget,
+  ): boolean {
+    const control = new Set(
+      set.entries
+        .filter((each) => aim === null || !aim.isPatternTask(each.taskId))
+        .map((each) => each.taskId.value),
+    ).size;
+
+    const { sizing, measured } = this.calibrations.controlSizingOf(
+      calibration,
+      policy.catastropheMargin,
+      { candidate: budget.repeats, seed: budget.seedRepeats },
+    );
+
+    return (
+      this.calibrations.standard.refuses && measured && control < sizing.needed
+    );
   }
 
   private agentOf(

@@ -7753,6 +7753,11 @@
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
           },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -7796,6 +7801,7 @@
           "onAlert",
           "cooldown",
           "requestsPerDay",
+          "catastropheMargin",
           "agent",
           "iterations",
           "repeats",
@@ -8127,6 +8133,11 @@
             "type": "number",
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
+          },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
           }
         },
         "required": [
@@ -8137,7 +8148,8 @@
           "period",
           "onAlert",
           "cooldown",
-          "requestsPerDay"
+          "requestsPerDay",
+          "catastropheMargin"
         ]
       },
       "LineResponseDto": {

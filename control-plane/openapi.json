@@ -26711,6 +26711,11 @@
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
           },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -26754,6 +26759,7 @@
           "onAlert",
           "cooldown",
           "requestsPerDay",
+          "catastropheMargin",
           "agent",
           "iterations",
           "repeats",
@@ -27085,6 +27091,11 @@
             "type": "number",
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
+          },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
           }
         },
         "required": [
@@ -27095,7 +27106,8 @@
           "period",
           "onAlert",
           "cooldown",
-          "requestsPerDay"
+          "requestsPerDay",
+          "catastropheMargin"
         ]
       },
       "LineResponseDto": {
@@ -49848,6 +49860,9 @@
               "pattern-not-dropped",
               "success-regressed",
               "needs-a-person",
+              "pattern-not-proven",
+              "catastrophic-loss",
+              "control-underpowered",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"
@@ -49868,6 +49883,137 @@
           "declined",
           "compared",
           "needed"
+        ]
+      },
+      "ReplayedPatternGateResponseDto": {
+        "type": "object",
+        "properties": {
+          "wins": {
+            "type": "number",
+            "description": "Held-out pattern tasks where the live config showed the pattern in a replay and the candidate in none"
+          },
+          "losses": {
+            "type": "number",
+            "description": "Held-out pattern tasks where the candidate showed the pattern in a replay and the live config in none"
+          },
+          "ties": {
+            "type": "number",
+            "description": "The other held-out pattern tasks both replayed"
+          },
+          "pValue": {
+            "type": "number",
+            "example": 0.016,
+            "description": "The exact one-sided sign test p-value of the wins among the non-tied tasks"
+          },
+          "candidates": {
+            "type": "number",
+            "description": "The candidates the search held out and tested, which the family alpha 0.05 is divided by (Bonferroni)"
+          },
+          "alpha": {
+            "type": "number",
+            "example": 0.025,
+            "description": "The alpha the p-value is held to"
+          },
+          "passes": {
+            "type": "boolean"
+          },
+          "searchedDrop": {
+            "type": "number",
+            "nullable": true,
+            "description": "How much smaller a share of the candidate’s runs of the searched pattern tasks showed the pattern than the live config’s"
+          },
+          "heldOutDrop": {
+            "type": "number",
+            "nullable": true,
+            "description": "The same share on the held-out pattern tasks"
+          },
+          "fitted": {
+            "type": "boolean",
+            "description": "The held-out drop is less than half the searched drop: the candidate may fit the tasks its proposer saw"
+          }
+        },
+        "required": [
+          "wins",
+          "losses",
+          "ties",
+          "pValue",
+          "candidates",
+          "alpha",
+          "passes",
+          "searchedDrop",
+          "heldOutDrop",
+          "fitted"
+        ]
+      },
+      "ReplayedControlBoundResponseDto": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "number",
+            "description": "The control tasks, outside the pattern’s, both the candidate and the live config were scored on"
+          },
+          "needed": {
+            "type": "number",
+            "description": "The control tasks the bound needs, sized from the station’s A/A discordance and the margin"
+          },
+          "margin": {
+            "type": "number",
+            "example": 0.25
+          },
+          "discordance": {
+            "type": "number",
+            "example": 0.107
+          },
+          "loss": {
+            "type": "number",
+            "nullable": true,
+            "description": "The mean loss in task success against the live config; negative when the candidate did better"
+          },
+          "bound": {
+            "type": "number",
+            "nullable": true,
+            "description": "The one-sided 95% upper bound on that loss"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "held",
+              "broken",
+              "underpowered"
+            ],
+            "description": "held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared"
+          }
+        },
+        "required": [
+          "tasks",
+          "needed",
+          "margin",
+          "discordance",
+          "loss",
+          "bound",
+          "verdict"
+        ]
+      },
+      "ReplayedProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "nullable": true,
+            "description": "Gate (a), for a search asked to fix a pattern; else null",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedPatternGateResponseDto"
+              }
+            ]
+          },
+          "control": {
+            "$ref": "#/components/schemas/ReplayedControlBoundResponseDto"
+          }
+        },
+        "required": [
+          "pattern",
+          "control"
         ]
       },
       "ReplayedSeedResponseDto": {
@@ -49975,6 +50121,16 @@
               }
             ]
           },
+          "proof": {
+            "nullable": true,
+            "description": "What the strict gate measured for this candidate when the search picked; null until then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedProofResponseDto"
+              }
+            ]
+          },
           "seed": {
             "description": "The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency",
             "allOf": [
@@ -49991,6 +50147,7 @@
           "startedAt",
           "stopReason",
           "verdict",
+          "proof",
           "seed"
         ]
       },

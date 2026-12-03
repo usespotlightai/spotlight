@@ -22,6 +22,7 @@ import { ReconcileConfigPullRequests } from '@replays/application/services/recon
 import { replayedWorld } from '@replays/application/services/replayed-candidates.fake-spec';
 import {
   CLOCK,
+  calibrationsFor,
   FakeSuppliers,
   IDS,
   InMemoryConfigPullRequests,
@@ -248,6 +249,8 @@ const picking = () =>
     ),
     signalsShowing(),
     suppliers.lines,
+    calibrationsFor(memory, suppliers),
+    memory.setRepository,
     IDS,
     clock,
     TRANSACTION,

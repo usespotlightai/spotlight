@@ -86,6 +86,7 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
     repeats: station.search.repeats,
     objective: objectiveOf(station.search.objective),
     requestsPerDay: station.search.requestsPerDay,
+    catastropheMargin: station.search.catastropheMargin,
   });
 
 const agentOf = (station: PublishedStationView): SearchAgent | null =>

@@ -41,6 +41,7 @@ export type SetSkipReason = Extract<
   | 'no-fresh-held-out'
   | 'ceiling-too-low'
   | 'no-agent'
+  | 'control-underpowered'
 >;
 
 export type SetVerdict =

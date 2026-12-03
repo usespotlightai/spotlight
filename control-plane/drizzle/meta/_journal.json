@@ -614,8 +614,15 @@
     {
       "idx": 87,
       "version": "7",
-      "when": 1796314685022,
-      "tag": "20261203161805_pattern_search_retry",
+      "when": 1796314799555,
+      "tag": "20261203161959_gate_control_underpowered",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796316031997,
+      "tag": "20261203164031_pattern_search_retry",
       "breakpoints": true
     }
   ]

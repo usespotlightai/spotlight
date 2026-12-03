@@ -31,6 +31,7 @@ export interface LineSearchSummary {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay: number;
+  readonly catastropheMargin: number;
 }
 
 export interface SearchPolicySummary extends LineSearchSummary {

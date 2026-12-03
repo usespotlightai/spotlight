@@ -35,6 +35,7 @@ const SEARCH: SearchPolicyView = {
   repeats: null,
   objective: 'cost',
   requestsPerDay: 5,
+  catastropheMargin: 0.3,
 };
 
 const lineWith = (search: SearchPolicyView | null): LineView =>
@@ -93,6 +94,7 @@ describe('Lines.stationSettings', () => {
       repeats: null,
       objective: 'cost',
       requestsPerDay: 5,
+      catastropheMargin: 0.3,
     });
     expect(read?.search?.ceiling.amount).toBe(10);
     expect(read?.search?.monthlyCeiling.amount).toBe(50);

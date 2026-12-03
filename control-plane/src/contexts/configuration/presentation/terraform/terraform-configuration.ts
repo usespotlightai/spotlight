@@ -98,6 +98,9 @@ interface ModuleIndex {
 /** The pinned provider has no requests_per_day, so the export writes it only where leaving it out would give the station another value. */
 const REQUESTS_PER_DAY = LINE_DEFINITION_SEARCH_DEFAULTS.requestsPerDay;
 
+/** Nor catastrophe_margin, so the export writes it only when it is not the default. */
+const CATASTROPHE_MARGIN = LINE_DEFINITION_SEARCH_DEFAULTS.catastropheMargin;
+
 const GITIGNORE = {
   path: '.gitignore',
   content: '.terraform/\n*.tfstate\n*.tfstate.*\n*.tfvars\n',
@@ -590,6 +593,12 @@ const line = (
           policy.requestsPerDay === REQUESTS_PER_DAY
             ? undefined
             : policy.requestsPerDay,
+        ),
+        ...present(
+          'catastrophe_margin',
+          policy.catastropheMargin === CATASTROPHE_MARGIN
+            ? undefined
+            : policy.catastropheMargin,
         ),
       ],
     );

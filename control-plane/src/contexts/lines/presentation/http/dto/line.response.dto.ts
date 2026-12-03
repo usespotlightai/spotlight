@@ -147,6 +147,13 @@ export class LineSearchResponseDto {
   })
   readonly requestsPerDay: number;
 
+  @ApiProperty({
+    example: 0.25,
+    description:
+      'The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))',
+  })
+  readonly catastropheMargin: number;
+
   constructor(policy: LineSearchSummary) {
     this.enabled = policy.enabled;
     this.monthlyCeiling = policy.monthlyCeiling;
@@ -156,6 +163,7 @@ export class LineSearchResponseDto {
     this.onAlert = policy.onAlert;
     this.cooldown = policy.cooldown;
     this.requestsPerDay = policy.requestsPerDay;
+    this.catastropheMargin = policy.catastropheMargin;
   }
 }
 

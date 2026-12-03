@@ -4,12 +4,14 @@ import {
   flagsOf,
   observabilityLine,
 } from '@replays/application/rendering/candidate-checks.text';
+import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import {
   clippedText,
   markdownText,
 } from '@replays/application/rendering/markdown-text';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -105,6 +107,7 @@ export interface ConfigPullRequestFacts {
   readonly search: SearchFacts;
   readonly found: readonly string[];
   readonly checks: CheckedCandidate;
+  readonly proof: CandidateProof | null;
 }
 
 const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
@@ -112,7 +115,7 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
     'Spotlight picked it because it did better than the live config on the held-out tasks.',
   cost: 'Spotlight picked it because it costs less per run than the live config and succeeds as often on the held-out tasks, within noise.',
   pattern:
-    'Spotlight picked it because its replays showed the pattern it was asked to fix on clearly fewer of the pattern’s tasks than the live config, and succeeded no less often.',
+    'Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin.',
 };
 
 const BODY_LIMIT = 65_536;
@@ -455,6 +458,15 @@ const describeChecks = (checks: CheckedCandidate): string => {
   ].join('\n');
 };
 
+const describeProof = (proof: CandidateProof | null): string | null =>
+  proof
+    ? [
+        '## Gates',
+        '',
+        ...proofLinesOf(proof).map((each) => `- ${cell(each)}`),
+      ].join('\n')
+    : null;
+
 const describeFound = (found: readonly string[]): string | null =>
   found.length > 0
     ? [
@@ -525,6 +537,9 @@ export const ConfigPullRequestBody = {
           describePairs('held-out', facts.pairs.heldOut),
         ].flatMap((each) => (nonEmpty(each) ? ['', each] : [])),
       ].join('\n'),
+      ...[describeProof(facts.proof)].flatMap((each) =>
+        nonEmpty(each) ? [each] : [],
+      ),
       describeChecks(facts.checks),
       ...(facts.unchecked.length > 0
         ? [

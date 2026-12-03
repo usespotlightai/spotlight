@@ -6,6 +6,7 @@ import { NoticeSearchResults } from '@replays/application/services/notice-search
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
 import {
   CLOCK,
+  calibrationsFor,
   FakeSuppliers,
   IDS,
   InMemoryConfigPullRequests,
@@ -108,6 +109,8 @@ const picking = () =>
     ),
     signalsShowing(),
     suppliers.lines,
+    calibrationsFor(memory, suppliers),
+    memory.setRepository,
     IDS,
     CLOCK,
     TRANSACTION,
@@ -328,6 +331,7 @@ describe('PickSearchCandidates', () => {
     expect(memory.searches.get(search.id.value)?.pick).toEqual({
       outcome: 'declined',
       reason: 'no-candidate',
+      proofs: [],
     });
     expect(declined).toHaveLength(1);
 
@@ -348,6 +352,7 @@ describe('PickSearchCandidates', () => {
     expect(memory.searches.get(search.id.value)?.pick).toEqual({
       outcome: 'declined',
       reason: 'station-gone',
+      proofs: [],
     });
   });
 
@@ -651,6 +656,7 @@ describe('NoticeSearchResults', () => {
         'flaky-checks',
         'replay-off-live',
         'replay-uncalibrated',
+        'control-underpowered',
       ].map((reason) => `${reason} ${NOW.toISOString()}`),
     );
     expect(advised[0]).toMatchObject({

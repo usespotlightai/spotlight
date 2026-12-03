@@ -1,3 +1,7 @@
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
 import type { GainEstimate } from '@replays/domain/services/gain-estimate';
 import {
   autoPickOf,
@@ -10,6 +14,8 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { describe, expect, it } from 'vitest';
+
+const TWO_A_SIDE = { candidate: 2, seed: 2 };
 
 type Scored = SearchScores['candidates'][number];
 
@@ -148,6 +154,39 @@ describe('autoPickOf', () => {
         NO_CONSTRAINTS,
       ),
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('best') });
+  });
+
+  it('declines, for every objective, a candidate whose loss on the control tasks may reach the margin, and one bounded on too few tasks when power is required', () => {
+    const sizing = controlSizingOf(0.1, 0.25, TWO_A_SIDE);
+    const proofOf = (losses: readonly number[]) => ({
+      candidateId: CandidateId.of('best'),
+      pattern: null,
+      control: catastropheBoundOf(
+        losses.map((loss) => ({ candidate: 1 - loss, baseline: 1 })),
+        sizing,
+      ),
+    });
+    const pick = (losses: readonly number[], requiresPower = false) =>
+      autoPickOf(
+        scoresOf(scored('best', { heldOutScore: 0.9 })),
+        'success',
+        THRESHOLD,
+        { ...NO_CONSTRAINTS, proofs: [proofOf(losses)], requiresPower },
+      );
+
+    expect(pick(Array(10).fill(0))).toEqual({
+      outcome: 'picked',
+      candidateId: CandidateId.of('best'),
+    });
+    expect(pick([1, 1, 1, 0, 0, 0, 0, 0, 0, 0])).toEqual({
+      outcome: 'declined',
+      reason: 'catastrophic-loss',
+    });
+    expect(pick([0, 0], true)).toEqual({
+      outcome: 'declined',
+      reason: 'control-underpowered',
+    });
+    expect(pick([0, 0])).toMatchObject({ outcome: 'picked' });
   });
 
   it('takes the next passing candidate when a person rejected the config of the best one before', () => {

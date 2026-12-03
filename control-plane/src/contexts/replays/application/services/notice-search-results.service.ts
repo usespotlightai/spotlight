@@ -31,6 +31,7 @@ import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { replayChecksOf } from '@replays/domain/services/replay-checks';
 import { totalsOf } from '@replays/domain/services/replay-results';
 import { comparedOn } from '@replays/domain/services/search-picks';
+import { proofFor } from '@replays/domain/services/search-proofs';
 import {
   type SearchScores,
   scoresOf,
@@ -292,6 +293,7 @@ export class NoticeSearchResults {
       costPerRun: picked?.costPerRun ?? null,
       liveCostPerRun: scores.seed.costPerRun,
       currency: search.budget.ceiling.currency,
+      proof: proofFor(search.pick?.proofs, pullRequest.candidateId),
     };
   }
 
@@ -388,6 +390,14 @@ export class NoticeSearchResults {
       },
       checks: replayChecksOf(replays.map((each) => each.outcome())),
       flagged: flaggedOf(scored),
+      proofs: search.proposals.flatMap((proposal) => {
+        const proof = proofFor(search.pick?.proofs, proposal.candidateId);
+
+        // Only those the gate tested: held out, or compared on a control task.
+        return proof && (proof.pattern !== null || proof.control.tasks > 0)
+          ? [{ name: proposal.name.value, proof }]
+          : [];
+      }),
     };
   }
 

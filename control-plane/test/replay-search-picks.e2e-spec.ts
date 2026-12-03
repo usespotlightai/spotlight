@@ -311,6 +311,9 @@ describe('a search for a better station config, ranking and picking its candidat
         points: [
           'Candidate in-order changes prompt.',
           expect.stringMatching(/^Held-out gain: [+−]\d+ points$/),
+          expect.stringMatching(
+            /^Gate \(b\), success on \d+ control tasks?: .*: (held|too few tasks to tell)\.$/,
+          ),
         ],
         link: `lines/${DELIVERY}/stations/${BUILD}`,
         linkLabel: 'Open the station',

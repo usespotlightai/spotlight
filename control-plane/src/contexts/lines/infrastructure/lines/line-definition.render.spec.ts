@@ -221,6 +221,7 @@ describe('renderLine', () => {
       onAlert: false,
       cooldown: '3d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
     });
     expect(definition.stations[1]?.search).toEqual({
       enabled: false,

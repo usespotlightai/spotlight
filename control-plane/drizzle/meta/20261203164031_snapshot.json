@@ -1,6 +1,6 @@
 {
-  "id": "5af4322f-e978-403c-adae-88a138bbc2c6",
-  "prevId": "82b574e8-ebab-4292-8470-ee8394cb4a9d",
+  "id": "72d0b3d5-e89e-4097-93e1-479a81269505",
+  "prevId": "78a5ba02-d162-4ea3-8bf1-69b55cf22b5d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -24896,7 +24896,8 @@
         "calibrating",
         "monthly-ceiling",
         "pull-request-open",
-        "cooldown"
+        "cooldown",
+        "control-underpowered"
       ]
     },
     "public.unreplayable_reason": {

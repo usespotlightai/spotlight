@@ -99,13 +99,44 @@ export const searchSkipReason = pgEnum(
   SEARCH_SKIP_REASONS,
 );
 
-export type StoredSearchPick =
+interface StoredPatternGate {
+  readonly wins: number;
+  readonly losses: number;
+  readonly ties: number;
+  readonly pValue: number;
+  readonly candidates: number;
+  readonly alpha: number;
+  readonly passes: boolean;
+  readonly searchedDrop: number | null;
+  readonly heldOutDrop: number | null;
+  readonly fitted: boolean;
+}
+
+interface StoredCatastropheBound {
+  readonly margin: number;
+  readonly discordance: number;
+  readonly nullVariance: number;
+  readonly needed: number;
+  readonly tasks: number;
+  readonly loss: number | null;
+  readonly bound: number | null;
+  readonly verdict: 'held' | 'broken' | 'underpowered';
+}
+
+export interface StoredCandidateProof {
+  readonly candidateId: string;
+  readonly pattern: StoredPatternGate | null;
+  readonly control: StoredCatastropheBound;
+}
+
+export type StoredSearchPick = (
   | { readonly outcome: 'picked'; readonly candidateId: string }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
       readonly compared?: number;
-    };
+    }
+) & { readonly proofs?: readonly StoredCandidateProof[] };
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',

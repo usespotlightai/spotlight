@@ -2,6 +2,8 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 
+export const DEFAULT_CATASTROPHE_MARGIN = 0.25;
+
 export class SearchPolicy {
   private constructor(
     readonly enabled: boolean,
@@ -15,6 +17,8 @@ export class SearchPolicy {
     readonly repeats: number | null,
     readonly objective: SearchObjective | null,
     readonly requestsPerDay: number,
+    // Gate (b): the most a candidate's success may plausibly drop on the control tasks.
+    readonly catastropheMargin: number,
   ) {}
 
   static of(input: {
@@ -34,6 +38,7 @@ export class SearchPolicy {
     repeats: number | null;
     objective: SearchObjective | null;
     requestsPerDay: number;
+    catastropheMargin?: number;
   }): SearchPolicy {
     return new SearchPolicy(
       input.enabled,
@@ -47,6 +52,7 @@ export class SearchPolicy {
       input.repeats,
       input.objective,
       input.requestsPerDay,
+      input.catastropheMargin ?? DEFAULT_CATASTROPHE_MARGIN,
     );
   }
 }
