@@ -226,6 +226,12 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         return requested;
       }
 
+      const review = await this.claimReviewWork(registered, runner);
+
+      if (review) {
+        return review;
+      }
+
       const run = await this.startedRun(
         claimantOf(
           runner,
@@ -240,35 +246,36 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         return run;
       }
 
-      const warm = await this.startedWarm(registered, host);
-
-      if (warm) {
-        return warm;
-      }
-
-      const claimed = await this.reviewWork.claimNext(
-        registered.workspaceId,
-        runner,
-        registered.offer,
-        this.clock.now(),
-      );
-
-      if (!claimed) {
-        return null;
-      }
-
-      await this.taken.reviewWork(claimed, runner);
-
-      return {
-        kind: 'work',
-        work: claimedReviewWork(claimed),
-        sandboxId: null,
-        sandboxToken: null,
-        reused: false,
-      };
+      return this.startedWarm(registered, host);
     }, until);
 
     return found === 'requeued' ? null : found;
+  }
+
+  private async claimReviewWork(
+    registered: RegisteredClaimant,
+    runner: RunnerId,
+  ): Promise<Claimed | null> {
+    const claimed = await this.reviewWork.claimNext(
+      registered.workspaceId,
+      runner,
+      registered.offer,
+      this.clock.now(),
+    );
+
+    if (!claimed) {
+      return null;
+    }
+
+    await this.taken.reviewWork(claimed, runner);
+
+    return {
+      kind: 'work',
+      work: claimedReviewWork(claimed),
+      sandboxId: null,
+      sandboxToken: null,
+      reused: false,
+    };
   }
 
   private async startedRun(
