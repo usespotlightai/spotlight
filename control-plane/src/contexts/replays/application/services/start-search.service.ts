@@ -123,16 +123,17 @@ export class StartSearch {
     }
   }
 
-  private admitted(beginning: SearchBeginning, at: Date): Promise<void> {
+  private async admitted(beginning: SearchBeginning, at: Date): Promise<void> {
     const { lineId, stationId } = beginning.set.station;
+    const ceilings = await this.months.ceilingsOf(lineId, beginning.policy, at);
 
-    return this.transaction.inTransaction(async () => {
+    await this.transaction.inTransaction(async () => {
       const month = monthStartOf(at);
       const found = await this.budgets.locked(lineId, month);
-      const { ceilings, spending } = await this.months.of(
+      const spending = await this.months.spendingOf(
         lineId,
-        beginning.policy,
         at,
+        beginning.policy.currency,
       );
       const budget =
         found ??

@@ -1,7 +1,9 @@
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import {
   fitsMonth,
   monthCeilingsOf,
   type MonthSpending,
+  monthSpendingOf,
   monthTallyOf,
   nearlySpent,
   poolOf,
@@ -11,6 +13,8 @@ import {
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const usd = (amount: number) => Money.of(amount, 'USD');
@@ -149,5 +153,40 @@ describe('the month tally', () => {
 
     expect(nearlySpent(ceilings, tallied(39.99))).toBe(false);
     expect(nearlySpent(ceilings, tallied(40))).toBe(true);
+  });
+
+  it('sums each search’s judging and what canaries cost over live, in the line’s currency', () => {
+    const judging = (searchId: string, amount: number, currency = 'USD') => ({
+      workspaceId: WorkspaceId.of('ws_1'),
+      purpose: 'replays.change-judge',
+      key: `${searchId}-${amount}`,
+      searchId: SearchId.of(searchId),
+      spent: Money.of(amount, currency),
+      at: new Date(),
+    });
+    const canary = (extraCost: number, currency = 'USD') =>
+      partial<Canary>({
+        plan: partial<Canary['plan']>({ currency }),
+        reading: partial<NonNullable<Canary['reading']>>({ extraCost }),
+      });
+    const spent = monthSpendingOf({
+      searches: [],
+      judgeSpends: [
+        judging('a', 1),
+        judging('a', 0.5),
+        judging('b', 2),
+        judging('b', 9, 'EUR'),
+      ],
+      canaries: [canary(3), canary(-1), canary(4, 'EUR')],
+      currency: 'USD',
+    });
+
+    expect(spent.judged).toEqual(
+      new Map([
+        ['a', usd(1.5)],
+        ['b', usd(2)],
+      ]),
+    );
+    expect(spent.canaryExtra).toEqual(usd(3));
   });
 });

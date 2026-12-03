@@ -156,7 +156,7 @@ describe('LineSearchPolicy', () => {
     expect(resolved).toMatchObject({
       enabled: false,
       monthlyCeiling: null,
-      canaryMonthlyCeiling: { amount: 40, currency: 'USD' },
+      canaryMonthlyCeiling: { amount: 80, currency: 'USD' },
       ceiling: { amount: 20, currency: 'USD' },
       period: { text: '7d' },
       onAlert: true,
@@ -225,11 +225,32 @@ describe('LineSearchPolicy', () => {
       'Search ceiling must be at most 150 USD, the least monthly_ceiling Spotlight sizes.',
     );
     expect(
-      LineSearchPolicy.of({ ceiling: 60 }).canaryMonthlyCeiling.amount,
-    ).toBe(240);
+      LineSearchPolicy.of({ ceiling: 60 }).resolvedFor({
+        kind: 'work',
+        search: StationSearchOverride.of({ ceiling: 100 }),
+      })?.canaryMonthlyCeiling.amount,
+    ).toBe(400);
     expect(() => LineSearchPolicy.of({ canaryMonthlyCeiling: 0 })).toThrow(
       'Search canary_monthly_ceiling must be above 0.',
     );
+  });
+
+  it('keeps a search ceiling within a written canary ceiling', () => {
+    expect(() =>
+      LineSearchPolicy.of({ ceiling: 30, canaryMonthlyCeiling: 20 }),
+    ).toThrow(
+      'Search ceiling must be at most the canary_monthly_ceiling, 20 USD.',
+    );
+    expect(
+      LineSearchPolicy.of({ canaryMonthlyCeiling: 20 }).overrideProblem(
+        StationSearchOverride.of({ ceiling: 25 }),
+      ),
+    ).toEqual({
+      field: 'ceiling',
+      reason: expect.stringContaining(
+        'canary_monthly_ceiling, 20 USD',
+      ) as unknown,
+    });
   });
 
   it('finds a resolved cooldown longer than the resolved period at its cooldown', () => {

@@ -341,8 +341,14 @@ export class StationChangeTests {
     policy: SearchPolicy,
   ): Promise<StationChangeTestOutcome> {
     if (error instanceof MonthlyCeilingReachedError) {
+      const { month } = await this.roomOf(request.lineId, policy, error.pool);
+
       return this.refused('monthly-ceiling', {
-        month: (await this.roomOf(request.lineId, policy, error.pool)).month,
+        month: {
+          ...month,
+          committed: error.committed,
+          ceiling: error.ceiling,
+        },
       });
     }
     if (error instanceof RequestLimitReachedError) {

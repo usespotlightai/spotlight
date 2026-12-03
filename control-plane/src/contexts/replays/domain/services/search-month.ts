@@ -1,3 +1,5 @@
+import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import type { SearchJudgeSpend } from '@replays/domain/repositories/search-judge-spend.repository';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -58,6 +60,42 @@ export interface MonthSpending {
 }
 
 export type MonthTally = Readonly<Record<SpendPool, Money>>;
+
+// The month of a line from its searches, what judging their runs cost, and its canaries, in the line's currency.
+export const monthSpendingOf = (input: {
+  readonly searches: readonly SpendingSearch[];
+  readonly judgeSpends: readonly SearchJudgeSpend[];
+  readonly canaries: readonly Canary[];
+  readonly currency: string;
+}): MonthSpending => {
+  const { currency } = input;
+  const judged = new Map<string, Money>();
+
+  for (const each of input.judgeSpends) {
+    if (each.spent.currency === currency) {
+      const key = each.searchId.value;
+
+      judged.set(
+        key,
+        (judged.get(key) ?? Money.none(currency)).plus(each.spent),
+      );
+    }
+  }
+
+  return {
+    searches: input.searches,
+    judged,
+    canaryExtra: input.canaries
+      .filter((each) => each.plan.currency === currency)
+      .reduce(
+        (sum, each) =>
+          sum.plus(
+            Money.of(Math.max(0, each.reading?.extraCost ?? 0), currency),
+          ),
+        Money.none(currency),
+      ),
+  };
+};
 
 const inCurrency = (spends: readonly Money[], currency: string): Money =>
   spends

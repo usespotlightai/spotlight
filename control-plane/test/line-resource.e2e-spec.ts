@@ -586,7 +586,7 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(line?.stations[1]?.search).toEqual({
       enabled: false,
       monthlyCeiling: 120,
-      canaryMonthlyCeiling: 40,
+      canaryMonthlyCeiling: 120,
       currency: 'EUR',
       ceiling: 30,
       period: '36h',

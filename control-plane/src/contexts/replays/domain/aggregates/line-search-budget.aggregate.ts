@@ -156,7 +156,12 @@ export class LineSearchBudget extends EventRecorder {
     );
 
     if (!fitsMonth(ceilings, before, admission.pool, admission.ceiling)) {
-      throw new MonthlyCeilingReachedError(this.state.lineId, admission.pool);
+      throw new MonthlyCeilingReachedError(
+        this.state.lineId,
+        admission.pool,
+        before[admission.pool],
+        ceilings[admission.pool],
+      );
     }
 
     const after = monthTallyOf(

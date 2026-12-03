@@ -6,6 +6,7 @@ import {
   type MonthCeilings,
   monthCeilingsOf,
   type MonthSpending,
+  monthSpendingOf,
   type MonthTally,
   monthTallyOf,
 } from '@replays/domain/services/search-month';
@@ -47,7 +48,8 @@ export class SearchMonths {
     };
   }
 
-  private async ceilingsOf(
+  // Sizing reads the line's live spend, so callers that lock the month read it first.
+  async ceilingsOf(
     lineId: LineId,
     policy: SearchPolicy,
     at: Date,
@@ -64,38 +66,21 @@ export class SearchMonths {
     return monthCeilingsOf(policy, liveSpend);
   }
 
-  private async spendingOf(
+  async spendingOf(
     lineId: LineId,
     at: Date,
     currency: string,
   ): Promise<MonthSpending> {
     const month = monthStartOf(at);
     const searches = await this.searches.ofLineStartedSince(lineId, month);
-    const judged = new Map<string, Money>();
 
-    for (const each of await this.judged.ofSearches(
-      searches.map((search) => search.id),
-    )) {
-      if (each.spent.currency === currency) {
-        const key = each.searchId.value;
-
-        judged.set(
-          key,
-          (judged.get(key) ?? Money.none(currency)).plus(each.spent),
-        );
-      }
-    }
-
-    const canaryExtra = (await this.canaries.ofLineStartedSince(lineId, month))
-      .filter((each) => each.plan.currency === currency)
-      .reduce(
-        (sum, each) =>
-          sum.plus(
-            Money.of(Math.max(0, each.reading?.extraCost ?? 0), currency),
-          ),
-        Money.none(currency),
-      );
-
-    return { searches, judged, canaryExtra };
+    return monthSpendingOf({
+      searches,
+      judgeSpends: await this.judged.ofSearches(
+        searches.map((each) => each.id),
+      ),
+      canaries: await this.canaries.ofLineStartedSince(lineId, month),
+      currency,
+    });
   }
 }

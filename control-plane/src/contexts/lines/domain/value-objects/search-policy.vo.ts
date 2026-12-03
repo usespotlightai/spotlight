@@ -288,23 +288,26 @@ const BY_DEFAULT: LineSearchPrimitives = {
   gateWaitDays: 21,
 };
 
-// One search must fit in a month of the line: the written monthly ceiling, or the least one Spotlight sizes.
+// One search must fit in a month of the line: the written monthly ceiling or the least one Spotlight sizes, and a written canary ceiling.
 const roomProblem = (
   ceiling: SpendCeiling,
   monthlyCeiling: SpendCeiling | null,
+  canaryMonthlyCeiling: SpendCeiling | null,
 ): string | null => {
   const month =
     monthlyCeiling ??
     SpendCeiling.of(SIZED_SEARCH_MONTH.least, ceiling.currency, null);
-  const amount = `${month.amount} ${month.currency}`;
+  const amount = (of: SpendCeiling) => `${of.amount} ${of.currency}`;
 
-  if (!ceiling.isAbove(month)) {
-    return null;
+  if (ceiling.isAbove(month)) {
+    return monthlyCeiling
+      ? `the monthly_ceiling, ${amount(month)}`
+      : `${amount(month)}, the least monthly_ceiling Spotlight sizes`;
   }
 
-  return monthlyCeiling
-    ? `the monthly_ceiling, ${amount}`
-    : `${amount}, the least monthly_ceiling Spotlight sizes`;
+  return canaryMonthlyCeiling && ceiling.isAbove(canaryMonthlyCeiling)
+    ? `the canary_monthly_ceiling, ${amount(canaryMonthlyCeiling)}`
+    : null;
 };
 
 export class LineSearchPolicy {
@@ -348,7 +351,7 @@ export class LineSearchPolicy {
           );
     const period = intervalOf('period', input.period);
     const cooldown = intervalOf('cooldown', input.cooldown);
-    const room = roomProblem(ceiling, monthlyCeiling);
+    const room = roomProblem(ceiling, monthlyCeiling, canaryMonthlyCeiling);
 
     if (room !== null) {
       throw new InvalidSearchPolicyError('ceiling', `must be at most ${room}`);
@@ -381,11 +384,12 @@ export class LineSearchPolicy {
     return this.ceiling.currency;
   }
 
-  get canaryMonthlyCeiling(): SpendCeiling {
+  // Left out, four searches at the ceiling a station searches with.
+  canaryMonthlyCeilingFor(ceiling: SpendCeiling): SpendCeiling {
     return (
       this.writtenCanaryMonthlyCeiling ??
       SpendCeiling.of(
-        canaryMonthlyCeilingOf(this.ceiling.amount),
+        canaryMonthlyCeilingOf(ceiling.amount),
         this.currency,
         null,
       )
@@ -397,7 +401,11 @@ export class LineSearchPolicy {
   ): SearchOverrideProblem | null {
     const resolved = this.resolved(station);
 
-    const room = roomProblem(resolved.ceiling, this.monthlyCeiling);
+    const room = roomProblem(
+      resolved.ceiling,
+      this.monthlyCeiling,
+      this.writtenCanaryMonthlyCeiling,
+    );
 
     if (room !== null) {
       return {
@@ -468,14 +476,16 @@ export class LineSearchPolicy {
   }
 
   private resolved(station: StationSearchOverride | null): SearchPolicy {
+    const ceiling =
+      station === null || station.ceiling === null
+        ? this.ceiling
+        : SpendCeiling.of(station.ceiling, this.currency);
+
     return {
       enabled: station?.enabled ?? this.enabled,
       monthlyCeiling: this.monthlyCeiling,
-      canaryMonthlyCeiling: this.canaryMonthlyCeiling,
-      ceiling:
-        station === null || station.ceiling === null
-          ? this.ceiling
-          : SpendCeiling.of(station.ceiling, this.currency),
+      canaryMonthlyCeiling: this.canaryMonthlyCeilingFor(ceiling),
+      ceiling,
       period: station?.period ?? this.period,
       onAlert: station?.onAlert ?? this.onAlert,
       cooldown: station?.cooldown ?? this.cooldown,
