@@ -16,6 +16,8 @@ const MAX_PROMPT_TITLE_CHARS = 300;
 
 const MAX_PROMPT_DESCRIPTION_CHARS = 4_000;
 
+const MAX_PROMPT_ROUND_ASKS = 6;
+
 const REFERENCE = 'reference:';
 
 export interface JudgedStep {
@@ -32,6 +34,12 @@ export interface JudgedHunk {
   readonly path: string;
   readonly header: string;
   readonly lines: readonly string[];
+}
+
+/** Round 2 and on of a task at a station: what was said on the task since the station last handed it over. */
+export interface JudgedStationRound {
+  readonly round: number;
+  readonly asks: readonly string[];
 }
 
 /** Where the change a replay is compared with comes from. */
@@ -174,6 +182,7 @@ export class JudgeEvidence {
     readonly stepsLeftOut: number,
     readonly hunks: readonly JudgedHunk[],
     readonly hunksLeftOut: number,
+    readonly stationRound: JudgedStationRound | null,
   ) {}
 
   static of(input: {
@@ -181,9 +190,11 @@ export class JudgeEvidence {
     description: string | null;
     steps: readonly JudgedStep[];
     hunks: readonly JudgedHunk[];
+    stationRound?: JudgedStationRound | null;
   }): JudgeEvidence {
     const steps = latestWithin(input.steps);
     const hunks = firstWithin(input.hunks);
+    const round = input.stationRound ?? null;
 
     return new JudgeEvidence(
       clipped(input.title, MAX_PROMPT_TITLE_CHARS),
@@ -194,6 +205,12 @@ export class JudgeEvidence {
       input.steps.length - steps.length,
       hunks,
       input.hunks.length - hunks.length,
+      round && {
+        round: round.round,
+        asks: round.asks
+          .slice(-MAX_PROMPT_ROUND_ASKS)
+          .map((each) => clipped(each, MAX_PROMPT_DESCRIPTION_CHARS)),
+      },
     );
   }
 

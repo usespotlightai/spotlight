@@ -29,6 +29,12 @@ export interface EvidencedHandover {
   readonly to: EvidencedHandedTo;
 }
 
+/** Round 2 and on of a task at a station: what was said on the task since the station last handed it over. */
+export interface EvidencedStationRound {
+  readonly round: number;
+  readonly asks: readonly string[];
+}
+
 export interface EvidencedRun {
   readonly runId: string;
   readonly taskId: string;
@@ -43,6 +49,8 @@ export interface EvidencedRun {
   readonly blockedTools: readonly string[];
   /** The handover the run made on its task; null for a trial, whose handover never reached the task, or a run that made none. */
   readonly handover: EvidencedHandover | null;
+  /** The round of the task at the station the run (or a trial's original) was ordered for; null for its first. */
+  readonly stationRound: EvidencedStationRound | null;
 }
 
 export interface RunEvidencePort {

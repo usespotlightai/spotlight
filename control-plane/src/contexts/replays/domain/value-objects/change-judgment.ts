@@ -5,6 +5,8 @@ export interface JudgedChange {
   readonly judged: true;
   readonly reference: boolean;
   readonly claimResults: readonly boolean[];
+  /** The claims that do not apply to the task, by index. */
+  readonly inapplicable: readonly number[];
   readonly reasons: readonly CitedReason[];
   readonly guidance: string | null;
   readonly model: string;

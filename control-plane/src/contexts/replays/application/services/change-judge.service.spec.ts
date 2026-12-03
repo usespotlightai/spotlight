@@ -12,7 +12,11 @@ import type { Verdict } from '@replays/domain/services/grounded-verdict';
 import type { JudgedHunk } from '@replays/domain/services/judge-evidence';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
-import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import {
+  ADDS_TESTS_CLAIM_BEFORE,
+  JudgeCriteria,
+  OPENED_NO_PULL_REQUEST_CLAIM,
+} from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -32,7 +36,7 @@ const answered = (
   referenceMet = true,
 ): Verdict => ({
   reference: { met: referenceMet, reasons: REFERENCE_MET },
-  claims: [{ index: 0, met, reasons }],
+  claims: [{ index: 0, applies: true, met, reasons }],
 });
 
 const runOf = (line: string, hunks = true): JudgedRun => ({
@@ -62,6 +66,7 @@ const runOf = (line: string, hunks = true): JudgedRun => ({
   baseBranch: 'main',
   blockedTools: ['pull-request'],
   handover: null,
+  stationRound: null,
 });
 
 const ROUND = ChangeJudgingRound.of({
@@ -80,12 +85,13 @@ const judging = async (
     guidance?: string | null;
     guidanceRequested?: boolean;
     pushed?: readonly JudgedHunk[] | null;
+    replay?: JudgedRun;
   } = {},
 ) => {
   const requests: ChangeJudgeRequest[] = [];
   const read: (readonly string[])[] = [];
   const runs: Record<string, JudgedRun | null> = {
-    replay_1: runOf('+drain()'),
+    replay_1: options.replay ?? runOf('+drain()'),
     original_1:
       options.accepted === undefined
         ? runOf('+drainInOrder()')
@@ -159,6 +165,7 @@ describe('ChangeJudge', () => {
         reference: { met: false, reasons: REFERENCE_MET },
         claims: request.claims.map((_, index) => ({
           index,
+          applies: true,
           met: index === 0,
           reasons: [
             {
@@ -196,6 +203,7 @@ describe('ChangeJudge', () => {
         reference: { met: true, reasons: REFERENCE_MET },
         claims: request.claims.map((_, index) => ({
           index,
+          applies: true,
           met: true,
           reasons: [{ text: `Claim ${index}.`, steps: [2], hunks: [] }],
         })),
@@ -453,5 +461,95 @@ describe('ChangeJudge', () => {
       judged: false,
       failure: 'ungrounded',
     });
+  });
+  it('settles that the tests claim does not apply where the change people accepted only edits docs, and asks the judge the rest', async () => {
+    const docsOnly: JudgedHunk = {
+      id: 'README.md#1',
+      path: 'README.md',
+      header: '@@ -1 +1 @@',
+      lines: ['+Drain the queue on restart.'],
+    };
+    const { requests, judgment } = await judging(
+      async (request) => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: request.claims.map((_, index) => ({
+          index,
+          applies: true,
+          met: true,
+          reasons: [{ text: `Claim ${index}.`, steps: [2], hunks: [] }],
+        })),
+      }),
+      {
+        criteria: JudgeCriteria.of({
+          claims: ['It drains the queue.', ADDS_TESTS_CLAIM_BEFORE],
+        }),
+        pushed: [docsOnly],
+      },
+    );
+
+    expect(requests[0]?.claims).toEqual(['It drains the queue.']);
+    expect(judgment).toMatchObject({
+      judged: true,
+      claimResults: [true, false],
+      inapplicable: [1],
+    });
+    expect(
+      judgment.judged &&
+        judgment.reasons.find((each) => each.claim === 1)?.text,
+    ).toMatch(/^Does not apply: .* only docs/);
+  });
+
+  it('takes out a claim the judge finds does not apply only in a later round, under its own index, and only while it excuses one at most', async () => {
+    const answering =
+      (excused: readonly number[]) => async (request: ChangeJudgeRequest) => ({
+        reference: { met: true, reasons: REFERENCE_MET },
+        claims: request.claims.map((_, index) => ({
+          index,
+          applies: !excused.includes(index),
+          met: index === 0,
+          reasons: [{ text: `Claim ${index}.`, steps: [2], hunks: [] }],
+        })),
+      });
+    const criteria = JudgeCriteria.of({
+      claims: [
+        OPENED_NO_PULL_REQUEST_CLAIM,
+        'It drains the queue.',
+        'The note names what logging it adds.',
+      ],
+    });
+    const laterRound = {
+      ...runOf('+drain()'),
+      stationRound: { round: 2, asks: ['Rebase it.'] },
+    };
+
+    expect(
+      (await judging(answering([1]), { criteria, replay: laterRound }))
+        .judgment,
+    ).toMatchObject({
+      judged: true,
+      claimResults: [true, true, false],
+      inapplicable: [2],
+    });
+    expect(
+      (await judging(answering([1]), { criteria })).judgment,
+    ).toMatchObject({ claimResults: [true, true, false], inapplicable: [] });
+    expect(
+      (await judging(answering([0, 1]), { criteria, replay: laterRound }))
+        .judgment,
+    ).toMatchObject({ inapplicable: [] });
+  });
+
+  it('hands the judge the round of the task at the station, with what was asked since', async () => {
+    const round = { round: 2, asks: ['Rebase the branch on main.'] };
+    const { requests } = await judging(
+      async () =>
+        answered(true, [{ text: 'It drains.', steps: [2], hunks: [] }]),
+      { replay: { ...runOf('+drain()'), stationRound: round } },
+    );
+
+    expect(requests[0]?.stationRound).toEqual(round);
+    expect(
+      (await judging(async () => SESSION_WAITING)).requests[0]?.stationRound,
+    ).toBeNull();
   });
 });

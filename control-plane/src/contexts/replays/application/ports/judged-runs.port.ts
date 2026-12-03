@@ -1,6 +1,7 @@
 import type {
   JudgedHandover,
   JudgedHunk,
+  JudgedStationRound,
   JudgedStep,
 } from '@replays/domain/services/judge-evidence';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -17,6 +18,8 @@ export interface JudgedRun {
   readonly blockedTools: readonly string[];
   /** The note the run handed its task over with, where it handed one over itself; never for a replay. */
   readonly handover: JudgedHandover | null;
+  /** Round 2 and on of the task at the station; null for its first. */
+  readonly stationRound: JudgedStationRound | null;
 }
 
 export interface JudgedRunsPort {

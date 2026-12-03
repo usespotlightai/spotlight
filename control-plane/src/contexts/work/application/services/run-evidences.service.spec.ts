@@ -117,6 +117,8 @@ const ATTEMPTS: RunJournal[] = [
   },
 ];
 
+const ORDERED_AT = new Date('2026-09-30T09:00:00.000Z');
+
 const TASK_RUN = partial<RunFacts>({
   runId: RunId.of('run_1'),
   checkouts: ['api'],
@@ -172,7 +174,7 @@ const dispatchOf = (
     configuredAs: CONFIG,
     briefedTask: BRIEFED,
     order,
-    now: new Date('2026-09-30T09:00:00.000Z'),
+    now: new Date('2026-09-30T10:00:00.000Z'),
   });
 
 const DISPATCHES = new Map<string, Dispatch>([
@@ -192,7 +194,7 @@ const DISPATCHES = new Map<string, Dispatch>([
       configuredAs: null,
       briefedTask: BRIEFED,
       order: runOrderOf(TASK_RUN.runId),
-      now: new Date('2026-09-30T09:00:00.000Z'),
+      now: ORDERED_AT,
     }),
   ],
   [
@@ -268,6 +270,19 @@ const evidences = () =>
                   to: { kind: 'station', name: StationName.of('Code Review') },
                 }
               : null,
+          roundAt: (
+            station: StationId,
+            orderedAt: Date,
+            line: LineMap | null,
+          ) =>
+            station.equals(StationId.of('station_1')) &&
+            orderedAt.getTime() === ORDERED_AT.getTime() &&
+            line === TASK_LINE
+              ? {
+                  round: 2,
+                  asks: [TaskNoteBody.of('Rebase the branch on main.')],
+                }
+              : null,
           branch: Branch.of('spotlight/fix-retry-uploads'),
           base: null,
         }),
@@ -327,6 +342,18 @@ describe('RunEvidences', () => {
       to: { kind: 'station', name: 'Code Review' },
     });
     expect((await evidences().of('replay_1'))?.handover).toBeNull();
+  });
+
+  it('names the round of the task at the station, by when the run or a replay’s original was ordered, with what was asked since', async () => {
+    const stationRound = {
+      round: 2,
+      asks: ['Rebase the branch on main.'],
+    };
+
+    expect((await evidences().of('run_1'))?.stationRound).toEqual(stationRound);
+    expect((await evidences().of('replay_1'))?.stationRound).toEqual(
+      stationRound,
+    );
   });
 
   it('hands on the hunks of every attempt in the run’s checkouts', async () => {

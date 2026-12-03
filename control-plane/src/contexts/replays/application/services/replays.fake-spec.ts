@@ -1029,6 +1029,7 @@ export class FakeJudgedRuns implements JudgedRunsPort {
       baseBranch: null,
       blockedTools: [],
       handover: this.handovers.get(run.value) ?? null,
+      stationRound: null,
     };
   }
 }

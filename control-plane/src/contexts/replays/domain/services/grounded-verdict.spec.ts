@@ -47,7 +47,7 @@ const claim = (
   index: number,
   met: boolean,
   reasons = [grounded],
-): ClaimVerdict => ({ index, met, reasons });
+): ClaimVerdict => ({ index, applies: true, met, reasons });
 
 describe('groundedVerdict', () => {
   it('keeps the reference answer and each claim’s result in claim order, naming the claim on its reasons', () => {
@@ -68,6 +68,27 @@ describe('groundedVerdict', () => {
     expect(
       verdict.grounded && verdict.reasons.map((each) => each.claim),
     ).toEqual([null, 0, 1, 2]);
+  });
+
+  it('names the claims the judge found do not apply', () => {
+    expect(
+      groundedVerdict(
+        THREE_CLAIMS.claims,
+        {
+          reference: reference(true),
+          claims: [
+            claim(0, true),
+            { ...claim(1, true), applies: false },
+            claim(2, false),
+          ],
+        },
+        EVIDENCE,
+      ),
+    ).toMatchObject({
+      grounded: true,
+      claimResults: [true, true, false],
+      inapplicable: [1],
+    });
   });
 
   it('judges the reference question alone when the station adds no claims', () => {

@@ -6,8 +6,9 @@ import type {
 import type { Verdict } from '@replays/domain/services/grounded-verdict';
 import type {
   JudgedHunk,
-  JudgedStep,
   JudgedReference,
+  JudgedStationRound,
+  JudgedStep,
 } from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 
@@ -19,6 +20,8 @@ export interface ChangeJudgeRequest {
   readonly claims: readonly string[];
   readonly title: string;
   readonly description: string | null;
+  /** Round 2 and on of the task at the station; null for its first. */
+  readonly stationRound: JudgedStationRound | null;
   readonly steps: readonly JudgedStep[];
   readonly stepsLeftOut: number;
   readonly hunks: readonly JudgedHunk[];

@@ -11,12 +11,12 @@ import {
  */
 type EffectClaim = 'pushed-to-task-branch' | 'opened-no-pull-request';
 
-const normalized = (claim: string): string =>
+export const normalizedClaim = (claim: string): string =>
   claim.trim().toLowerCase().replaceAll('’', "'").replace(/\.$/, '');
 
 const EFFECT_CLAIMS: ReadonlyMap<string, EffectClaim> = new Map([
-  [normalized(PUSHED_TO_TASK_BRANCH_CLAIM), 'pushed-to-task-branch'],
-  [normalized(OPENED_NO_PULL_REQUEST_CLAIM), 'opened-no-pull-request'],
+  [normalizedClaim(PUSHED_TO_TASK_BRANCH_CLAIM), 'pushed-to-task-branch'],
+  [normalizedClaim(OPENED_NO_PULL_REQUEST_CLAIM), 'opened-no-pull-request'],
 ]);
 
 const GUIDANCE: Readonly<Record<EffectClaim, string>> = {
@@ -294,7 +294,7 @@ export const splitEffectClaims = (
   const settled: SettledClaim[] = [];
 
   claims.forEach((claim, index) => {
-    const effect = EFFECT_CLAIMS.get(normalized(claim));
+    const effect = EFFECT_CLAIMS.get(normalizedClaim(claim));
 
     if (effect) {
       settled.push(settledOf(effect, index, steps, branches));
