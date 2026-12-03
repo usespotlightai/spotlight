@@ -1,6 +1,6 @@
 {
-  "id": "3aa1b730-db5d-4e57-bceb-a00cc41267a2",
-  "prevId": "9e9918e2-246e-4377-81c3-60acc3f086fb",
+  "id": "09c9d3f2-ee71-4e95-86e4-8f860cd94e46",
+  "prevId": "0a3914a8-a3a3-4f64-8250-6c222aa8a9fe",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -23621,6 +23621,7 @@
       "values": [
         "no-evidence",
         "no-reference",
+        "unlike-pair",
         "request-failed",
         "insufficient-credits",
         "unreadable",

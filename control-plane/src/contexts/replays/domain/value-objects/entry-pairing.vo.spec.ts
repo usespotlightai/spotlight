@@ -12,7 +12,7 @@ const OTHER = RunId.of('baseline_run_0');
 const verdict = pairVerdictOf;
 
 describe('PairVerdict', () => {
-  it('reads the verdict from the candidate’s side: a win, a loss or a tie', () => {
+  it('reads the verdict from the candidate’s side: a win, a loss or a tie, and a reason written without steps as citing none', () => {
     expect(verdict('win').outcome).toBe('win');
     expect(verdict('loss').outcome).toBe('loss');
     expect(verdict('tie').outcome).toBe('tie');
@@ -20,7 +20,13 @@ describe('PairVerdict', () => {
       ownShownFirst: true,
       outcome: 'win',
       reasons: [
-        { text: 'It drains fast.', ownHunks: ['a#1'], theirHunks: ['b#1'] },
+        {
+          text: 'It drains fast.',
+          ownHunks: ['a#1'],
+          theirHunks: ['b#1'],
+          ownSteps: [],
+          theirSteps: [],
+        },
       ],
     });
     expect(() =>

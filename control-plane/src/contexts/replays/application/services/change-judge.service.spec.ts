@@ -61,6 +61,7 @@ const runOf = (line: string, hunks = true): JudgedRun => ({
   taskBranch: 'spotlight/feat-drain-the-queue',
   baseBranch: 'main',
   blockedTools: ['pull-request'],
+  handover: null,
 });
 
 const ROUND = ChangeJudgingRound.of({
@@ -296,7 +297,11 @@ describe('ChangeJudge', () => {
       ]),
     );
 
-    expect(requests[0]?.reference.hunks).toEqual([
+    expect(
+      requests[0]?.reference.source === 'accepted-handover'
+        ? null
+        : requests[0]?.reference.hunks,
+    ).toEqual([
       {
         id: 'reference:api/src/queue.ts#1',
         path: 'api/src/queue.ts',

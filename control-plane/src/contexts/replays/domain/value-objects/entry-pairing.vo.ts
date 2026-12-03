@@ -9,6 +9,7 @@ export type PairOutcome = (typeof PAIR_OUTCOMES)[number];
 const UNPAIRED_BECAUSE = [
   'unavailable',
   'no-reference',
+  'unlike-pair',
   'no-evidence',
   'request-failed',
   'insufficient-credits',
@@ -42,7 +43,14 @@ interface PairReason {
   readonly text: string;
   readonly ownHunks: readonly string[];
   readonly theirHunks: readonly string[];
+  /** The steps of this replay the reason rests on, in a pair of notes. */
+  readonly ownSteps: readonly number[];
+  readonly theirSteps: readonly number[];
 }
+
+/** A reason as written, where one written before pairs of notes holds no steps. */
+type WrittenReason = Omit<PairReason, 'ownSteps' | 'theirSteps'> &
+  Partial<Pick<PairReason, 'ownSteps' | 'theirSteps'>>;
 
 export interface PairPass {
   readonly ownShownFirst: boolean;
@@ -53,10 +61,16 @@ export interface PairPass {
 interface WrittenPass {
   readonly ownShownFirst: boolean;
   readonly outcome: string;
+  readonly reasons: readonly WrittenReason[];
+}
+
+interface ReadPass {
+  readonly ownShownFirst: boolean;
+  readonly outcome: string;
   readonly reasons: readonly PairReason[];
 }
 
-const isPass = (pass: WrittenPass): pass is PairPass => isOutcome(pass.outcome);
+const isPass = (pass: ReadPass): pass is PairPass => isOutcome(pass.outcome);
 
 export class PairVerdict {
   private constructor(
@@ -71,13 +85,15 @@ export class PairVerdict {
     passes: readonly WrittenPass[];
   }): PairVerdict {
     const outcome = input.outcome;
-    const passes = input.passes.map((each): WrittenPass => ({
+    const passes = input.passes.map((each): ReadPass => ({
       ownShownFirst: each.ownShownFirst,
       outcome: each.outcome,
       reasons: each.reasons.map((reason) => ({
         text: reason.text,
         ownHunks: [...reason.ownHunks],
         theirHunks: [...reason.theirHunks],
+        ownSteps: [...(reason.ownSteps ?? [])],
+        theirSteps: [...(reason.theirSteps ?? [])],
       })),
     }));
 
