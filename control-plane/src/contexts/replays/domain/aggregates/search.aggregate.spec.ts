@@ -2398,6 +2398,40 @@ describe('a search that aims at a pattern', () => {
     expect(ended.aim?.reproduction).toEqual(seen(1, 6));
   });
 
+  it('tells from the pattern’s tasks before its seed ends: goes on seeding when they reproduce it, stops the seed when they do not (DOP-10)', () => {
+    const runIds = searchRunIds();
+    const seeding = startedFor();
+
+    const bound = seeding.reproduced(seen(4, 6), later(1), runIds);
+
+    expect(bound.current).toBe('seeding');
+    expect(bound.aim?.failureKind).toBe('task-bound');
+    expect(bound.wantsReproduction).toBe(false);
+    expect(searching(bound, runIds).current).toBe('searching');
+
+    const rate = seeding.reproduced(seen(1, 6), later(1), runIds);
+
+    expect(rate.stopReason).toBe('not-replay-provable');
+    expect(rate.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'search.ended',
+        stopping: [SEED],
+      }),
+    );
+  });
+
+  it('stops as unmeasured, not as not provable, when none of the pattern’s tasks could be scored (DOP-10)', () => {
+    const runIds = searchRunIds();
+    const ended = startedFor().reproduced(
+      { tasks: 0, shown: 0, scored: 0, otherShown: 0, otherScored: 35 },
+      later(1),
+      runIds,
+    );
+
+    expect(ended.stopReason).toBe('pattern-unmeasured');
+    expect(ended.aim?.failureKind).toBe('unmeasured');
+  });
+
   it('answers only its own ask: it takes no other ask or requested candidate', () => {
     const runIds = searchRunIds();
     const going = searching(startedFor(), runIds).reproduced(

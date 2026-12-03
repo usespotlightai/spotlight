@@ -4,6 +4,7 @@ import {
   type PatternFixProof,
   type PatternMember,
   type PatternStage,
+  type SearchEndWaitsFor,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -180,15 +181,21 @@ const fixProofsOf = (row: Row): readonly PatternFixProof[] => {
   }));
 };
 
+const waitsForOf = (row: Row): SearchEndWaitsFor => {
+  if (row.searchEndForCanary) {
+    return 'canary';
+  }
+
+  return row.searchEndRetries ? 'retry' : 'team';
+};
+
 const stageOf = (row: Row): PatternStage => {
   const searchEnd =
     row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
       ? {
           at: row.searchEndedAt,
           reason: row.searchEndReason,
-          waitsFor: row.searchEndForCanary
-            ? ('canary' as const)
-            : ('team' as const),
+          waitsFor: waitsForOf(row),
         }
       : null;
   const searchRefusal =

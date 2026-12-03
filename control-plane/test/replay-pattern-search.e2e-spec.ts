@@ -17,7 +17,7 @@ import { OpenConfigPullRequests } from '@replays/application/services/open-confi
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -164,9 +164,101 @@ const startedFor = async (
 };
 
 describe('a station search asked to fix a pattern', () => {
+  it('replays the pattern’s tasks first when they join an existing set, and stops before the rest of its seed once they do not show it (DOP-10)', async () => {
+    await createSet(tenTasks.slice(0, 7));
+    await policyAt(searchedAt(), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 10,
+    });
+
+    const pattern = [
+      await anOriginal(),
+      await anOriginal(),
+      await anOriginal(),
+    ];
+    const started = await startedFor(`pattern-${randomUUID()}`, [], pattern);
+    const seedEntries = async () =>
+      db
+        .select()
+        .from(schema.replayEntry)
+        .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
+        .orderBy(asc(schema.replayEntry.position));
+    const patternRuns = new Set(pattern.map((each) => each.runId));
+    const placed = await eventually(async () => {
+      const entries = await seedEntries();
+
+      return entries.length > 0 ? entries : null;
+    }, WITHIN);
+
+    expect(
+      placed
+        .filter((each) => each.repeat === 1)
+        .slice(0, pattern.length)
+        .every((each) => patternRuns.has(each.originalRunId)),
+    ).toBe(true);
+
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await eventually(
+      async () => (await searchState(started.id)) === 'stopped',
+      WITHIN,
+    );
+
+    const row = await searchRow(started.id);
+    const ran = (await seedEntries()).filter((each) => each.runId !== null);
+
+    expect(row?.stopReason).toBe('not-replay-provable');
+    expect(row?.aim?.reproduction).toMatchObject({ tasks: 3, shown: 0 });
+    expect(ran.length).toBeLessThan(placed.length);
+    expect(
+      (await seedEntries())
+        .filter(
+          (each) => patternRuns.has(each.originalRunId) && each.repeat <= 2,
+        )
+        .every((each) => each.runId !== null),
+    ).toBe(true);
+  }, 180_000);
+
+  it('asks for another search of a pattern a day after a person stopped its search, since a stop is no verdict (DOP-11)', async () => {
+    const name = `pattern-${randomUUID()}`;
+    const started = await startedFor(name, []);
+
+    await owner().post(`${teamPath()}/searches/${started.id}/stop`).expect(204);
+    await eventually(
+      async () => (await searchState(started.id)) === 'stopped',
+      WITHIN,
+    );
+
+    expect((await searchRow(started.id))?.stopReason).toBe('requested');
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({ state: 'ended', waitsFor: 'retry' });
+  }, 180_000);
+
+  it('refuses a pattern search whose tasks have no run it can replay, before spending on a seed (DOP-10)', async () => {
+    const elsewhere = [{ taskId: randomUUID(), runId: randomUUID() }];
+
+    const outcome = await requests().request(
+      asked(`pattern-${randomUUID()}`, elsewhere),
+    );
+
+    expect(outcome.outcome).toBe('refused');
+    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
+      /^None of the pattern’s tasks has a run/,
+    );
+  });
+
   it('ends as not provable by replay when the seed does not reproduce the pattern on its tasks, and sends the pattern on to a canary', async () => {
     await createSet(tenTasks);
-    await policyAt(searchedAt(), { iterations: 1, ceiling: 60 });
+    await policyAt(searchedAt(), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 10,
+    });
 
     const name = `pattern-${randomUUID()}`;
     const started = await startedFor(name, []);

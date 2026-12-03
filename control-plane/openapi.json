@@ -38165,9 +38165,10 @@
             "type": "string",
             "enum": [
               "team",
-              "canary"
+              "canary",
+              "retry"
             ],
-            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks."
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
           }
         },
         "required": [
@@ -50263,6 +50264,7 @@
               "seed-unjudged",
               "replay-uncalibrated",
               "not-replay-provable",
+              "pattern-unmeasured",
               "requested",
               null
             ],

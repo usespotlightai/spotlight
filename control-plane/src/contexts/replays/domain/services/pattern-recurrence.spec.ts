@@ -1,5 +1,6 @@
 import {
   dropsPattern,
+  patternTasksReplayed,
   patternDropOf,
   reproductionOf,
   type SignalledRun,
@@ -20,6 +21,27 @@ const runs = (task: string, ...shown: boolean[]): SignalledRun[] =>
   shown.map((each) => ({ taskId: TaskId.of(task), shown: each }));
 
 describe('how often replays show a pattern', () => {
+  it('knows whether the seed reproduces it once every pair of the pattern’s tasks ended, whatever the rest did (DOP-10)', () => {
+    const entry = (task: string, repeat: number, hasEnded: boolean) => ({
+      taskId: TaskId.of(task),
+      repeat,
+      hasEnded,
+    });
+
+    expect(
+      patternTasksReplayed(AIM, [
+        entry('a', 1, true),
+        entry('a', 2, true),
+        entry('a', 3, false),
+        entry('x', 1, false),
+      ]),
+    ).toBe(true);
+    expect(
+      patternTasksReplayed(AIM, [entry('a', 1, true), entry('b', 2, false)]),
+    ).toBe(false);
+    expect(patternTasksReplayed(AIM, [entry('x', 1, true)])).toBe(false);
+  });
+
   it('counts the seed’s replays of the pattern’s tasks apart from the other tasks', () => {
     expect(
       reproductionOf(AIM, [

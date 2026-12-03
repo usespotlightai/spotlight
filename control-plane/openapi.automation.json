@@ -10096,6 +10096,7 @@
               "seed-unjudged",
               "replay-uncalibrated",
               "not-replay-provable",
+              "pattern-unmeasured",
               "requested",
               null
             ],

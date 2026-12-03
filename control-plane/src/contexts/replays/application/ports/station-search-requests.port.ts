@@ -80,7 +80,8 @@ export type StationSearchProgress =
   | {
       readonly state: 'ended';
       readonly reason: string;
-      readonly waitsFor: 'team' | 'canary';
+      // Retry: the search stopped without a verdict, such as a person's stop, so the pattern may be searched again later.
+      readonly waitsFor: 'team' | 'canary' | 'retry';
     };
 
 // Candidates asked for by name at a station whose asker no longer waits for them.

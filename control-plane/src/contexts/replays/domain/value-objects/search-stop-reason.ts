@@ -8,6 +8,7 @@ export const SEARCH_STOP_REASONS = [
   'seed-unjudged',
   'replay-uncalibrated',
   'not-replay-provable',
+  'pattern-unmeasured',
   'requested',
 ] as const;
 

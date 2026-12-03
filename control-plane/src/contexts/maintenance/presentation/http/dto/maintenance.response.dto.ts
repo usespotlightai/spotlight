@@ -104,11 +104,11 @@ class PatternSearchEndResponseDto {
   readonly reason: string;
 
   @ApiProperty({
-    enum: ['team', 'canary'],
+    enum: ['team', 'canary', 'retry'],
     description:
-      'Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.',
+      'Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day.',
   })
-  readonly waitsFor: 'team' | 'canary';
+  readonly waitsFor: 'team' | 'canary' | 'retry';
 
   constructor(end: PatternSearchEndedDto) {
     this.at = end.at;

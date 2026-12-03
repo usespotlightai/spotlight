@@ -115,6 +115,8 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   requested: 'Someone stopped the search before it ended.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
+  'pattern-unmeasured':
+    'No replay of the live config on the pattern’s tasks could be scored on its signal, so the search could not tell whether a replay can prove a fix. Spotlight searches again later.',
   'not-replay-provable':
     'The replays of the live config did not show the pattern on its own tasks in at least half of them, so a replay cannot prove a fix for it.',
   'seed-unjudged':
