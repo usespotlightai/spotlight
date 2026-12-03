@@ -1,0 +1,148 @@
+import { ApiProperty } from '@nestjs/swagger';
+import type {
+  CalibrationReadingDto,
+  StationCalibrationDto,
+} from '@replays/application/dto/station-calibration.dto';
+import {
+  CALIBRATION_STATUSES,
+  type CalibrationStatus,
+} from '@replays/domain/services/calibration-status';
+import {
+  CALIBRATION_SHORTFALLS,
+  type CalibrationShortfall,
+} from '@replays/domain/services/replay-calibration';
+
+export class CalibrationReadingResponseDto {
+  @ApiProperty({
+    description:
+      'The replay of the live config it was measured from: the whole replay set, each run at least twice',
+  })
+  readonly replayId: string;
+
+  @ApiProperty({ description: 'The station config the replay ran' })
+  readonly fingerprint: string;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'The version of the judge’s rubric that scored it',
+  })
+  readonly rubricVersion: string | null;
+
+  @ApiProperty({ format: 'date-time' })
+  readonly measuredAt: string;
+
+  @ApiProperty({ description: 'Replay runs scored' })
+  readonly runs: number;
+
+  @ApiProperty({ description: 'Of those, the ones that succeeded' })
+  readonly succeeded: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.31,
+    description:
+      'succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1',
+  })
+  readonly success: number | null;
+
+  @ApiProperty({
+    description: 'Tasks scored in two repeats of the same config: the A/A',
+  })
+  readonly pairedTasks: number;
+
+  @ApiProperty({
+    description: 'Of those, the ones whose two repeats got different verdicts',
+  })
+  readonly discordantTasks: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.2,
+    description: 'discordantTasks out of pairedTasks',
+  })
+  readonly discordance: number | null;
+
+  constructor(reading: CalibrationReadingDto) {
+    this.replayId = reading.replayId;
+    this.fingerprint = reading.fingerprint;
+    this.rubricVersion = reading.rubricVersion;
+    this.measuredAt = reading.measuredAt;
+    this.runs = reading.runs;
+    this.succeeded = reading.succeeded;
+    this.success = reading.success;
+    this.pairedTasks = reading.pairedTasks;
+    this.discordantTasks = reading.discordantTasks;
+    this.discordance = reading.discordance;
+  }
+}
+
+export class StationCalibrationResponseDto {
+  @ApiProperty()
+  readonly stationId: string;
+
+  @ApiProperty()
+  readonly setId: string;
+
+  @ApiProperty({
+    enum: CALIBRATION_STATUSES,
+    description:
+      'missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores',
+  })
+  readonly status: CalibrationStatus['kind'];
+
+  @ApiProperty({
+    enum: CALIBRATION_SHORTFALLS,
+    isArray: true,
+    description: 'What falls short when off-live',
+  })
+  readonly shortfalls: readonly CalibrationShortfall[];
+
+  @ApiProperty({
+    nullable: true,
+    type: CalibrationReadingResponseDto,
+    description:
+      'The reading for the live config and rubric, or, when stale, the newest for another',
+  })
+  readonly reading: CalibrationReadingResponseDto | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'A replay of the live config still running that will measure it',
+  })
+  readonly measuringReplayId: string | null;
+
+  @ApiProperty({
+    description:
+      'Whether searches wait until replay tracks live, or only report it',
+  })
+  readonly refuses: boolean;
+
+  @ApiProperty({ example: 0.7 })
+  readonly minSuccess: number;
+
+  @ApiProperty({ example: 0.2 })
+  readonly maxDiscordance: number;
+
+  @ApiProperty({ example: 10 })
+  readonly minTasks: number;
+
+  constructor(calibration: StationCalibrationDto) {
+    this.stationId = calibration.stationId;
+    this.setId = calibration.setId;
+    this.status = calibration.status;
+    this.shortfalls = calibration.shortfalls;
+    this.reading =
+      calibration.reading &&
+      new CalibrationReadingResponseDto(calibration.reading);
+    this.measuringReplayId = calibration.measuringReplayId;
+    this.refuses = calibration.refuses;
+    this.minSuccess = calibration.minSuccess;
+    this.maxDiscordance = calibration.maxDiscordance;
+    this.minTasks = calibration.minTasks;
+  }
+}

@@ -441,6 +441,26 @@ describe('Search', () => {
       expect(unjudged.endedAt).toEqual(NOW);
     });
 
+    it.each(['finished', 'ceiling-reached'] as const)(
+      'ends without proposing when its seed replay %s shows replay does not track live',
+      (end) => {
+        const uncalibrated = aSearch().recordReplayEndState(
+          SEED,
+          end,
+          charged(5),
+          NOW,
+          searchRunIds(),
+          false,
+          false,
+          true,
+        );
+
+        expect(uncalibrated.current).toBe('stopped');
+        expect(uncalibrated.stopReason).toBe('replay-uncalibrated');
+        expect(uncalibrated.iterations).toEqual([]);
+      },
+    );
+
     it.each(['stopped', 'deleted'] as const)(
       'ends, its seed failed, when its seed replay ended %s',
       (end) => {

@@ -19,6 +19,14 @@ export const SKIP_ADVICE: Readonly<
     'The judge of the station does not give the same verdict twice for the same run.',
     'Please make the claims of the judge more exact.',
   ],
+  'replay-off-live': [
+    'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station.',
+    'Please fix what makes replays fail where live runs passed, then start a calibration again.',
+  ],
+  'replay-uncalibrated': [
+    'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice.',
+    'Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
+  ],
   'flaky-checks': [
     'The check of the station gives a different result when it runs twice on the same change.',
     'Please fix the check of the station.',

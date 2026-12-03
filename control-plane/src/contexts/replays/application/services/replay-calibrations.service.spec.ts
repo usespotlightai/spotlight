@@ -1,0 +1,231 @@
+import {
+  calibrationsFor,
+  FakeSuppliers,
+  InMemoryReplays,
+} from '@replays/application/services/replays.fake-spec';
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
+import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import {
+  aSearch,
+  aSet,
+  BY,
+  candidateOf,
+  LIVE_FINGERPRINT,
+  NOW,
+  replayedAs,
+  replayFor,
+  SEARCH_ID,
+  STATION,
+} from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const SET = aSet(12);
+
+const LIVE = candidateOf('live');
+
+const REFUSING = CalibrationStandard.of({});
+
+let memory: InMemoryReplays;
+let suppliers: FakeSuppliers;
+
+const failingOn = (failing: readonly string[]) => (original: string) =>
+  failing.includes(original) ? 'failed' : 'completed';
+
+const ended = async (
+  id: string,
+  failing: readonly string[],
+  searchId: SearchId | null = null,
+) => {
+  const replay = replayedAs(
+    replayFor(SET, id, LIVE.id.value, null, true, 2, searchId),
+    failingOn(failing),
+  );
+
+  await memory.replayRepository.add(replay);
+
+  return replay;
+};
+
+const endedOf = (replayId: string, searchId: SearchId | null = null) =>
+  new ReplayEnded(
+    ReplayId.of(replayId),
+    STATION.workspaceId,
+    searchId,
+    'finished',
+  );
+
+beforeEach(async () => {
+  memory = new InMemoryReplays();
+  suppliers = new FakeSuppliers();
+  await memory.setRepository.add(SET);
+  await memory.candidateRepository.add(LIVE);
+});
+
+describe('ReplayCalibrations', () => {
+  it('keeps the reading of a whole-set live replay run twice once it ends, for its config and rubric', async () => {
+    await ended('replay_live', ['original_0', 'original_1']);
+
+    await calibrationsFor(memory, suppliers, REFUSING).replayEnded(
+      endedOf('replay_live'),
+    );
+
+    const [kept] = memory.calibrations.values();
+
+    expect(memory.calibrations.size).toBe(1);
+    expect(kept.fingerprint.equals(LIVE.fingerprint)).toBe(true);
+    expect(kept.rubricVersion).toBeNull();
+    expect(kept.figures).toMatchObject({
+      runs: 24,
+      succeeded: 20,
+      pairedTasks: 12,
+      discordantTasks: 0,
+    });
+  });
+
+  it('keeps the reading of a search seed too, and none of a replay run once', async () => {
+    await ended('replay_seed', ['original_0'], SEARCH_ID);
+    await memory.replayRepository.add(
+      replayedAs(
+        replayFor(SET, 'replay_once', LIVE.id.value, null, true, 1, null),
+        () => 'completed',
+      ),
+    );
+
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+    await calibrations.replayEnded(endedOf('replay_once'));
+
+    expect(memory.calibrations.size).toBe(0);
+
+    await calibrations.replayEnded(endedOf('replay_seed', SEARCH_ID));
+
+    expect(memory.calibrations.size).toBe(1);
+  });
+
+  it('reads a replay that ended before readings were kept, without writing on a read', async () => {
+    await ended(
+      'replay_old',
+      Array.from({ length: 6 }, (_, at) => `original_${at}`),
+    );
+
+    const status = await calibrationsFor(memory, suppliers, REFUSING).statusOf(
+      SET,
+    );
+
+    expect(status).toMatchObject({ kind: 'off-live', shortfalls: ['success'] });
+    expect(memory.calibrations.size).toBe(0);
+  });
+
+  it('reads a reading kept only for another config as stale, and names a replay measuring it', async () => {
+    await memory.calibrationRepository.add(
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_before'),
+        figures: figuresOf({
+          runs: 20,
+          succeeded: 20,
+          pairedTasks: 10,
+          discordantTasks: 0,
+        }),
+        at: NOW,
+      }),
+    );
+    await memory.replayRepository.add(
+      replayFor(SET, 'replay_measuring', LIVE.id.value, null, true, 2, null),
+    );
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'stale',
+      measuring: ReplayId.of('replay_measuring'),
+    });
+  });
+
+  it('says a seed leaves the station uncalibrated only when the standard refuses and the reading falls short', async () => {
+    const search = aSearch({ set: SET });
+    const low = await ended(
+      'replay_seed',
+      ['original_0', 'original_1', 'original_2', 'original_3', 'original_4'],
+      SEARCH_ID,
+    );
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).seedUncalibrated(
+        search,
+        [low],
+      ),
+    ).toBe(true);
+    expect(memory.calibrations.size).toBe(0);
+    expect(
+      await calibrationsFor(
+        memory,
+        suppliers,
+        CalibrationStandard.of({ refuses: false }),
+      ).seedUncalibrated(search, [low]),
+    ).toBe(false);
+    expect(
+      await calibrationsFor(
+        memory,
+        suppliers,
+        CalibrationStandard.of({ minSuccess: 0.5 }),
+      ).seedUncalibrated(search, [low]),
+    ).toBe(false);
+  });
+
+  describe('start', () => {
+    it('refuses without a replay_check on the line, whose ceiling it spends', async () => {
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({ outcome: 'no-replay-check' });
+    });
+
+    it('replays the whole set with the live config, each run twice, and answers the running one when asked again', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const started = await calibrations.start(SET, BY);
+
+      expect(started.outcome).toBe('started');
+
+      const replay = [...memory.replays.values()][0];
+
+      expect(replay.repeats).toBe(2);
+      expect(replay.runSubset).toBeNull();
+      expect(replay.liveCandidate).toBe(true);
+      expect(replay.searchId).toBeNull();
+      expect(replay.ceiling.amount).toBe(5);
+      expect(await calibrations.start(SET, BY)).toEqual({
+        outcome: 'measuring',
+        replayId: replay.id,
+      });
+    });
+
+    it('refuses while a search of the station runs, which measures it itself', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.searchRepository.add(aSearch({ set: SET }));
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({ outcome: 'searching' });
+    });
+  });
+});

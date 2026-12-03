@@ -54,6 +54,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -1008,5 +1009,35 @@ export const replayRunDecision = pgTable(
       'replay_run_decision_unreplayable_reason',
       sql`(${table.decided} = 'unreplayable') = (${table.unreplayableReason} is not null)`,
     ),
+  ],
+);
+
+export const stationCalibration = pgTable(
+  'station_calibration',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id').notNull(),
+    setId: text('set_id').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    rubricVersion: text('rubric_version'),
+    replayId: text('replay_id').notNull(),
+    runs: integer('runs').notNull(),
+    succeeded: integer('succeeded').notNull(),
+    pairedTasks: integer('paired_tasks').notNull(),
+    discordantTasks: integer('discordant_tasks').notNull(),
+    measuredAt: timestamptz('measured_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    unique('station_calibration_config_idx')
+      .on(table.stationId, table.fingerprint, table.rubricVersion)
+      .nullsNotDistinct(),
+    index('station_calibration_station_measured_idx').on(
+      table.stationId,
+      table.measuredAt,
+    ),
+    index('station_calibration_set_idx').on(table.setId),
   ],
 );

@@ -36,6 +36,7 @@ import { AcceptedChanges } from '@replays/application/services/accepted-changes.
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type {
   CancelledRun,
   OracleAnswerInput,
@@ -69,6 +70,7 @@ import {
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
@@ -76,6 +78,7 @@ import { LineSearchBudgetVersionConflictError } from '@replays/domain/exceptions
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import { ReplayRunDecisionVersionConflictError } from '@replays/domain/exceptions/replay-run-decision-version-conflict.error';
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
+import { StationCalibrationVersionConflictError } from '@replays/domain/exceptions/station-calibration-version-conflict.error';
 import { StationSearchScheduleVersionConflictError } from '@replays/domain/exceptions/station-search-schedule-version-conflict.error';
 import {
   FINGERPRINT,
@@ -94,12 +97,14 @@ import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/r
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import type {
   JudgedHandover,
   JudgedHunk,
 } from '@replays/domain/services/judge-evidence';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
@@ -161,6 +166,7 @@ export class InMemoryReplays {
   readonly searches = new Map<string, Search>();
   readonly schedules = new Map<string, StationSearchSchedule>();
   readonly budgets = new Map<string, LineSearchBudget>();
+  readonly calibrations = new Map<string, StationCalibration>();
   readonly events: DomainEvent[] = [];
 
   startsPlannedReplays = false;
@@ -283,6 +289,64 @@ export class InMemoryReplays {
           }),
         );
       }
+    },
+  };
+
+  private calibrationKey(calibration: StationCalibration): string {
+    return `${calibration.station.stationId.value}|${calibration.fingerprint.value}|${calibration.rubricVersion}`;
+  }
+
+  readonly calibrationRepository: StationCalibrationRepository = {
+    forConfig: async (stationId, fingerprint, rubricVersion) =>
+      [...this.calibrations.values()].find(
+        (each) =>
+          each.station.stationId.equals(stationId) &&
+          each.fingerprint.equals(fingerprint) &&
+          each.rubricVersion === rubricVersion,
+      ) ?? null,
+    newestAt: async (stationId) =>
+      [...this.calibrations.values()]
+        .filter((each) => each.station.stationId.equals(stationId))
+        .sort(
+          (one, other) => other.measuredAt.getTime() - one.measuredAt.getTime(),
+        )[0] ?? null,
+    ofSet: async (setId) =>
+      [...this.calibrations.values()].filter((each) =>
+        each.setId.equals(setId),
+      ),
+    add: async (calibration) => {
+      if (this.calibrations.has(this.calibrationKey(calibration))) {
+        throw new StationCalibrationVersionConflictError(
+          calibration.station.stationId,
+        );
+      }
+      this.calibrations.set(this.calibrationKey(calibration), calibration);
+    },
+    save: async (calibration) => {
+      const key = this.calibrationKey(calibration);
+
+      if (this.calibrations.get(key)?.version !== calibration.version) {
+        throw new StationCalibrationVersionConflictError(
+          calibration.station.stationId,
+        );
+      }
+      if (calibration.isDeleted) {
+        this.calibrations.delete(key);
+        return;
+      }
+      this.calibrations.set(
+        key,
+        StationCalibration.rehydrate({
+          station: calibration.station,
+          setId: calibration.setId,
+          fingerprint: calibration.fingerprint,
+          rubricVersion: calibration.rubricVersion,
+          replayId: calibration.replayId,
+          figures: calibration.figures,
+          measuredAt: calibration.measuredAt,
+          version: calibration.version + 1,
+        }),
+      );
     },
   };
 
@@ -981,6 +1045,25 @@ export const snapshotsFor = (
     CLOCK,
     TRANSACTION,
     QUIET,
+  );
+
+export const calibrationsFor = (
+  memory: InMemoryReplays,
+  suppliers: FakeSuppliers,
+  standard: CalibrationStandard = CalibrationStandard.of({ refuses: false }),
+): ReplayCalibrations =>
+  new ReplayCalibrations(
+    memory.calibrationRepository,
+    memory.replayRepository,
+    memory.candidateRepository,
+    memory.searchRepository,
+    memory.setRepository,
+    suppliers.configs,
+    snapshotsFor(memory, suppliers),
+    standard,
+    IDS,
+    CLOCK,
+    TRANSACTION,
   );
 
 export const stepsFor = (
