@@ -141,7 +141,7 @@ export class GenerateChangeStack {
       : null;
 
     if (!stack.needsModel) {
-      return stack.undrafted(this.clock.now(), { previous });
+      return stack.completeWithoutDraft(this.clock.now(), { previous });
     }
 
     const reused = previous && stack.reusedFrom(previous, this.clock.now());

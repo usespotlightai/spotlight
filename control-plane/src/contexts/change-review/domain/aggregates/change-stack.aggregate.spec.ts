@@ -186,7 +186,7 @@ describe('ChangeStack', () => {
 
       expect(stack.needsModel).toBe(false);
 
-      const ready = stack.undrafted(LATER);
+      const ready = stack.completeWithoutDraft(LATER);
 
       expect(ready.state).toBe('ready');
       expect(ready.usage.calls).toBe(0);
@@ -211,11 +211,12 @@ describe('ChangeStack', () => {
     });
 
     it('leaves no other stack undrafted while it has hunks to place', () => {
-      expect(() => generating(placed()).undrafted(LATER)).toThrow(
+      expect(() => generating(placed()).completeWithoutDraft(LATER)).toThrow(
         InvalidChangeStackError,
       );
       expect(
-        generating(placed(['h1', 'h2', 'h3'])).undrafted(LATER).cohorts,
+        generating(placed(['h1', 'h2', 'h3'])).completeWithoutDraft(LATER)
+          .cohorts,
       ).toHaveLength(1);
     });
 

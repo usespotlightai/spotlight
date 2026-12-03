@@ -658,7 +658,7 @@ export class ChangeStack
   }
 
   /** Completes it with no draft: a trial's change in one layer, any other with only its incidental hunks. */
-  undrafted(now: Date, options: Drafting = {}): ChangeStack {
+  completeWithoutDraft(now: Date, options: Drafting = {}): ChangeStack {
     if (this.needsModel) {
       throw InvalidChangeStackError.because('needs a draft');
     }
