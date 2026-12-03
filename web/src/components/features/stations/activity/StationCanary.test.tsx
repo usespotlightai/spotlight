@@ -48,6 +48,7 @@ const CANARY = partial<CanaryResponseDto>({
       difference: -0.02,
       lower: -0.2,
       upper: 0.16,
+      upperAtEnd: 0.12,
     },
   ],
 });
@@ -98,6 +99,30 @@ describe('StationCanary', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('says when Spotlight started it, and that the pattern went down', () => {
+    canaries.mockReturnValue([
+      {
+        ...CANARY,
+        state: 'passed',
+        ending: 'likely-improved',
+        approvedBy: 'spotlight',
+      },
+    ]);
+
+    render(<StationCanary teamId="team_1" stationId="station_1" />);
+
+    expect(
+      screen.getByText(
+        'The pattern went down on the new config, at medium confidence.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Approved by Spotlight, for a change no replay can prove/,
+      ),
+    ).toBeTruthy();
   });
 
   it('says why a stop failed', () => {

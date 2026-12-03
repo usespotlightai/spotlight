@@ -15,9 +15,12 @@ const RUNNING: CanaryResponseDto = {
   pullRequestId: 'pull_request_config_42',
   searchId: 'search_implementation',
   state: 'running',
+  aim: 'no-worse',
   share: 0.3,
   margin: 0.05,
+  harmMargin: 0.08,
   alpha: 0.05,
+  decidableBy: daysFromNow(8),
   onPass: 'suggest',
   ceiling: 10,
   currency: 'USD',
@@ -39,6 +42,7 @@ const RUNNING: CanaryResponseDto = {
       difference: -0.03,
       lower: -0.19,
       upper: 0.13,
+      upperAtEnd: 0.09,
     },
     {
       guard: 'check-failed',
@@ -47,6 +51,7 @@ const RUNNING: CanaryResponseDto = {
       difference: -0.117,
       lower: -0.26,
       upper: 0.031,
+      upperAtEnd: -0.01,
     },
     {
       guard: 'pattern',
@@ -55,10 +60,12 @@ const RUNNING: CanaryResponseDto = {
       difference: 0.041,
       lower: -0.12,
       upper: 0.21,
+      upperAtEnd: 0.15,
     },
   ],
   patternFrom: 'signal',
   decision: 'continue',
+  confidence: null,
 };
 
 const COSTLIER: CanaryResponseDto = {
@@ -70,6 +77,7 @@ const COSTLIER: CanaryResponseDto = {
   extraCost: 9.4,
   extraCostAtLeast: 10.6,
   decision: 'fail',
+  confidence: 'high',
 };
 
 export const CANARIES = { running: RUNNING, costlier: COSTLIER } as const;

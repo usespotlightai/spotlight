@@ -138,7 +138,12 @@ function CanaryReading({
   );
 }
 
-const approverOf = (approvedBy: string): string =>
-  approvedBy.startsWith('review:')
+const approverOf = (approvedBy: string): string => {
+  if (approvedBy === 'spotlight') {
+    return 'Spotlight, for a change no replay can prove';
+  }
+
+  return approvedBy.startsWith('review:')
     ? `${approvedBy.slice('review:'.length)} on GitHub`
     : 'a person in Spotlight';
+};

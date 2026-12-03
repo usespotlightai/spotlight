@@ -26,6 +26,10 @@ const STATES: Readonly<Record<State, string>> = {
 
 const ENDINGS: Readonly<Record<Ending, string>> = {
   'no-worse': 'The new config did no worse than live on every guard.',
+  improved: 'The pattern went down on the new config, at high confidence.',
+  'likely-improved':
+    'The pattern went down on the new config, at medium confidence.',
+  'pattern-unclear': 'The window ended before the pattern clearly went down.',
   worse: 'The new config did worse than live by more than the margin.',
   costlier: 'The new config cost more over live than its ceiling allows.',
   'window-ended': 'The window ran out before the comparison was clear.',
