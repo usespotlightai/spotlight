@@ -131,6 +131,7 @@ const REASONS: Readonly<
   'ceiling-too-low': advised('ceiling-too-low'),
   noisy: advised('noisy'),
   'flaky-checks': advised('flaky-checks'),
+  'control-underpowered': advised('control-underpowered'),
   calibrating:
     'A replay of the live config is measuring whether replays at this station track how its runs went live. Spotlight searches once it ends.',
   'no-headroom':

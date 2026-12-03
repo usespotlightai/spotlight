@@ -4,7 +4,15 @@ import {
   type SearchSummary,
   SearchResultWording,
 } from '@replays/application/rendering/search-result-notice';
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
+import { signTestOf } from '@replays/domain/services/sign-test';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const TWO_A_SIDE = { candidate: 2, seed: 2 };
 
 const PICKED: PickedResult = {
   objective: 'success',
@@ -16,6 +24,7 @@ const PICKED: PickedResult = {
   liveCostPerRun: 0.8,
   currency: 'USD',
   flags: [],
+  proof: null,
 };
 
 const REQUESTED: RequestedResult = {
@@ -49,9 +58,47 @@ const SUMMARY: SearchSummary = {
   },
   checks: { ran: 10, skipped: [] },
   flagged: [],
+  proofs: [],
+};
+
+const PROOF = {
+  candidateId: CandidateId.of('fix'),
+  pattern: {
+    ...signTestOf({ wins: 4, losses: 0, ties: 2 }, 1),
+    searchedDrop: 1,
+    heldOutDrop: 0.6,
+    fitted: false,
+  },
+  control: catastropheBoundOf(
+    Array.from({ length: 8 }, () => ({ candidate: 1, baseline: 1 })),
+    controlSizingOf(0.107, 0.25, TWO_A_SIDE),
+  ),
 };
 
 describe('SearchResultWording', () => {
+  it('gives the gate statistics of a pattern candidate it opened a pull request for, and of each tested candidate when it declined', () => {
+    expect(
+      SearchResultWording.opened({
+        ...PICKED,
+        objective: 'pattern',
+        proof: PROOF,
+      }).points.slice(1, 4),
+    ).toEqual([
+      'Held-out gain: +12 points. It showed the pattern on significantly fewer of its held-out tasks than the live config',
+      'Gate (a), the pattern on the held-out tasks: 4 wins, 0 losses, 2 ties; one-sided sign test p = 0.063 against α = 0.05: not passed.',
+      'Gate (b), success on 8 control tasks: loss 0.00, 95% upper bound 0.15 (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): held.',
+    ]);
+    expect(
+      SearchResultWording.declined('Build', 'pattern-not-proven', [], {
+        ...SUMMARY,
+        proofs: [{ name: 'fix', proof: PROOF }],
+      }).points.slice(0, 2),
+    ).toEqual([
+      'No candidate showed the pattern on significantly fewer of its held-out tasks than the live config, by a sign test corrected for the candidates the search tested.',
+      'Candidate fix: Gate (a), the pattern on the held-out tasks: 4 wins, 0 losses, 2 ties; one-sided sign test p = 0.063 against α = 0.05: not passed. Gate (b), success on 8 control tasks: loss 0.00, 95% upper bound 0.15 (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): held.',
+    ]);
+  });
+
   it('tells the held-out gain of a candidate a success search picked', () => {
     expect(SearchResultWording.opened(PICKED)).toEqual({
       headline: 'Spotlight opened a config pull request for the Build station',

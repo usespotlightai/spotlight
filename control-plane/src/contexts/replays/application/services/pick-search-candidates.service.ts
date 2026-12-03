@@ -2,6 +2,7 @@ import type {
   LinesPort,
   StationView,
 } from '@replays/application/ports/lines.port';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
@@ -13,6 +14,7 @@ import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-si
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
@@ -21,9 +23,15 @@ import {
   autoPickOf,
   type PickConstraints,
 } from '@replays/domain/services/search-picks';
+import { proofsOf } from '@replays/domain/services/search-proofs';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
+import type {
+  CandidateProof,
+  ControlSizing,
+} from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { DEFAULT_CATASTROPHE_MARGIN } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -41,6 +49,8 @@ export class PickSearchCandidates {
     private readonly healths: SetHealths,
     private readonly signalled: SignalledReplays,
     private readonly lines: LinesPort,
+    private readonly calibrations: ReplayCalibrations,
+    private readonly sets: ReplaySetRepository,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -72,19 +82,21 @@ export class PickSearchCandidates {
         seen.station.lineId,
         seen.station.stationId,
       )) === null;
-    const drops =
+    const gated =
       seen.aim === null
         ? null
-        : await this.signalled.dropsOf(
+        : await this.signalled.gatesOf(
             seen,
             (await this.replays.ofSearch(seen.id)).map((each) =>
               each.outcome(),
             ),
           );
 
-    if (seen.aim !== null && drops === null) {
+    if (seen.aim !== null && gated === null) {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
+
+    const { sizing, measured } = await this.sizingOf(seen);
 
     await this.transaction.inTransaction(async () => {
       const search = await this.searches.locked(event.searchId);
@@ -93,29 +105,56 @@ export class PickSearchCandidates {
         return;
       }
 
-      const all = scoresOf(
-        search,
-        (await this.replays.ofSearch(search.id)).map((each) => each.outcome()),
-        standard.minGain,
+      const outcomes = (await this.replays.ofSearch(search.id)).map((each) =>
+        each.outcome(),
       );
+      const all = scoresOf(search, outcomes, standard.minGain);
       const scores = changedScoresOf(all, seed, found);
+      const proofs = proofsOf({
+        search,
+        replays: outcomes,
+        sizing,
+        gates: gated?.gates ?? null,
+      });
       const constraints = await this.pickConstraintsOf(
         search,
         stationGone,
         found,
+        proofs,
+        measured,
       );
-      const pick = drops
-        ? patternPickOf(scores, drops, standard.threshold, constraints)
+      const pick = gated
+        ? patternPickOf(scores, gated.screens, standard.threshold, constraints)
         : autoPickOf(scores, search.objective, standard.threshold, constraints);
 
-      await this.searches.save(search.picked(pick));
+      await this.searches.save(search.picked({ ...pick, proofs }));
     });
+  }
+
+  // Sized when the search picks: the A/A reading of the live config, the line's margin and the search's repeats.
+  private async sizingOf(search: Search): Promise<{
+    readonly sizing: ControlSizing;
+    readonly measured: boolean;
+  }> {
+    const { lineId, stationId } = search.station;
+    const set = await this.sets.find(search.setId);
+    const margin =
+      (await this.lines.stationSettings(lineId, stationId))?.search
+        ?.catastropheMargin ?? DEFAULT_CATASTROPHE_MARGIN;
+
+    return this.calibrations.controlSizingOf(
+      set ? await this.calibrations.statusOf(set) : null,
+      margin,
+      { candidate: search.budget.repeats, seed: search.budget.seedRepeats },
+    );
   }
 
   private async pickConstraintsOf(
     search: Search,
     stationGone: boolean,
     found: readonly Candidate[],
+    proofs: readonly CandidateProof[],
+    measured: boolean,
   ): Promise<PickConstraints> {
     const { stationId } = search.station;
     const schedule = await this.schedules.ofStation(stationId);
@@ -136,6 +175,9 @@ export class PickSearchCandidates {
       })),
       pullRequestOpen,
       stationGone,
+      // An unmeasured discordance sizes the bound but, as at readiness, only flags.
+      requiresPower: this.calibrations.standard.refuses && measured,
+      proofs,
     };
   }
 

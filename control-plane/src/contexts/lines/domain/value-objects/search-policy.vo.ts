@@ -21,6 +21,17 @@ const MAX_SEARCH_REPEATS = 5;
 
 const MAX_REQUESTS_PER_DAY = 20;
 
+const marginOf = (value: number): number => {
+  if (!Number.isFinite(value) || value <= 0 || value > 1) {
+    throw new InvalidSearchPolicyError(
+      'catastropheMargin',
+      'must be above 0 and at most 1',
+    );
+  }
+
+  return value;
+};
+
 export const SEARCH_OBJECTIVES = ['success', 'cost'] as const;
 
 export type SearchObjective = (typeof SEARCH_OBJECTIVES)[number];
@@ -223,6 +234,7 @@ export interface SearchPolicy {
   readonly repeats: number | null;
   readonly objective: SearchObjective | null;
   readonly requestsPerDay: number;
+  readonly catastropheMargin: number;
 }
 
 export interface SearchOverrideProblem {
@@ -239,6 +251,8 @@ export interface LineSearchPrimitives {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay: number;
+  // The most a searched candidate's success may plausibly drop on control tasks before Spotlight declines it.
+  readonly catastropheMargin: number;
 }
 
 const BY_DEFAULT: LineSearchPrimitives = {
@@ -250,6 +264,7 @@ const BY_DEFAULT: LineSearchPrimitives = {
   onAlert: true,
   cooldown: '3d',
   requestsPerDay: 3,
+  catastropheMargin: 0.25,
 };
 
 export class LineSearchPolicy {
@@ -261,6 +276,7 @@ export class LineSearchPolicy {
     readonly onAlert: boolean,
     readonly cooldown: SearchInterval,
     readonly requestsPerDay: number,
+    readonly catastropheMargin: number,
   ) {}
 
   static of(written: Partial<LineSearchPrimitives>): LineSearchPolicy {
@@ -303,6 +319,7 @@ export class LineSearchPolicy {
       input.onAlert,
       cooldown,
       countOf('requestsPerDay', input.requestsPerDay, MAX_REQUESTS_PER_DAY),
+      marginOf(input.catastropheMargin),
     );
   }
 
@@ -355,6 +372,7 @@ export class LineSearchPolicy {
       onAlert: this.onAlert,
       cooldown: this.cooldown.text,
       requestsPerDay: this.requestsPerDay,
+      catastropheMargin: this.catastropheMargin,
     };
   }
 
@@ -366,7 +384,8 @@ export class LineSearchPolicy {
       this.period.equals(other.period) &&
       this.onAlert === other.onAlert &&
       this.cooldown.equals(other.cooldown) &&
-      this.requestsPerDay === other.requestsPerDay
+      this.requestsPerDay === other.requestsPerDay &&
+      this.catastropheMargin === other.catastropheMargin
     );
   }
 
@@ -386,6 +405,7 @@ export class LineSearchPolicy {
       repeats: station?.repeats ?? null,
       objective: station?.objective ?? null,
       requestsPerDay: station?.requestsPerDay ?? this.requestsPerDay,
+      catastropheMargin: this.catastropheMargin,
     };
   }
 }

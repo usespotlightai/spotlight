@@ -20,6 +20,7 @@ import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import {
+  anOriginal,
   app,
   BUILD,
   createSet,
@@ -30,13 +31,16 @@ import {
   judged,
   leasedSearchRun,
   liveBlock,
+  type Original,
   openSearchFlow,
+  owner,
   proposing,
   searchedAt,
   searchOf,
   searchRow,
   searchState,
   team,
+  teamPath,
   tenTasks,
   WITHIN,
 } from './support/search-flow';
@@ -84,10 +88,11 @@ const briefingOf = (spec: unknown): string =>
 const requests = (): StationSearchRequestsPort =>
   app.get<StationSearchRequestsPort>(STATION_SEARCH_REQUESTS);
 
-const asked = (name: string): StationSearchRequest => {
-  // Every task, so both the searched and the held-out split hold some.
-  const patternTasks = tenTasks;
-
+// Every task, so both the searched and the held-out split hold some.
+const asked = (
+  name: string,
+  patternTasks: readonly Original[] = tenTasks,
+): StationSearchRequest => {
   return {
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
@@ -109,8 +114,12 @@ const asked = (name: string): StationSearchRequest => {
   };
 };
 
-const startedFor = async (name: string, tasks: readonly string[]) => {
-  expect(await requests().request(asked(name))).toEqual({
+const startedFor = async (
+  name: string,
+  tasks: readonly string[],
+  patternTasks: readonly Original[] = tenTasks,
+) => {
+  expect(await requests().request(asked(name, patternTasks))).toEqual({
     outcome: 'started',
   });
 
@@ -155,9 +164,17 @@ describe('a station search asked to fix a pattern', () => {
     ).toMatchObject({ state: 'ended', waitsFor: 'canary' });
   }, 180_000);
 
-  it('briefs the agent on the pattern once the seed reproduces it, and picks the candidate whose replays show it on fewer of its tasks', async () => {
-    const tasks = tenTasks.map((each) => each.taskId);
-    const started = await startedFor(`pattern-${randomUUID()}`, tasks);
+  it('briefs the agent on the pattern once the seed reproduces it, and picks the candidate the held-out sign test proves, showing the gates', async () => {
+    // Twenty tasks hold out six, the fewest a sign test can pass on beside a second candidate.
+    const twenty = [...tenTasks];
+
+    while (twenty.length < 20) {
+      twenty.push(await anOriginal());
+    }
+    await createSet(twenty);
+
+    const tasks = twenty.map((each) => each.taskId);
+    const started = await startedFor(`pattern-${randomUUID()}`, tasks, twenty);
 
     await drained(() => ({ score: 3, cost: 0.1 }));
 
@@ -200,7 +217,36 @@ describe('a station search asked to fix a pattern', () => {
       await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
     ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
     expect((await searchRow(started.id))?.aim?.reproduction).toMatchObject({
-      tasks: 10,
+      tasks: 20,
     });
+
+    const proof = firstOf((await searchRow(started.id))?.pick?.proofs ?? []);
+
+    expect(proof?.pattern).toMatchObject({
+      wins: 6,
+      losses: 0,
+      ties: 0,
+      pValue: 1 / 64,
+      candidates: 1,
+      passes: true,
+    });
+    // Every task is the pattern's, so none is left to bound a loss on; the e2e calibration only warns.
+    expect(proof?.control).toMatchObject({ tasks: 0, verdict: 'underpowered' });
+
+    const shown = bodyOf<{
+      stations: {
+        sets: {
+          candidates: {
+            name: string;
+            search: { proof: { pattern: { wins: number } } | null } | null;
+          }[];
+        }[];
+      }[];
+    }>(await owner().get(`${teamPath()}/replayed-candidates`).expect(200))
+      .stations.flatMap((station) => station.sets)
+      .flatMap((set) => set.candidates)
+      .find((each) => each.name === 'call-bash');
+
+    expect(shown?.search?.proof?.pattern.wins).toBe(6);
   }, 300_000);
 });

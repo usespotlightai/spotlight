@@ -534,6 +534,21 @@ describe('workspaceTerraform', () => {
     expect(exported(5, 3)).toMatch(/^ {6}requests_per_day = 3$/m);
   });
 
+  it('writes catastrophe_margin only when it is not the default 0.25', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+    const exported = (catastropheMargin: number): string =>
+      resourceHcl(CONFIGURATION, {
+        ...delivery,
+        definition: {
+          ...delivery.definition,
+          search: { ...delivery.definition.search, catastropheMargin },
+        },
+      }).hcl;
+
+    expect(exported(0.25)).not.toContain('catastrophe_margin');
+    expect(exported(0.2)).toMatch(/^ {4}catastrophe_margin = 0\.2$/m);
+  });
+
   it('writes the default assignee of a line only when it names one', () => {
     expect(
       resourceHcl(CONFIGURATION, resourceOf('line', 'core/delivery')).hcl,

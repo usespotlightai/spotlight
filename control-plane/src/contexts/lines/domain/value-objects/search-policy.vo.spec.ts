@@ -22,7 +22,7 @@ const fieldOf = (made: () => unknown): string | null => {
 };
 
 describe('LineSearchPolicy', () => {
-  it('is on by default, with a monthly ceiling of 50 USD, 10 USD a search every 7 days and 3 requested tests a day', () => {
+  it('is on by default, with a monthly ceiling of 50 USD, 10 USD a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
     expect(LineSearchPolicy.DEFAULT.toPrimitives()).toEqual({
       enabled: true,
       monthlyCeiling: 50,
@@ -32,7 +32,24 @@ describe('LineSearchPolicy', () => {
       onAlert: true,
       cooldown: '3d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
     });
+  });
+
+  it('takes a catastrophe margin above 0 and at most 1', () => {
+    expect(
+      LineSearchPolicy.of({ catastropheMargin: 0.1 }).catastropheMargin,
+    ).toBe(0.1);
+    expect(
+      LineSearchPolicy.DEFAULT.resolvedFor({ kind: 'work', search: null })
+        ?.catastropheMargin,
+    ).toBe(0.25);
+
+    for (const catastropheMargin of [0, -0.1, 1.5, Number.NaN]) {
+      expect(() => LineSearchPolicy.of({ catastropheMargin })).toThrow(
+        'Search catastrophe_margin must be above 0 and at most 1.',
+      );
+    }
   });
 
   it('takes from 1 to 20 requested tests a day', () => {

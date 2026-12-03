@@ -1,3 +1,4 @@
+import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import { CHECK_SKIPS } from '@replays/application/rendering/task-rows';
@@ -7,6 +8,7 @@ import type {
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
 import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -36,6 +38,7 @@ export interface PickedResult {
   readonly liveCostPerRun: number | null;
   readonly currency: string;
   readonly flags: readonly string[];
+  readonly proof: CandidateProof | null;
 }
 
 const changeOf = (picked: PickedResult): string =>
@@ -59,7 +62,7 @@ const RESULT_OF: Readonly<
   success: gainOf,
   cost: costOf,
   pattern: (picked) =>
-    `${gainOf(picked)}. It showed the pattern on fewer of its tasks than the live config`,
+    `${gainOf(picked)}. It showed the pattern on significantly fewer of its held-out tasks than the live config`,
 };
 
 const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
@@ -84,6 +87,12 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'The candidate that showed the pattern less often succeeded clearly less often than the live config.',
   'needs-a-person':
     'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+  'pattern-not-proven':
+    'No candidate showed the pattern on significantly fewer of its held-out tasks than the live config, by a sign test corrected for the candidates the search tested.',
+  'catastrophic-loss':
+    'The best candidate may succeed less often than the live config on the control tasks by more than the line’s catastrophe margin allows.',
+  'control-underpowered':
+    'Too few control tasks were compared to bound how much success the best candidate could lose against the live config.',
 };
 
 export interface FlaggedCandidate {
@@ -157,6 +166,11 @@ export interface SearchSummary {
   };
   readonly checks: ReplayChecks;
   readonly flagged: readonly FlaggedCandidate[];
+  // What the strict gate measured for each candidate it tested.
+  readonly proofs: readonly {
+    readonly name: string;
+    readonly proof: CandidateProof;
+  }[];
 }
 
 const counted = (count: number, one: string, many: string): string =>
@@ -350,6 +364,7 @@ export const SearchResultWording = {
       points: [
         changeOf(picked),
         RESULT_OF[picked.objective](picked),
+        ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...picked.flags,
       ],
     };
@@ -373,6 +388,10 @@ export const SearchResultWording = {
       points: [
         declineOf(reason, summary),
         ...(reason === 'needs-a-person' ? flaggedOf(summary.flagged) : []),
+        ...summary.proofs.map(
+          (each) =>
+            `Candidate ${each.name}: ${proofLinesOf(each.proof).join(' ')}`,
+        ),
         ...resultsOf(summary, results),
       ],
     };

@@ -441,6 +441,9 @@ describe('the improve-station chat testing its change', () => {
             /^(No candidate did better than the live config on the (searched|held-out) tasks|Inconclusive: compared on \d tasks? \(needs 5\), so it is not known whether a candidate does better than the live config)\.$/,
           ),
           expect.stringMatching(
+            /^Candidate worse: Gate \(b\), success on \d+ control tasks?: /,
+          ),
+          expect.stringMatching(
             /^Live config: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\.$/,
           ),
           expect.stringMatching(

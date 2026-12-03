@@ -3,6 +3,7 @@ import type {
   ReplayedBaselineDto,
   ReplayedCandidateDto,
   ReplayedCandidatesDto,
+  ReplayedProofDto,
   ReplayedSearchDto,
   ReplayedSearchVerdictDto,
   ReplayedSeedDto,
@@ -41,6 +42,7 @@ import {
   taskComparisons,
   usageChangeOf,
 } from '@replays/domain/services/replay-results';
+import { proofFor } from '@replays/domain/services/search-proofs';
 import { scoredOn, scoresOf } from '@replays/domain/services/search-scores';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import {
@@ -48,6 +50,7 @@ import {
   shownOverLive,
 } from '@replays/domain/services/shown-over-live';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -118,6 +121,20 @@ const verdictView = (
         needed: null,
       };
 };
+
+const proofView = (proof: CandidateProof | null): ReplayedProofDto | null =>
+  proof && {
+    pattern: proof.pattern && { ...proof.pattern },
+    control: {
+      tasks: proof.control.tasks,
+      needed: proof.control.needed,
+      margin: proof.control.margin,
+      discordance: proof.control.discordance,
+      loss: proof.control.loss,
+      bound: proof.control.bound,
+      verdict: proof.control.verdict,
+    },
+  };
 
 const timeOf = (at: string | null): number =>
   nonEmpty(at) ? new Date(at).getTime() : Number.NEGATIVE_INFINITY;
@@ -342,6 +359,7 @@ const searchedOf = (
           startedAt: search.startedAt.toISOString(),
           stopReason: search.stopReason,
           verdict: verdictView(search.pick),
+          proof: proofView(proofFor(search.pick?.proofs, each.candidateId)),
           seed: {
             successRate: scores.seed.searchScore,
             interval: intervalView(scores.seed.searchInterval),

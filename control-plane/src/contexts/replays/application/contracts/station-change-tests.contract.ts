@@ -55,6 +55,7 @@ export const STATION_CHANGE_REFUSALS = [
   'replay-off-live',
   'replay-uncalibrated',
   'calibrating',
+  'control-underpowered',
 ] as const satisfies readonly StationChangeRefusal[];
 
 export interface StationChangeTestScope {

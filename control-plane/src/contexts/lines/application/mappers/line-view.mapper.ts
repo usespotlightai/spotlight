@@ -47,6 +47,7 @@ const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
     repeats: policy.repeats,
     objective: policy.objective,
     requestsPerDay: policy.requestsPerDay,
+    catastropheMargin: policy.catastropheMargin,
   };
 
 const stationOf = (

@@ -1,4 +1,5 @@
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 
 export const SEARCH_PICK_DECLINES = [
   'no-candidate',
@@ -13,15 +14,19 @@ export const SEARCH_PICK_DECLINES = [
   'pattern-not-dropped',
   'success-regressed',
   'needs-a-person',
+  'pattern-not-proven',
+  'catastrophic-loss',
+  'control-underpowered',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];
 
-export type SearchPick =
+export type SearchPick = (
   | { readonly outcome: 'picked'; readonly candidateId: CandidateId }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
       // Inconclusive only: the most tasks a candidate was compared with the live config on.
       readonly compared?: number;
-    };
+    }
+) & { readonly proofs?: readonly CandidateProof[] };

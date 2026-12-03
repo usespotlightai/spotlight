@@ -1,5 +1,6 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
 
 export type CandidateStage =
@@ -13,12 +14,14 @@ export type CandidateStage =
 const REGRESSED: readonly SearchPickDecline[] = [
   'over-regression-limit',
   'success-regressed',
+  'catastrophic-loss',
 ];
 
 // A held-out candidate that was not better there.
 const NOT_BETTER: readonly SearchPickDecline[] = [
   'no-held-out-gain',
   'pattern-not-dropped',
+  'pattern-not-proven',
   'not-cheaper',
 ];
 
@@ -32,6 +35,17 @@ const declinedStage = (
   }
 
   return alone && NOT_BETTER.includes(reason) ? 'gate-failed' : 'not-picked';
+};
+
+// The gate's own statistics say it of each held-out candidate, where the decline names only the best one.
+const provenStage = (
+  proof: CandidateProof | undefined,
+): CandidateStage | null => {
+  if (proof?.control.verdict === 'broken') {
+    return 'gate-regressed';
+  }
+
+  return proof?.pattern && !proof.pattern.passes ? 'gate-failed' : null;
 };
 
 /** How far each candidate whose searched replay finished got in an ended search: dropped at the screen, held out and failed or broke the station there, or picked. */
@@ -58,6 +72,19 @@ export const candidateStagesOf = (
     const heldOut = search.heldOut.some((each) =>
       each.candidateId.equals(candidateId),
     );
+
+    const proven = heldOut
+      ? provenStage(
+          pick.proofs?.find((each) => each.candidateId.equals(candidateId)),
+        )
+      : null;
+
+    if (pick.outcome === 'picked' && pick.candidateId.equals(candidateId)) {
+      return { candidateId, stage: 'picked' };
+    }
+    if (proven) {
+      return { candidateId, stage: proven };
+    }
 
     // A pattern search may pick a candidate it judged on its searched replays alone.
     if (pick.outcome === 'picked') {

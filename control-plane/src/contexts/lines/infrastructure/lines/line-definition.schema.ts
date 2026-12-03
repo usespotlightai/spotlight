@@ -144,6 +144,7 @@ const lineSearchSchema = z.object({
   onAlert: z.boolean().optional(),
   cooldown: z.string().optional(),
   requestsPerDay: z.number().optional(),
+  catastropheMargin: z.number().optional(),
 });
 
 const maintenanceSchema = z.object({

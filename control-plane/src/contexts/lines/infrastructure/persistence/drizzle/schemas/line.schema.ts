@@ -56,6 +56,7 @@ export interface LineSearchRow {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay?: number;
+  readonly catastropheMargin?: number;
 }
 
 export interface StationSearchRow {
