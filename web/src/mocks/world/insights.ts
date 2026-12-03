@@ -67,7 +67,6 @@ const actionsOf = (run: HistoryRun): number =>
   (run.humanAction ? 1 : 0) +
   run.calls.filter((call) => call.dismissed !== null).length;
 
-// What the runs around the task runs cost, against the task runs: change stacks, judging, replays and searches.
 const AROUND_TASK_RUNS = [
   { purpose: 'change-review', cost: 0.85, runs: 1.4 },
   { purpose: 'replays', cost: 0.7, runs: 1 },
@@ -98,20 +97,15 @@ const purposesOf = (runs: readonly HistoryRun[]): PurposeSliceResponseDto[] => {
     .sort((one, other) => other.amount - one.amount);
 };
 
-const paidForOf = (runs: readonly HistoryRun[]): number | null => {
-  const purposes = purposesOf(runs);
-
-  return purposes.length === 0
-    ? null
-    : sumOf(purposes.map((each) => each.amount));
-};
+const paidOf = (purposes: readonly PurposeSliceResponseDto[]): number | null =>
+  purposes.length === 0 ? null : sumOf(purposes.map((each) => each.amount));
 
 const headlineOf = (teamId: string, window: Window) => {
   const runs = runsIn(teamId, window);
   const tasks = distinct(runs.map((run) => run.taskId));
   const finished = pullRequestsClosedIn(teamId, window);
   const merged = mergedIn(teamId, window);
-  const spend = paidForOf(runs);
+  const spend = paidOf(purposesOf(runs));
   const actions = runs.reduce((total, run) => total + actionsOf(run), 0);
   const people = distinct(
     tasksOfTeam(teamId)
@@ -317,7 +311,7 @@ export const overviewOf = (
       return {
         day,
         runs: dayRuns.length,
-        spend: moneyOf(paidForOf(dayRuns)),
+        spend: moneyOf(paidOf(purposesOf(dayRuns))),
         unpriced: dayRuns.filter((run) => run.cost === null).length,
         mixedCurrencies: false,
         merged: merged.length,
@@ -895,13 +889,15 @@ export const costOf = (
   const span = spanOf(name);
   const runs = runsIn(teamId, span.now);
   const spend = spendOf(runs);
+  const purposes = purposesOf(runs);
+  const paid = paidOf(purposes);
 
   return {
     period: span.period,
     cost: {
-      spend: moneyOf(paidForOf(runs)),
+      spend: moneyOf(paid),
       runSpend: moneyOf(spend),
-      byPurpose: purposesOf(runs),
+      byPurpose: purposes,
       meteredSpend: moneyOf(meteredOf(runs)),
       unpriced: runs.filter((run) => run.cost === null).length,
       mixedCurrencies: false,
@@ -919,8 +915,8 @@ export const costOf = (
         .sort((one, other) => (other.input ?? -1) - (one.input ?? -1)),
     },
     spendChange: changeOf(
-      paidForOf(runs),
-      paidForOf(runsIn(teamId, span.before)),
+      paid,
+      paidOf(purposesOf(runsIn(teamId, span.before))),
       'neither',
     ),
   };

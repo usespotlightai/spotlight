@@ -78,7 +78,7 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
           <InsightsTile
             label="Task runs and chats"
             value={formatSpend(breakdown.runSpend)}
-            detail="Part of spend; the flow and slices split it"
+            detail="Without change stacks, judging, replays and upkeep"
           />
         )}
         {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
