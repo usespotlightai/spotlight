@@ -62,6 +62,9 @@ export const liveConnectionMachine = (
 ): LiveConnection => {
   switch (live.state) {
     case 'connecting':
+      if (event.type === 'replace') {
+        return { ...live, connection: event.connection };
+      }
       if (event.connection !== live.connection) {
         return live;
       }
@@ -72,6 +75,9 @@ export const liveConnectionMachine = (
         ? { state: 'waiting', delayMs: live.backoffMs }
         : live;
     case 'promoted':
+      if (event.type === 'replace') {
+        return { state: 'promoted', connection: event.connection };
+      }
       if (event.connection !== live.connection) {
         return live;
       }
@@ -92,6 +98,9 @@ export const liveConnectionMachine = (
       }
       return live;
     case 'replacing':
+      if (event.type === 'replace') {
+        return { ...live, next: event.connection };
+      }
       if (event.type === 'ready' && event.connection === live.next) {
         return { state: 'open', connection: live.next };
       }

@@ -52,6 +52,9 @@ describe('liveConnectionMachine', () => {
 
   it.each<[string, LiveConnection, LiveConnectionEvent, LiveConnection]>([
     ['connecting', connecting, ready(1), open],
+    ['connecting', connecting, replace, { ...connecting, connection: 3 }],
+    ['promoted', promoted, replace, { state: 'promoted', connection: 3 }],
+    ['replacing', replacing, replace, { ...replacing, next: 3 }],
     ['connecting', connecting, lost(1), waiting],
     ['connecting', connecting, unanswered(1), waiting],
     ['open', open, replace, { state: 'replacing', connection: 1, next: 3 }],
@@ -92,11 +95,9 @@ describe('liveConnectionMachine', () => {
   });
 
   it.each<[string, LiveConnection, LiveConnectionEvent]>([
-    ['connecting', connecting, replace],
     ['connecting', connecting, reopen],
     ['connecting', connecting, ready(9)],
     ['connecting', connecting, lost(9)],
-    ['promoted', promoted, replace],
     ['promoted', promoted, reopen],
     ['promoted', promoted, ready(1)],
     ['promoted', promoted, lost(1)],
@@ -106,7 +107,6 @@ describe('liveConnectionMachine', () => {
     ['open', open, ready(1)],
     ['open', open, reopen],
     ['open', open, lost(9)],
-    ['replacing', replacing, replace],
     ['replacing', replacing, reopen],
     ['replacing', replacing, ready(1)],
     ['replacing', replacing, lost(9)],

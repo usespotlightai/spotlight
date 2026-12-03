@@ -219,6 +219,20 @@ describe('useLiveStream', () => {
     expect(invalidated).not.toHaveBeenCalled();
   });
 
+  it('opens a new stream in place of one asked to reopen before it was ready', () => {
+    const { stream } = watching();
+
+    act(() => stream.send('resync'));
+
+    expect(stream.closed).toBe(true);
+    expect(streams).toHaveLength(2);
+
+    act(() => streams[1].send('ready', CAUGHT_UP));
+
+    expect(isLive()).toBe(true);
+    expect(streams[1].closed).toBe(false);
+  });
+
   it('refreshes a change once, even when it hears it again', () => {
     const { invalidated, stream } = watching();
     act(() => stream.send('ready', READY));
