@@ -10164,6 +10164,33 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationPassRuleResponseDto = {
+  /**
+   * Claims the judge checks on each run
+   */
+  claims: number;
+  /**
+   * Scored runs whose change the judge found to do what the accepted change did
+   */
+  matchedRuns: number;
+  /**
+   * For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without
+   */
+  claimsMet: Array<number>;
+  /**
+   * The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one
+   */
+  passThreshold: number | null;
+  /**
+   * Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it
+   */
+  succeededAtThreshold: number | null;
+  /**
+   * succeededAtThreshold out of runs
+   */
+  successAtThreshold: number | null;
+};
+
 export type CalibrationReadingResponseDto = {
   /**
    * The replay of the live config it was measured from: the whole replay set, each run at least twice
@@ -10202,6 +10229,10 @@ export type CalibrationReadingResponseDto = {
    * discordantTasks out of pairedTasks
    */
   discordance: number | null;
+  /**
+   * What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured
+   */
+  passRule: CalibrationPassRuleResponseDto | null;
 };
 
 export type StationCalibrationResponseDto = {
