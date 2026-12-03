@@ -325,6 +325,52 @@ func TestMaintenanceOverlayCarriesTheBranchChangesExceptTheCorrectedFiles(t *tes
 	}
 }
 
+func TestMaintenanceCheckTakesAnOverlayInTheCorrectedRepositoryWhenNoCorrectionIsCheckable(t *testing.T) {
+	history := correctedRepository(t)
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "review-comment", Repository: pointer("acme/api"), Path: pointer("src/c.txt")},
+		},
+	})
+	t.Chdir(history.clone)
+
+	for _, named := range []string{"rules/mistake.txt", filepath.Join(history.clone, "rules")} {
+		if err := run([]string{"maintenance", "check", "--overlay", named, "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer)); err != nil {
+			t.Errorf("--overlay %s: %v", named, err)
+		}
+	}
+	if len(api.recorded) != 2 || api.recorded[0].Results[0].Outcome != protocol.MaintenanceNotCheckable {
+		t.Errorf("recorded %+v", api.recorded)
+	}
+
+	outside := filepath.Join(t.TempDir(), "rule.txt")
+	if err := run([]string{"maintenance", "check", "--overlay", outside, "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer)); err == nil ||
+		!strings.Contains(err.Error(), "is outside the clones of the corrected repositories") {
+		t.Errorf("--overlay outside the clone: %v", err)
+	}
+}
+
+func TestMaintenanceCheckRefusesAnOverlayOnlyARepositoryWithNothingCheckableHas(t *testing.T) {
+	history := correctedRepository(t)
+	web := filepath.Join(history.workspace, "web")
+	git(t, history.workspace, "init", "--quiet", web)
+	write(t, web, map[string]string{"rule.txt": "MISTAKE\n"})
+	servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"), Before: pointer(history.before[0]), After: pointer(history.after[0])},
+			{ID: "c2", Source: "review-comment", Repository: pointer("acme/web"), Path: pointer("rule.txt")},
+		},
+	})
+	t.Chdir(history.clone)
+
+	err := run([]string{"maintenance", "check", "--overlay", filepath.Join(web, "rule.txt"), "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer))
+	if err == nil || !strings.Contains(err.Error(), "is outside the clones of the corrected repositories") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 func TestMaintenanceCheckWantsACommandAfterTheMarker(t *testing.T) {
 	servingMaintenance(t, protocol.MaintenanceCorrections{})
 

@@ -133,12 +133,18 @@ func (c *maintenanceChecker) check(corrections []protocol.MaintenanceCorrection)
 	var pending []int
 	found := make([]checkable, len(corrections))
 	named := map[string][]string{}
+	var checkedClones, uncheckedClones []string
 
 	for at, correction := range corrections {
 		repository, before, after := given(correction.Repository), given(correction.Before), given(correction.After)
 		if repository == "" || before == "" || after == "" {
 			results[at] = protocol.MaintenanceResult{
 				CorrectionID: correction.ID, Outcome: protocol.MaintenanceNotCheckable, Paths: correctedPath(correction),
+			}
+			if repository != "" {
+				if clone, err := c.clone(repository); err == nil {
+					uncheckedClones = append(uncheckedClones, clone)
+				}
 			}
 			continue
 		}
@@ -163,6 +169,7 @@ func (c *maintenanceChecker) check(corrections []protocol.MaintenanceCorrection)
 		}
 
 		found[at] = checkable{correction: correction, repository: repository, clone: clone, paths: corrected}
+		checkedClones = append(checkedClones, clone)
 		named[repository] = append(named[repository], corrected...)
 		pending = append(pending, at)
 	}
@@ -179,7 +186,10 @@ func (c *maintenanceChecker) check(corrections []protocol.MaintenanceCorrection)
 		}
 		overlaid[each.repository] = files
 	}
-	if err := c.overlaysUsed(pending, found); err != nil {
+	if len(checkedClones) == 0 {
+		checkedClones = uncheckedClones
+	}
+	if err := c.overlaysUsed(checkedClones); err != nil {
 		return nil, err
 	}
 
@@ -521,15 +531,18 @@ func (c *maintenanceChecker) namedOverlay(clone string) (overlay, error) {
 	return files, nil
 }
 
-func (c *maintenanceChecker) overlaysUsed(pending []int, found []checkable) error {
+func (c *maintenanceChecker) overlaysUsed(clones []string) error {
+	if len(clones) == 0 {
+		return nil
+	}
 	for _, named := range c.overlays {
 		absolute := named
 		if !filepath.IsAbs(absolute) {
 			absolute = filepath.Join(c.here, named)
 		}
 		used := false
-		for _, at := range pending {
-			if _, ok := inside(found[at].clone, absolute); ok {
+		for _, clone := range clones {
+			if _, ok := inside(clone, absolute); ok {
 				used = true
 			}
 		}
