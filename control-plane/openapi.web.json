@@ -5375,6 +5375,69 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/fixed-in-config": {
+      "post": {
+        "description": "The fix is the first change to the config of the pattern's station since the pattern surfaced, or the config applied by now when none shows yet. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
+        "operationId": "fixPatternInConfig",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "422": {
+            "description": "The pattern does not wait for the team, or is not about a station config or the code its agents write"
+          }
+        },
+        "summary": "Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/maintenance": {
       "get": {
         "operationId": "readTaskMaintenance",
@@ -15393,15 +15456,16 @@
           "search",
           "memory",
           "team",
-          "memory-change"
+          "memory-change",
+          "config"
         ],
-        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about"
+        "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it"
       },
       "PatternRouteResponseDto": {
         "type": "object",
         "properties": {
           "kind": {
-            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about",
+            "description": "task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternRouteKind"
@@ -15423,14 +15487,32 @@
             "nullable": true,
             "example": "upkeep_1",
             "description": "The memory review the change waits in"
+          },
+          "by": {
+            "type": "string",
+            "nullable": true,
+            "example": "user_1",
+            "description": "The person who changed the station config by hand"
           }
         },
         "required": [
           "kind",
           "taskId",
           "memoryId",
-          "upkeepId"
+          "upkeepId",
+          "by"
         ]
+      },
+      "PatternFilingKind": {
+        "type": "string",
+        "enum": [
+          "task",
+          "search",
+          "memory",
+          "team",
+          "memory-change"
+        ],
+        "description": "Where filing it sends the fix"
       },
       "HistoryCheckResponseDto": {
         "type": "object",
@@ -15684,7 +15766,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -15888,6 +15970,12 @@
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
           },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
+          },
           "corrections": {
             "type": "array",
             "items": {
@@ -15899,6 +15987,7 @@
           "source",
           "pattern",
           "filingBlock",
+          "configChangedAt",
           "corrections"
         ]
       },
@@ -16215,7 +16304,7 @@
             "description": "Where filing it sends the fix",
             "allOf": [
               {
-                "$ref": "#/components/schemas/PatternRouteKind"
+                "$ref": "#/components/schemas/PatternFilingKind"
               }
             ]
           },
@@ -16307,12 +16396,19 @@
             "nullable": true,
             "example": "slots-full",
             "description": "What stops filing the pattern now: not-waiting when it does not wait for the team, search-asked while a station search for it is being asked for, no-station when the line has no work station to file a task at, slots-full when every maintenance slot of the line holds an open task. Null when it can be filed"
+          },
+          "configChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the config of the pattern's station first changed since the pattern surfaced, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change"
           }
         },
         "required": [
           "source",
           "pattern",
-          "filingBlock"
+          "filingBlock",
+          "configChangedAt"
         ]
       },
       "MaintenanceMeasuresResponseDto": {

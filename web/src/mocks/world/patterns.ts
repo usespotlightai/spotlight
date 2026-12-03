@@ -336,6 +336,7 @@ const seed = (): Record<string, PatternRecord> => ({
         taskId: FIX_TASK_ID,
         memoryId: null,
         upkeepId: null,
+        by: null,
       },
       historyCheck: {
         command: 'npm run lint',
@@ -385,6 +386,7 @@ const seed = (): Record<string, PatternRecord> => ({
         taskId: FILED_FIX_TASK_ID,
         memoryId: null,
         upkeepId: null,
+        by: null,
       },
       historyCheck: {
         command: 'npx vitest run test/migrations',
@@ -1144,11 +1146,17 @@ export const patternDetailOf = (
   const filingBlock = filingBlockOf(record.pattern, records);
 
   return record.pattern.source === 'usage'
-    ? { source: 'usage', pattern: record.pattern, filingBlock }
+    ? {
+        source: 'usage',
+        pattern: record.pattern,
+        filingBlock,
+        configChangedAt: null,
+      }
     : {
         source: 'corrections',
         pattern: record.pattern,
         filingBlock,
+        configChangedAt: null,
         corrections: record.corrections,
       };
 };

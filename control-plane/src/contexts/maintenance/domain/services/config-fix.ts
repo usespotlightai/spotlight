@@ -247,3 +247,48 @@ export const configFixOutcomeOf = (
       }
     : { kind: 'waiting' };
 };
+
+/** A run of a station, and the agent fingerprint of the config it used. */
+interface FingerprintedRun {
+  readonly beganAt: Date;
+  readonly agentFingerprint: string | null;
+}
+
+/**
+ * Whether the runs of a station show another config since a moment.
+ * - changed: just before the first run on another config than the run before the moment, so that run reads as one since the change.
+ * - unchanged: the runs keep that config, so a change made now must show in the runs from here on.
+ * - unknown: no run before shows a config, or the first run on another one may lie before the runs read.
+ */
+export type ConfigChange =
+  | { readonly kind: 'changed'; readonly at: Date }
+  | { readonly kind: 'unchanged' | 'unknown' };
+
+// since: the latest runs since the moment; full when there may be earlier ones that were not read.
+export const configChangeOf = (
+  before: FingerprintedRun | null,
+  since: readonly FingerprintedRun[],
+  full: boolean,
+): ConfigChange => {
+  const was = before?.agentFingerprint ?? null;
+
+  if (was === null) {
+    return { kind: 'unknown' };
+  }
+
+  const changed = since
+    .filter(
+      (each) => each.agentFingerprint !== null && each.agentFingerprint !== was,
+    )
+    .map((each) => each.beganAt.getTime());
+
+  if (changed.length === 0) {
+    return { kind: 'unchanged' };
+  }
+
+  const first = Math.min(...changed);
+
+  return full && !since.some((each) => each.beganAt.getTime() < first)
+    ? { kind: 'unknown' }
+    : { kind: 'changed', at: new Date(first - 1) };
+};
