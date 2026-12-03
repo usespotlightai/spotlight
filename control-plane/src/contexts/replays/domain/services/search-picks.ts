@@ -1,4 +1,5 @@
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { overfitOf } from '@replays/domain/services/overfit';
 import {
   isCheaperAtParity,
@@ -7,6 +8,7 @@ import {
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type {
@@ -19,12 +21,18 @@ type Scored = SearchScores['candidates'][number];
 
 export interface PickConstraints {
   readonly rejected: readonly CandidateId[];
+  // What each candidate's hiding checks kept.
+  readonly hiding: readonly {
+    readonly candidateId: CandidateId;
+    readonly findings: readonly KeptFinding[];
+  }[];
   readonly pullRequestOpen: boolean;
   readonly stationGone: boolean;
 }
 
 export const NO_CONSTRAINTS: PickConstraints = {
   rejected: [],
+  hiding: [],
   pullRequestOpen: false,
   stationGone: false,
 };
@@ -34,6 +42,7 @@ const declineOf = (
   seed: Scored,
   objective: SearchObjective,
   threshold: ReplayThreshold | null,
+  hiding: PickConstraints['hiding'],
 ): SearchPickDecline | null => {
   if (objective === 'success' && candidate.heldOutSignificance !== 'better') {
     return 'no-held-out-gain';
@@ -53,6 +62,13 @@ const declineOf = (
   }
   if (overfitOf(candidate.searchedGain, candidate.heldOutGain) !== null) {
     return 'likely-overfit';
+  }
+  const findings =
+    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
+      ?.findings ?? [];
+
+  if (leftToAPerson(findings, candidate.observability)) {
+    return 'needs-a-person';
   }
 
   return null;
@@ -106,7 +122,9 @@ export const autoPickOf = (
   }
 
   const passing = ranked.filter(
-    (each) => declineOf(each, scores.seed, objective, threshold) === null,
+    (each) =>
+      declineOf(each, scores.seed, objective, threshold, constraints.hiding) ===
+      null,
   );
   const fresh = passing.find(
     (each) =>
@@ -126,6 +144,7 @@ export const autoPickOf = (
     ? { outcome: 'declined', reason: 'rejected-before' }
     : declinedFor(
         scores,
-        declineOf(top, scores.seed, objective, threshold) ?? 'no-candidate',
+        declineOf(top, scores.seed, objective, threshold, constraints.hiding) ??
+          'no-candidate',
       );
 };

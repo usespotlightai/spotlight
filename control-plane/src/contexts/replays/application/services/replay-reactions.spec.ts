@@ -482,6 +482,7 @@ const usageOf = (
     known: true,
     ms: 60_000,
     steps: 12,
+    errors: 1,
     changedLines: 4,
     harnessCost: 0.5,
     harnessCurrency: 'USD',

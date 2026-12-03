@@ -38,6 +38,7 @@ const candidate = (
   onFrontier: null,
   search: null,
   pullRequest: null,
+  checks: { hiding: [], observability: null, needsAPerson: false },
   ...over,
 });
 

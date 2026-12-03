@@ -1,7 +1,9 @@
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { SearchNoticesPort } from '@replays/application/ports/search-notices.port';
+import { flagsOf } from '@replays/application/rendering/candidate-checks.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import {
+  type FlaggedCandidate,
   type PickedResult,
   type RequestedResult,
   type SearchSummary,
@@ -11,6 +13,7 @@ import {
 } from '@replays/application/rendering/search-result-notice';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -24,6 +27,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { replayChecksOf } from '@replays/domain/services/replay-checks';
 import { totalsOf } from '@replays/domain/services/replay-results';
 import { comparedOn } from '@replays/domain/services/search-picks';
@@ -68,7 +72,32 @@ interface Scored {
   readonly search: Search;
   readonly replays: readonly Replay[];
   readonly scores: SearchScores;
+  readonly candidates: readonly Candidate[];
 }
+
+const flaggedOf = ({
+  search,
+  scores,
+  candidates,
+}: Scored): readonly FlaggedCandidate[] =>
+  search.proposals.flatMap((proposal) => {
+    const hiding =
+      candidates.find((each) => each.id.equals(proposal.candidateId))?.search
+        ?.hiding ?? [];
+    const observability =
+      scores.candidates.find((each) =>
+        each.candidateId.equals(proposal.candidateId),
+      )?.observability ?? null;
+
+    return leftToAPerson(hiding, observability)
+      ? [
+          {
+            name: proposal.name.value,
+            flags: flagsOf({ hiding, observability }),
+          },
+        ]
+      : [];
+  });
 
 export class NoticeSearchResults {
   constructor(
@@ -171,6 +200,36 @@ export class NoticeSearchResults {
     });
   }
 
+  async leftToAPerson(event: SearchPickDeclined): Promise<void> {
+    const search =
+      event.reason === 'needs-a-person'
+        ? await this.searches.find(event.searchId)
+        : null;
+
+    if (!search) {
+      return;
+    }
+
+    const flagged = flaggedOf(await this.scored(search));
+    const { lineId, stationId } = search.station;
+
+    if (flagged.length === 0) {
+      return;
+    }
+
+    await this.notices.advise({
+      workspaceId: search.workspaceId,
+      teamId: search.teamId,
+      lineId,
+      stationId,
+      about: `needs a person ${search.id.value}`,
+      ...SearchResultWording.needsAPerson(
+        await this.stationNameOf(search),
+        flagged,
+      ),
+    });
+  }
+
   async skipped(event: StationSearchSkipped): Promise<void> {
     if (!isLastingSkip(event.reason)) {
       return;
@@ -217,6 +276,10 @@ export class NoticeSearchResults {
     );
 
     return {
+      flags: flagsOf({
+        hiding: candidate?.search?.hiding ?? [],
+        observability: picked?.observability ?? null,
+      }),
       objective: search.objective,
       stationName,
       candidateName: pullRequest.candidateName.value,
@@ -294,10 +357,14 @@ export class NoticeSearchResults {
         replays.map((each) => each.outcome()),
         live.minGain,
       ),
+      candidates: await this.candidates.findMany(
+        search.proposals.map((each) => each.candidateId),
+      ),
     };
   }
 
-  private summaryOf({ search, replays, scores }: Scored): SearchSummary {
+  private summaryOf(scored: Scored): SearchSummary {
+    const { search, replays, scores } = scored;
     const seed = replayIn(replays, search.seed.replay.replayId);
 
     return {
@@ -320,6 +387,7 @@ export class NoticeSearchResults {
         spent: spentShareOf(seed),
       },
       checks: replayChecksOf(replays.map((each) => each.outcome())),
+      flagged: flaggedOf(scored),
     };
   }
 
