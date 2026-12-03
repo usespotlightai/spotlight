@@ -9,6 +9,7 @@ import {
   type Pattern,
   fileLabelOf,
   failedFixOf,
+  filesNow,
   filesTask,
   type PatternDecision as Decision,
   type PatternTaskEdit,
@@ -50,10 +51,11 @@ export function PatternDecision({
 }: PatternDecisionProps) {
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
-  // One primary action: filing, while the pattern waits and its last search or fix did not just fail; else the link.
-  const filesFirst = waits && !failedFixOf(pattern);
+  const fileable = waits || filesNow(pattern);
+  // One primary action: filing, while the pattern can be filed and its last search or fix did not just fail; else the link.
+  const filesFirst = fileable && !failedFixOf(pattern);
 
-  if (!waits && link === undefined) {
+  if (!fileable && link === undefined) {
     return null;
   }
 
@@ -78,7 +80,7 @@ export function PatternDecision({
       )}
     </DisabledReasonTooltip>
   );
-  const dismiss = (
+  const dismiss = waits && (
     <Button
       variant="outline"
       disabled={pending}
@@ -108,7 +110,7 @@ export function PatternDecision({
         ) : (
           <>
             {linked}
-            {waits && (
+            {fileable && (
               <>
                 {dismiss}
                 {file}
@@ -117,7 +119,7 @@ export function PatternDecision({
           </>
         )}
       </div>
-      {waits && filesTask(pattern) && (
+      {fileable && filesTask(pattern) && (
         <FilePatternDialog
           teamId={teamId}
           patternId={pattern.id}

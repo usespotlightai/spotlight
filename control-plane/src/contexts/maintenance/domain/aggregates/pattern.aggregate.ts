@@ -52,6 +52,12 @@ const READY_TASKS = 2;
 
 export const READY_WITHIN_MS = 14 * DAY_MS;
 
+export const READY_AT = {
+  seen: READY_CORRECTIONS,
+  tasks: READY_TASKS,
+  withinMs: READY_WITHIN_MS,
+} as const;
+
 export type PatternFilingBlock = 'not-waiting' | 'search-asked';
 
 export const RESOLVED_AFTER_MS = 30 * DAY_MS;
@@ -938,7 +944,7 @@ export class Pattern extends EventRecorder {
     this.usageEvidence('is removed from its station only when found in usage');
 
     return this.s.state === 'watching' ||
-      (this.s.state === 'surfaced' && this.filingBlock(now) !== 'search-asked')
+      (this.s.state === 'surfaced' && this.waitingBlock(now) !== 'search-asked')
       ? this.withdrawn()
       : this;
   }
@@ -994,6 +1000,16 @@ export class Pattern extends EventRecorder {
   }
 
   filingBlock(now: Date): PatternFilingBlock | null {
+    return this.bringsForward ? null : this.waitingBlock(now);
+  }
+
+  private get bringsForward(): boolean {
+    return (
+      this.s.state === 'watching' && this.s.evidence.source === 'corrections'
+    );
+  }
+
+  private waitingBlock(now: Date): PatternFilingBlock | null {
     if (this.s.state !== 'surfaced') {
       return 'not-waiting';
     }
@@ -1028,13 +1044,28 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.with({ searchClaimedAt: now });
+    return this.broughtForward(now).with({ searchClaimedAt: now });
   }
 
   claimReleased(claimedAt: Date): Pattern {
-    return this.holdsClaim(claimedAt)
-      ? this.with({ searchClaimedAt: null })
-      : this;
+    if (!this.holdsClaim(claimedAt)) {
+      return this;
+    }
+
+    return this.broughtForwardBy(claimedAt)
+      ? this.with({
+          state: 'watching',
+          surfacedAt: null,
+          searchClaimedAt: null,
+        })
+      : this.with({ searchClaimedAt: null });
+  }
+
+  private broughtForwardBy(claimedAt: Date): boolean {
+    return (
+      this.s.evidence.source === 'corrections' &&
+      this.s.surfacedAt?.getTime() === claimedAt.getTime()
+    );
   }
 
   filedToSearch(claimedAt: Date, now: Date): Pattern {
@@ -1051,7 +1082,13 @@ export class Pattern extends EventRecorder {
     this.ensureFileable(now);
     this.ensureRouteFits(route);
 
-    return this.settledFiled(route, now);
+    return this.broughtForward(now).settledFiled(route, now);
+  }
+
+  private broughtForward(now: Date): Pattern {
+    return this.bringsForward
+      ? this.with({ state: 'surfaced', surfacedAt: now })
+      : this;
   }
 
   private ensureRouteFits(route: PatternRoute): void {

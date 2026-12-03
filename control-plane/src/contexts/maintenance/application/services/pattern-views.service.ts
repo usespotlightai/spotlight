@@ -15,6 +15,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import {
   type CorrectionEvidence,
   type Pattern,
+  READY_AT,
   RESOLVED_AFTER_MS,
   type UsageEvidence,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -26,6 +27,7 @@ import {
   filingBlockOf,
 } from '@maintenance/domain/services/filing-block';
 import {
+  DAY_MS,
   everyRunCountsAt,
   settlesAt,
   USAGE_DETECTOR_RULES,
@@ -360,6 +362,11 @@ export class PatternViews {
     return {
       ...this.baseOf(pattern, now),
       source: 'corrections',
+      threshold: {
+        seen: READY_AT.seen,
+        tasks: READY_AT.tasks,
+        withinDays: Math.round(READY_AT.withinMs / DAY_MS),
+      },
       historyCheck: check
         ? { command: check.command, at: check.at.toISOString(), ...check.tally }
         : null,

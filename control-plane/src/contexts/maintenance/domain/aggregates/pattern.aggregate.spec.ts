@@ -116,6 +116,55 @@ describe('a pattern from corrections', () => {
     expect(pattern.state).toBe('watching');
   });
 
+  it('lets a person file it while it is still watched: it waits for the team at once, without a notice', () => {
+    const watched = started().joined(member('task_2'), true);
+    watched.pullEvents();
+
+    expect(watched.state).toBe('watching');
+    expect(watched.filingBlock(NOW)).toBeNull();
+    expect(() => watched.ensureFileable(NOW)).not.toThrow();
+
+    const filed = watched.filed(TASK_ROUTE, at(1));
+
+    expect(filed.state).toBe('filed');
+    expect(filed.surfacedAt).toEqual(at(1));
+    expect(kinds(filed)).toEqual(['pattern.settled']);
+  });
+
+  it('lets a person ask for a station search while it is still watched, and keeps the claim', () => {
+    const watched = started(member('task_1'), true, 'station');
+
+    expect(watched.state).toBe('watching');
+
+    const claimed = watched.claimedForSearch(at(1));
+
+    expect(claimed.state).toBe('surfaced');
+    expect(claimed.surfacedAt).toEqual(at(1));
+    expect(claimed.filingBlock(at(1))).toBe('search-asked');
+    expect(kinds(claimed)).toEqual([]);
+    expect(claimed.filedToSearch(at(1), at(1)).state).toBe('fixing');
+  });
+
+  it('goes back to being watched when the station search it asked for does not start', () => {
+    const watched = started(member('task_1'), true, 'station');
+    const released = watched.claimedForSearch(at(1)).claimReleased(at(1));
+
+    expect(released.state).toBe('watching');
+    expect(released.surfacedAt).toBeNull();
+    expect(released.searchClaimedAt).toBeNull();
+    expect(kinds(released)).toEqual([]);
+  });
+
+  it('keeps when it surfaced, and files nothing once it is filed', () => {
+    const ready = surfaced();
+    const surfacedAt = ready.surfacedAt;
+    const filed = ready.filed(TASK_ROUTE, at(1));
+
+    expect(filed.surfacedAt).toEqual(surfacedAt);
+    expect(filed.filingBlock(NOW)).toBe('not-waiting');
+    expect(() => filed.filed(TASK_ROUTE, at(2))).toThrow(InvalidPatternError);
+  });
+
   it('takes each correction once', () => {
     const first = member('task_1');
     const pattern = started(first);
@@ -255,8 +304,10 @@ describe('a pattern from corrections', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });
 
-  it('is filed only once it surfaced', () => {
-    expect(() => started().filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
+  it('is filed only once it surfaced, or while it is watched', () => {
+    expect(() =>
+      surfaced().dismissed(UserId.of('user_1'), NOW).filed(TASK_ROUTE, NOW),
+    ).toThrow(InvalidPatternError);
   });
 
   it('resolves after 30 quiet days of fixing', () => {
@@ -842,6 +893,14 @@ describe('a pattern from usage', () => {
     expect(() => pattern.joined(member('task_1'), true)).toThrow(
       InvalidPatternError,
     );
+  });
+
+  it('is never brought forward by a person while it is watched, since only the runs surface it', () => {
+    const watched = found(findingOf(), false);
+
+    expect(watched.state).toBe('watching');
+    expect(watched.filingBlock(NOW)).toBe('not-waiting');
+    expect(() => watched.filed(TASK_ROUTE, NOW)).toThrow(InvalidPatternError);
   });
 
   it('surfaces with what the detector found, on a line that surfaces patterns', () => {

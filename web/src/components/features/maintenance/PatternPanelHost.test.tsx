@@ -54,6 +54,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: 'task',
+  threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
 });
