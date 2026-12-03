@@ -6,11 +6,13 @@ import {
 import { FixPatternInConfigCommand } from '@maintenance/application/commands/fix-pattern-in-config.command';
 import type {
   GroupingSpendDto,
+  LessonDto,
   LineMaintenanceDto,
   PatternDetailDto,
   PatternMatchDto,
   PatternTaskDraftDto,
 } from '@maintenance/application/dto/maintenance.dto';
+import { ListLessonsQuery } from '@maintenance/application/queries/list-lessons.query';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
 import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
@@ -20,6 +22,7 @@ import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search
 import { FilePatternRequestDto } from '@maintenance/presentation/http/dto/file-pattern.request.dto';
 import {
   GroupingSpendResponseDto,
+  LessonResponseDto,
   PATTERN_DETAIL_SCHEMA,
   type PatternDetailResponseDto,
   PatternFromCorrectionsDetailResponseDto,
@@ -139,6 +142,28 @@ export class MaintenanceController {
         new ReadGroupingSpendQuery(teamId, user.id),
       ),
     );
+  }
+
+  @Get('maintenance/lessons')
+  @ApiOperation({
+    operationId: 'listLessons',
+    summary:
+      'What the outcomes of the team’s station searches taught: each lesson with all its evidence, gate results included, its derived verdict and confidence, and the lesson that supersedes it. Newest evidence first',
+  })
+  @ApiQuery({ name: 'lineId', required: false, type: String })
+  @ApiQuery({ name: 'stationId', required: false, type: String })
+  @ApiOkResponse({ type: LessonResponseDto, isArray: true })
+  async lessons(
+    @Param('teamId') teamId: string,
+    @Query('lineId') lineId: string | undefined,
+    @Query('stationId') stationId: string | undefined,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<LessonResponseDto[]> {
+    const lessons = await this.queryBus.execute<ListLessonsQuery, LessonDto[]>(
+      new ListLessonsQuery(teamId, user.id, lineId ?? null, stationId ?? null),
+    );
+
+    return lessons.map((each) => new LessonResponseDto(each));
   }
 
   @Get('maintenance/patterns')

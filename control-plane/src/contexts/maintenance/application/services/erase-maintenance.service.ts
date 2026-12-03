@@ -3,6 +3,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
+import type { LessonRepository } from '@maintenance/domain/repositories/lesson.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { RunDigestRepository } from '@maintenance/domain/repositories/run-digest.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
@@ -33,6 +34,7 @@ export class EraseMaintenance {
     private readonly groupings: TaskGroupingRepository,
     private readonly spends: GroupingSpendRepository,
     private readonly digests: RunDigestRepository,
+    private readonly lessons: LessonRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -52,6 +54,7 @@ export class EraseMaintenance {
       await removedAll(this.groupings, await this.groupings.ofTeam(teamId));
       await removedAll(this.spends, await this.spends.ofTeam(teamId));
       await removedAll(this.digests, await this.digests.ofTeam(teamId));
+      await removedAll(this.lessons, await this.lessons.ofTeam(teamId));
     });
   }
 
@@ -70,6 +73,10 @@ export class EraseMaintenance {
       await removedAll(
         this.digests,
         await this.digests.ofWorkspace(workspaceId),
+      );
+      await removedAll(
+        this.lessons,
+        await this.lessons.ofWorkspace(workspaceId),
       );
     });
   }

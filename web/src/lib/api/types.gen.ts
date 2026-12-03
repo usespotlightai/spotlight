@@ -5633,6 +5633,102 @@ export type GroupingSpendResponseDto = {
   estimated: number;
 };
 
+export type LessonScope = 'workspace' | 'team' | 'line' | 'station';
+
+export type LessonKind = 'procedure' | 'domain';
+
+/**
+ * The part of the station config the change touched
+ */
+export type LessonComponent = 'hook' | 'script' | 'skill' | 'prompt' | 'memory' | 'tools' | 'model' | 'decisions';
+
+export type LessonDiffResponseDto = {
+  part: string;
+  name: string | null;
+  kind: 'added' | 'removed' | 'changed';
+  was: string | null;
+  now: string | null;
+};
+
+export type LessonChangeResponseDto = {
+  /**
+   * The search candidate that made the change
+   */
+  candidateId: string;
+  hypothesis: string;
+  diff: Array<LessonDiffResponseDto>;
+};
+
+export type LessonSource = 'seed' | 'screen' | 'gate' | 'pick' | 'pull-request' | 'merge' | 'before-after' | 'canary' | 'revert' | 'recurrence';
+
+/**
+ * What it says about the change; null for a note
+ */
+export type LessonVerdict = 'confounded' | 'inconclusive' | 'helped' | 'no-effect' | 'hurt';
+
+export type LessonEvidenceResponseDto = {
+  source: LessonSource;
+  /**
+   * What it points at: a search, a pull request, a canary
+   */
+  ref: string;
+  at: string;
+  /**
+   * False for the gate’s results, which a search’s proposers never see
+   */
+  proposerVisible: boolean;
+  /**
+   * What it says about the change; null for a note
+   */
+  finding: LessonVerdict | null;
+  note: string;
+};
+
+/**
+ * Derived from the evidence; only a canary gives high
+ */
+export type LessonConfidence = 'low' | 'medium' | 'high';
+
+export type LessonResponseDto = {
+  id: string;
+  scope: LessonScope;
+  kind: LessonKind;
+  lineId: string;
+  stationId: string | null;
+  /**
+   * The pattern whose search taught it
+   */
+  patternId: string | null;
+  failureMode: string;
+  /**
+   * The part of the station config the change touched
+   */
+  component: LessonComponent | null;
+  /**
+   * When it applies, in one sentence
+   */
+  cue: string;
+  /**
+   * What to do or avoid, in one sentence
+   */
+  lesson: string;
+  change: LessonChangeResponseDto | null;
+  evidence: Array<LessonEvidenceResponseDto>;
+  /**
+   * Derived from the evidence: the strongest, the newest among equals
+   */
+  verdict: LessonVerdict;
+  /**
+   * Derived from the evidence; only a canary gives high
+   */
+  confidence: LessonConfidence;
+  /**
+   * The lesson with the same scope, failure mode, component and cue that replaces it
+   */
+  supersededBy: string | null;
+  lastEvidenceAt: string;
+};
+
 export type PatternMatchResponseDto = {
   id: string;
   lineId: string;
@@ -20309,6 +20405,35 @@ export type ReadGroupingSpendResponses = {
 };
 
 export type ReadGroupingSpendResponse = ReadGroupingSpendResponses[keyof ReadGroupingSpendResponses];
+
+export type ListLessonsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    stationId?: string;
+    lineId?: string;
+  };
+  url: '/teams/{teamId}/maintenance/lessons';
+};
+
+export type ListLessonsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ListLessonsResponses = {
+  200: Array<LessonResponseDto>;
+};
+
+export type ListLessonsResponse = ListLessonsResponses[keyof ListLessonsResponses];
 
 export type SearchTeamPatternsData = {
   body?: never;

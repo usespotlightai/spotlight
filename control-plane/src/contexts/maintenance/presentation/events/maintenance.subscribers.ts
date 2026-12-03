@@ -4,7 +4,9 @@ import type { EraseMaintenance } from '@maintenance/application/services/erase-m
 import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
@@ -124,6 +126,7 @@ export const maintenanceSubscribers = (
   erasing: EraseMaintenance,
   digesting: DigestRuns,
   proofs: FixProofs,
+  learning: LearnLessons,
 ): readonly DomainEventSubscriber[] => [
   subscribing<TaskNotedIntegrationEvent>(
     'maintenance.record-correction-from-message',
@@ -345,6 +348,27 @@ export const maintenanceSubscribers = (
     'maintenance.follow-through-on-settled-config-pull-request',
     [CONFIG_PULL_REQUEST_SETTLED],
     (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
+  ),
+  subscribing<SearchSettledIntegrationEvent>(
+    'maintenance.learn-from-settled-search',
+    [SEARCH_SETTLED],
+    (event) => learning.searchSettled(event.searchId),
+  ),
+  subscribing<ConfigPullRequestSettledIntegrationEvent>(
+    'maintenance.learn-from-settled-config-pull-request',
+    [CONFIG_PULL_REQUEST_SETTLED],
+    (event) => learning.pullRequestSettled(event.pullRequestId),
+  ),
+  subscribing<PatternChangeJudged>(
+    'maintenance.learn-from-judged-change',
+    ['pattern.change-judged'],
+    (event) => learning.changeJudged(event),
+  ),
+  subscribing<PatternReopened>(
+    'maintenance.learn-from-reopened-pattern',
+    ['pattern.reopened'],
+    (event, record) =>
+      learning.reopened(event.patternId, event.fixedIn, record.recordedAt),
   ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',

@@ -4,6 +4,7 @@ import type { EraseMaintenance } from '@maintenance/application/services/erase-m
 import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import type { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
@@ -42,6 +43,7 @@ const recordingComments = () => {
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
+    partial<LearnLessons>({}),
   ).find(
     (each) => each.name === 'maintenance.record-correction-from-review-comment',
   );
@@ -100,6 +102,7 @@ const recordingReviews = () => {
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
+    partial<LearnLessons>({}),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
@@ -178,6 +181,7 @@ const erasingLines = () => {
     partial<EraseMaintenance>({ lineDeleted }),
     partial<DigestRuns>({}),
     partial<FixProofs>({}),
+    partial<LearnLessons>({}),
   ).find(
     (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
   );
@@ -238,6 +242,7 @@ describe('maintenance digesting runs', () => {
       partial<EraseMaintenance>({}),
       partial<DigestRuns>({ usageRecorded }),
       partial<FixProofs>({}),
+      partial<LearnLessons>({}),
     ).find((each) => each.name === 'maintenance.digest-run-of-recorded-usage');
 
     if (!subscriber) {

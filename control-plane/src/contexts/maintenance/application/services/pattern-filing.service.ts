@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { addressedOf } from '@maintenance/application/services/addressed-patterns';
+import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
@@ -88,6 +89,7 @@ export class PatternFiling {
     private readonly lines: LinesPort,
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
+    private readonly lessons: BriefLessons,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -380,6 +382,7 @@ export class PatternFiling {
           finding,
           source,
           pattern.fixRevert,
+          await this.lessons.forPattern(pattern, pattern.searchedStation),
         ),
         agentCommands: USAGE_MAINTENANCE_AGENT_COMMANDS,
       };
@@ -397,6 +400,7 @@ export class PatternFiling {
         await this.taskNamesOf(corrections),
         source,
         addressed,
+        await this.lessons.forPattern(pattern, pattern.searchedStation),
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };

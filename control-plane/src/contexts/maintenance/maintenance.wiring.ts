@@ -114,6 +114,10 @@ import {
   type RunTrailsPort,
 } from '@maintenance/application/ports/run-trails.port';
 import {
+  SEARCH_OUTCOMES as MAINTENANCE_SEARCH_OUTCOMES,
+  type SearchOutcomesPort as MaintenanceSearchOutcomesPort,
+} from '@maintenance/application/ports/search-outcomes.port';
+import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@maintenance/application/ports/station-runs.port';
@@ -130,6 +134,7 @@ import {
   type UsageRunsPort,
 } from '@maintenance/application/ports/usage-runs.port';
 import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
+import { ListLessonsHandler } from '@maintenance/application/queries/handlers/list-lessons.handler';
 import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
 import { ReadGroupingSpendHandler } from '@maintenance/application/queries/handlers/read-grouping-spend.handler';
@@ -137,6 +142,7 @@ import { ReadPatternTaskDraftHandler } from '@maintenance/application/queries/ha
 import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
 import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/handlers/read-task-maintenance.handler';
 import { SearchTeamPatternsHandler } from '@maintenance/application/queries/handlers/search-team-patterns.handler';
+import { ListLessonsQuery } from '@maintenance/application/queries/list-lessons.query';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
 import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
@@ -145,6 +151,7 @@ import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
+import { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import { CanaryPatternReadings } from '@maintenance/application/services/canary-pattern-readings.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
@@ -154,6 +161,7 @@ import { EraseMaintenance } from '@maintenance/application/services/erase-mainte
 import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
@@ -170,6 +178,10 @@ import {
   GROUPING_SPENDS,
   type GroupingSpendRepository,
 } from '@maintenance/domain/repositories/grouping-spend.repository';
+import {
+  LESSONS,
+  type LessonRepository,
+} from '@maintenance/domain/repositories/lesson.repository';
 import {
   PATTERNS,
   type PatternRepository,
@@ -199,6 +211,8 @@ import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter'
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
+import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
+import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
@@ -208,6 +222,7 @@ import { AssistCorrectionGrouper } from '@maintenance/infrastructure/grouping/as
 import { DrizzleUsageDigests } from '@maintenance/infrastructure/persistence/drizzle/readers/usage-digests.reader';
 import { DrizzleCorrectionRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/correction.repository';
 import { DrizzleGroupingSpendRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/grouping-spend.repository';
+import { DrizzleLessonRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/lesson.repository';
 import { DrizzlePatternRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/pattern.repository';
 import { DrizzleRunDigestRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/run-digest.repository';
 import { DrizzleTaskGroupingRepository } from '@maintenance/infrastructure/persistence/drizzle/repositories/task-grouping.repository';
@@ -236,6 +251,11 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
+import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
+import {
+  SEARCH_OUTCOMES,
+  type SearchOutcomesPort,
+} from '@replays/application/ports/search-outcomes.port';
 import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
@@ -466,6 +486,46 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   { provide: TASK_GROUPINGS, useClass: DrizzleTaskGroupingRepository },
   { provide: GROUPING_SPENDS, useClass: DrizzleGroupingSpendRepository },
   { provide: RUN_DIGESTS, useClass: DrizzleRunDigestRepository },
+  { provide: LESSONS, useClass: DrizzleLessonRepository },
+  {
+    provide: MAINTENANCE_SEARCH_OUTCOMES,
+    inject: [SEARCH_OUTCOMES],
+    useFactory: (outcomes: SearchOutcomesPort) => new SearchOutcomes(outcomes),
+  },
+  {
+    provide: BriefLessons,
+    inject: [LESSONS, PATTERNS, CLOCK],
+    useFactory: (
+      lessons: LessonRepository,
+      patterns: PatternRepository,
+      clock: ClockPort,
+    ) => new BriefLessons(lessons, patterns, clock),
+  },
+  {
+    provide: SEARCH_LESSONS,
+    inject: [BriefLessons, LOGGER],
+    useFactory: (lessons: BriefLessons, logger: LoggerPort) =>
+      new SearchLessons(lessons, logger),
+  },
+  {
+    provide: LearnLessons,
+    inject: [
+      LESSONS,
+      PATTERNS,
+      MAINTENANCE_SEARCH_OUTCOMES,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      lessons: LessonRepository,
+      patterns: PatternRepository,
+      outcomes: MaintenanceSearchOutcomesPort,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) => new LearnLessons(lessons, patterns, outcomes, ids, clock, transaction),
+  },
   {
     provide: DigestRuns,
     inject: [RUN_TRAILS, RUN_DIGESTS, CLOCK, LOGGER, ERROR_REPORTS],
@@ -622,13 +682,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternFiling,
-    inject: [PATTERNS, CORRECTIONS, LINES, WORK, ROUTES, CLOCK, TRANSACTION],
+    inject: [
+      PATTERNS,
+      CORRECTIONS,
+      LINES,
+      WORK,
+      ROUTES,
+      BriefLessons,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
       patterns: PatternRepository,
       corrections: CorrectionRepository,
       lines: LinesPort,
       work: WorkPort,
       routes: RoutesPort,
+      lessons: BriefLessons,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -638,6 +708,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         lines,
         work,
         routes,
+        lessons,
         clock,
         transaction,
       ),
@@ -845,6 +916,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       TASK_GROUPINGS,
       GROUPING_SPENDS,
       RUN_DIGESTS,
+      LESSONS,
       CLOCK,
       TRANSACTION,
     ],
@@ -854,6 +926,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       groupings: TaskGroupingRepository,
       spends: GroupingSpendRepository,
       digests: RunDigestRepository,
+      lessons: LessonRepository,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -863,6 +936,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         groupings,
         spends,
         digests,
+        lessons,
         clock,
         transaction,
       ),
@@ -900,6 +974,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     MaintenanceAccess,
     GROUPING_SPENDS,
     CLOCK,
+  ]),
+  ...bindQueryHandler(ListLessonsQuery, ListLessonsHandler, [
+    MaintenanceAccess,
+    LESSONS,
   ]),
   ...bindQueryHandler(SearchTeamPatternsQuery, SearchTeamPatternsHandler, [
     MaintenanceAccess,
@@ -960,6 +1038,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       EraseMaintenance,
       DigestRuns,
       FixProofs,
+      LearnLessons,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -971,6 +1050,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       erasing: EraseMaintenance,
       digesting: DigestRuns,
       proofs: FixProofs,
+      learning: LearnLessons,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -982,6 +1062,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           erasing,
           digesting,
           proofs,
+          learning,
         ),
       );
       return true;

@@ -12,6 +12,7 @@ import type {
   FiledMaintenanceTask,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
@@ -138,6 +139,7 @@ const filing = (pattern: Pattern) => {
       lines,
       work,
       routes,
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (work) => work() },
     ),
@@ -275,6 +277,7 @@ const checksFiling = (input: {
       lines,
       work,
       partial<RoutesPort>({}),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -588,6 +591,7 @@ const rememberingFiling = (pattern: Pattern) => {
           return 'memory_proposed';
         },
       }),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -691,6 +695,7 @@ const watchedFiling = (
           mergedSince.filter((each) => each.mergedAt > since),
       }),
       partial<RoutesPort>({}),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -889,6 +894,7 @@ const searchFiling = (input: {
         },
       }),
       routes,
+      noLessons,
       { now: () => clock.at, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
