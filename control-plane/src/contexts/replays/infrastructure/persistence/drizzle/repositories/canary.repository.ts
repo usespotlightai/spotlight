@@ -76,6 +76,7 @@ const toCanary = (row: CanaryRow): Canary =>
     candidateId: CandidateId.of(row.candidateId),
     basedOn: StationFingerprint.of(row.basedOn),
     proposing: StationFingerprint.of(row.proposing),
+    commit: row.commit,
     plan: {
       share: row.share,
       margin: row.margin,
@@ -160,6 +161,7 @@ export class DrizzleCanaryRepository implements CanaryRepository {
           candidateId: added.candidateId.value,
           basedOn: added.basedOn.value,
           proposing: added.proposing.value,
+          commit: added.commit,
           share: plan.share,
           margin: plan.margin,
           alpha: plan.alpha,

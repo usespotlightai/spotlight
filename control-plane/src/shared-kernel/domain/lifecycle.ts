@@ -30,9 +30,6 @@ export type Transitions<S extends string, E extends string> = {
   readonly [K in E]: Transition<S>;
 };
 
-export type EventOf<L extends { readonly transitions: object }> =
-  keyof L['transitions'] & string;
-
 export interface Lifecycle<
   S extends string,
   E extends string,

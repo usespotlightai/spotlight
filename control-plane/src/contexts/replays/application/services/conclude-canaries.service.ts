@@ -75,6 +75,7 @@ export class ConcludeCanaries {
     }
 
     const url = pullRequest.url?.value ?? null;
+    const open = pullRequest.current === 'opened';
     const notify = (headline: string, more: readonly string[] = []) =>
       this.notices.notify({
         workspaceId: event.workspaceId,
@@ -90,22 +91,32 @@ export class ConcludeCanaries {
     switch (event.state) {
       case 'passed':
         await notify(
-          (await this.merged(event))
+          (await this.merged(canary))
             ? 'The canary passed and Spotlight merged the config pull request'
-            : 'The canary passed: merge the config pull request',
+            : open
+              ? 'The canary passed: merge the config pull request'
+              : 'The canary passed',
         );
         return;
-      case 'failed':
-        await this.closeAfterCanary(event.pullRequestId);
-        await notify(
+      case 'failed': {
+        const closing = await this.closeAfterCanary(event.pullRequestId);
+        const why =
           event.because === 'costlier'
-            ? 'The canary failed: the new config cost more than its ceiling allows, so Spotlight closed its pull request'
-            : 'The canary failed: the new config did worse than live, so Spotlight closed its pull request',
-          [
-            'The station will not try this config again against the same live config.',
-          ],
+            ? 'the new config cost more than its ceiling allows'
+            : 'the new config did worse than live';
+
+        await notify(
+          closing
+            ? `The canary failed: ${why}, so Spotlight closes its pull request`
+            : `The canary failed: ${why}`,
+          closing
+            ? [
+                'The station will not try this config again against the same live config.',
+              ]
+            : [],
         );
         return;
+      }
       case 'inconclusive':
         await notify(
           'The canary ended without a clear answer: the pull request is yours to merge or close',
@@ -182,14 +193,14 @@ export class ConcludeCanaries {
     }
   }
 
-  private async merged(event: CanaryEnded): Promise<boolean> {
-    if (event.onPass !== 'merge') {
+  private async merged(canary: Canary): Promise<boolean> {
+    if (canary.plan.onPass !== 'merge') {
       return false;
     }
 
-    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+    const pullRequest = await this.pullRequests.find(canary.pullRequestId);
     const at = pullRequest?.hostPullRequest;
-    const head = pullRequest?.lastCommit ?? null;
+    const head = canary.commit;
 
     if (!pullRequest || !at || head === null) {
       return false;
@@ -217,7 +228,8 @@ export class ConcludeCanaries {
     }
   }
 
-  private closeAfterCanary(id: ConfigPullRequestId): Promise<void> {
+  // True when Spotlight closes it now or already did; false when it was no longer open.
+  private closeAfterCanary(id: ConfigPullRequestId): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
       const closing = pullRequest?.closeAfterCanary(this.clock.now());
@@ -225,6 +237,8 @@ export class ConcludeCanaries {
       if (pullRequest && closing && closing !== pullRequest) {
         await this.pullRequests.save(closing);
       }
+
+      return closing?.closedBecause === 'canary-failed';
     });
   }
 }

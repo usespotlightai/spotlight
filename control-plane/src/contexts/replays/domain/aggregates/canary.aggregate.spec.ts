@@ -32,6 +32,7 @@ const started = (over: { basedOn?: string; share?: number } = {}) =>
     candidateId: CandidateId.of('candidate_1'),
     basedOn: StationFingerprint.of(over.basedOn ?? 'a'.repeat(64)),
     proposing: StationFingerprint.of('b'.repeat(64)),
+    commit: 'commit_1',
     plan: {
       share: over.share ?? 0.3,
       margin: 0.05,

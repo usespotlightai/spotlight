@@ -488,6 +488,7 @@ describe('a canary', () => {
           candidateId: kept.candidateId,
           basedOn: kept.basedOn,
           proposing: kept.proposing,
+          commit: kept.commit,
           plan: kept.plan,
           approval: { by: 'review', login: 'someone-else' },
           at: new Date(),

@@ -56,6 +56,8 @@ interface State {
   readonly candidateId: CandidateId;
   readonly basedOn: StationFingerprint;
   readonly proposing: StationFingerprint;
+  // The head commit of the pull request when it started: the only commit Spotlight merges after it passed.
+  readonly commit: string | null;
   readonly plan: CanaryPlan;
   readonly approval: CanaryApproval;
   readonly startedAt: Date;
@@ -132,6 +134,7 @@ export class Canary extends EventRecorder {
     candidateId: CandidateId;
     basedOn: StationFingerprint;
     proposing: StationFingerprint;
+    commit: string | null;
     plan: CanaryPlan;
     approval: CanaryApproval;
     at: Date;
@@ -144,6 +147,7 @@ export class Canary extends EventRecorder {
       candidateId: input.candidateId,
       basedOn: input.basedOn,
       proposing: input.proposing,
+      commit: input.commit,
       plan: input.plan,
       approval: input.approval,
       startedAt: input.at,
@@ -205,6 +209,10 @@ export class Canary extends EventRecorder {
 
   get proposing(): StationFingerprint {
     return this.state.proposing;
+  }
+
+  get commit(): string | null {
+    return this.state.commit;
   }
 
   get plan(): CanaryPlan {

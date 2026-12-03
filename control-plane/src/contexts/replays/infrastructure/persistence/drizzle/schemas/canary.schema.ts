@@ -44,6 +44,7 @@ export const canary = pgTable(
     candidateId: text('candidate_id').notNull(),
     basedOn: text('based_on').notNull(),
     proposing: text('proposing').notNull(),
+    commit: text('commit'),
     share: doublePrecision('share').notNull(),
     margin: doublePrecision('margin').notNull(),
     alpha: doublePrecision('alpha').notNull(),

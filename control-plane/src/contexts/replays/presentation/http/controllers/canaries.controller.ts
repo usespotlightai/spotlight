@@ -14,7 +14,6 @@ import {
   ConventionalApiController,
 } from '@platform/http/resources/conventional-api';
 import { respondUpdated } from '@platform/http/resources/resource-responses';
-import type { CanaryStarted } from '@replays/application/commands/handlers/start-canary.handler';
 import { StartCanaryCommand } from '@replays/application/commands/start-canary.command';
 import { StopCanaryCommand } from '@replays/application/commands/stop-canary.command';
 import type { CanaryDto } from '@replays/application/dto/canaries.dto';
@@ -102,18 +101,18 @@ export class CanariesController {
     @Param('pullRequestId') pullRequestId: string,
     @CurrentActor() actor: Actor,
   ): Promise<CanaryResponseDto> {
-    const started = await this.commandBus.execute<
-      StartCanaryCommand,
-      CanaryStarted
-    >(new StartCanaryCommand(teamId, pullRequestId, actor));
-
-    if (started.outcome === 'forbidden') {
-      return respondUpdated(KIND, started, async () => {
-        throw new Error('unreachable');
-      });
-    }
-
-    return new CanaryResponseDto(started.canary);
+    return respondUpdated(
+      KIND,
+      await this.commandBus.execute<StartCanaryCommand, ResourceUpdated>(
+        new StartCanaryCommand(teamId, pullRequestId, actor),
+      ),
+      async (canaryId) =>
+        new CanaryResponseDto(
+          await this.queryBus.execute<ReadCanaryQuery, CanaryDto>(
+            new ReadCanaryQuery(teamId, canaryId, actor.principal),
+          ),
+        ),
+    );
   }
 
   @Post('canaries/:canaryId/stop')

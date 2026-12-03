@@ -67,8 +67,11 @@ export interface CanaryReading {
   readonly decision: CanaryDecision;
 }
 
-// Neither arm decides anything before it has this many settled runs.
+// Neither arm decides anything before it has this many settled runs, and this many with a known cost for the cost ceiling.
 export const CANARY_LEAST_SETTLED = 20;
+
+// A run settles once a person labelled it, its task moved on, or the label wait ran out, so an arm that settles more slowly is read on fewer of its runs. Nothing is decided until most runs of each arm settled.
+const LEAST_SETTLED_SHARE = 0.8;
 
 // The run count the confidence sequence is tightest at.
 const TIGHTEST_AT = 200;
@@ -169,14 +172,17 @@ const decisionOf = (
   extraCost: number,
   terms: CanaryTerms,
 ): CanaryDecision => {
+  const unsettled = [live, variant].some(
+    (arm) =>
+      arm.settled < CANARY_LEAST_SETTLED ||
+      arm.settled < LEAST_SETTLED_SHARE * arm.runs,
+  );
+
+  if (unsettled) {
+    return { kind: 'continue' };
+  }
   if (extraCost > terms.ceiling) {
     return { kind: 'fail', on: 'cost' };
-  }
-  if (
-    live.settled < CANARY_LEAST_SETTLED ||
-    variant.settled < CANARY_LEAST_SETTLED
-  ) {
-    return { kind: 'continue' };
   }
 
   const worse = guards.find((each) => each.lower > terms.margin);
@@ -207,10 +213,15 @@ export const canaryReadingOf = (
 
     return reading ? [reading] : [];
   });
-  // What the variant's runs cost over what live's cost on average, once live has a cost to compare with.
+  // What the variant's runs cost over the same number of live runs, once both arms have enough costs to average.
   const extraCost =
-    live.costed > 0
-      ? Math.max(0, variant.spent - variant.costed * (live.spent / live.costed))
+    live.costed >= CANARY_LEAST_SETTLED &&
+    variant.costed >= CANARY_LEAST_SETTLED
+      ? Math.max(
+          0,
+          variant.costed *
+            (variant.spent / variant.costed - live.spent / live.costed),
+        )
       : 0;
 
   return {

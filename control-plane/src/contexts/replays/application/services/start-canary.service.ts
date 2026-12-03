@@ -108,6 +108,7 @@ export class StartCanary {
       candidateId: pullRequest.candidateId,
       basedOn,
       proposing,
+      commit: pullRequest.lastCommit,
       plan: {
         share: settings.share,
         margin: settings.margin,

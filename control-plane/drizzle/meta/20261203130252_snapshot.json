@@ -1,5 +1,5 @@
 {
-  "id": "f94e3335-fb5f-43b5-b3e3-0b46c69c71f3",
+  "id": "1eeee7ae-a48b-49c8-be7b-405615555ecc",
   "prevId": "7e729302-170d-48a2-bcdb-6f3a59b1dc6c",
   "version": "7",
   "dialect": "postgresql",
@@ -13164,6 +13164,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "commit": {
+          "name": "commit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "share": {
           "name": "share",

@@ -1,8 +1,4 @@
 import type { StartCanaryCommand } from '@replays/application/commands/start-canary.command';
-import {
-  type CanaryDto,
-  canaryDtoOf,
-} from '@replays/application/dto/canaries.dto';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import { CanaryRefusedError } from '@replays/domain/exceptions/canary-refused.error';
@@ -10,20 +6,16 @@ import { UnknownCanaryError } from '@replays/domain/exceptions/unknown-canary.er
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import {
-  type Forbidden,
   forbiddenTo,
+  type ResourceUpdated,
 } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 
-export type CanaryStarted =
-  | { readonly outcome: 'started'; readonly canary: CanaryDto }
-  | Forbidden;
-
 // A person approves the config of a search's open pull request to run on a share of its station's live tasks.
 export class StartCanaryHandler implements CommandHandlerPort<
   StartCanaryCommand,
-  CanaryStarted
+  ResourceUpdated
 > {
   constructor(
     private readonly access: ReplaysAccess,
@@ -31,7 +23,7 @@ export class StartCanaryHandler implements CommandHandlerPort<
     private readonly starting: StartCanary,
   ) {}
 
-  async execute(command: StartCanaryCommand): Promise<CanaryStarted> {
+  async execute(command: StartCanaryCommand): Promise<ResourceUpdated> {
     try {
       const access = await this.access.forTeam(
         command.teamId,
@@ -57,7 +49,7 @@ export class StartCanaryHandler implements CommandHandlerPort<
         throw new CanaryRefusedError(started.reason, started.detail);
       }
 
-      return { outcome: 'started', canary: canaryDtoOf(started.canary) };
+      return { outcome: 'updated', id: started.canary.id.value };
     } catch (error) {
       rethrowAsApplicationError(error);
     }

@@ -13,6 +13,7 @@ CREATE TABLE "canary" (
 	"candidate_id" text NOT NULL,
 	"based_on" text NOT NULL,
 	"proposing" text NOT NULL,
+	"commit" text,
 	"share" double precision NOT NULL,
 	"margin" double precision NOT NULL,
 	"alpha" double precision NOT NULL,

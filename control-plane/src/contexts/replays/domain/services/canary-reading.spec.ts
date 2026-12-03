@@ -146,14 +146,34 @@ describe('the canary reading', () => {
     });
   });
 
-  it('fails a variant whose extra spend over live passes the ceiling, settled or not', () => {
-    const runs = runsOf(100, { live: 0, variant: 0 }).map((each) =>
-      each.arm === 'variant' ? { ...each, cost: 2, settled: false } : each,
+  it('fails a variant whose extra spend over live passes the ceiling, once both arms have enough costs', () => {
+    const runs = runsOf(200, { live: 0, variant: 0 }).map((each) =>
+      each.arm === 'variant' ? { ...each, cost: 2 } : each,
     );
     const reading = canaryReadingOf(runs, TERMS, null);
+    const early = canaryReadingOf(
+      runs
+        .slice(0, 30)
+        .map((each) => (each.arm === 'live' ? { ...each, cost: 0.01 } : each)),
+      TERMS,
+      null,
+    );
 
     expect(reading.extraCost).toBeCloseTo(reading.variant.costed);
     expect(reading.decision).toEqual({ kind: 'fail', on: 'cost' });
+    expect(early.decision).toEqual({ kind: 'continue' });
+  });
+
+  it('decides nothing while most of an arm’s runs have not settled', () => {
+    const runs = runsOf(3_000, { live: 0.05, variant: 0.6 }).map((each, at) =>
+      each.arm === 'variant' && at % 3 !== 0
+        ? { ...each, settled: false }
+        : each,
+    );
+
+    expect(canaryReadingOf(runs, TERMS, null).decision).toEqual({
+      kind: 'continue',
+    });
   });
 
   it('errs at most about alpha over many canaries of equal arms, however often each is read', () => {
