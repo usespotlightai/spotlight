@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -379,8 +380,16 @@ func (c *checking) follow(checked *stationCheck) {
 	c.record(checked, read)
 }
 
+var checkResults = []string{checkRunning, checkPassed, checkFailed, checkUndecided}
+
 func (c *checking) record(checked *stationCheck, read checkRead) {
 	checked.Check = &read
+	if !slices.Contains(checkResults, read.Result) {
+		checked.pending = false
+		checked.Status = checkErrored
+		checked.Message = fmt.Sprintf("Spotlight answered with a result this CLI does not know: %q. Update the spotlight CLI", read.Result)
+		return
+	}
 	checked.Status = read.Result
 	checked.pending = read.Result == checkRunning
 
@@ -424,14 +433,15 @@ func (r *checkReport) exitCode() int {
 	worst := 0
 	for _, each := range r.Stations {
 		switch each.Status {
-		case checkErrored:
-			return errorExit
+		case checkPassed, checkUnchanged:
 		case checkFailed:
 			worst = regressedExit
 		case checkUndecided, checkRunning:
 			if worst == 0 {
 				worst = undecidedExit
 			}
+		default:
+			return errorExit
 		}
 	}
 

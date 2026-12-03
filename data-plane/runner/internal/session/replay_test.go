@@ -46,7 +46,7 @@ func TestAReplayRestoresTheArchiveItReplaysAndArchivesNoneOfItsOwn(t *testing.T)
 	if len(replayed.starts) != 0 {
 		t.Errorf("the replay said where it started: %+v", replayed.starts)
 	}
-	if replayed.done == nil || replayed.done.Failed {
+	if replayed.done == nil || replayed.done.Outcome.Failed() {
 		t.Errorf("completion %+v", replayed.done)
 	}
 }
@@ -89,7 +89,7 @@ func TestAReplayWhoseArchiveIsGoneEndsFailedRatherThanStartingAfresh(t *testing.
 	if err == nil || !strings.Contains(err.Error(), gone) {
 		t.Fatalf("a replay whose archive is gone said %v", err)
 	}
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
@@ -107,7 +107,7 @@ func TestAReplayThatAsksAPersonEndsThere(t *testing.T) {
 	if len(written.acked) != 0 {
 		t.Errorf("the replay used the messages: acknowledged %v", written.acked)
 	}
-	if written.done == nil || written.done.Failed || written.done.Stopped {
+	if written.done == nil || written.done.Outcome.Failed() || written.done.Outcome == protocol.CompletionStopped {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
