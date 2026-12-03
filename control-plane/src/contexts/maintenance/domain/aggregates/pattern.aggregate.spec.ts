@@ -322,6 +322,14 @@ describe('a pattern from corrections', () => {
     expect(kinds(resumed)).toEqual(['pattern.settled']);
     expect(Pattern.rehydrate(fieldsOf(resumed)).state).toBe('fixing');
     expect(surfacedStation().searchResumed(at(2)).state).toBe('surfaced');
+    for (const waitsFor of ['canary', 'retry'] as const) {
+      expect(
+        surfacedStation()
+          .filed({ kind: 'search' }, NOW)
+          .searchEnded('A replay cannot prove a fix.', at(1), waitsFor)
+          .searchResumed(at(2)).state,
+      ).toBe('surfaced');
+    }
     expect(ended.claimedForSearch(at(2)).searchResumed(at(2)).state).toBe(
       'surfaced',
     );

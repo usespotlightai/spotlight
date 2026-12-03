@@ -167,6 +167,10 @@ const columnsOf = (written: Pattern) => {
   };
 };
 
+// Waiting for the team since a station search ended without a change for it, after since.
+const searchEndedSince = (since: Date): SQL | undefined =>
+  and(eq(pattern.state, 'surfaced'), gte(pattern.searchEndedAt, since));
+
 const exampleOfTask = (taskId: TaskId): SQL => {
   const ofTask = JSON.stringify([{ taskId: taskId.value }]);
 
@@ -275,22 +279,14 @@ export class DrizzlePatternRepository implements PatternRepository {
               ),
             ),
           ),
-          and(
-            eq(pattern.state, 'surfaced'),
-            gte(pattern.searchEndedAt, mergedSince),
-          ),
+          searchEndedSince(mergedSince),
         ),
       ),
     );
   }
 
   afterEndedSearches(endedSince: Date): Promise<Pattern[]> {
-    return this.where(
-      and(
-        eq(pattern.state, 'surfaced'),
-        gte(pattern.searchEndedAt, endedSince),
-      ),
-    );
+    return this.where(searchEndedSince(endedSince));
   }
 
   resolvedBySearch(mergedSince: Date): Promise<Pattern[]> {

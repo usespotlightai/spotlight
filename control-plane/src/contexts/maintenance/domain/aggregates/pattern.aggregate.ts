@@ -1613,13 +1613,13 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
-  // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended.
+  // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.
   searchResumed(now: Date): Pattern {
     const { stage, history } = this.s;
 
     if (
       stage.kind !== 'surfaced' ||
-      stage.searchEnd === null ||
+      stage.searchEnd?.waitsFor !== 'team' ||
       this.waitingBlock(now) !== null
     ) {
       return this;
