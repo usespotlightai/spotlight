@@ -192,8 +192,18 @@ export class DrizzleLessonRepository implements LessonRepository {
   }
 
   async remove(lesson: Lesson): Promise<void> {
-    await this.context.db
+    const gone = await this.context.db
       .delete(lessonTable)
-      .where(eq(lessonTable.id, lesson.id.value));
+      .where(
+        and(
+          eq(lessonTable.id, lesson.id.value),
+          eq(lessonTable.version, lesson.version),
+        ),
+      )
+      .returning({ id: lessonTable.id });
+
+    if (gone.length === 0) {
+      throw new LessonVersionConflictError();
+    }
   }
 }
