@@ -1,0 +1,346 @@
+import {
+  Pattern,
+  type PatternEvidence,
+  type PatternMember,
+  type PatternStage,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
+import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
+import { findingOfColumn } from '@maintenance/infrastructure/persistence/drizzle/mappers/usage-finding.mapper';
+import type {
+  pattern,
+  patternMember,
+} from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+type Row = typeof pattern.$inferSelect;
+type MemberRow = typeof patternMember.$inferSelect;
+
+const inconsistent = (reason: string): InconsistentStateError =>
+  new InconsistentStateError('pattern', reason);
+
+const CONFIG_FIX_OUT_OF_PLACE =
+  'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team';
+
+const routeOf = (row: Row): PatternRoute | null => {
+  switch (row.routeKind) {
+    case null:
+      return null;
+    case 'task':
+      if (!nonEmpty(row.routeTaskId)) {
+        throw inconsistent('is routed to a task it does not name');
+      }
+      return { kind: 'task', taskId: TaskId.of(row.routeTaskId) };
+    case 'search':
+      return { kind: 'search' };
+    case 'memory':
+      if (!nonEmpty(row.routeMemoryId)) {
+        throw inconsistent('is routed to a memory it does not name');
+      }
+      return { kind: 'memory', memoryId: row.routeMemoryId };
+    case 'team':
+      return { kind: 'team' };
+    case 'memory-change':
+      if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
+        throw inconsistent(
+          'is routed to a memory change it does not name, or of a memory it does not name',
+        );
+      }
+      return {
+        kind: 'memory-change',
+        memoryId: row.routeMemoryId,
+        upkeepId: row.routeUpkeepId,
+      };
+  }
+};
+
+const memberOf = (row: MemberRow): PatternMember => ({
+  correctionId: CorrectionId.of(row.correctionId),
+  taskId: TaskId.of(row.taskId),
+  stationId: StationId.of(row.stationId),
+  at: row.at,
+});
+
+const historyCheckOf = (row: Row): HistoryCheck | null =>
+  nonEmpty(row.checkCommand) && row.checkedAt && row.checkResults
+    ? HistoryCheck.of({
+        command: row.checkCommand,
+        at: row.checkedAt,
+        results: row.checkResults.map((each) => ({
+          correctionId: CorrectionId.of(each.correctionId),
+          outcome: each.outcome,
+          paths: each.paths,
+          pathsOmitted: each.pathsOmitted,
+        })),
+      })
+    : null;
+
+const settlingOf = (row: Row): UsageSettlingProgress | null => {
+  if (
+    row.settlingRuns === null &&
+    row.settlingTasks === null &&
+    row.settlingWaitingFor === null
+  ) {
+    return null;
+  }
+
+  if (row.settlingRuns === null || row.settlingWaitingFor === null) {
+    throw inconsistent('keeps half of how far its fix settled');
+  }
+
+  return {
+    runs: row.settlingRuns,
+    tasks: row.settlingTasks,
+    waitingFor: row.settlingWaitingFor,
+  };
+};
+
+const evidenceOf = (
+  row: Row,
+  members: readonly MemberRow[],
+): PatternEvidence => {
+  if (row.source === 'corrections') {
+    if (
+      row.detector !== null ||
+      row.stationId !== null ||
+      row.finding !== null ||
+      row.settlingRuns !== null ||
+      row.settlingTasks !== null ||
+      row.settlingWaitingFor !== null
+    ) {
+      throw inconsistent('comes from corrections and carries a usage finding');
+    }
+
+    return {
+      source: 'corrections',
+      members: members.map(memberOf),
+      historyCheck: historyCheckOf(row),
+    };
+  }
+
+  if (!row.detector || !nonEmpty(row.stationId) || !row.finding) {
+    throw inconsistent('comes from usage without its whole finding');
+  }
+
+  if (members.length > 0 || row.checkCommand !== null) {
+    throw inconsistent('comes from usage and carries corrections');
+  }
+
+  return {
+    source: 'usage',
+    detector: row.detector,
+    stationId: StationId.of(row.stationId),
+    settling: settlingOf(row),
+    finding: findingOfColumn({
+      detector: row.detector,
+      stationId: row.stationId,
+      summary: row.summary,
+      finding: row.finding,
+    }),
+  };
+};
+
+const stageOf = (row: Row): PatternStage => {
+  const searchEnd =
+    row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
+      ? { at: row.searchEndedAt, reason: row.searchEndReason }
+      : null;
+  const fixRevert =
+    row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
+      ? {
+          at: row.fixRevertedAt,
+          by: PullRequestUrl.of(row.fixRevertedBy),
+          reason: row.fixRevertReason,
+          fix: nonEmpty(row.fixRevertedPullRequest)
+            ? PullRequestUrl.of(row.fixRevertedPullRequest)
+            : null,
+        }
+      : null;
+  const dismissal =
+    row.dismissedAt && row.dismissedUntil
+      ? {
+          by: nonEmpty(row.dismissedBy) ? UserId.of(row.dismissedBy) : null,
+          at: row.dismissedAt,
+          until: row.dismissedUntil,
+        }
+      : null;
+  const mergedAt = row.configFixMergedAt;
+  const unappliedAt = row.configFixUnappliedAt;
+  const files = row.configFixFiles;
+  const unappliedParts = row.configFixUnappliedParts;
+
+  if (row.state !== 'dismissed' && dismissal !== null) {
+    throw inconsistent(
+      'is dismissed without a dismissal, or the other way round',
+    );
+  }
+
+  if (row.searchClaimedAt !== null && row.state !== 'surfaced') {
+    throw inconsistent(
+      'holds a station search claim while it does not wait for the team',
+    );
+  }
+
+  if (searchEnd !== null && row.state !== 'surfaced') {
+    throw inconsistent(
+      'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+    );
+  }
+
+  if (
+    mergedAt !== null &&
+    (unappliedAt === null ? row.state !== 'fixing' : row.state !== 'surfaced')
+  ) {
+    throw inconsistent(CONFIG_FIX_OUT_OF_PLACE);
+  }
+
+  if (files !== null && mergedAt === null) {
+    throw inconsistent('keeps the files of a config fix it does not have');
+  }
+
+  if (unappliedParts !== null && (unappliedAt === null || files === null)) {
+    throw inconsistent(
+      'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
+    );
+  }
+
+  if (fixRevert !== null && row.state !== 'surfaced') {
+    throw inconsistent(
+      'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
+    );
+  }
+
+  const route = routeOf(row);
+  const { surfacedAt, fixingSince } = row;
+
+  if (
+    route !== null &&
+    row.state !== 'filed' &&
+    row.state !== 'fixing' &&
+    row.state !== 'resolved'
+  ) {
+    throw inconsistent(
+      'goes somewhere while it is not filed, fixed or resolved',
+    );
+  }
+
+  if (
+    fixingSince !== null &&
+    row.state !== 'fixing' &&
+    row.state !== 'resolved'
+  ) {
+    throw inconsistent('is being fixed since a time while it is not fixed');
+  }
+
+  if (row.state === 'watching' && surfacedAt !== null) {
+    throw inconsistent('surfaced while it still watches');
+  }
+
+  const surfacedAtOf = (): Date => {
+    if (surfacedAt === null) {
+      throw inconsistent('went past waiting for the team without surfacing');
+    }
+
+    return surfacedAt;
+  };
+
+  const fixedOf = () => {
+    if (route === null) {
+      throw inconsistent('is being fixed without saying where');
+    }
+
+    if (fixingSince === null) {
+      throw inconsistent('is being fixed since no time');
+    }
+
+    return { surfacedAt: surfacedAtOf(), route, fixingSince };
+  };
+
+  switch (row.state) {
+    case 'surfaced':
+      return {
+        kind: row.state,
+        surfacedAt: surfacedAtOf(),
+        searchClaimedAt: row.searchClaimedAt,
+        searchEnd,
+        configFix:
+          mergedAt === null || unappliedAt === null
+            ? null
+            : files === null
+              ? { mergedAt, files, unappliedAt, unappliedParts: null }
+              : { mergedAt, files, unappliedAt, unappliedParts },
+        fixRevert,
+      };
+    case 'fixing': {
+      const fixed = fixedOf();
+      const { route: fixedBy } = fixed;
+
+      if (fixedBy.kind === 'task') {
+        return {
+          kind: row.state,
+          ...fixed,
+          route: fixedBy,
+          configFix:
+            mergedAt === null
+              ? null
+              : { mergedAt, files, unappliedAt: null, unappliedParts: null },
+        };
+      }
+
+      if (mergedAt !== null) {
+        throw inconsistent(CONFIG_FIX_OUT_OF_PLACE);
+      }
+
+      return { kind: row.state, ...fixed, route: fixedBy, configFix: null };
+    }
+    case 'resolved':
+      return { kind: row.state, ...fixedOf() };
+    case 'filed':
+      if (route?.kind !== 'task') {
+        throw inconsistent('is filed without its task');
+      }
+
+      return { kind: row.state, surfacedAt: surfacedAtOf(), route };
+    case 'dismissed':
+      if (dismissal === null) {
+        throw inconsistent(
+          'is dismissed without a dismissal, or the other way round',
+        );
+      }
+
+      return { kind: row.state, surfacedAt, dismissal };
+    case 'watching':
+      return { kind: row.state };
+  }
+};
+
+export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
+  Pattern.rehydrate({
+    id: PatternId.of(row.id),
+    workspaceId: WorkspaceId.of(row.workspaceId),
+    teamId: TeamId.of(row.teamId),
+    lineId: LineId.of(row.lineId),
+    key: row.key,
+    summary: row.summary,
+    type: row.type,
+    evidence: evidenceOf(row, members),
+    stage: stageOf(row),
+    history: {
+      filed: row.filedCount,
+      merged: row.mergedCount,
+      closed: row.closedCount,
+      dismissed: row.dismissedCount,
+    },
+    version: row.version,
+  });

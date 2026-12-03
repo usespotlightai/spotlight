@@ -1,5 +1,8 @@
 import {
+  type CheckedConfigFix,
+  type PatternConfigFix,
   Pattern,
+  type PatternStage,
   WITHDRAWN_UNSEEN_MS,
   DISMISSED_FOR_MS,
   type PatternMember,
@@ -11,6 +14,7 @@ import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-patt
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternRoute } from '@maintenance/domain/value-objects/pattern-route';
 import {
   UsageFinding,
   type UsageFindingParts,
@@ -25,7 +29,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
 
@@ -278,14 +282,16 @@ describe('a pattern from corrections', () => {
 
   it('keeps how its search ended only while it waits for the team', () => {
     const end = { at: NOW, reason: 'The replay of the live config failed.' };
-    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    const waiting = surfacedStation();
 
-    expect(() =>
-      Pattern.rehydrate({ ...fieldsOf(fixing), searchEnd: end }),
-    ).toThrow(InconsistentStateError);
+    expectTypeOf<
+      Extract<PatternStage, { searchEnd: unknown }>['kind']
+    >().toEqualTypeOf<'surfaced'>();
     expect(
-      Pattern.rehydrate({ ...fieldsOf(surfacedStation()), searchEnd: end })
-        .searchEnd,
+      Pattern.rehydrate({
+        ...fieldsOf(waiting),
+        stage: { ...waitingOf(waiting), searchEnd: end },
+      }).searchEnd,
     ).toEqual(end);
   });
 
@@ -421,16 +427,16 @@ describe('a pattern from corrections', () => {
     );
     expect(reverted.filed(TASK_ROUTE, at(2)).fixRevert).toBeNull();
     expect(reverted.dismissed(UserId.of('user_1'), at(2)).fixRevert).toBeNull();
-    expect(() =>
-      Pattern.rehydrate({
-        ...fieldsOf(surfaced().filed(TASK_ROUTE, NOW)),
-        fixRevert: { at: NOW, fix: null, ...REVERT },
-      }),
-    ).toThrow(InconsistentStateError);
+    expectTypeOf<
+      Extract<PatternStage, { fixRevert: unknown }>['kind']
+    >().toEqualTypeOf<'surfaced'>();
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(surfacedStation()),
-        fixRevert: { at: NOW, fix: null, ...REVERT },
+        stage: {
+          ...waitingOf(surfacedStation()),
+          fixRevert: { at: NOW, fix: null, ...REVERT },
+        },
       }),
     ).toThrow(InconsistentStateError);
     expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
@@ -783,6 +789,26 @@ const findingIn = (pattern: Pattern): UsageFinding | null =>
 const settlingIn = (pattern: Pattern) =>
   pattern.evidence.source === 'usage' ? pattern.evidence.settling : null;
 
+const waitingOf = (pattern: Pattern) => {
+  const { stage } = pattern;
+
+  if (stage.kind !== 'surfaced') {
+    throw new Error('a surfaced pattern waits for the team');
+  }
+
+  return stage;
+};
+
+const fixingOf = (pattern: Pattern) => {
+  const { stage } = pattern;
+
+  if (stage.kind !== 'fixing') {
+    throw new Error('a filed pattern is being fixed');
+  }
+
+  return stage;
+};
+
 const fieldsOf = (pattern: Pattern) => ({
   id: pattern.id,
   workspaceId: pattern.workspaceId,
@@ -792,15 +818,7 @@ const fieldsOf = (pattern: Pattern) => ({
   summary: pattern.summary,
   type: pattern.type,
   evidence: pattern.evidence,
-  state: pattern.state,
-  route: pattern.route,
-  surfacedAt: pattern.surfacedAt,
-  fixingSince: pattern.fixingSince,
-  searchClaimedAt: pattern.searchClaimedAt,
-  searchEnd: pattern.searchEnd,
-  configFix: pattern.configFix,
-  fixRevert: pattern.fixRevert,
-  dismissal: pattern.dismissal,
+  stage: pattern.stage,
   history: pattern.history,
   version: pattern.version,
 });
@@ -1553,7 +1571,14 @@ describe('a hand-off bounce pattern', () => {
         .filed({ kind: 'team' }, NOW),
     ).toThrow(InvalidPatternError);
     expect(() =>
-      Pattern.rehydrate({ ...fieldsOf(searched()), route: { kind: 'team' } }),
+      Pattern.rehydrate({
+        ...fieldsOf(searched()),
+        stage: {
+          ...fixingOf(searched()),
+          route: { kind: 'team' },
+          configFix: null,
+        },
+      }),
     ).toThrow(InconsistentStateError);
     expect(Pattern.rehydrate(fieldsOf(takenByTeam())).route).toEqual({
       kind: 'team',
@@ -2025,6 +2050,7 @@ describe('a pattern about a memory', () => {
 
   it('is fixed by a memory change only when it is about a memory', () => {
     const filed = fieldsOf(filedNow());
+    const fixing = fixingOf(filedNow());
     const { evidence } = filed;
 
     if (evidence.source !== 'usage') {
@@ -2032,23 +2058,44 @@ describe('a pattern about a memory', () => {
     }
 
     expect(Pattern.rehydrate(filed).route).toEqual(CHANGE);
-    expect(() => Pattern.rehydrate({ ...filed, route: null })).toThrow(
-      InconsistentStateError,
-    );
+    expectTypeOf<
+      Extract<PatternStage, { kind: 'fixing' }>['route']
+    >().toEqualTypeOf<PatternRoute>();
+    expectTypeOf<
+      Extract<
+        Extract<PatternStage, { kind: 'fixing' }>,
+        { route: Exclude<PatternRoute, { kind: 'task' }> }
+      >['configFix']
+    >().toEqualTypeOf<null>();
     expect(() =>
       Pattern.rehydrate({
         ...fieldsOf(found().filed({ kind: 'search' }, NOW)),
-        route: CHANGE,
+        stage: {
+          ...fixingOf(found().filed({ kind: 'search' }, NOW)),
+          route: CHANGE,
+          configFix: null,
+        },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       Pattern.rehydrate({
         ...filed,
-        route: { ...CHANGE, memoryId: 'memory_other' },
+        stage: {
+          ...fixing,
+          route: { ...CHANGE, memoryId: 'memory_other' },
+          configFix: null,
+        },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
-      Pattern.rehydrate({ ...filed, route: { ...CHANGE, upkeepId: ' ' } }),
+      Pattern.rehydrate({
+        ...filed,
+        stage: {
+          ...fixing,
+          route: { ...CHANGE, upkeepId: ' ' },
+          configFix: null,
+        },
+      }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       Pattern.rehydrate({
@@ -2266,13 +2313,18 @@ describe('a pattern whose fix changed the station config', () => {
   });
 
   it('checks a fix merged before Spotlight kept its files by the whole agent config, as it did then', () => {
+    const fixing = merged();
     const legacy = Pattern.rehydrate({
-      ...fieldsOf(merged()),
-      configFix: {
-        mergedAt: NOW,
-        files: null,
-        unappliedAt: null,
-        unappliedParts: null,
+      ...fieldsOf(fixing),
+      stage: {
+        ...fixingOf(fixing),
+        route: TASK_ROUTE,
+        configFix: {
+          mergedAt: NOW,
+          files: null,
+          unappliedAt: null,
+          unappliedParts: null,
+        },
       },
     });
     const otherChange = {
@@ -2299,44 +2351,63 @@ describe('a pattern whose fix changed the station config', () => {
   });
 
   it('keeps a config fix only while fixing by a task, or once unapplied while it waits for the team', () => {
-    const checking = {
-      mergedAt: NOW,
-      files: [SKILL_FILE],
-      unappliedAt: null,
-      unappliedParts: null,
-    };
     const unapplied = {
       mergedAt: NOW,
       files: [SKILL_FILE],
       unappliedAt: at(3),
       unappliedParts: SKILL,
     };
+    const fixing = merged();
+    const waiting = fixing.stationConfigRead(OLD, at(3));
 
+    expectTypeOf<
+      Extract<PatternStage, { configFix: unknown }>['kind']
+    >().toEqualTypeOf<'surfaced' | 'fixing'>();
+    expectTypeOf<
+      Extract<
+        PatternStage,
+        { route: { kind: 'task' }; kind: 'fixing' }
+      >['configFix']
+    >().toEqualTypeOf<CheckedConfigFix | null>();
+    expectTypeOf<
+      Extract<CheckedConfigFix, { unappliedParts: unknown[] }>
+    >().toBeNever();
+    expectTypeOf<
+      Extract<PatternConfigFix, { files: null; unappliedParts: unknown[] }>
+    >().toBeNever();
     expect(() =>
-      Pattern.rehydrate({ ...fieldsOf(filed()), configFix: checking }),
-    ).toThrow(InconsistentStateError);
-    expect(() =>
-      Pattern.rehydrate({ ...fieldsOf(merged()), configFix: unapplied }),
+      Pattern.rehydrate({
+        ...fieldsOf(waiting),
+        stage: {
+          ...waitingOf(waiting),
+          configFix: { ...unapplied, mergedAt: at(4) },
+        },
+      }),
     ).toThrow(InconsistentStateError);
     expect(() =>
       Pattern.rehydrate({
-        ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
-        configFix: { ...unapplied, mergedAt: at(4) },
+        ...fieldsOf(fixing),
+        stage: {
+          ...fixingOf(fixing),
+          route: TASK_ROUTE,
+          configFix: {
+            mergedAt: NOW,
+            files: [],
+            unappliedAt: null,
+            unappliedParts: null,
+          },
+        },
       }),
     ).toThrow(InconsistentStateError);
-    for (const configFix of [
-      { ...checking, files: [] },
-      { ...checking, unappliedParts: SKILL },
-      { ...unapplied, files: null },
-      { ...unapplied, unappliedParts: [] },
-    ]) {
-      expect(() =>
-        Pattern.rehydrate({
-          ...fieldsOf(merged().stationConfigRead(OLD, at(3))),
-          configFix,
-        }),
-      ).toThrow(InconsistentStateError);
-    }
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(waiting),
+        stage: {
+          ...waitingOf(waiting),
+          configFix: { ...unapplied, unappliedParts: [] },
+        },
+      }),
+    ).toThrow(InconsistentStateError);
     expect(
       Pattern.rehydrate(fieldsOf(merged().stationConfigRead(OLD, at(3))))
         .configFix,

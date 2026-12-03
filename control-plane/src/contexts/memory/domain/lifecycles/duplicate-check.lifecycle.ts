@@ -15,7 +15,6 @@ export const DUPLICATE_CHECK_LIFECYCLE = lifecycle(
     states: DUPLICATE_CHECK_STATES,
     initial: ['pending'],
     transitions: {
-      ask: { from: ['pending'], to: 'pending' },
       compare: { from: ['pending'], to: 'compared' },
       fail: { from: ['pending'], to: 'failed' },
     },

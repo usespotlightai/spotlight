@@ -134,7 +134,11 @@ describe('AcceptDeliveryHandler', () => {
     expect(taken[0]?.headers).toEqual({ 'x-delivery': 'd_1' });
     expect(taken[0]?.body).toEqual({ action: 'closed' });
     expect(taken[0]?.causeFiringId?.value).toBe('firing_1');
-    expect(taken[0]?.progress).toEqual({ kind: 'pending', dueAt: NOW });
+    expect(taken[0]?.progress).toEqual({
+      kind: 'pending',
+      dueAt: NOW,
+      failure: null,
+    });
   });
 
   it('stores no cause for a blank cause header', async () => {

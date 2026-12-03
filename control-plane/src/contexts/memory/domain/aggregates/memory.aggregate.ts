@@ -5,10 +5,6 @@ import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.err
 import { MemoryAlreadyRetiredError } from '@memory/domain/exceptions/memory-already-retired.error';
 import { MemoryNotRetiredError } from '@memory/domain/exceptions/memory-not-retired.error';
 import { MemoryReplacedError } from '@memory/domain/exceptions/memory-replaced.error';
-import {
-  MEMORY_LIFECYCLE,
-  type MemoryLifecycleStatus,
-} from '@memory/domain/lifecycles/memory.lifecycle';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import type { MemoryCreation } from '@memory/domain/value-objects/memory-creation';
 import type { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
@@ -25,7 +21,6 @@ import type { RunContext } from '@memory/domain/value-objects/run-context';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -258,14 +253,6 @@ export class Memory extends EventRecorder {
     return this.state.retirement ? 'retired' : 'active';
   }
 
-  private get lifecycleStatus(): MemoryLifecycleStatus {
-    if (this.state.retirement === null) {
-      return 'active';
-    }
-
-    return this.state.retirement.superseded ? 'superseded' : 'retired';
-  }
-
   get isActive(): boolean {
     return this.state.retirement === null;
   }
@@ -313,10 +300,7 @@ export class Memory extends EventRecorder {
       throw new InvalidMemoryError('cannot supersede itself');
     }
 
-    return this.retiring(
-      'supersede',
-      MemoryRetirement.superseded(successor, at),
-    );
+    return this.retiring(MemoryRetirement.superseded(successor, at));
   }
 
   correct(input: {
@@ -327,11 +311,7 @@ export class Memory extends EventRecorder {
     scope: MemoryScope;
     by: MemoryDecision;
   }): Memory {
-    MEMORY_LIFECYCLE.next(
-      'correct',
-      this.lifecycleStatus,
-      () => this.alreadyRetired,
-    );
+    this.mustBeActive();
 
     return Memory.make(
       {
@@ -361,13 +341,9 @@ export class Memory extends EventRecorder {
   }
 
   retire(input: { by: UserId; reason: string; at: Date }): Memory {
-    MEMORY_LIFECYCLE.next(
-      'retire',
-      this.lifecycleStatus,
-      () => this.alreadyRetired,
-    );
+    this.mustBeActive();
 
-    return this.retiring('retire', MemoryRetirement.retired(input));
+    return this.retiring(MemoryRetirement.retired(input));
   }
 
   retiredAs(input: { by: UserId; reason: string; at: Date }): boolean {
@@ -377,15 +353,23 @@ export class Memory extends EventRecorder {
   }
 
   get restorable(): boolean {
-    return MEMORY_LIFECYCLE.can('restore', this.lifecycleStatus);
+    const { retirement } = this.state;
+
+    return retirement !== null && !retirement.superseded;
   }
 
   restore(input: { by: UserId; at: Date }): Memory {
-    const restored = this.moved('restore', { retirement: null }, ({ from }) =>
-      from === 'superseded'
-        ? new MemoryReplacedError(this.state.id.value)
-        : new MemoryNotRetiredError(this.state.id.value),
-    );
+    const { retirement } = this.state;
+
+    if (retirement === null) {
+      throw new MemoryNotRetiredError(this.state.id.value);
+    }
+
+    if (retirement.superseded) {
+      throw new MemoryReplacedError(this.state.id.value);
+    }
+
+    const restored = this.with({ retirement: null });
 
     restored.record(
       new MemoryRestored(
@@ -398,29 +382,20 @@ export class Memory extends EventRecorder {
     return restored;
   }
 
-  private get alreadyRetired(): MemoryAlreadyRetiredError {
-    return new MemoryAlreadyRetiredError(this.state.id.value);
+  private mustBeActive(): void {
+    if (this.state.retirement !== null) {
+      throw new MemoryAlreadyRetiredError(this.state.id.value);
+    }
   }
 
-  private retiring(
-    event: 'retire' | 'supersede',
-    retirement: MemoryRetirement,
-  ): Memory {
-    return MEMORY_LIFECYCLE.can(event, this.lifecycleStatus)
-      ? this.moved(event, { retirement })
-      : this;
+  private retiring(retirement: MemoryRetirement): Memory {
+    return this.state.retirement === null ? this.with({ retirement }) : this;
   }
 
-  private moved(
-    event: EventOf<typeof MEMORY_LIFECYCLE>,
-    change: Partial<State>,
-    refuse?: Parameters<typeof MEMORY_LIFECYCLE.next>[2],
-  ): Memory {
-    const to = MEMORY_LIFECYCLE.next(event, this.lifecycleStatus, refuse);
+  private with(change: Partial<State>): Memory {
     const next = new Memory({ ...this.state, ...change });
 
     next.inheritEvents(this);
-    MEMORY_LIFECYCLE.arrived(event, to, next.lifecycleStatus);
 
     return next;
   }

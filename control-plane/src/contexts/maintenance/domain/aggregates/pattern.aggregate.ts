@@ -43,6 +43,7 @@ import type { UsageFinding } from '@maintenance/domain/value-objects/usage-findi
 import type { UsageSettlingProgress } from '@maintenance/domain/value-objects/usage-settling';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -97,12 +98,25 @@ export interface PatternSearchEnd {
 // - files: the files of the station config the fix changed, by their path in the folder of the line's Terraform. Null for a fix merged before Spotlight kept them, which is checked by the whole config of the station.
 // - unappliedAt: when Spotlight found that the runs did not take it; it is kept while the pattern waits for the team.
 // - unappliedParts: the parts of the config the fix changed that the runs still used from before it, when Spotlight knew the files.
-export interface PatternConfigFix {
+export interface CheckedConfigFix {
   readonly mergedAt: Date;
   readonly files: readonly string[] | null;
-  readonly unappliedAt: Date | null;
-  readonly unappliedParts: readonly ConfigFixPart[] | null;
+  readonly unappliedAt: null;
+  readonly unappliedParts: null;
 }
+
+export type UnappliedConfigFix = {
+  readonly mergedAt: Date;
+  readonly unappliedAt: Date;
+} & (
+  | { readonly files: null; readonly unappliedParts: null }
+  | {
+      readonly files: readonly string[];
+      readonly unappliedParts: readonly ConfigFixPart[] | null;
+    }
+);
+
+export type PatternConfigFix = CheckedConfigFix | UnappliedConfigFix;
 
 // A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. Kept while the pattern waits for the team.
 export interface PatternFixRevert {
@@ -165,6 +179,51 @@ export type MemoryHold =
   | { readonly kind: 'reviewing' }
   | { readonly kind: 'kept'; readonly by: UserId; readonly until: Date };
 
+interface WaitingForTheTeam {
+  readonly searchClaimedAt: Date | null;
+  readonly searchEnd: PatternSearchEnd | null;
+  readonly configFix: UnappliedConfigFix | null;
+  readonly fixRevert: PatternFixRevert | null;
+}
+
+export type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
+
+interface Fixed {
+  readonly surfacedAt: Date;
+  readonly route: PatternRoute;
+  readonly fixingSince: Date;
+}
+
+type FixingRoute =
+  | { route: TaskRoute; configFix: CheckedConfigFix | null }
+  | { route: Exclude<PatternRoute, TaskRoute>; configFix: null };
+
+export type PatternStage = StateOf<
+  PatternState,
+  {
+    watching: object;
+    surfaced: WaitingForTheTeam & { surfacedAt: Date };
+    filed: { surfacedAt: Date; route: TaskRoute };
+    fixing: Fixed & FixingRoute;
+    resolved: Fixed;
+    dismissed: { surfacedAt: Date | null; dismissal: PatternDismissal };
+  }
+>;
+
+type SurfacedStage = Extract<PatternStage, { kind: 'surfaced' }>;
+
+const routeIn = (stage: PatternStage): PatternRoute | null =>
+  stage.kind === 'filed' || stage.kind === 'fixing' || stage.kind === 'resolved'
+    ? stage.route
+    : null;
+
+const WAITING_AFRESH: WaitingForTheTeam = {
+  searchClaimedAt: null,
+  searchEnd: null,
+  configFix: null,
+  fixRevert: null,
+};
+
 interface PatternFields {
   readonly id: PatternId;
   readonly workspaceId: WorkspaceId;
@@ -174,15 +233,7 @@ interface PatternFields {
   readonly summary: string;
   readonly type: PatternType;
   readonly evidence: PatternEvidence;
-  readonly state: PatternState;
-  readonly route: PatternRoute | null;
-  readonly surfacedAt: Date | null;
-  readonly fixingSince: Date | null;
-  readonly searchClaimedAt: Date | null;
-  readonly searchEnd: PatternSearchEnd | null;
-  readonly configFix: PatternConfigFix | null;
-  readonly fixRevert: PatternFixRevert | null;
-  readonly dismissal: PatternDismissal | null;
+  readonly stage: PatternStage;
   readonly history: PatternHistory;
   readonly version: number;
 }
@@ -287,7 +338,7 @@ const ensureConsistentEvidence = (fields: PatternFields): void => {
   }
 
   if (
-    (fields.state === 'fixing' && rule.settle.kind !== 'review') !==
+    (fields.stage.kind === 'fixing' && rule.settle.kind !== 'review') !==
     (evidence.settling !== null)
   ) {
     throw inconsistent(
@@ -363,20 +414,6 @@ const sameProgress = (
 ): boolean =>
   a?.runs === b.runs && a.tasks === b.tasks && a.waitingFor === b.waitingFor;
 
-// A config fix is checked while the pattern is fixing, and is kept once unapplied while the pattern waits for the team.
-const configFixKept = (fields: PatternFields): PatternConfigFix | null => {
-  const fix = fields.configFix;
-
-  if (!fix) {
-    return null;
-  }
-
-  return (fix.unappliedAt === null && fields.state === 'fixing') ||
-    (fix.unappliedAt !== null && fields.state === 'surfaced')
-    ? fix
-    : null;
-};
-
 const settlingKept = (fields: PatternFields): PatternEvidence => {
   const { evidence } = fields;
 
@@ -384,7 +421,7 @@ const settlingKept = (fields: PatternFields): PatternEvidence => {
     return evidence;
   }
 
-  if (fields.state !== 'fixing' || settlesByReview(evidence.detector)) {
+  if (fields.stage.kind !== 'fixing' || settlesByReview(evidence.detector)) {
     return evidence.settling === null
       ? evidence
       : { ...evidence, settling: null };
@@ -461,15 +498,7 @@ export class Pattern extends EventRecorder {
       teamId: place.teamId,
       lineId: place.lineId,
       ...about,
-      state: 'watching',
-      route: null,
-      surfacedAt: null,
-      fixingSince: null,
-      searchClaimedAt: null,
-      searchEnd: null,
-      configFix: null,
-      fixRevert: null,
-      dismissal: null,
+      stage: { kind: 'watching' },
       history: NO_HISTORY,
       version: 0,
     });
@@ -482,13 +511,8 @@ export class Pattern extends EventRecorder {
 
     ensureConsistentEvidence(fields);
 
-    if ((fields.state === 'dismissed') !== (fields.dismissal !== null)) {
-      throw inconsistent(
-        'is dismissed without a dismissal, or the other way round',
-      );
-    }
-
-    const { history } = fields;
+    const { history, stage } = fields;
+    const route = routeIn(stage);
 
     if (
       [history.filed, history.merged, history.closed, history.dismissed].some(
@@ -501,29 +525,25 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    if (fields.searchClaimedAt !== null && fields.state !== 'surfaced') {
-      throw inconsistent(
-        'holds a station search claim while it does not wait for the team',
-      );
-    }
-
     if (
-      fields.searchEnd !== null &&
-      (fields.state !== 'surfaced' || fields.type !== 'station')
+      stage.kind === 'surfaced' &&
+      stage.searchEnd !== null &&
+      fields.type !== 'station'
     ) {
       throw inconsistent(
         'keeps how its station search ended while it does not wait for the team, or is not about a station config',
       );
     }
 
-    const fix = fields.configFix;
+    const fix =
+      stage.kind === 'fixing' || stage.kind === 'surfaced'
+        ? stage.configFix
+        : null;
 
     if (
       fix !== null &&
-      (configFixKept(fields) !== fix ||
-        (fix.unappliedAt === null && fields.route?.kind !== 'task') ||
-        (fix.unappliedAt !== null &&
-          fix.unappliedAt.getTime() < fix.mergedAt.getTime()))
+      fix.unappliedAt !== null &&
+      fix.unappliedAt.getTime() < fix.mergedAt.getTime()
     ) {
       throw inconsistent(
         'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team',
@@ -531,9 +551,9 @@ export class Pattern extends EventRecorder {
     }
 
     if (
-      fields.fixRevert !== null &&
-      (fields.state !== 'surfaced' ||
-        routeKindOf(fields.type, fields.evidence) !== 'task')
+      stage.kind === 'surfaced' &&
+      stage.fixRevert !== null &&
+      routeKindOf(fields.type, fields.evidence) !== 'task'
     ) {
       throw inconsistent(
         'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
@@ -542,35 +562,23 @@ export class Pattern extends EventRecorder {
 
     if (
       fix !== null &&
-      (fix.files?.length === 0 ||
-        (fix.unappliedParts !== null &&
-          (fix.unappliedAt === null ||
-            fix.files === null ||
-            fix.unappliedParts.length === 0)))
+      (fix.files?.length === 0 || fix.unappliedParts?.length === 0)
     ) {
       throw inconsistent(
         'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
       );
     }
 
-    if (fields.state === 'filed' && fields.route?.kind !== 'task') {
-      throw inconsistent('is filed without its task');
-    }
-
-    if (fields.state === 'fixing' && fields.route === null) {
-      throw inconsistent('is being fixed without saying where');
-    }
-
     if (
-      fields.route !== null &&
-      !routeFits(fields.route, routeKindOf(fields.type, fields.evidence))
+      route !== null &&
+      !routeFits(route, routeKindOf(fields.type, fields.evidence))
     ) {
       throw inconsistent(
         'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team',
       );
     }
 
-    if (fields.route && !changesItsMemory(fields.route, fields.evidence)) {
+    if (route && !changesItsMemory(route, fields.evidence)) {
       throw inconsistent('went to a change of another memory than its own');
     }
 
@@ -629,58 +637,68 @@ export class Pattern extends EventRecorder {
       : null;
   }
 
+  get stage(): PatternStage {
+    return this.s.stage;
+  }
+
   get state(): PatternState {
-    return this.s.state;
+    return this.s.stage.kind;
   }
 
   get route(): PatternRoute | null {
-    return this.s.route;
+    return routeIn(this.s.stage);
   }
 
   get surfacedAt(): Date | null {
-    return this.s.surfacedAt;
+    const { stage } = this.s;
+
+    return stage.kind === 'watching' ? null : stage.surfacedAt;
   }
 
   get fixingSince(): Date | null {
-    return this.s.fixingSince;
+    const { stage } = this.s;
+
+    return stage.kind === 'fixing' || stage.kind === 'resolved'
+      ? stage.fixingSince
+      : null;
   }
 
   get searchClaimedAt(): Date | null {
-    return this.s.searchClaimedAt;
+    return this.waitingForTheTeam?.searchClaimedAt ?? null;
   }
 
   get searchEnd(): PatternSearchEnd | null {
-    return this.s.searchEnd;
+    return this.waitingForTheTeam?.searchEnd ?? null;
   }
 
   get configFix(): PatternConfigFix | null {
-    return this.s.configFix;
+    const { stage } = this.s;
+
+    return stage.kind === 'fixing' || stage.kind === 'surfaced'
+      ? stage.configFix
+      : null;
   }
 
   // The fix merged and changed the station config, and Spotlight has not yet seen whether the runs of the station took it.
   get checksConfigFix(): boolean {
-    return (
-      this.s.state === 'fixing' &&
-      this.s.configFix !== null &&
-      this.s.configFix.unappliedAt === null
-    );
+    return this.s.stage.kind === 'fixing' && this.s.stage.configFix !== null;
   }
 
   get fixRevert(): PatternFixRevert | null {
-    return this.s.fixRevert;
+    return this.waitingForTheTeam?.fixRevert ?? null;
   }
 
   // A line that files patterns itself files this one while it waits for the team, unless a person reverted its last fix: then the team decides.
   get filesAutomatically(): boolean {
     return (
       this.s.type === 'codebase' &&
-      this.s.state === 'surfaced' &&
-      this.s.fixRevert === null
+      this.state === 'surfaced' &&
+      this.fixRevert === null
     );
   }
 
   get dismissal(): PatternDismissal | null {
-    return this.s.dismissal;
+    return this.s.stage.kind === 'dismissed' ? this.s.stage.dismissal : null;
   }
 
   get history(): PatternHistory {
@@ -712,7 +730,9 @@ export class Pattern extends EventRecorder {
   }
 
   get fixedIn(): TaskId | null {
-    return this.s.route?.kind === 'task' ? this.s.route.taskId : null;
+    const { route } = this;
+
+    return route?.kind === 'task' ? route.taskId : null;
   }
 
   // The station whose config a search or a config fix changes for this pattern: the station of its runs, or where most of its corrections were made.
@@ -739,11 +759,11 @@ export class Pattern extends EventRecorder {
   // Whether the team's pages list it: every pattern except one that watches. A memory
   // pattern that a review holds goes back to watching, and leaves the list.
   get isListed(): boolean {
-    return this.s.state !== 'watching';
+    return this.state !== 'watching';
   }
 
   get holdsSlot(): boolean {
-    return this.s.state === 'filed' && this.s.route?.kind === 'task';
+    return this.state === 'filed';
   }
 
   recentTally(now: Date): PatternTally {
@@ -787,7 +807,7 @@ export class Pattern extends EventRecorder {
       evidence: { ...evidence, members: [...evidence.members, member] },
     });
 
-    switch (this.s.state) {
+    switch (this.state) {
       case 'watching':
         return joined.surfacedWhenReady(member.at, surfaces);
       case 'surfaced':
@@ -806,8 +826,8 @@ export class Pattern extends EventRecorder {
   get absorbable(): boolean {
     return (
       this.s.evidence.source === 'corrections' &&
-      (this.s.state === 'watching' ||
-        (this.s.state === 'surfaced' && this.s.searchClaimedAt === null))
+      (this.state === 'watching' ||
+        (this.state === 'surfaced' && this.searchClaimedAt === null))
     );
   }
 
@@ -838,7 +858,7 @@ export class Pattern extends EventRecorder {
       evidence: { ...evidence, members: [...evidence.members, ...added] },
     });
 
-    switch (this.s.state) {
+    switch (this.state) {
       case 'watching':
         return joined.surfacedWhenReady(now, surfaces);
       case 'surfaced':
@@ -862,7 +882,7 @@ export class Pattern extends EventRecorder {
     const evidence = this.usageEvidence('is measured only from usage');
 
     if (!finding) {
-      return this.s.state === 'watching' &&
+      return this.state === 'watching' &&
         now.getTime() - evidence.finding.to.getTime() >= WITHDRAWN_UNSEEN_MS
         ? this.withdrawn()
         : this;
@@ -876,7 +896,7 @@ export class Pattern extends EventRecorder {
 
     ensureMeetsItsRule(finding);
 
-    switch (this.s.state) {
+    switch (this.state) {
       case 'watching':
         return surfaces
           ? this.foundAgain(finding).surfaced('surface', now)
@@ -906,33 +926,34 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    const { state, dismissal } = this.s;
+    const { stage } = this.s;
 
     switch (hold.kind) {
       case 'none':
         return this;
       case 'reviewing': {
-        if (!PATTERN_LIFECYCLE.can('hold', state)) {
+        if (!PATTERN_LIFECYCLE.can('hold', stage.kind)) {
           return this;
         }
 
         const held = this.with({
-          state: PATTERN_LIFECYCLE.next('hold', state),
-          surfacedAt: null,
+          stage: { kind: PATTERN_LIFECYCLE.next('hold', stage.kind) },
         });
         held.record(new PatternSettled(this.s.id, this.s.teamId, 'held'));
         return held;
       }
       case 'kept':
-        if (state === 'watching' || state === 'surfaced') {
+        if (stage.kind === 'watching' || stage.kind === 'surfaced') {
           return this.dismissedAt('keep', hold.by, now, hold.until);
         }
 
-        return state === 'dismissed' &&
-          dismissal !== null &&
-          dismissal.until.getTime() < hold.until.getTime()
+        return stage.kind === 'dismissed' &&
+          stage.dismissal.until.getTime() < hold.until.getTime()
           ? this.with({
-              dismissal: { by: hold.by, at: now, until: hold.until },
+              stage: {
+                ...stage,
+                dismissal: { by: hold.by, at: now, until: hold.until },
+              },
             })
           : this;
     }
@@ -941,8 +962,8 @@ export class Pattern extends EventRecorder {
   removedFromStation(now: Date): Pattern {
     this.usageEvidence('is removed from its station only when found in usage');
 
-    return this.s.state === 'watching' ||
-      (this.s.state === 'surfaced' && this.waitingBlock(now) !== 'search-asked')
+    return this.state === 'watching' ||
+      (this.state === 'surfaced' && this.waitingBlock(now) !== 'search-asked')
       ? this.withdrawn()
       : this;
   }
@@ -952,14 +973,13 @@ export class Pattern extends EventRecorder {
       'settles by its measure only from usage',
     );
 
-    PATTERN_LIFECYCLE.next(
-      'settle',
-      this.s.state,
-      ({ from }) =>
-        new InvalidPatternError(
-          `settles by its measure only while fixing, and this one is ${from}`,
-        ),
-    );
+    const { stage } = this.s;
+
+    if (stage.kind !== 'fixing') {
+      throw new InvalidPatternError(
+        `settles by its measure only while fixing, and this one is ${stage.kind}`,
+      );
+    }
 
     const byReview = SETTLED_BY_REVIEW[settling.kind];
 
@@ -982,9 +1002,7 @@ export class Pattern extends EventRecorder {
         return this.with({ evidence: settled });
       }
       case 'under':
-        return this.with({
-          state: PATTERN_LIFECYCLE.next('resolve', this.s.state),
-        });
+        return this.resolved(stage);
       case 'incomparable':
         return this.withdrawn();
       case 'kept':
@@ -1008,38 +1026,55 @@ export class Pattern extends EventRecorder {
 
   private get bringsForward(): boolean {
     return (
-      this.s.state === 'watching' && this.s.evidence.source === 'corrections'
+      this.state === 'watching' && this.s.evidence.source === 'corrections'
     );
   }
 
   private waitingBlock(now: Date): PatternFilingBlock | null {
-    if (!PATTERN_LIFECYCLE.can('fileToTask', this.s.state)) {
+    const { stage } = this.s;
+
+    if (stage.kind !== 'surfaced') {
       return 'not-waiting';
     }
 
-    return this.s.searchClaimedAt &&
-      now.getTime() - this.s.searchClaimedAt.getTime() < SEARCH_CLAIM_MS
+    return stage.searchClaimedAt &&
+      now.getTime() - stage.searchClaimedAt.getTime() < SEARCH_CLAIM_MS
       ? 'search-asked'
       : null;
   }
 
   ensureFileable(now: Date): void {
-    switch (this.filingBlock(now)) {
-      case 'not-waiting':
-        throw new InvalidPatternError(
-          `is filed only once it surfaced, and this one is ${this.s.state}`,
-        );
-      case 'search-asked':
-        throw new InvalidPatternError(
-          'is filed only once, and a station search for this one is being asked for',
-        );
-      case null:
-        return;
+    this.fileable(now);
+  }
+
+  private fileable(now: Date): SurfacedStage {
+    const { stage } = this.s;
+
+    if (this.bringsForward) {
+      return {
+        kind: PATTERN_LIFECYCLE.next('surface', stage.kind),
+        surfacedAt: now,
+        ...WAITING_AFRESH,
+      };
     }
+
+    if (stage.kind !== 'surfaced') {
+      throw new InvalidPatternError(
+        `is filed only once it surfaced, and this one is ${stage.kind}`,
+      );
+    }
+
+    if (this.waitingBlock(now) === 'search-asked') {
+      throw new InvalidPatternError(
+        'is filed only once, and a station search for this one is being asked for',
+      );
+    }
+
+    return stage;
   }
 
   claimedForSearch(now: Date): Pattern {
-    this.ensureFileable(now);
+    const waiting = this.fileable(now);
 
     if (this.s.type !== 'station') {
       throw new InvalidPatternError(
@@ -1047,54 +1082,41 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.broughtForward(now).with({ searchClaimedAt: now });
+    return this.with({ stage: { ...waiting, searchClaimedAt: now } });
   }
 
   claimReleased(claimedAt: Date): Pattern {
-    if (!this.holdsClaim(claimedAt)) {
+    const waiting = this.claimHeldAt(claimedAt);
+
+    if (!waiting) {
       return this;
     }
 
-    return this.broughtForwardBy(claimedAt)
+    return this.s.evidence.source === 'corrections' &&
+      waiting.surfacedAt.getTime() === claimedAt.getTime()
       ? this.with({
-          state: PATTERN_LIFECYCLE.next('hold', this.s.state),
-          surfacedAt: null,
-          searchClaimedAt: null,
+          stage: { kind: PATTERN_LIFECYCLE.next('hold', waiting.kind) },
         })
-      : this.with({ searchClaimedAt: null });
-  }
-
-  private broughtForwardBy(claimedAt: Date): boolean {
-    return (
-      this.s.evidence.source === 'corrections' &&
-      this.s.surfacedAt?.getTime() === claimedAt.getTime()
-    );
+      : this.with({ stage: { ...waiting, searchClaimedAt: null } });
   }
 
   filedToSearch(claimedAt: Date, now: Date): Pattern {
-    if (!this.holdsClaim(claimedAt)) {
+    const waiting = this.claimHeldAt(claimedAt);
+
+    if (!waiting) {
       throw new InvalidPatternError(
         'is filed to a station search only under the claim that asked for it',
       );
     }
 
-    return this.settledFiled({ kind: 'search' }, now);
+    return this.settledFiled(waiting, { kind: 'search' }, now);
   }
 
   filed(route: PatternRoute, now: Date): Pattern {
-    this.ensureFileable(now);
+    const waiting = this.fileable(now);
     this.ensureRouteFits(route);
 
-    return this.broughtForward(now).settledFiled(route, now);
-  }
-
-  private broughtForward(now: Date): Pattern {
-    return this.bringsForward
-      ? this.with({
-          state: PATTERN_LIFECYCLE.next('surface', this.s.state),
-          surfacedAt: now,
-        })
-      : this;
+    return this.settledFiled(waiting, route, now);
   }
 
   private ensureRouteFits(route: PatternRoute): void {
@@ -1111,29 +1133,39 @@ export class Pattern extends EventRecorder {
     }
   }
 
-  private holdsClaim(claimedAt: Date): boolean {
-    return (
-      this.s.state === 'surfaced' &&
-      this.s.searchClaimedAt?.getTime() === claimedAt.getTime()
-    );
+  private claimHeldAt(claimedAt: Date): SurfacedStage | null {
+    const { stage } = this.s;
+
+    return stage.kind === 'surfaced' &&
+      stage.searchClaimedAt?.getTime() === claimedAt.getTime()
+      ? stage
+      : null;
   }
 
-  private settledFiled(route: PatternRoute, now: Date): Pattern {
+  private settledFiled(
+    waiting: SurfacedStage,
+    route: PatternRoute,
+    now: Date,
+  ): Pattern {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
-    const filed = this.with(
-      route.kind === 'task'
-        ? {
-            state: PATTERN_LIFECYCLE.next('fileToTask', this.s.state),
-            route,
-            history,
-          }
-        : {
-            state: PATTERN_LIFECYCLE.next('fileToFix', this.s.state),
-            route,
-            fixingSince: now,
-            history,
-          },
-    );
+    const { surfacedAt } = waiting;
+    const filed = this.with({
+      stage:
+        route.kind === 'task'
+          ? {
+              kind: PATTERN_LIFECYCLE.next('fileToTask', waiting.kind),
+              surfacedAt,
+              route,
+            }
+          : {
+              kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+              surfacedAt,
+              route,
+              fixingSince: now,
+              configFix: null,
+            },
+      history,
+    });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
   }
@@ -1141,8 +1173,8 @@ export class Pattern extends EventRecorder {
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.
   searchEnded(reason: string, now: Date): Pattern {
     if (
-      !PATTERN_LIFECYCLE.can('endSearch', this.s.state) ||
-      this.s.route?.kind !== 'search'
+      !PATTERN_LIFECYCLE.can('endSearch', this.state) ||
+      this.route?.kind !== 'search'
     ) {
       return this;
     }
@@ -1155,9 +1187,7 @@ export class Pattern extends EventRecorder {
 
     const waiting = this.with({
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
-    })
-      .surfaced('endSearch', now)
-      .with({ searchEnd: { at: now, reason } });
+    }).surfaced('endSearch', now, { searchEnd: { at: now, reason } });
     waiting.record(
       new PatternSearchEnded(
         this.s.id,
@@ -1174,34 +1204,41 @@ export class Pattern extends EventRecorder {
 
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
-    if (!PATTERN_LIFECYCLE.can('merge', this.s.state)) {
+    const { stage } = this.s;
+
+    if (stage.kind !== 'filed') {
       return this;
     }
 
     return this.with({
-      state: PATTERN_LIFECYCLE.next('merge', this.s.state),
-      fixingSince: now,
-      configFix:
-        configFiles.length > 0
-          ? {
-              mergedAt: now,
-              files: configFiles,
-              unappliedAt: null,
-              unappliedParts: null,
-            }
-          : null,
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('merge', stage.kind),
+        surfacedAt: stage.surfacedAt,
+        route: stage.route,
+        fixingSince: now,
+        configFix:
+          configFiles.length > 0
+            ? {
+                mergedAt: now,
+                files: configFiles,
+                unappliedAt: null,
+                unappliedParts: null,
+              }
+            : null,
+      },
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
     });
   }
 
   // What the runs of its station show of its config fix. When they still use the config from before the fix, the fix did not change the station: the pattern waits for the team again, which can apply the change or dismiss the pattern.
   stationConfigRead(read: StationConfigRead, now: Date): Pattern {
-    const fix = this.s.configFix;
+    const { stage } = this.s;
 
-    if (!this.checksConfigFix || !fix) {
+    if (stage.kind !== 'fixing' || stage.configFix === null) {
       return this;
     }
 
+    const fix = stage.configFix;
     const outcome = configFixOutcomeOf(fix, read);
 
     switch (outcome.kind) {
@@ -1209,14 +1246,23 @@ export class Pattern extends EventRecorder {
         return this;
       case 'changed':
       case 'unknown':
-        return this.with({ configFix: null });
+        return this.with({ stage: { ...stage, configFix: null } });
       case 'unchanged':
-        return this.surfaced('findUnapplied', now).with({
-          configFix: {
-            ...fix,
-            unappliedAt: now,
-            unappliedParts: outcome.parts,
-          },
+        return this.surfaced('findUnapplied', now, {
+          configFix:
+            fix.files === null
+              ? {
+                  mergedAt: fix.mergedAt,
+                  files: null,
+                  unappliedAt: now,
+                  unappliedParts: null,
+                }
+              : {
+                  mergedAt: fix.mergedAt,
+                  files: fix.files,
+                  unappliedAt: now,
+                  unappliedParts: outcome.parts,
+                },
         });
     }
   }
@@ -1230,7 +1276,8 @@ export class Pattern extends EventRecorder {
     },
     now: Date,
   ): Pattern {
-    const { state, route, history } = this.s;
+    const { history } = this.s;
+    const { state, route } = this;
 
     if (route?.kind !== 'task' || !PATTERN_LIFECYCLE.can('revert', state)) {
       return this;
@@ -1246,11 +1293,9 @@ export class Pattern extends EventRecorder {
             merged: history.merged - 1,
             closed: history.closed + 1,
           };
-    const waiting = this.with({ history: counted })
-      .surfaced('revert', now)
-      .with({
-        fixRevert: { at: now, by: revert.by, reason, fix: revert.fix ?? null },
-      });
+    const waiting = this.with({ history: counted }).surfaced('revert', now, {
+      fixRevert: { at: now, by: revert.by, reason, fix: revert.fix ?? null },
+    });
     waiting.record(
       new PatternFixReverted(
         this.s.id,
@@ -1265,7 +1310,7 @@ export class Pattern extends EventRecorder {
   }
 
   abandoned(now: Date): Pattern {
-    if (!PATTERN_LIFECYCLE.can('abandon', this.s.state)) {
+    if (!PATTERN_LIFECYCLE.can('abandon', this.state)) {
       return this;
     }
 
@@ -1341,7 +1386,7 @@ export class Pattern extends EventRecorder {
   dismissed(by: UserId, now: Date): Pattern {
     PATTERN_LIFECYCLE.next(
       'dismiss',
-      this.s.state,
+      this.state,
       ({ from }) =>
         new InvalidPatternError(
           `is dismissed only while it waits for the team, and this one is ${from}`,
@@ -1353,20 +1398,28 @@ export class Pattern extends EventRecorder {
 
   // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
   quiet(now: Date): Pattern {
-    const since = this.s.fixingSince;
+    const { stage } = this.s;
 
     if (
       this.s.evidence.source !== 'corrections' ||
-      !PATTERN_LIFECYCLE.can('resolve', this.s.state) ||
-      this.checksConfigFix ||
-      !since ||
-      now.getTime() - since.getTime() < RESOLVED_AFTER_MS
+      stage.kind !== 'fixing' ||
+      stage.configFix !== null ||
+      now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
     ) {
       return this;
     }
 
+    return this.resolved(stage);
+  }
+
+  private resolved(fixing: Extract<PatternStage, { kind: 'fixing' }>): Pattern {
     return this.with({
-      state: PATTERN_LIFECYCLE.next('resolve', this.s.state),
+      stage: {
+        kind: PATTERN_LIFECYCLE.next('resolve', fixing.kind),
+        surfacedAt: fixing.surfacedAt,
+        route: fixing.route,
+        fixingSince: fixing.fixingSince,
+      },
     });
   }
 
@@ -1375,9 +1428,9 @@ export class Pattern extends EventRecorder {
       'is checked against its history only when it comes from corrections',
     );
 
-    if (this.s.state !== 'filed' && this.s.state !== 'fixing') {
+    if (this.state !== 'filed' && this.state !== 'fixing') {
       throw new InvalidPatternError(
-        `is checked against its history only once it is filed, and this one is ${this.s.state}`,
+        `is checked against its history only once it is filed, and this one is ${this.state}`,
       );
     }
 
@@ -1438,13 +1491,13 @@ export class Pattern extends EventRecorder {
   }
 
   private measuresAfterFix(finding: UsageFinding): boolean {
-    const since = this.s.fixingSince;
+    const since = this.fixingSince;
 
     return since === null || finding.from.getTime() > since.getTime();
   }
 
   private comesBack(finding: UsageFinding, now: Date): boolean {
-    const dismissal = this.s.dismissal;
+    const { dismissal } = this;
 
     return (
       dismissal !== null &&
@@ -1457,7 +1510,7 @@ export class Pattern extends EventRecorder {
   }
 
   private correctsAfterFix(member: PatternMember): boolean {
-    const since = this.s.fixingSince;
+    const since = this.fixingSince;
 
     return since === null || member.at.getTime() > since.getTime();
   }
@@ -1474,10 +1527,11 @@ export class Pattern extends EventRecorder {
         : { ...this.s.history, dismissed: this.s.history.dismissed + 1 };
     const dismissed = this.with({
       history,
-      state: PATTERN_LIFECYCLE.next(event, this.s.state),
-      route: null,
-      fixingSince: null,
-      dismissal: { by, at: now, until },
+      stage: {
+        kind: PATTERN_LIFECYCLE.next(event, this.state),
+        surfacedAt: this.surfacedAt,
+        dismissal: { by, at: now, until },
+      },
     });
     dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));
     return dismissed;
@@ -1490,7 +1544,7 @@ export class Pattern extends EventRecorder {
   }
 
   private comebackWhenDue(now: Date, surfaces: boolean): Pattern {
-    const dismissal = this.s.dismissal;
+    const { dismissal } = this;
 
     if (!dismissal || !surfaces) {
       return this;
@@ -1536,14 +1590,19 @@ export class Pattern extends EventRecorder {
         };
   }
 
-  private surfaced(event: PatternSurfacing, now: Date): Pattern {
+  private surfaced(
+    event: PatternSurfacing,
+    now: Date,
+    waiting: Partial<WaitingForTheTeam> = {},
+  ): Pattern {
     const { evidence } = this.s;
     const surfaced = this.with({
-      state: PATTERN_LIFECYCLE.next(event, this.s.state),
-      route: null,
-      surfacedAt: now,
-      fixingSince: null,
-      dismissal: null,
+      stage: {
+        kind: PATTERN_LIFECYCLE.next(event, this.state),
+        surfacedAt: now,
+        ...WAITING_AFRESH,
+        ...waiting,
+      },
       evidence:
         evidence.source === 'corrections'
           ? { ...evidence, historyCheck: null }
@@ -1569,16 +1628,12 @@ export class Pattern extends EventRecorder {
     }
 
     const merged = { ...this.s, ...change };
-    const next = new Pattern({
-      ...merged,
-      searchClaimedAt:
-        merged.state === 'surfaced' ? merged.searchClaimedAt : null,
-      searchEnd: merged.state === 'surfaced' ? merged.searchEnd : null,
-      configFix: configFixKept(merged),
-      fixRevert: merged.state === 'surfaced' ? merged.fixRevert : null,
-      evidence: settlingKept(merged),
-    });
+    const next = new Pattern({ ...merged, evidence: settlingKept(merged) });
     next.inheritEvents(this);
     return next;
+  }
+
+  private get waitingForTheTeam(): WaitingForTheTeam | null {
+    return this.s.stage.kind === 'surfaced' ? this.s.stage : null;
   }
 }

@@ -196,8 +196,7 @@ describe('a memory upkeep sweep', () => {
         memories: [MemoryId.of('memory_1')],
         body: MemoryBody.of('One rule.'),
         reason: 'Same.',
-        state: 'pending',
-        decision: null,
+        stage: { kind: 'pending' },
       }),
     ).toThrow(InconsistentStateError);
     expect(() =>
@@ -208,8 +207,7 @@ describe('a memory upkeep sweep', () => {
         memories: [MemoryId.of('memory_1')],
         body: MemoryBody.of('One rule.'),
         reason: 'Unused.',
-        state: 'pending',
-        decision: null,
+        stage: { kind: 'pending' },
       }),
     ).toThrow(InconsistentStateError);
   });

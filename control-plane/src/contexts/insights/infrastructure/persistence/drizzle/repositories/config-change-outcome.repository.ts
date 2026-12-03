@@ -4,39 +4,20 @@ import type {
   ConfigChangeOutcomeRepository,
   GoverningConfig,
 } from '@insights/domain/repositories/config-change-outcome.repository';
-import {
-  causeOfOlderOutcome,
-  type MeasureOutcome,
-} from '@insights/domain/services/change-outcome-verdicts';
-import {
-  changeMeasureOf,
-  type ChangeVerdict,
-  changeVerdictOf,
-  type ClosedWindow,
-  type UncomparedCause,
-  uncomparedCauseOf,
-} from '@insights/domain/value-objects/change-measure';
 import { ConfigChangeOutcomeId } from '@insights/domain/value-objects/config-change-outcome-id.vo';
-import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
 import type { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { inScope } from '@insights/infrastructure/persistence/drizzle/deletion-scope.sql';
-import {
-  configChangeOutcome,
-  type StoredMeasureOutcome,
-} from '@insights/infrastructure/persistence/drizzle/schemas/config-change-outcome.schema';
+import { toOutcome } from '@insights/infrastructure/persistence/drizzle/mappers/config-change-outcome.mapper';
+import { configChangeOutcome } from '@insights/infrastructure/persistence/drizzle/schemas/config-change-outcome.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
-import { SourceCommit } from '@shared-kernel/domain/value-objects/source-commit.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -54,92 +35,6 @@ import {
   sql,
 } from 'drizzle-orm';
 
-type ConfigChangeOutcomeRow = typeof configChangeOutcome.$inferSelect;
-
-const storedCauseOf = (
-  stored: StoredMeasureOutcome,
-  verdict: ChangeVerdict | null,
-  window: ClosedWindow,
-): UncomparedCause | null => {
-  if (stored.uncompared === undefined) {
-    return causeOfOlderOutcome(window, { ...stored, verdict });
-  }
-
-  return stored.uncompared === null
-    ? null
-    : uncomparedCauseOf(stored.uncompared);
-};
-
-const measureOf =
-  (window: ClosedWindow) =>
-  (stored: StoredMeasureOutcome): MeasureOutcome => {
-    const measure = changeMeasureOf(stored.measure);
-    const verdict =
-      stored.verdict === null ? null : changeVerdictOf(stored.verdict);
-    const uncompared = storedCauseOf(stored, verdict, window);
-
-    if (
-      measure === null ||
-      (stored.verdict !== null && verdict === null) ||
-      (typeof stored.uncompared === 'string' && uncompared === null)
-    ) {
-      throw new InconsistentStateError(
-        'config change outcome',
-        'must keep only known measures, verdicts and causes',
-      );
-    }
-
-    return { ...stored, measure, verdict, uncompared };
-  };
-
-const toOutcome = (row: ConfigChangeOutcomeRow): ConfigChangeOutcome =>
-  ConfigChangeOutcome.rehydrate({
-    id: ConfigChangeOutcomeId.of(row.id),
-    station: {
-      workspaceId: WorkspaceId.of(row.workspaceId),
-      teamId: TeamId.of(row.teamId),
-      lineId: LineId.of(row.lineId),
-      stationId: StationId.of(row.stationId),
-    },
-    change: {
-      before: ConfigFingerprint.of(row.fingerprintBefore),
-      after: ConfigFingerprint.of(row.fingerprintAfter),
-      firstRunId: RunId.of(row.firstRunId),
-      tookEffectAt: row.tookEffectAt,
-    },
-    link: {
-      pullRequest:
-        row.pullRequest === null ? null : PullRequestUrl.of(row.pullRequest),
-      commit:
-        row.commitRepository !== null && row.commitSha !== null
-          ? SourceCommit.of({
-              repository: row.commitRepository,
-              sha: row.commitSha,
-            })
-          : null,
-      lookups: row.lookups,
-      job: row.pending
-        ? PendingJob.rehydrate({
-            attempts: row.jobAttempts,
-            nextAttemptAt: row.jobDueAt,
-            waitingSince: row.waitingSince,
-          })
-        : null,
-    },
-    collected: row.collected,
-    closing:
-      row.closedAt !== null && row.measures !== null && row.closedAs !== null
-        ? {
-            at: row.closedAt,
-            window: row.closedAs,
-            baseline: row.baseline ?? 'previous-config',
-            measures: row.measures.map(measureOf(row.closedAs)),
-          }
-        : null,
-    remeasureAt: row.remeasureAt,
-    version: row.version,
-  });
-
 const columnsOf = (stored: ConfigChangeOutcome) => ({
   firstRunId: stored.change.firstRunId.value,
   tookEffectAt: stored.change.tookEffectAt,
@@ -154,7 +49,7 @@ const columnsOf = (stored: ConfigChangeOutcome) => ({
   waitingSince: stored.link.job?.waitingSince ?? null,
   closedAt: stored.closing?.at ?? null,
   remeasureAt: stored.remeasureAt,
-  closedAs: stored.closing?.window ?? null,
+  closedAs: stored.closing?.kind ?? null,
   baseline: stored.closing?.baseline ?? null,
   measures: stored.closing ? [...stored.closing.measures] : null,
 });

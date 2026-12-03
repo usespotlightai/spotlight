@@ -11,6 +11,7 @@ import type {
 } from '@memory/domain/value-objects/upkeep-change';
 import type { UpkeepProposalId } from '@memory/domain/value-objects/upkeep-proposal-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 
 const MAX_UPKEEP_REASON = 500;
 
@@ -19,6 +20,17 @@ const FINDINGS_OF: Record<UpkeepChange, readonly UpkeepFinding[]> = {
   merge: ['overlap'],
 };
 
+export type UpkeepProposalStage = StateOf<
+  UpkeepProposalState,
+  {
+    pending: object;
+    approved: { decision: MemoryDecision };
+    applied: { decision: MemoryDecision };
+    rejected: { decision: MemoryDecision };
+    lapsed: { decision: MemoryDecision };
+  }
+>;
+
 interface UpkeepProposalFields {
   readonly id: UpkeepProposalId;
   readonly change: UpkeepChange;
@@ -26,8 +38,7 @@ interface UpkeepProposalFields {
   readonly memories: readonly MemoryId[];
   readonly body: MemoryBody | null;
   readonly reason: string;
-  readonly state: UpkeepProposalState;
-  readonly decision: MemoryDecision | null;
+  readonly stage: UpkeepProposalStage;
 }
 
 const reasonOf = (raw: string): string => {
@@ -88,8 +99,7 @@ export class UpkeepProposal {
     return UpkeepProposal.rehydrate({
       ...input,
       reason: reasonOf(input.reason),
-      state: 'pending',
-      decision: null,
+      stage: { kind: 'pending' },
     });
   }
 
@@ -109,9 +119,6 @@ export class UpkeepProposal {
     }
     if ((state.change === 'merge') !== (state.body !== null)) {
       throw fail('has a body without merging, or merges without one');
-    }
-    if ((state.state === 'pending') !== (state.decision === null)) {
-      throw fail('is decided without a decision, or pending with one');
     }
 
     return new UpkeepProposal(state);
@@ -142,15 +149,17 @@ export class UpkeepProposal {
   }
 
   get state(): UpkeepProposalState {
-    return this.s.state;
+    return this.s.stage.kind;
   }
 
   get decision(): MemoryDecision | null {
-    return this.s.decision;
+    const { stage } = this.s;
+
+    return stage.kind === 'pending' ? null : stage.decision;
   }
 
   get pending(): boolean {
-    return this.s.state === 'pending';
+    return this.s.stage.kind === 'pending';
   }
 
   approve(decision: MemoryDecision): UpkeepProposal {
@@ -173,26 +182,31 @@ export class UpkeepProposal {
     event: 'approve' | 'reject',
     decision: MemoryDecision,
   ): UpkeepProposal {
-    const state = UPKEEP_PROPOSAL_LIFECYCLE.next(
+    const kind = UPKEEP_PROPOSAL_LIFECYCLE.next(
       event,
-      this.s.state,
-      () => new MemoryAlreadyDecidedError(this.s.id.value, this.s.state),
+      this.state,
+      () => new MemoryAlreadyDecidedError(this.s.id.value, this.state),
     );
 
-    return new UpkeepProposal({ ...this.s, state, decision });
+    return new UpkeepProposal({ ...this.s, stage: { kind, decision } });
   }
 
   private settledApproval(event: 'apply' | 'lapse'): UpkeepProposal {
-    const state = UPKEEP_PROPOSAL_LIFECYCLE.next(
-      event,
-      this.s.state,
-      ({ from }) =>
-        new InconsistentStateError(
-          'memory upkeep proposal',
-          `is ${UPKEEP_PROPOSAL_LIFECYCLE.transitions[event].to} only once approved, and is ${from}`,
-        ),
-    );
+    const { stage } = this.s;
 
-    return new UpkeepProposal({ ...this.s, state });
+    if (stage.kind !== 'approved') {
+      throw new InconsistentStateError(
+        'memory upkeep proposal',
+        `is ${UPKEEP_PROPOSAL_LIFECYCLE.transitions[event].to} only once approved, and is ${stage.kind}`,
+      );
+    }
+
+    return new UpkeepProposal({
+      ...this.s,
+      stage: {
+        kind: UPKEEP_PROPOSAL_LIFECYCLE.next(event, stage.kind),
+        decision: stage.decision,
+      },
+    });
   }
 }
