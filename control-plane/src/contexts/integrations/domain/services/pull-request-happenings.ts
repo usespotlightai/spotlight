@@ -23,7 +23,6 @@ export interface PullRequestActivityFacts {
   readonly pullRequest: PullRequestUrl | null;
   readonly branch: string | null;
   readonly labelled: boolean;
-  // The label that came with the opening of the pull request.
   readonly openingLabel: string | null;
   readonly described: boolean;
   readonly body: string | null;

@@ -88,7 +88,7 @@ describe('RecoverMissedDeliveries', () => {
   });
 
   it('gives up on a delivery that is refused again and again', async () => {
-    const { recovering, deliveries, accepting } = setup(async () => ({
+    const { recovering, deliveries, accepting, logger } = setup(async () => ({
       kind: 'refused',
     }));
 
@@ -98,5 +98,9 @@ describe('RecoverMissedDeliveries', () => {
 
     expect(accepting.execute).toHaveBeenCalledTimes(3);
     expect(deliveries.recovered).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ receipt: 'refused' }),
+      'A missed delivery read from the provider log was not accepted',
+    );
   });
 });

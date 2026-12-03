@@ -16,7 +16,6 @@ const MAX_TRIES = 3;
 const because = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-// A delivery that failed on the way in is taken from the provider's log, so it does not wait for a redelivery that can fail the same way.
 export class RecoverMissedDeliveries {
   readonly #failures = new Map<string, number>();
 
@@ -67,6 +66,10 @@ export class RecoverMissedDeliveries {
       }
 
       this.failed(missed, ids, `the delivery was ${receipt.kind}`);
+      this.logger.warn(
+        { ...ids, receipt: receipt.kind },
+        'A missed delivery read from the provider log was not accepted',
+      );
     } catch (error) {
       this.failed(missed, ids, because(error));
     }

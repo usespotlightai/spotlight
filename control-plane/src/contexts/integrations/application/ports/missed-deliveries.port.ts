@@ -7,7 +7,6 @@ export interface MissedDelivery {
   readonly attempt: string;
 }
 
-// Deliveries a provider sent that never arrived, read back from the provider's own log.
 export interface MissedDeliveriesPort {
   readonly integration: string;
 

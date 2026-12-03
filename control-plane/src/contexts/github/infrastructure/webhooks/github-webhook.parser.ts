@@ -290,7 +290,6 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   ];
 };
 
-// A pull request that opens with labels on it is labelled as much as one labelled later.
 const labelsOnOpening = (
   payload: Payload,
   opening: PullRequestActivity,

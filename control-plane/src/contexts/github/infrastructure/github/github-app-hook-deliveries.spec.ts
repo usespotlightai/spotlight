@@ -131,7 +131,10 @@ describe('GitHubAppHookDeliveries', () => {
   });
 
   it('reads a delivery back as GitHub sent it, with the bytes it signed', async () => {
-    const payload = { action: 'submitted', review: { body: 'Use `?q=`' } };
+    const payload = {
+      action: 'submitted',
+      review: { id: 3_857_433_992, body: 'Use `?q=` <b> & é 🚀' },
+    };
     const fetching = answering(
       200,
       `{"id":${ID},"guid":"g-1","request":{"headers":{"X-GitHub-Event":"pull_request_review","X-Hub-Signature-256":"sha256=ab"},"payload":${JSON.stringify(payload)}},"response":{}}`,

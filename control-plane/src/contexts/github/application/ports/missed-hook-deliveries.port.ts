@@ -8,11 +8,9 @@ export interface MissedHookDelivery {
 }
 
 export interface MissedHookDeliveriesPort {
-  // The deliveries GitHub could not deliver and that have not arrived since, oldest first.
   missed(): readonly MissedHookDelivery[];
 
   requestOf(missed: MissedHookDelivery): Promise<HookDeliveryRequest>;
 
-  // Spotlight took the delivery in another way, so GitHub need not deliver it again.
   recovered(guid: string): void;
 }
