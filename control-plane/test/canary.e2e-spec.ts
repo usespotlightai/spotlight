@@ -773,6 +773,7 @@ describe('a canary', () => {
         await owner()
           .post(`${teamPath()}/canaries/${again.canaryId}/stop`)
           .expect(204);
+        await eventually(async () => (await variantAtBuild()) === null, WITHIN);
         await owner()
           .post(`${teamPath()}/config-pull-requests/${pullRequest.id}/canary`)
           .send({ days: 15 })
