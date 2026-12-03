@@ -33,6 +33,7 @@ import {
   type FilingBlock,
 } from '@maintenance/domain/services/filing-block';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
+import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
 import {
   CHECK_OUTCOMES,
   type CheckTally,
@@ -1085,6 +1086,15 @@ export class CheckCorrectionResponseDto {
   @ApiProperty({ type: String, nullable: true })
   readonly after: string | null;
 
+  @ApiProperty({
+    enum: CORRECTION_UNCHECKABLE_REASONS,
+    enumName: 'CorrectionUncheckable',
+    nullable: true,
+    description:
+      'Why a history check cannot check the correction, or null when it has a commit pair',
+  })
+  readonly uncheckable: CheckCorrectionDto['uncheckable'];
+
   constructor(correction: CheckCorrectionDto) {
     this.id = correction.id;
     this.source = correction.source;
@@ -1096,6 +1106,7 @@ export class CheckCorrectionResponseDto {
       : null;
     this.before = correction.before;
     this.after = correction.after;
+    this.uncheckable = correction.uncheckable;
   }
 }
 

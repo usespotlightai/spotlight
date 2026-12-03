@@ -5607,6 +5607,11 @@ export type CheckLinesResponseDto = {
   end: number;
 };
 
+/**
+ * Why a history check cannot check the correction, or null when it has a commit pair
+ */
+export type CorrectionUncheckable = 'message' | 'revert' | 'awaiting-agent-push' | 'unknown-reviewed-commit';
+
 export type CheckCorrectionResponseDto = {
   id: string;
   source: CorrectionSource;
@@ -5616,6 +5621,10 @@ export type CheckCorrectionResponseDto = {
   lines: CheckLinesResponseDto | null;
   before: string | null;
   after: string | null;
+  /**
+   * Why a history check cannot check the correction, or null when it has a commit pair
+   */
+  uncheckable: CorrectionUncheckable | null;
 };
 
 export type CheckCorrectionsResponseDto = {

@@ -3,6 +3,7 @@ import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type { MaintenanceMeasures } from '@maintenance/domain/services/maintenance-measures';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
@@ -218,6 +219,7 @@ export interface CheckCorrectionDto {
   readonly lines: { readonly start: number; readonly end: number } | null;
   readonly before: string | null;
   readonly after: string | null;
+  readonly uncheckable: CorrectionUncheckable | null;
 }
 
 export interface CheckCorrectionsDto {

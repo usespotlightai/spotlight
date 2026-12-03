@@ -421,6 +421,7 @@ describe('GitHubWebhookParser', () => {
             body: '',
             user: { login: 'ada', type: 'User' },
             submitted_at: '2026-09-21T09:30:00Z',
+            commit_id: 'abc1234def',
           },
         }).filter((each) => each.kind === 'pull-request-reviewed'),
       ).toEqual([
@@ -435,6 +436,7 @@ describe('GitHubWebhookParser', () => {
           byBot: false,
           outside: true,
           submittedAt: new Date('2026-09-21T09:30:00Z'),
+          commitId: 'abc1234def',
         },
       ]);
     });
@@ -1204,6 +1206,7 @@ describe('GitHubWebhookParser', () => {
       user: { login: 'octocat' },
       author_association: 'MEMBER',
       created_at: '2026-09-16T09:00:00Z',
+      commit_id: 'abc1234def',
     };
 
     it('reads a review comment made, changed or deleted on a pull request', () => {
@@ -1226,6 +1229,7 @@ describe('GitHubWebhookParser', () => {
             outside: false,
             byBot: false,
             writtenAt: new Date('2026-09-16T09:00:00Z'),
+            commitId: 'abc1234def',
           },
           snapshot: null,
         },

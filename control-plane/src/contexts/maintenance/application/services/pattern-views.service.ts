@@ -406,4 +406,5 @@ export const checkCorrectionOf = (each: Correction): CheckCorrectionDto => ({
   lines: each.place?.lines ?? null,
   before: each.pair?.before ?? null,
   after: each.pair?.after ?? null,
+  uncheckable: each.uncheckable,
 });

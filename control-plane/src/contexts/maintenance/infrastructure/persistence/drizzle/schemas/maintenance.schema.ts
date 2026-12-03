@@ -106,6 +106,8 @@ export const correction = pgTable(
     pairRepository: text('pair_repository'),
     before: text('before'),
     after: text('after'),
+    // The agent's commit a review comment was on, until the agent's next push pairs it into before and after.
+    reviewedHead: text('reviewed_head'),
     notePosition: integer('note_position'),
     authorId: text('author_id'),
     at: timestamptz('at').notNull(),
@@ -122,6 +124,10 @@ export const correction = pgTable(
     check(
       'correction_pair_whole',
       sql`(${table.before} is null) = (${table.after} is null) and (${table.before} is null) = (${table.pairRepository} is null)`,
+    ),
+    check(
+      'correction_reviewed_head_unpaired',
+      sql`${table.reviewedHead} is null or (${table.source} = 'review-comment' and ${table.before} is null)`,
     ),
     check(
       'correction_pattern_classified',

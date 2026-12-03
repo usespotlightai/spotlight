@@ -447,6 +447,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TRANSACTION,
       LOGGER,
+      CLOCK,
     ],
     useFactory: (
       work: WorkPort,
@@ -457,6 +458,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      clock: ClockPort,
     ) =>
       new RecordCorrections(
         work,
@@ -467,6 +469,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         ids,
         transaction,
         logger,
+        clock,
       ),
   },
   {

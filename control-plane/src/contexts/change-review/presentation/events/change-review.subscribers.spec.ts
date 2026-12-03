@@ -68,6 +68,7 @@ const RECEIVED: ReviewCommentReceivedIntegrationEvent = {
   byBot: false,
   outside: false,
   writtenAt: '2026-09-16T09:00:00.000Z',
+  commitId: 'abc1234',
 };
 
 const receiving = () => {

@@ -28,6 +28,7 @@ const COMMENT: ReviewCommentReceivedIntegrationEvent = {
   byBot: false,
   outside: false,
   writtenAt: '2026-11-20T10:00:00.000Z',
+  commitId: 'abc1234',
 };
 
 const recordingComments = () => {
@@ -84,6 +85,7 @@ const REVIEW: ReviewSubmittedIntegrationEvent = {
   byBot: false,
   outside: false,
   submittedAt: '2026-11-20T10:00:00.000Z',
+  commitId: 'abc1234',
 };
 
 const recordingReviews = () => {

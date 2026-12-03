@@ -11,6 +11,7 @@ export interface CorrectionRepository {
   ofTask(taskId: TaskId): Promise<Correction[]>;
   ofTasks(taskIds: readonly TaskId[]): Promise<Correction[]>;
   withKey(taskId: TaskId, key: string): Promise<Correction | null>;
+  awaitingAgentPush(taskId: TaskId): Promise<Correction[]>;
   find(ids: readonly CorrectionId[]): Promise<Correction[]>;
   countAtStation(stationId: string, from: Date, to: Date): Promise<number>;
   add(correction: Correction): Promise<void>;

@@ -494,6 +494,7 @@ describe('following maintenance through', () => {
       text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
       place: null,
       pair: null,
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at,

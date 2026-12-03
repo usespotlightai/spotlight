@@ -402,6 +402,7 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         }),
         {
           body: event.body,
+          commitId: event.commitId,
           outside: nonEmpty(event.body.trim())
             ? await this.outside(workspaceId, {
                 pullRequest: event.pullRequest,

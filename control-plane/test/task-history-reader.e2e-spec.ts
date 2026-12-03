@@ -276,6 +276,7 @@ const recordingOver = (
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },
     silentLogger,
+    { now: () => new Date(), sleep: async () => {} },
   );
 
   return { service, added };
