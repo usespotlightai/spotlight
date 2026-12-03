@@ -1,34 +1,35 @@
-import { useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import { useStoredState } from '@/hooks/useStoredState';
 import type { DecisionTray, DockedDecision } from '@/lib/decision-tray';
+import {
+  NO_CHOICE,
+  shownIn,
+  trayChoiceMachine,
+} from '@/lib/decision-tray-machine';
 
 export function useDecisionTray(
   conversation: string,
   decisions: readonly DockedDecision[],
 ): DecisionTray {
-  const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
+  const [choice, dispatch] = useReducer(trayChoiceMachine, NO_CHOICE);
   const [collapsed, storeCollapsed] = useStoredState(
     `spotlight.decision-tray-collapsed.${conversation}`,
     'false',
   );
   const open = collapsed !== 'true';
-  const [at, setAt] = useState<string | null>(null);
   const [cover, setCover] = useState(0);
-  const ids = new Set(decisions.map((decision) => decision.id));
-  const fresh = decisions.find((decision) => !known.has(decision.id));
-  const left = [...known].some((id) => !ids.has(id));
+  const ids = decisions.map((decision) => decision.id);
 
-  if (fresh || left) {
-    setKnown(ids);
-  }
+  useEffect(() => {
+    dispatch({
+      type: 'arrived',
+      ids: decisions.map((decision) => decision.id),
+    });
+  }, [decisions]);
 
-  if (fresh) {
-    setAt(fresh.id);
-  }
-
-  const shown =
-    decisions.find((decision) => decision.id === at) ?? decisions.at(0) ?? null;
+  const at = shownIn(choice, ids);
+  const shown = decisions.find((decision) => decision.id === at) ?? null;
   const place = shown ? decisions.indexOf(shown) : -1;
 
   return {
@@ -38,7 +39,7 @@ export function useDecisionTray(
     cover,
     measure: setCover,
     show: (id) => {
-      setAt(id);
+      dispatch({ type: 'shown', id });
       storeCollapsed('false');
     },
     collapse: () => storeCollapsed('true'),
@@ -46,7 +47,7 @@ export function useDecisionTray(
       const next = decisions.at(place + by);
 
       if (next && place + by >= 0) {
-        setAt(next.id);
+        dispatch({ type: 'shown', id: next.id });
       }
     },
   };

@@ -1413,25 +1413,19 @@ export type HandoverDto = {
 
 export type CompleteRunRequestDto = {
   exitCode: number;
-  failed: boolean;
   /**
-   * With failed: it failed before the agent was handed the run, while the runner made its working copy ready
+   * How the turn ended. ended: the agent finished, exit code 0. failed: the agent failed, any other exit code. setup-failed: it failed while the runner made its working copy ready, before the agent was handed the run; exit code -1. timed-out: its host stopped it for running past its time, and the run is treated as a runner that went silent, as after its lease expired; exit code -1. stopped: a person stopped the run rather than the agent finishing it. setup-failed and timed-out carry no handover, session or heads.
    */
-  setupFailed?: boolean;
+  outcome: 'ended' | 'failed' | 'setup-failed' | 'timed-out' | 'stopped';
   /**
-   * With failed: its host stopped it for running past its time; the run is then treated as a runner that went silent, as after its lease expired
+   * Why it failed. Only for failed, setup-failed and timed-out.
    */
-  timedOut?: boolean;
   message?: string;
   handover?: HandoverDto;
   /**
    * What the harness called this conversation. Reported rather than remembered by the runner, because the next run may fall to another one.
    */
   sessionId?: string;
-  /**
-   * A person stopped the run rather than the agent finishing it.
-   */
-  stopped?: boolean;
   /**
    * The commit HEAD was at in each checkout when the turn ended, as the run received the checkouts. Sent only by runs that report their starting point.
    */
@@ -14743,6 +14737,10 @@ export type CompleteRunErrors = {
    * Missing, no longer valid or wrong runner token
    */
   401: unknown;
+  /**
+   * An outcome that is unknown or does not fit its exit code, message, handover, session or heads
+   */
+  422: unknown;
 };
 
 export type CompleteRunResponses = {

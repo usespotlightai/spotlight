@@ -369,7 +369,7 @@ describe('a push pool that goes out through a shared egress (e2e)', () => {
     await http()
       .post(`/api/runs/${runId}/completion`)
       .set('Authorization', `Bearer ${runner.token}`)
-      .send({ exitCode: 0, failed: false })
+      .send({ exitCode: 0, outcome: 'ended' })
       .expect(204);
     const ended = firstOf(
       await eventually(async () => {

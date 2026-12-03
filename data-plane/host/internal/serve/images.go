@@ -55,7 +55,7 @@ func (h *Host) refresh(ctx, claiming, serving context.Context, stop func(error))
 	}
 
 	h.follow(ctx, required.Host.Release)
-	if h.wasUpdated() {
+	if h.current().handsOver() {
 		return nil
 	}
 

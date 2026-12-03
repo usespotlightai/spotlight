@@ -171,7 +171,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
           runId,
           HOLDER,
           each.failed ? 1 : 0,
-          each.failed,
+          each.failed ? 'failed' : 'ended',
           undefined,
           handover,
           'session_1',
@@ -179,18 +179,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
       );
     case 'time-out':
       return completing.execute(
-        new CompleteRunCommand(
-          runId,
-          HOLDER,
-          124,
-          true,
-          undefined,
-          null,
-          null,
-          false,
-          false,
-          true,
-        ),
+        new CompleteRunCommand(runId, HOLDER, -1, 'timed-out'),
       );
     case 'sweep':
       await new RunLeases(runs).expireLeases(clock.now());

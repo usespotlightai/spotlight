@@ -177,10 +177,19 @@ func redactedError(redactor *inject.Redactor, err error) error {
 		return nil
 	}
 	if text := redactor.Text(err.Error()); text != err.Error() {
+		if RunLost(err) {
+			return redactedLoss(text)
+		}
 		return errors.New(text)
 	}
 	return err
 }
+
+type redactedLoss string
+
+func (r redactedLoss) Error() string { return string(r) }
+
+func (redactedLoss) RunNoLongerLeased() bool { return true }
 
 type redactingJournal struct {
 	Journal

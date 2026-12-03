@@ -170,8 +170,7 @@ type Host struct {
 	containerRuntime string
 	bootID           string
 
-	beat     atomic.Int64
-	stopping atomic.Bool
+	beat atomic.Int64
 
 	imaging sync.RWMutex
 
@@ -191,10 +190,8 @@ type Host struct {
 	handedOut    map[string]time.Time
 	repositories map[string]bool
 	updateAfter  time.Time
-	updated      bool
+	phase        hostPhase
 	handover     chan struct{}
-	restarting   bool
-	drainingAll  bool
 	stopClaiming context.CancelFunc
 	checkedStore string
 	unfitBy      string
@@ -230,7 +227,7 @@ func (h *Host) Serve(ctx context.Context) error {
 	defer stopClaiming()
 	h.mu.Lock()
 	h.stopClaiming = stopClaiming
-	if h.restarting {
+	if !h.phase.claims() {
 		stopClaiming()
 	}
 	h.mu.Unlock()
@@ -302,7 +299,7 @@ func (h *Host) Serve(ctx context.Context) error {
 		}
 	}
 
-	if !h.wasUpdated() && !h.wasRestarted() {
+	if !h.current().restarts() {
 		h.log.Info("serving", "name", h.now().Name, "capacity", h.slots.size(), "sandboxMemoryBytes", h.now().SandboxMemory,
 			"runtime", h.opts.Runtime, "default", h.now().Images.Default, "tookOver", len(left.taken))
 
@@ -326,7 +323,7 @@ func (h *Host) Serve(ctx context.Context) error {
 	stopBeating()
 	reporting.Wait()
 
-	if !h.wasUpdated() {
+	if !h.current().handsOver() {
 		deregistering, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if err := h.pool.Deregister(deregistering); err != nil {
@@ -334,14 +331,14 @@ func (h *Host) Serve(ctx context.Context) error {
 		}
 	}
 
-	if failure == nil && (h.wasUpdated() || h.wasRestarted()) {
+	if failure == nil && h.current().restarts() {
 		return ErrRestart
 	}
 	return failure
 }
 
 func (h *Host) follow(ctx context.Context, release string) {
-	if h.opts.Updates == nil || h.wasUpdated() {
+	if h.opts.Updates == nil || h.current().handsOver() {
 		return
 	}
 
@@ -371,10 +368,27 @@ func (h *Host) follow(ctx context.Context, release string) {
 	h.handOver("updated to release " + release)
 }
 
-func (h *Host) wasUpdated() bool {
+func (h *Host) current() hostPhase {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.updated
+	return h.phase
+}
+
+func (h *Host) advance(event hostEvent) error {
+	next, err := nextHost(h.phase, event)
+	if err != nil {
+		return err
+	}
+	h.phase = next
+	return nil
+}
+
+func (h *Host) claimingEnded() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.phase.claims() {
+		_ = h.advance(claimingEnded)
+	}
 }
 
 func quiet(ctx context.Context, err error) error {
@@ -496,7 +510,7 @@ func (h *Host) report(ctx, claiming context.Context, stop func(error)) {
 		case <-ticker.C:
 		case <-stopped:
 			stopped = nil
-			h.stopping.Store(!h.wasUpdated())
+			h.claimingEnded()
 		}
 
 		if _, err := h.sendHeartbeat(ctx); err != nil {
@@ -559,7 +573,7 @@ func (h *Host) heartbeat() protocol.HostHeartbeat {
 		Running:          running,
 		Sandboxes:        sandboxes,
 		Images:           h.reportedImages(),
-		Stopping:         h.stopping.Load(),
+		Stopping:         h.current().stops(),
 	}
 }
 
@@ -711,11 +725,11 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 		log = log.With("sandboxId", assignment.SandboxID)
 	}
 
-	draining := h.hold(assignment.SandboxID)
+	holding := h.hold(assignment.SandboxID)
 	kept := false
 	defer func() {
 		if !kept {
-			h.release(assignment.SandboxID)
+			h.release(holding)
 		}
 	}()
 
@@ -849,17 +863,17 @@ func (h *Host) sandbox(ctx, claiming context.Context, image string, assignment p
 		log.Info("started a sandbox", "sandbox", id)
 	}
 
+	h.placed(holding, id)
 	kept = h.supervise(ctx, claiming, liveSandbox{
 		id: id, sandboxID: assignment.SandboxID, runnerID: assignment.RunnerID, image: image, digest: ready.digest,
 		sidecar: sidecar, started: time.Now(),
-	}, draining, time.Time{}, log)
+	}, holding, time.Time{}, log)
 }
 
 func (h *Host) supervise(
-	ctx, claiming context.Context, live liveSandbox, draining <-chan struct{}, since time.Time, log *slog.Logger,
+	ctx, claiming context.Context, live liveSandbox, holding *held, since time.Time, log *slog.Logger,
 ) (kept bool) {
 	id := live.id
-	h.placed(live.sandboxID, id)
 	if live.runnerID != "" {
 		h.track(id, live.runnerID)
 	}
@@ -933,7 +947,7 @@ func (h *Host) supervise(
 		log.Warn("the sandbox ran past its time", "timeout", h.now().RunTimeout)
 	case err := <-broken:
 		log.Warn("the sandbox stops, because a run could not be delivered into it", "error", err)
-	case <-draining:
+	case <-holding.draining():
 		log.Info("the control plane drains the sandbox")
 	case <-ctx.Done():
 		log.Info("the host is stopping, so is the sandbox")
@@ -1257,7 +1271,7 @@ func (h *Host) failWork(ctx context.Context, assignment protocol.Assignment, cli
 	var err error
 	switch work := assignment.Work; {
 	case work.Run != nil:
-		err = client.Complete(telling, work.Run.ID, protocol.Completion{ExitCode: -1, Failed: true, SetupFailed: true, Message: reason})
+		err = client.Complete(telling, work.Run.ID, protocol.Completion{Outcome: protocol.CompletionSetupFailed, ExitCode: protocol.NotRun, Message: reason})
 	case work.Check != nil:
 		err = client.RecordChangeStackCheck(telling, work.Check.StackID, work.Check.Recheck, protocol.StackCheckResult{
 			Skipped: &protocol.SkippedCheck{Code: protocol.SkipNoImage, Detail: reason},
@@ -1421,35 +1435,61 @@ func (h *Host) untrack(id string) {
 }
 
 type held struct {
-	drain     chan struct{}
-	drained   bool
+	sandboxID string
+	phase     heldPhase
 	container string
+	drain     chan struct{}
 }
 
-func (h *Host) hold(sandboxID string) <-chan struct{} {
+func (each *held) draining() <-chan struct{} {
+	if each == nil {
+		return nil
+	}
+	return each.drain
+}
+
+func (each *held) advance(event heldEvent) error {
+	next, err := nextHeld(each.phase, event)
+	if err != nil {
+		return err
+	}
+	each.phase = next
+	return nil
+}
+
+func (each *held) drained() {
+	if each.advance(draining) == nil {
+		close(each.drain)
+	}
+}
+
+func (h *Host) hold(sandboxID string) *held {
 	if sandboxID == "" {
 		return nil
 	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	each := &held{drain: make(chan struct{})}
-	h.held[sandboxID] = each
-	if h.drainingAll {
-		each.drained = true
-		close(each.drain)
+	if earlier, ok := h.held[sandboxID]; ok {
+		h.log.Warn("the sandbox was assigned again while its earlier container runs, so the earlier one drains", "sandboxId", sandboxID)
+		earlier.drained()
 	}
-	return each.drain
+	each := &held{sandboxID: sandboxID, drain: make(chan struct{})}
+	h.held[sandboxID] = each
+	if h.phase == hostAbandoned {
+		each.drained()
+	}
+	return each
 }
 
-func (h *Host) placed(sandboxID, container string) {
-	if sandboxID == "" {
+func (h *Host) placed(each *held, container string) {
+	if each == nil {
 		return
 	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if each, ok := h.held[sandboxID]; ok {
+	if each.advance(placing) == nil {
 		each.container = container
 	}
 }
@@ -1478,10 +1518,16 @@ func (h *Host) containerOf(sandboxID string) (string, bool) {
 	defer h.mu.Unlock()
 
 	each, ok := h.held[sandboxID]
-	if !ok || each.drained {
+	switch {
+	case !ok:
+		return "", false
+	case each.phase == heldStarting:
+		return "", true
+	case each.phase == heldPlaced:
+		return each.container, true
+	default:
 		return "", false
 	}
-	return each.container, true
 }
 
 // Each sandbox can write to this volume, so sandboxes of other workspaces must not mount it.
@@ -1502,14 +1548,20 @@ func volumeName(part string) string {
 	}, part))
 }
 
-func (h *Host) release(sandboxID string) {
-	if sandboxID == "" {
+func (h *Host) release(each *held) {
+	if each == nil {
 		return
 	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	delete(h.held, sandboxID)
+	if err := each.advance(releasing); err != nil {
+		h.log.Warn("could not release a held sandbox", "sandboxId", each.sandboxID, "error", err)
+		return
+	}
+	if h.held[each.sandboxID] == each {
+		delete(h.held, each.sandboxID)
+	}
 }
 
 // No heartbeat reaches the control plane after this, so it cannot drain a sandbox that starts later.
@@ -1517,12 +1569,11 @@ func (h *Host) drainEvery() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	h.drainingAll = true
+	if err := h.advance(refused); err != nil {
+		h.log.Warn("could not give up the host", "error", err)
+	}
 	for _, each := range h.held {
-		if !each.drained {
-			each.drained = true
-			close(each.drain)
-		}
+		each.drained()
 	}
 }
 
@@ -1531,9 +1582,8 @@ func (h *Host) drainAll(sandboxIDs []string) {
 	defer h.mu.Unlock()
 
 	for _, id := range sandboxIDs {
-		if each, ok := h.held[id]; ok && !each.drained {
-			each.drained = true
-			close(each.drain)
+		if each, ok := h.held[id]; ok {
+			each.drained()
 		}
 	}
 }

@@ -87,7 +87,7 @@ const placeOf = (
 type AppTabsResult = {
   tabs: readonly AppTab[];
   activeId: string;
-  splitId: string | undefined;
+  splitId: string | null;
   panes: Panes;
   titleFor: (id: string) => ReportTitle;
   visit: (id: string, place: Place) => void;
@@ -172,12 +172,12 @@ export function useAppTabs(
   return {
     tabs: tabs.tabs,
     activeId: tabs.activeId,
-    splitId: tabs.splitId,
+    splitId: tabs.split?.id ?? null,
     panes: panesOf(tabs),
     titleFor,
     visit,
     focus: (id: string) => {
-      if (id === tabs.splitId) {
+      if (id === tabs.split?.id) {
         show(focused(tabs, id), true);
       }
     },

@@ -166,7 +166,7 @@ export function InboxItemConversation({
               slug={slug}
               item={item}
               openAt={openAt === null ? openPartAt : null}
-              awaiting={proposals.awaiting}
+              waits={proposals.waits}
             />
           }
           prompt={promptOf(item)}

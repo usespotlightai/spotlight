@@ -37,14 +37,18 @@ export type AppTab = {
   readonly forward: readonly Place[];
 };
 
+export type SplitSide = 'left' | 'right';
+
+type Split = {
+  readonly id: string;
+  readonly side: SplitSide;
+};
+
 export type AppTabs = {
   readonly tabs: readonly AppTab[];
   readonly activeId: string;
-  readonly splitId?: string;
-  readonly splitSide?: SplitSide;
+  readonly split: Split | null;
 };
-
-export type SplitSide = 'left' | 'right';
 
 export type Panes = {
   readonly left: string;
@@ -59,12 +63,15 @@ export type Place = {
 export const placeAt = (path: string, state: unknown): Place =>
   state === null || state === undefined ? { path } : { path, state };
 
-export const activeTabOf = (tabs: AppTabs): AppTab =>
+export type ShownTabs = Pick<AppTabs, 'tabs' | 'activeId'>;
+
+export const activeTabOf = (tabs: ShownTabs): AppTab =>
   tabs.tabs.find((tab) => tab.id === tabs.activeId) ?? tabs.tabs[0];
 
 const firstTabs = (id: string, place: Place): AppTabs => ({
   tabs: [{ id, title: null, back: [], forward: [], ...place }],
   activeId: id,
+  split: null,
 });
 
 const changeTab = (
@@ -188,31 +195,29 @@ const opposite = (side: SplitSide): SplitSide =>
 const shownSideBySide = (
   tabs: readonly AppTab[],
   activeId: string,
-  splitId: string | undefined,
-  splitSide: SplitSide = 'right',
-): AppTabs =>
-  nonEmpty(splitId) && splitId !== activeId
-    ? { tabs, activeId, splitId, splitSide }
-    : { tabs, activeId };
+  split: Split | null,
+): AppTabs => ({
+  tabs,
+  activeId,
+  split: split !== null && split.id !== activeId ? split : null,
+});
 
-export const panesOf = (tabs: AppTabs): Panes => {
-  if (tabs.splitId === undefined) {
-    return { left: tabs.activeId };
+export const panesOf = ({ activeId, split }: AppTabs): Panes => {
+  if (split === null) {
+    return { left: activeId };
   }
 
-  return tabs.splitSide === 'left'
-    ? { left: tabs.splitId, right: tabs.activeId }
-    : { left: tabs.activeId, right: tabs.splitId };
+  return split.side === 'left'
+    ? { left: split.id, right: activeId }
+    : { left: activeId, right: split.id };
 };
 
 export const focused = (tabs: AppTabs, id: string): AppTabs =>
-  id === tabs.splitId
-    ? shownSideBySide(
-        tabs.tabs,
-        id,
-        tabs.activeId,
-        opposite(tabs.splitSide ?? 'right'),
-      )
+  tabs.split !== null && id === tabs.split.id
+    ? shownSideBySide(tabs.tabs, id, {
+        id: tabs.activeId,
+        side: opposite(tabs.split.side),
+      })
     : tabs;
 
 export const selected = (tabs: AppTabs, id: string): AppTabs => {
@@ -220,7 +225,7 @@ export const selected = (tabs: AppTabs, id: string): AppTabs => {
     return tabs;
   }
 
-  return id === tabs.splitId ? focused(tabs, id) : { ...tabs, activeId: id };
+  return id === tabs.split?.id ? focused(tabs, id) : { ...tabs, activeId: id };
 };
 
 const neighbourOf = (tabs: AppTabs, id: string): AppTab | undefined => {
@@ -244,13 +249,15 @@ export const placed = (tabs: AppTabs, id: string, side: SplitSide): AppTabs => {
       ? (there ?? neighbourOf(tabs, id)?.id)
       : (panes[other] ?? tabs.activeId);
 
-  return nonEmpty(stays) ? shownSideBySide(tabs.tabs, id, stays, other) : tabs;
+  return nonEmpty(stays)
+    ? shownSideBySide(tabs.tabs, id, { id: stays, side: other })
+    : tabs;
 };
 
 export const withoutPane = (tabs: AppTabs, side: SplitSide): AppTabs => {
   const kept = panesOf(tabs)[opposite(side)];
 
-  return nonEmpty(kept) ? shownSideBySide(tabs.tabs, kept, undefined) : tabs;
+  return nonEmpty(kept) ? shownSideBySide(tabs.tabs, kept, null) : tabs;
 };
 
 export const moved = (tabs: AppTabs, id: string, to: string): AppTabs => {
@@ -279,14 +286,13 @@ export const closed = (tabs: AppTabs, id: string): AppTabs => {
   const rest = tabs.tabs.filter((tab) => tab.id !== id);
 
   if (id === tabs.activeId) {
-    return shownSideBySide(rest, tabs.splitId ?? neighbour.id, undefined);
+    return shownSideBySide(rest, tabs.split?.id ?? neighbour.id, null);
   }
 
   return shownSideBySide(
     rest,
     tabs.activeId,
-    id === tabs.splitId ? undefined : tabs.splitId,
-    tabs.splitSide,
+    id === tabs.split?.id ? null : tabs.split,
   );
 };
 
@@ -456,7 +462,8 @@ export const storedTabs = (
     const showing = tabs.find((tab) => tab.path === here.path);
     const active =
       tabs.find((tab) => tab.id === fieldOf(parsed, 'activeId')) ?? tabs.at(0);
-    const split = tabs.find((tab) => tab.id === fieldOf(parsed, 'splitId'));
+    const split = fieldOf(parsed, 'split');
+    const splitTab = tabs.find((tab) => tab.id === fieldOf(split, 'id'));
 
     if (active === undefined) {
       return firstTabs(id, here);
@@ -465,8 +472,12 @@ export const storedTabs = (
     const remembered = shownSideBySide(
       tabs,
       active.id,
-      split?.id,
-      fieldOf(parsed, 'splitSide') === 'left' ? 'left' : 'right',
+      splitTab
+        ? {
+            id: splitTab.id,
+            side: fieldOf(split, 'side') === 'left' ? 'left' : 'right',
+          }
+        : null,
     );
 
     return showing !== undefined

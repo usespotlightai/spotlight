@@ -204,7 +204,7 @@ describe('reading a file attached to a leased chat run', () => {
       .set('Authorization', `Bearer ${leased.token}`)
       .send({
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         sessionId: 'session_1',
       })
       .expect(204);

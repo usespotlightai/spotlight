@@ -456,6 +456,9 @@
           },
           "401": {
             "description": "Missing, no longer valid or wrong runner token"
+          },
+          "422": {
+            "description": "An outcome that is unknown or does not fit its exit code, message, handover, session or heads"
           }
         },
         "summary": "Report how the agent’s turn ended",
@@ -3702,22 +3705,21 @@
             "type": "number",
             "example": 0
           },
-          "failed": {
-            "type": "boolean",
-            "example": false
-          },
-          "setupFailed": {
-            "type": "boolean",
-            "example": false,
-            "description": "With failed: it failed before the agent was handed the run, while the runner made its working copy ready"
-          },
-          "timedOut": {
-            "type": "boolean",
-            "example": false,
-            "description": "With failed: its host stopped it for running past its time; the run is then treated as a runner that went silent, as after its lease expired"
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "ended",
+              "failed",
+              "setup-failed",
+              "timed-out",
+              "stopped"
+            ],
+            "example": "ended",
+            "description": "How the turn ended. ended: the agent finished, exit code 0. failed: the agent failed, any other exit code. setup-failed: it failed while the runner made its working copy ready, before the agent was handed the run; exit code -1. timed-out: its host stopped it for running past its time, and the run is treated as a runner that went silent, as after its lease expired; exit code -1. stopped: a person stopped the run rather than the agent finishing it. setup-failed and timed-out carry no handover, session or heads."
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "Why it failed. Only for failed, setup-failed and timed-out."
           },
           "handover": {
             "$ref": "#/components/schemas/HandoverDto"
@@ -3726,11 +3728,6 @@
             "type": "string",
             "example": "67e5ddad-0fc6-4a33-90df-3c17732132c8",
             "description": "What the harness called this conversation. Reported rather than remembered by the runner, because the next run may fall to another one."
-          },
-          "stopped": {
-            "type": "boolean",
-            "example": false,
-            "description": "A person stopped the run rather than the agent finishing it."
           },
           "heads": {
             "maxItems": 100,
@@ -3743,7 +3740,7 @@
         },
         "required": [
           "exitCode",
-          "failed"
+          "outcome"
         ]
       },
       "StoredSnapshotResponseDto": {
