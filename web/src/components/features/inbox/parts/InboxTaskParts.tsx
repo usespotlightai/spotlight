@@ -1,8 +1,7 @@
-import type { RefObject } from 'react';
-
 import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
 import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
+import type { ProposalWaits } from '@/hooks/useProposalWaits';
 import {
   type InboxItem,
   type InboxRequestPart,
@@ -15,7 +14,7 @@ type InboxTaskPartsProps = {
   slug: string;
   item: InboxItem;
   openAt?: string | null;
-  awaiting?: RefObject<Set<number>>;
+  waits?: ProposalWaits;
 };
 
 const scrolledTo = (node: HTMLElement | null): void => {
@@ -37,12 +36,12 @@ function PartBody({
   slug,
   item,
   part,
-  awaiting,
+  waits,
 }: {
   slug: string;
   item: InboxItem;
   part: InboxRequestPart;
-  awaiting?: RefObject<Set<number>>;
+  waits?: ProposalWaits;
 }) {
   const about = part.about ?? '';
 
@@ -68,7 +67,7 @@ function PartBody({
           teamId={item.teamId}
           taskId={item.taskId}
           runId={about}
-          awaiting={awaiting}
+          waits={waits}
         />
       );
   }
@@ -78,7 +77,7 @@ export function InboxTaskParts({
   slug,
   item,
   openAt = null,
-  awaiting,
+  waits,
 }: InboxTaskPartsProps) {
   const parts = requestPartsOf(item);
 
@@ -112,12 +111,7 @@ export function InboxTaskParts({
             )}
 
             <SettledPartContext value={!part.open}>
-              <PartBody
-                slug={slug}
-                item={item}
-                part={part}
-                awaiting={awaiting}
-              />
+              <PartBody slug={slug} item={item} part={part} waits={waits} />
             </SettledPartContext>
           </li>
         );

@@ -9,10 +9,10 @@ import {
   GAP_WAIT_MS,
   queriesTouchedBy,
   READY_WAIT_MS,
-  REOPEN_MS,
   useLiveStream,
 } from '@/hooks/useLiveStream';
 import { isLive, LIVE_BATCH_MS, liveStaleTime, STALE_MS } from '@/lib/live';
+import { REOPEN_MS } from '@/lib/live-connection-machine';
 import { LIVE_SEQUENCES_KEY } from '@/lib/live-sequences';
 
 type Listener = (event: { data: string }) => void;
@@ -83,6 +83,11 @@ const settled = () => act(() => vi.advanceTimersByTimeAsync(0));
 
 const watching = (stored?: Record<string, number>) => {
   const client = new QueryClient();
+  client.setQueryData(['push-key'], 'key');
+  client.setQueryData(['browser-push'], {
+    permission: 'granted',
+    endpoint: null,
+  });
 
   if (stored) {
     client.setQueryData(LIVE_SEQUENCES_KEY, stored);
@@ -263,6 +268,40 @@ describe('useLiveStream', () => {
     expect(stream.closed).toBe(false);
   });
 
+  it('opens one stream, not two, when a gap stays open while it waits to reopen', () => {
+    const { stream } = watching();
+    act(() => stream.send('ready', READY));
+    act(() => stream.send('changed', task(6)));
+    act(() => stream.send('error'));
+
+    act(() => {
+      vi.advanceTimersByTime(GAP_WAIT_MS);
+    });
+
+    expect(streams.filter((each) => !each.closed)).toHaveLength(1);
+  });
+
+  it('drops a stream that took over before it answered, once it does not answer in time', () => {
+    const { stream } = watching();
+    act(() => stream.send('ready', READY));
+    act(() => stream.send('reopen'));
+    act(() => stream.send('error'));
+    expect(streams[1].closed).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(READY_WAIT_MS);
+    });
+
+    expect(streams[1].closed).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(REOPEN_MS);
+    });
+
+    expect(streams).toHaveLength(3);
+    expect(streams[2].closed).toBe(false);
+  });
+
   it('opens no new stream when the missing change arrives in time', () => {
     const { stream } = watching();
     act(() => stream.send('ready', READY));
@@ -322,6 +361,28 @@ describe('useLiveStream', () => {
 
     expect(invalidated.mock.calls).toEqual([[]]);
     expect(liveStaleTime()).toBe(STALE_MS);
+  });
+
+  it('opens a stream again when the first does not answer in time', () => {
+    const { stream } = watching();
+
+    act(() => {
+      vi.advanceTimersByTime(READY_WAIT_MS - 1);
+    });
+    expect(stream.closed).toBe(false);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(stream.closed).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(REOPEN_MS);
+    });
+    expect(streams).toHaveLength(2);
+
+    act(() => streams[1].send('ready', READY));
+    expect(isLive()).toBe(true);
   });
 
   it('holds back a refresh while an optimistic change is on its way', async () => {

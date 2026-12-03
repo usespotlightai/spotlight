@@ -1,7 +1,10 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 
+import { type ProposalWaits, useProposalWait } from '@/hooks/useProposalWaits';
 import type { Proposal } from '@/lib/chat';
+import { nonEmpty } from '@/lib/non-empty';
+import { observedOf } from '@/lib/proposal-wait-machine';
 import { taskPath } from '@/lib/task';
 import { toast } from '@/lib/toast';
 import { useForwardTrail } from '@/lib/trail';
@@ -15,13 +18,14 @@ const inView = (element: HTMLElement | null): boolean => {
 };
 
 type Awaited = {
-  readonly awaiting: RefObject<Set<number>>;
+  readonly waits: ProposalWaits;
   readonly key: number;
 };
 
 type ProposalOutcomeResult = {
-  awaitOutcome: () => void;
-  stopAwaiting: () => void;
+  sent: () => void;
+  accepted: () => void;
+  refused: () => void;
 };
 
 export function useProposalOutcome(
@@ -29,59 +33,55 @@ export function useProposalOutcome(
   teamId: string,
   proposal: Proposal,
   card: RefObject<HTMLElement | null>,
-  { awaiting, key }: Awaited,
+  { waits, key }: Awaited,
 ): ProposalOutcomeResult {
   const navigate = useNavigate();
   const trail = useForwardTrail();
-  const seen = useRef(proposal.state);
+  const wait = useProposalWait(waits, key);
 
   useEffect(() => {
-    const before = seen.current;
-    seen.current = proposal.state;
-
-    if (!awaiting.current.has(key)) {
+    if (wait === null) {
       return;
     }
 
-    if (
-      proposal.state === 'created' &&
-      typeof proposal.taskId === 'string' &&
-      proposal.taskId !== ''
-    ) {
-      awaiting.current.delete(key);
-      if (inView(card.current)) {
-        return;
-      }
-      const to = taskPath(slug, teamId, proposal.taskId);
+    const outcome = waits.dispatch(key, {
+      type: 'observed',
+      state: observedOf(proposal),
+    });
 
-      toast.add({
-        type: 'success',
-        title: 'Task created',
-        description: proposal.title,
-        timeout: 10_000,
-        actionProps: {
-          children: 'Open task',
-          onClick: () => void navigate(to, { state: { trail } }),
-        },
-      });
-    } else if (proposal.state === 'open' && before === 'accepted') {
-      awaiting.current.delete(key);
+    if (outcome === 'failed') {
       toast.add({
         type: 'error',
         title: 'Sorry, the task was not created',
         description: 'The station is not on the line. Please try again.',
       });
-    } else if (proposal.state === 'dismissed') {
-      awaiting.current.delete(key);
     }
-  }, [proposal, slug, teamId, card, navigate, trail, awaiting, key]);
+
+    if (
+      outcome !== 'created' ||
+      !nonEmpty(proposal.taskId) ||
+      inView(card.current)
+    ) {
+      return;
+    }
+
+    const to = taskPath(slug, teamId, proposal.taskId);
+
+    toast.add({
+      type: 'success',
+      title: 'Task created',
+      description: proposal.title,
+      timeout: 10_000,
+      actionProps: {
+        children: 'Open task',
+        onClick: () => void navigate(to, { state: { trail } }),
+      },
+    });
+  }, [wait, proposal, slug, teamId, card, navigate, trail, waits, key]);
 
   return {
-    awaitOutcome: () => {
-      awaiting.current.add(key);
-    },
-    stopAwaiting: () => {
-      awaiting.current.delete(key);
-    },
+    sent: () => waits.dispatch(key, { type: 'sent' }),
+    accepted: () => waits.dispatch(key, { type: 'accepted' }),
+    refused: () => waits.dispatch(key, { type: 'refused' }),
   };
 }

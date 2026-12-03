@@ -33,6 +33,10 @@ import {
   uploadedImage,
   type ImageAttachment,
 } from '@/lib/attachment';
+import {
+  type AttachmentsReadiness,
+  readinessOf,
+} from '@/lib/attachments-machine';
 import { restoredAttachments } from '@/lib/chat-draft';
 import {
   DRAFT_SENT,
@@ -59,6 +63,11 @@ const $clearDraft = () => {
   }
 };
 
+export type Unsent = {
+  readonly blocks: readonly SerializedLexicalNode[];
+  readonly attachments: readonly PendingAttachment[];
+};
+
 type ChatMessageResult = {
   editor: RefObject<LexicalEditor | null>;
   seed: Written;
@@ -66,14 +75,14 @@ type ChatMessageResult = {
   setWritten: (next: Written) => void;
   outgoing: Outgoing;
   blank: boolean;
-  uploading: boolean;
+  attachmentsReadiness: AttachmentsReadiness;
   images: ImageAttachment[];
   states: Map<string, PendingAttachment>;
   attach: (picked: readonly File[]) => void;
   clear: () => void;
   clearSent: (body: string) => void;
-  release: () => void;
-  restore: () => void;
+  release: () => Unsent;
+  restore: (back: Unsent) => void;
   remove: (key: string) => void;
   handlers: {
     onDragOver: (event: DragEvent) => void;
@@ -147,11 +156,6 @@ export function useChatMessage(
       { tag: DRAFT_SENT },
     );
   }, []);
-
-  const unsent = useRef<{
-    blocks: SerializedLexicalNode[];
-    attachments: PendingAttachment[];
-  } | null>(null);
 
   const placed = new Set(
     written.references.flatMap((each) =>
@@ -268,37 +272,33 @@ export function useChatMessage(
 
   const restoreFiles = files.restore;
 
-  const restore = useCallback(() => {
-    const back = unsent.current;
-    unsent.current = null;
+  const restore = useCallback(
+    (back: Unsent) => {
+      restoreFiles(back.attachments);
 
-    if (!back) {
-      return;
-    }
-
-    restoreFiles(back.attachments);
-
-    if (!editor.current) {
-      captureException(new Error('Refused message could not be put back'));
-    }
-
-    editor.current?.update(() => {
-      const root = $getRoot();
-      const typedSince = root.getTextContentSize() > 0;
-
-      if (!typedSince) {
-        root.clear();
+      if (!editor.current) {
+        captureException(new Error('Refused message could not be put back'));
       }
 
-      root.splice(0, 0, back.blocks.map($parseSerializedNode));
+      editor.current?.update(() => {
+        const root = $getRoot();
+        const typedSince = root.getTextContentSize() > 0;
 
-      if (root.isEmpty()) {
-        root.append($createParagraphNode());
-      }
+        if (!typedSince) {
+          root.clear();
+        }
 
-      root.selectEnd();
-    });
-  }, [restoreFiles]);
+        root.splice(0, 0, back.blocks.map($parseSerializedNode));
+
+        if (root.isEmpty()) {
+          root.append($createParagraphNode());
+        }
+
+        root.selectEnd();
+      });
+    },
+    [restoreFiles],
+  );
 
   const clear = () => {
     editor.current?.update(
@@ -311,8 +311,8 @@ export function useChatMessage(
     draft?.discard();
   };
 
-  const release = () => {
-    unsent.current = {
+  const release = (): Unsent => {
+    const unsent: Unsent = {
       blocks: editor.current?.getEditorState().toJSON().root.children ?? [],
       attachments: files.attachments.filter((each) => each.state === 'ready'),
     };
@@ -322,6 +322,8 @@ export function useChatMessage(
     } else {
       clear();
     }
+
+    return unsent;
   };
 
   return {
@@ -335,7 +337,7 @@ export function useChatMessage(
       outgoing.attachments.length === 0 &&
       outgoing.traces.length === 0 &&
       outgoing.targetStation === null,
-    uploading: included.some((each) => each.state === 'uploading'),
+    attachmentsReadiness: readinessOf(included),
     images: attachments.filter(hasImage),
     states,
     attach,

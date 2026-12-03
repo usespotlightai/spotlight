@@ -144,7 +144,7 @@ const splitTabs = () =>
         { id: 'b', path: '/w/acme-inc/team/team_1/runs', title: 'Runs' },
       ],
       activeId: 'a',
-      splitId: 'b',
+      split: { id: 'b', side: 'right' },
     }),
   );
 

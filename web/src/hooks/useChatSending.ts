@@ -61,21 +61,17 @@ export function useChatSending({
   return useChatSend({
     outgoing: message.outgoing,
     empty: message.blank,
-    uploading: message.uploading,
+    attachmentsReadiness: message.attachmentsReadiness,
     disabled,
     pending,
     running,
     onStop,
     onSend:
       onSend &&
-      ((outgoing) =>
-        forwardSend(
-          onSend,
-          outgoing,
-          shared,
-          latestGeneration,
-          message.restore,
+      ((outgoing, unsent) =>
+        forwardSend(onSend, outgoing, shared, latestGeneration, () =>
+          message.restore(unsent),
         )),
-    clear: message.release,
+    release: message.release,
   });
 }

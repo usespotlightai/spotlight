@@ -1,28 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 const LAUNCH_WAIT_MS = 2_000;
 
 type LaunchCheckResult = {
-  missed: boolean;
   launched: () => void;
-  dismiss: () => void;
 };
 
-export function useLaunchCheck(waitMs = LAUNCH_WAIT_MS): LaunchCheckResult {
-  const [missed, setMissed] = useState(false);
+export function useLaunchCheck(
+  onMissed: () => void,
+  waitMs = LAUNCH_WAIT_MS,
+): LaunchCheckResult {
+  const missed = useRef(onMissed);
   const stop = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    missed.current = onMissed;
+  });
 
   useEffect(() => () => stop.current(), []);
 
   const launched = useCallback(() => {
     stop.current();
-    setMissed(false);
 
     const left = () => stop.current();
     const timer = setTimeout(() => {
       stop.current();
       if (document.visibilityState === 'visible' && document.hasFocus()) {
-        setMissed(true);
+        missed.current();
       }
     }, waitMs);
 
@@ -36,7 +40,5 @@ export function useLaunchCheck(waitMs = LAUNCH_WAIT_MS): LaunchCheckResult {
     };
   }, [waitMs]);
 
-  const dismiss = useCallback(() => setMissed(false), []);
-
-  return { missed, launched, dismiss };
+  return { launched };
 }

@@ -41,7 +41,11 @@ const openTabs = (split: boolean) => {
   try {
     localStorage.setItem(
       `${APP_TABS_KEY}.${SLUG}`,
-      JSON.stringify(split ? { ...OPEN_TABS, splitId: 'tab_runs' } : OPEN_TABS),
+      JSON.stringify(
+        split
+          ? { ...OPEN_TABS, split: { id: 'tab_runs', side: 'right' } }
+          : OPEN_TABS,
+      ),
     );
   } catch {}
 };
