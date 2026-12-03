@@ -31,9 +31,9 @@
     "auth:generate": "auth generate --config scripts/auth-config.ts --output src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts -y && node scripts/auth-schema-timestamptz.mjs src/contexts/identity/infrastructure/persistence/drizzle/schemas/auth.schema.ts"
   },
   "dependencies": {
-    "@aws-sdk/client-kms": "^3.1179.0",
-    "@aws-sdk/client-s3": "^3.1179.0",
-    "@aws-sdk/s3-request-presigner": "^3.1179.0",
+    "@aws-sdk/client-kms": "^3.1181.0",
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "@aws-sdk/s3-request-presigner": "^3.1181.0",
     "@hocuspocus/extension-redis": "^4.9.0",
     "@hocuspocus/server": "^4.7.1",
     "@marcbachmann/cel-js": "^8.0.0",
@@ -64,7 +64,7 @@
     "jose": "^6.2.18",
     "marked": "^18.3.0",
     "nestjs-pino": "^5.3.2",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.2",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",

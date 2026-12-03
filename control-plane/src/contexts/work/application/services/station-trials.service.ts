@@ -47,6 +47,7 @@ import {
   trialPlanFor,
 } from '@work/domain/services/trial-plan';
 import {
+  askedAPersonIn,
   trialBlockOf,
   trialInputsBlockOf,
 } from '@work/domain/services/trialability';
@@ -399,6 +400,7 @@ export class StationTrials implements StationTrialsPort {
             archive: TrialabilityMapper.archiveOf(facts),
             briefed: dispatch?.briefedTask !== null,
             taskExists: task !== null,
+            askedAPerson: task ? askedAPersonIn(task.notes, basedOn) : false,
           },
     );
 

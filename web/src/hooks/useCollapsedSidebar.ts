@@ -3,12 +3,20 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useReducer,
   useRef,
-  useState,
 } from 'react';
 
 import { useSettling } from '@/hooks/useSettling';
 import { useStoredState } from '@/hooks/useStoredState';
+import {
+  floats,
+  PEEK_DOCKED,
+  peekIn,
+  shownOver,
+  sidebarPeekIn,
+  type SidebarPeekEvent,
+} from '@/lib/sidebar-peek-machine';
 
 const SIDEBAR_COLLAPSED_KEY = 'spotlight.sidebar-collapsed';
 
@@ -59,27 +67,39 @@ export function useCollapsedSidebar(
 ): CollapsedSidebarResult {
   const [stored, store] = useStoredState(SIDEBAR_COLLAPSED_KEY, 'false');
   const collapsed = stored === 'true' || narrow;
-  const [peeking, setPeeking] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const [wasNarrow, setWasNarrow] = useState(narrow);
-  const [floating, setFloating] = useState(false);
+  const [held, dispatch] = useReducer(sidebarPeekIn, {
+    narrow,
+    peek: PEEK_DOCKED,
+  });
+  const peek = peekIn(held, narrow);
+  const peeking = shownOver(peek);
+  const pinned = peek.state === 'pinned';
+  const floating = floats(peek);
+  const width = useRef(narrow);
+
+  useEffect(() => {
+    width.current = narrow;
+  });
+
+  const send = useCallback(
+    (event: SidebarPeekEvent) => dispatch({ narrow: width.current, event }),
+    [],
+  );
+
+  useEffect(() => {
+    dispatch({ narrow, event: { type: 'docked' } });
+  }, [narrow]);
   const [docking, setDocking] = useSettling<true>();
   const [toggling, setToggling] = useSettling<true>();
-  const [, settleFloating] = useSettling<true>(() => setFloating(false));
+  const [, settleLeaving] = useSettling<true>(() => send({ type: 'settled' }));
   const intent = useRef<ReturnType<typeof setTimeout>>(undefined);
   const armed = useRef(true);
-  if (wasNarrow !== narrow) {
-    setWasNarrow(narrow);
-    setPinned(false);
-    setPeeking(false);
-  }
 
   const unpeek = useCallback(() => {
     armed.current = false;
-    setPeeking(false);
-    setPinned(false);
-    settleFloating(true);
-  }, [settleFloating]);
+    send({ type: 'unpeeked' });
+    settleLeaving(true);
+  }, [send, settleLeaving]);
 
   useEffect(() => () => clearTimeout(intent.current), [collapsed]);
 
@@ -172,10 +192,9 @@ export function useCollapsedSidebar(
     };
   }, [collapsed, peeking, pinned, paneRef, triggerRef, unpeek]);
 
-  const peek = () => {
-    settleFloating(null);
-    setFloating(true);
-    setPeeking(true);
+  const showOver = () => {
+    settleLeaving(null);
+    send({ type: 'peeked' });
   };
 
   return {
@@ -187,27 +206,25 @@ export function useCollapsedSidebar(
     toggling: toggling !== null,
     unpeek,
     pin: () => {
-      peek();
-      setPinned(true);
+      settleLeaving(null);
+      send({ type: 'pinned' });
     },
     setCollapsed: (next: boolean) => {
       if (next) {
         armed.current = false;
-      } else if (peeking || floating) {
+      } else if (floating) {
         setDocking(true);
       }
       setToggling(true);
       store(String(next));
-      setPeeking(false);
-      setPinned(false);
-      setFloating(false);
-      settleFloating(null);
+      send({ type: 'docked' });
+      settleLeaving(null);
     },
     peekIntent: {
       onPointerEnter: (event: ReactPointerEvent) => {
         clearTimeout(intent.current);
         if (collapsed && armed.current && event.buttons === 0) {
-          intent.current = setTimeout(peek, PEEK_INTENT_DELAY_MS);
+          intent.current = setTimeout(showOver, PEEK_INTENT_DELAY_MS);
         }
       },
       onPointerLeave: () => {

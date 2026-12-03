@@ -431,7 +431,7 @@ describe('egress fetching a run’s secrets (e2e)', () => {
     await http()
       .post(`/api/runs/${runId}/completion`)
       .set('Authorization', `Bearer ${work.token}`)
-      .send({ exitCode: 0, failed: false })
+      .send({ exitCode: 0, outcome: 'ended' })
       .expect(204);
 
     await eventually(async () => {

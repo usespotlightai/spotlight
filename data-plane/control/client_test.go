@@ -921,11 +921,24 @@ func TestCompleteReportsTheTurn(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	if err := client.Complete(context.Background(), "run_1", protocol.Completion{SessionID: "session_1"}); err != nil {
+	if err := client.Complete(context.Background(), "run_1", protocol.Completion{Outcome: protocol.CompletionEnded, SessionID: "session_1"}); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
-	if received != "POST /api/runs/run_1/completion" || sent.SessionID != "session_1" {
+	if received != "POST /api/runs/run_1/completion" || sent.SessionID != "session_1" || sent.Outcome != protocol.CompletionEnded {
 		t.Errorf("received %q with %+v", received, sent)
+	}
+}
+
+func TestCompleteRefusesAnOutcomeThatCannotBe(t *testing.T) {
+	sent := false
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		sent = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	err := client.Complete(context.Background(), "run_1", protocol.Completion{Outcome: protocol.CompletionEnded, ExitCode: 1})
+	if err == nil || sent {
+		t.Errorf("an ended turn with exit code 1 was sent: %v", err)
 	}
 }
 

@@ -19,7 +19,7 @@ export function TaskProposalThread({
   trail,
 }: TaskProposalThreadProps) {
   const about = { slug, teamId, taskId, runId };
-  const { docked, awaiting } = useDockedTaskProposals({
+  const { docked, waits } = useDockedTaskProposals({
     slug,
     teamId,
     taskId,
@@ -31,7 +31,7 @@ export function TaskProposalThread({
       {...about}
       trail={trail}
       docked={docked}
-      after={<RunProposedTasks {...about} awaiting={awaiting} />}
+      after={<RunProposedTasks {...about} waits={waits} />}
     />
   );
 }

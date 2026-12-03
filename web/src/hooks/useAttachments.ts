@@ -3,8 +3,8 @@ import {
   type DragEvent,
   useCallback,
   useEffect,
+  useReducer,
   useRef,
-  useState,
 } from 'react';
 
 import {
@@ -15,26 +15,23 @@ import {
   pasteFiles,
   sizeProblem,
 } from '@/lib/attachment';
+import { attachmentsMachine } from '@/lib/attachments-machine';
 import { nonEmpty } from '@/lib/non-empty';
 import { uploadAttachment } from '@/lib/upload-attachment';
 
 const uniqueKey = (): string =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-type Outcome =
-  | {
-      readonly state: 'ready';
-      readonly id: string;
-      readonly uploadedAt: number;
-    }
-  | { readonly state: 'failed'; readonly problem: string };
+const abort = (uploads: Map<string, AbortController>, key: string) => {
+  uploads.get(key)?.abort();
+  uploads.delete(key);
+};
 
 type Ready = PendingAttachment & { readonly state: 'ready' };
 
 type AttachmentsResult = {
-  attachments: PendingAttachment[];
+  attachments: readonly PendingAttachment[];
   ids: string[];
-  uploading: boolean;
   add: (files: readonly File[]) => PendingAttachment[];
   remove: (key: string) => void;
   clear: () => void;
@@ -51,19 +48,57 @@ export function useAttachments(
   onReady?: (attachment: Ready) => void,
   initial: readonly PendingAttachment[] = [],
 ): AttachmentsResult {
-  const [attachments, setAttachments] = useState<PendingAttachment[]>(() => [
-    ...initial,
-  ]);
+  const [attachments, dispatch] = useReducer(attachmentsMachine, initial);
   const ready = useRef(onReady);
+  const uploads = useRef(new Map<string, AbortController>());
 
   useEffect(() => {
     ready.current = onReady;
   });
 
-  const finish = (key: string, outcome: Outcome) =>
-    setAttachments((all) =>
-      all.map((each) => (each.key === key ? { ...each, ...outcome } : each)),
-    );
+  useEffect(() => {
+    const running = uploads.current;
+
+    return () => {
+      for (const controller of running.values()) {
+        controller.abort();
+      }
+      running.clear();
+    };
+  }, []);
+
+  const upload = (file: File, pending: PendingAttachment) => {
+    const controller = new AbortController();
+    uploads.current.set(pending.key, controller);
+
+    uploadAttachment({ slug, file, signal: controller.signal })
+      .then(
+        ({ id }) => {
+          if (controller.signal.aborted) {
+            return;
+          }
+
+          const uploadedAt = Date.now();
+
+          dispatch({ type: 'uploaded', key: pending.key, id, uploadedAt });
+          ready.current?.({ ...pending, state: 'ready', id, uploadedAt });
+        },
+        () => {
+          if (!controller.signal.aborted) {
+            dispatch({
+              type: 'failed',
+              key: pending.key,
+              problem: 'Upload failed',
+            });
+          }
+        },
+      )
+      .finally(() => {
+        if (uploads.current.get(pending.key) === controller) {
+          uploads.current.delete(pending.key);
+        }
+      });
+  };
 
   const add = (files: readonly File[]): PendingAttachment[] => {
     const added = files.map((file) => {
@@ -83,39 +118,32 @@ export function useAttachments(
       return { file, pending };
     });
 
-    setAttachments((all) => [...all, ...added.map(({ pending }) => pending)]);
+    dispatch({ type: 'added', added: added.map(({ pending }) => pending) });
 
     for (const { file, pending } of added) {
-      if (pending.state !== 'uploading') {
-        continue;
+      if (pending.state === 'uploading') {
+        upload(file, pending);
       }
-
-      uploadAttachment({ slug, file }).then(
-        ({ id }) => {
-          const uploadedAt = Date.now();
-
-          finish(pending.key, { state: 'ready', id, uploadedAt });
-          ready.current?.({ ...pending, state: 'ready', id, uploadedAt });
-        },
-        () =>
-          finish(pending.key, { state: 'failed', problem: 'Upload failed' }),
-      );
     }
 
     return added.map(({ pending }) => pending);
   };
 
   const remove = useCallback((key: string) => {
-    setAttachments((all) => all.filter((each) => each.key !== key));
+    abort(uploads.current, key);
+    dispatch({ type: 'removed', key });
   }, []);
 
-  const clear = () => setAttachments([]);
+  const clear = () => {
+    for (const controller of uploads.current.values()) {
+      controller.abort();
+    }
+    uploads.current.clear();
+    dispatch({ type: 'cleared' });
+  };
 
   const restore = useCallback((back: readonly PendingAttachment[]) => {
-    setAttachments((all) => [
-      ...back.filter((each) => !all.some((kept) => kept.key === each.key)),
-      ...all,
-    ]);
+    dispatch({ type: 'restored', back });
   }, []);
 
   return {
@@ -123,7 +151,6 @@ export function useAttachments(
     ids: attachments.flatMap((each) =>
       each.state === 'ready' ? [each.id] : [],
     ),
-    uploading: attachments.some((each) => each.state === 'uploading'),
     add,
     remove,
     clear,

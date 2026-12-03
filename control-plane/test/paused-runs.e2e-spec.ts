@@ -198,7 +198,7 @@ const aTaskWithLeasedRun = async (
 
 const askingForReview = {
   exitCode: 0,
-  failed: false,
+  outcome: 'ended',
   handover: { next: 'review', note: 'Which queue should I drain?' },
   sessionId: 'session_1',
 };
@@ -522,7 +522,7 @@ describe('a run that asks a person', () => {
     await runner(second)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'ship', note: 'Drained.' },
       })
       .expect(204);
@@ -787,7 +787,7 @@ describe('the turn a run hands over, raced by people (R3, R4, R5)', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'ship', note: 'Built.' },
       })
       .expect(204);
@@ -835,7 +835,7 @@ describe('a message in a run chat', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'done', note: 'Deployed.' },
         sessionId: 'session_1',
       })
@@ -968,8 +968,7 @@ describe('a run queued while an earlier run of its task is still leased', () => 
       await runner(token)
         .post(`/api/runs/${runId}/completion`, {
           exitCode: 0,
-          failed: false,
-          stopped: true,
+          outcome: 'stopped',
         })
         .expect(204);
       expect((await runRow(runId))?.state).not.toBe('claimed');

@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode } from 'react';
 
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
@@ -7,6 +7,7 @@ import { RunRow } from '@/components/features/runs/RunRow';
 import { useTaskMoves } from '@/hooks/api/useTaskMoves';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
 import { useTaskRuns } from '@/hooks/api/useTaskRuns';
+import { useProposalWaits } from '@/hooks/useProposalWaits';
 import type { TaskHoldResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { runPath } from '@/lib/run';
@@ -54,7 +55,7 @@ export function TaskActivity({
   const { data: runs } = useTaskRuns(teamId, taskId);
   const { data: moves } = useTaskMoves(teamId, taskId);
   const { data: proposals = [] } = useTaskProposals(teamId, taskId);
-  const awaiting = useRef(new Set<number>());
+  const waits = useProposalWaits();
   const proposalOf = (entry: TaskProposal) =>
     nonEmpty(slug) && nonEmpty(teamId) ? (
       <li key={`proposal-${entry.number}`} className="py-1.5">
@@ -65,7 +66,7 @@ export function TaskActivity({
           entry={entry}
           blockerTitles={waitedForIn(proposals, entry)}
           replacement={replacementIn(proposals, entry)}
-          awaiting={awaiting}
+          waits={waits}
         />
       </li>
     ) : null;

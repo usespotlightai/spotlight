@@ -180,6 +180,68 @@ describe('ApprovalCard', () => {
     ).toBeDisabled();
   });
 
+  it('leaves the edit once someone else decided it', async () => {
+    const { rerender } = render(
+      <ApprovalCard approval={COMMENT} pending={false} onDecide={vi.fn()} />,
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Edit linear.comment' }),
+    );
+    expect(screen.getByRole('textbox', { name: 'body' })).toBeInTheDocument();
+
+    rerender(
+      <ApprovalCard
+        approval={{ ...COMMENT, status: 'approved' }}
+        pending={false}
+        onDecide={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('textbox', { name: 'body' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
+  });
+
+  it('leaves the edit once a newer ask takes the turn', async () => {
+    const { rerender } = render(
+      <ApprovalCard approval={COMMENT} pending={false} onDecide={vi.fn()} />,
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Edit linear.comment' }),
+    );
+
+    rerender(<ApprovalCard approval={COMMENT} pending={false} />);
+
+    expect(
+      screen.queryByRole('textbox', { name: 'body' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('starts afresh when a decision is undone and it asks again', async () => {
+    const { rerender } = render(
+      <ApprovalCard approval={COMMENT} pending={false} onDecide={vi.fn()} />,
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Edit linear.comment' }),
+    );
+
+    rerender(
+      <ApprovalCard
+        approval={{ ...COMMENT, status: 'approved' }}
+        pending={false}
+        onDecide={vi.fn()}
+      />,
+    );
+    rerender(
+      <ApprovalCard approval={COMMENT} pending={false} onDecide={vi.fn()} />,
+    );
+
+    expect(
+      screen.queryByRole('textbox', { name: 'body' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('clears the reason on cancel, so dismissing again starts afresh', async () => {
     showing(COMMENT);
 

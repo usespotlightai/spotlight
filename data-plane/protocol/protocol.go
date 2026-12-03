@@ -386,18 +386,6 @@ type HandedFile struct {
 	Data        []byte `json:"data"`
 }
 
-type Completion struct {
-	ExitCode    int            `json:"exitCode"`
-	Failed      bool           `json:"failed"`
-	SetupFailed bool           `json:"setupFailed,omitempty"`
-	TimedOut    bool           `json:"timedOut,omitempty"`
-	Stopped     bool           `json:"stopped,omitempty"`
-	Message     string         `json:"message,omitempty"`
-	Handover    *Handover      `json:"handover,omitempty"`
-	SessionID   string         `json:"sessionId,omitempty"`
-	Heads       []CheckoutHead `json:"heads,omitempty"`
-}
-
 // A tar in Spotlight's storage has a URL, a size and a SHA-256. A snapshot in a store of the hosts has Snapshot,
 // and only a host whose working copy hook reaches that store restores it.
 type StoredArchive struct {

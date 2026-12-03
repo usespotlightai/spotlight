@@ -104,7 +104,7 @@ func TestASearchKeepsOutOfTheTeamsMemoryAndProposesCandidates(t *testing.T) {
 	}) {
 		t.Errorf("caused %+v", written.caused)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }
@@ -142,7 +142,7 @@ func TestASearchChecksNothingOut(t *testing.T) {
 	if got := step(t, written, "prepare"); got != "" {
 		t.Errorf("the search prepared %q", got)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }

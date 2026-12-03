@@ -250,7 +250,8 @@ func (c *Client) Prompt(ctx context.Context, text string) (Result, error) {
 
 	select {
 	case <-ctx.Done():
-		return Result{}, ctx.Err()
+		c.promptFailed(waiting, ctx.Err())
+		return Result{Error: ctx.Err().Error()}, ctx.Err()
 	case <-c.conn.Done():
 		err := errors.New("session/prompt: the harness stopped before the turn ended")
 		c.promptFailed(waiting, err)

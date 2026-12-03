@@ -22,8 +22,7 @@ describe('RunnerController, taking a run’s completion', () => {
 
     await controller.complete('run_1', 'runner_1', {
       exitCode: -1,
-      failed: true,
-      timedOut: true,
+      outcome: 'timed-out',
       message: "Sandbox stopped at the host's time limit. Time limit: 2h0m0s",
     });
 
@@ -31,9 +30,8 @@ describe('RunnerController, taking a run’s completion', () => {
     expect(sent[0]).toMatchObject({
       runId: 'run_1',
       runnerId: 'runner_1',
-      failed: true,
-      setupFailed: false,
-      timedOut: true,
+      exitCode: -1,
+      outcome: 'timed-out',
     });
   });
 });
