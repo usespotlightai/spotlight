@@ -157,6 +157,13 @@ export const correction = pgTable(
   ],
 );
 
+// A correction recorded before review feedback went to the run that wrote the code, until Spotlight attributes it so.
+export const unattributedCorrection = pgTable('unattributed_correction', {
+  correctionId: text('correction_id')
+    .primaryKey()
+    .references(() => correction.id, { onDelete: 'cascade' }),
+});
+
 export const pattern = pgTable(
   'pattern',
   {

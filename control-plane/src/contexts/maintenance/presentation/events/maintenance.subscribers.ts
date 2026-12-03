@@ -361,6 +361,11 @@ export const maintenanceSubscribers = (
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
   ),
+  subscribing<PatternSearchEnded>(
+    'maintenance.withdraw-left-pattern-search',
+    ['pattern.search-ended'],
+    (event) => reactions.onSearchLeft(event),
+  ),
   subscribing<PatternFixReverted>(
     'maintenance.notify-reverted-pattern-fix',
     ['pattern.fix-reverted'],

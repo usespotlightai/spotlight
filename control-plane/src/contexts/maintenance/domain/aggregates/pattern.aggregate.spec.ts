@@ -300,6 +300,62 @@ describe('a pattern from corrections', () => {
     expect(() => fixing.searchEnded('  ', NOW)).toThrow(InvalidPatternError);
   });
 
+  it('moves its corrections to the station that made the mistake, and leaves a search at the station they no longer point to (R8-22)', () => {
+    const fixing = surfacedStation().filed({ kind: 'search' }, NOW);
+    fixing.pullEvents();
+    const [first, second] = fixing.members.map(
+      (each) => each.correctionId.value,
+    );
+    const review = StationId.of('station_review');
+    const nameOf = (stationId: StationId) =>
+      stationId.equals(review) ? 'Code Review' : 'Build';
+    const one = fixing.reattributed(new Map([[first, review]]), nameOf, at(1));
+
+    expect(one.state).toBe('fixing');
+    expect(one.members.map((each) => each.stationId.value)).toEqual([
+      'station_review',
+      'station_build',
+      'station_build',
+    ]);
+
+    const moved = one.reattributed(new Map([[second, review]]), nameOf, at(1));
+
+    expect(moved.state).toBe('surfaced');
+    expect(moved.searchedStation).toEqual(review);
+    expect(moved.searchEnd).toEqual({
+      at: at(1),
+      reason:
+        'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+    });
+    expect(moved.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.search-ended',
+        stationId: StationId.of('station_build'),
+      }),
+    );
+    expect(moved.reattributed(new Map(), nameOf, at(2))).toBe(moved);
+    expect(fixing.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
+    expect(moved.waitsForSearchAt(StationId.of('station_build'))).toBe(false);
+  });
+
+  it('keeps its corrections where they are while it is being filed, or a filed task or config fix follows its station (R8-22)', () => {
+    const all = (pattern: Pattern) =>
+      new Map(
+        pattern.members.map(
+          (each) =>
+            [each.correctionId.value, StationId.of('elsewhere')] as const,
+        ),
+      );
+    const claimed = surfacedStation().claimedForSearch(NOW);
+    const byTask = surfaced().filed(TASK_ROUTE, NOW);
+    const merged = byTask.merged(NOW);
+
+    for (const kept of [claimed, byTask, merged]) {
+      expect(kept.reattributed(all(kept), () => 'Elsewhere', NOW)).toBe(kept);
+    }
+    expect(claimed.waitsForSearchAt(StationId.of('station_build'))).toBe(true);
+  });
+
   it('goes to a station search only when it is about a station config', () => {
     expect(() => surfaced().claimedForSearch(NOW)).toThrow(InvalidPatternError);
   });

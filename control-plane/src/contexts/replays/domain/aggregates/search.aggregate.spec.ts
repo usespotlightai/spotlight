@@ -2187,6 +2187,22 @@ describe('a search that a person asked for', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('stops once no one asks for its candidates any more, and goes on while someone does (R8-22)', () => {
+    const search = aSearch({ requestedBy: 'user_asking' }).request(
+      asked('other'),
+    );
+    const scheduled = aSearch();
+
+    expect(search.withdrawn(['asked'], later(1), BY)).toBe(search);
+    expect(scheduled.withdrawn(['asked'], later(1), BY)).toBe(scheduled);
+
+    const stopped = search.withdrawn(['asked', 'other'], later(1), BY);
+
+    expect(stopped.current).toBe('stopped');
+    expect(stopped.stopReason).toBe('requested');
+    expect(stopped.withdrawn(['asked', 'other'], later(2), BY)).toBe(stopped);
+  });
+
   it('refuses a request whose name another candidate has', () => {
     const search = proposing(
       searching(aSearch({ budget: aBudget({ iterations: 3 }) })),
@@ -2238,6 +2254,15 @@ describe('a search asked to fix a problem without a change of its own', () => {
       at: NOW,
       by: BY,
     });
+
+  it('stops once none of its asks is wanted any more (R8-22)', () => {
+    const search = startedWith([askOf('pattern-a'), askOf('pattern-b')]);
+
+    expect(search.withdrawn(['pattern-a'], later(1), BY)).toBe(search);
+    expect(
+      search.withdrawn(['pattern-a', 'pattern-b'], later(1), BY).current,
+    ).toBe('stopped');
+  });
 
   it('starts with an agent proposal iteration and no candidate of its own, and holds the ask', () => {
     const search = searching(startedWith([askOf('pattern-a')]));

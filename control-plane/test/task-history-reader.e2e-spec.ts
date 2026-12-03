@@ -21,6 +21,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -46,6 +47,7 @@ beforeAll(async () => {
     history,
     partial<WorkTaskLookupPort>({}),
     partial<FiledTasksPort>({}),
+    partial<TaskRunOutputsPort>({}),
   );
 }, 60_000);
 
@@ -312,6 +314,31 @@ describe('the history of a task', () => {
     );
     expect(await history.handoverNotes([RunId.of(randomUUID())])).toEqual([]);
     expect(await history.handoverNotes([])).toEqual([]);
+  });
+
+  it('lists the agent runs of a task in the order they were ordered (R8-22)', async () => {
+    const {
+      taskId,
+      implementation,
+      review,
+      built,
+      reviewed,
+      asking,
+      relaying,
+    } = await relayedTask();
+
+    expect(
+      (await history.agentRuns(taskId)).map((each) => [
+        each.runId.value,
+        each.stationId.value,
+      ]),
+    ).toEqual([
+      [built, implementation],
+      [reviewed, review],
+      [asking, implementation],
+      [relaying, review],
+    ]);
+    expect(await history.agentRuns(TaskId.of(randomUUID()))).toEqual([]);
   });
 
   it('says what each run was ordered on: a hand-over, or a request such as a pull request comment', async () => {

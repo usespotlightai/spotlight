@@ -1,0 +1,93 @@
+import type {
+  RunFacts,
+  RunFactsPort,
+} from '@runs/application/ports/run-facts.port';
+import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { RunJournalReaderPort } from '@work/application/ports/run-journal-reader.port';
+import type {
+  AgentRun,
+  TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
+import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
+import { describe, expect, it } from 'vitest';
+
+const AT = new Date('2026-12-03T02:24:25.000Z');
+const C0 = '0'.repeat(40);
+const C1 = '1'.repeat(40);
+
+const agentRun = (id: string, station: string): AgentRun => ({
+  runId: RunId.of(id),
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_1'),
+  stationId: StationId.of(station),
+  orderedAt: AT,
+});
+
+const outputs = (runs: readonly AgentRun[]) =>
+  new TaskRunOutputs(
+    partial<TaskHistoryPort>({ agentRuns: async () => [...runs] }),
+    partial<RunFactsPort>({
+      of: async () => [
+        partial<RunFacts>({
+          runId: RunId.of('run_build'),
+          startedFrom: {
+            archiveId: null,
+            archiveStored: false,
+            at: AT,
+            checkouts: [{ path: 'api', commit: C0 }],
+          },
+          endHeads: [
+            { path: 'api', commit: C1 },
+            { path: 'web', commit: C0 },
+          ],
+        }),
+      ],
+    }),
+    partial<RunJournalReaderPort>({
+      changesOfTask: async () => [
+        {
+          runId: 'run_build',
+          checkouts: ['api'],
+          paths: ['/w/api/CHANGELOG.md'],
+        },
+      ],
+    }),
+    partial<RunJournalReadingsPort>({
+      workingCopyPathsIn: () => ['api/CHANGELOG.md'],
+    }),
+  ).ofTask(TaskId.of('task_1'));
+
+describe('what the agent runs of a task left behind', () => {
+  it('gives each run its start and end commits by checkout, and the files it changed', async () => {
+    expect(
+      await outputs([
+        agentRun('run_build', 'build'),
+        agentRun('run_review', 'review'),
+      ]),
+    ).toEqual([
+      expect.objectContaining({
+        runId: RunId.of('run_build'),
+        heads: [
+          { folder: 'api', started: C0, ended: C1 },
+          { folder: 'web', started: null, ended: C0 },
+        ],
+        changed: ['api/CHANGELOG.md'],
+      }),
+      expect.objectContaining({
+        runId: RunId.of('run_review'),
+        heads: [],
+        changed: [],
+      }),
+    ]);
+  });
+
+  it('reads nothing more for a task without runs', async () => {
+    expect(await outputs([])).toEqual([]);
+  });
+});

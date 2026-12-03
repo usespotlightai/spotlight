@@ -79,6 +79,9 @@ export interface TaskHistoryPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<AgentRun | null>;
 
+  // The agent runs of the task, the first ordered first.
+  agentRuns(taskId: TaskId): Promise<AgentRun[]>;
+
   handoverNotes(runIds: readonly RunId[]): Promise<HistoryHandoverNote[]>;
 
   orderedOn(runIds: readonly RunId[]): Promise<readonly OrderingNote[]>;
