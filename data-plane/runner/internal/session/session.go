@@ -448,9 +448,8 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 			return opts.Journal.MaintenanceCorrections(ctx, run.ID)
 		},
 		func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error) {
+			// A replay's check reaches the control plane, which tallies it without recording it.
 			switch {
-			case replays(run):
-				return nil, notAllowedInReplay("record a maintenance check")
 			case searches(run):
 				return nil, notAllowedInSearch("record a maintenance check")
 			case assists(run):
