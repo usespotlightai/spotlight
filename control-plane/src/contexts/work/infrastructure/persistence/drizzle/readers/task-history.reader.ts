@@ -79,6 +79,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
           id: task.id,
           workspaceId: task.workspaceId,
           title: task.title,
+          createdAt: task.createdAt,
+          finishedAt: task.finishedAt,
           stationId: task.stationId,
           teamId: workStation.teamId,
           lineId: workStation.lineId,
@@ -111,6 +113,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       stationId: StationId.of(row.stationId),
       stationKind: row.stationKind,
       title: row.title,
+      createdAt: row.createdAt,
+      finishedAt: row.finishedAt,
       pullRequests: pullRequests.map((each) => ({
         url: each.url,
         merged: each.merged,

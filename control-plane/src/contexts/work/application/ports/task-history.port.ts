@@ -51,6 +51,8 @@ export interface HistoryTask {
   readonly stationId: StationId;
   readonly stationKind: 'backlog' | 'work' | 'completed';
   readonly title: string;
+  readonly createdAt: Date;
+  readonly finishedAt: Date | null;
   readonly pullRequests: readonly HistoryPullRequest[];
 }
 

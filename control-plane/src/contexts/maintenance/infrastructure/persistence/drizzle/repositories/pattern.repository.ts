@@ -386,6 +386,12 @@ export class DrizzlePatternRepository implements PatternRepository {
     return this.where(eq(pattern.state, 'fixing'));
   }
 
+  filedToTasks(): Promise<Pattern[]> {
+    return this.where(
+      and(eq(pattern.state, 'filed'), eq(pattern.routeKind, 'task')),
+    );
+  }
+
   fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
     return this.where(
       and(

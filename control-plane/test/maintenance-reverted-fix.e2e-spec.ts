@@ -14,6 +14,7 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
   type PersonNote,
@@ -80,6 +81,7 @@ interface LineBody {
 
 class FakeWork implements WorkPort {
   readonly tasks = new Map<string, CorrectedTask>();
+  readonly completed = new Map<string, CompletedTask>();
   readonly notes = new Map<string, PersonNote>();
   readonly filedIds: TaskId[] = [];
   readonly pullRequests = new Map<string, TaskId>();
@@ -88,6 +90,10 @@ class FakeWork implements WorkPort {
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
     return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    return this.completed.get(taskId.value) ?? null;
   }
 
   async taskWithPullRequest(

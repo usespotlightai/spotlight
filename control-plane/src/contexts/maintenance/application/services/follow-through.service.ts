@@ -3,7 +3,10 @@ import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type {
+  FixPullRequest,
+  Pattern,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -102,6 +105,22 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // The task a pattern was filed to completed without a pull request, so the pattern is watched as any fix is.
+  async taskCompleted(taskId: TaskId): Promise<void> {
+    const pattern = await this.patterns.fixedIn(taskId);
+    const completion = pattern && (await this.completionOf(pattern));
+
+    if (completion) {
+      await this.changed(taskId, (current, now) =>
+        current.taskCompleted(
+          completion.pullRequests,
+          now,
+          completion.configAppliedAt,
+        ),
+      );
+    }
+  }
+
   taskDismissed(taskId: TaskId): Promise<void> {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
@@ -130,6 +149,22 @@ export class FollowThrough implements PendingJobsPort {
 
     this.#sweptAt = now;
 
+    // Also frees the slots of patterns whose task completed while nothing heard it, as ones stuck since before this release.
+    for (const pattern of await this.patterns.filedToTasks()) {
+      const completion = await this.completionOf(pattern);
+      const next = completion
+        ? pattern.taskCompleted(
+            completion.pullRequests,
+            now,
+            completion.configAppliedAt,
+          )
+        : pattern;
+
+      if (next !== pattern) {
+        await this.savedUnlessChanged(next);
+      }
+    }
+
     for (const pattern of await this.patterns.fixing()) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
@@ -143,6 +178,28 @@ export class FollowThrough implements PendingJobsPort {
         await this.savedUnlessChanged(next);
       }
     }
+  }
+
+  // Read before the transaction, since it asks the lines: the completed task of a filed pattern, and when the line's config was first applied to its station between the task's opening and its completion.
+  private async completionOf(pattern: Pattern): Promise<{
+    pullRequests: readonly FixPullRequest[];
+    configAppliedAt: Date | null;
+  } | null> {
+    const taskId = pattern.state === 'filed' ? pattern.fixedIn : null;
+    const task = taskId && (await this.work.completedTask(taskId));
+
+    if (!task) {
+      return null;
+    }
+
+    return {
+      pullRequests: task.pullRequests,
+      configAppliedAt: await this.configs.appliedBetween(
+        pattern,
+        task.openedAt,
+        task.completedAt,
+      ),
+    };
   }
 
   // Read before the transaction, since it asks GitHub: the files of the line's station config that the fix that merges now changed.
