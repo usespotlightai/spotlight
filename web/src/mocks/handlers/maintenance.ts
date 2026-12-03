@@ -14,6 +14,7 @@ import {
   patternDetailOf,
   patternTaskDraftOf,
 } from '@/mocks/world/patterns';
+import { SAM } from '@/mocks/world/people';
 
 const detailOf = (record: Parameters<typeof patternDetailOf>[0]) =>
   patternDetailOf(record, Object.values(patternRecords()));
@@ -72,6 +73,32 @@ const dismissed = (pattern: Pattern): Pattern => ({
   ...pattern,
   state: 'dismissed',
 });
+
+const fixedInConfig = (pattern: Pattern): Pattern => ({
+  ...pattern,
+  state: 'fixing',
+  fixingSince: hoursAgo(0),
+  searchEnd: null,
+  route: {
+    kind: 'config',
+    taskId: null,
+    memoryId: null,
+    upkeepId: null,
+    by: SAM.id,
+  },
+  configFix: {
+    mergedAt: hoursAgo(0),
+    files: null,
+    unappliedAt: null,
+    unappliedParts: null,
+  },
+});
+
+const DECIDED = {
+  file: filed,
+  dismiss: dismissed,
+  'fixed-in-config': fixedInConfig,
+} as const;
 
 export const maintenanceHandlers: RequestHandler[] = [
   api.get('/teams/:teamId/lines/:lineId/maintenance/patterns', ({ params }) =>
@@ -134,7 +161,7 @@ export const maintenanceHandlers: RequestHandler[] = [
     },
   ),
 
-  ...(['file', 'dismiss'] as const).map((verb) =>
+  ...(['file', 'dismiss', 'fixed-in-config'] as const).map((verb) =>
     api.post(
       `/teams/:teamId/maintenance/patterns/:patternId/${verb}`,
       async ({ params }) => {
@@ -156,8 +183,7 @@ export const maintenanceHandlers: RequestHandler[] = [
           );
         }
 
-        found.pattern =
-          verb === 'file' ? filed(found.pattern) : dismissed(found.pattern);
+        found.pattern = DECIDED[verb](found.pattern);
 
         return json(detailOf(found));
       },
