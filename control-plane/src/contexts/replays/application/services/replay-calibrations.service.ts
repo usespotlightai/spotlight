@@ -181,6 +181,11 @@ export class ReplayCalibrations {
     });
   }
 
+  // The live config's own A/A discordance on the set, once its calibration pairs enough tasks.
+  async measuredDiscordanceOn(set: ReplaySet): Promise<number | null> {
+    return measuredDiscordanceOf(await this.statusOf(set), this.standard);
+  }
+
   // How many control tasks gate (b) needs at the station: from the live config's measured A/A discordance, else from the most the standard allows, which can only flag.
   controlSizingOf(
     status: CalibrationStatus | null,

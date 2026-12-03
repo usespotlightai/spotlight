@@ -264,14 +264,31 @@ export class DrizzlePatternRepository implements PatternRepository {
     return this.where(
       and(
         eq(pattern.workspaceId, workspaceId.value),
-        eq(pattern.routeKind, 'search'),
         or(
-          eq(pattern.state, 'fixing'),
           and(
-            eq(pattern.state, 'resolved'),
-            gte(pattern.searchFixMergedAt, mergedSince),
+            eq(pattern.routeKind, 'search'),
+            or(
+              eq(pattern.state, 'fixing'),
+              and(
+                eq(pattern.state, 'resolved'),
+                gte(pattern.searchFixMergedAt, mergedSince),
+              ),
+            ),
+          ),
+          and(
+            eq(pattern.state, 'surfaced'),
+            gte(pattern.searchEndedAt, mergedSince),
           ),
         ),
+      ),
+    );
+  }
+
+  afterEndedSearches(endedSince: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'surfaced'),
+        gte(pattern.searchEndedAt, endedSince),
       ),
     );
   }
