@@ -164,6 +164,7 @@ export const renderLine = (line: Line): LineDefinition => {
             enabled: line.maintenance.enabled,
             ...present('station', line.maintenance.station?.value ?? null),
             maxOpen: line.maintenance.maxOpen,
+            searchMaxOpen: line.maintenance.searchMaxOpen,
             file: line.maintenance.file,
             search: line.maintenance.search,
             ...(line.maintenance.canary.equals(CanaryPolicy.DEFAULT)

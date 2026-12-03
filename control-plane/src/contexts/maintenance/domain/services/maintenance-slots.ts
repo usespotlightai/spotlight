@@ -17,50 +17,41 @@ export const ensureSlotFree = (
   }
 };
 
-// How a line that files patterns itself fills its slots: an open maintenance task holds one, as does a pattern that waits for a station search, until the search proposed a change or ended.
+// How a line that files patterns itself fills its slots. Maintenance tasks and station searches each have their own: an open maintenance task holds a task slot, and a pattern that waits for a station search holds a search slot, until the search proposed a change or ended.
 export interface AutomaticFiling {
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly searchesOver: readonly PatternId[];
   // It files to tasks only with a maintenance station, and to station searches only when it searches by itself.
   readonly tasks: boolean;
   readonly searches: boolean;
 }
 
-const holdsAutomaticSlot = (
+const holdsSearchSlot = (
   pattern: Pattern,
   filing: AutomaticFiling,
   now: Date,
 ): boolean =>
-  pattern.holdsSlot ||
-  (pattern.waitsForSearch(now) &&
-    !filing.searchesOver.some((id) => id.equals(pattern.id)));
+  pattern.waitsForSearch(now) &&
+  !filing.searchesOver.some((id) => id.equals(pattern.id));
 
-const filesNow = (
-  pattern: Pattern,
-  filing: AutomaticFiling,
-  now: Date,
-): boolean =>
-  (filing.tasks && pattern.filesAutomatically) ||
-  (filing.searches && pattern.searchesAutomatically(now));
-
-// What a line that files patterns itself files next into a free slot: the highest ranked of those waiting, the longest waiting first among equals.
+// What a line that files patterns itself files next into a free slot: the highest ranked of those waiting for a pool with a free slot, the longest waiting first among equals.
 export const filedNext = (
   patterns: readonly Pattern[],
   filing: AutomaticFiling,
   now: Date,
   passedOver: readonly PatternId[] = [],
 ): Pattern | null => {
-  if (
-    patterns.filter((each) => holdsAutomaticSlot(each, filing, now)).length >=
-    filing.maxOpen
-  ) {
-    return null;
-  }
-
+  const tasks = filing.tasks && !slotsFull(patterns, filing.maxOpen);
+  const searches =
+    filing.searches &&
+    patterns.filter((each) => holdsSearchSlot(each, filing, now)).length <
+      filing.searchMaxOpen;
   const waiting = patterns
     .filter(
       (each) =>
-        filesNow(each, filing, now) &&
+        ((tasks && each.filesAutomatically) ||
+          (searches && each.searchesAutomatically(now))) &&
         each.filingBlock(now) === null &&
         !passedOver.some((id) => id.equals(each.id)),
     )

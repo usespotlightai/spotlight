@@ -151,6 +151,7 @@ const maintenanceSchema = z.object({
   enabled: z.boolean().optional(),
   station: z.string().optional(),
   maxOpen: z.number().optional(),
+  searchMaxOpen: z.number().optional(),
   file: z.string().optional(),
   search: z.string().optional(),
   canary: z

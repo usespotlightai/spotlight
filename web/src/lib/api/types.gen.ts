@@ -5147,6 +5147,18 @@ export type PatternFixRevertResponseDto = {
   fixNumber: number | null;
 };
 
+export type PatternHandBackResponseDto = {
+  at: string;
+  /**
+   * The task handed back
+   */
+  taskId: string;
+  /**
+   * Why, as the agent’s hand-over note says
+   */
+  reason: string;
+};
+
 /**
  * proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge
  */
@@ -5308,6 +5320,10 @@ export type PatternFromCorrectionsResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself
+   */
+  handBack: PatternHandBackResponseDto | null;
   /**
    * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
    */
@@ -5523,6 +5539,10 @@ export type PatternFromUsageResponseDto = {
    */
   fixRevert: PatternFixRevertResponseDto | null;
   /**
+   * When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself
+   */
+  handBack: PatternHandBackResponseDto | null;
+  /**
    * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
    */
   fixProofs: Array<FixProofResponseDto>;
@@ -5619,6 +5639,10 @@ export type LineMaintenanceResponseDto = {
    */
   open: number;
   /**
+   * How many station searches the line asks for by itself at once, apart from its maintenance tasks
+   */
+  searchMaxOpen: number;
+  /**
    * The station maintenance tasks are filed at
    */
   station: string | null;
@@ -5632,6 +5656,14 @@ export type LineMaintenanceResponseDto = {
   correctionRate: CorrectionRateChangeResponseDto;
   measures: MaintenanceMeasuresResponseDto;
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
+};
+
+export type UsageSweepResponseDto = {
+  lineId: string;
+  /**
+   * When the sweep is due: now, or the sweep already due. Spotlight runs it within seconds, and the patterns it surfaces show in the line’s patterns
+   */
+  sweepDueAt: string;
 };
 
 export type GroupingSpendResponseDto = {
@@ -20495,6 +20527,33 @@ export type ListLinePatternsResponses = {
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
+export type SweepLineUsageData = {
+  body?: never;
+  path: {
+    teamId: string;
+    lineId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/maintenance/usage-sweep';
+};
+
+export type SweepLineUsageErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type SweepLineUsageResponses = {
+  202: UsageSweepResponseDto;
+};
+
+export type SweepLineUsageResponse = SweepLineUsageResponses[keyof SweepLineUsageResponses];
+
 export type ReadGroupingSpendData = {
   body?: never;
   path: {
@@ -20870,6 +20929,32 @@ export type RebuildRunDigestsResponses = {
 };
 
 export type RebuildRunDigestsResponse = RebuildRunDigestsResponses[keyof RebuildRunDigestsResponses];
+
+export type AdminSweepLineUsageData = {
+  body?: never;
+  path: {
+    lineId: string;
+  };
+  query?: never;
+  url: '/admin/lines/{lineId}/usage-sweep';
+};
+
+export type AdminSweepLineUsageErrors = {
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No such line, or no admin token is set
+   */
+  404: unknown;
+};
+
+export type AdminSweepLineUsageResponses = {
+  202: UsageSweepResponseDto;
+};
+
+export type AdminSweepLineUsageResponse = AdminSweepLineUsageResponses[keyof AdminSweepLineUsageResponses];
 
 export type ReadMemoryReviewData = {
   body?: never;

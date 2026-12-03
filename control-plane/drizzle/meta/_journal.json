@@ -617,6 +617,13 @@
       "when": 1796314799555,
       "tag": "20261203161959_gate_control_underpowered",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796316533833,
+      "tag": "20261203164853_dop_6_7_9_detection_schedule_slots_hand_back",
+      "breakpoints": true
     }
   ]
 }

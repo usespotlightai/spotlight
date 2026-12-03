@@ -6,6 +6,7 @@ import type {
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
 import { FIX_PROOF_CHECK } from '@maintenance/domain/services/fix-proof';
+import { HANDED_BACK_ELSEWHERE } from '@maintenance/domain/services/hand-back';
 import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -152,7 +153,7 @@ const stationConfigSection = (source: ConfigSource | null): string =>
     [
       `The config of the stations on this line is not read from the code that you work on. It is each station's prompt, skills, tools and harness, and the setup of the line's repositories. ${terraformOf(source)} A change to it reaches the runs only when a person applies that Terraform.`,
       'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
-      'If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with `spotlight handover --next review`, and give the exact change in your note: the file, the block or the skill, and the new text or value.',
+      `If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with \`spotlight handover --next review --suggest ${HANDED_BACK_ELSEWHERE}\`, and give the exact change in your note: the file, the block or the skill, and the new text or value.`,
     ].join('\n'),
   ].join('\n\n');
 
@@ -193,7 +194,7 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
 const HIDING_FIXES = [
   'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
   ...hidingFixRules('in your hand-over note'),
-  'A fix of the cause makes the thing that went wrong go right: a slow test or setup becomes fast, a failing call gets what it needs, the agents stop making the mistake. If the cause is outside this repository, or you cannot fix it, make no change and say why in your hand-over note.',
+  `A fix of the cause makes the thing that went wrong go right: a slow test or setup becomes fast, a failing call gets what it needs, the agents stop making the mistake. If the cause is outside this repository, make no change, put the task to a person with \`spotlight handover --next review --suggest ${HANDED_BACK_ELSEWHERE}\`, and say where the cause is in your note. If it is already fixed, make no change, and put the task to a person with \`spotlight handover --next review --suggest done\`, naming what fixed it. If you cannot fix it for another reason, make no change and say why in your hand-over note.`,
 ].join('\n');
 
 /** What earlier changes taught, from evidence a proposer may see; empty when there is none. */

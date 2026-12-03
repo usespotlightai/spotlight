@@ -67,6 +67,14 @@ const work = partial<WorkPort>({
     return TaskId.of(randomUUID());
   },
   completedTask: async () => null,
+  task: async (taskId) => ({
+    id: taskId,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: team.line.id,
+    title: 'A maintenance task',
+    pullRequests: [],
+  }),
 });
 
 const STATION = { id: StationId.of(randomUUID()), name: 'Implementation' };
@@ -158,6 +166,7 @@ beforeAll(async () => {
     files: true,
     searches: false,
     maxOpen: 1,
+    searchMaxOpen: 1,
     needsStation: false,
     station: STATION,
     stations: [STATION],
@@ -243,5 +252,85 @@ describe('a line switched to filing by itself', () => {
       .record([await lineChangedOf(app.get(DRIZZLE), team.line.id.value, [])]);
 
     await eventually(async () => (await stateOf(waiting)) === 'filed');
+  }, 60_000);
+});
+
+describe('a line whose maintenance tasks and station searches fill their own slots', () => {
+  beforeAll(async () => {
+    team = await createTeam(
+      app.get(DRIZZLE),
+      app.get(DrizzleTaskRepository),
+      `slot-pools-${randomUUID().slice(0, 8)}`,
+    );
+    maintained = maintained && {
+      ...maintained,
+      id: team.line.id,
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      files: true,
+      searches: true,
+      maxOpen: 1,
+      searchMaxOpen: 1,
+    };
+  });
+
+  const fixTaskOf = async (id: PatternId): Promise<TaskId> => {
+    const taskId = (await patterns.find(id))?.fixedIn;
+
+    if (!taskId) {
+      throw new Error('the pattern went to no task');
+    }
+
+    return taskId;
+  };
+
+  it('asks a station search while its one maintenance task slot is held (DOP-7)', async () => {
+    const task = await surfaced(3);
+    await eventually(async () => (await stateOf(task)) === 'filed');
+
+    const missing = await surfaced(4, 'No such tool available: bash.');
+
+    await eventually(
+      async () => (await patterns.find(missing))?.searchRefusal !== null,
+    );
+    expect(await stateOf(task)).toBe('filed');
+  }, 60_000);
+
+  it('frees the slot of a task whose agent hands it back with the cause elsewhere, gives the pattern back to the team with why, and files the next one (DOP-9)', async () => {
+    const held = (await patterns.ofLine(team.line.id)).find(
+      (each) => each.state === 'filed',
+    );
+
+    if (!held) {
+      throw new Error('no pattern holds the task slot');
+    }
+
+    const next = await surfaced(3);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await stateOf(next)).toBe('surfaced');
+
+    await app.get(FollowThrough).handedBack({
+      taskId: await fixTaskOf(held.id),
+      suggest: 'elsewhere',
+      note: 'The cause is the prompt of Code Review, not the code.',
+    });
+
+    await eventually(async () => (await stateOf(next)) === 'filed');
+    expect(await patterns.find(held.id)).toMatchObject({
+      state: 'surfaced',
+      handBack: {
+        reason: 'The cause is the prompt of Code Review, not the code.',
+      },
+    });
+
+    await app.get(FollowThrough).handedBack({
+      taskId: await fixTaskOf(next),
+      suggest: 'done',
+      note: 'Already fixed by #172.',
+    });
+
+    expect(await stateOf(next)).toBe('fixing');
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await stateOf(held.id)).toBe('surfaced');
   }, 60_000);
 });
