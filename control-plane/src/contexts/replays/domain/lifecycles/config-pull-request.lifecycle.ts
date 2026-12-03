@@ -8,8 +8,9 @@ export const CONFIG_PULL_REQUEST_LIFECYCLE = lifecycle(
     states: CONFIG_PULL_REQUEST_STATES,
     initial: ['opening', 'failed'],
     transitions: {
-      open: { from: ['opening'], to: 'opened' },
-      fail: { from: ['opening'], to: 'failed' },
+      open: { from: ['opening', 'blocked'], to: 'opened' },
+      fail: { from: ['opening', 'blocked'], to: 'failed' },
+      block: { from: ['opening', 'blocked'], to: 'blocked' },
       closeAsStale: { from: ['opened'], to: 'closing' },
       closeAfterCanary: { from: ['opened'], to: 'closing' },
       close: { from: ['closing'], to: 'closed' },

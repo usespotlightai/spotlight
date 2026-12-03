@@ -133,6 +133,7 @@ interface PatternBaseDto {
   readonly fixingSince: string | null;
   readonly searchEnd: PatternSearchEndedDto | null;
   readonly searchRefusal: PatternSearchEndDto | null;
+  readonly searchBlock: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
   readonly handBack: PatternHandBackDto | null;

@@ -63,6 +63,15 @@ openSearchFlow();
 describe('a search for a better station config, ranking and picking its candidates', () => {
   it('looks for the same success at less cost on a set its live config saturates, ranks the cheapest candidate that succeeds as often first, leaves out a cheaper one that succeeds less, and picks the cheapest', async () => {
     const setId = await createSet(tenTasks);
+    // The file computes the prompt, so no search finds drift there, and no edit of the prompt can be written onto it.
+    github.files.set(
+      CONFIG_FILE,
+      CONFIG_LINE.replace(
+        // oxlint-disable-next-line no-template-curly-in-string -- a Terraform expression
+        'prompt    = file("${path.module}/prompts/build.md")',
+        'prompt    = local.build_prompt',
+      ),
+    );
     const live = await startedReplay(app, setId, {
       candidate: 'live',
       amount: 20,
@@ -168,7 +177,7 @@ describe('a search for a better station config, ranking and picking its candidat
 
         return row?.state === 'failed' ? row : null;
       }, WITHIN),
-    ).toMatchObject({ errorCode: 'file-missing' });
+    ).toMatchObject({ errorCode: 'computed-attribute', open: false });
   }, 120_000);
 
   it('opens one config pull request for a candidate that passes every gate, tells the team, waits to search the station again while it is open, and searches again once it merged', async () => {

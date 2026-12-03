@@ -17,6 +17,7 @@ import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
@@ -128,6 +129,17 @@ export class NoticeSearchResults {
       this.notified(
         search,
         SearchResultWording.failed(picked, event.reason.message),
+        null,
+        null,
+      ),
+    );
+  }
+
+  pullRequestBlocked(event: ConfigPullRequestBlocked): Promise<void> {
+    return this.ofPullRequest(event.pullRequestId, (search, picked) =>
+      this.notified(
+        search,
+        SearchResultWording.blocked(picked, event.reason.message),
         null,
         null,
       ),

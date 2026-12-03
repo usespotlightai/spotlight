@@ -15,11 +15,23 @@ export interface StationSourceEdit {
   readonly configFiles: readonly ConfigFileContent[];
 }
 
+type SourceValue = string | number | boolean | null | readonly SourceValue[];
+
+// A station field the edit leaves alone whose value in the repository is not the applied one; values is null for a whole block there in only one of them.
+interface DriftedField {
+  readonly field: string;
+  readonly values: {
+    readonly applied: SourceValue;
+    readonly inFile: SourceValue;
+  } | null;
+}
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
       readonly files: readonly ConfigFileChange[];
       readonly unchecked: readonly string[];
+      readonly drifted: readonly DriftedField[];
     }
   | { readonly ok: false; readonly reason: ConfigPullRequestReason };
 

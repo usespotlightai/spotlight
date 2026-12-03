@@ -261,7 +261,18 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
     });
 
     return edited.ok
-      ? { ok: true, files: edited.files, unchecked: edited.unchecked }
+      ? {
+          ok: true,
+          files: edited.files,
+          unchecked: edited.unchecked,
+          drifted: edited.drifted.map((each) => ({
+            field: each.name,
+            values: each.values && {
+              applied: each.values.expected,
+              inFile: each.values.found,
+            },
+          })),
+        }
       : {
           ok: false,
           failure: { ...edited.error, code: FAILURES[edited.error.code] },

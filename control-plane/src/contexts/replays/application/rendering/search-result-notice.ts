@@ -2,6 +2,7 @@ import { proofLinesOf } from '@replays/application/rendering/candidate-proof.tex
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import { CHECK_SKIPS } from '@replays/application/rendering/task-rows';
+import { BLOCKED_FOR_MS } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type {
   ReplayChecks,
@@ -360,6 +361,8 @@ const resultsOf = (
   ...ceilingOf(summary, results),
 ];
 
+const BLOCKED_PICK_KEPT = `Spotlight keeps the pick and opens its config pull request once the station's file in the repository lets it: it tries again when the line is applied or a pull request merges into the repository, and every hour, for up to ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days.`;
+
 export const SearchResultWording = {
   opened(picked: PickedResult): NoticeWords {
     return {
@@ -380,6 +383,18 @@ export const SearchResultWording = {
       headline: `Sorry, the config pull request for ${stationOf(picked.stationName)} could not be opened`,
       points: [changeOf(picked), `Reason: ${reason}`],
     };
+  },
+
+  blocked(picked: PickedResult, reason: string): NoticeWords {
+    return {
+      headline: `The config pull request for ${stationOf(picked.stationName)} waits for its file in the repository`,
+      points: [changeOf(picked), BLOCKED_PICK_KEPT, `Reason: ${reason}`],
+    };
+  },
+
+  // Why the pick of a search has no config pull request yet: the file in the repository stops its edit.
+  pullRequestBlocked(reason: string | null): string {
+    return `${BLOCKED_PICK_KEPT}${reason === null ? '' : ` Reason: ${reason}`}`;
   },
 
   declined(

@@ -50,6 +50,7 @@ const pattern = (
   fixingSince: null,
   searchEnd: null,
   searchRefusal: null,
+  searchBlock: null,
   configFix: null,
   fixRevert: null,
   handBack: null,

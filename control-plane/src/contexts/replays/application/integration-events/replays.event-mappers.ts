@@ -1,8 +1,10 @@
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
+import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -29,6 +31,8 @@ const pullRequestSettled = (
     | ConfigPullRequestMerged
     | ConfigPullRequestClosed
     | ConfigPullRequestFailed
+    | ConfigPullRequestBlocked
+    | ConfigPullRequestUnblocked
     | ConfigPullRequestReverted
     | CanaryEnded,
 ): ConfigPullRequestSettledIntegrationEvent => ({
@@ -54,6 +58,14 @@ export const REPLAYS_EVENT_MAPPERS = [
   ),
   mapping<ConfigPullRequestFailed>(
     'config-pull-request.failed',
+    pullRequestSettled,
+  ),
+  mapping<ConfigPullRequestBlocked>(
+    'config-pull-request.blocked',
+    pullRequestSettled,
+  ),
+  mapping<ConfigPullRequestUnblocked>(
+    'config-pull-request.unblocked',
     pullRequestSettled,
   ),
   mapping<ConfigPullRequestReverted>(

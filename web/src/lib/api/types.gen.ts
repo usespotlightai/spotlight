@@ -5313,6 +5313,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   searchRefusal: PatternSearchRefusalResponseDto | null;
   /**
+   * Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again
+   */
+  searchBlock: PatternSearchRefusalResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5530,6 +5534,10 @@ export type PatternFromUsageResponseDto = {
    * When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later
    */
   searchRefusal: PatternSearchRefusalResponseDto | null;
+  /**
+   * Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again
+   */
+  searchBlock: PatternSearchRefusalResponseDto | null;
   /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
@@ -10081,7 +10089,7 @@ export type ConfigPullRequestReasonResponseDto = {
   /**
    * Why Spotlight would not open it: the line names no source; the GitHub App cannot access the repository; the file is missing or does not parse; the station’s block was not found exactly once; an attribute it would change is computed in Terraform; the file changed since the search began; or GitHub answered with an error
    */
-  code: 'no-source' | 'repository-unreachable' | 'file-missing' | 'file-unparsable' | 'block-not-found' | 'blocks-ambiguous' | 'computed-attribute' | 'base-changed' | 'edit-failed' | 'branch-taken' | 'file-unwritable' | 'github-error';
+  code: 'no-source' | 'repository-unreachable' | 'file-missing' | 'file-unparsable' | 'block-not-found' | 'blocks-ambiguous' | 'computed-attribute' | 'base-changed' | 'live-changed' | 'edit-failed' | 'branch-taken' | 'file-unwritable' | 'github-error';
   message: string;
   /**
    * The station attribute it is about, where there is one
@@ -10102,7 +10110,7 @@ export type CandidatePullRequestResponseDto = {
   /**
    * opening while Spotlight opens it on GitHub; opened while it is open; closing while Spotlight closes it on GitHub; merged or closed once it is no longer open; failed if Spotlight could not open it. A pull request that is opening, opened or closing is open for its station.
    */
-  state: 'opening' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
+  state: 'opening' | 'blocked' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
   /**
    * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed
    */

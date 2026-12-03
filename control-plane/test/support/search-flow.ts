@@ -165,6 +165,22 @@ export const CONFIG_LINE = `resource "spotlight_line" "core_delivery" {
       claims = ${JSON.stringify(CLAIMS)}
     }
   }
+
+  station {
+    key       = "polish"
+    name      = "Polish"
+    kind      = "work"
+    harness   = "claude-code"
+    prompt    = "Polish it."
+    passes_to = ["ship"]
+    diffs     = false
+    decisions = false
+    memories  = false
+
+    judge {
+      claims = ${JSON.stringify(CLAIMS)}
+    }
+  }
 }
 `;
 
@@ -988,6 +1004,9 @@ export const openSearchFlow = (
 ): void => {
   beforeAll(async () => {
     github.files.clear();
+    // The line's declared source says what its live config says, so a search finds no drift there (DOP-15).
+    github.files.set(CONFIG_FILE, CONFIG_LINE);
+    github.files.set(PROMPT_FILE, 'Build it.');
     github.commits.length = 0;
     github.opened.length = 0;
     github.closed.length = 0;

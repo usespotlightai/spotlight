@@ -57,7 +57,12 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
     });
 
     return edited.ok
-      ? { ok: true, files: edited.files, unchecked: edited.unchecked }
+      ? {
+          ok: true,
+          files: edited.files,
+          unchecked: edited.unchecked,
+          drifted: edited.drifted,
+        }
       : {
           ok: false,
           reason: ConfigPullRequestReason.of({

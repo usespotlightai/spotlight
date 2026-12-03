@@ -51,9 +51,15 @@ interface StationSearchCanary {
   readonly at: Date;
 }
 
-// The config pull request of a search's pick: still open (or not opened yet), merged into the config's file in its repository, or closed without a merge, and why.
+// The config pull request of a search's pick: still open (or not opened yet), kept while the file in the repository stops its edit, merged into the config's file in its repository, or closed without a merge, and why.
 export type StationSearchPullRequest = (
   | { readonly state: 'open'; readonly url: string | null }
+  | {
+      readonly state: 'blocked';
+      readonly url: null;
+      readonly reason: string;
+      readonly since: Date;
+    }
   | {
       readonly state: 'merged';
       readonly url: string;

@@ -1,0 +1,149 @@
+import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import type {
+  StationSourceEdit,
+  StationSourceEdited,
+} from '@replays/application/ports/station-source-editor.port';
+import {
+  FakeSuppliers,
+  peopleWho,
+  STATION_VIEW,
+} from '@replays/application/services/replays.fake-spec';
+import { SourceDrifts } from '@replays/application/services/source-drifts.service';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+const FILE = 'resource "spotlight_line" "core_delivery" {}\n';
+
+let suppliers: FakeSuppliers;
+let file: string | null;
+let failing: Error | null;
+let answer: StationSourceEdited;
+let edits: StationSourceEdit[];
+let warned: string[];
+
+const configs = (): ConfigRepositoryPort => ({
+  fileAt: async (_workspace, _repository, path) => {
+    if (failing) {
+      throw failing;
+    }
+
+    return file === null ? null : { path, content: file, commit: 'c1' };
+  },
+  filesUnder: async () => [
+    { path: 'teams/core/delivery.tf', content: FILE },
+    { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
+  ],
+  committed: async () => 'c2',
+  opened: async () => ({ url: '', number: 1, hostId: 1, repository: '' }),
+  statusOf: async () => ({ state: 'open', closedAt: null }),
+  closed: async () => {},
+  merged: async () => {},
+  commented: async () => {},
+});
+
+const logger: LoggerPort = {
+  debug: () => {},
+  info: () => {},
+  warn: (_fields, message) => {
+    warned.push(message);
+  },
+  error: () => {},
+};
+
+const drifts = () =>
+  new SourceDrifts(
+    suppliers.lines,
+    suppliers.configs,
+    peopleWho(true),
+    configs(),
+    {
+      edited: async (edit) => {
+        edits.push(edit);
+        return answer;
+      },
+    },
+    logger,
+  ).of(STATION_VIEW.lineId, STATION_VIEW.stationId);
+
+beforeEach(() => {
+  suppliers = new FakeSuppliers();
+  file = FILE;
+  failing = null;
+  answer = { ok: true, files: [], unchecked: [], drifted: [] };
+  edits = [];
+  warned = [];
+});
+
+describe('SourceDrifts', () => {
+  it('runs an edit that changes nothing on the head of the declared source', async () => {
+    expect(await drifts()).toEqual({ kind: 'matches' });
+    expect(edits).toEqual([
+      expect.objectContaining({
+        file: { path: 'teams/core/delivery.tf', content: FILE },
+        teamKey: 'core',
+        lineKey: 'delivery',
+        stationKey: 'build',
+        configFiles: [
+          { path: 'teams/core/prompts/build.md', content: 'Build it.\n' },
+        ],
+      }),
+    ]);
+    expect(edits[0]?.candidate).toBe(edits[0]?.seed);
+  });
+
+  it('names the fields the file says otherwise than the live config', async () => {
+    answer = {
+      ok: true,
+      files: [],
+      unchecked: [],
+      drifted: [
+        {
+          field: 'prompt',
+          values: { applied: 'Build it.\n', inFile: 'Build.\n' },
+        },
+        { field: 'judge', values: null },
+      ],
+    };
+
+    expect(await drifts()).toEqual({
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+      fields: ['prompt', 'judge'],
+    });
+  });
+
+  it('says why a file that cannot take an edit cannot', async () => {
+    file = null;
+
+    expect(await drifts()).toEqual({
+      kind: 'unwritable',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+      reason:
+        'The file teams/core/delivery.tf is not on the default branch of acme/platform.',
+    });
+
+    file = FILE;
+    answer = {
+      ok: false,
+      reason: ConfigPullRequestReason.of({
+        code: 'block-not-found',
+        message: 'The resource has no station block with key "build".',
+      }),
+    };
+
+    expect(await drifts()).toMatchObject({
+      kind: 'unwritable',
+      reason: 'The resource has no station block with key "build".',
+    });
+  });
+
+  it('does not stop a search when it cannot read the source', async () => {
+    failing = new Error('GitHub is down');
+
+    expect(await drifts()).toEqual({ kind: 'unknown' });
+    expect(warned).toHaveLength(1);
+  });
+});

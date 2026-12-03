@@ -14,6 +14,7 @@ export const SEARCH_SKIP_REASONS = [
   'pull-request-open',
   'cooldown',
   'control-underpowered',
+  'source-drifted',
 ] as const;
 
 export type SearchSkipReason = (typeof SEARCH_SKIP_REASONS)[number];

@@ -993,6 +993,7 @@ const fieldsOf = (pattern: Pattern) => ({
   stage: pattern.stage,
   searchFix: pattern.searchFix,
   canaryVerdict: pattern.canaryVerdict,
+  searchBlock: pattern.searchBlock,
   history: pattern.history,
   version: pattern.version,
 });
@@ -3121,6 +3122,21 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         .pullEvents()
         .some((each) => each.kind === 'pattern.change-worse'),
     ).toBe(false);
+  });
+
+  it('keeps why its search’s pull request waits for the file only while the change has not merged (DOP-15)', () => {
+    const block = { since: NOW, reason: 'It waits for the file.' };
+    const blocked = searching().searchPullRequestBlocked(block);
+
+    expect(blocked).toMatchObject({ state: 'fixing', searchBlock: block });
+    expect(blocked.searchPullRequestBlocked({ ...block })).toBe(blocked);
+    expect(blocked.searchPullRequestUnblocked().searchBlock).toBeNull();
+    expect(blocked.configChangeMerged(MERGE).searchBlock).toBeNull();
+    expect(
+      blocked.searchEnded('Spotlight gave the pick up.', at(4)).searchBlock,
+    ).toBeNull();
+    expect(merged().searchPullRequestBlocked(block).searchBlock).toBeNull();
+    expect(Pattern.rehydrate(fieldsOf(blocked)).searchBlock).toEqual(block);
   });
 
   it('records the newest canary of its search’s pull request with its verdict and confidence, until it goes to another search', () => {

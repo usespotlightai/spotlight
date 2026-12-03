@@ -1,6 +1,7 @@
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -51,6 +52,7 @@ export class AutoSearches implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly drifts: StationSourceDrifts,
   ) {}
 
   async processDue(): Promise<void> {
@@ -143,6 +145,21 @@ export class AutoSearches implements PendingJobsPort {
     stationAgent: SearchAgent | null,
     trigger: SearchTrigger,
   ): Promise<void> {
+    const drift = await this.drifts.of(
+      found.station.lineId,
+      found.station.stationId,
+    );
+
+    // Its pick could not land on the declared source as tested; a line change asks again sooner.
+    if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
+      await this.skipped(
+        due,
+        'source-drifted',
+        after(this.clock.now(), SET_RECHECK_MS),
+      );
+      return;
+    }
+
     await this.refreshing.refreshBefore(found.id);
 
     const readiness = await this.readiness.check({

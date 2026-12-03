@@ -56,9 +56,10 @@ interface SearchCanary {
   readonly at: Date;
 }
 
-// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
+// The config pull request of the change a search proposed: open (or not opened yet), kept while the file in the config's repository stops it, merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
 export type SearchPullRequest = (
   | { readonly state: 'open' }
+  | { readonly state: 'blocked'; readonly reason: string; readonly since: Date }
   | {
       readonly state: 'merged';
       readonly url: PullRequestUrl;

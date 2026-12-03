@@ -865,6 +865,7 @@ export const configPullRequest = pgTable(
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
     dueAt: timestamptz('due_at'),
+    blockedSince: timestamptz('blocked_since'),
     // Once merged: when, when the station first ran the proposed config, and when and how it was undone (reverted_by is null when an apply brought back the config it was based on).
     mergedAt: timestamptz('merged_at'),
     appliedAt: timestamptz('applied_at'),
@@ -910,7 +911,8 @@ export const configPullRequest = pgTable(
       .where(sql`${table.state} = 'opened'`),
     index('config_pull_request_due_idx')
       .on(table.state, table.dueAt)
-      .where(sql`${table.state} in ('opening', 'closing')`),
+      // Only a pull request due to be tried has a due time: opening, blocked or closing.
+      .where(sql`${table.dueAt} is not null`),
   ],
 );
 

@@ -39,6 +39,14 @@ export interface ConfigPullRequestRepository {
 
   openedOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]>;
 
+  // Picks waiting for the file of their station to change, on a line or in a repository.
+  blockedOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]>;
+
+  blockedIn(
+    workspaceId: WorkspaceId,
+    repository: string,
+  ): Promise<readonly ConfigPullRequest[]>;
+
   // Merged since a moment and not undone.
   mergedOnLine(
     lineId: LineId,
@@ -51,7 +59,7 @@ export interface ConfigPullRequestRepository {
   ): Promise<readonly ConfigPullRequest[]>;
 
   due(
-    state: Extract<ConfigPullRequestState, 'opening' | 'closing'>,
+    state: Extract<ConfigPullRequestState, 'opening' | 'blocked' | 'closing'>,
     now: Date,
   ): Promise<readonly ConfigPullRequest[]>;
 

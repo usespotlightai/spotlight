@@ -6,13 +6,21 @@ import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 
 interface RequestLimit {
   readonly perDay: number;
   readonly resetsAt: Date;
 }
 
+// How the station's file in the line's declared source differs from the live config.
+type SourceDriftDetail = Extract<
+  SourceDrift,
+  { readonly kind: 'drifted' | 'unwritable' }
+>;
+
 export interface RefusalDetail {
+  readonly drift?: SourceDriftDetail;
   readonly requestLimit?: RequestLimit;
   readonly warning?: SearchWarning | null;
   readonly claimFlips?: readonly ClaimFlips[];
@@ -116,6 +124,22 @@ const patternUnaffordable = (cost: PatternCost | undefined): string =>
     ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. Raise the search ceiling of the station or the line in Terraform.`
     : 'The search ceiling does not cover replaying the pattern’s tasks twice each. Raise the search ceiling of the station or the line in Terraform.';
 
+const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
+  const [said, asked] = SKIP_ADVICE['source-drifted'];
+
+  if (!drift) {
+    return `${said} ${asked}`;
+  }
+
+  const where = `${drift.path} on the default branch of ${drift.repository}`;
+  const found =
+    drift.kind === 'drifted'
+      ? `In ${where}, ${drift.fields.map((each) => `\`${each}\``).join(', ')} ${drift.fields.length === 1 ? 'differs' : 'differ'} from the live config.`
+      : `Spotlight cannot edit the station in ${where}: ${/[.!?]$/.test(drift.reason) ? drift.reason : `${drift.reason}.`}`;
+
+  return `${said} ${found} ${asked}`;
+};
+
 const REASONS: Readonly<
   Record<
     Exclude<
@@ -125,6 +149,7 @@ const REASONS: Readonly<
       | 'replay-off-live'
       | 'replay-uncalibrated'
       | 'pattern-unaffordable'
+      | 'source-drifted'
     >,
     string
   >
@@ -182,6 +207,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'pattern-unaffordable') {
     return patternUnaffordable(detail.patternCost);
+  }
+  if (refusal === 'source-drifted') {
+    return sourceDrifted(detail.drift);
   }
   if (refusal === 'replay-uncalibrated') {
     return replayUncalibrated(detail.warning);

@@ -2,7 +2,10 @@ import { ConfigRepositoryError } from '@replays/application/errors/config-reposi
 import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
-import type { StationSourceEditorPort } from '@replays/application/ports/station-source-editor.port';
+import type {
+  StationSourceEdited,
+  StationSourceEditorPort,
+} from '@replays/application/ports/station-source-editor.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import {
   ConfigPullRequestBody,
@@ -49,17 +52,30 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const CLAIM_MS = 10 * 60_000;
 
+// stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.
 type Opened =
   | { readonly opened: OpenedPullRequest }
-  | { readonly reason: ConfigPullRequestReason };
+  | { readonly liveMovedOn: true }
+  | {
+      readonly reason: ConfigPullRequestReason;
+      readonly gone: boolean;
+    };
 
 const because = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-const failedAs = (
+const goneAs = (
   code: ConfigPullRequestReason['code'],
   message: string,
-): Opened => ({ reason: ConfigPullRequestReason.of({ code, message }) });
+): Opened => ({
+  reason: ConfigPullRequestReason.of({ code, message }),
+  gone: true,
+});
+
+const stoppedBy = (reason: ConfigPullRequestReason): Opened => ({
+  reason,
+  gone: false,
+});
 
 export class OpenConfigPullRequests implements PendingJobsPort {
   readonly name = 'Opening config pull requests';
@@ -83,10 +99,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
   ) {}
 
   async processDue(): Promise<void> {
-    for (const pullRequest of await this.pullRequests.due(
-      'opening',
-      this.clock.now(),
-    )) {
+    const now = this.clock.now();
+
+    for (const pullRequest of [
+      ...(await this.pullRequests.due('opening', now)),
+      ...(await this.pullRequests.due('blocked', now)),
+    ]) {
       await this.attempt(pullRequest).catch((error: unknown) =>
         this.logger.warn(
           { err: error, pullRequestId: pullRequest.id.value },
@@ -136,13 +154,24 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         return;
       }
 
-      opened = failedAs(error.code, error.message);
+      opened = stoppedBy(
+        ConfigPullRequestReason.of({
+          code: error.code,
+          message: error.message,
+        }),
+      );
     }
+
+    const now = this.clock.now();
 
     await this.saved(
       'opened' in opened
-        ? pullRequest.open(opened.opened, this.clock.now())
-        : pullRequest.failed(opened.reason, this.clock.now()),
+        ? pullRequest.open(opened.opened, now)
+        : 'liveMovedOn' in opened
+          ? pullRequest.liveMovedOn(now)
+          : opened.gone
+            ? pullRequest.failed(opened.reason, now)
+            : pullRequest.blocked(opened.reason, now),
     );
   }
 
@@ -167,13 +196,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     ]);
 
     if (!named || !path) {
-      return failedAs(
+      return goneAs(
         'no-source',
         'The config pull request has no target repository.',
       );
     }
     if (!search || !station || !nonEmpty(teamKey)) {
-      return failedAs(
+      return goneAs(
         'block-not-found',
         'The searched station is gone from its line.',
       );
@@ -190,10 +219,18 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const seed = found.find((each) => each.id.equals(search.seed.candidateId));
 
     if (!candidate || !seed) {
-      return failedAs(
+      return goneAs(
         'block-not-found',
         'The picked candidate or the seed of the search no longer exists.',
       );
+    }
+
+    if (pullRequest.current === 'blocked') {
+      const { fingerprint } = await this.healths.standardAt(search.station);
+
+      if (fingerprint && !fingerprint.equals(seed.fingerprint)) {
+        return { liveMovedOn: true };
+      }
     }
 
     const file = await this.configs.fileAt(
@@ -203,9 +240,11 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     );
 
     if (!file) {
-      return failedAs(
-        'file-missing',
-        `File ${path} not found on the default branch of ${repository.value}.`,
+      return stoppedBy(
+        ConfigPullRequestReason.of({
+          code: 'file-missing',
+          message: `File ${path} not found on the default branch of ${repository.value}.`,
+        }),
       );
     }
 
@@ -228,7 +267,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     });
 
     if (!edited.ok) {
-      return { reason: edited.reason };
+      return stoppedBy(edited.reason);
     }
 
     const facts = await this.factsOf(
@@ -237,7 +276,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       candidate,
       station.lineKey,
       station.key,
-      edited.unchecked,
+      edited,
     );
     const title = ConfigPullRequestBody.titleOf(facts);
 
@@ -280,7 +319,10 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     candidate: Candidate,
     lineKey: string,
     stationKey: string,
-    unchecked: readonly string[],
+    edited: Pick<
+      Extract<StationSourceEdited, { ok: true }>,
+      'unchecked' | 'drifted'
+    >,
   ): Promise<ConfigPullRequestFacts> {
     const replays = await this.replays.ofSearch(search.id);
     const live = await this.healths.standardAt(search.station);
@@ -309,7 +351,8 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       lineKey,
       candidateName: pullRequest.candidateName.value,
       hypothesis: candidate.search?.hypothesis.value ?? null,
-      unchecked,
+      unchecked: edited.unchecked,
+      drifted: edited.drifted,
       changes: candidate.changedFrom.changes,
       candidate: {
         searchScore: picked?.searchScore ?? null,

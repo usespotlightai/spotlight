@@ -454,6 +454,10 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
       pullRequest: PullRequestUrl.of(row.canaryVerdict.pullRequest),
       at: new Date(row.canaryVerdict.at),
     },
+    searchBlock: row.searchBlock && {
+      since: new Date(row.searchBlock.since),
+      reason: row.searchBlock.reason,
+    },
     history: {
       filed: row.filedCount,
       merged: row.mergedCount,

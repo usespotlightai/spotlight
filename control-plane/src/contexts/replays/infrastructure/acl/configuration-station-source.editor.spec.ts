@@ -23,7 +23,7 @@ describe('ConfigurationStationSourceEditor', () => {
     const edits: StationSourceEditsPort = {
       edited: async (request) => {
         asked.push(request);
-        return { ok: true, files: [], unchecked: [] };
+        return { ok: true, files: [], unchecked: [], drifted: [] };
       },
     };
 

@@ -10,6 +10,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
@@ -162,6 +163,29 @@ describe('where a station search request is', () => {
           },
         });
       }
+    });
+
+    it('says its pick waits for the file in the repository, and why, rather than ending (DOP-15)', async () => {
+      const blocked = pullRequest().blocked(
+        ConfigPullRequestReason.of({
+          code: 'base-changed',
+          message: '`prompt` changed in the repository.',
+        }),
+        later(5),
+      );
+
+      expect(await progressOf(picked, blocked)).toEqual({
+        state: 'proposed',
+        pullRequest: {
+          state: 'blocked',
+          url: null,
+          reason: expect.stringMatching(
+            /^Spotlight keeps the pick .* Reason: `prompt` changed in the repository\.$/,
+          ) as unknown,
+          since: later(5),
+          canary: null,
+        },
+      });
     });
 
     it('names where and when its pull request merged, and how it was undone', async () => {

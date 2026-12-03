@@ -308,7 +308,11 @@ stateDiagram-v2
   [*] --> opening
   [*] --> failed
   opening --> opened: open
+  blocked --> opened: open
   opening --> failed: fail
+  blocked --> failed: fail
+  opening --> blocked: block
+  blocked --> blocked: block
   opened --> closing: closeAsStale
   opened --> closing: closeAfterCanary
   closing --> closed: close

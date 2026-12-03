@@ -238,6 +238,7 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
 import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { SourceDrifts } from '@replays/application/services/source-drifts.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
@@ -1607,6 +1608,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      SourceDrifts,
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
@@ -1620,6 +1622,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      drifts: SourceDrifts,
     ) =>
       new AutoSearches(
         schedules,
@@ -1633,7 +1636,27 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        drifts,
       ),
+  },
+  {
+    provide: SourceDrifts,
+    inject: [
+      REPLAYS_LINES,
+      StationConfigs,
+      PEOPLE,
+      CONFIG_REPOSITORY,
+      STATION_SOURCE_EDITOR,
+      LOGGER,
+    ],
+    useFactory: (
+      lines: ReplaysLinesPort,
+      stations: StationConfigs,
+      people: PeoplePort,
+      configs: ConfigRepositoryPort,
+      editor: StationSourceEditorPort,
+      logger: LoggerPort,
+    ) => new SourceDrifts(lines, stations, people, configs, editor, logger),
   },
   {
     provide: SEARCH_OUTCOMES,
@@ -1716,6 +1739,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
+      SourceDrifts,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -1734,6 +1758,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
+      drifts: SourceDrifts,
     ) =>
       new StationChangeTests(
         lines,
@@ -1752,6 +1777,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         ids,
         clock,
         transaction,
+        drifts,
       ),
   },
   {

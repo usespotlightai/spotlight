@@ -88,6 +88,11 @@ export interface CanaryVerdictColumn {
   readonly at: string;
 }
 
+export interface SearchBlockColumn {
+  readonly since: string;
+  readonly reason: string;
+}
+
 export interface FixProofColumn {
   readonly pullRequest: string;
   readonly head: string;
@@ -259,6 +264,8 @@ export const pattern = pgTable(
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
     canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
+    // Why the config pull request of its search waits for the station's file in the repository, while the pattern waits for that change.
+    searchBlock: jsonb('search_block').$type<SearchBlockColumn>(),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),

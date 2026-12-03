@@ -1,7 +1,10 @@
 import {
+  BLOCKED_FOR_MS,
+  BLOCKED_RETRY_MS,
   ConfigPullRequest,
   MAX_RETRIES,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
@@ -130,6 +133,106 @@ describe('ConfigPullRequest', () => {
       code: 'github-error',
       message: 'GitHub is down',
     });
+  });
+
+  it('keeps a pick the file stops, holds the station, tries it again, and gives it up after a week (DOP-15)', () => {
+    const reason = ConfigPullRequestReason.of({
+      code: 'base-changed',
+      message: 'moved on',
+    });
+    const opening = picked();
+
+    opening.pullEvents();
+
+    const blocked = opening.blocked(reason, NOW);
+
+    expect(blocked).toMatchObject({
+      current: 'blocked',
+      reason,
+      blockedSince: NOW,
+      isOpen: true,
+      repository: SOURCE.repository,
+      path: SOURCE.path,
+      dueAt: new Date(NOW.getTime() + BLOCKED_RETRY_MS),
+    });
+    expect(blocked.pullEvents()).toEqual([
+      new ConfigPullRequestBlocked(
+        ConfigPullRequestId.of('pr_1'),
+        STATION.workspaceId,
+        STATION.teamId,
+        reason,
+        NOW,
+      ),
+    ]);
+
+    const retried = blocked.retryBlocked(later(1));
+
+    expect(retried.isDue(later(1))).toBe(true);
+    expect(retried.retryBlocked(later(2))).toBe(retried);
+
+    const again = retried.blocked(reason, later(2));
+
+    expect(again).toMatchObject({ current: 'blocked', blockedSince: NOW });
+    expect(again.pullEvents()).toEqual([]);
+    expect(again.tried('GitHub is down', later(3))).toMatchObject({
+      current: 'blocked',
+      retries: 0,
+      dueAt: new Date(later(3).getTime() + BLOCKED_RETRY_MS),
+    });
+    expect(again.open(OPENED, later(4)).pullEvents()[0]).toBeInstanceOf(
+      ConfigPullRequestOpened,
+    );
+
+    const gaveUp = again.blocked(
+      reason,
+      new Date(NOW.getTime() + BLOCKED_FOR_MS),
+    );
+
+    expect(gaveUp.current).toBe('failed');
+    expect(gaveUp.reason).toMatchObject({
+      code: 'base-changed',
+      message:
+        'Spotlight kept the pick for 7 days, but could not write it onto the file in the repository. moved on',
+    });
+    expect(gaveUp.pullEvents()[0]).toBeInstanceOf(ConfigPullRequestFailed);
+    expect(
+      again.tried('GitHub is down', new Date(NOW.getTime() + BLOCKED_FOR_MS))
+        .current,
+    ).toBe('failed');
+  });
+
+  it('fails rather than keeps a pick stopped by anything but its file, or whose live config moved on, and says when it stops waiting', () => {
+    const unreachable = ConfigPullRequestReason.of({
+      code: 'repository-unreachable',
+      message: 'not installed',
+    });
+
+    expect(picked().blocked(unreachable, NOW)).toMatchObject({
+      current: 'failed',
+      reason: unreachable,
+    });
+
+    const blocked = picked().blocked(
+      ConfigPullRequestReason.of({ code: 'file-missing', message: 'gone' }),
+      NOW,
+    );
+
+    blocked.pullEvents();
+
+    const movedOn = blocked.liveMovedOn(later(1));
+
+    expect(movedOn.current).toBe('failed');
+    expect(movedOn.reason?.code).toBe('live-changed');
+    expect(movedOn.pullEvents().map((each) => each.kind)).toEqual([
+      'config-pull-request.failed',
+      'config-pull-request.unblocked',
+    ]);
+    expect(
+      blocked
+        .open(OPENED, later(1))
+        .pullEvents()
+        .map((each) => each.kind),
+    ).toEqual(['config-pull-request.opened', 'config-pull-request.unblocked']);
   });
 
   it('opens with its link, is no longer due, and records the station config it proposes', () => {

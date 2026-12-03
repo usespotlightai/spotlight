@@ -31,6 +31,10 @@ export const SKIP_ADVICE: Readonly<
     'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
     'Please let the replay set grow, start a calibration so the bound is sized from this station, or raise catastrophe_margin in the search block of the line.',
   ],
+  'source-drifted': [
+    "The station's file in the line's declared source does not say what the live config says, so a change Spotlight picks could not be written onto it as tested.",
+    "Please apply the line from its declared source, or point the line's source at the repository and file it is applied from.",
+  ],
   'flaky-checks': [
     'The check of the station gives a different result when it runs twice on the same change.',
     'Please fix the check of the station.',

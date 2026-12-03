@@ -83,11 +83,21 @@ interface HclEditError {
   readonly wanted: HclLiteral | null;
 }
 
+// An attribute the edit leaves alone whose value in the file is not the one the edit starts from. A whole block that is there in only one of them has no values.
+interface HclDrift {
+  readonly name: string;
+  readonly values: {
+    readonly expected: HclLiteral;
+    readonly found: HclLiteral;
+  } | null;
+}
+
 export type HclBlockEdited =
   | {
       readonly ok: true;
       readonly files: readonly HclFile[];
       readonly unchecked: readonly string[];
+      readonly drifted: readonly HclDrift[];
     }
   | { readonly ok: false; readonly error: HclEditError };
 
@@ -140,6 +150,25 @@ const same = (one: HclLiteral, other: HclLiteral): boolean =>
   JSON.stringify(normalised(one)) === JSON.stringify(normalised(other));
 
 const quotedKey = (key: string): string => JSON.stringify(key);
+
+// The file moved away from the value the edit starts from, for a value the edit changes too: a real conflict.
+const baseChanged = (attribute: string): never =>
+  fail(
+    'base-changed',
+    `\`${attribute}\` changed in the repository, and the edit changes it too. The file no longer has the value that the edit starts from.`,
+    { attribute },
+  );
+
+const changingIn = (guarded: HclGuardedBlock): readonly string[] =>
+  Object.entries(guarded.desired ?? {})
+    .filter(
+      ([name, desired]) =>
+        !same(
+          guarded.expected?.[name] ?? guarded.unset?.[name] ?? null,
+          desired,
+        ),
+    )
+    .map(([name]) => name);
 
 const literalAt = (body: ParsedBody, path: string): string | null => {
   const [name, ...within] = path.split('.');
@@ -556,6 +585,7 @@ class Editing {
   async edited(): Promise<{
     readonly files: readonly HclFile[];
     readonly unchecked: readonly string[];
+    readonly drifted: readonly HclDrift[];
   }> {
     const block = this.located();
     const keyLine = block.body.attributes.find((each) => each.name === 'key');
@@ -563,6 +593,7 @@ class Editing {
     const edits: TextEdit[] = [];
     const inserted: HclAttribute[] = [];
     const unchecked: string[] = [];
+    const drifted: HclDrift[] = [];
     const changed: HclField[] = [];
     const writes: (() => Promise<void>)[] = [];
 
@@ -595,11 +626,14 @@ class Editing {
         continue;
       }
       if (!same(current.value, field.expected)) {
-        fail(
-          'base-changed',
-          `\`${field.name}\` changed in the repository. The file no longer has the value that the edit starts from.`,
-          { attribute: field.name },
-        );
+        if (changes) {
+          baseChanged(field.name);
+        }
+        drifted.push({
+          name: field.name,
+          values: { expected: field.expected, found: current.value },
+        });
+        continue;
       }
       if (!changes) {
         continue;
@@ -677,7 +711,9 @@ class Editing {
     const rewritten: GuardedChange[] = [];
 
     for (const guarded of this.edit.blocks) {
-      rewritten.push(...(await this.guard(block, guarded, unchecked, edits)));
+      rewritten.push(
+        ...(await this.guard(block, guarded, { unchecked, drifted }, edits)),
+      );
     }
 
     for (const write of writes) {
@@ -696,7 +732,7 @@ class Editing {
     }));
 
     if (edits.length === 0) {
-      return { files, unchecked };
+      return { files, unchecked, drifted };
     }
 
     const content = [...edits]
@@ -712,49 +748,56 @@ class Editing {
     return {
       files: [{ path: this.edit.file.path, content }, ...files],
       unchecked,
+      drifted,
     };
   }
 
   private async guard(
     block: ParsedBlock,
     guarded: HclGuardedBlock,
-    unchecked: string[],
+    noted: { readonly unchecked: string[]; readonly drifted: HclDrift[] },
     edits: TextEdit[],
   ): Promise<readonly GuardedChange[]> {
     const found = block.body.blocks.filter(
       (each) => each.type === guarded.type && each.labels.length === 0,
     );
-    const baseChanged = () =>
-      fail(
-        'base-changed',
-        `\`${guarded.type}\` changed in the repository. The file no longer has the value that the edit starts from.`,
-        { attribute: guarded.type },
-      );
+    const changing = changingIn(guarded);
+    const wholeBlockDrifted = (): readonly GuardedChange[] => {
+      if (changing.length > 0) {
+        baseChanged(guarded.type);
+      }
+      noted.drifted.push({ name: guarded.type, values: null });
+      return [];
+    };
 
     if (!guarded.expected) {
-      if (found.length > 0) {
-        baseChanged();
-      }
-      return [];
+      return found.length > 0 ? wholeBlockDrifted() : [];
     }
 
     const nested = firstOf(found);
 
     if (!nested || found.length > 1) {
-      return baseChanged();
+      return wholeBlockDrifted();
     }
 
     for (const [name, expected] of Object.entries(guarded.expected)) {
+      const attribute = `${guarded.type}.${name}`;
       const current = await this.resolved(
         nested.body.attributes.find((each) => each.name === name),
         guarded.unset?.[name] ?? null,
-        `${guarded.type}.${name}`,
+        attribute,
       );
 
       if (!current.ok) {
-        unchecked.push(`${guarded.type}.${name}`);
+        noted.unchecked.push(attribute);
       } else if (!same(current.value, expected)) {
-        baseChanged();
+        if (changing.includes(name)) {
+          baseChanged(attribute);
+        }
+        noted.drifted.push({
+          name: attribute,
+          values: { expected, found: current.value },
+        });
       }
     }
 
@@ -768,14 +811,8 @@ class Editing {
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
 
-    for (const [name, desired] of Object.entries(guarded.desired ?? {})) {
-      const expected =
-        guarded.expected?.[name] ?? guarded.unset?.[name] ?? null;
-
-      if (same(expected, desired)) {
-        continue;
-      }
-
+    for (const name of changingIn(guarded)) {
+      const desired = guarded.desired?.[name] ?? null;
       const attribute = `${guarded.type}.${name}`;
       const existing = nested.body.attributes.find(
         (each) => each.name === name,

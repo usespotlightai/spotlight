@@ -30,6 +30,7 @@ export interface StoredConfigPullRequestStage {
   readonly closeFailure: ConfigPullRequestReason | null;
   readonly reason: ConfigPullRequestReason | null;
   readonly dueAt: Date | null;
+  readonly blockedSince: Date | null;
   readonly mergedAt: Date | null;
   readonly appliedAt: Date | null;
   readonly revert: ConfigPullRequestRevert | null;
@@ -45,12 +46,15 @@ const CLOSE_FAILURE = 'records a close failure only once it closed as stale';
 const CLOSE_REASON =
   'says why it closed when, and only when, it closes or closed';
 
-const REASON = 'says why when, and only when, it failed';
+const REASON = 'says why when, and only when, it failed or is blocked';
+
+const BLOCKED = 'knows since when it is blocked when, and only when, it is';
 
 const SOURCE =
   'knows the repository and file it opens against unless it failed';
 
-const DUE = 'is due to be tried when, and only when, it is opening or closing';
+const DUE =
+  'is due to be tried when, and only when, it is opening, blocked or closing';
 
 const MERGE =
   'knows when it merged, took effect or was undone only once merged';
@@ -160,6 +164,9 @@ export const configPullRequestStageOf = (
   if (state !== 'merged') {
     refuseMergeFacts(stored);
   }
+  if (state !== 'blocked') {
+    refuseIf(stored.blockedSince !== null, BLOCKED);
+  }
 
   switch (state) {
     case 'opening':
@@ -167,6 +174,28 @@ export const configPullRequestStageOf = (
       refuseOpenFacts(stored);
 
       return { kind: state, ...sourceOf(stored), dueAt: dueAtOf(stored) };
+    case 'blocked': {
+      const { reason, blockedSince } = stored;
+
+      refuseHostFacts(stored);
+      refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
+      refuseIf(stored.closedBecause !== null, CLOSE_REASON);
+
+      if (reason === null) {
+        throw inconsistent(REASON);
+      }
+      if (blockedSince === null) {
+        throw inconsistent(BLOCKED);
+      }
+
+      return {
+        kind: state,
+        ...sourceOf(stored),
+        dueAt: dueAtOf(stored),
+        reason,
+        blockedSince,
+      };
+    }
     case 'opened': {
       const onHost = onHostOf(stored);
 

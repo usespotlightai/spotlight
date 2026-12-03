@@ -1,4 +1,7 @@
-import type { ConfigPullRequestError } from '@replays/domain/value-objects/config-pull-request-state';
+import {
+  type ConfigPullRequestError,
+  SOURCE_BLOCKED_ERRORS,
+} from '@replays/domain/value-objects/config-pull-request-state';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
 const LONGEST_MESSAGE = 2_000;
@@ -42,6 +45,13 @@ export class ConfigPullRequestReason {
       input.expression ?? null,
       input.wanted ?? null,
     );
+  }
+
+  // The file in the repository stops the edit, so a change to the file may let it through.
+  get waitsForSource(): boolean {
+    return (
+      SOURCE_BLOCKED_ERRORS as readonly ConfigPullRequestError[]
+    ).includes(this.code);
   }
 
   static noSource(lineKey: string): ConfigPullRequestReason {
