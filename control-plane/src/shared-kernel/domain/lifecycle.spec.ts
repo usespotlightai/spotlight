@@ -1,8 +1,12 @@
 import { DomainError } from '@shared-kernel/domain/exceptions/domain-error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { MalformedLifecycleError } from '@shared-kernel/domain/exceptions/malformed-lifecycle.error';
-import { lifecycle, type Refusal } from '@shared-kernel/domain/lifecycle';
-import { describe, expect, it } from 'vitest';
+import {
+  lifecycle,
+  type Refusal,
+  type StateOf,
+} from '@shared-kernel/domain/lifecycle';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 class DoorRefusedError extends DomainError {
   readonly kind = 'conflict' as const;
@@ -106,5 +110,26 @@ describe('lifecycle', () => {
         (refusal) => new DoorRefusedError(refusal),
       ),
     ).toThrow(/unknown state z/);
+  });
+
+  it('types a state that carries only its own data', () => {
+    type Door = StateOf<
+      'closed' | 'open' | 'locked',
+      { closed: object; open: { since: Date }; locked: { by: string } }
+    >;
+
+    const open: Door = { kind: DOOR.next('open', 'closed'), since: new Date() };
+    const locked: Door = {
+      kind: DOOR.next('lock', 'closed'),
+      // @ts-expect-error a locked door carries who locked it, not since when it is open
+      since: new Date(),
+    };
+
+    expect([open.kind, locked.kind]).toEqual(['open', 'locked']);
+    expectTypeOf<Extract<Door, { kind: 'locked' }>>().toEqualTypeOf<
+      {
+        readonly kind: 'locked';
+      } & Readonly<{ by: string }>
+    >();
   });
 });

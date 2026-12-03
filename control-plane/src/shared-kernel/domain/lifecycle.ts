@@ -14,6 +14,11 @@ export interface LifecycleDefinition<S extends string, E extends string> {
   readonly transitions: { readonly [K in E]: Transition<S> };
 }
 
+export type StateOf<
+  S extends string,
+  Data extends { readonly [K in S]: object },
+> = { readonly [K in S]: { readonly kind: K } & Readonly<Data[K]> }[S];
+
 export interface Refusal<S extends string, E extends string> {
   readonly lifecycle: string;
   readonly event: E;

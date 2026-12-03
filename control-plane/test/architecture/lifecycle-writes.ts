@@ -3,7 +3,8 @@ import ts from 'typescript';
 import {
   descendants,
   type SourceFile,
-  sourceFiles,
+  sourceFile,
+  sourcePaths,
   withoutExtension,
 } from './source-index';
 import type { Violation } from './violation';
@@ -95,4 +96,7 @@ const writesIn = (file: SourceFile): Violation[] =>
 export const lifecycleWritesIn = writesIn;
 
 export const lifecycleWriteViolations = (): Violation[] =>
-  sourceFiles('contexts').flatMap(writesIn);
+  sourcePaths('contexts')
+    .filter((path) => DOMAIN_MODELS.test(path))
+    .map(sourceFile)
+    .flatMap(writesIn);
