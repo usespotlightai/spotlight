@@ -252,7 +252,7 @@ const untilUsageRecorded = (runId: string) =>
 
 const finishing = (next: string) => ({
   exitCode: 0,
-  failed: false,
+  outcome: 'ended',
   handover: { next, note: 'Proposed two candidates.' },
   sessionId: 'session_1',
   archived: true,

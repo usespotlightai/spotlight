@@ -34,6 +34,7 @@ type ArchivingSandbox interface {
 }
 
 type archiver struct {
+	lease   *lease
 	run     protocol.Run
 	space   *workspace.Workspace
 	journal *journalWriter
@@ -250,24 +251,26 @@ func (a *archiver) archive(ctx context.Context) bool {
 	if !a.restoresWorkspace() {
 		return false
 	}
+	if _, lost := a.lease.lost(); lost {
+		a.log.Info("the run is no longer leased by this runner, so it does not archive the workspace")
+		return false
+	}
 
 	ctx, cancel := settling(ctx)
 	defer cancel()
+	ctx, unbind := a.lease.bound(ctx)
+	defer unbind()
 
-	var completed bool
-	a.leased(ctx, func(ctx context.Context) {
-		archiving := a.journal.begin(ctx, archiveStep)
-		var summary string
-		summary, completed = a.archived(ctx, storeCalls{
-			grant: func(ctx context.Context, request protocol.ArchiveRequest) (protocol.ArchiveGrant, error) {
-				return a.control.GrantArchive(ctx, a.run.ID, request)
-			},
-			complete: func(ctx context.Context, archiveID string) error {
-				return a.control.CompleteArchive(ctx, a.run.ID, archiveID)
-			},
-		})
-		a.ended(ctx, archiving, !completed, "%s", summary)
+	archiving := a.journal.begin(ctx, archiveStep)
+	summary, completed := a.archived(ctx, storeCalls{
+		grant: func(ctx context.Context, request protocol.ArchiveRequest) (protocol.ArchiveGrant, error) {
+			return a.control.GrantArchive(ctx, a.run.ID, request)
+		},
+		complete: func(ctx context.Context, archiveID string) error {
+			return a.control.CompleteArchive(ctx, a.run.ID, archiveID)
+		},
 	})
+	a.ended(ctx, archiving, !completed, "%s", summary)
 	if !completed {
 		a.current = ""
 	}
@@ -319,7 +322,9 @@ func (a *archiver) archiveHeld(ctx context.Context, held *heldArchive, reported 
 	settled, cancel := context.WithTimeout(lingered, settleFor)
 	defer cancel()
 
-	a.journal.drain(settled)
+	if _, lost := a.lease.lost(); !lost {
+		a.journal.drain(settled)
+	}
 	held.stopRenewing()
 	if err := held.sandbox.ReleaseArchiveLease(settled, a.run.ID, a.run.Attempt); err != nil {
 		a.log.Warn("could not release the sandbox after the archive; the lease expires instead", "error", err)
@@ -422,23 +427,6 @@ func packAndStore(
 	}
 
 	return storedArchive{id: grant.ID, size: packed.Size}, nil
-}
-
-// leased renews the lease also after a person requests a stop. The run must keep its lease until it ends.
-func (a *archiver) leased(ctx context.Context, do func(context.Context)) {
-	stop := leasing(ctx, a.control, a.run.ID, heartbeat, a.log)
-	defer stop()
-
-	do(ctx)
-}
-
-func leasing(ctx context.Context, lease Journal, runID string, every time.Duration, log *slog.Logger) context.CancelFunc {
-	return renewing(ctx, every, func(ctx context.Context) error {
-		_, err := lease.RenewLease(ctx, runID)
-		return err
-	}, func(err error) {
-		log.Warn("could not renew lease", "error", err)
-	})
 }
 
 func renewing(ctx context.Context, every time.Duration, renew func(context.Context) error, failed func(error)) context.CancelFunc {

@@ -606,7 +606,7 @@ describe('a replay at a station whose judge goes by claims', () => {
       await bearing(assignment.token)
         .post(`/api/runs/${assignment.runId}/completion`, {
           exitCode: 0,
-          failed: false,
+          outcome: 'ended',
           handover: { next: 'ship', note: 'Drained.' },
           sessionId: 'session_1',
         })
