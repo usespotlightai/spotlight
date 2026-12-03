@@ -285,6 +285,23 @@ describe('the update rules of the lessons store', () => {
     );
   });
 
+  it('takes an early before/after verdict as the same evidence, and says how many days after it read (DOP-23)', () => {
+    expect(
+      beforeAfterEvidence(PR, {
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 16, runs: 16 },
+        after: { count: 0, runs: 20 },
+        pValue: null,
+        at: MERGED,
+        afterDays: 3,
+      }),
+    ).toMatchObject({
+      finding: 'helped',
+      note: 'The pattern came back 16 times in the four weeks before the merge and 0 in the 3 days after (helped).',
+    });
+  });
+
   it('names the component by the first part of the config a change touched', () => {
     expect(componentOf(changeOf('c').diff)).toBe('prompt');
     expect(

@@ -3,7 +3,10 @@ import type {
   RoutesPort,
   SearchPullRequest,
 } from '@maintenance/application/ports/routes.port';
-import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
+import type {
+  CountWindow,
+  RunCountsPort,
+} from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -19,7 +22,9 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
+  CORRECTION_LAG_MS,
   changeVerdictOf,
+  earlyChangeVerdictOf,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
@@ -452,27 +457,27 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // Once the window after its search's change merged has passed: how often the pattern came back per run of its station, against the window before.
+  // How often the pattern came back per run of its station since its search's change merged, against the window before: early once it is clear, else at the window end.
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
-    if (
-      !mergedAt ||
-      now.getTime() < mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS
-    ) {
+    if (!mergedAt) {
       return pattern;
     }
 
-    const windows = [
-      {
-        from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
-        to: mergedAt,
-      },
-      {
-        from: mergedAt,
-        to: new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
-      },
-    ];
+    const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
+    const earlier = {
+      from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+      to: mergedAt,
+    };
+
+    if (now.getTime() < ends.getTime()) {
+      return pattern.fixRemovedUnusedSkills
+        ? pattern
+        : this.changeJudgedEarly(pattern, earlier, mergedAt, now);
+    }
+
+    const windows = [earlier, { from: mergedAt, to: ends }];
 
     if (pattern.fixRemovedUnusedSkills) {
       const [corrections, runs] = await Promise.all([
@@ -508,6 +513,41 @@ export class FollowThrough implements PendingJobsPort {
     return pattern.changeJudged(
       changeVerdictOf(recurrences[0] ?? null, recurrences[1] ?? null, now),
     );
+  }
+
+  private async changeJudgedEarly(
+    pattern: Pattern,
+    earlier: CountWindow,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const beforeCount = pattern.recurrencesBetween(earlier.from, earlier.to);
+    const afterCount = pattern.recurrencesBetween(mergedAt, now);
+
+    if (beforeCount === null || afterCount === null) {
+      return pattern;
+    }
+
+    const [beforeRuns, runs, settledRuns, reachingRuns] =
+      await this.runCounts.atStation(pattern.searchedStation, [
+        earlier,
+        { from: mergedAt, to: now },
+        {
+          from: mergedAt,
+          to: new Date(
+            Math.max(mergedAt.getTime(), now.getTime() - CORRECTION_LAG_MS),
+          ),
+        },
+        { from: new Date(mergedAt.getTime() - CORRECTION_LAG_MS), to: now },
+      ]);
+    const verdict = earlyChangeVerdictOf(
+      { count: beforeCount, runs: beforeRuns },
+      { count: afterCount, runs, settledRuns, reachingRuns },
+      mergedAt,
+      now,
+    );
+
+    return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.

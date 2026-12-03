@@ -3,7 +3,6 @@ import {
   type CanaryRun,
   type CanaryTerms,
   canaryReadingOf,
-  halfWidthOf,
 } from '@replays/domain/services/canary-reading';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { describe, expect, it } from 'vitest';
@@ -425,12 +424,5 @@ describe('the canary reading', () => {
           .kind,
       ).not.toBe('pass');
     });
-  });
-
-  it('narrows its confidence sequence as runs come in', () => {
-    expect(halfWidthOf(0.25, 100, 0.05)).toBeGreaterThan(
-      halfWidthOf(0.25, 1_000, 0.05),
-    );
-    expect(halfWidthOf(0.25, 0, 0.05)).toBe(Number.POSITIVE_INFINITY);
   });
 });

@@ -17,5 +17,7 @@ export class PatternChangeWorse implements DomainEvent {
     readonly after: string,
     readonly at: Date,
     readonly counts: 'pattern' | 'station-corrections' = 'pattern',
+    // An early verdict's whole days after the merge; absent, the whole window.
+    readonly afterDays?: number,
   ) {}
 }

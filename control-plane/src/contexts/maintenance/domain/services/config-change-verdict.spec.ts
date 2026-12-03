@@ -1,7 +1,9 @@
 import {
   changeVerdictOf,
+  earlyChangeVerdictOf,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-01T10:00:00.000Z');
@@ -102,5 +104,130 @@ describe('the station’s corrections after an unused skill’s removal merged w
       });
     }
     expect(harmOf([30, 700], [1, 700]).kind).toBe('inconclusive');
+  });
+});
+
+describe('an early look at a merged config change while its window runs (DOP-23)', () => {
+  const MERGED_AT = new Date(AT.getTime() - 3 * DAY_MS);
+  const earlyOf = (
+    before: [number, number],
+    after: { count: number; settled: number; reaching?: number },
+  ) =>
+    earlyChangeVerdictOf(
+      { count: before[0], runs: before[1] },
+      {
+        count: after.count,
+        runs: after.settled,
+        settledRuns: after.settled,
+        reachingRuns: after.reaching ?? after.settled,
+      },
+      MERGED_AT,
+      AT,
+    );
+
+  it('says helped as soon as a pattern on every run before is gone from enough runs after', () => {
+    expect(earlyOf([16, 16], { count: 0, settled: 20 })).toEqual({
+      kind: 'helped',
+      confidence: 'medium',
+      before: { count: 16, runs: 16 },
+      after: { count: 0, runs: 20 },
+      pValue: null,
+      at: AT,
+      afterDays: 3,
+    });
+  });
+
+  it('waits on few runs after, or on a drop the runs cannot yet tell from noise', () => {
+    expect(earlyOf([16, 16], { count: 0, settled: 19 })).toBeNull();
+    expect(earlyOf([3, 10], { count: 0, settled: 30 })).toBeNull();
+    expect(earlyOf([12, 200], { count: 1, settled: 200 })).toBeNull();
+    expect(earlyOf([6, 100], { count: 4, settled: 100 })).toBeNull();
+  });
+
+  it('counts only runs old enough to have been corrected towards helped', () => {
+    expect(
+      earlyOf([16, 16], { count: 0, settled: 0, reaching: 40 }),
+    ).toBeNull();
+  });
+
+  it('says worse as soon as the pattern clearly comes back more often per run, and never no effect', () => {
+    expect(earlyOf([1, 100], { count: 30, settled: 40 })).toMatchObject({
+      kind: 'worse',
+      confidence: 'medium',
+      afterDays: 3,
+    });
+    expect(earlyOf([1, 100], { count: 3, settled: 40 })).toBeNull();
+    expect(earlyOf([5, 100], { count: 5, settled: 100 })).toBeNull();
+    expect(earlyOf([5, 100], { count: 50, settled: 100 })?.kind).toBe('worse');
+  });
+
+  it('counts the runs a correction since the merge can come from towards worse', () => {
+    expect(
+      earlyOf([1, 100], { count: 30, settled: 40, reaching: 400 }),
+    ).toBeNull();
+  });
+
+  it('bounds nothing for a pattern seen more often than there were runs, or with no runs before', () => {
+    expect(earlyOf([20, 10], { count: 0, settled: 100 })).toBeNull();
+    expect(earlyOf([0, 0], { count: 30, settled: 40 })).toBeNull();
+    expect(earlyOf([1, 100], { count: 50, settled: 40 })).toBeNull();
+  });
+
+  it('reads a run as a day at least', () => {
+    expect(
+      earlyChangeVerdictOf(
+        { count: 16, runs: 16 },
+        { count: 0, runs: 20, settledRuns: 20, reachingRuns: 20 },
+        new Date(AT.getTime() - 60 * 60 * 1000),
+        AT,
+      )?.afterDays,
+    ).toBe(1);
+  });
+
+  it('errs at most 2.5% each way over all its looks when the change did nothing', () => {
+    // A seeded generator, so that the test reads the same runs every time.
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const rate = 0.2;
+    const tries = 400;
+    let wrong = 0;
+
+    for (let each = 0; each < tries; each += 1) {
+      let before = 0;
+
+      for (let run = 0; run < 100; run += 1) {
+        before += random() < rate ? 1 : 0;
+      }
+
+      let after = 0;
+
+      for (let run = 1; run <= 400; run += 1) {
+        after += random() < rate ? 1 : 0;
+
+        if (
+          run % 10 === 0 &&
+          earlyOf([before, 100], { count: after, settled: run }) !== null
+        ) {
+          wrong += 1;
+          break;
+        }
+      }
+    }
+
+    expect(wrong / tries).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe('the look at the window end (DOP-23)', () => {
+  it('keeps half the error rate for itself, as the early looks spent the rest', () => {
+    // One-sided p of 0.031: significant at 5%, not at the 2.5% left at the window end.
+    expect(verdictOf([5, 100], [0, 100])).toMatchObject({
+      kind: 'inconclusive',
+      pValue: 0.03125,
+    });
+    expect(verdictOf([6, 100], [0, 100]).kind).toBe('helped');
   });
 });

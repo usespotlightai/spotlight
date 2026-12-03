@@ -3,11 +3,13 @@ import {
   CANARY_LEAST_SETTLED,
   differenceVarianceOf,
   endAlphaOf,
-  halfWidthOf,
-  smoothed,
 } from '@replays/domain/services/canary-reading';
 import { normalQuantile } from '@replays/domain/services/normal-quantile';
 import type { CanaryAim } from '@replays/domain/value-objects/canary-state';
+import {
+  halfWidthOf,
+  smoothed,
+} from '@shared-kernel/domain/services/confidence-sequence';
 
 interface Count {
   readonly count: number;

@@ -3,6 +3,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
 import { cueOf } from '@maintenance/domain/services/lesson-text';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type {
   LessonComponent,
   LessonEvidence,
@@ -321,7 +322,7 @@ export const beforeAfterEvidence = (
           ? `Before and after the merge: ${verdict.kind}.`
           : verdict.counts === 'station-corrections'
             ? `The station's runs were corrected ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`
-            : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`,
+            : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`,
       };
 };
 

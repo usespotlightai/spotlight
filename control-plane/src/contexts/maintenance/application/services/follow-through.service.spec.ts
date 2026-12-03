@@ -24,11 +24,15 @@ import {
   aFiledPattern,
   aFixingPattern,
   aSearchedPattern,
+  memberOf,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
+import {
+  CHANGE_VERDICT_WINDOW_MS,
+  CORRECTION_LAG_MS,
+} from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   type StationConfigRead,
@@ -38,6 +42,7 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -1490,6 +1495,135 @@ describe('following maintenance through', () => {
         before: { count: 3, runs: 40 },
         after: { count: 0, runs: 40 },
         at: due,
+      });
+    });
+
+    describe('while the window runs (DOP-23)', () => {
+      const NOW = new Date(MERGED_AT.getTime() + 10 * DAY_MS);
+      const fixing = () =>
+        aSearchedPattern('pattern_early', FIXED_AT).configChangeMerged({
+          pullRequest: URL,
+          files: null,
+          mergedAt: MERGED_AT,
+        });
+
+      it('judges a decisive drop on the hourly sweep, on runs old enough to have been corrected', async () => {
+        const { service, saved, windows } = following({
+          patterns: [fixing()],
+          progress: merged(),
+          now: NOW,
+          runs: [3, 120, 100, 125],
+        });
+
+        await service.processDue();
+
+        expect(windows).toEqual([
+          {
+            from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
+            to: MERGED_AT,
+          },
+          { from: MERGED_AT, to: NOW },
+          {
+            from: MERGED_AT,
+            to: new Date(NOW.getTime() - CORRECTION_LAG_MS),
+          },
+          {
+            from: new Date(MERGED_AT.getTime() - CORRECTION_LAG_MS),
+            to: NOW,
+          },
+        ]);
+        expect(saved[saved.length - 1]?.searchFix?.verdict).toEqual({
+          kind: 'helped',
+          confidence: 'medium',
+          before: { count: 3, runs: 3 },
+          after: { count: 0, runs: 120 },
+          pValue: null,
+          at: NOW,
+          afterDays: 10,
+        });
+      });
+
+      it('waits while the runs after cannot yet tell a drop from noise', async () => {
+        const { service, saved } = following({
+          patterns: [fixing()],
+          progress: merged(),
+          now: NOW,
+          runs: [100, 30, 20, 40],
+        });
+
+        await service.processDue();
+
+        expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+      });
+
+      it('suggests a revert as soon as the pattern clearly comes back more often per run', async () => {
+        let back = fixing();
+
+        for (let each = 0; each < 30; each += 1) {
+          back = back.joined(
+            memberOf(
+              `pattern_early_after_${each}`,
+              'task_9',
+              new Date(MERGED_AT.getTime() + (each + 1) * 60 * 60 * 1000),
+            ),
+            true,
+          );
+        }
+        back.pullEvents();
+
+        const { service, saved } = following({
+          patterns: [back],
+          progress: merged(),
+          now: NOW,
+          runs: [100, 40, 30, 40],
+        });
+
+        await service.processDue();
+
+        const judged = itemAt(saved, saved.length - 1);
+
+        expect(judged?.searchFix?.verdict).toMatchObject({
+          kind: 'worse',
+          before: { count: 3, runs: 100 },
+          after: { count: 30, runs: 40 },
+          afterDays: 10,
+        });
+        expect(judged?.pullEvents()).toContainEqual(
+          expect.objectContaining({
+            kind: 'pattern.change-worse',
+            before: '3 in 100 runs',
+            after: '30 in 40 runs',
+            afterDays: 10,
+          }),
+        );
+      });
+
+      it('leaves an unused skill’s removal to the window end', async () => {
+        const vouched = aSearchedPattern('pattern_unused_early', FIXED_AT)
+          .canaryConcluded({
+            pullRequest: URL,
+            verdict: 'helped',
+            confidence: 'medium',
+            at: MERGED_AT,
+            from: 'unused-removal',
+          })
+          .configChangeMerged({
+            pullRequest: URL,
+            files: null,
+            mergedAt: MERGED_AT,
+          });
+        const { service, saved, windows } = following({
+          patterns: [vouched],
+          progress: merged(),
+          now: NOW,
+          runs: [700, 700, 700, 700],
+          stationCorrections: [3, 300],
+        });
+
+        await service.processDue();
+
+        expect(windows).toEqual([]);
+        expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
       });
     });
 

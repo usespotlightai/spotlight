@@ -1,12 +1,26 @@
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import {
+  halfWidthOf,
+  smoothed,
+} from '@shared-kernel/domain/services/confidence-sequence';
 
-/** How long before and after a merged config change Spotlight compares how often the pattern came back: four weeks each. */
+/** How long before and after a merged config change Spotlight compares how often the pattern came back: four weeks each, unless the runs after it decide sooner. */
 export const CHANGE_VERDICT_WINDOW_MS = 28 * DAY_MS;
+
+/** A correction comes after its run: a run counts as corrected or not this long after it. */
+export const CORRECTION_LAG_MS = 7 * DAY_MS;
 
 /** How long after a merge Spotlight still watches a resolved pattern for its change being undone. */
 export const CHANGE_FOLLOWED_FOR_MS = 90 * DAY_MS;
 
+// Each direction of the verdict errs at most 5%: half on the looks while the window runs, half on the look at its end.
 const SIGNIFICANT = 0.05;
+const AT_END = SIGNIFICANT / 2;
+// An early look bounds the rate before and the rate after, each at half its share.
+const EACH_BOUND = (SIGNIFICANT - AT_END) / 2;
+
+// The bound on the rate after is asymptotic, so no early verdict comes from fewer runs.
+const EARLY_FROM_RUNS = 20;
 
 // Fewer recurrences than this in both windows together say nothing about a change that did nothing.
 const NO_EFFECT_FROM = 5;
@@ -32,8 +46,9 @@ export interface Recurrences {
 
 /**
  * Spotlight's verdict on a merged config change, from the pattern's own signal in the window before the merge and the window after.
- * - pValue: the one-sided p-value of the direction the verdict names (fewer recurrences per run after for helped or inconclusive, more for worse or no-effect); null when nothing was compared.
+ * - pValue: the one-sided p-value of the direction the verdict names (fewer recurrences per run after for helped or inconclusive, more for worse or no-effect); null when nothing was compared, or for an early verdict.
  * - before and after: null when the pattern has no count Spotlight can read back, as a usage pattern until its detectors count per run.
+ * - afterDays: only on an early verdict, the whole days after the merge it read; absent, the whole window.
  */
 export interface ChangeVerdict {
   readonly kind: ChangeVerdictKind;
@@ -44,6 +59,15 @@ export interface ChangeVerdict {
   readonly at: Date;
   // What before and after count: the station's corrections, for a change that only removed unused skills; absent, the pattern's recurrences.
   readonly counts?: 'station-corrections';
+  readonly afterDays?: number;
+}
+
+/** The runs since the merge while the window runs: their recurrences, and the runs a correction since the merge can come from. */
+export interface RecurrencesSoFar extends Recurrences {
+  // Runs since the merge that had the correction lag to be corrected.
+  readonly settledRuns: number;
+  // Runs since the correction lag before the merge, whose corrections may come after it.
+  readonly reachingRuns: number;
 }
 
 // P(X <= k) for X ~ Binomial(n, p), summed in logs so that no term underflows.
@@ -70,8 +94,103 @@ const binomialAtMost = (k: number, n: number, p: number): number => {
   );
 };
 
+// The exact (Clopper-Pearson) one-sided bounds on the rate behind count of runs, each erring at most alpha.
+const rateBoundsOf = (
+  { count, runs }: Recurrences,
+  alpha: number,
+): { readonly lower: number; readonly upper: number } => {
+  const solved = (tooHigh: (rate: number) => boolean): number => {
+    let low = 0;
+    let high = 1;
+
+    for (let step = 0; step < 60; step += 1) {
+      const middle = (low + high) / 2;
+
+      if (tooHigh(middle)) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+
+    return (low + high) / 2;
+  };
+
+  return {
+    lower:
+      count === 0
+        ? 0
+        : solved((rate) => 1 - binomialAtMost(count - 1, runs, rate) > alpha),
+    upper:
+      count === runs
+        ? 1
+        : solved((rate) => binomialAtMost(count, runs, rate) < alpha),
+  };
+};
+
+// The always-valid bounds on the rate per run after the merge, each side erring at most alpha.
+const rateSequenceOf = (count: number, runs: number, alpha: number) => {
+  const rate = count / runs;
+  const smooth = smoothed(count, runs);
+  const halfWidth = halfWidthOf(smooth * (1 - smooth), runs, alpha);
+
+  return { lower: rate - halfWidth, upper: rate + halfWidth };
+};
+
 /**
- * Compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
+ * An early look at a merged change while its window runs, per run, so that a decisive change is judged in days. Null until it is clear.
+ * - helped: the rate after, at most, is below the rate before, at least. The rate after counts only runs old enough to have been corrected.
+ * - worse: the rate after, at least, is above the rate before, at most. The rate after counts the runs before the merge whose corrections may come after it.
+ * The rate before is a fixed sample with exact bounds; the rate after grows, with always-valid bounds, so it may be looked at on every sweep.
+ * No effect needs the whole window.
+ */
+export const earlyChangeVerdictOf = (
+  before: Recurrences | null,
+  after: RecurrencesSoFar | null,
+  mergedAt: Date,
+  at: Date,
+): ChangeVerdict | null => {
+  // A pattern that came back more often than there were runs has no rate per run to bound.
+  if (!before || !after || before.runs === 0 || before.count > before.runs) {
+    return null;
+  }
+
+  const was = rateBoundsOf(before, EACH_BOUND);
+  const verdict = (kind: 'helped' | 'worse'): ChangeVerdict => ({
+    kind,
+    confidence: 'medium',
+    before,
+    after: { count: after.count, runs: after.runs },
+    pValue: null,
+    at,
+    afterDays: Math.max(
+      1,
+      Math.floor((at.getTime() - mergedAt.getTime()) / DAY_MS),
+    ),
+  });
+
+  if (
+    after.settledRuns >= EARLY_FROM_RUNS &&
+    after.count <= after.settledRuns &&
+    rateSequenceOf(after.count, after.settledRuns, EACH_BOUND).upper < was.lower
+  ) {
+    return verdict('helped');
+  }
+  if (
+    after.reachingRuns >= EARLY_FROM_RUNS &&
+    after.count <= after.reachingRuns &&
+    rateSequenceOf(after.count, after.reachingRuns, EACH_BOUND).lower >
+      was.upper
+  ) {
+    return verdict('worse');
+  }
+
+  return null;
+};
+
+/**
+ * At the window end, compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
+ * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
  * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
@@ -114,10 +233,10 @@ export const changeVerdictOf = (
     pValue: number,
   ): ChangeVerdict => ({ kind, confidence, before, after, pValue, at });
 
-  if (fewer < SIGNIFICANT) {
+  if (fewer < AT_END) {
     return verdict('helped', 'medium', fewer);
   }
-  if (more < SIGNIFICANT) {
+  if (more < AT_END) {
     return verdict('worse', 'medium', more);
   }
 
