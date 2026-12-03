@@ -22,6 +22,7 @@ import type { CorrectionId } from '@maintenance/domain/value-objects/correction-
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type {
+  PatternFilingKind,
   PatternRoute,
   PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
@@ -257,10 +258,21 @@ const changesItsMemory = (
     route.memoryId === evidence.finding.subject &&
     nonEmpty(route.upkeepId.trim()));
 
-const routeFits = (route: PatternRoute, filesTo: PatternRouteKind): boolean =>
+// A person fixes a pattern in the station config by hand when it is about a station config, or about code the agents of a station write.
+const FIXED_IN_CONFIG: ReadonlySet<PatternFilingKind> = new Set([
+  'task',
+  'search',
+]);
+
+const routeFits = (route: PatternRoute, filesTo: PatternFilingKind): boolean =>
   ROUTES_OF_ONE_TYPE.every(
     (kind) => (route.kind === kind) === (filesTo === kind),
-  );
+  ) &&
+  (route.kind !== 'config' || FIXED_IN_CONFIG.has(filesTo));
+
+// A config fix is checked after a task's fix merged, or after a person changed the station config by hand.
+const checksConfigOf = (route: PatternRoute | null): boolean =>
+  route?.kind === 'task' || route?.kind === 'config';
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -361,7 +373,7 @@ const startedSettling = (finding: UsageFinding): UsageSettlingProgress => {
 const routeKindOf = (
   type: PatternType,
   evidence: PatternEvidence,
-): PatternRouteKind => {
+): PatternFilingKind => {
   const source: PatternSource = evidence.source;
 
   switch (type) {
@@ -547,12 +559,12 @@ export class Pattern extends EventRecorder {
     if (
       fix !== null &&
       (configFixKept(fields) !== fix ||
-        (fix.unappliedAt === null && fields.route?.kind !== 'task') ||
+        (fix.unappliedAt === null && !checksConfigOf(fields.route)) ||
         (fix.unappliedAt !== null &&
           fix.unappliedAt.getTime() < fix.mergedAt.getTime()))
     ) {
       throw inconsistent(
-        'checks a config fix while it is not fixing by a task, or keeps an unapplied one while it does not wait for the team',
+        'checks a config fix while it is not fixing by a task or by hand, or keeps an unapplied one while it does not wait for the team',
       );
     }
 
@@ -606,7 +618,7 @@ export class Pattern extends EventRecorder {
       !routeFits(fields.route, routeKindOf(fields.type, fields.evidence))
     ) {
       throw inconsistent(
-        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team',
+        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team, or was fixed by hand in a station config it is not about',
       );
     }
 
@@ -751,8 +763,13 @@ export class Pattern extends EventRecorder {
       : evidence.finding.to;
   }
 
-  get filesTo(): PatternRouteKind {
+  get filesTo(): PatternFilingKind {
     return routeKindOf(this.s.type, this.s.evidence);
+  }
+
+  // A person can say they fixed it by changing the station config by hand.
+  get fixesInConfig(): boolean {
+    return FIXED_IN_CONFIG.has(this.filesTo);
   }
 
   get fixedIn(): TaskId | null {
@@ -1160,6 +1177,37 @@ export class Pattern extends EventRecorder {
     );
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
+  }
+
+  // A person changed the station config by hand to fix it, as a search that ended without a change advises. It is watched as a merged fix is: Spotlight checks that the runs of its station took the config applied at appliedAt, then settles it.
+  fixedInConfig(by: UserId, appliedAt: Date, now: Date): Pattern {
+    this.ensureFileable(now);
+
+    if (!this.fixesInConfig) {
+      throw new InvalidPatternError(
+        `is fixed in the station config only when it is about a station config or the code of its agents, and this one is about ${this.s.type}`,
+      );
+    }
+
+    const { history } = this.s;
+    const fixed = this.broughtForward(now).with({
+      state: 'fixing',
+      route: { kind: 'config', by },
+      fixingSince: now,
+      configFix: {
+        mergedAt: appliedAt,
+        files: null,
+        unappliedAt: null,
+        unappliedParts: null,
+      },
+      history: {
+        ...history,
+        filed: history.filed + 1,
+        merged: history.merged + 1,
+      },
+    });
+    fixed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
+    return fixed;
   }
 
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.

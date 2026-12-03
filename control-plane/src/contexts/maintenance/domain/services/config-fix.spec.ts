@@ -2,6 +2,7 @@ import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   configFixFeedsOf,
+  configChangedAt,
   stationConfigFilesOf,
 } from '@maintenance/domain/services/config-fix';
 import type { RunConfig } from '@maintenance/domain/value-objects/run-config';
@@ -387,5 +388,30 @@ describe('what the runs show of a config fix', () => {
         },
       ),
     );
+  });
+});
+
+describe('when the runs of a station first show another config', () => {
+  const run = (minutes: number, agentFingerprint: string | null) => ({
+    beganAt: new Date(Date.UTC(2026, 11, 3, 5, minutes)),
+    agentFingerprint,
+  });
+
+  it('is just before the earliest run on another config than the run before', () => {
+    expect(
+      configChangedAt(run(0, 'old'), [
+        run(40, 'newer'),
+        run(30, 'new'),
+        run(20, null),
+        run(10, 'old'),
+      ]),
+    ).toEqual(new Date(run(30, 'new').beganAt.getTime() - 1));
+  });
+
+  it('is none while the runs keep the config, or no run before shows one', () => {
+    expect(configChangedAt(run(0, 'old'), [run(10, 'old')])).toBeNull();
+    expect(configChangedAt(run(0, 'old'), [])).toBeNull();
+    expect(configChangedAt(run(0, null), [run(10, 'new')])).toBeNull();
+    expect(configChangedAt(null, [run(10, 'new')])).toBeNull();
   });
 });

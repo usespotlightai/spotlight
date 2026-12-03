@@ -247,3 +247,29 @@ export const configFixOutcomeOf = (
       }
     : { kind: 'waiting' };
 };
+
+/** A run of a station, and the agent fingerprint of the config it used. */
+interface FingerprintedRun {
+  readonly beganAt: Date;
+  readonly agentFingerprint: string | null;
+}
+
+// When the runs of a station first show another config than the run before them: just before the first run on another one, so that run reads as one since the change. Null when no run before them shows a config, or none of them uses another one.
+export const configChangedAt = (
+  before: FingerprintedRun | null,
+  since: readonly FingerprintedRun[],
+): Date | null => {
+  const was = before?.agentFingerprint ?? null;
+
+  if (was === null) {
+    return null;
+  }
+
+  const changed = since
+    .filter(
+      (each) => each.agentFingerprint !== null && each.agentFingerprint !== was,
+    )
+    .map((each) => each.beganAt.getTime());
+
+  return changed.length > 0 ? new Date(Math.min(...changed) - 1) : null;
+};

@@ -44,8 +44,10 @@ import {
 } from '@lines/application/ports/lines.port';
 import { DismissPatternCommand } from '@maintenance/application/commands/dismiss-pattern.command';
 import { FilePatternCommand } from '@maintenance/application/commands/file-pattern.command';
+import { FixPatternInConfigCommand } from '@maintenance/application/commands/fix-pattern-in-config.command';
 import { DismissPatternHandler } from '@maintenance/application/commands/handlers/dismiss-pattern.handler';
 import { FilePatternHandler } from '@maintenance/application/commands/handlers/file-pattern.handler';
+import { FixPatternInConfigHandler } from '@maintenance/application/commands/handlers/fix-pattern-in-config.handler';
 import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
@@ -462,15 +464,33 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, WORK, CLOCK],
+    inject: [
+      CORRECTIONS,
+      PATTERNS,
+      LINES,
+      RUN_COUNTS,
+      WORK,
+      StationConfigChecks,
+      CLOCK,
+    ],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
       work: WorkPort,
+      configs: StationConfigChecks,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, work, clock),
+    ) =>
+      new PatternViews(
+        corrections,
+        patterns,
+        lines,
+        runs,
+        work,
+        configs,
+        clock,
+      ),
   },
   {
     provide: RecordCorrections,
@@ -806,6 +826,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ]),
   ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
     TeamPatterns,
+    PATTERNS,
+    CLOCK,
+  ]),
+  ...bindCommandHandler(FixPatternInConfigCommand, FixPatternInConfigHandler, [
+    TeamPatterns,
+    StationConfigChecks,
     PATTERNS,
     CLOCK,
   ]),

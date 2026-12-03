@@ -26,6 +26,7 @@ export interface PatternRouteDto {
   readonly taskId: string | null;
   readonly memoryId: string | null;
   readonly upkeepId: string | null;
+  readonly by: string | null;
 }
 
 export interface HistoryCheckDto {
@@ -184,6 +185,7 @@ export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
   readonly corrections: readonly CorrectionDto[];
 }
 
@@ -191,6 +193,7 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
+  readonly configChangedAt: string | null;
 }
 
 export type PatternDetailDto =

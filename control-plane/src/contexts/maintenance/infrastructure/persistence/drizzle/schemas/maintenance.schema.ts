@@ -186,6 +186,8 @@ export const pattern = pgTable(
     routeTaskId: text('route_task_id'),
     routeMemoryId: text('route_memory_id'),
     routeUpkeepId: text('route_upkeep_id'),
+    // The person who changed the station config by hand to fix the pattern.
+    routeBy: text('route_by'),
     surfacedAt: timestamptz('surfaced_at'),
     fixingSince: timestamptz('fixing_since'),
     searchClaimedAt: timestamptz('search_claimed_at'),
@@ -247,7 +249,11 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_config_fix_while_fixing',
-      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind} = 'task') or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+      sql`(${table.configFixFiles} is null or ${table.configFixMergedAt} is not null) and (${table.configFixUnappliedParts} is null or (${table.configFixUnappliedAt} is not null and ${table.configFixFiles} is not null)) and (${table.configFixUnappliedAt} is null or ${table.configFixMergedAt} is not null) and (${table.configFixMergedAt} is null or (${table.configFixUnappliedAt} is null and ${table.state} = 'fixing' and ${table.routeKind}::text in ('task', 'config')) or (${table.configFixUnappliedAt} is not null and ${table.state} = 'surfaced'))`,
+    ),
+    check(
+      'pattern_route_by_of_config',
+      sql`coalesce(${table.routeKind}::text = 'config', false) = (${table.routeBy} is not null)`,
     ),
     check(
       'pattern_fix_revert_while_surfaced',
