@@ -4,6 +4,7 @@ import {
 } from '@integrations/application/services/recover-missed-deliveries.service';
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
+import type { Leadership } from '@platform/redis/leadership';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 @Injectable()
@@ -13,6 +14,8 @@ export class RecoverMissedDeliveriesWorker implements OnModuleDestroy {
 
   constructor(
     private readonly recovering: RecoverMissedDeliveries,
+    private readonly receivesWebhooks: boolean,
+    private readonly leadership: Leadership,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -23,7 +26,12 @@ export class RecoverMissedDeliveriesWorker implements OnModuleDestroy {
 
   @Interval(RECOVER_EVERY_MS)
   async tick(): Promise<void> {
-    if (this.#ticking || this.#stopped) {
+    if (
+      this.#ticking ||
+      this.#stopped ||
+      !this.receivesWebhooks ||
+      !this.leadership.held()
+    ) {
       return;
     }
 

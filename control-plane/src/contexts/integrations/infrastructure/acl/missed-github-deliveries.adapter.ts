@@ -17,10 +17,12 @@ export class MissedGitHubDeliveries implements MissedDeliveriesPort {
   }
 
   async read(missed: MissedDelivery): Promise<Delivered> {
-    return this.github.requestOf({
+    const { headers, body, raw } = await this.github.requestOf({
       guid: missed.id,
       attemptId: missed.attempt,
     });
+
+    return { headers, body, raw };
   }
 
   recovered(missed: MissedDelivery): void {

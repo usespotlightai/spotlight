@@ -357,6 +357,7 @@ import { ApiConventions } from '@platform/http/api-conventions';
 import { API_PREFIX } from '@platform/http/routes';
 import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
+import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
 import {
   NETWORK_CALLS,
@@ -838,9 +839,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RecoverMissedDeliveriesWorker,
-    inject: [RecoverMissedDeliveries, LOGGER],
-    useFactory: (recovering: RecoverMissedDeliveries, logger: LoggerPort) =>
-      new RecoverMissedDeliveriesWorker(recovering, logger),
+    inject: [RecoverMissedDeliveries, ENV, Leadership, LOGGER],
+    useFactory: (
+      recovering: RecoverMissedDeliveries,
+      env: Env,
+      leadership: Leadership,
+      logger: LoggerPort,
+    ) =>
+      new RecoverMissedDeliveriesWorker(
+        recovering,
+        env.GITHUB_WEBHOOK_SECRET !== '',
+        leadership,
+        logger,
+      ),
   },
 
   {
