@@ -144,6 +144,10 @@ const columnsOf = (written: Pattern) => {
       pullRequest: written.canaryVerdict.pullRequest.value,
       at: written.canaryVerdict.at.toISOString(),
     },
+    searchBlock: written.searchBlock && {
+      since: written.searchBlock.since.toISOString(),
+      reason: written.searchBlock.reason,
+    },
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
       head: each.head,

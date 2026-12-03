@@ -43,6 +43,12 @@ const stateOf = (pullRequest: StationSearchPullRequest): SearchPullRequest => {
   switch (pullRequest.state) {
     case 'open':
       return { state: 'open' };
+    case 'blocked':
+      return {
+        state: 'blocked',
+        reason: pullRequest.reason,
+        since: pullRequest.since,
+      };
     case 'closed':
       return { state: 'closed', reason: pullRequest.reason };
     case 'merged': {

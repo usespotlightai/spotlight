@@ -180,6 +180,12 @@ export interface PatternSearchFix {
   readonly verdict: ChangeVerdict | null;
 }
 
+// The config pull request of its search waits for the station's file in the repository: Spotlight keeps the pick and tries again. Kept only while the pattern waits for that change to merge.
+export interface PatternSearchBlock {
+  readonly since: Date;
+  readonly reason: string;
+}
+
 // A config pull request of its search that merged: which, into which files of the line's station config (null when Spotlight cannot tell, so it checks the whole config), and when.
 export interface MergedConfigChange {
   readonly pullRequest: PullRequestUrl;
@@ -343,6 +349,7 @@ interface PatternFields {
   readonly stage: PatternStage;
   readonly searchFix: PatternSearchFix | null;
   readonly canaryVerdict: PatternCanaryVerdict | null;
+  readonly searchBlock: PatternSearchBlock | null;
   readonly history: PatternHistory;
   readonly version: number;
 }
@@ -626,6 +633,7 @@ export class Pattern extends EventRecorder {
       stage: { kind: 'watching' },
       searchFix: null,
       canaryVerdict: null,
+      searchBlock: null,
       history: NO_HISTORY,
       version: 0,
     });
@@ -855,6 +863,10 @@ export class Pattern extends EventRecorder {
 
   get canaryVerdict(): PatternCanaryVerdict | null {
     return this.s.canaryVerdict;
+  }
+
+  get searchBlock(): PatternSearchBlock | null {
+    return this.s.searchBlock;
   }
 
   // Its search's change merged without a canary, as one that only removed skills no run used.
@@ -1678,6 +1690,24 @@ export class Pattern extends EventRecorder {
     return judged;
   }
 
+  // The config pull request of its search waits for the station's file in the repository. Only while it waits for that change.
+  searchPullRequestBlocked(block: PatternSearchBlock): Pattern {
+    const known = this.s.searchBlock;
+
+    return !this.awaitsConfigChange ||
+      (known?.reason === block.reason &&
+        known.since.getTime() === block.since.getTime())
+      ? this
+      : this.with({ searchBlock: block });
+  }
+
+  // The config pull request of its search no longer waits for the file.
+  searchPullRequestUnblocked(): Pattern {
+    return this.s.searchBlock === null
+      ? this
+      : this.with({ searchBlock: null });
+  }
+
   // The canary of its search's config pull request said something of the pattern on the station's live tasks: the newest one is kept, while the pattern still follows that search.
   canaryConcluded(canary: {
     readonly pullRequest: PullRequestUrl;
@@ -2355,7 +2385,11 @@ export class Pattern extends EventRecorder {
     }
 
     const merged = { ...this.s, ...change };
-    const next = new Pattern({ ...merged, evidence: settlingKept(merged) });
+    const next = new Pattern({
+      ...merged,
+      evidence: settlingKept(merged),
+      searchBlock: awaitsChangeIn(merged.stage) ? merged.searchBlock : null,
+    });
     next.inheritEvents(this);
     if (this.holdsSlot && !next.holdsSlot) {
       next.record(new PatternSlotFreed(this.s.id, this.s.lineId));

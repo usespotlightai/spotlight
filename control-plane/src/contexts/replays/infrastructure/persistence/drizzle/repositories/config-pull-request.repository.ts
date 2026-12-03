@@ -104,6 +104,7 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
       closeFailure,
       reason,
       dueAt: row.dueAt,
+      blockedSince: row.blockedSince,
       mergedAt: row.mergedAt,
       appliedAt: row.appliedAt,
       revert:
@@ -158,6 +159,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   lastCommit: aggregate.lastCommit,
   canaryRoute: aggregate.canaryRoute,
   dueAt: aggregate.dueAt,
+  blockedSince: aggregate.blockedSince,
   mergedAt: aggregate.mergedAt,
   appliedAt: aggregate.appliedAt,
   revertedAt: aggregate.revert?.at ?? null,
@@ -237,7 +239,7 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
   }
 
   due(
-    state: Extract<ConfigPullRequestState, 'opening' | 'closing'>,
+    state: Extract<ConfigPullRequestState, 'opening' | 'blocked' | 'closing'>,
     now: Date,
   ): Promise<readonly ConfigPullRequest[]> {
     return this.where(
@@ -296,6 +298,31 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
       and(
         eq(configPullRequest.lineId, lineId.value),
         eq(configPullRequest.state, 'opened'),
+      ),
+    );
+  }
+
+  blockedOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.lineId, lineId.value),
+        eq(configPullRequest.state, 'blocked'),
+      ),
+    );
+  }
+
+  blockedIn(
+    workspaceId: WorkspaceId,
+    repository: string,
+  ): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.workspaceId, workspaceId.value),
+        eq(
+          sql`lower(${configPullRequest.repository})`,
+          repository.toLowerCase(),
+        ),
+        eq(configPullRequest.state, 'blocked'),
       ),
     );
   }

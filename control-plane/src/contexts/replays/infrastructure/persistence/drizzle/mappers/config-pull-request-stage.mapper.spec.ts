@@ -45,6 +45,7 @@ const NOTHING = {
   closeFailure: null,
   reason: null,
   dueAt: null,
+  blockedSince: null,
   mergedAt: null,
   appliedAt: null,
   revert: null,
@@ -226,8 +227,10 @@ describe('configPullRequestStageOf', () => {
     ).toThrow(problem);
   });
 
-  it('refuses a reason unless it failed', () => {
-    const problem = refusal('says why when, and only when, it failed');
+  it('refuses a reason unless it failed or is blocked', () => {
+    const problem = refusal(
+      'says why when, and only when, it failed or is blocked',
+    );
 
     expect(() =>
       configPullRequestStageOf({ ...opening, reason: REASON }),
@@ -245,9 +248,9 @@ describe('configPullRequestStageOf', () => {
     );
   });
 
-  it('refuses a due time outside opening and closing', () => {
+  it('refuses a due time outside opening, blocked and closing', () => {
     const problem = refusal(
-      'is due to be tried when, and only when, it is opening or closing',
+      'is due to be tried when, and only when, it is opening, blocked or closing',
     );
 
     expect(() => configPullRequestStageOf({ ...opening, dueAt: null })).toThrow(
@@ -264,6 +267,35 @@ describe('configPullRequestStageOf', () => {
         dueAt: AT,
       }),
     ).toThrow(problem);
+  });
+
+  it('reads a blocked pick with its source, reason, due time and since when, and refuses one without them', () => {
+    const blocked: StoredConfigPullRequestStage = {
+      ...opening,
+      state: 'blocked',
+      reason: REASON,
+      blockedSince: AT,
+    };
+
+    expect(configPullRequestStageOf(blocked)).toMatchObject({
+      kind: 'blocked',
+      reason: REASON,
+      dueAt: AT,
+      blockedSince: AT,
+    });
+    expect(() =>
+      configPullRequestStageOf({ ...blocked, blockedSince: null }),
+    ).toThrow(
+      refusal('knows since when it is blocked when, and only when, it is'),
+    );
+    expect(() =>
+      configPullRequestStageOf({ ...opening, blockedSince: AT }),
+    ).toThrow(
+      refusal('knows since when it is blocked when, and only when, it is'),
+    );
+    expect(() =>
+      configPullRequestStageOf({ ...blocked, reason: null }),
+    ).toThrow(refusal('says why when, and only when, it failed or is blocked'));
   });
 
   it('refuses when it merged, took effect or was undone unless it merged', () => {

@@ -55,12 +55,22 @@ describe('the routes of a pattern', () => {
     ]);
   });
 
-  it('reads the config pull request of the change a search proposed, with its links as pull request links (B2)', async () => {
+  it('reads the config pull request of the change a search proposed, with its links as pull request links, and one that waits for its file (B2, DOP-15)', async () => {
     const at = new Date('2026-12-01T10:00:00.000Z');
     const answers: StationSearchProgress[] = [
       {
         state: 'proposed',
         pullRequest: { state: 'open', url: null, canary: null },
+      },
+      {
+        state: 'proposed',
+        pullRequest: {
+          state: 'blocked',
+          url: null,
+          reason: 'It waits for the file.',
+          since: at,
+          canary: null,
+        },
       },
       {
         state: 'proposed',
@@ -101,6 +111,14 @@ describe('the routes of a pattern', () => {
     expect(await progress()).toEqual({
       state: 'proposed',
       pullRequest: { state: 'open' },
+    });
+    expect(await progress()).toEqual({
+      state: 'proposed',
+      pullRequest: {
+        state: 'blocked',
+        reason: 'It waits for the file.',
+        since: at,
+      },
     });
     expect(await progress()).toEqual({
       state: 'proposed',

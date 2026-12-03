@@ -1,4 +1,5 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
@@ -6,6 +7,7 @@ import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
+import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
 import {
   CONFIG_PULL_REQUEST_LIFECYCLE,
@@ -48,6 +50,11 @@ const retryAfterMs = (retries: number): number =>
 
 const SEARCH_PREFIX = 8;
 
+// A pick whose file in the repository stops its edit is tried again this often, and for this long before Spotlight gives it up.
+export const BLOCKED_RETRY_MS = 60 * 60_000;
+
+export const BLOCKED_FOR_MS = 7 * 24 * 60 * 60_000;
+
 const ON_HOST_CONFIG_PULL_REQUEST_STATES = [
   'opened',
   'closing',
@@ -57,6 +64,7 @@ const ON_HOST_CONFIG_PULL_REQUEST_STATES = [
 
 const DUE_CONFIG_PULL_REQUEST_STATES = [
   'opening',
+  'blocked',
   'closing',
 ] as const satisfies readonly ConfigPullRequestState[];
 
@@ -115,6 +123,12 @@ export type ConfigPullRequestStage = StateOf<
   ConfigPullRequestState,
   {
     opening: ConfigPullRequestSource & { readonly dueAt: Date };
+    // The edit could not be written onto the file as it is in the repository; the pick is kept and tried again when due.
+    blocked: ConfigPullRequestSource & {
+      readonly dueAt: Date;
+      readonly reason: ConfigPullRequestReason;
+      readonly blockedSince: Date;
+    };
     opened: PullRequestOnHost;
     closing: PullRequestOnHost & {
       readonly dueAt: Date;
@@ -367,7 +381,15 @@ export class ConfigPullRequest extends EventRecorder {
   get reason(): ConfigPullRequestReason | null {
     const { stage } = this.state;
 
-    return stage.kind === 'failed' ? stage.reason : null;
+    return stage.kind === 'failed' || stage.kind === 'blocked'
+      ? stage.reason
+      : null;
+  }
+
+  get blockedSince(): Date | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'blocked' ? stage.blockedSince : null;
   }
 
   get retries(): number {
@@ -433,7 +455,7 @@ export class ConfigPullRequest extends EventRecorder {
   }
 
   commit(commit: CommitSha, at: Date): ConfigPullRequest {
-    this.stageIn(['opening']);
+    this.stageIn(['opening', 'blocked']);
 
     return this.with({ lastCommit: commit, updatedAt: at });
   }
@@ -443,7 +465,7 @@ export class ConfigPullRequest extends EventRecorder {
     at: Date,
     canaryRoute: CanaryRoute | null = null,
   ): ConfigPullRequest {
-    const { path } = this.stageIn(
+    const { path, kind: was } = this.stageIn(
       CONFIG_PULL_REQUEST_LIFECYCLE.transitions.open.from,
     );
     const next = this.with({
@@ -474,6 +496,12 @@ export class ConfigPullRequest extends EventRecorder {
         at,
       ),
     );
+
+    if (was === 'blocked') {
+      next.record(
+        new ConfigPullRequestUnblocked(this.state.id, station.workspaceId, at),
+      );
+    }
 
     return next;
   }
@@ -713,10 +741,88 @@ export class ConfigPullRequest extends EventRecorder {
     return closed;
   }
 
-  failed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
-    const { repository, path } = this.stageIn(
-      CONFIG_PULL_REQUEST_LIFECYCLE.transitions.fail.from,
+  // Opening stopped: a pick the file in the repository stops is kept and tried again later, until it has waited too long; any other reason fails it.
+  blocked(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
+    const stage = this.stageIn(
+      CONFIG_PULL_REQUEST_LIFECYCLE.transitions.block.from,
     );
+
+    if (!reason.waitsForSource) {
+      return this.failed(reason, at);
+    }
+
+    const blockedSince = stage.kind === 'blocked' ? stage.blockedSince : at;
+
+    if (at.getTime() - blockedSince.getTime() >= BLOCKED_FOR_MS) {
+      return this.failed(
+        ConfigPullRequestReason.of({
+          code: reason.code,
+          message: `Spotlight kept the pick for ${BLOCKED_FOR_MS / (24 * 60 * 60_000)} days, but could not write it onto the file in the repository. ${reason.message}`,
+          attribute: reason.attribute,
+          expression: reason.expression,
+          wanted: reason.wanted,
+        }),
+        at,
+      );
+    }
+
+    const blocked = this.with({
+      stage: {
+        kind: this.next('block'),
+        repository: stage.repository,
+        path: stage.path,
+        dueAt: new Date(at.getTime() + BLOCKED_RETRY_MS),
+        reason,
+        blockedSince,
+      },
+      retries: 0,
+      updatedAt: at,
+    });
+
+    if (stage.kind === 'opening') {
+      const { station } = this.state;
+
+      blocked.record(
+        new ConfigPullRequestBlocked(
+          this.state.id,
+          station.workspaceId,
+          station.teamId,
+          reason,
+          at,
+        ),
+      );
+    }
+
+    return blocked;
+  }
+
+  // The live config of the station is no longer the one the search tested the pick against.
+  liveMovedOn(at: Date): ConfigPullRequest {
+    return this.failed(
+      ConfigPullRequestReason.of({
+        code: 'live-changed',
+        message:
+          "The station's live config changed while the pick waited for its pull request, so the search no longer tested the config the station runs.",
+      }),
+      at,
+    );
+  }
+
+  // The file it waits on may have changed, so it is tried again now.
+  retryBlocked(at: Date): ConfigPullRequest {
+    const { stage } = this.state;
+
+    return stage.kind === 'blocked' && stage.dueAt > at
+      ? this.with({ stage: { ...stage, dueAt: at } })
+      : this;
+  }
+
+  failed(reason: ConfigPullRequestReason, at: Date): ConfigPullRequest {
+    const {
+      repository,
+      path,
+      kind: was,
+    } = this.stageIn(CONFIG_PULL_REQUEST_LIFECYCLE.transitions.fail.from);
     const failed = this.with({
       stage: { kind: this.next('fail'), source: { repository, path }, reason },
       updatedAt: at,
@@ -724,11 +830,22 @@ export class ConfigPullRequest extends EventRecorder {
 
     failed.record(failed.failureOf(reason));
 
+    if (was === 'blocked') {
+      failed.record(
+        new ConfigPullRequestUnblocked(this.state.id, this.workspaceId, at),
+      );
+    }
+
     return failed;
   }
 
   tried(message: string, at: Date): ConfigPullRequest {
-    const opening = this.stageIn(['opening']);
+    const opening = this.stageIn(['opening', 'blocked']);
+
+    if (opening.kind === 'blocked') {
+      return this.blocked(opening.reason, at);
+    }
+
     const retries = this.state.retries + 1;
 
     return retries >= MAX_RETRIES

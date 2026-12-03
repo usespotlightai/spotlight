@@ -66,6 +66,15 @@ const pullRequestOf = (pullRequest: ConfigPullRequest): OutcomePullRequest => {
         }),
         at: pullRequest.updatedAt,
       };
+    case 'blocked':
+      return {
+        ...base,
+        state: 'open',
+        reason: SearchResultWording.pullRequestBlocked(
+          pullRequest.reason?.message ?? null,
+        ),
+        at: pullRequest.updatedAt,
+      };
     case 'opening':
     case 'opened':
     case 'closing':

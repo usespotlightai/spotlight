@@ -10167,6 +10167,7 @@
               "blocks-ambiguous",
               "computed-attribute",
               "base-changed",
+              "live-changed",
               "edit-failed",
               "branch-taken",
               "file-unwritable",
@@ -10230,6 +10231,7 @@
             "type": "string",
             "enum": [
               "opening",
+              "blocked",
               "opened",
               "closing",
               "merged",

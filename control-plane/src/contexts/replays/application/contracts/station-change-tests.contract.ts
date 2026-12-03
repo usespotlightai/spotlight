@@ -33,6 +33,7 @@ export type StationChangeRefusal =
   | 'search-running'
   | 'pattern-tasks-unreplayable'
   | 'pattern-unaffordable'
+  | 'source-drifted'
   | RequestRefusal
   | SetSkipReason;
 
@@ -45,6 +46,7 @@ export const STATION_CHANGE_REFUSALS = [
   'search-running',
   'pattern-tasks-unreplayable',
   'pattern-unaffordable',
+  'source-drifted',
   'request-limit',
   'pull-request-open',
   'monthly-ceiling',

@@ -1259,8 +1259,27 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     );
   }
 
+  async blockedOnLine(lineId: LineId): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.station.lineId.equals(lineId) && each.current === 'blocked',
+    );
+  }
+
+  async blockedIn(
+    workspaceId: { value: string },
+    repository: string,
+  ): Promise<ConfigPullRequest[]> {
+    return [...this.stored.values()].filter(
+      (each) =>
+        each.workspaceId.value === workspaceId.value &&
+        each.repository?.value.toLowerCase() === repository.toLowerCase() &&
+        each.current === 'blocked',
+    );
+  }
+
   async due(
-    state: 'opening' | 'closing',
+    state: 'opening' | 'blocked' | 'closing',
     now: Date,
   ): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(

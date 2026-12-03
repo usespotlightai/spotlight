@@ -23,6 +23,7 @@ import type { PendingSearchSteps } from '@replays/application/services/pending-s
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type {
   LiveConfig,
@@ -140,6 +141,7 @@ export class StationChangeTests {
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
+    private readonly drifts: StationSourceDrifts,
   ) {}
 
   async request(
@@ -263,6 +265,13 @@ export class StationChangeTests {
         ),
         month: room.month,
       });
+    }
+
+    // A pick that could not land on the declared source as tested is not worth searching for.
+    const drift = await this.drifts.of(request.lineId, stationId);
+
+    if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
+      return this.refused('source-drifted', { drift });
     }
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.

@@ -56,6 +56,7 @@ import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -85,6 +86,7 @@ let now: Date;
 let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let liveBlock: Record<string, unknown>;
+let drift: SourceDrift;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -159,6 +161,7 @@ const tests = () => {
     IDS,
     clock,
     TRANSACTION,
+    { of: async () => drift },
   );
 };
 
@@ -285,6 +288,7 @@ const judgedTwice = async (
 };
 
 beforeEach(async () => {
+  drift = { kind: 'matches' };
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -601,6 +605,43 @@ describe('StationChangeTests', () => {
       reason:
         'The judge of the station does not give the same verdict twice for the same run. Calibration judged 20 runs twice, and the two verdicts agreed for 15 of them (75%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “It keeps the order of the jobs.” in 5 runs; “It drains the queue without dropping a job.” in 1 run. Please make the claims of the judge more exact.',
     });
+  });
+
+  it('refuses before spending anything when the line was not applied from its declared source, naming what differs', async () => {
+    drift = {
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+      fields: ['prompt', 'judge.claims'],
+    };
+
+    expect(await asked()).toEqual({
+      outcome: 'refused',
+      code: 'source-drifted',
+      reason:
+        "The station's file in the line's declared source does not say what the live config says, so a change Spotlight picks could not be written onto it as tested. In teams/core/delivery.tf on the default branch of acme/platform, `prompt`, `judge.claims` differ from the live config. Please apply the line from its declared source, or point the line's source at the repository and file it is applied from.",
+    });
+    expect(await memory.searchRepository.ofStation(STATION.stationId)).toEqual(
+      [],
+    );
+
+    drift = {
+      kind: 'unwritable',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+      reason: 'The resource has no station block with key "build".',
+    };
+
+    expect(await asked()).toMatchObject({
+      code: 'source-drifted',
+      reason: expect.stringContaining(
+        'Spotlight cannot edit the station in teams/core/delivery.tf on the default branch of acme/platform: The resource has no station block with key "build".',
+      ) as unknown,
+    });
+
+    drift = { kind: 'unknown' };
+
+    expect(await asked()).toMatchObject({ outcome: 'started' });
   });
 
   it('refuses while a config pull request of the station is open, or the last search has not given its result', async () => {

@@ -38,11 +38,14 @@ import { SearchFindings } from '@replays/application/services/search-findings.se
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import {
+  BLOCKED_FOR_MS,
+  BLOCKED_RETRY_MS,
   ConfigPullRequest,
   MAX_RETRIES,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
@@ -179,6 +182,7 @@ class FakeEditor implements StationSourceEditorPort {
     ok: true,
     files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
     unchecked: [],
+    drifted: [],
   };
 
   async edited(edit: StationSourceEdit) {
@@ -509,7 +513,12 @@ describe('picking a search candidate', () => {
   });
 
   it('lists in the body what the edit could not check', async () => {
-    editor.answer = { ok: true, files: [], unchecked: ['judge.claims'] };
+    editor.answer = {
+      ok: true,
+      files: [],
+      unchecked: ['judge.claims'],
+      drifted: [],
+    };
     await pick();
     await opening().processDue();
 
@@ -1083,5 +1092,162 @@ describe('following a config pull request after it opened', () => {
     expect(
       memory.schedules.get(STATION_VIEW.stationId.value)?.rejected,
     ).toEqual([]);
+  });
+});
+
+describe('a pick the file in the repository stops', () => {
+  const conflict = ConfigPullRequestReason.of({
+    code: 'base-changed',
+    message:
+      '`prompt` changed in the repository, and the edit changes it too. The file no longer has the value that the edit starts from.',
+    attribute: 'prompt',
+  });
+
+  beforeEach(() => {
+    liveIs(FINGERPRINT);
+  });
+
+  it('opens on top of a file that drifted only where the change leaves it alone, and says so in the body', async () => {
+    editor.answer = {
+      ok: true,
+      files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
+      unchecked: [],
+      drifted: [
+        { field: 'model', values: { applied: 'sonnet', inFile: 'opus' } },
+        {
+          field: 'prompt',
+          values: { applied: 'Review it.\n', inFile: 'Review.\n' },
+        },
+        { field: 'judge', values: null },
+      ],
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened' });
+    expect(configs.openings[0]?.body).toContain(
+      '## The file differs from the live config',
+    );
+    expect(configs.openings[0]?.body).toContain(
+      [
+        '| `model` | `sonnet` | `opus` |',
+        '| `prompt` | 11 characters | 8 characters |',
+        '| `judge` | differs | differs |',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps a pick whose change conflicts with the file, holds the station, and tells the team', async () => {
+    editor.answer = { ok: false, reason: conflict };
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'blocked',
+      reason: conflict,
+      blockedSince: now,
+      dueAt: new Date(now.getTime() + BLOCKED_RETRY_MS),
+    });
+    expect(await pullRequests.openAtStation(search.station.stationId)).toBe(
+      true,
+    );
+    expect(
+      pullRequests.events.filter(
+        (each) => each instanceof ConfigPullRequestBlocked,
+      ),
+    ).toHaveLength(1);
+    expect(configs.openings).toEqual([]);
+
+    now = new Date(now.getTime() + BLOCKED_RETRY_MS);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'blocked',
+      blockedSince: later(10),
+    });
+    expect(
+      pullRequests.events.filter(
+        (each) => each instanceof ConfigPullRequestBlocked,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('opens a blocked pick once the line is applied or a pull request merges into its repository and the file lets it', async () => {
+    editor.answer = { ok: false, reason: conflict };
+    await pick();
+    await opening().processDue();
+
+    editor.answer = {
+      ok: true,
+      files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
+      unchecked: [],
+      drifted: [],
+    };
+    await closedOnHost(true, { repository: 'acme/other', number: 7 });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'blocked' });
+
+    await closedOnHost(true, { repository: 'ACME/platform', number: 7 });
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      url: PullRequestUrl.of('https://github.com/acme/platform/pull/1'),
+    });
+
+    pullRequests = new InMemoryConfigPullRequests();
+    configs = new FakeConfigs();
+    editor.answer = { ok: false, reason: conflict };
+    await pick();
+    await opening().processDue();
+    editor.answer = {
+      ok: true,
+      files: [{ path: 'teams/core/delivery.tf', content: 'edited\n' }],
+      unchecked: [],
+      drifted: [],
+    };
+    await following().lineChanged(search.station.lineId);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'opened' });
+  });
+
+  it('fails a blocked pick once the live config moved on from the one it was tested against', async () => {
+    editor.answer = { ok: false, reason: conflict };
+    await pick();
+    await opening().processDue();
+    liveIs(PROPOSED);
+    await following().lineChanged(search.station.lineId);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'failed' });
+    expect(only().reason?.code).toBe('live-changed');
+  });
+
+  it('gives a blocked pick up after a week, and fails at once what no file change can fix', async () => {
+    editor.answer = { ok: false, reason: conflict };
+    await pick();
+    await opening().processDue();
+    now = new Date(now.getTime() + BLOCKED_FOR_MS);
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'failed' });
+    expect(only().reason?.message).toBe(
+      `Spotlight kept the pick for 7 days, but could not write it onto the file in the repository. ${conflict.message}`,
+    );
+
+    pullRequests = new InMemoryConfigPullRequests();
+    editor.answer = {
+      ok: false,
+      reason: ConfigPullRequestReason.of({
+        code: 'edit-failed',
+        message: 'Please change it by hand.',
+      }),
+    };
+    await pick();
+    await opening().processDue();
+
+    expect(only()).toMatchObject({ current: 'failed' });
   });
 });

@@ -58,11 +58,21 @@ interface StationSourceEditFailure {
   readonly wanted: StationSourceValue | null;
 }
 
+// A field the edit leaves alone whose value in the file differs from the seed's: the config was applied from elsewhere, or the file changed since.
+interface StationSourceDrift {
+  readonly field: string;
+  readonly values: {
+    readonly applied: StationSourceValue;
+    readonly inFile: StationSourceValue;
+  } | null;
+}
+
 export type StationSourceEdited =
   | {
       readonly ok: true;
       readonly files: readonly StationSourceFile[];
       readonly unchecked: readonly string[];
+      readonly drifted: readonly StationSourceDrift[];
     }
   | { readonly ok: false; readonly failure: StationSourceEditFailure };
 

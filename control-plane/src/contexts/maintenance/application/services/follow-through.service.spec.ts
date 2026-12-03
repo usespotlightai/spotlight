@@ -1190,6 +1190,61 @@ describe('following maintenance through', () => {
       });
     });
 
+    it('keeps a pattern fixing, saying why, while its search’s pick waits for the file in the repository, and drops the reason once the pull request opens (DOP-15)', async () => {
+      const reason =
+        'Spotlight keeps the pick and opens its config pull request once the station’s file lets it.';
+      const since = new Date(FIXED_AT.getTime() + 60 * 1000);
+      const blocked = following({
+        patterns: [aSearchedPattern('pattern_blocked', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: { state: 'blocked', reason, since },
+        },
+      });
+
+      await blocked.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      const [kept] = blocked.saved;
+
+      expect(kept).toMatchObject({
+        state: 'fixing',
+        fixingSince: null,
+        searchEnd: null,
+        searchBlock: { since, reason },
+      });
+
+      const opened = following({
+        patterns: [kept],
+        progress: { state: 'proposed', pullRequest: { state: 'open' } },
+      });
+
+      await opened.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(opened.saved[0]).toMatchObject({
+        state: 'fixing',
+        searchBlock: null,
+      });
+
+      const gaveUp = following({
+        patterns: [kept],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'closed',
+            reason: 'Spotlight gave the pick up.',
+          },
+        },
+      });
+
+      await gaveUp.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(gaveUp.saved[0]).toMatchObject({
+        state: 'surfaced',
+        searchEnd: { reason: 'Spotlight gave the pick up.' },
+        searchBlock: null,
+      });
+    });
+
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {
       const reason =
         'A person closed the config pull request https://github.com/acme/config/pull/7 without merging it.';

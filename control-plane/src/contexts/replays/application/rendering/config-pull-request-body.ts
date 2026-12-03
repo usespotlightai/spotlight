@@ -71,6 +71,17 @@ interface SearchFacts {
   readonly minGain: number;
 }
 
+type DriftValue = string | number | boolean | null | readonly DriftValue[];
+
+// A field the change leaves alone whose value in the file is not the live one the search started from.
+interface ShownDrift {
+  readonly field: string;
+  readonly values: {
+    readonly applied: DriftValue;
+    readonly inFile: DriftValue;
+  } | null;
+}
+
 export interface ConfigPullRequestFacts {
   readonly objective: SearchObjective;
   readonly stationKey: string;
@@ -78,6 +89,7 @@ export interface ConfigPullRequestFacts {
   readonly candidateName: string;
   readonly hypothesis: string | null;
   readonly unchecked: readonly string[];
+  readonly drifted: readonly ShownDrift[];
   readonly changes: readonly ShownChange[];
   readonly candidate: PickedScores;
   readonly seed: PickedScores;
@@ -405,6 +417,35 @@ const RESULTS: Readonly<Record<TaskSide['result'], string>> = {
 const cell = (text: string, max = MAX_FOUND): string =>
   markdownText(clippedText(text.replace(/\s+/g, ' ').trim(), max));
 
+const driftValue = (value: DriftValue): string => {
+  if (value === null) {
+    return 'not set';
+  }
+
+  const shown = typeof value === 'string' ? value : JSON.stringify(value);
+
+  return isInline(shown)
+    ? `\`${defused(shown).replace(/`/g, "'")}\``
+    : plural(shown.length, 'character');
+};
+
+const describeDrift = (drifted: readonly ShownDrift[]): string | null =>
+  drifted.length > 0
+    ? [
+        '## The file differs from the live config',
+        '',
+        "The station's live config, which the search started from and tested against, is not what this file has. The change leaves these fields alone, so Spotlight wrote it onto the file as it is. Merging keeps the file's values for them, which the search did not test. Apply the line from this repository, or check that these values are the ones you want.",
+        '',
+        '| Field | Live config | This file |',
+        '| --- | --- | --- |',
+        ...drifted.map((each) =>
+          each.values
+            ? `| \`${each.field}\` | ${driftValue(each.values.applied)} | ${driftValue(each.values.inFile)} |`
+            : `| \`${each.field}\` | differs | differs |`,
+        ),
+      ].join('\n')
+    : null;
+
 const sideCell = (side: TaskSide): string => {
   const result =
     side.result === 'mixed' && side.successRate !== null
@@ -578,9 +619,11 @@ export const ConfigPullRequestBody = {
 
     return fitBody([
       `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${forCanaryOf(facts) ?? PICKED_BECAUSE[facts.objective]} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
-      ...[describeOverfit(facts), describeRegressionLimit(facts)].flatMap(
-        (each) => (nonEmpty(each) ? [each] : []),
-      ),
+      ...[
+        describeDrift(facts.drifted),
+        describeOverfit(facts),
+        describeRegressionLimit(facts),
+      ].flatMap((each) => (nonEmpty(each) ? [each] : [])),
       describeChanges(facts.changes),
       ...(nonEmpty(facts.hypothesis)
         ? [

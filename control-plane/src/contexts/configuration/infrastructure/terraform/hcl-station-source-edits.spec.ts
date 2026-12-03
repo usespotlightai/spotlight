@@ -106,7 +106,7 @@ describe('HclStationSourceEdits', () => {
       configFiles: [{ path: 'prompts/build.md', content: 'Build it.\n' }],
     });
 
-    expect(answer).toEqual({ ok: true, files: [], unchecked: [] });
+    expect(answer).toEqual({ ok: true, files: [], unchecked: [], drifted: [] });
   });
 
   it('names the error', async () => {
@@ -127,7 +127,7 @@ describe('HclStationSourceEdits', () => {
     expect(!answer.ok && answer.failure.code).toBe('edit-failed');
   });
 
-  it('writes a station whose judge’s claims and pass threshold are as the edit began, and rejects one whose claims changed since', async () => {
+  it('writes a station whose judge’s claims are as the edit began, notes ones that changed since, and rejects them when the candidate changes them too', async () => {
     const judge = {
       claims: ['It adds a test.'],
       passThreshold: 0.5,
@@ -149,11 +149,28 @@ describe('HclStationSourceEdits', () => {
       ).ok,
     ).toBe(true);
 
-    const baseChanged = await edited(
+    const drifted = await edited(
       { judge, model: 'opus' },
       judged('"It adds two tests."'),
       seed,
     );
+
+    expect(drifted.ok && drifted.drifted).toEqual([
+      {
+        field: 'judge.claims',
+        values: {
+          applied: ['It adds a test.'],
+          inFile: ['It adds two tests.'],
+        },
+      },
+    ]);
+
+    const baseChanged = await edited(
+      { judge: { ...judge, claims: ['It adds a test first.'] } },
+      judged('"It adds two tests."'),
+      seed,
+    );
+
     expect(!baseChanged.ok && baseChanged.failure.code).toBe('base-changed');
   });
 
@@ -172,12 +189,15 @@ describe('HclStationSourceEdits', () => {
       true,
     );
 
-    const baseChanged = await edited(
+    const drifted = await edited(
       { judge, model: 'opus' },
       judged('\n      pass_threshold = 0.5'),
       seed,
     );
-    expect(!baseChanged.ok && baseChanged.failure.code).toBe('base-changed');
+
+    expect(drifted.ok && drifted.drifted).toEqual([
+      { field: 'judge.pass_threshold', values: { applied: 1, inFile: 0.5 } },
+    ]);
   });
   it('rewrites only the judge claims when the candidate changes them', async () => {
     const judge = {

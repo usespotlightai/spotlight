@@ -47,6 +47,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
+import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -69,6 +70,7 @@ let now: Date;
 let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let standard: CalibrationStandard;
+let drift: SourceDrift;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -128,6 +130,7 @@ const auto = () =>
     clock,
     TRANSACTION,
     QUIET,
+    { of: async () => drift },
   );
 
 const schedule = (): StationSearchSchedule => {
@@ -157,6 +160,7 @@ const stopAll = async () => {
 };
 
 beforeEach(async () => {
+  drift = { kind: 'matches' };
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -594,6 +598,19 @@ describe('AutoSearches', () => {
 
     expect(searches()).toHaveLength(1);
     expect(schedule().lastSkip).toBeNull();
+  });
+
+  it('skips, spending nothing, a station whose file in the declared source differs from its live config', async () => {
+    drift = {
+      kind: 'drifted',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+      fields: ['prompt'],
+    };
+    await auto().processDue();
+
+    expect(schedule().lastSkip?.reason).toBe('source-drifted');
+    expect(searches()).toEqual([]);
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {

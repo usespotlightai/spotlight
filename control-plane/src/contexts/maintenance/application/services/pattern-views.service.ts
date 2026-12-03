@@ -371,6 +371,12 @@ export class PatternViews {
             reason: pattern.searchRefusal.reason,
           }
         : null,
+      searchBlock: pattern.searchBlock
+        ? {
+            at: pattern.searchBlock.since.toISOString(),
+            reason: pattern.searchBlock.reason,
+          }
+        : null,
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),

@@ -610,9 +610,9 @@ describe('editedHclBlock', () => {
     ).toMatchObject({ code: 'blocks-ambiguous' });
   });
 
-  it('fails when anything the search started from changed in the repository, the judge and routes included', async () => {
-    const changedIn = (from: string, to: string) =>
-      errorOf(
+  it('writes the change onto a file that drifted in what it leaves alone, and says what drifted', async () => {
+    const driftedIn = (from: string, to: string) =>
+      editedTo(
         editOf(
           { model: 'opus' },
           {
@@ -624,35 +624,121 @@ describe('editedHclBlock', () => {
         ),
       );
 
-    for (const [from, to, attribute] of [
-      ['harness   = "claude-code"', 'harness   = "codex"', 'harness'],
-      ['check     = "npm test"', 'check     = "npm run test"', 'check'],
-      ['passes_to = ["completed"]', 'passes_to = []', 'passes_to'],
-      ['pass_threshold = 0.6', 'pass_threshold = 0.7', 'judge'],
+    for (const [from, to, name, found] of [
+      ['harness   = "claude-code"', 'harness   = "codex"', 'harness', 'codex'],
+      [
+        'check     = "npm test"',
+        'check     = "npm run test"',
+        'check',
+        'npm run test',
+      ],
+      ['passes_to = ["completed"]', 'passes_to = []', 'passes_to', []],
+      [
+        'pass_threshold = 0.6',
+        'pass_threshold = 0.7',
+        'judge.pass_threshold',
+        0.7,
+      ],
       [
         'skills    = [spotlight_skill.core_grafana.key]',
         'skills    = []',
         'skills',
+        [],
       ],
     ] as const) {
-      expect(await changedIn(from, to)).toMatchObject({
-        code: 'base-changed',
-        attribute,
-      });
+      const edited = await driftedIn(from, to);
+
+      expect(
+        edited.files.find((each) => each.path === 'teams/core/lines.tf')
+          ?.content,
+      ).toContain('model     = "opus"');
+      expect(edited.drifted).toEqual([
+        {
+          name,
+          values: {
+            expected: name === 'judge.pass_threshold' ? 0.6 : BUILD[name],
+            found,
+          },
+        },
+      ]);
     }
 
+    expect(
+      (
+        await editedTo(
+          editOf(
+            { model: 'opus' },
+            {},
+            { ...FILES, 'teams/core/judges/build.md': 'Runs ship.\n' },
+          ),
+        )
+      ).drifted,
+    ).toEqual([
+      {
+        name: 'judge.rubric',
+        values: { expected: 'Good runs ship.\n', found: 'Runs ship.\n' },
+      },
+    ]);
+    expect(
+      (
+        await editedTo(
+          editOf(
+            { model: 'opus' },
+            { blocks: [{ type: 'judge', expected: null }] },
+          ),
+        )
+      ).drifted,
+    ).toEqual([{ name: 'judge', values: null }]);
+    expect((await editedTo(editOf({ model: 'opus' }))).drifted).toEqual([]);
+  });
+
+  it('fails when the file changed a value the edit changes too', async () => {
     expect(
       await errorOf(
         editOf(
           { model: 'opus' },
-          {},
           {
-            ...FILES,
-            'teams/core/judges/build.md': 'Runs ship.\n',
+            file: {
+              path: 'teams/core/lines.tf',
+              content: LINES.replace(
+                'model     = "sonnet"',
+                'model     = "haiku"',
+              ),
+            },
           },
         ),
       ),
-    ).toMatchObject({ code: 'base-changed', attribute: 'judge' });
+    ).toMatchObject({
+      code: 'base-changed',
+      attribute: 'model',
+      message:
+        '`model` changed in the repository, and the edit changes it too. The file no longer has the value that the edit starts from.',
+    });
+    expect(
+      await errorOf(
+        editOf(
+          {},
+          {
+            blocks: [
+              {
+                ...JUDGE,
+                desired: { pass_threshold: 0.8 },
+              },
+            ],
+            file: {
+              path: 'teams/core/lines.tf',
+              content: LINES.replace(
+                'pass_threshold = 0.6',
+                'pass_threshold = 0.7',
+              ),
+            },
+          },
+        ),
+      ),
+    ).toMatchObject({
+      code: 'base-changed',
+      attribute: 'judge.pass_threshold',
+    });
   });
 
   it('checks a prompt file before taking the prompt away', async () => {

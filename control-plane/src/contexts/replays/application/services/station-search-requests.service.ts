@@ -93,6 +93,15 @@ const pullRequestOf = (
           failure: pullRequest.reason?.message ?? 'GitHub refused it.',
         }),
       };
+    case 'blocked':
+      return {
+        state: 'blocked',
+        url: null,
+        reason: SearchResultWording.pullRequestBlocked(
+          pullRequest.reason?.message ?? null,
+        ),
+        since: pullRequest.blockedSince ?? pullRequest.updatedAt,
+      };
     case 'opening':
     case 'opened':
     case 'closing':

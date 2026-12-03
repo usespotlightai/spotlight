@@ -51,8 +51,8 @@ export class FollowConfigPullRequests {
     private readonly clock: ClockPort,
   ) {}
 
-  closedOnHost(closed: ClosedPullRequest): Promise<void> {
-    return this.changed(closed, async (pullRequest) => {
+  async closedOnHost(closed: ClosedPullRequest): Promise<void> {
+    await this.changed(closed, async (pullRequest) => {
       const next = pullRequest.recordHostClose({
         merged: closed.merged,
         at: closed.at ?? this.clock.now(),
@@ -60,6 +60,16 @@ export class FollowConfigPullRequests {
 
       return next.current === 'merged' ? this.liveSeen(next) : next;
     });
+
+    // A merge may have changed the file a pick waits on.
+    if (closed.merged) {
+      await this.blockedRetried(
+        await this.pullRequests.blockedIn(
+          closed.workspaceId,
+          closed.repository.value,
+        ),
+      );
+    }
   }
 
   // A person reverted a merged config pull request on GitHub.
@@ -91,6 +101,8 @@ export class FollowConfigPullRequests {
     for (const each of await this.pullRequests.openedOnLine(lineId)) {
       await this.check(each.id);
     }
+
+    await this.blockedRetried(await this.pullRequests.blockedOnLine(lineId));
 
     const merged = await this.pullRequests.mergedOnLine(
       lineId,
@@ -138,6 +150,21 @@ export class FollowConfigPullRequests {
         await this.pullRequests.save(checked);
       }
     });
+  }
+
+  private async blockedRetried(
+    blocked: readonly ConfigPullRequest[],
+  ): Promise<void> {
+    for (const each of blocked) {
+      await this.transaction.inTransaction(async () => {
+        const pullRequest = await this.pullRequests.find(each.id);
+        const next = pullRequest && pullRequest.retryBlocked(this.clock.now());
+
+        if (next && next !== pullRequest) {
+          await this.pullRequests.save(next);
+        }
+      });
+    }
   }
 
   private async liveSeen(

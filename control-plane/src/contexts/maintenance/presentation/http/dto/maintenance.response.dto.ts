@@ -557,6 +557,14 @@ class PatternBaseResponseDto {
   readonly searchRefusal: PatternSearchRefusalResponseDto | null;
 
   @ApiProperty({
+    type: PatternSearchRefusalResponseDto,
+    nullable: true,
+    description:
+      'Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again',
+  })
+  readonly searchBlock: PatternSearchRefusalResponseDto | null;
+
+  @ApiProperty({
     type: PatternConfigFixResponseDto,
     nullable: true,
     description:
@@ -639,6 +647,9 @@ class PatternBaseResponseDto {
       : null;
     this.searchRefusal = pattern.searchRefusal
       ? new PatternSearchRefusalResponseDto(pattern.searchRefusal)
+      : null;
+    this.searchBlock = pattern.searchBlock
+      ? new PatternSearchRefusalResponseDto(pattern.searchBlock)
       : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)

@@ -1,5 +1,6 @@
 export const CONFIG_PULL_REQUEST_STATES = [
   'opening',
+  'blocked',
   'opened',
   'closing',
   'merged',
@@ -12,6 +13,7 @@ export type ConfigPullRequestState =
 
 export const OPEN_CONFIG_PULL_REQUEST_STATES = [
   'opening',
+  'blocked',
   'opened',
   'closing',
 ] as const satisfies readonly ConfigPullRequestState[];
@@ -34,6 +36,7 @@ export const CONFIG_PULL_REQUEST_ERRORS = [
   'blocks-ambiguous',
   'computed-attribute',
   'base-changed',
+  'live-changed',
   'edit-failed',
   'branch-taken',
   'file-unwritable',
@@ -42,3 +45,12 @@ export const CONFIG_PULL_REQUEST_ERRORS = [
 
 export type ConfigPullRequestError =
   (typeof CONFIG_PULL_REQUEST_ERRORS)[number];
+
+// Failures that come from the station's file as it is in the repository: the pick waits for the file to change rather than failing.
+export const SOURCE_BLOCKED_ERRORS = [
+  'file-missing',
+  'file-unparsable',
+  'block-not-found',
+  'blocks-ambiguous',
+  'base-changed',
+] as const satisfies readonly ConfigPullRequestError[];

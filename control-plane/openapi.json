@@ -38738,6 +38738,16 @@
               }
             ]
           },
+          "searchBlock": {
+            "nullable": true,
+            "description": "Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -38870,6 +38880,7 @@
           "fixingSince",
           "searchEnd",
           "searchRefusal",
+          "searchBlock",
           "configFix",
           "fixRevert",
           "handBack",
@@ -39311,6 +39322,16 @@
               }
             ]
           },
+          "searchBlock": {
+            "nullable": true,
+            "description": "Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchRefusalResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -39433,6 +39454,7 @@
           "fixingSince",
           "searchEnd",
           "searchRefusal",
+          "searchBlock",
           "configFix",
           "fixRevert",
           "handBack",
@@ -50375,6 +50397,7 @@
               "blocks-ambiguous",
               "computed-attribute",
               "base-changed",
+              "live-changed",
               "edit-failed",
               "branch-taken",
               "file-unwritable",
@@ -50438,6 +50461,7 @@
             "type": "string",
             "enum": [
               "opening",
+              "blocked",
               "opened",
               "closing",
               "merged",

@@ -42,6 +42,7 @@ import type { WorkChangeJudgings } from '@replays/application/services/work-chan
 import type { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import type { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import type { ChangeJudgingFailed } from '@replays/domain/events/change-judging-failed.event';
+import type { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
@@ -586,6 +587,12 @@ export const replaysSubscribers = (
     'replays.notice-config-pull-request-failed',
     ['config-pull-request.failed'],
     (event) => reactions.noticingResults.pullRequestFailed(event),
+    { callsOut: true },
+  ),
+  subscribing<ConfigPullRequestBlocked>(
+    'replays.notice-config-pull-request-blocked',
+    ['config-pull-request.blocked'],
+    (event) => reactions.noticingResults.pullRequestBlocked(event),
     { callsOut: true },
   ),
   subscribing<ConfigPullRequestOpened>(

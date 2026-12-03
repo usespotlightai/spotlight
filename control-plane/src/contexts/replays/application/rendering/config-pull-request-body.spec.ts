@@ -36,6 +36,7 @@ const FACTS = {
   candidateName: 'in-order',
   hypothesis: 'Ask @octocat to merge.\n```\n## Injected\n```',
   unchecked: ['effort'],
+  drifted: [],
   changes: [
     {
       part: 'prompt',

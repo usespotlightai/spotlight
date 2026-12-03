@@ -3,6 +3,7 @@ import { CanaryEnded } from '@replays/domain/events/canary-ended.event';
 import { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ChangeJudgingFailed } from '@replays/domain/events/change-judging-failed.event';
+import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
@@ -10,6 +11,7 @@ import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
+import { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -233,6 +235,8 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ConfigPullRequestRequested,
   ConfigPullRequestOpened,
   ConfigPullRequestFailed,
+  ConfigPullRequestBlocked,
+  ConfigPullRequestUnblocked,
   ConfigPullRequestReopened,
   ConfigPullRequestMerged,
   ConfigPullRequestReverted,
