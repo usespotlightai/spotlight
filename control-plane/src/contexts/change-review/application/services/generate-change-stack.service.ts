@@ -11,6 +11,7 @@ import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggre
 import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
 import type { CodeReading } from '@change-review/domain/services/code-reading';
 import { factsOf } from '@change-review/domain/services/diff-facts';
+import { readyTwinOf } from '@change-review/domain/services/held-stacks';
 import { sessionRunFor } from '@change-review/domain/services/session-run';
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
@@ -149,10 +150,18 @@ export class GenerateChangeStack {
       return reused;
     }
 
-    const basis = sessionRunFor(
-      stack,
-      stack.taskId ? await this.stacks.ofTask(stack.taskId) : [],
-    );
+    const taskStacks = stack.taskId
+      ? await this.stacks.ofTask(stack.taskId)
+      : [];
+    const twin = readyTwinOf(stack, taskStacks);
+    const copied =
+      twin && stack.copiedFrom(twin, this.clock.now(), { previous });
+
+    if (copied) {
+      return copied;
+    }
+
+    const basis = sessionRunFor(stack, taskStacks);
 
     if (!basis) {
       this.logger.warn(

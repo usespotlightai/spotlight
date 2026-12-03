@@ -477,6 +477,13 @@
       "when": 1796266857142,
       "tag": "20261203030057_insights_team_run_spend",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796267697304,
+      "tag": "20261203031457_change_stack_held",
+      "breakpoints": true
     }
   ]
 }

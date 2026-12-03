@@ -997,6 +997,41 @@ describe('for a task that had a stack before', () => {
     });
   });
 
+  it('takes the layers of a later stack of the same change without a session, though it follows an earlier one', async () => {
+    const generation = generating({
+      ids: counted(),
+      answers: [
+        [cohort(['h1', 'h2'])],
+        [cohort(['h1', 'h2', 'h3'], CHANGED_PATHS)],
+      ],
+    });
+    const input = {
+      owner: 'acme',
+      repository: 'web',
+      base: null,
+      request: null,
+    };
+    const begun = (diff: string) =>
+      generation.service.begin(TASK_RUN, { ...input, diff });
+
+    await generation.stacks.save(
+      await generation.service.generated(await begun(DIFF)),
+    );
+    const superseded = await begun(CHANGED);
+    await generation.stacks.save(
+      await generation.service.generated(await begun(CHANGED)),
+    );
+    const copied = await generation.service.generated(superseded);
+
+    expect(superseded.previous?.value).toBe('stack-1');
+    expect(generation.requests).toHaveLength(2);
+    expect(copied.state).toBe('ready');
+    expect(copied.cohorts[0]?.layers[0]?.revision).toEqual({
+      status: 'modified',
+      previous: 'c1.l1',
+    });
+  });
+
   it('follows no earlier stack for a team’s run', async () => {
     const team = generating({ ids: counted() });
     const input = {
