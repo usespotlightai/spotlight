@@ -219,6 +219,23 @@ describe('Replay', () => {
       expect(aReplay().repeats).toBe(1);
     });
 
+    it('sends out the first two repeats of each run together, and later repeats after every pair', () => {
+      const replay = reserved(aReplay({ count: 2, repeats: 3 }), 6);
+      const order = replay.entries
+        .filter((each) => each.slot !== null)
+        .sort((one, other) => (one.slot ?? 0) - (other.slot ?? 0))
+        .map((each) => [each.original.value, each.repeat]);
+
+      expect(order).toEqual([
+        ['original_0', 1],
+        ['original_0', 2],
+        ['original_1', 1],
+        ['original_1', 2],
+        ['original_0', 3],
+        ['original_1', 3],
+      ]);
+    });
+
     it('replays each run from 1 to 5 times', () => {
       expect(() => aReplay({ repeats: 0 })).toThrow(InvalidReplayError);
       expect(() => aReplay({ repeats: 6 })).toThrow(InvalidReplayError);

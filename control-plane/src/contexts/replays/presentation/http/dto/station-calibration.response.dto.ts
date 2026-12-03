@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type {
+  CalibrationPassRuleDto,
   CalibrationReadingDto,
   StationCalibrationDto,
 } from '@replays/application/dto/station-calibration.dto';
@@ -11,6 +12,57 @@ import {
   CALIBRATION_SHORTFALLS,
   type CalibrationShortfall,
 } from '@replays/domain/services/replay-calibration';
+
+export class CalibrationPassRuleResponseDto {
+  @ApiProperty({ description: 'Claims the judge checks on each run' })
+  readonly claims: number;
+
+  @ApiProperty({
+    description:
+      'Scored runs whose change the judge found to do what the accepted change did',
+  })
+  readonly matchedRuns: number;
+
+  @ApiProperty({
+    type: [Number],
+    description:
+      'For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without',
+  })
+  readonly claimsMet: readonly number[];
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.8,
+    description:
+      'The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one',
+  })
+  readonly passThreshold: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'Of all scored runs, those that would succeed at it',
+  })
+  readonly succeededAtThreshold: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.86,
+    description: 'succeededAtThreshold out of runs',
+  })
+  readonly successAtThreshold: number | null;
+
+  constructor(rule: CalibrationPassRuleDto) {
+    this.claims = rule.claims;
+    this.matchedRuns = rule.matchedRuns;
+    this.claimsMet = rule.claimsMet;
+    this.passThreshold = rule.passThreshold;
+    this.succeededAtThreshold = rule.succeededAtThreshold;
+    this.successAtThreshold = rule.successAtThreshold;
+  }
+}
 
 export class CalibrationReadingResponseDto {
   @ApiProperty({
@@ -65,6 +117,14 @@ export class CalibrationReadingResponseDto {
   })
   readonly discordance: number | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: CalibrationPassRuleResponseDto,
+    description:
+      'What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured',
+  })
+  readonly passRule: CalibrationPassRuleResponseDto | null;
+
   constructor(reading: CalibrationReadingDto) {
     this.replayId = reading.replayId;
     this.fingerprint = reading.fingerprint;
@@ -76,6 +136,8 @@ export class CalibrationReadingResponseDto {
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;
+    this.passRule =
+      reading.passRule && new CalibrationPassRuleResponseDto(reading.passRule);
   }
 }
 

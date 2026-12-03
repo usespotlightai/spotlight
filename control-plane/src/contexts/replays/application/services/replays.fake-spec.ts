@@ -343,6 +343,7 @@ export class InMemoryReplays {
           rubricVersion: calibration.rubricVersion,
           replayId: calibration.replayId,
           figures: calibration.figures,
+          passRule: calibration.passRule,
           measuredAt: calibration.measuredAt,
           version: calibration.version + 1,
         }),

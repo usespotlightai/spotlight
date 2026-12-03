@@ -83,6 +83,28 @@ describe('StationCalibration', () => {
     ).toBe(calibration);
   });
 
+  it('takes the pass rule its own replay reads now, though its figures are the same', () => {
+    const passRule = {
+      claims: 2,
+      matchedRuns: 20,
+      claimsMet: [20, 18],
+      passThreshold: 0.5,
+      succeededAtThreshold: 22,
+    };
+
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figures(12),
+          passRule,
+          at: later(1),
+        },
+        STANDARD,
+      ).passRule,
+    ).toEqual(passRule);
+  });
+
   it('never counts more successes or discordant tasks than it measured', () => {
     expect(() =>
       StationCalibration.rehydrate({
@@ -97,9 +119,32 @@ describe('StationCalibration', () => {
           pairedTasks: 1,
           discordantTasks: 0,
         }),
+        passRule: null,
         measuredAt: NOW,
         version: 0,
       }),
     ).toThrow('counts more successes');
+  });
+
+  it('never derives a pass rule from runs it did not score', () => {
+    expect(() =>
+      StationCalibration.rehydrate({
+        station: STATION,
+        setId: ReplaySetId.of('set_1'),
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: figures(12),
+        passRule: {
+          claims: 2,
+          matchedRuns: 30,
+          claimsMet: [30, 20],
+          passThreshold: 0.5,
+          succeededAtThreshold: 24,
+        },
+        measuredAt: NOW,
+        version: 0,
+      }),
+    ).toThrow('runs it did not score');
   });
 });

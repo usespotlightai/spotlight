@@ -21,6 +21,7 @@ import {
 } from '@replays/domain/services/calibration-status';
 import {
   calibrationFiguresOf,
+  calibrationPassRuleOf,
   measuredBy,
   measuresCalibration,
 } from '@replays/domain/services/replay-calibration';
@@ -260,9 +261,18 @@ export class ReplayCalibrations {
   }
 
   private measureOf(replay: Replay): CalibrationMeasure {
+    const outcome = replay.outcome();
+    const verdicts = new Map(
+      replay.entries.map((each) => [each.position, each.verdict]),
+    );
+
     return {
       replayId: replay.id,
-      figures: calibrationFiguresOf(replay.outcome()),
+      figures: calibrationFiguresOf(outcome),
+      passRule: calibrationPassRuleOf(
+        outcome,
+        (position) => verdicts.get(position) ?? null,
+      ),
       at: replay.endedAt ?? this.clock.now(),
     };
   }
