@@ -2,11 +2,18 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
   aSearch,
   aSet,
+  endOf,
+  FINGERPRINT,
   later,
+  measuresOf,
   NOW,
+  PASSED,
+  REFERENCE_MET,
   replayedAs,
   replayFor,
+  runIds,
   searchRunIds,
+  slots,
 } from '@replays/domain/replays.fake-spec';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { scoresOf } from '@replays/domain/services/search-scores';
@@ -35,16 +42,24 @@ const searchWith = (): Search => {
       ids,
       true,
     )
-    .acceptProposal(RUN_ONE, {
-      candidateId: CandidateId.of('candidate_terse'),
-      name: CandidateName.searched('terse'),
-      replayId: ReplayId.of('replay_terse'),
-    })
-    .acceptProposal(RUN_ONE, {
-      candidateId: CandidateId.of('candidate_wordy'),
-      name: CandidateName.searched('wordy'),
-      replayId: ReplayId.of('replay_wordy'),
-    });
+    .acceptProposal(
+      RUN_ONE,
+      {
+        candidateId: CandidateId.of('candidate_terse'),
+        name: CandidateName.searched('terse'),
+        replayId: ReplayId.of('replay_terse'),
+      },
+      null,
+    )
+    .acceptProposal(
+      RUN_ONE,
+      {
+        candidateId: CandidateId.of('candidate_wordy'),
+        name: CandidateName.searched('wordy'),
+        replayId: ReplayId.of('replay_wordy'),
+      },
+      null,
+    );
 };
 
 describe('scoresOf', () => {
@@ -385,6 +400,58 @@ describe('scoresOf, regressions', () => {
       heldOut: null,
       total: null,
     });
+  });
+
+  it('compares a candidate with a seed stopped at its ceiling on the runs it reached, rather than reading no regressions at all', () => {
+    const search = searchWith();
+    const [first, second] = search.split.searchedRuns;
+    const started = replayFor(
+      SET,
+      'replay_seed',
+      'candidate_live',
+      null,
+      true,
+      3,
+    );
+    const reserved = started.reserving(slots(SET.runs.length), runIds());
+    const seed = reserved.entries
+      .flatMap((each) => (each.run ? [each] : []))
+      .reduce((built, entry) => {
+        const run = present(entry.run);
+
+        return built
+          .confirm(run, FINGERPRINT, NOW)
+          .recordRunEnd(
+            run,
+            endOf(entry.original.equals(first) ? 'failed' : 'completed'),
+          )
+          .recordReview(run, PASSED, null, later(1))
+          .measure(run, measuresOf(20, 60_000, 10), later(2))
+          .recordVerdict(run, REFERENCE_MET, later(3));
+      }, reserved)
+      .ceilingReachedAt(later(4));
+    const terse = replayedAs(
+      replayFor(
+        SET,
+        'replay_terse',
+        'candidate_terse',
+        search.split.searchedRuns,
+      ),
+      (original) =>
+        original === first.value || original === second.value
+          ? 'failed'
+          : 'completed',
+    );
+
+    expect(seed.current).toBe('ceiling-reached');
+
+    const [terseScores] = scoresOf(
+      search,
+      [seed.outcome(), terse.outcome()],
+      0.05,
+    ).candidates;
+
+    expect(terseScores.regressions.searched).not.toBeNull();
   });
 
   it('counts no searched regressions while the seed’s replay is still running', () => {

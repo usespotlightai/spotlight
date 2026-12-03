@@ -16,7 +16,10 @@ import type {
   PullRequestSize,
   PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
-import { ignoredAsBot } from '@github/domain/services/pull-request-activity-policy';
+import {
+  ignoredAsBot,
+  labelledWithOpening,
+} from '@github/domain/services/pull-request-activity-policy';
 import { AuthorAssociation } from '@github/domain/value-objects/author-association.vo';
 import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import {
@@ -81,7 +84,10 @@ interface Payload {
 // no html_url, so the pull request's address is built from the repository's.
 interface CheckSuitePull {
   readonly number?: unknown;
-  readonly base?: { readonly repo?: { readonly id?: unknown } };
+  readonly base?: {
+    readonly ref?: unknown;
+    readonly repo?: { readonly id?: unknown };
+  };
 }
 
 interface DetailsPayload {
@@ -108,6 +114,7 @@ interface Pull extends DetailsPayload {
   readonly changed_files?: unknown;
   readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
   readonly base?: { readonly sha?: unknown };
+  readonly labels?: readonly { readonly name?: unknown }[];
 }
 
 interface CommentPayload {
@@ -121,6 +128,7 @@ interface CommentPayload {
   readonly start_line?: unknown;
   readonly original_start_line?: unknown;
   readonly subject_type?: unknown;
+  readonly commit_id?: unknown;
 }
 
 interface ReviewComment {
@@ -227,27 +235,29 @@ const sentByBot = (payload: Payload): boolean =>
   payload.comment?.user?.type === 'Bot' ||
   payload.review?.user?.type === 'Bot';
 
+const checkSuitePullOf = (payload: Payload): CheckSuitePull | null => {
+  const repositoryId = at(payload.repository?.id);
+
+  return repositoryId === null
+    ? null
+    : ((payload.check_suite?.pull_requests ?? []).find(
+        (each) => at(each.base?.repo?.id) === repositoryId,
+      ) ?? null);
+};
+
 const checkSuiteOf = (payload: Payload): CheckSuite | null => {
   const id = at(payload.check_suite?.id);
   const repository = text(payload.repository?.full_name);
+  const base = text(checkSuitePullOf(payload)?.base?.ref);
 
   return id !== null && repository !== null && repository !== ''
-    ? { id, repository }
+    ? { id, repository, base: nonEmpty(base) ? base : null }
     : null;
 };
 
 const checkSuitePullRequestOf = (payload: Payload): string | null => {
-  const repository = payload.repository;
-  const repositoryId = at(repository?.id);
-  const home = text(repository?.html_url)?.replace(/\/+$/, '');
-
-  if (repositoryId === null) {
-    return null;
-  }
-
-  const pulls = payload.check_suite?.pull_requests ?? [];
-  const pull =
-    pulls.find((each) => at(each.base?.repo?.id) === repositoryId) ?? null;
+  const home = text(payload.repository?.html_url)?.replace(/\/+$/, '');
+  const pull = checkSuitePullOf(payload);
   const number = at(pull?.number);
 
   return nonEmpty(home) && number !== null ? `${home}/pull/${number}` : null;
@@ -285,6 +295,28 @@ const checkSuiteCompleted = (payload: Payload): WebhookEvent[] => {
   ];
 };
 
+const labelsOnOpening = (
+  payload: Payload,
+  opening: PullRequestActivity,
+): PullRequestActivity[] =>
+  opening.activity === 'opened'
+    ? (payload.pull_request?.labels ?? []).flatMap((each) => {
+        const label = text(each.name)?.trim();
+
+        return nonEmpty(label)
+          ? [
+              {
+                ...opening,
+                activity: 'labelled' as const,
+                label,
+                labelledWithOpening: payload.action === 'opened',
+                ignoredAsBot: ignoredAsBot('labelled', opening.sentByBot),
+              },
+            ]
+          : [];
+      })
+    : [];
+
 const pullRequestActivity = (
   event: string | undefined,
   payload: Payload,
@@ -315,6 +347,12 @@ const pullRequestActivity = (
       activity === 'labelled'
         ? (text(payload.label?.name)?.trim() ?? null)
         : null,
+    labelledWithOpening:
+      activity === 'labelled' &&
+      labelledWithOpening(
+        writtenAt(payload.pull_request?.created_at),
+        writtenAt(payload.pull_request?.updated_at),
+      ),
     details:
       detailsOf(payload.pull_request, mergedIn(payload)) ??
       detailsOf(payload.issue, mergedIn(payload)),
@@ -324,6 +362,7 @@ const pullRequestActivity = (
     sentByBot: sentByBot(payload),
     checkSuite: checkSuiteOf(payload),
     failedChecks: [],
+    baseChecks: null,
     closedAt:
       activity === 'merged' || activity === 'closed-unmerged'
         ? closedAtOf(activity === 'merged' ? 'merged' : 'closed', {
@@ -333,7 +372,12 @@ const pullRequestActivity = (
         : null,
   };
 
-  return [{ kind: 'pull-request-activity', activity: read }];
+  return [read, ...labelsOnOpening(payload, read)].map(
+    (each): WebhookEvent => ({
+      kind: 'pull-request-activity',
+      activity: each,
+    }),
+  );
 };
 
 const counted = (value: unknown): number | null =>
@@ -481,6 +525,7 @@ const reviewComment = (payload: Payload): WebhookEvent[] => {
           .isOutside,
         byBot: comment.user?.type === 'Bot',
         writtenAt: writtenAt(comment.created_at),
+        commitId: text(comment.commit_id),
       },
       snapshot: snapshotOf(payload),
     },
@@ -677,6 +722,7 @@ const pullRequestReviewed = (payload: Payload): WebhookEvent[] => {
       byBot: review.user?.type === 'Bot',
       outside: AuthorAssociation.of(text(review.author_association)).isOutside,
       submittedAt: writtenAt(review.submitted_at),
+      commitId: text(review.commit_id),
     },
   ];
 };

@@ -1,0 +1,3 @@
+ALTER TABLE "pattern" ADD COLUMN "search_refused_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_refusal_reason" text;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_search_refusal_while_surfaced" CHECK (("pattern"."search_refused_at" is null) = ("pattern"."search_refusal_reason" is null) and ("pattern"."search_refused_at" is null or "pattern"."state" = 'surfaced'));

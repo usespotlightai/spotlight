@@ -570,7 +570,8 @@ describe('a run that asks a person', () => {
     expect(await awaitedTurnsOf(runId)).toEqual([
       { runId, taskId, attempt: 1, handsOver: true },
     ]);
-    expect((await deliveredTo(runId, TASK_TURN_AWAITED, 2)).sort()).toEqual([
+    expect((await deliveredTo(runId, TASK_TURN_AWAITED, 3)).sort()).toEqual([
+      'change-review.draft-settled-stacks-on-turn-awaited',
       'change-review.signal-review-awaited',
       'memory.check-proposed-memories-for-duplicates-when-run-waits',
     ]);
@@ -648,6 +649,32 @@ describe('a run that asks a person', () => {
       .set(TEST_USER_HEADER, team.owner.value)
       .send({ body: 'Drain the default one.' })
       .expect((response) => expect(response.status).toBeLessThan(300));
+
+    const requeued = await runIn(runId, 'queued');
+    expect(requeued.attempt).toBe(2);
+
+    const next = await claimed(runId);
+    const pending = bodyOf<PendingMessage[]>(
+      await runner(next).get(`/api/runs/${runId}/messages`).expect(200),
+    );
+    expect(pending.map((each) => each.body)).toEqual([
+      'Drain the default one.',
+    ]);
+  });
+
+  it('takes a message to the task as the answer to the run it waits on, as the run chat does (R8-7)', async () => {
+    const { taskId, runId } = await aTaskWithLeasedRun();
+    const token = await claimed(runId);
+    await runner(token)
+      .post(`/api/runs/${runId}/completion`, askingForReview)
+      .expect(204);
+    await inboxItemOf(taskId);
+
+    await http()
+      .post(`/api/teams/${team.teamId.value}/tasks/${taskId}/messages`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({ body: 'Drain the default one.' })
+      .expect(200);
 
     const requeued = await runIn(runId, 'queued');
     expect(requeued.attempt).toBe(2);

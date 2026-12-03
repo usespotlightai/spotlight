@@ -3,9 +3,13 @@ import type {
   RequesterLabel,
   RunRequesterLabelSource,
   RunRequesterLabelsPort,
+  RunRequesterPurposesPort,
 } from '@runs/application/ports/run-requester-labels.port';
+import { requesterRefOf } from '@runs/application/ports/run-requester-labels.port';
 
-export class RunRequesterLabels implements RunRequesterLabelsPort {
+export class RunRequesterLabels
+  implements RunRequesterLabelsPort, RunRequesterPurposesPort
+{
   private readonly sources = new Map<string, RunRequesterLabelSource>();
 
   register(source: RunRequesterLabelSource): void {
@@ -32,5 +36,11 @@ export class RunRequesterLabels implements RunRequesterLabelsPort {
     );
 
     return new Map(labelled.flatMap((labels) => [...labels]));
+  }
+
+  async purposeOf(requester: LabelledRequester): Promise<string | null> {
+    const labels = await this.labelsOf([requester]);
+
+    return labels.get(requesterRefOf(requester))?.purpose ?? null;
   }
 }

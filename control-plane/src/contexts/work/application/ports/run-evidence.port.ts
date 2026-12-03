@@ -17,6 +17,18 @@ export interface EvidencedHunk {
   readonly lines: readonly string[];
 }
 
+/** Where a run handed its task: to a person, to the station named (null where nothing names it now), or on to the end of its line. */
+type EvidencedHandedTo =
+  | { readonly kind: 'person' }
+  | { readonly kind: 'station'; readonly name: string | null }
+  | { readonly kind: 'onward' };
+
+/** The note a run left on its task when it handed it over, and where it handed it. */
+export interface EvidencedHandover {
+  readonly note: string;
+  readonly to: EvidencedHandedTo;
+}
+
 export interface EvidencedRun {
   readonly runId: string;
   readonly taskId: string;
@@ -29,6 +41,8 @@ export interface EvidencedRun {
   readonly hunks: readonly EvidencedHunk[];
   /** The tools of the station that its trial left out, so that the run could not call them. */
   readonly blockedTools: readonly string[];
+  /** The handover the run made on its task; null for a trial, whose handover never reached the task, or a run that made none. */
+  readonly handover: EvidencedHandover | null;
 }
 
 export interface RunEvidencePort {

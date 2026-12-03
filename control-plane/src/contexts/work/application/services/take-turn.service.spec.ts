@@ -1,3 +1,7 @@
+import type {
+  JournalStep,
+  RunJournal,
+} from '@runs/application/contracts/run-journal.contract';
 import type { TurnFacts } from '@runs/application/ports/run-turns.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -30,6 +34,7 @@ import type {
   TaskViewDto,
   TaskViewsPort,
 } from '@work/application/ports/task-views.port';
+import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import { LineResuming } from '@work/application/services/line-resuming.service';
 import {
@@ -214,6 +219,7 @@ interface Turning {
   readonly task?: Task | (() => Task | null) | null;
   readonly lastWords?: string;
   readonly files?: FilesLoader;
+  readonly attempts?: RunJournal[];
 }
 
 const turning = (over: Turning = {}) => {
@@ -240,15 +246,19 @@ const turning = (over: Turning = {}) => {
     add: async () => undefined,
     save: async () => undefined,
   };
+  const journals = partial<RunJournalReaderPort>({
+    attemptsOfRun: async () => over.attempts ?? [],
+  });
+  const readings = runJournalReadings({
+    lastWordsIn: () => over.lastWords ?? null,
+  });
   const taking = new TakeTurn(
     held.turns,
     held.runs,
     dispatches,
     taskStore,
     partial<LineMapsPort>({ findByStation: async () => line() }),
-    partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => [],
-    }),
+    journals,
     partial<TaskViewsPort>({ of: async () => TASK_VIEW }),
     {
       listens: async () => true,
@@ -271,7 +281,7 @@ const turning = (over: Turning = {}) => {
       clock,
       pullRequestChecks(),
     ),
-    runJournalReadings({ lastWordsIn: () => over.lastWords ?? null }),
+    readings,
     resumingWith(held.runs, dispatches),
     new LineResuming(
       { placementsAt: async () => [] },
@@ -279,6 +289,7 @@ const turning = (over: Turning = {}) => {
       { runIdFor: async () => RunId.of('run_2') },
       clock,
     ),
+    new ClaimEvidence(journals, readings),
   );
 
   return {
@@ -464,6 +475,78 @@ describe('TakeTurn', () => {
     expect(turn.runs.finish).toHaveBeenCalledWith(RUN, 1);
     expect(turn.tasks[0]?.stationId.value).toBe('station_2');
     expect(turn.tasks[0]?.currentRunId?.value).toBe('run_2');
+  });
+
+  describe('a note that says checks pass (R8-23)', () => {
+    const ranTests = (command: string, output: string): RunJournal =>
+      partial<RunJournal>({
+        attempt: 1,
+        steps: [
+          partial<JournalStep>({
+            kind: 'tool',
+            tool: 'execute',
+            status: 'completed',
+            text: command,
+            input: JSON.stringify({ command }),
+            output,
+            detail: null,
+            change: null,
+          }),
+        ],
+      });
+    const claiming = handingOver(
+      'deploy',
+      'Sorted by name. `npm run typecheck` and `npm test` pass.',
+    );
+
+    it('tells the next station what the run’s commands do not show', async () => {
+      const turn = turning({
+        task: claimedByTheRun(),
+        attempts: [
+          ranTests(
+            'npm test 2>&1 | tail -8',
+            [
+              ' RUN  v5.1.2 /workspace/cli',
+              '',
+              '',
+              ' Test Files  24 passed (24)',
+              '      Tests  462 passed (462)',
+              '   Start at  04:20:45',
+              '   Duration  1.40s',
+            ].join('\n'),
+          ),
+        ],
+      });
+
+      await turn.take(claiming);
+
+      expect(turn.tasks[0]?.stationId.value).toBe('station_2');
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        [
+          'Sorted by name. `npm run typecheck` and `npm test` pass.',
+          '',
+          '**Spotlight could not confirm this note’s checks from the run’s commands.**',
+          '- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.',
+          '- It says the typecheck passes, but the run ran no typecheck command Spotlight recognises.',
+          'Run them again before relying on the note.',
+        ].join('\n'),
+      );
+    });
+
+    it('adds nothing where the run’s last commands show the checks passing', async () => {
+      const turn = turning({
+        task: claimedByTheRun(),
+        attempts: [
+          ranTests('npm run typecheck && npm test', 'Tests  462 passed'),
+        ],
+      });
+
+      await turn.take(claiming);
+
+      expect(firstOf(turn.tasks[0]?.notes ?? [])?.body.value).toBe(
+        'Sorted by name. `npm run typecheck` and `npm test` pass.',
+      );
+    });
   });
 
   describe('a turn a person drives', () => {

@@ -192,6 +192,10 @@ const refusalOf = (
           403,
           `Task ${task.id} waits for its team. The first answer assigns the task, so only a member of the team can answer it. ${NOT_ON_THE_TEAM}`,
         ],
+    'awaits-decision': [
+      409,
+      'The task’s run waits for a person to decide on an approval, which a message cannot answer.',
+    ],
     'not-acting': [
       403,
       'You are not a member of this team. Only team members and workspace admins can change its tasks.',

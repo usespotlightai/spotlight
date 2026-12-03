@@ -40,6 +40,7 @@ const said = (text: string) =>
     text,
     place: null,
     pair: null,
+    reviewedHead: null,
     notePosition: 1,
     author: UserId.of('user_1'),
     at: NOW,
@@ -147,6 +148,30 @@ describe('the brief of a maintenance task', () => {
 
     expect(brief).toContain(
       'The agents on this line were corrected 1 time on 1 task for the same thing:',
+    );
+  });
+
+  it('says which change possibly fixed the corrections before, and has the agent check it first', () => {
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Check for null first')],
+      NAMES,
+      null,
+      {
+        corrections: 2,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 4,
+      },
+    );
+
+    expect(brief).toContain(
+      '## Addressed before\n\nThe corrections above were fixed on their task in https://github.com/acme/api/pull/135. No one has corrected the same mistake on the 4 tasks merged since at the same stations.\nFirst find out whether that change removed the cause.',
+    );
+    expect(brief.indexOf('## Addressed before')).toBeLessThan(
+      brief.indexOf('## What to change'),
+    );
+    expect(maintenanceBrief(PATTERN, [said('x')], NAMES, null)).not.toContain(
+      '## Addressed before',
     );
   });
 
@@ -570,6 +595,24 @@ describe('the brief of a maintenance task for a usage pattern', () => {
     expect(brief).toContain('`spotlight/line-core-delivery.tf`');
     expect(brief.slice(brief.indexOf('## Done when'))).toContain(
       'If you review this task:',
+    );
+  });
+
+  it('has the fix committed before the History check, and has the reviewer read the check Spotlight posts on the pull request', () => {
+    const brief = maintenanceBrief(PATTERN, [said('x')], NAMES, SOURCE);
+    const done = brief.slice(brief.indexOf('## Done when'));
+
+    expect(done).toContain(
+      'Commit the fix before you run the check, and run it again after each new commit.',
+    );
+    expect(done).toContain(
+      'If you review this task: Spotlight posts the check `Spotlight: fix removes the cause` on the head of the pull request',
+    );
+    expect(done).toContain('Do not pass a change whose check failed.');
+    expect(
+      usageMaintenanceBrief('checks-after-hand-over', CHECKS, null, null),
+    ).toContain(
+      'CI and a review show that the change works, not that it removes the cause.',
     );
   });
 });

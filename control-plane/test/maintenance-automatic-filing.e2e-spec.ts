@@ -1,0 +1,223 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  LINES,
+  type LinesPort,
+  type MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import {
+  type FiledMaintenanceTask,
+  WORK,
+  type WorkPort,
+} from '@maintenance/application/ports/work.port';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import type { INestApplication } from '@nestjs/common';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { SystemClock } from '@platform/time/system-clock';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp } from './support/app';
+import { eventually } from './support/eventually';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+class ShiftedClock implements ClockPort {
+  readonly #system = new SystemClock();
+  #shiftMs = 0;
+
+  now(): Date {
+    return new Date(this.#system.now().getTime() + this.#shiftMs);
+  }
+
+  sleep(ms: number, cancelled?: AbortSignal): Promise<void> {
+    return this.#system.sleep(ms, cancelled);
+  }
+
+  shifted(ms: number): void {
+    this.#shiftMs += ms;
+  }
+}
+
+const clock = new ShiftedClock();
+
+const filed: FiledMaintenanceTask[] = [];
+
+const work = partial<WorkPort>({
+  file: async (task) => {
+    filed.push(task);
+    return TaskId.of(randomUUID());
+  },
+  completedTask: async () => null,
+});
+
+const STATION = { id: StationId.of(randomUUID()), name: 'Implementation' };
+
+let maintained: MaintainedLine | null = null;
+
+const lines: LinesPort = {
+  line: async (lineId) =>
+    maintained?.id.equals(lineId) === true ? maintained : null,
+  all: async () => (maintained ? [maintained] : []),
+};
+
+let app: INestApplication;
+let team: CreatedTeam;
+let patterns: PatternRepository;
+
+// A pattern of a tool call that fails on the given number of tasks: the more tasks, the higher it ranks.
+const surfaced = async (
+  tasks: number,
+  error = 'bash exited with status 1',
+): Promise<PatternId> => {
+  const now = clock.now();
+  const key = randomUUID();
+  const pattern = Pattern.ofFinding({
+    id: PatternId.of(randomUUID()),
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: team.line.id,
+    now,
+    surfaces: true,
+    finding: UsageFinding.of({
+      detector: 'failing-tool-call',
+      stationId: STATION.id,
+      subject: JSON.stringify(['bash', null, `${error} ${key}`]),
+      proposal:
+        'Fix what makes bash fail in the runs: the tool config, a setup step, or how the repository says to use it',
+      summary: `Implementation runs fail bash on ${tasks} tasks in 14 days (${key})`,
+      measure: { value: tasks, threshold: 3, unit: 'tasks', currency: null },
+      runs: tasks,
+      tasks,
+      from: new Date(now.getTime() - 30 * HOUR_MS),
+      to: new Date(now.getTime() - HOUR_MS),
+      agentFingerprint: null,
+      facts: [{ label: 'Tool', value: 'bash' }],
+      examples: [
+        {
+          runId: RunId.of(`run_${key}`),
+          taskId: TaskId.of(`task_${key}`),
+          beganAt: new Date(now.getTime() - HOUR_MS),
+          note: 'Failed, then 2 more steps',
+          output: null,
+          steps: [],
+        },
+      ],
+      namedTasks: [],
+    }),
+  });
+
+  await patterns.add(pattern);
+  return pattern.id;
+};
+
+const stateOf = async (id: PatternId): Promise<string | undefined> =>
+  (await patterns.find(id))?.state;
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module
+      .overrideProvider(WORK)
+      .useValue(work)
+      .overrideProvider(LINES)
+      .useValue(lines)
+      .overrideProvider(CLOCK)
+      .useValue(clock),
+  );
+  patterns = app.get<PatternRepository>(PATTERNS);
+  team = await createTeam(
+    app.get(DRIZZLE),
+    app.get(DrizzleTaskRepository),
+    `auto-filing-${randomUUID().slice(0, 8)}`,
+  );
+  maintained = {
+    id: team.line.id,
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    name: 'Lab',
+    repositories: ['acme/api'],
+    enabled: true,
+    files: true,
+    searches: false,
+    maxOpen: 1,
+    needsStation: false,
+    station: STATION,
+    stations: [STATION],
+    source: null,
+  };
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('a line that files maintenance tasks itself', () => {
+  it('files the highest ranked waiting pattern once a slot frees, and fills a slot on its sweep, never filing one twice', async () => {
+    const first = await surfaced(3);
+    await eventually(async () => (await stateOf(first)) === 'filed');
+
+    const lower = await surfaced(3);
+    const higher = await surfaced(5);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(await stateOf(lower)).toBe('surfaced');
+    expect(await stateOf(higher)).toBe('surfaced');
+    expect(filed).toHaveLength(1);
+
+    const fixTask = (await patterns.find(first))?.fixedIn;
+    if (!fixTask) {
+      throw new Error('the first pattern went to no task');
+    }
+    await app.get(FollowThrough).taskDismissed(fixTask);
+
+    await eventually(async () => (await stateOf(higher)) === 'filed');
+    expect(await stateOf(lower)).toBe('surfaced');
+
+    maintained = maintained && { ...maintained, maxOpen: 2 };
+    clock.shifted(2 * HOUR_MS);
+    await app.get(FollowThrough).processDue();
+
+    expect(await stateOf(lower)).toBe('filed');
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(filed).toHaveLength(3);
+    expect(filed.every((each) => each.filedBy === null)).toBe(true);
+  }, 60_000);
+});
+
+describe('a line that searches by itself', () => {
+  it('asks a station search for a pattern about the station config as Spotlight, and keeps why the station refused it while the pattern waits', async () => {
+    maintained = maintained && { ...maintained, searches: true, maxOpen: 10 };
+    const tasksBefore = filed.length;
+
+    const missing = await surfaced(4, 'No such tool available: bash.');
+
+    await eventually(
+      async () => (await patterns.find(missing))?.searchRefusal !== null,
+    );
+
+    const waiting = await patterns.find(missing);
+
+    expect(waiting).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      searchClaimedAt: null,
+      searchRefusal: { reason: 'The station is no longer on the line.' },
+    });
+    expect(filed).toHaveLength(tasksBefore);
+  }, 60_000);
+});

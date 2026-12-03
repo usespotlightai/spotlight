@@ -299,6 +299,26 @@ export class ProvisionWork {
     });
     const settled = this.#settled.isSettledWith(workspaceId.value, inputs);
 
+    await this.sweep(workspaceId, place, more, {
+      sweeps: this.#reviewWorkSweeps,
+      notesWaits: false,
+      page: async (from: ReviewWorkCursor | null) => {
+        const awaiting = await this.reviewWork.awaiting(
+          workspaceId,
+          this.clock.now(),
+          { after: from, max: PAGE },
+        );
+
+        return {
+          read: awaiting.waiting.length,
+          found: awaiting.waiting.map((waiting) =>
+            this.provisionableReviewWork(waiting),
+          ),
+          next: awaiting.next,
+        };
+      },
+    });
+
     const runsSwept: Swept = settled
       ? 'none'
       : await this.sweep(workspaceId, place, more, {
@@ -327,27 +347,6 @@ export class ProvisionWork {
             };
           },
         });
-    const runsPlaced = placed.length;
-
-    await this.sweep(workspaceId, place, more, {
-      sweeps: this.#reviewWorkSweeps,
-      notesWaits: false,
-      page: async (from: ReviewWorkCursor | null) => {
-        const awaiting = await this.reviewWork.awaiting(
-          workspaceId,
-          this.clock.now(),
-          { after: from, max: PAGE },
-        );
-
-        return {
-          read: awaiting.waiting.length,
-          found: awaiting.waiting.map((waiting) =>
-            this.provisionableReviewWork(waiting),
-          ),
-          next: awaiting.next,
-        };
-      },
-    });
 
     await awaitAll(
       placed.map(async ({ provisionable, fitting }) => {
@@ -376,7 +375,7 @@ export class ProvisionWork {
 
     await this.waits.note(waiting, this.clock.now());
 
-    if (runsSwept === 'whole-queue' && runsPlaced === 0) {
+    if (runsSwept === 'whole-queue' && placed.length === 0) {
       this.#settled.settle(workspaceId.value, inputs);
     } else {
       this.#settled.forget(workspaceId.value);

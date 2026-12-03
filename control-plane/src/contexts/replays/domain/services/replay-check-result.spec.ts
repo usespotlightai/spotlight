@@ -160,6 +160,15 @@ describe('evaluationOf', () => {
     });
   });
 
+  it('is undecided as soon as its replay stopped, though its baseline still runs', () => {
+    const stopped = candidate().stop(NOW, BY, 'requested');
+    const running = replayFor(SET, 'replay_base', 'candidate_live', null, true);
+
+    expect(
+      evaluationOf(checkOf(), stopped.outcome(), running.outcome(), false),
+    ).toMatchObject({ result: 'undecided', because: 'stopped' });
+  });
+
   it('runs while the baseline it waits for is still being started, and is undecided once none will come', () => {
     const finished = replayedAs(candidate(), () => 'completed');
 

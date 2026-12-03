@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
@@ -14,6 +15,7 @@ export interface RefusalDetail {
   readonly requestLimit?: RequestLimit;
   readonly warning?: SearchWarning | null;
   readonly claimFlips?: readonly ClaimFlips[];
+  readonly shortfall?: CeilingShortfall | null;
 }
 
 const NO_DETAIL: RefusalDetail = {};
@@ -59,9 +61,54 @@ const judgeUnstable = (detail: RefusalDetail): string => {
   return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
 };
 
+const replayOffLive = (warning: SearchWarning | null | undefined): string => {
+  if (warning?.kind !== 'replay-off-live') {
+    return advised('replay-off-live');
+  }
+
+  const [said, asked] = SKIP_ADVICE['replay-off-live'];
+
+  return `${said} People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}. Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}. ${asked}`;
+};
+
+const replayUncalibrated = (
+  warning: SearchWarning | null | undefined,
+): string => {
+  if (warning?.kind !== 'replay-uncalibrated') {
+    return advised('replay-uncalibrated');
+  }
+
+  const [said, asked] = SKIP_ADVICE['replay-uncalibrated'];
+
+  return warning.tasks < warning.minTasks
+    ? `${said} The replay set has ${warning.tasks} tasks; Spotlight needs at least ${warning.minTasks} replayed twice. ${asked}`
+    : `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. ${asked}`;
+};
+
+const money = (amount: {
+  readonly amount: number;
+  readonly currency: string;
+}) => `${amount.amount.toFixed(2)} ${amount.currency}`;
+
+const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
+  if (!shortfall) {
+    return advised('ceiling-too-low');
+  }
+
+  const [, asked] = SKIP_ADVICE['ceiling-too-low'];
+
+  return `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed. Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
+};
+
 const REASONS: Readonly<
   Record<
-    Exclude<StationChangeRefusal, 'monthly-ceiling' | 'judge-unstable'>,
+    Exclude<
+      StationChangeRefusal,
+      | 'monthly-ceiling'
+      | 'judge-unstable'
+      | 'replay-off-live'
+      | 'replay-uncalibrated'
+    >,
     string
   >
 > = {
@@ -84,6 +131,8 @@ const REASONS: Readonly<
   'ceiling-too-low': advised('ceiling-too-low'),
   noisy: advised('noisy'),
   'flaky-checks': advised('flaky-checks'),
+  calibrating:
+    'A replay of the live config is measuring whether replays at this station track how its runs went live. Spotlight searches once it ends.',
   'no-headroom':
     'The live config already does about as well as the best past runs on the replay set. A change cannot show a gain.',
 };
@@ -104,6 +153,15 @@ export const stationChangeRefusalReason = (
 
   if (refusal === 'request-limit') {
     return requestLimit(detail.requestLimit);
+  }
+  if (refusal === 'ceiling-too-low') {
+    return ceilingTooLow(detail.shortfall);
+  }
+  if (refusal === 'replay-off-live') {
+    return replayOffLive(detail.warning);
+  }
+  if (refusal === 'replay-uncalibrated') {
+    return replayUncalibrated(detail.warning);
   }
 
   return refusal === 'judge-unstable'

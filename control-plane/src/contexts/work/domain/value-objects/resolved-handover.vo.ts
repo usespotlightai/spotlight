@@ -1,7 +1,7 @@
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
 import type { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
-import type { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 
 interface HandoverNote {
   readonly body: TaskNoteBody;
@@ -20,6 +20,22 @@ export type ResolvedHandover =
   | (HandoverNote & { readonly kind: 'pass'; readonly stationId: StationId });
 
 export const ResolvedHandover = {
+  /** Adds what Spotlight found under the note, which the next station and people read alike. */
+  withNotice: (
+    handover: ResolvedHandover,
+    notice: string | null,
+  ): ResolvedHandover => {
+    if (notice === null) {
+      return handover;
+    }
+
+    const body = TaskNoteBody.of(`${handover.body.value}\n\n${notice}`);
+
+    return handover.kind === 'pass'
+      ? { ...handover, body, account: body }
+      : { ...handover, body };
+  },
+
   suggestsClosing: (handover: ResolvedHandover): boolean =>
     handover.kind === 'review' && handover.suggestsClosing,
 

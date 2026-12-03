@@ -14,9 +14,11 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
   type PersonNote,
+  type ProducingRun,
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -36,7 +38,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
@@ -50,8 +52,6 @@ const HOUR = 60 * 60 * 1000;
 
 const ago = (hours: number) =>
   new Date(Date.now() - hours * HOUR).toISOString();
-
-const INSTALLATION = randomInt(1_000_000, 9_000_000);
 
 const REASON =
   'Raising the default timeout hides slow tests instead of fixing them. The two slow tests already have their own timeouts.';
@@ -80,6 +80,7 @@ interface LineBody {
 
 class FakeWork implements WorkPort {
   readonly tasks = new Map<string, CorrectedTask>();
+  readonly completed = new Map<string, CompletedTask>();
   readonly notes = new Map<string, PersonNote>();
   readonly filedIds: TaskId[] = [];
   readonly pullRequests = new Map<string, TaskId>();
@@ -88,6 +89,10 @@ class FakeWork implements WorkPort {
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
     return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    return this.completed.get(taskId.value) ?? null;
   }
 
   async taskWithPullRequest(
@@ -119,6 +124,10 @@ class FakeWork implements WorkPort {
       : null;
   }
 
+  async producingRuns(): Promise<ProducingRun[]> {
+    return [];
+  }
+
   async runBefore() {
     return null;
   }
@@ -144,6 +153,10 @@ class FakeWork implements WorkPort {
   async note(): Promise<void> {}
 
   async mergedPullRequests() {
+    return [];
+  }
+
+  async tasksMergedAt() {
     return [];
   }
 }
@@ -185,6 +198,7 @@ let team: CreatedTeam;
 let work: FakeWork;
 let lines: FakeLines;
 let repository: string;
+let installation: number;
 
 const urlOf = (number: number) =>
   `https://github.com/${repository}/pull/${number}`;
@@ -215,7 +229,7 @@ const deliver = (event: string, body: Record<string, unknown>) =>
   app.get<GitHubWebhooksPort>(GITHUB_WEBHOOKS).receive({
     headers: { 'x-github-event': event },
     body: {
-      installation: { id: INSTALLATION },
+      installation: { id: installation },
       repository: { full_name: repository },
       ...body,
     },
@@ -289,6 +303,9 @@ beforeAll(async () => {
       .useValue(grouper),
   );
   db = app.get(DRIZZLE);
+});
+
+beforeEach(async () => {
   team = await createTeam(
     db,
     app.get(DrizzleTaskRepository),
@@ -298,9 +315,10 @@ beforeAll(async () => {
   await db
     .insert(schema.lineRepository)
     .values({ lineId: team.line.id.value, repository });
+  installation = randomInt(1_000_000, 9_000_000);
   await db.insert(schema.githubConnection).values({
     workspaceId: team.workspaceId.value,
-    installationId: String(INSTALLATION),
+    installationId: String(installation),
     version: 1,
   });
   const build = { id: StationId.of(randomUUID()), name: 'Build' };
@@ -314,6 +332,7 @@ beforeAll(async () => {
     repositories: [repository],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: build,
@@ -326,127 +345,143 @@ afterAll(async () => {
   await app.close();
 });
 
+const REVERTED_BY = [
+  {
+    made: 'with the revert button of GitHub',
+    title: 'Revert "Raise the default test timeout to 30s"',
+    body: () => `Reverts ${repository}#155\n\n${REASON}`,
+  },
+  {
+    made: 'with git revert of the squash commit',
+    title: 'Revert "Raise the default test timeout to 30s (#155)"',
+    body: () => REASON,
+  },
+];
+
 describe('maintenance after a person reverts the fix of a pattern', () => {
-  it('sends the pattern back to the team with the reason of the revert, counts the filing as closed, and raises a notice', async () => {
-    const first = correctedTask();
-    const second = correctedTask();
-    await said(first, 1, 'The migration test timed out again');
-    await said(first, 2, 'Give the slow migration test more time');
-    await said(second, 1, 'The migration tests time out under load');
-    await grouped(first, second);
+  it.each(REVERTED_BY)(
+    'sends the pattern back to the team with the reason of the revert, counts the filing as closed, and raises a notice (revert made $made)',
+    async (reverting) => {
+      const first = correctedTask();
+      const second = correctedTask();
+      await said(first, 1, 'The migration test timed out again');
+      await said(first, 2, 'Give the slow migration test more time');
+      await said(second, 1, 'The migration tests time out under load');
+      await grouped(first, second);
 
-    const surfaced = (await linePatterns()).patterns.find(
-      (each) => each.state === 'surfaced',
-    );
-    if (!surfaced) {
-      throw new Error('the pattern did not surface');
-    }
+      const surfaced = (await linePatterns()).patterns.find(
+        (each) => each.state === 'surfaced',
+      );
+      if (!surfaced) {
+        throw new Error('the pattern did not surface');
+      }
 
-    await served(app)
-      .post(
-        `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
-      )
-      .set(TEST_USER_HEADER, team.owner.value)
-      .expect(200);
-    const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
-    if (!fixTask) {
-      throw new Error('no maintenance task was filed');
-    }
-    work.pullRequests.set(urlOf(155), fixTask);
-    work.tasks.set(fixTask.value, {
-      id: fixTask,
-      workspaceId: team.workspaceId,
-      teamId: team.teamId,
-      lineId: work.lineId,
-      title: 'Stop slow migration tests timing out',
-      pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
-    });
+      await served(app)
+        .post(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${surfaced.id}/file`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200);
+      const fixTask = itemAt(work.filedIds, work.filedIds.length - 1);
+      if (!fixTask) {
+        throw new Error('no maintenance task was filed');
+      }
+      work.pullRequests.set(urlOf(155), fixTask);
+      work.tasks.set(fixTask.value, {
+        id: fixTask,
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: work.lineId,
+        title: 'Stop slow migration tests timing out',
+        pullRequests: [{ url: urlOf(155), merged: false, closed: false }],
+      });
 
-    await deliver('pull_request', {
-      action: 'closed',
-      pull_request: mergedPullRequest(155, {
-        title: 'Raise the default test timeout to 30s',
-      }),
-    });
-    const fixing = await drained(async () =>
-      (await linePatterns()).patterns.find(
-        (each) => each.id === surfaced.id && each.state === 'fixing',
-      ),
-    );
-    expect(fixing.fixRevert).toBeNull();
-    expect((await linePatterns()).measures).toMatchObject({
-      filed: 1,
-      merged: 1,
-      closed: 0,
-    });
+      await deliver('pull_request', {
+        action: 'closed',
+        pull_request: mergedPullRequest(155, {
+          title: 'Raise the default test timeout to 30s',
+        }),
+      });
+      const fixing = await drained(async () =>
+        (await linePatterns()).patterns.find(
+          (each) => each.id === surfaced.id && each.state === 'fixing',
+        ),
+      );
+      expect(fixing.fixRevert).toBeNull();
+      expect((await linePatterns()).measures).toMatchObject({
+        filed: 1,
+        merged: 1,
+        closed: 0,
+      });
 
-    await deliver('pull_request', {
-      action: 'closed',
-      pull_request: mergedPullRequest(162, {
-        title: 'Revert "Raise the default test timeout to 30s"',
-        body: `Reverts ${repository}#155\n\n${REASON}`,
-      }),
-    });
+      await deliver('pull_request', {
+        action: 'closed',
+        pull_request: mergedPullRequest(162, {
+          title: reverting.title,
+          body: reverting.body(),
+        }),
+      });
 
-    const reopened = await drained(async () =>
-      (await linePatterns()).patterns.find(
-        (each) => each.id === surfaced.id && each.state === 'surfaced',
-      ),
-    );
-    expect(reopened).toMatchObject({
-      route: null,
-      fixRevert: {
-        pullRequest: urlOf(162),
-        number: 162,
-        reason: REASON,
-        fix: urlOf(155),
-        fixNumber: 155,
-      },
-    });
-    expect((await linePatterns()).measures).toMatchObject({
-      filed: 1,
-      merged: 0,
-      closed: 1,
-    });
+      const reopened = await drained(async () =>
+        (await linePatterns()).patterns.find(
+          (each) => each.id === surfaced.id && each.state === 'surfaced',
+        ),
+      );
+      expect(reopened).toMatchObject({
+        route: null,
+        fixRevert: {
+          pullRequest: urlOf(162),
+          number: 162,
+          reason: REASON,
+          fix: urlOf(155),
+          fixNumber: 155,
+        },
+      });
+      expect((await linePatterns()).measures).toMatchObject({
+        filed: 1,
+        merged: 0,
+        closed: 1,
+      });
 
-    const notice = await drained(async () =>
-      (
-        await db
-          .select()
-          .from(schema.notice)
-          .where(
-            and(
-              eq(schema.notice.teamId, team.teamId.value),
-              eq(schema.notice.form, 'pattern'),
-            ),
-          )
-      ).find((each) => each.subject.includes('fix reverted')),
-    );
-    expect(notice).toMatchObject({
-      link: `insights?tab=patterns&pattern=${surfaced.id}`,
-      headline: 'The fix was reverted in #162',
-      autoResolve: false,
-    });
-    expect(notice.points).toEqual([
-      REASON,
-      'The pattern waits for the team again. File a new task, or dismiss the pattern.',
-    ]);
+      const notice = await drained(async () =>
+        (
+          await db
+            .select()
+            .from(schema.notice)
+            .where(
+              and(
+                eq(schema.notice.teamId, team.teamId.value),
+                eq(schema.notice.form, 'pattern'),
+              ),
+            )
+        ).find((each) => each.subject.includes('fix reverted')),
+      );
+      expect(notice).toMatchObject({
+        link: `insights?tab=patterns&pattern=${surfaced.id}`,
+        headline: 'The fix was reverted in #162',
+        autoResolve: false,
+      });
+      expect(notice.points).toEqual([
+        REASON,
+        'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+      ]);
 
-    const revert = await drained(async () =>
-      (
-        await db
-          .select()
-          .from(schema.correction)
-          .where(
-            and(
-              eq(schema.correction.taskId, fixTask.value),
-              eq(schema.correction.source, 'revert'),
-            ),
-          )
-      ).find(Boolean),
-    );
-    expect(revert.text).toBe(
-      `The change was reverted by ${urlOf(162)}. The reason: ${REASON}`,
-    );
-  });
+      const revert = await drained(async () =>
+        (
+          await db
+            .select()
+            .from(schema.correction)
+            .where(
+              and(
+                eq(schema.correction.taskId, fixTask.value),
+                eq(schema.correction.source, 'revert'),
+              ),
+            )
+        ).find(Boolean),
+      );
+      expect(revert.text).toBe(
+        `The change was reverted by ${urlOf(162)}. The reason: ${REASON}`,
+      );
+    },
+  );
 });

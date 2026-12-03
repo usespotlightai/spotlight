@@ -13,8 +13,16 @@ export interface HookDeliveryPage {
   readonly next: string | null;
 }
 
+export interface HookDeliveryRequest {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: unknown;
+  readonly raw: Uint8Array;
+}
+
 export interface AppHookDeliveriesPort {
   page(cursor: string | null): Promise<HookDeliveryPage>;
 
   redeliver(attemptId: string): Promise<void>;
+
+  requestOf(attemptId: string): Promise<HookDeliveryRequest>;
 }

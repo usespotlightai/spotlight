@@ -95,6 +95,7 @@ import { RecordStationPass } from '@insights/application/services/record-station
 import { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
+import { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
 import { RemeasureConfigChangeOutcomes } from '@insights/application/services/remeasure-config-change-outcomes.service';
 import { RunAcceptance } from '@insights/application/services/run-acceptance.service';
 import { RunOutcomes } from '@insights/application/services/run-outcomes.service';
@@ -107,11 +108,13 @@ import { Lines } from '@insights/infrastructure/acl/lines.adapter';
 import { MemoryUse } from '@insights/infrastructure/acl/memory-use.adapter';
 import { People } from '@insights/infrastructure/acl/people.adapter';
 import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
+import { SpendSources } from '@insights/infrastructure/acl/spend-sources.adapter';
 import { WorkRunOutcomes } from '@insights/infrastructure/acl/work-run-outcomes.adapter';
 import { Work } from '@insights/infrastructure/acl/work.adapter';
 import { INSIGHTS_PAYLOAD_TYPES } from '@insights/infrastructure/events/insights-payload-types';
 import { DrizzleChats } from '@insights/infrastructure/persistence/drizzle/ledgers/chats.ledger';
 import { DrizzleDeletions } from '@insights/infrastructure/persistence/drizzle/ledgers/deletions.ledger';
+import { DrizzleTeamRunSpend } from '@insights/infrastructure/persistence/drizzle/ledgers/team-run-spend.ledger';
 import { DrizzlePullRequestFacts } from '@insights/infrastructure/persistence/drizzle/projections/pull-request-facts.projection';
 import { DrizzleRunFacts } from '@insights/infrastructure/persistence/drizzle/projections/run-facts.projection';
 import { DrizzleFirstSeen } from '@insights/infrastructure/persistence/drizzle/readers/first-seen.reader';
@@ -145,6 +148,10 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import {
+  RUN_REQUESTER_PURPOSES,
+  type RunRequesterPurposesPort,
+} from '@runs/application/ports/run-requester-labels.port';
 import {
   CLOCK,
   type ClockPort,
@@ -228,6 +235,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
   DrizzleTaskActionsRepository,
   DrizzleTaskFailuresRepository,
   DrizzleChats,
+  DrizzleTeamRunSpend,
   DrizzlePullRequestRecordRepository,
   DrizzleTaskChangeShapeRepository,
   DrizzleStationAlertStateRepository,
@@ -583,6 +591,22 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     ) => new RecordChatSpend(work, chats, deletions, transaction),
   },
   {
+    provide: SpendSources,
+    inject: [RUN_REQUESTER_PURPOSES],
+    useFactory: (purposes: RunRequesterPurposesPort) =>
+      new SpendSources(purposes),
+  },
+  {
+    provide: RecordTeamRunSpend,
+    inject: [SpendSources, DrizzleTeamRunSpend, DrizzleDeletions, TRANSACTION],
+    useFactory: (
+      sources: SpendSources,
+      spending: DrizzleTeamRunSpend,
+      deletions: DrizzleDeletions,
+      transaction: TransactionPort,
+    ) => new RecordTeamRunSpend(sources, spending, deletions, transaction),
+  },
+  {
     provide: RecordPullRequests,
     inject: [DrizzlePullRequestRecordRepository, FactRecorder, TRANSACTION],
     useFactory: (
@@ -611,6 +635,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       DrizzlePullRequestRecordRepository,
       DrizzleStationAlertStateRepository,
       DrizzleChats,
+      DrizzleTeamRunSpend,
       DrizzleConfigChangeOutcomeRepository,
       DrizzleConfigChangeOutcomeCommentRepository,
       DrizzleDeletions,
@@ -624,6 +649,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       pullRequests: DrizzlePullRequestRecordRepository,
       alertStates: DrizzleStationAlertStateRepository,
       chats: DrizzleChats,
+      teamRunSpend: DrizzleTeamRunSpend,
       outcomes: DrizzleConfigChangeOutcomeRepository,
       outcomeComments: DrizzleConfigChangeOutcomeCommentRepository,
       deletions: DrizzleDeletions,
@@ -638,6 +664,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
           pullRequests,
           alertStates,
           chats,
+          teamRunSpend,
           outcomes,
           outcomeComments,
         },
@@ -667,6 +694,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       RecordTaskAction,
       RecordChat,
       RecordChatSpend,
+      RecordTeamRunSpend,
       RecordPullRequests,
       RecordChangeShape,
       WatchStations,
@@ -692,6 +720,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       recordingTaskActions: RecordTaskAction,
       chatting: RecordChat,
       spendingInChats: RecordChatSpend,
+      spendingForTeams: RecordTeamRunSpend,
       recording: RecordPullRequests,
       shaping: RecordChangeShape,
       watching: WatchStations,
@@ -715,6 +744,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
           recordingTaskActions,
           chatting,
           spendingInChats,
+          spendingForTeams,
           recording,
           shaping,
           watching,

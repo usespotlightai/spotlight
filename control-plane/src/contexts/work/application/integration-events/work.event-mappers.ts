@@ -47,6 +47,10 @@ import {
   type TaskAssignedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-assigned.integration-event';
 import {
+  TASK_COMPLETED,
+  type TaskCompletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-completed.integration-event';
+import {
   TASK_CONVERSATION_REOPENED,
   type TaskConversationReopenedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-conversation-reopened.integration-event';
@@ -105,6 +109,7 @@ import type { PullRequestReviewTaken } from '@work/domain/events/pull-request-re
 import type { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import type { TaskAsked } from '@work/domain/events/task-asked.event';
 import type { TaskAssigned } from '@work/domain/events/task-assigned.event';
+import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskConversationReopened } from '@work/domain/events/task-conversation-reopened.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
 import type { TaskFailed } from '@work/domain/events/task-failed.event';
@@ -226,6 +231,16 @@ export const WORK_EVENT_MAPPERS = [
     to: event.to.key.value,
     at: event.at.toISOString(),
   })),
+  mapping<TaskCompleted>(
+    'task.completed',
+    (event): TaskCompletedIntegrationEvent => ({
+      kind: TASK_COMPLETED,
+      taskId: event.taskId.value,
+      workspaceId: event.workspaceId.value,
+      stationId: event.stationId.value,
+      at: event.at.toISOString(),
+    }),
+  ),
   mapping<DispatchEnded>(
     'dispatch.ended',
     (event): DispatchEndedIntegrationEvent => ({

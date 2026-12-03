@@ -46,6 +46,7 @@ import {
 import { measuredUsageRow } from './support/run-usages';
 import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
+import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
 import { insertedTaskWithoutEvents } from './support/tasks';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -120,6 +121,8 @@ const clock = new ShiftedClock();
 
 const searches: SearchRoute[] = [];
 
+const progresses = new SearchProgresses();
+
 const routes: RoutesPort = {
   search: async (route) => {
     searches.push(route);
@@ -127,7 +130,8 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
-  progress: async () => ({ state: 'searching' }),
+  progress: async () => progresses.progress(),
+  withdraw: async () => undefined,
 };
 
 const work = partial<WorkPort>({
@@ -416,6 +420,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 1,
     needsStation: false,
     station,
@@ -525,6 +530,13 @@ describe('maintenance from a lookup that a later call names', () => {
     expect(filing.pattern).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
+      fixingSince: null,
+      settling: null,
+    });
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const merged = await linePattern();
+    expect(merged).toMatchObject({
+      state: 'fixing',
       settling: { runs: 0, waitingFor: 'runs-on-new-config' },
     });
     const [search] = searches;
@@ -533,7 +545,7 @@ describe('maintenance from a lookup that a later call names', () => {
     expect(search.hypothesis).toContain(
       'Change the station prompt so that the agents call Read api/AGENTS.md first, before they search Grep "UserService"',
     );
-    const fixedAt = Date.parse(filing.pattern.fixingSince ?? '');
+    const fixedAt = Date.parse(merged.fixingSince ?? '');
 
     for (const index of [10, 11, 12, 13]) {
       await ranTask({

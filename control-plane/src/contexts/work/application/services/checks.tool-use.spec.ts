@@ -54,6 +54,9 @@ const FAILED = {
       step: 'Build',
       summary: null,
       log: 'error TS2322',
+      tests: [],
+      failures: ['error TS2322'],
+      tested: 'merge' as const,
     },
   ],
 };
@@ -72,6 +75,8 @@ const using = (
     ),
     headState: vi.fn(),
     failedInSuite: vi.fn(),
+    branchState: vi.fn(),
+    publish: vi.fn(),
   } satisfies CheckRunsPort;
   const tasks = partial<TaskLookupReaderPort>({
     find: vi.fn(async () =>

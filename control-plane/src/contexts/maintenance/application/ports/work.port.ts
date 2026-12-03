@@ -1,3 +1,8 @@
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
+import type { ProducingRunCandidate } from '@maintenance/domain/services/producing-run';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -22,6 +27,13 @@ export interface CorrectedTask {
   }[];
 }
 
+// A task at the completed station of its line: when it was opened and completed, and its pull requests.
+export interface CompletedTask {
+  readonly openedAt: Date;
+  readonly completedAt: Date;
+  readonly pullRequests: CorrectedTask['pullRequests'];
+}
+
 export interface PersonNote {
   readonly position: number;
   readonly voice: 'person' | 'world';
@@ -43,6 +55,8 @@ export interface CorrectedRun {
   readonly stationId: StationId;
 }
 
+export interface ProducingRun extends CorrectedRun, ProducingRunCandidate {}
+
 export interface FiledMaintenanceTask {
   readonly lineId: LineId;
   readonly stationId: StationId;
@@ -55,6 +69,9 @@ export interface FiledMaintenanceTask {
 
 export interface WorkPort {
   task(taskId: TaskId): Promise<CorrectedTask | null>;
+
+  // Null when the task is not completed, or is gone.
+  completedTask(taskId: TaskId): Promise<CompletedTask | null>;
 
   taskWithPullRequest(
     workspaceId: WorkspaceId,
@@ -71,6 +88,9 @@ export interface WorkPort {
 
   agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null>;
 
+  // The agent runs of the task with what each committed and changed, the first ordered first.
+  producingRuns(taskId: TaskId): Promise<ProducingRun[]>;
+
   triggersOf(
     runIds: readonly RunId[],
   ): Promise<ReadonlyMap<string, RunTrigger>>;
@@ -84,4 +104,12 @@ export interface WorkPort {
   note(taskId: TaskId, text: string): Promise<void>;
 
   taskNames(taskIds: readonly TaskId[]): Promise<ReadonlyMap<string, string>>;
+
+  mergedPullRequests(taskIds: readonly TaskId[]): Promise<MergedPullRequest[]>;
+
+  // The tasks with a run at one of these stations that merged a pull request after `since`, each once, at its first such merge.
+  tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]>;
 }

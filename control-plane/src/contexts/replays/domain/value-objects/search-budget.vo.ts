@@ -22,6 +22,9 @@ const AGENT_SLACK = { parts: 1, of: 10 } as const;
 
 const MIN_RUN = 0.01;
 
+// A candidate may cost more per run than the live config it is priced by.
+const HEADROOM = { parts: 3, of: 2 } as const;
+
 export interface SearchCeilingSplit {
   readonly perRun: Money;
   readonly seed: Money;
@@ -173,6 +176,19 @@ export class SearchBudget {
       agentRun,
       iteration,
     };
+  }
+
+  // What replaying these runs of a candidate costs, priced by a run of the live config.
+  comparisonCost(perRun: Money, runs: number): Money {
+    return perRun.scaled(HEADROOM.parts * this.repeats * runs, HEADROOM.of);
+  }
+
+  runsFundedBy(ceiling: Money, perRun: Money): number {
+    const one = this.comparisonCost(perRun, 1).amount;
+
+    return one > 0
+      ? Math.floor(ceiling.amount / one + 1e-9)
+      : Number.MAX_SAFE_INTEGER;
   }
 
   unitsFor(searchedRuns: number, heldOutRuns: number): number {

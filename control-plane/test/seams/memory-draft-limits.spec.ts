@@ -111,6 +111,7 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
           repositories: [],
           enabled: true,
           files: false,
+          searches: false,
           maxOpen: 1,
           needsStation: false,
           station: { id: STATION, name: 'Implementation' },

@@ -53,6 +53,15 @@ const FIX_TASK_ID = 'task_retry_after';
 
 const WATCHED_PATTERN_ID = 'pattern_cli_errors';
 
+const ADDRESSED_PATTERN_ID = 'pattern_slow_migrations';
+
+// A maintenance fix under review whose pull request moved on after the History check ran.
+const FILED_FIX_PATTERN_ID = 'pattern_slow_fixtures';
+
+const FILED_FIX_TASK_ID = 'task_postgres';
+
+const FILED_FIX_PULL_REQUEST = 'https://github.com/acme/api/pull/431';
+
 const FILES_TO = {
   codebase: 'task',
   station: 'search',
@@ -81,14 +90,17 @@ const pattern = (
   surfacedAt: hoursAgo(5),
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
+  addressed: null,
   ...over,
 });
 
@@ -117,8 +129,10 @@ const usagePattern = (
   surfacedAt: hoursAgo(1),
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
@@ -259,6 +273,34 @@ const seed = (): Record<string, PatternRecord> => ({
       }),
     ],
   },
+  [ADDRESSED_PATTERN_ID]: {
+    pattern: pattern({
+      id: ADDRESSED_PATTERN_ID,
+      key: 'slow-migration-tests-time-out-under-load',
+      summary: 'Slow migration tests time out under load',
+      type: 'codebase',
+      state: 'watching',
+      seen: 1,
+      tasks: 1,
+      surfacedAt: null,
+      lastSeenAt: daysAgo(1),
+      addressed: {
+        corrections: 1,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 5,
+      },
+    }),
+    corrections: [
+      correction({
+        id: 'correction_migrations_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'Two migration tests time out at the 5 s default under load.',
+        repository: 'acme/api',
+        at: daysAgo(1),
+      }),
+    ],
+  },
   pattern_tests_first: {
     pattern: pattern({
       id: 'pattern_tests_first',
@@ -296,6 +338,7 @@ const seed = (): Record<string, PatternRecord> => ({
         taskId: FIX_TASK_ID,
         memoryId: null,
         upkeepId: null,
+        by: null,
       },
       historyCheck: {
         command: 'npm run lint',
@@ -306,6 +349,18 @@ const seed = (): Record<string, PatternRecord> => ({
         notCheckable: 1,
       },
       fix: { before: 0.31, after: 0.12, verdict: 'better' },
+      fixProofs: [
+        {
+          pullRequest: 'https://github.com/acme/api/pull/418',
+          head: 'b41d0c95e2f7a3816c4d9e0f1a2b3c4d5e6f7a80',
+          kind: 'proved',
+          conclusion: 'success',
+          title: 'The History check catches the pattern on this commit',
+          summary:
+            '`spotlight maintenance check` ran on b41d0c9: it caught 3 corrections of the pattern and missed none. 1 correction could not be checked.',
+          at: daysAgo(5),
+        },
+      ],
     }),
     corrections: [
       correction({
@@ -314,6 +369,55 @@ const seed = (): Record<string, PatternRecord> => ({
         source: 'sent-back',
         text: 'Retry-After is in seconds. This waits a thousand times too short.',
         at: daysAgo(14),
+        checked: 'caught',
+      }),
+    ],
+  },
+  [FILED_FIX_PATTERN_ID]: {
+    pattern: pattern({
+      id: FILED_FIX_PATTERN_ID,
+      key: 'slow-migration-tests-time-out-under-load',
+      summary: 'Slow migration test fixtures time out under load',
+      type: 'codebase',
+      state: 'filed',
+      seen: 3,
+      tasks: 2,
+      surfacedAt: daysAgo(2),
+      route: {
+        kind: 'task',
+        taskId: FILED_FIX_TASK_ID,
+        memoryId: null,
+        upkeepId: null,
+        by: null,
+      },
+      historyCheck: {
+        command: 'npx vitest run test/migrations',
+        at: hoursAgo(6),
+        caught: 2,
+        missed: 0,
+        tooWide: 0,
+        notCheckable: 1,
+      },
+      fixProofs: [
+        {
+          pullRequest: FILED_FIX_PULL_REQUEST,
+          head: '9e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b',
+          kind: 'not-checked',
+          conclusion: 'failure',
+          title: 'No History check ran on this commit',
+          summary:
+            'The last `spotlight maintenance check` ran on 5c7d8e9, not on 9e1f2a3. Nothing shows that this fix removes the pattern’s cause: commit the fix, run the check, and push.',
+          at: hoursAgo(2),
+        },
+      ],
+    }),
+    corrections: [
+      correction({
+        id: 'correction_slow_fixtures_1',
+        taskId: 'task_retries',
+        source: 'review-comment',
+        text: 'The migration fixtures rebuild the schema for every test. That is why they time out under load.',
+        at: daysAgo(3),
         checked: 'caught',
       }),
     ],
@@ -995,6 +1099,7 @@ export const lineMaintenanceOf = (
     lineId,
     enabled: !needsStation,
     automatic: false,
+    searches: false,
     maxOpen: MAX_OPEN,
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
@@ -1044,11 +1149,17 @@ export const patternDetailOf = (
   const filingBlock = filingBlockOf(record.pattern, records);
 
   return record.pattern.source === 'usage'
-    ? { source: 'usage', pattern: record.pattern, filingBlock }
+    ? {
+        source: 'usage',
+        pattern: record.pattern,
+        filingBlock,
+        configChangedAt: null,
+      }
     : {
         source: 'corrections',
         pattern: record.pattern,
         filingBlock,
+        configChangedAt: null,
         corrections: record.corrections,
       };
 };
@@ -1077,6 +1188,8 @@ export const patternTaskDraftOf = (
     'Make the mistake impossible to repeat: a check that fails on it, a change to the code that removes the cause, or documentation in the repository.',
   ].join('\n\n'),
   stationId: BUILD_STATION_ID,
+  addressed:
+    record.pattern.source === 'corrections' ? record.pattern.addressed : null,
   stations: [
     { id: 'station_spec', name: 'Spec' },
     { id: BUILD_STATION_ID, name: 'Implementation' },

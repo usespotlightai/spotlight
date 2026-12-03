@@ -151,6 +151,7 @@ const maintenanceSchema = z.object({
   station: z.string().optional(),
   maxOpen: z.number().optional(),
   file: z.string().optional(),
+  search: z.string().optional(),
 });
 
 const sourceSchema = z.object({

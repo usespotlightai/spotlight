@@ -583,6 +583,43 @@ export const chatRunSpend = pgTable(
   ],
 );
 
+/** What the team's other runs cost: assist sessions, replays, searches and the like, which run at no station. */
+export const teamRunSpend = pgTable(
+  'team_run_spend',
+  {
+    runId: text('run_id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    source: text('source').notNull(),
+    attempt: integer('attempt').notNull(),
+    harnessCost: amount('harness_cost'),
+    harnessCurrency: text('harness_currency'),
+    meteredCalls: integer('metered_calls').notNull().default(0),
+    meteredCost: amount('metered_cost'),
+    meteredCurrency: text('metered_currency'),
+    spentAt: timestamptz('spent_at').notNull(),
+  },
+  (table) => [
+    check(
+      'team_run_spend_harness_currency_code',
+      isCurrencyCode(table.harnessCurrency),
+    ),
+    check(
+      'team_run_spend_metered_currency_code',
+      isCurrencyCode(table.meteredCurrency),
+    ),
+    check(
+      'team_run_spend_metered_cost_paired',
+      sql`(${table.meteredCost} is null) = (${table.meteredCurrency} is null)`,
+    ),
+    index('team_run_spend_team_idx').on(
+      table.workspaceId,
+      table.teamId,
+      table.spentAt,
+    ),
+  ],
+);
+
 export const stationAlertState = pgTable(
   'station_alert_state',
   {

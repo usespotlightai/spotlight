@@ -163,7 +163,10 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 				Before: pointer(history.before[1]), After: pointer(history.after[1])},
 			{ID: "c3", Source: "message", Repository: repository, Path: pointer("src/d.txt"),
 				Before: pointer(history.before[2]), After: pointer(history.after[2])},
-			{ID: "c4", Source: "message", Text: pointer("Be kinder in reviews.")},
+			{ID: "c4", Source: "message", Text: pointer("Be kinder in reviews."), Uncheckable: pointer(protocol.MaintenanceUncheckableMessage)},
+			{ID: "c5", Source: "review-comment", Text: pointer("Split this function."), Repository: repository, Path: pointer("src/e.txt"),
+				Uncheckable: pointer(protocol.MaintenanceUncheckableAwaitingAgentPush)},
+			{ID: "c6", Source: "review-comment", Text: pointer("Name it after the domain."), Repository: repository},
 		},
 	})
 	t.Chdir(history.clone)
@@ -182,6 +185,8 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 		{CorrectionID: "c2", Outcome: protocol.MaintenanceTooWide, Paths: []string{"src/c.txt"}},
 		{CorrectionID: "c3", Outcome: protocol.MaintenanceMissed, Paths: []string{"src/d.txt"}},
 		{CorrectionID: "c4", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{}},
+		{CorrectionID: "c5", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{"src/e.txt"}},
+		{CorrectionID: "c6", Outcome: protocol.MaintenanceNotCheckable, Paths: []string{}},
 	}
 	if check.Command != "sh lint.sh" || !slices.EqualFunc(check.Results, want, func(a, b protocol.MaintenanceResult) bool {
 		return a.CorrectionID == b.CorrectionID && a.Outcome == b.Outcome && slices.Equal(a.Paths, b.Paths)
@@ -190,16 +195,23 @@ func TestMaintenanceCheckTellsWhichCorrectionsTheNewRuleCatches(t *testing.T) {
 	}
 
 	for _, line := range []string{
-		"Checked 4 corrections with `sh lint.sh` for the pattern \"Mistakes in text files\":",
+		"Checked 6 corrections with `sh lint.sh` for the pattern \"Mistakes in text files\":",
 		"- Caught in acme/api at src/a.txt: Do not write MISTAKE\n",
 		"- Too wide in acme/api at src/c.txt\n",
 		"- Missed in acme/api at src/d.txt\n",
-		"- Not checkable: Be kinder in reviews.\n",
+		"- Not checkable (a message names no commits): Be kinder in reviews.\n",
+		"- Not checkable (the agent pushed no commit after the review comment yet) in acme/api at src/e.txt: Split this function.\n",
+		"- Not checkable (it has no pair of commits, before and after the fix) in acme/api: Name it after the domain.\n",
 		"Caught 1, missed 1, too wide 1, not checkable 1.",
+		"Ran on uncommitted changes, so on no commit: commit the fix and run the check again",
 	} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("missing %q in\n%s", line, out.String())
 		}
+	}
+
+	if len(check.Commits) != 0 {
+		t.Errorf("a check of uncommitted changes names commits %+v", check.Commits)
 	}
 
 	if listed := git(t, history.clone, "worktree", "list"); strings.Count(listed, "\n") != 0 {
@@ -227,6 +239,64 @@ func TestMaintenanceCheckSaysAResultThatCheckedNothingShowsNothing(t *testing.T)
 	caught := checkSummary(task, []string{"npm", "test"}, results, protocol.MaintenanceCheckAnswer{Caught: 1, NotCheckable: 1})
 	if strings.Contains(caught, nothingChecked) {
 		t.Errorf("a check that caught a correction says it shows nothing:\n%s", caught)
+	}
+}
+
+func TestMaintenanceCheckNamesTheCommitItRanOnWhenNothingIsUncommitted(t *testing.T) {
+	history := correctedRepository(t)
+	head := commit(t, history.clone, "fix c", map[string]string{})
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Setups:    map[string]string{"acme/api": "touch .setup-ran"},
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"),
+				Before: pointer(history.before[0]), After: pointer(history.after[0])},
+		},
+	})
+	t.Chdir(history.clone)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"maintenance", "check", "--", "sh", "lint.sh"}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	want := []protocol.MaintenanceCommit{{Repository: "acme/api", Commit: head}}
+	if len(api.recorded) != 1 || !slices.Equal(api.recorded[0].Commits, want) {
+		t.Fatalf("recorded %+v, want commits %+v", api.recorded, want)
+	}
+	if line := "Ran on commit " + short(head) + " of acme/api"; !strings.Contains(out.String(), line) {
+		t.Errorf("missing %q in\n%s", line, out.String())
+	}
+}
+
+func TestMaintenanceCheckNamesTheCommitWhenTheCheckItselfWritesIntoTheClone(t *testing.T) {
+	history := correctedRepository(t)
+	head := commit(t, history.clone, "fix c", map[string]string{})
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Setups:    map[string]string{"acme/api": "touch .setup-ran"},
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"),
+				Before: pointer(history.before[0]), After: pointer(history.after[0])},
+		},
+	})
+	t.Chdir(history.clone)
+	t.Setenv("SPOTLIGHT_TEST_CLONE", history.clone)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"maintenance", "check", "--", "sh", "-c", `mkdir -p "$SPOTLIGHT_TEST_CLONE/.cache" && touch "$SPOTLIGHT_TEST_CLONE/.cache/out" && sh lint.sh`}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if status := git(t, history.clone, "status", "--porcelain"); status != "?? .cache/" {
+		t.Fatalf("the check did not write into the clone: %q", status)
+	}
+	want := []protocol.MaintenanceCommit{{Repository: "acme/api", Commit: head}}
+	if len(api.recorded) != 1 || !slices.Equal(api.recorded[0].Commits, want) {
+		t.Fatalf("recorded %+v, want commits %+v", api.recorded, want)
+	}
+	if strings.Contains(out.String(), "Ran on uncommitted changes") {
+		t.Errorf("blames uncommitted changes the check wrote:\n%s", out.String())
 	}
 }
 
@@ -322,6 +392,52 @@ func TestMaintenanceOverlayCarriesTheBranchChangesExceptTheCorrectedFiles(t *tes
 	}
 	if !slices.Equal(named.write, []string{"rules/mistake.txt"}) || len(named.remove) != 0 {
 		t.Errorf("named overlay %+v", named)
+	}
+}
+
+func TestMaintenanceCheckTakesAnOverlayInTheCorrectedRepositoryWhenNoCorrectionIsCheckable(t *testing.T) {
+	history := correctedRepository(t)
+	api := servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "review-comment", Repository: pointer("acme/api"), Path: pointer("src/c.txt")},
+		},
+	})
+	t.Chdir(history.clone)
+
+	for _, named := range []string{"rules/mistake.txt", filepath.Join(history.clone, "rules")} {
+		if err := run([]string{"maintenance", "check", "--overlay", named, "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer)); err != nil {
+			t.Errorf("--overlay %s: %v", named, err)
+		}
+	}
+	if len(api.recorded) != 2 || api.recorded[0].Results[0].Outcome != protocol.MaintenanceNotCheckable {
+		t.Errorf("recorded %+v", api.recorded)
+	}
+
+	outside := filepath.Join(t.TempDir(), "rule.txt")
+	if err := run([]string{"maintenance", "check", "--overlay", outside, "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer)); err == nil ||
+		!strings.Contains(err.Error(), "is outside the clones of the corrected repositories") {
+		t.Errorf("--overlay outside the clone: %v", err)
+	}
+}
+
+func TestMaintenanceCheckRefusesAnOverlayOnlyARepositoryWithNothingCheckableHas(t *testing.T) {
+	history := correctedRepository(t)
+	web := filepath.Join(history.workspace, "web")
+	git(t, history.workspace, "init", "--quiet", web)
+	write(t, web, map[string]string{"rule.txt": "MISTAKE\n"})
+	servingMaintenance(t, protocol.MaintenanceCorrections{
+		PatternID: "p1",
+		Corrections: []protocol.MaintenanceCorrection{
+			{ID: "c1", Source: "push", Repository: pointer("acme/api"), Before: pointer(history.before[0]), After: pointer(history.after[0])},
+			{ID: "c2", Source: "review-comment", Repository: pointer("acme/web"), Path: pointer("rule.txt")},
+		},
+	})
+	t.Chdir(history.clone)
+
+	err := run([]string{"maintenance", "check", "--overlay", filepath.Join(web, "rule.txt"), "--", "sh", "lint.sh"}, strings.NewReader(""), new(bytes.Buffer))
+	if err == nil || !strings.Contains(err.Error(), "is outside the clones of the corrected repositories") {
+		t.Errorf("err = %v", err)
 	}
 }
 

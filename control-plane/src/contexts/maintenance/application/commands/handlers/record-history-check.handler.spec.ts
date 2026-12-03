@@ -81,6 +81,28 @@ describe('recording a history check', () => {
     ).rejects.toThrow('history check reports only corrections of its pattern');
   });
 
+  it('keeps the commits it ran on, and has the open pull requests of the fix judged again', async () => {
+    const { handler, saved } = handlerWith(0);
+
+    await handler.execute(
+      new RecordHistoryCheckCommand(
+        COMMAND.runId,
+        COMMAND.runnerId,
+        COMMAND.command,
+        COMMAND.results,
+        [{ repository: 'acme/api', commit: 'abc1234' }],
+      ),
+    );
+
+    expect(saved[0]?.historyCheck?.commitIn('Acme/API')).toBe('abc1234');
+    expect(saved[0]?.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.checked',
+        fixedIn: saved[0]?.fixedIn,
+      }),
+    );
+  });
+
   it('gives up after a few conflicts in a row', async () => {
     const { handler, saved } = handlerWith(3);
 

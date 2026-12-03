@@ -15,6 +15,7 @@ const facts = (
   pullRequest: PR,
   branch: 'feat/a',
   labelled: false,
+  openingLabel: null,
   described: true,
   body: null,
   comment: null,
@@ -31,6 +32,25 @@ const kinds = (over: Partial<PullRequestActivityFacts>) =>
 describe('PullRequestHappenings', () => {
   it('requests a review of a pull request opened', () => {
     expect(kinds({ activity: 'opened' })).toEqual(['review request (opened)']);
+  });
+
+  it('asks once for the review of a label that came with the opening, however GitHub reports it', () => {
+    const [request] = PullRequestHappenings.of(
+      facts({
+        activity: 'labelled',
+        labelled: true,
+        openingLabel: 'Spotlight',
+      }),
+    );
+
+    expect(request).toMatchObject({
+      kind: 'review-request',
+      trigger: 'labelled',
+      occurrence: `pull-request-opening-label\n${PR.value}\nspotlight`,
+    });
+    expect(
+      PullRequestHappenings.of(facts({ activity: 'labelled', labelled: true })),
+    ).toEqual([expect.objectContaining({ occurrence: null })]);
   });
 
   it('requests a review of a pull request labelled, but not when the label is gone', () => {

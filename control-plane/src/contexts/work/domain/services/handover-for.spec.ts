@@ -8,6 +8,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { unbackedNotice } from '@work/domain/services/claimed-checks';
 import { HandoverFor } from '@work/domain/services/handover-for';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
@@ -286,6 +287,48 @@ describe('HandoverFor.after', () => {
         currentStation,
       }).kind,
     ).toBe('pass');
+  });
+
+  it('adds what the run’s commands do not back under its note, for a person and the next station alike (R8-23)', () => {
+    const ran = RunResult.of({
+      exitCode: 0,
+      failure: null,
+      message: null,
+      stopped: false,
+    });
+    const unbacked = [{ claim: 'tests', why: 'not-run' } as const];
+    const after = (given: Handover) =>
+      HandoverFor.after({
+        outcome: ran,
+        handover: given,
+        line: LINE,
+        currentStation,
+        unbacked,
+      });
+    const notice = `\n\n${unbackedNotice(unbacked)}`;
+    const passed = after(Handover.of({ next: 'spec', note: 'Tests pass.' }));
+    const asked = after(Handover.of({ next: 'review', note: 'Tests pass.' }));
+
+    expect(passed.kind).toBe('pass');
+    expect(passed.body.value).toBe(`Tests pass.${notice}`);
+    expect(passed.account?.value).toBe(`Tests pass.${notice}`);
+    expect(asked.kind).toBe('review');
+    expect(asked.body.value).toBe(`Tests pass.${notice}`);
+    expect(asked.account?.value).toBe('Tests pass.');
+    expect(
+      HandoverFor.after({
+        outcome: RunResult.of({
+          exitCode: 1,
+          failure: 'exited',
+          message: null,
+          stopped: false,
+        }),
+        handover: Handover.of({ next: 'spec', note: 'Tests pass.' }),
+        line: LINE,
+        currentStation,
+        unbacked,
+      }).body.value,
+    ).not.toContain('Spotlight could not confirm');
   });
 
   it('reads the outcome of a run that failed or handed over nothing', () => {
