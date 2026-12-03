@@ -585,6 +585,48 @@ describe('the improve-station chat testing its change', () => {
     await turnedOff(running.id);
   }, 300_000);
 
+  it('replays a tested change on the tasks its expensive seed reached before the ceiling stopped it, with what the seed left', async () => {
+    await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 4 });
+    await freshRequests(POLISH);
+
+    const answer = await tested(
+      await improving(POLISH),
+      await polishChange('after-cap'),
+    );
+    expect(answer).toMatchObject({ started: true, mode: 'test' });
+
+    const search = await requestedAt(POLISH);
+    const seed = search.seedReplay.replayId;
+
+    await drained(() => ({ score: 2, cost: 0.6 }));
+    expect(await replayEnded(seed)).toBe('ceiling-reached');
+
+    const proposed = await proposalReplayOf(search.id);
+    const originalsOf = async (replayId: string) =>
+      new Set(
+        (
+          await db
+            .select()
+            .from(schema.replayEntry)
+            .where(eq(schema.replayEntry.replayId, replayId))
+        )
+          .filter((each) => replayId !== seed || each.runId !== null)
+          .map((each) => each.originalRunId),
+      );
+    try {
+      const reached = await originalsOf(seed);
+      const compared = await eventually(async () => {
+        const found = await originalsOf(proposed);
+
+        return found.size > 0 ? found : null;
+      }, WITHIN);
+
+      expect([...compared].every((each) => reached.has(each))).toBe(true);
+    } finally {
+      await turnedOff(search.id);
+    }
+  }, 300_000);
+
   it('refuses while the last search of the station has not given its result', async () => {
     const last = firstOf(
       await db

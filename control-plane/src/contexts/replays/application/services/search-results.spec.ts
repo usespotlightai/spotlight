@@ -122,6 +122,7 @@ const finishedWithNothing = (requestedBy?: string): Search =>
     NOW,
     searchRunIds(),
     true,
+    true,
   );
 
 const withOtherCandidate = (): Search => {

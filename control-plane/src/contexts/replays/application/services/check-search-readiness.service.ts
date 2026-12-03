@@ -5,6 +5,10 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import {
+  type CeilingShortfall,
+  comparableShortfall,
+} from '@replays/domain/services/comparable-sample';
 import { objectiveFor } from '@replays/domain/services/search-objective';
 import {
   type SetSkipReason,
@@ -35,6 +39,7 @@ export type SearchReadiness =
       readonly checkAfter: Date;
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
+      readonly shortfall: CeilingShortfall | null;
     }
   | {
       readonly kind: 'go';
@@ -54,6 +59,8 @@ export interface ReadinessInput {
   readonly stationAgent: SearchAgent | null;
   readonly iterations: number | null;
   readonly agentless: boolean;
+  // A person asked a question of it, so it must afford an answer at what the live config costs.
+  readonly requested: boolean;
 }
 
 export class CheckSearchReadiness {
@@ -87,14 +94,28 @@ export class CheckSearchReadiness {
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
     const objective = objectiveFor(policy.objective, health);
+    const affords =
+      typeof split !== 'string' && budget.affords(split, calibrates);
+    const shortfall =
+      input.requested && affords && standard.fingerprint !== null
+        ? comparableShortfall(
+            budget,
+            split,
+            calibrates,
+            await this.healths.liveCostPerRun(
+              set,
+              standard.fingerprint,
+              budget.ceiling.currency,
+            ),
+          )
+        : null;
     const verdict = setVerdict({
       now: this.clock.now(),
       tooSmall: split === 'too-small',
       warnings: searchWarningsOf(health, standard.minGain, budget.repeats),
       objective,
       freshHeldOut: split !== 'no-fresh',
-      affordable:
-        typeof split === 'string' || budget.affords(split, calibrates),
+      affordable: typeof split === 'string' || (affords && !shortfall),
       agent: input.agentless ? null : this.agentOf(policy, input.stationAgent),
       needsAgent: !input.agentless,
     });
@@ -102,6 +123,7 @@ export class CheckSearchReadiness {
     if (verdict.kind === 'skip') {
       return {
         ...verdict,
+        shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
         claimFlips:
           verdict.warning?.kind === 'judge-unstable' && health.judge
             ? await this.healths.claimFlipsIn(health.judge.replayId)
@@ -115,6 +137,7 @@ export class CheckSearchReadiness {
         checkAfter: this.clock.now(),
         warning: null,
         claimFlips: [],
+        shortfall: null,
       };
     }
 

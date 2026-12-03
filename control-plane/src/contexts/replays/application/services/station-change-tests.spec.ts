@@ -28,6 +28,7 @@ import {
   aSet,
   BY,
   candidateOf,
+  replayedAs,
   endOf,
   JUDGE,
   LIVE_FINGERPRINT,
@@ -406,6 +407,42 @@ describe('StationChangeTests', () => {
     memory.sets.clear();
 
     expect(await asked()).toMatchObject({ code: 'no-replay-set' });
+  });
+
+  it('refuses a test the ceiling cannot answer at what the live config costs a run, naming the ceiling it needs', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      JUDGE,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+    const replayed = replayedAs(
+      Replay.start({
+        id: ReplayId.of('replay_pricey'),
+        set: aSet(10).snapshot,
+        candidate: live.asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(100, 'USD'),
+        at: NOW,
+        by: BY,
+      }),
+      (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+      3,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(replayed);
+
+    const outcome = await asked();
+
+    expect(outcome).toMatchObject({
+      outcome: 'refused',
+      code: 'ceiling-too-low',
+    });
+    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
+      /A run of the live config cost about 3\.00 USD when it was last replayed\. Comparing it with the change on at least \d+ searched tasks needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
+    );
   });
 
   it('refuses a station whose judge disagrees with itself, with how often it agreed and the claims that changed most', async () => {

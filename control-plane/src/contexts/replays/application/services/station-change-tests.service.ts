@@ -227,6 +227,7 @@ export class StationChangeTests {
       stationAgent: live.agent,
       iterations: policy.iterations,
       agentless: request.mode === 'test',
+      requested: true,
     });
 
     if (ready.kind === 'skip') {

@@ -638,13 +638,71 @@ export class Search extends EventRecorder {
       .map((each) => each.replayId);
   }
 
+  private comparedCeiling(searched: SearchProposal | null): Money {
+    if (!searched) {
+      return this.ceilingSplit.heldOutReplay;
+    }
+
+    return searched.requestedBy
+      ? this.requestedCeiling
+      : this.ceilingSplit.searchReplay;
+  }
+
+  private get seedCapped(): boolean {
+    return this.state.seed.replay.end === 'ceiling-reached';
+  }
+
+  private get leavesRoomForRequests(): boolean {
+    return !this.spent
+      .plus(this.ceilingSplit.heldOutReserve)
+      .meets(this.state.budget.ceiling);
+  }
+
+  // A requested candidate may spend what the seed left, beside the held-out reserve, shared with the other requested ones still to run.
+  private get requestedCeiling(): Money {
+    const ceilings = this.ceilingSplit;
+    const waiting = this.proposals.filter(
+      (each) => each.requestedBy !== null && !each.replay.hasEnded,
+    ).length;
+    const left = this.spent
+      .plus(ceilings.heldOutReserve)
+      .leftUnder(this.state.budget.ceiling)
+      .scaled(1, Math.max(1, waiting));
+
+    if (this.seedCapped || ceilings.searchReplay.isWithin(left)) {
+      return left;
+    }
+
+    return ceilings.searchReplay;
+  }
+
+  // Once the seed stopped at its ceiling, a candidate replays only the runs the seed replayed, so each one has a pair.
+  private comparableRuns(
+    runs: readonly RunId[],
+    seedRan: readonly RunId[] | null,
+  ): readonly RunId[] {
+    if (!this.seedCapped || !seedRan) {
+      return runs;
+    }
+
+    const paired = runs.filter((run) =>
+      seedRan.some((each) => each.equals(run)),
+    );
+
+    return paired.length > 0 ? paired : runs;
+  }
+
   get replaysAwaitingStart(): readonly ReplayId[] {
     return this.replays
       .filter((each) => each.awaitsStart)
       .map((each) => each.replayId);
   }
 
-  plannedReplay(replayId: ReplayId): SearchReplayTerms | null {
+  // seedRan: the runs the seed replayed, which matter once it stopped at its ceiling.
+  plannedReplay(
+    replayId: ReplayId,
+    seedRan: readonly RunId[] | null,
+  ): SearchReplayTerms | null {
     const { seed, split, budget, calibrates } = this.state;
     const ceilings = this.ceilingSplit;
 
@@ -672,10 +730,13 @@ export class Search extends EventRecorder {
           candidateId: compared.candidateId,
           baseline: false,
           calibration: false,
-          ceiling: searched ? ceilings.searchReplay : ceilings.heldOutReplay,
+          ceiling: this.comparedCeiling(searched ?? null),
           unpricedRate: ceilings.perRun,
           repeats: budget.repeats,
-          runSubset: searched ? split.searchedRuns : split.heldOutRuns,
+          runSubset: this.comparableRuns(
+            searched ? split.searchedRuns : split.heldOutRuns,
+            seedRan,
+          ),
           pairwiseReferenceId: seed.replay.replayId,
         }
       : null;
@@ -848,6 +909,15 @@ export class Search extends EventRecorder {
         return noted.cutShort('seed-unjudged', at);
       }
       if (end === 'finished') {
+        return noted.searchingAt(at, runIds);
+      }
+
+      if (
+        end === 'ceiling-reached' &&
+        noted.hasRequests &&
+        noted.leavesRoomForRequests &&
+        !judgedNone
+      ) {
         return noted.searchingAt(at, runIds);
       }
 
