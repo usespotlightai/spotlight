@@ -197,11 +197,15 @@ const searchWithTerse = (): Search => {
       runIds,
       true,
     )
-    .acceptProposal(RunId.of('search_run_1'), {
-      candidateId: TERSE,
-      name: CandidateName.searched('terse'),
-      replayId: ReplayId.of('replay_terse'),
-    })
+    .acceptProposal(
+      RunId.of('search_run_1'),
+      {
+        candidateId: TERSE,
+        name: CandidateName.searched('terse'),
+        replayId: ReplayId.of('replay_terse'),
+      },
+      null,
+    )
     .recordReplayEndState(
       ReplayId.of('replay_terse'),
       'finished',

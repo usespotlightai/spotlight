@@ -26,6 +26,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { replayChecksOf } from '@replays/domain/services/replay-checks';
 import { totalsOf } from '@replays/domain/services/replay-results';
+import { comparedOn } from '@replays/domain/services/search-picks';
 import {
   type SearchScores,
   scoresOf,
@@ -305,6 +306,11 @@ export class NoticeSearchResults {
       spent: search.spent.amount,
       stopReason: search.stopReason,
       candidateFinished: scores.candidates.some((each) => each.finished),
+      inconclusiveOn:
+        search.pick?.outcome === 'declined' &&
+        search.pick.reason === 'inconclusive'
+          ? (search.pick.compared ?? 0)
+          : null,
       live: {
         replayed: search.seed.replay.end,
         calibrates: search.calibrates,
@@ -345,6 +351,7 @@ export class NoticeSearchResults {
           costPerRun: scored?.costPerRun ?? null,
           liveCostPerRun: scores.seed.costPerRun,
           currency: search.budget.ceiling.currency,
+          compared: scored ? comparedOn(scored) : 0,
         },
       };
     });

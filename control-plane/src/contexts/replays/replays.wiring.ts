@@ -977,6 +977,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
+      DrizzleReplayRepository,
       LiveCandidates,
       ID_GENERATOR,
       CLOCK,

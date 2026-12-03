@@ -1,6 +1,7 @@
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import { CHECK_SKIPS } from '@replays/application/rendering/task-rows';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type {
   ReplayChecks,
   SkippedChecks,
@@ -71,7 +72,12 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'pull-request-open': 'A config pull request for the station is open.',
   'rejected-before':
     'A person closed a config pull request with the same config before.',
+  inconclusive:
+    'No candidate was compared with the live config on enough tasks to tell.',
 };
+
+const inconclusiveOn = (compared: number): string =>
+  `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
 
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
@@ -104,6 +110,8 @@ export interface RequestedResult {
   readonly costPerRun: number | null;
   readonly liveCostPerRun: number | null;
   readonly currency: string;
+  // The tasks it and the live config were both scored on, held out once held out.
+  readonly compared: number;
 }
 
 export interface SearchSummary {
@@ -112,6 +120,8 @@ export interface SearchSummary {
   readonly spent: number;
   readonly stopReason: SearchStopReason | null;
   readonly candidateFinished: boolean;
+  // When the pick was inconclusive, the most tasks a candidate was compared on.
+  readonly inconclusiveOn: number | null;
   readonly live: {
     readonly replayed: ReplayEndState | null;
     readonly calibrates: boolean;
@@ -173,10 +183,21 @@ const notBetter = (name: string, score: TaskScore | null): string =>
     ? `Candidate ${name}: ${successOn(score)}. It did not beat the live config there.`
     : `Candidate ${name} did not beat the live config on the searched tasks.`;
 
+const inconclusiveResult = (result: RequestedResult): string =>
+  `Candidate ${result.candidateName}: inconclusive: compared on ${result.compared} ${result.compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}).${shareOf(result)}`;
+
 const requestedResultOf =
   (summary: SearchSummary) =>
   (result: RequestedResult): string => {
     const name = result.candidateName;
+
+    if (
+      (result.replayed === 'finished' ||
+        result.replayed === 'ceiling-reached') &&
+      result.compared < MIN_PAIRED_TASKS
+    ) {
+      return inconclusiveResult(result);
+    }
 
     switch (result.replayed) {
       case null:
@@ -195,10 +216,18 @@ const requestedResultOf =
     }
   };
 
-const declineOf = (reason: SearchPickDecline, summary: SearchSummary): string =>
-  reason === 'no-candidate' && !summary.candidateFinished
+const declineOf = (
+  reason: SearchPickDecline,
+  summary: SearchSummary,
+): string => {
+  if (reason === 'inconclusive' && summary.inconclusiveOn !== null) {
+    return inconclusiveOn(summary.inconclusiveOn);
+  }
+
+  return reason === 'no-candidate' && !summary.candidateFinished
     ? 'No candidate finished its replay of the searched tasks.'
     : DECLINES[reason];
+};
 
 const liveOf = (summary: SearchSummary): readonly string[] =>
   summary.live.searched
@@ -355,6 +384,9 @@ export const SearchResultWording = {
 
     if (end.kind === 'unbriefed') {
       return `The search agent never took it up: ${first ?? 'the search ended first'}.`;
+    }
+    if (end.kind === 'inconclusive') {
+      return inconclusiveOn(end.compared);
     }
 
     return !end.replayed && first !== undefined

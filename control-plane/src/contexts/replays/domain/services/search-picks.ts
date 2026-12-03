@@ -1,3 +1,4 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { overfitOf } from '@replays/domain/services/overfit';
 import {
   isCheaperAtParity,
@@ -57,6 +58,31 @@ const declineOf = (
   return null;
 };
 
+const UNMEASURED: readonly SearchPickDecline[] = [
+  'no-candidate',
+  'no-held-out-gain',
+  'not-cheaper',
+  'likely-overfit',
+];
+
+// A candidate counts by its held-out comparison once held out, else by its searched one.
+export const comparedOn = (candidate: Scored): number =>
+  candidate.heldOutReplayId ? candidate.heldOutTasks : candidate.searchedTasks;
+
+// Not doing better says nothing when no candidate was compared on as many tasks as the gate needs.
+const declinedFor = (
+  scores: SearchScores,
+  reason: SearchPickDecline,
+): SearchPick => {
+  const compared = Math.max(0, ...scores.candidates.map(comparedOn));
+
+  return UNMEASURED.includes(reason) &&
+    scores.candidates.length > 0 &&
+    compared < MIN_PAIRED_TASKS
+    ? { outcome: 'declined', reason: 'inconclusive', compared }
+    : { outcome: 'declined', reason };
+};
+
 export const autoPickOf = (
   scores: SearchScores,
   objective: SearchObjective,
@@ -76,7 +102,7 @@ export const autoPickOf = (
   const top = firstOf(ranked) ?? firstOf(heldOut);
 
   if (top === undefined) {
-    return { outcome: 'declined', reason: 'no-candidate' };
+    return declinedFor(scores, 'no-candidate');
   }
 
   const passing = ranked.filter(
@@ -96,11 +122,10 @@ export const autoPickOf = (
     return { outcome: 'picked', candidateId: fresh.candidateId };
   }
 
-  return {
-    outcome: 'declined',
-    reason:
-      passing.length > 0
-        ? 'rejected-before'
-        : (declineOf(top, scores.seed, objective, threshold) ?? 'no-candidate'),
-  };
+  return passing.length > 0
+    ? { outcome: 'declined', reason: 'rejected-before' }
+    : declinedFor(
+        scores,
+        declineOf(top, scores.seed, objective, threshold) ?? 'no-candidate',
+      );
 };

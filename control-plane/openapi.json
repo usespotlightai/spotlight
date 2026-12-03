@@ -48643,6 +48643,52 @@
           "usage"
         ]
       },
+      "ReplayedSearchVerdictResponseDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "picked",
+              "declined",
+              "inconclusive"
+            ],
+            "description": "picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined"
+          },
+          "declined": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "no-candidate",
+              "no-held-out-gain",
+              "not-cheaper",
+              "over-regression-limit",
+              "likely-overfit",
+              "station-gone",
+              "pull-request-open",
+              "rejected-before",
+              "inconclusive"
+            ],
+            "description": "Why the search proposed no change; null unless declined"
+          },
+          "compared": {
+            "type": "number",
+            "nullable": true,
+            "description": "The most tasks a candidate was compared with the live config on; null unless inconclusive"
+          },
+          "needed": {
+            "type": "number",
+            "nullable": true,
+            "description": "The tasks a comparison needs; null unless inconclusive"
+          }
+        },
+        "required": [
+          "outcome",
+          "declined",
+          "compared",
+          "needed"
+        ]
+      },
       "ReplayedSeedResponseDto": {
         "type": "object",
         "properties": {
@@ -48718,6 +48764,31 @@
             "type": "string",
             "example": "2026-09-30T08:00:00.000Z"
           },
+          "stopReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "iterations-spent",
+              "ceiling-reached",
+              "stalled",
+              "turned-off",
+              "station-gone",
+              "seed-failed",
+              "seed-unjudged",
+              "requested"
+            ],
+            "description": "Why the search stopped searching; null while it searches"
+          },
+          "verdict": {
+            "nullable": true,
+            "description": "How the search judged its candidates; null until it has",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedSearchVerdictResponseDto"
+              }
+            ]
+          },
           "seed": {
             "description": "The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency",
             "allOf": [
@@ -48732,6 +48803,8 @@
           "state",
           "objective",
           "startedAt",
+          "stopReason",
+          "verdict",
           "seed"
         ]
       },

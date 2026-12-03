@@ -201,4 +201,23 @@ describe('the progress of a candidate asked of a station search', () => {
       end: { kind: 'stopped', reason: 'seed-failed' },
     });
   });
+
+  it('ended inconclusive, apart from a decline, when no candidate was compared on enough tasks', () => {
+    const inconclusive = {
+      pick: { outcome: 'declined', reason: 'inconclusive', compared: 4 },
+      stopReason: 'ceiling-reached',
+      asks: [NAME],
+      answered: true,
+    } as const;
+
+    expect(progressOf([aSearch(inconclusive)])).toEqual({
+      state: 'ended',
+      end: { kind: 'inconclusive', compared: 4, stopReason: 'ceiling-reached' },
+    });
+    expect(
+      progressOf([
+        aSearch({ ...inconclusive, asks: undefined, dropped: true }),
+      ]),
+    ).toMatchObject({ end: { kind: 'declined', replayed: false } });
+  });
 });

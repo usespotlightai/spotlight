@@ -19,10 +19,8 @@ import {
   comparableShortfall,
   observedCostPerRun,
 } from '@replays/domain/services/comparable-sample';
-import {
-  FEWEST_SEARCHED_TASKS,
-  HeldOutSplit,
-} from '@replays/domain/value-objects/held-out-split.vo';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -115,18 +113,37 @@ describe('comparableShortfall', () => {
   it('names the ceiling a minimal comparison needs when the live config costs too much a run', () => {
     const budget = aBudget({ ceiling: 10, iterations: 1 });
     const shortfall = comparableShortfall(budget, SPLIT, false, usd(3));
-    const seedShare = budget.splitCeiling(SPLIT, false).seedReplay.amount;
 
     expect(shortfall).toMatchObject({
       perRun: usd(3),
       ceiling: Money.ceiling(10, 'USD'),
-      tasks: FEWEST_SEARCHED_TASKS,
+      tasks: MIN_PAIRED_TASKS,
     });
-    expect(shortfall?.needed.amount).toBeGreaterThanOrEqual(
-      Math.max(
-        3 * FEWEST_SEARCHED_TASKS * 2,
-        (10 * 3 * FEWEST_SEARCHED_TASKS) / seedShare,
-      ) - 0.01,
+    expect(shortfall?.needed.amount).toBeGreaterThan(
+      budget.comparisonCost(usd(3), MIN_PAIRED_TASKS).amount * 2,
     );
+    expect(
+      comparableShortfall(
+        aBudget({ ceiling: present(shortfall).needed.amount, iterations: 1 }),
+        SPLIT,
+        false,
+        usd(3),
+      ),
+    ).toBeNull();
+  });
+
+  it('refuses a ceiling a capped seed leaves too little of to compare one candidate on the gate’s minimum, and takes one that does', () => {
+    const set = aSet(30);
+    const split = HeldOutSplit.drawn({
+      searchId: SearchId.of('search_1'),
+      entries: set.entries,
+      hash: sha256,
+    });
+    const budget = aBudget({ ceiling: 10, iterations: 3, perIteration: 2 });
+
+    expect(comparableShortfall(budget, split, true, usd(0.15))).toBeNull();
+    expect(comparableShortfall(budget, split, true, usd(0.4))).toMatchObject({
+      tasks: MIN_PAIRED_TASKS,
+    });
   });
 });

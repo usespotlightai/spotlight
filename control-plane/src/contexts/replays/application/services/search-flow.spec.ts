@@ -345,6 +345,7 @@ const proposing = () =>
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
+    memory.replayRepository,
     snapshotsFor(memory, suppliers),
     IDS,
     CLOCK,
@@ -906,9 +907,11 @@ describe('ProposeSearchCandidateHandler', () => {
         .split.searchedRuns.map((each) => each.value)
         .sort(),
     );
-    expect(replay?.ceiling.equals(theSearch().ceilingSplit.searchReplay)).toBe(
-      true,
-    );
+    expect(
+      replay?.ceiling.equals(
+        present(theSearch().proposals[0]?.replay.ceiling ?? null),
+      ),
+    ).toBe(true);
     expect(theSearch().proposals).toHaveLength(1);
   });
 

@@ -27,17 +27,19 @@ import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
-import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import {
+  pickOf,
+  storedPick,
+} from '@replays/infrastructure/persistence/drizzle/mappers/search-pick.mapper';
+import {
   replaySearch,
   replaySearchIteration,
   type StoredFailureCause,
   type StoredReflectedTask,
-  type StoredSearchPick,
   type StoredSearchReplay,
   type StoredSearchAsk,
   type StoredSearchRequest,
@@ -103,6 +105,11 @@ const searchReplayOf = (
     end: stored.end,
     spent: stored.spent === null ? null : Money.of(stored.spent, currency),
     unpriced: stored.unpriced,
+    measured: stored.measured ?? 0,
+    ceiling:
+      stored.ceiling === undefined || stored.ceiling === null
+        ? null
+        : Money.of(stored.ceiling, currency),
   });
 };
 
@@ -112,6 +119,8 @@ const storedReplay = (replay: SearchReplay): StoredSearchReplay => ({
   end: replay.end,
   spent: replay.spent?.amount ?? null,
   unpriced: replay.unpriced,
+  measured: replay.measured,
+  ceiling: replay.ceiling?.amount ?? null,
 });
 
 const splitEntriesOf = (stored: readonly StoredSplitEntry[]) =>
@@ -215,18 +224,6 @@ const storedAsk = (ask: SearchAsk): StoredSearchAsk => ({
   requestedBy: ask.requestedBy.value,
   from: ask.from,
 });
-
-const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
-  stored &&
-  (stored.outcome === 'picked'
-    ? { outcome: 'picked', candidateId: CandidateId.of(stored.candidateId) }
-    : { outcome: 'declined', reason: stored.reason });
-
-const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
-  pick &&
-  (pick.outcome === 'picked'
-    ? { outcome: 'picked', candidateId: pick.candidateId.value }
-    : { outcome: 'declined', reason: pick.reason });
 
 const toSearch = (
   row: SearchRow,

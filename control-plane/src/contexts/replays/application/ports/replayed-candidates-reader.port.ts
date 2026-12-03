@@ -17,7 +17,9 @@ import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-en
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
+import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
 import type { StationChange } from '@replays/domain/value-objects/station-changes.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -53,6 +55,8 @@ export interface ReplayedSearchRow extends ScoredSearch {
   readonly startedAt: Date;
   readonly current: SearchState;
   readonly objective: SearchObjective;
+  readonly stopReason: SearchStopReason | null;
+  readonly pick: SearchPick | null;
   readonly proposals: readonly ReplayedProposalRow[];
   readonly split: HeldOutSplit;
 }

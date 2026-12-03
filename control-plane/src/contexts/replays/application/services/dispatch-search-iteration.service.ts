@@ -153,15 +153,22 @@ export class DispatchSearchIteration {
       return null;
     }
 
-    return iteration.reflects
-      ? this.reflectionBriefing(search, iteration, { station, seed })
-      : this.proposalBriefing(search, iteration, { station, seed });
+    if (iteration.reflects) {
+      return this.reflectionBriefing(search, iteration, { station, seed });
+    }
+
+    const seedRan =
+      (await this.replays.find(search.seed.replay.replayId))?.ranOriginals ??
+      null;
+
+    return this.proposalBriefing(search, iteration, { station, seed }, seedRan);
   }
 
   private proposalBriefing(
     search: Search,
     iteration: SearchIteration,
     { station, seed }: IterationContext,
+    seedRan: readonly RunId[] | null,
   ): string {
     const ceiling = search.budget.ceiling;
     const reflection = [...search.iterations]
@@ -175,7 +182,7 @@ export class DispatchSearchIteration {
       seed: seed.block,
       iteration: iteration.number,
       iterations: search.budget.iterations,
-      perIteration: search.budget.perIteration,
+      perIteration: Math.max(1, search.fundedProposals(seedRan)),
       left: search.budgetLeft,
       ceiling,
       searchedTasks: search.split.searchedTasks,

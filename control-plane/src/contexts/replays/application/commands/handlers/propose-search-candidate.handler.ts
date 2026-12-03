@@ -16,6 +16,7 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchRunNotActiveError } from '@replays/domain/exceptions/search-run-not-active.error';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { searchedProposalOf } from '@replays/domain/services/searched-proposal';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -52,6 +53,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     private readonly searchRuns: SearchRunDispatching,
     private readonly searches: SearchRepository,
     private readonly candidates: CandidateRepository,
+    private readonly replays: ReplayRepository,
     private readonly snapshots: LiveCandidates,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -174,6 +176,10 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
 
     await this.snapshots.kept(candidate);
 
+    const seedRan =
+      (await this.replays.find(seen.seed.replay.replayId))?.ranOriginals ??
+      null;
+
     try {
       const { proposed, accepted } = await this.transaction.inTransaction(
         async (): Promise<{
@@ -198,11 +204,11 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
           const replayId = ReplayId.of(this.ids.generate());
 
           await this.searches.save(
-            search.acceptProposal(run, {
-              candidateId: candidate.id,
-              name: proposal.name,
-              replayId,
-            }),
+            search.acceptProposal(
+              run,
+              { candidateId: candidate.id, name: proposal.name, replayId },
+              seedRan,
+            ),
           );
 
           return {

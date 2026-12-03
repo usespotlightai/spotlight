@@ -22,7 +22,10 @@ import {
   SEARCH_ID,
   STATION,
 } from '@replays/domain/replays.fake-spec';
-import { DEFAULT_MIN_GAIN } from '@replays/domain/services/gain-estimate';
+import {
+  DEFAULT_MIN_GAIN,
+  MIN_PAIRED_TASKS,
+} from '@replays/domain/services/gain-estimate';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { UNREAD_HEALTH } from '@replays/domain/services/set-health';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -31,6 +34,7 @@ import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-r
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -130,6 +134,44 @@ describe('replayedCandidatesView', () => {
         },
       });
     }
+  });
+
+  it('says how the search judged its candidates, telling an inconclusive search from a decline', () => {
+    const judged = (pick: SearchPick) =>
+      Object.defineProperties(Object.create(world.search), {
+        stopReason: { value: 'ceiling-reached' },
+        pick: { value: pick },
+      }) as typeof world.search;
+
+    expect(candidateNamed('terse').search).toMatchObject({
+      stopReason: world.search.stopReason,
+      verdict: null,
+    });
+    expect(
+      candidateNamed('terse', {
+        searches: [
+          judged({ outcome: 'declined', reason: 'inconclusive', compared: 4 }),
+        ],
+      }).search,
+    ).toMatchObject({
+      stopReason: 'ceiling-reached',
+      verdict: {
+        outcome: 'inconclusive',
+        declined: null,
+        compared: 4,
+        needed: MIN_PAIRED_TASKS,
+      },
+    });
+    expect(
+      candidateNamed('terse', {
+        searches: [judged({ outcome: 'declined', reason: 'no-held-out-gain' })],
+      }).search?.verdict,
+    ).toEqual({
+      outcome: 'declined',
+      declined: 'no-held-out-gain',
+      compared: null,
+      needed: null,
+    });
   });
 
   it('counts the regressions against the set baseline it names', () => {
