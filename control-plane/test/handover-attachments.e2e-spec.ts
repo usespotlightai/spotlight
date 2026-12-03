@@ -492,7 +492,7 @@ describe('a handover note that says checks pass (R8-23)', () => {
     await runner(token)
       .post(`/api/runs/${runId}/completion`, {
         exitCode: 0,
-        failed: false,
+        outcome: 'ended',
         handover: { next: 'ship', note: 'Sorted. `npm test` passes.' },
       })
       .expect(204);
