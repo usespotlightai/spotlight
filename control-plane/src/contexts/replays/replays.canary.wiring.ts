@@ -216,17 +216,26 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
   {
     provide: StartProposedCanaries,
     inject: [
-      DrizzleSearchRepository,
       DrizzleConfigPullRequestRepository,
       StartCanary,
+      CONFIG_REPOSITORY,
+      StationConfigs,
       LOGGER,
     ],
     useFactory: (
-      searches: DrizzleSearchRepository,
       pullRequests: DrizzleConfigPullRequestRepository,
       starting: StartCanary,
+      configs: ConfigRepositoryPort,
+      stations: StationConfigs,
       logger: LoggerPort,
-    ) => new StartProposedCanaries(searches, pullRequests, starting, logger),
+    ) =>
+      new StartProposedCanaries(
+        pullRequests,
+        starting,
+        configs,
+        stations,
+        logger,
+      ),
   },
   {
     provide: ConcludeCanaries,

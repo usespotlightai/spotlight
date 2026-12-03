@@ -11,6 +11,7 @@ import type {
   GateShortfall,
   SearchEndWithoutChange,
 } from '@replays/domain/services/search-ask-progress';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
@@ -42,8 +43,22 @@ export interface PickedResult {
   readonly currency: string;
   readonly flags: readonly string[];
   readonly proof: CandidateProof | null;
-  readonly forCanary: boolean;
+  // How a change proposed for a canary goes on, when the search could only propose one.
+  readonly forCanary: CanaryRoute | null;
 }
+
+const forCanaryOf = (route: CanaryRoute): string => {
+  switch (route.kind) {
+    case 'canary':
+      return 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.';
+    case 'unused-removal':
+      return route.onPass === 'merge'
+        ? 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight merges it.'
+        : 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight recommends merging it.';
+    case 'person':
+      return 'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.';
+  }
+};
 
 const changeOf = (picked: PickedResult): string =>
   picked.changes.length > 0
@@ -386,7 +401,7 @@ export const SearchResultWording = {
       points: [
         changeOf(picked),
         picked.forCanary
-          ? 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks, if the line runs canaries.'
+          ? forCanaryOf(picked.forCanary)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...picked.flags,

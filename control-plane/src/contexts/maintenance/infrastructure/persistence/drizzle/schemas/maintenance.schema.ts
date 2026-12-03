@@ -79,6 +79,7 @@ export interface ChangeVerdictColumn {
   readonly after: { readonly count: number; readonly runs: number } | null;
   readonly pValue: number | null;
   readonly at: string;
+  readonly counts?: 'station-corrections';
 }
 
 export interface CanaryVerdictColumn {
@@ -86,6 +87,8 @@ export interface CanaryVerdictColumn {
   readonly kind: 'helped' | 'hurt' | 'inconclusive';
   readonly confidence: 'high' | 'medium';
   readonly at: string;
+  // Absent on verdicts recorded before DOP-16, which all came from a canary.
+  readonly from?: 'canary' | 'unused-removal';
 }
 
 export interface FixProofColumn {

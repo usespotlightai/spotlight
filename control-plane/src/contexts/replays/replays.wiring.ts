@@ -239,8 +239,10 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
 import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
+import { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { StartWantedBaseline } from '@replays/application/services/start-wanted-baseline.service';
@@ -1099,6 +1101,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       DrizzleReplaySetRepository,
       SearchFindings,
+      StartCanary,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1116,6 +1119,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       sets: DrizzleReplaySetRepository,
       findings: SearchFindings,
+      canaries: StartCanary,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1133,6 +1137,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         sets,
         findings,
+        canaries,
       ),
   },
   {
@@ -1167,6 +1172,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       CLOCK,
       LOGGER,
+      StartProposedCanaries,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1174,6 +1180,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
+      proposed: StartProposedCanaries,
     ) =>
       new ReconcileConfigPullRequests(
         pullRequests,
@@ -1181,6 +1188,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         clock,
         logger,
+        proposed,
       ),
   },
   {

@@ -11,6 +11,7 @@ import {
 } from '@replays/application/rendering/markdown-text';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -108,14 +109,57 @@ export interface ConfigPullRequestFacts {
   readonly found: readonly string[];
   readonly checks: CheckedCandidate;
   readonly proof: CandidateProof | null;
-  // The pattern no replay can show, when the search only proposed a change for a canary.
-  readonly forCanary: { readonly shows: string } | null;
+  // The pattern no replay can show, when the search only proposed a change for a canary, and how the change goes on without that proof.
+  readonly forCanary: {
+    readonly shows: string;
+    readonly route: CanaryRoute;
+  } | null;
 }
 
-const forCanaryOf = (facts: ConfigPullRequestFacts): string | null =>
-  facts.forCanary
-    ? `Spotlight proposes it for a canary. No replay can prove a fix for the pattern it was asked to fix (${defused(facts.forCanary.shows)}), so it replayed the change only on the station's other tasks, to bound how much success it could lose there. Once this pull request opens, Spotlight runs it as a canary on a share of the station's live tasks, if the line runs canaries. Spotlight never merges it by itself: merge it once the canary passes.`
-    : null;
+const daysOf = (days: number | null): string =>
+  days === null ? 'over a year' : `about ${plural(days, 'day')}`;
+
+const UNPROVABLE =
+  "so it replayed the change only on the station's other tasks, to bound how much success it could lose there.";
+
+const removedSkillsOf = (facts: ConfigPullRequestFacts): string => {
+  const names = facts.changes.flatMap((each) =>
+    nonEmpty(each.name) ? [inline(each.name)] : [],
+  );
+
+  return names.length === 1
+    ? `an unused skill, ${names.join('')}, which no run used`
+    : `${plural(names.length, 'unused skill')}, ${names.join(', ')}, which no run used`;
+};
+
+const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
+  if (!facts.forCanary) {
+    return null;
+  }
+
+  const { shows, route } = facts.forCanary;
+  const pattern = `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}), ${UNPROVABLE}`;
+
+  switch (route.kind) {
+    case 'canary':
+      return `Spotlight proposes it for a canary. ${pattern} Spotlight now runs it as a canary on a share of the station's live tasks, which should decide in ${daysOf(route.days)} at this station's volume. Spotlight never merges it by itself: merge it once the canary passes.`;
+    case 'unused-removal':
+      return [
+        `Spotlight recommends merging it: it removes ${removedSkillsOf(facts)} over the evidence window, and its loss in success on the station's other tasks stayed bounded below the line's margin (gate (b)).`,
+        `No canary runs: at this station's volume one would need ${daysOf(route.days)} to decide, longer than the line's canary window.`,
+        route.onPass === 'merge'
+          ? "As the line's canary setting `on_pass` is `merge`, Spotlight merges it once it opens, unless the live config moved on or GitHub refuses, for example while required checks run: then it says so here and tries again every few hours."
+          : "Spotlight does not merge it by itself, as the line's canary setting `on_pass` is `suggest`.",
+        "After the merge, Spotlight compares how often the station's runs are corrected before and after it, and suggests a revert if that gets worse.",
+      ].join(' ');
+    case 'person':
+      return `Spotlight proposes it for a person to judge. ${pattern} No canary runs: ${
+        route.because === 'canary-off'
+          ? 'the line runs no canaries at this station, or the station has no spending ceiling for one.'
+          : `at this station's volume one would need ${daysOf(route.days)} to decide, longer than the line's canary window.`
+      } Judge the change yourself before you merge it, from the gates and checks below.`;
+  }
+};
 
 const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   success:
@@ -287,10 +331,26 @@ const changeName = (change: ShownChange): string =>
 const isLong = (change: ShownChange): boolean =>
   !isInline(change.was) || !isInline(change.now);
 
+// A part added or removed whole, as a skill or a tool, has no value to show.
+const shownChange = (change: ShownChange): string => {
+  switch (change.kind) {
+    case 'added':
+      return change.now === null ? 'added' : `added, now ${inline(change.now)}`;
+    case 'removed':
+      return change.was === null
+        ? 'removed'
+        : `removed, was ${inline(change.was)}`;
+    case 'changed':
+      return change.was === null && change.now === null
+        ? 'changed'
+        : `${inline(change.was)} → ${inline(change.now)}`;
+  }
+};
+
 const listedChange = (change: ShownChange): string =>
   isLong(change)
     ? `- ${changeName(change)}: ${change.kind}. The value is too long to show here.`
-    : `- ${changeName(change)}: ${inline(change.was)} → ${inline(change.now)}`;
+    : `- ${changeName(change)}: ${shownChange(change)}`;
 
 const foldedChange = (change: ShownChange): string => {
   const shown = (label: string, value: string | null): string =>

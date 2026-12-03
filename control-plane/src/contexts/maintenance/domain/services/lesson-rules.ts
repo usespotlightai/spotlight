@@ -147,6 +147,20 @@ const STAGES: Readonly<
   },
 };
 
+const mergedNoteOf = (
+  pullRequest: NonNullable<SearchOutcome['pullRequest']>,
+): string => {
+  switch (pullRequest.canaryRoute) {
+    case 'unused-removal':
+      return `Merged in ${pullRequest.ref} without a canary: it only removed skills no run used, gate (b) bounded its loss on the control tasks, and no canary could decide at the station’s volume.`;
+    case 'person':
+      return `Merged in ${pullRequest.ref} on a person’s judgement, without a canary: the line ran none, or none could decide at the station’s volume.`;
+    case 'canary':
+    case null:
+      return `Merged in ${pullRequest.ref}.`;
+  }
+};
+
 const pullRequestRecords = (outcome: SearchOutcome): LessonRecord[] => {
   const { pullRequest } = outcome;
   const change = outcome.candidates.find(
@@ -157,19 +171,20 @@ const pullRequestRecords = (outcome: SearchOutcome): LessonRecord[] => {
     return [];
   }
 
+  const merged = pullRequest.state === 'merged';
+  const vouched = merged && pullRequest.canaryRoute === 'unused-removal';
   const settled: LessonRecord = {
     change,
     evidence: {
-      source: pullRequest.state === 'merged' ? 'merge' : 'pull-request',
+      source: merged ? 'merge' : 'pull-request',
       ref: pullRequest.ref,
       at: pullRequest.at,
       proposerVisible: true,
-      finding: null,
-      note:
-        pullRequest.state === 'merged'
-          ? `Merged in ${pullRequest.ref}.`
-          : (pullRequest.reason ??
-            `${pullRequest.ref} closed without a merge.`),
+      // An unused skill's removal merged on gate (b) and the hiding checks, as no canary could decide.
+      finding: vouched ? 'helped' : null,
+      note: merged
+        ? mergedNoteOf(pullRequest)
+        : (pullRequest.reason ?? `${pullRequest.ref} closed without a merge.`),
     },
   };
   const { revert } = pullRequest;
@@ -288,7 +303,11 @@ export const beforeAfterEvidence = (
   pullRequest: string,
   verdict: ChangeVerdict,
 ): LessonEvidence | null => {
-  const finding = BEFORE_AFTER[verdict.kind];
+  // More corrections at the station after an unused skill's removal may come from any other change there.
+  const finding =
+    verdict.counts === 'station-corrections' && verdict.kind === 'worse'
+      ? 'confounded'
+      : BEFORE_AFTER[verdict.kind];
 
   return finding === undefined
     ? null
@@ -298,10 +317,11 @@ export const beforeAfterEvidence = (
         at: verdict.at,
         proposerVisible: true,
         finding,
-        note:
-          verdict.before && verdict.after
-            ? `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`
-            : `Before and after the merge: ${verdict.kind}.`,
+        note: !(verdict.before && verdict.after)
+          ? `Before and after the merge: ${verdict.kind}.`
+          : verdict.counts === 'station-corrections'
+            ? `The station's runs were corrected ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`
+            : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`,
       };
 };
 

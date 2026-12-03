@@ -114,6 +114,7 @@ describe('the update rules of the lessons store', () => {
           reason: `A person closed the config pull request ${PR} without merging it.`,
           at: MERGED,
           revert: null,
+          canaryRoute: null,
         },
       }),
     );
@@ -136,9 +137,42 @@ describe('the update rules of the lessons store', () => {
           reason: null,
           at: MERGED,
           revert: null,
+          canaryRoute: null,
         },
       }),
     ).toHaveLength(1);
+  });
+
+  it('records an unused skill’s removal merged without a canary as helped, and notes a person’s merge without one (DOP-16)', () => {
+    const mergedVia = (canaryRoute: 'unused-removal' | 'person' | 'canary') =>
+      lessonRecordsOf(
+        outcome({
+          candidates: [{ change: changeOf('cand_pick'), stage: 'picked' }],
+          pullRequest: {
+            candidateId: 'cand_pick',
+            ref: PR,
+            state: 'merged',
+            reason: null,
+            at: MERGED,
+            revert: null,
+            canaryRoute,
+          },
+        }),
+      )[1]?.evidence;
+
+    expect(mergedVia('unused-removal')).toMatchObject({
+      source: 'merge',
+      finding: 'helped',
+      note: `Merged in ${PR} without a canary: it only removed skills no run used, gate (b) bounded its loss on the control tasks, and no canary could decide at the station’s volume.`,
+    });
+    expect(mergedVia('person')).toMatchObject({
+      finding: null,
+      note: `Merged in ${PR} on a person’s judgement, without a canary: the line ran none, or none could decide at the station’s volume.`,
+    });
+    expect(mergedVia('canary')).toMatchObject({
+      finding: null,
+      note: `Merged in ${PR}.`,
+    });
   });
 
   it('counts a revert against the change only when its reason names the change’s effect', () => {
@@ -152,6 +186,7 @@ describe('the update rules of the lessons store', () => {
           reason: null,
           at: MERGED,
           revert: { at: MERGED, by: `${PR}0`, reason },
+          canaryRoute: null,
         },
       }).slice(1);
 
@@ -235,6 +270,16 @@ describe('the update rules of the lessons store', () => {
     expect(beforeAfterEvidence(PR, { ...verdict, kind: 'unmeasured' })).toBe(
       null,
     );
+    expect(
+      beforeAfterEvidence(PR, {
+        ...verdict,
+        kind: 'worse',
+        counts: 'station-corrections',
+      }),
+    ).toMatchObject({
+      finding: 'confounded',
+      note: "The station's runs were corrected 6 times in the four weeks before the merge and 1 after (worse).",
+    });
     expect(recurrenceEvidence(PR, MERGED)).toEqual(
       expect.objectContaining({ source: 'recurrence', finding: 'no-effect' }),
     );

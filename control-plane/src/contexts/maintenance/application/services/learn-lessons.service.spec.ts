@@ -158,6 +158,7 @@ describe('learning lessons from the outcomes of a pattern’s station search', (
         reason: null,
         at: NOW,
         revert: null,
+        canaryRoute: null,
       },
     });
     const { service, store } = learning([outcome(), merged, merged]);

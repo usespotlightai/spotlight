@@ -4,7 +4,7 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// The pattern came back more often after its search's config change merged than before: the change may have made it worse.
+// The pattern came back more often after its search's config change merged than before, or, for a change that only removed unused skills, the station's runs were corrected more often: the change may have made it worse.
 export class PatternChangeWorse implements DomainEvent {
   readonly kind = 'pattern.change-worse';
 
@@ -16,5 +16,6 @@ export class PatternChangeWorse implements DomainEvent {
     readonly before: string,
     readonly after: string,
     readonly at: Date,
+    readonly counts: 'pattern' | 'station-corrections' = 'pattern',
   ) {}
 }

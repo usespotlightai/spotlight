@@ -22,8 +22,8 @@ export interface SearchedPattern {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // replay: a seed replay of its tasks decides whether replay can prove a fix; canary: none can, so the search proposes one change for a canary.
   readonly proof?: 'replay' | 'canary';
-  // Its fix removes the skills it names, as for a skill never used.
-  readonly removesSkills?: boolean;
+  // The skills it proved no run used, which its fix removes.
+  readonly unusedSkills?: readonly string[];
   // How often it came lately: the tasks it was found on, over how many days.
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
 }
@@ -47,10 +47,12 @@ interface StationSearchRevert {
 }
 
 // What the newest canary of the pull request said of the pattern: the change helped it, hurt the station, or ended before the pattern clearly went down, and how sure that is.
+// From unused-removal: no canary could decide, and the merged change only removed skills no run used, which gate (b) and the hiding checks vouched for.
 interface StationSearchCanary {
   readonly verdict: 'helped' | 'hurt' | 'inconclusive';
   readonly confidence: 'high' | 'medium';
   readonly at: Date;
+  readonly from: 'canary' | 'unused-removal';
 }
 
 // The config pull request of a search's pick: still open (or not opened yet), merged into the config's file in its repository, or closed without a merge, and why.

@@ -287,6 +287,7 @@ const opening = () =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
+    { outlook: async () => ({ kind: 'off' }) },
   );
 
 const following = () =>
@@ -323,6 +324,7 @@ const reconciling = () =>
     TRANSACTION,
     clock,
     QUIET,
+    { mergedLater: async () => {} },
   );
 
 const liveIs = (fingerprint: StationFingerprint) => {
