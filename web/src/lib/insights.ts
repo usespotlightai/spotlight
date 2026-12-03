@@ -22,6 +22,7 @@ import type {
   ListInsightsTracesData,
   MoneyResponseDto,
   PersonNameResponseDto,
+  PurposeSliceResponseDto,
   RunFailureSummaryResponseDto,
   RunTallyResponseDto,
   SignalReadingResponseDto,
@@ -474,6 +475,38 @@ export type TileDrill =
   | { readonly tab: InsightsTab; readonly filter?: InsightsFilter }
   | undefined;
 
+export type PurposeSlice = PurposeSliceResponseDto;
+
+export const SPEND_PURPOSE_LABELS: Record<PurposeSlice['purpose'], string> = {
+  'task-runs': 'Task runs',
+  'agent-chats': 'Agent chats',
+  'change-review': 'Change stacks and review',
+  judging: 'Judging',
+  replays: 'Replays',
+  searches: 'Replay searches',
+  memory: 'Memory upkeep',
+  maintenance: 'Maintenance',
+  other: 'Other runs',
+};
+
+export const PURPOSE_TITLE = 'What the spend paid for';
+
+export const PURPOSE_NOTE =
+  'Everything Spotlight ran for the team: task runs at stations, Agent chats, and the runs around them, such as the change stack on each pull request, judging runs and changes, replays and searches.';
+
+export const PURPOSE_HEADINGS: readonly NestedHeading[] = [
+  { label: 'Paid for', indent: 'edge', size: 'minmax(8rem,3fr)' },
+  { label: 'Share', numeric: true, size: 'minmax(7rem,1fr)' },
+  { label: 'Runs', numeric: true, size: SPREAD },
+  { label: 'Spend', numeric: true, size: SPREAD },
+];
+
+export const RUN_SLICES_NOTE =
+  'Task runs and Agent chats only. What the team paid for around them, such as change stacks and judging, shows under what the spend paid for.';
+
+const runsPaidFor = (purposes: readonly PurposeSlice[]): number =>
+  purposes.reduce((total, each) => total + each.runs, 0);
+
 export type HeadlineTile = {
   readonly id: string;
   readonly label: string;
@@ -484,17 +517,25 @@ export type HeadlineTile = {
   readonly drill: TileDrill;
 };
 
+const SPEND_NOTE =
+  'Everything Spotlight ran for the team: task runs, Agent chats, change stacks, judging, replays and searches';
+
+const spendDetailOf = (runs: number): string =>
+  `Over ${formatCount(runs)} ${runs === 1 ? 'run' : 'runs'}`;
+
 export const headlineTiles = (
   now: Headline,
   changes: HeadlineChanges,
+  purposes: readonly PurposeSlice[] = [],
 ): HeadlineTile[] => [
   {
     id: 'spend',
     label: 'Spend',
     value: formatSpend(now.spend),
     detail: now.spend
-      ? `Over ${formatCount(now.runs)} ${now.runs === 1 ? 'run' : 'runs'}`
+      ? spendDetailOf(purposes.length > 0 ? runsPaidFor(purposes) : now.runs)
       : whyNoSpend(now.mixedCurrencies),
+    tooltip: SPEND_NOTE,
     delta: shownDeltaOf(changes.spend),
     drill: { tab: 'traces' },
   },
@@ -517,6 +558,8 @@ export const headlineTiles = (
     id: 'cost-per-merge',
     label: 'Cost per merged PR',
     value: formatSpend(now.costPerMerge),
+    tooltip:
+      'All spend, change stacks and judging included, over the pull requests merged',
     delta: shownDeltaOf(changes.costPerMerge),
     drill: { tab: 'cost' },
   },
@@ -1264,7 +1307,7 @@ export const CACHE_NOTE =
   'Cache reads as a share of all tokens read, which are input, cache reads and cache writes. If a harness doesn’t report input or cache reads, its runs don’t count.';
 
 export const COST_SANKEY_NOTE =
-  'Spend from model to station, or to Agent chats, then to repository. A run on several repositories splits its cost evenly.';
+  'Task runs and Agent chats only: their spend from model to station, or to Agent chats, then to repository. A run on several repositories splits its cost evenly.';
 
 export const PEOPLE_HEADINGS: readonly NestedHeading[] = [
   { label: 'Person', indent: 'edge', size: 'minmax(10rem,2fr)' },

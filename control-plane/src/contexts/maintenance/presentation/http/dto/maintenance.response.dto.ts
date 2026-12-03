@@ -565,6 +565,12 @@ class PatternBaseResponseDto {
   })
   readonly stationIds: string[];
 
+  @ApiProperty({
+    description:
+      'Whether a person can mark it fixed by a change they made to the station config',
+  })
+  readonly fixesInConfig: boolean;
+
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
     this.lineId = pattern.lineId;
@@ -601,6 +607,7 @@ class PatternBaseResponseDto {
       : null;
     this.filesTo = pattern.filesTo;
     this.stationIds = [...pattern.stationIds];
+    this.fixesInConfig = pattern.fixesInConfig;
   }
 }
 

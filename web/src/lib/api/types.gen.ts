@@ -5307,6 +5307,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   stationIds: Array<string>;
   /**
+   * Whether a person can mark it fixed by a change they made to the station config
+   */
+  fixesInConfig: boolean;
+  /**
    * People or reviewing agents corrected the agents for the same thing
    */
   source: 'corrections';
@@ -5516,6 +5520,10 @@ export type PatternFromUsageResponseDto = {
    * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
    */
   stationIds: Array<string>;
+  /**
+   * Whether a person can mark it fixed by a change they made to the station config
+   */
+  fixesInConfig: boolean;
   /**
    * A detector found it in the runs
    */

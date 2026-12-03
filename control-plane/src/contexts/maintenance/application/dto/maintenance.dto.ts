@@ -122,6 +122,7 @@ interface PatternBaseDto {
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];
+  readonly fixesInConfig: boolean;
 }
 
 export interface CorrectionThresholdDto {

@@ -584,7 +584,10 @@ describe('a fix a person made in the station config by hand (R8-26)', () => {
 
     const justBefore = new Date(changedAt.getTime() - 1).toISOString();
 
-    expect((await detail(patternId)).configChangedAt).toBe(justBefore);
+    expect(await detail(patternId)).toMatchObject({
+      pattern: { fixesInConfig: true },
+      configChangedAt: justBefore,
+    });
 
     const fixed = bodyOf<DetailBody>(
       await fixedInConfig(patternId).expect(200),
