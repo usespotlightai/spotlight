@@ -581,6 +581,8 @@ describe('a line, created through the resource API (e2e)', () => {
       cooldown: '1d',
       requestsPerDay: 3,
       catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
     expect(line?.stations[0]?.search).toBeNull();
     expect(line?.stations[1]?.search).toEqual({
