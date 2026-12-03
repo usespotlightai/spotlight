@@ -384,8 +384,9 @@ export class ChangeStack
     return this.progress.completedAt;
   }
 
+  /** A trial's stack is read by no person, so no session drafts it: only its check counts. */
   get needsModel(): boolean {
-    return placedHunks(this.facts).length > 0;
+    return !this.trial && placedHunks(this.facts).length > 0;
   }
 
   get hasPendingJob(): boolean {
@@ -643,13 +644,41 @@ export class ChangeStack
     this.assertGenerating();
 
     const previous = this.previousStack(options.previous);
-    const ready = StackProposal.accepted({
-      diff: this.diff,
-      facts: this.facts,
-      cohorts: this.arranged(cohorts),
-      previous,
-    });
 
+    return this.completed(
+      StackProposal.accepted({
+        diff: this.diff,
+        facts: this.facts,
+        cohorts: this.arranged(cohorts),
+        previous,
+      }),
+      previous,
+      now,
+    );
+  }
+
+  completeWithoutDraft(now: Date, options: Drafting = {}): ChangeStack {
+    if (this.needsModel) {
+      throw InvalidChangeStackError.because('needs a draft');
+    }
+    if (!this.trial) {
+      return this.propose([], now, options);
+    }
+
+    this.assertGenerating();
+
+    return this.completed(
+      StackProposal.whole({ diff: this.diff, facts: this.facts }),
+      this.previousStack(options.previous),
+      now,
+    );
+  }
+
+  private completed(
+    ready: readonly StackCohort[],
+    previous: PreviousStack | null,
+    now: Date,
+  ): ChangeStack {
     const completed = this.with({
       cohorts: ready,
       removed: previous ? PreviousStack.removedFrom(previous, ready) : [],
