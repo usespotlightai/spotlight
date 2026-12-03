@@ -971,12 +971,11 @@ export class Pattern extends EventRecorder {
     return route?.kind === 'task' ? route.taskId : null;
   }
 
-  // The station whose config a search or a config fix changes for this pattern: the station of its runs, or where most of its corrections were made.
-  get searchedStation(): StationId {
+  get stations(): readonly StationId[] {
     const { evidence } = this.s;
 
     if (evidence.source === 'usage') {
-      return evidence.stationId;
+      return [evidence.stationId];
     }
 
     const counts = new Map<string, { id: StationId; count: number }>();
@@ -989,7 +988,14 @@ export class Pattern extends EventRecorder {
       });
     }
 
-    return [...counts.values()].sort((a, b) => b.count - a.count)[0].id;
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count)
+      .map((each) => each.id);
+  }
+
+  // The station whose config a search or a config fix changes for this pattern.
+  get searchedStation(): StationId {
+    return this.stations[0];
   }
 
   // Whether the team's pages list it: every pattern except one that watches. A memory

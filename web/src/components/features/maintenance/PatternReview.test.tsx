@@ -89,6 +89,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
+  stationIds: ['station_build'],
   fixesInConfig: false,
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -126,6 +127,7 @@ const usage = (
   dismissedUntil: null,
   route: null,
   filesTo: 'search',
+  stationIds: ['station_build'],
   fixesInConfig: true,
   settling: null,
   finding: {

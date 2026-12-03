@@ -96,6 +96,22 @@ describe('a pattern from corrections', () => {
     expect(kinds(ready)).toEqual(['pattern.surfaced']);
   });
 
+  it('is about the stations its corrections were made at, most corrections first', () => {
+    const at = (task: string, station: string) => ({
+      ...member(task),
+      stationId: StationId.of(station),
+    });
+    const pattern = started(at('task_1', 'station_review'))
+      .joined(at('task_2', 'station_build'), true)
+      .joined(at('task_3', 'station_build'), true);
+
+    expect(pattern.stations.map((each) => each.value)).toEqual([
+      'station_build',
+      'station_review',
+    ]);
+    expect(pattern.searchedStation.value).toBe('station_build');
+  });
+
   it('is listed once it stops watching', () => {
     expect(started().isListed).toBe(false);
     expect(surfaced().isListed).toBe(true);
@@ -1060,6 +1076,7 @@ describe('a pattern from usage', () => {
       stationId: STATION,
     });
     expect(pattern.key).toBe('usage:cost-outlier:station_build');
+    expect(pattern.stations).toEqual([STATION]);
     expect(pattern.type).toBe('station');
     expect(pattern.members).toEqual([]);
     expect(pattern.tally).toEqual({ seen: 10, tasks: 4 });

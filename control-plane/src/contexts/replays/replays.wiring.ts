@@ -162,11 +162,13 @@ import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/re
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
 import { ReadStationCalibrationHandler } from '@replays/application/queries/handlers/read-station-calibration.handler';
+import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
 import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
@@ -294,6 +296,7 @@ import { RunnerSearchCandidatesController } from '@replays/presentation/http/con
 import { RunnerSearchViewController } from '@replays/presentation/http/controllers/runner-search-view.controller';
 import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
 import { StationCalibrationsController } from '@replays/presentation/http/controllers/station-calibrations.controller';
+import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
 import {
   HARNESS_COMMANDS,
   type HarnessCommandsPort,
@@ -399,6 +402,7 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   ReplayedCandidatesController,
   SearchesController,
   StationCalibrationsController,
+  StationRunningReplaysController,
 ];
 
 export const REPLAYS_PROVIDERS: readonly Provider[] = [
@@ -1033,6 +1037,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DrizzleReplayCheckRepository,
     CheckEvaluations,
   ]),
+  ...bindQueryHandler(
+    ReadStationRunningReplaysQuery,
+    ReadStationRunningReplaysHandler,
+    [ReplaysAccess, DrizzleSearchRepository, DrizzleReplayCheckRepository],
+  ),
   {
     provide: DeleteReplayChecks,
     inject: [DrizzleReplayCheckRepository, TRANSACTION],

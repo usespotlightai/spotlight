@@ -48,6 +48,7 @@ import {
   leasedSearchRun,
   liveBlock,
   openSearchFlow,
+  owner,
   POLISH,
   PROMPT_FILE,
   replayEnded,
@@ -57,7 +58,9 @@ import {
   searchRunsOf,
   searchState,
   startSearch,
+  stationPath,
   team,
+  teamPath,
   turnedOff,
   WITHIN,
 } from './support/search-flow';
@@ -303,6 +306,16 @@ describe('the improve-station chat testing its change', () => {
         requestedBy: team.owner.value,
       }),
     ]);
+    expect(
+      (await owner().get(`${stationPath()}/running-replays`).expect(200)).body,
+    ).toMatchObject({
+      search: {
+        searchId: search.id,
+        trigger: 'request',
+        requested: ['in-order'],
+      },
+      checks: [],
+    });
     const schedule = await scheduleOf(searchedAt());
 
     expect(schedule?.lastStartedAt).toBeNull();
@@ -533,6 +546,29 @@ describe('the improve-station chat testing its change', () => {
 
     expect(filed.state).toBe('fixing');
     expect(filed.route).toEqual({ kind: 'search' });
+    expect(
+      fieldOf(
+        (
+          await owner()
+            .get(`${teamPath()}/lines/${DELIVERY}/maintenance/patterns`)
+            .expect(200)
+        ).body,
+        'patterns',
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: joining.value, stationIds: [POLISH] }),
+      ]),
+    );
+    expect(
+      (
+        await owner()
+          .get(`${stationPath(POLISH)}/running-replays`)
+          .expect(200)
+      ).body,
+    ).toMatchObject({
+      search: { searchId: running.id, requested: [`pattern-${joining.value}`] },
+    });
     expect(await searchRow(running.id)).toMatchObject({
       requests: [],
       asks: [

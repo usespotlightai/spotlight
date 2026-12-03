@@ -1263,10 +1263,21 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
 export class InMemoryChecks implements ReplayCheckRepository {
   readonly stored = new Map<string, ReplayCheck>();
 
-  constructor(private readonly events: DomainEvent[]) {}
+  constructor(
+    private readonly events: DomainEvent[],
+    private readonly replays: ReadonlyMap<string, Replay> = new Map(),
+  ) {}
 
   find = async (id: { value: string }): Promise<ReplayCheck | null> =>
     this.stored.get(id.value) ?? null;
+
+  dispatchingAtStation = async (stationId: StationId): Promise<ReplayCheck[]> =>
+    [...this.stored.values()].filter(
+      (each) =>
+        each.station.stationId.equals(stationId) &&
+        each.replayId !== null &&
+        (this.replays.get(each.replayId.value)?.isDispatching ?? false),
+    );
 
   locked = this.find;
 

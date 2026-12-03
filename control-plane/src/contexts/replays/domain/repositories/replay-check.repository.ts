@@ -26,6 +26,8 @@ export interface ReplayCheckRepository {
 
   ofTeam(teamId: TeamId): Promise<readonly ReplayCheck[]>;
 
+  dispatchingAtStation(stationId: StationId): Promise<readonly ReplayCheck[]>;
+
   ofSet(setId: ReplaySetId): Promise<readonly ReplayCheck[]>;
 
   add(check: ReplayCheck): Promise<void>;

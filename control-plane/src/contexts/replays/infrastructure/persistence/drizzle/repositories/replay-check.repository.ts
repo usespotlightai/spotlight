@@ -8,6 +8,7 @@ import {
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { ReplayCheckAttemptTakenError } from '@replays/domain/exceptions/replay-check-attempt-taken.error';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
+import { DISPATCHING_REPLAY_STATES } from '@replays/domain/lifecycles/replay.lifecycle';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import {
   SCORING_FIELDS,
@@ -25,6 +26,7 @@ import { SetEntriesDigest } from '@replays/domain/value-objects/set-entries-dige
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import {
+  replay,
   type ReusedReplaysRow,
   replayCheck,
 } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
@@ -39,7 +41,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
 
 const ATTEMPT_OF_CHANGE = 'replay_check_attempt_idx';
 
@@ -185,6 +187,21 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
 
   ofTeam(teamId: TeamId): Promise<readonly ReplayCheck[]> {
     return this.where(eq(replayCheck.teamId, teamId.value));
+  }
+
+  dispatchingAtStation(stationId: StationId): Promise<readonly ReplayCheck[]> {
+    return this.where(
+      and(
+        eq(replayCheck.stationId, stationId.value),
+        inArray(
+          replayCheck.replayId,
+          this.context.db
+            .select({ id: replay.id })
+            .from(replay)
+            .where(inArray(replay.state, [...DISPATCHING_REPLAY_STATES])),
+        ),
+      ),
+    );
   }
 
   ofSet(setId: ReplaySetId): Promise<readonly ReplayCheck[]> {
