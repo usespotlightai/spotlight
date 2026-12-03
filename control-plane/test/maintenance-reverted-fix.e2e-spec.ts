@@ -332,6 +332,7 @@ beforeEach(async () => {
     repositories: [repository],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: build,

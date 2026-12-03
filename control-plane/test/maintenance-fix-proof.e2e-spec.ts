@@ -198,6 +198,7 @@ beforeAll(async () => {
     repositories: [REPOSITORY],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 5,
     needsStation: false,
     station: null,

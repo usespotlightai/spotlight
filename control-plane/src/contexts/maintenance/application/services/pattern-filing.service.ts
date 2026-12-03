@@ -3,7 +3,10 @@ import type {
   MaintainedLine,
   MaintainedStation,
 } from '@maintenance/application/ports/lines.port';
-import type { RoutesPort } from '@maintenance/application/ports/routes.port';
+import type {
+  RouteOutcome,
+  RoutesPort,
+} from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { addressedOf } from '@maintenance/application/services/addressed-patterns';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -48,7 +51,8 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 interface SearchClaim {
   readonly pattern: Pattern;
-  readonly by: UserId;
+  // Null when Spotlight asks by itself.
+  readonly by: UserId | null;
   readonly at: Date;
   readonly source: ConfigSource | null;
 }
@@ -135,6 +139,12 @@ export class PatternFiling {
               pattern: await this.filedToTask(pattern, line, onLine, by, edit),
             };
           case 'search':
+            if (!by) {
+              throw new PatternNotRoutableError(
+                'a station search needs a person to ask for it',
+              );
+            }
+
             return {
               kind: 'claimed',
               claim: await this.claimedForSearch(pattern, line, by, now),
@@ -172,41 +182,77 @@ export class PatternFiling {
   }
 
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
-  // The lock on the line's patterns keeps two fillings from filing one twice.
+  // The lock on the line's patterns keeps two fillings from filing one twice. A station pattern goes to a station search that Spotlight asks for, when the line searches by itself.
   async fillSlots(lineId: LineId): Promise<void> {
     const failed: PatternId[] = [];
     let failure: { error: unknown } | null = null;
+    const maintained = await this.lines.line(lineId);
+
+    if (!maintained?.files) {
+      return;
+    }
+
+    const searchesOver = await this.searchesOver(lineId);
 
     for (;;) {
       const trying: { id: PatternId | null } = { id: null };
 
       try {
-        const filed = await this.transaction.inTransaction(async () => {
-          const line = await this.lines.line(lineId);
+        const next = await this.transaction.inTransaction(
+          async (): Promise<Filing | null> => {
+            const line = await this.lines.line(lineId);
 
-          if (!line?.files || !line.station) {
-            return false;
-          }
+            if (!line?.files) {
+              return null;
+            }
 
-          const onLine = await this.patterns.ofLineLocked(lineId);
-          const next = filedNext(
-            onLine,
-            line.maxOpen,
-            this.clock.now(),
-            failed,
-          );
+            const onLine = await this.patterns.ofLineLocked(lineId);
+            const now = this.clock.now();
+            const waiting = filedNext(
+              onLine,
+              {
+                maxOpen: line.maxOpen,
+                searchesOver,
+                tasks: line.station !== null,
+                searches: line.searches,
+              },
+              now,
+              failed,
+            );
 
-          if (!next) {
-            return false;
-          }
+            if (!waiting) {
+              return null;
+            }
 
-          trying.id = next.id;
-          await this.filedToTask(next, line, onLine, null, NO_EDIT);
-          return true;
-        });
+            trying.id = waiting.id;
 
-        if (!filed) {
+            return waiting.filesTo === 'search'
+              ? {
+                  kind: 'claimed',
+                  claim: await this.claimedForSearch(waiting, line, null, now),
+                }
+              : {
+                  kind: 'filed',
+                  pattern: await this.filedToTask(
+                    waiting,
+                    line,
+                    onLine,
+                    null,
+                    NO_EDIT,
+                  ),
+                };
+          },
+        );
+
+        if (!next) {
           break;
+        }
+
+        if (
+          next.kind === 'claimed' &&
+          !(await this.searchedAutomatically(next.claim))
+        ) {
+          failed.push(next.claim.pattern.id);
         }
       } catch (error) {
         if (!trying.id) {
@@ -221,6 +267,26 @@ export class PatternFiling {
     if (failure) {
       throw failure.error;
     }
+  }
+
+  // The patterns of the line whose station search proposed a change or ended: they no longer hold a slot. Read before the lock, since it asks the searches.
+  private async searchesOver(lineId: LineId): Promise<PatternId[]> {
+    const searched = (await this.patterns.ofLine(lineId)).filter(
+      (each) => each.state === 'fixing' && each.route?.kind === 'search',
+    );
+    const progress = await Promise.all(
+      searched.map((each) =>
+        this.routes.progress({
+          patternId: each.id,
+          workspaceId: each.workspaceId,
+          stationId: each.searchedStation,
+        }),
+      ),
+    );
+
+    return searched
+      .filter((_, at) => progress[at]?.state !== 'searching')
+      .map((each) => each.id);
   }
 
   private async lockedOrUnknown(patternId: PatternId): Promise<{
@@ -359,12 +425,6 @@ export class PatternFiling {
     by: UserId | null,
     now: Date,
   ): Promise<SearchClaim> {
-    if (!by) {
-      throw new PatternNotRoutableError(
-        'a station search needs a person to ask for it',
-      );
-    }
-
     const claimed = pattern.claimedForSearch(now);
 
     await this.patterns.save(claimed);
@@ -372,8 +432,44 @@ export class PatternFiling {
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
-    const { pattern, by, at, source } = claim;
-    const outcome = await this.routes
+    const outcome = await this.asked(claim);
+
+    if (outcome.outcome === 'refused') {
+      await this.released(claim);
+      throw new PatternNotRoutableError(outcome.reason);
+    }
+
+    return this.filedToSearch(claim);
+  }
+
+  // A station that refuses the search Spotlight asked for by itself leaves the pattern waiting, with why.
+  private async searchedAutomatically(claim: SearchClaim): Promise<boolean> {
+    const outcome = await this.asked(claim);
+
+    if (outcome.outcome === 'refused') {
+      await this.transaction.inTransaction(async () => {
+        const locked = await this.locked(claim.pattern.id);
+        const refused = locked?.pattern.searchRefused(
+          claim.at,
+          outcome.reason,
+          this.clock.now(),
+        );
+
+        if (refused && refused !== locked?.pattern) {
+          await this.patterns.save(refused);
+        }
+      });
+      return false;
+    }
+
+    await this.filedToSearch(claim);
+    return true;
+  }
+
+  private asked(claim: SearchClaim): Promise<RouteOutcome> {
+    const { pattern, by, source } = claim;
+
+    return this.routes
       .search({
         patternId: pattern.id,
         workspaceId: pattern.workspaceId,
@@ -387,15 +483,12 @@ export class PatternFiling {
         await this.released(claim);
         throw error;
       });
+  }
 
-    if (outcome.outcome === 'refused') {
-      await this.released(claim);
-      throw new PatternNotRoutableError(outcome.reason);
-    }
-
+  private filedToSearch(claim: SearchClaim): Promise<Pattern> {
     return this.transaction.inTransaction(async () => {
-      const { pattern: current } = await this.lockedOrUnknown(pattern.id);
-      const filed = current.filedToSearch(at, this.clock.now());
+      const { pattern: current } = await this.lockedOrUnknown(claim.pattern.id);
+      const filed = current.filedToSearch(claim.at, this.clock.now());
 
       await this.patterns.save(filed);
       return filed;

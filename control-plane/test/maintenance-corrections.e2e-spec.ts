@@ -476,6 +476,7 @@ beforeAll(async () => {
     repositories: ['acme/api'],
     enabled: true,
     files: false,
+    searches: false,
     maxOpen: 2,
     needsStation: false,
     station: build,

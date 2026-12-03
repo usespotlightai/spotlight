@@ -97,6 +97,21 @@ class PatternSearchEndResponseDto {
   }
 }
 
+class PatternSearchRefusalResponseDto {
+  @ApiProperty({ example: '2026-12-03T09:12:40.120Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example: 'Search is off for the station in the Terraform of the line.',
+  })
+  readonly reason: string;
+
+  constructor(refusal: PatternSearchEndDto) {
+    this.at = refusal.at;
+    this.reason = refusal.reason;
+  }
+}
+
 class ConfigFixPartResponseDto {
   @ApiProperty({
     enum: CONFIG_FIX_PART_KINDS,
@@ -494,6 +509,14 @@ class PatternBaseResponseDto {
   readonly searchEnd: PatternSearchEndResponseDto | null;
 
   @ApiProperty({
+    type: PatternSearchRefusalResponseDto,
+    nullable: true,
+    description:
+      'When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later',
+  })
+  readonly searchRefusal: PatternSearchRefusalResponseDto | null;
+
+  @ApiProperty({
     type: PatternConfigFixResponseDto,
     nullable: true,
     description:
@@ -552,6 +575,9 @@ class PatternBaseResponseDto {
     this.fixingSince = pattern.fixingSince;
     this.searchEnd = pattern.searchEnd
       ? new PatternSearchEndResponseDto(pattern.searchEnd)
+      : null;
+    this.searchRefusal = pattern.searchRefusal
+      ? new PatternSearchRefusalResponseDto(pattern.searchRefusal)
       : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)
@@ -1087,6 +1113,12 @@ export class LineMaintenanceResponseDto {
   })
   readonly automatic: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether station patterns go to a station search without asking, under Spotlight as the asker',
+  })
+  readonly searches: boolean;
+
   @ApiProperty({ example: 2 })
   readonly maxOpen: number;
 
@@ -1124,6 +1156,7 @@ export class LineMaintenanceResponseDto {
     this.lineId = line.lineId;
     this.enabled = line.enabled;
     this.automatic = line.automatic;
+    this.searches = line.searches;
     this.maxOpen = line.maxOpen;
     this.open = line.open;
     this.station = line.station;
