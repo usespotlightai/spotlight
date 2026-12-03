@@ -176,10 +176,6 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
 
     await this.snapshots.kept(candidate);
 
-    const seedRan =
-      (await this.replays.find(seen.seed.replay.replayId))?.ranOriginals ??
-      null;
-
     try {
       const { proposed, accepted } = await this.transaction.inTransaction(
         async (): Promise<{
@@ -202,6 +198,9 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
           }
 
           const replayId = ReplayId.of(this.ids.generate());
+          const seedRan =
+            (await this.replays.find(search.seed.replay.replayId))
+              ?.ranOriginals ?? null;
 
           await this.searches.save(
             search.acceptProposal(
