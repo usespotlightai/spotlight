@@ -100,6 +100,9 @@ interface Recorded {
   readonly at: Date;
 }
 
+// What a person writes on a task: a message, or an answer to what its agent asked.
+const SAID_BY_A_PERSON: ReadonlySet<string> = new Set(['message', 'answered']);
+
 const DECIDING_ACTIONS: ReadonlySet<string> = new Set([
   'accepted',
   'dismissed',
@@ -130,7 +133,7 @@ export class RecordCorrections {
     position: number,
     noteKind: string,
   ): Promise<void> {
-    if (noteKind !== 'message') {
+    if (!SAID_BY_A_PERSON.has(noteKind)) {
       return;
     }
 

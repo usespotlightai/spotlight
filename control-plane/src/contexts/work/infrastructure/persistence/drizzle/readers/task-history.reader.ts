@@ -44,6 +44,7 @@ import {
 const NOTE_COLUMNS = {
   position: taskNote.position,
   kind: taskNote.kind,
+  form: taskNote.form,
   voice: taskNote.voice,
   authorId: taskNote.authorId,
   body: taskNote.body,
@@ -53,6 +54,7 @@ const NOTE_COLUMNS = {
 type NoteRow = {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly authorId: string | null;
   readonly body: string;
@@ -62,6 +64,7 @@ type NoteRow = {
 const noteOf = (row: NoteRow): HistoryNote => ({
   position: row.position,
   kind: row.kind,
+  form: row.form,
   voice: row.voice,
   author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
   text: row.body,
