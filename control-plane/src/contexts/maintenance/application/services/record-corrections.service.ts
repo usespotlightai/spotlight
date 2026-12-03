@@ -53,6 +53,8 @@ export interface SubmittedReview {
   readonly repository: string;
   readonly reviewId: number;
   readonly body: string;
+  // An approval asks for no change, whatever its body says.
+  readonly approves: boolean;
   readonly outside: boolean;
   readonly reviewedHead: string | null;
   readonly at: Date;
@@ -195,6 +197,11 @@ export class RecordCorrections {
 
   async reviewed(review: SubmittedReview): Promise<void> {
     const key = `review:${review.reviewId}`;
+
+    if (review.approves) {
+      this.skipped(review, key, 'approval');
+      return;
+    }
 
     if (!nonEmpty(review.body.trim())) {
       this.skipped(review, key, 'empty-review-body');

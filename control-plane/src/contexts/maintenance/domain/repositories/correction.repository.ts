@@ -13,6 +13,7 @@ export interface CorrectionRepository {
   withKey(taskId: TaskId, key: string): Promise<Correction | null>;
   awaitingAgentPush(taskId: TaskId): Promise<Correction[]>;
   find(ids: readonly CorrectionId[]): Promise<Correction[]>;
+  // Counts only the corrections for which Correction.faultsItsRun holds.
   countAtStation(stationId: string, from: Date, to: Date): Promise<number>;
   add(correction: Correction): Promise<void>;
   save(correction: Correction): Promise<void>;

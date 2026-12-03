@@ -117,9 +117,26 @@ describe('maintenance recording submitted reviews', () => {
         repository: 'acme/api',
         reviewId: 900,
         body: REVIEW.body,
+        approves: false,
         outside: false,
         at: new Date('2026-11-20T10:00:00.000Z'),
       }),
+    );
+  });
+
+  it('says when the review approves the change', async () => {
+    const { subscriber, reviewed } = recordingReviews();
+
+    const approval: ReviewSubmittedIntegrationEvent = {
+      ...REVIEW,
+      state: 'approved',
+      body: 'Looks good.',
+    };
+
+    await subscriber.handle(approval, anOutboxRecord());
+
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({ approves: true }),
     );
   });
 

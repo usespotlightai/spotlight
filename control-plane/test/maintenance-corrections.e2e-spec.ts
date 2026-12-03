@@ -30,6 +30,7 @@ import { FollowThrough } from '@maintenance/application/services/follow-through.
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   ESTIMATED_SESSION_USD,
   MONTHLY_GROUPING_CAP_USD,
@@ -47,7 +48,11 @@ import type {
   MergedPullRequest,
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
-import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
+import {
+  NOT_A_PATTERN,
+  patternClassification,
+} from '@maintenance/domain/value-objects/correction-classification.vo';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
@@ -1144,5 +1149,58 @@ describe('maintenance from corrections', () => {
     });
     expect(await linePatterns()).not.toHaveProperty('spend');
     await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
+  });
+
+  it('counts a message at a station only once it names a pattern, as a run it faults', async () => {
+    const stationId = StationId.of(randomUUID());
+    const at = new Date('2001-02-03T04:05:06.000Z');
+    const noted = (source: 'message' | 'review-comment', key: string) => {
+      const taskId = correctedTask();
+
+      return Correction.noted({
+        id: CorrectionId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: work.lineId,
+        stationId,
+        taskId,
+        runId: RunId.of(`run-of-${taskId.value}`),
+        source,
+        key,
+        text: 'Decisions: keep 365 days',
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: source === 'message' ? 1 : null,
+        author: null,
+        at,
+      });
+    };
+    const unclassified = noted('message', 'note:1');
+    const answer = noted('message', 'note:1');
+    const mistake = noted('message', 'note:1');
+    const review = noted('review-comment', 'review:1');
+
+    for (const each of [unclassified, answer, mistake, review]) {
+      await corrections.add(each);
+    }
+    await corrections.save(answer.classifiedAs(NOT_A_PATTERN));
+    await corrections.save(
+      mistake.classifiedAs(
+        patternClassification({
+          key: 'missing-null-check',
+          summary: 'Leaves out a null check',
+          type: 'codebase',
+        }),
+      ),
+    );
+
+    expect(
+      await corrections.countAtStation(
+        stationId.value,
+        at,
+        new Date(at.getTime() + 1),
+      ),
+    ).toBe(2);
   });
 });
