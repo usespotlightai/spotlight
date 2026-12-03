@@ -81,6 +81,7 @@ describe('PullRequestReconciliation', () => {
   it('applies a merge that GitHub never sent the webhook of, as found by asking', async () => {
     const { service, saved, statusOf } = reconciling({
       state: 'merged',
+      head: null,
       gitHubId: 6606,
       mergeCommit: COMMIT,
       closedAt: MERGED_AT,
@@ -111,6 +112,7 @@ describe('PullRequestReconciliation', () => {
   it('changes nothing while GitHub says it is still open', async () => {
     const { service, saved } = reconciling({
       state: 'open',
+      head: null,
       gitHubId: 6606,
       mergeCommit: null,
       closedAt: null,
@@ -123,6 +125,7 @@ describe('PullRequestReconciliation', () => {
   it('waits for a merge whose commit GitHub does not name yet', async () => {
     const { service, saved } = reconciling({
       state: 'merged',
+      head: null,
       gitHubId: 6606,
       mergeCommit: null,
       closedAt: MERGED_AT,
@@ -136,6 +139,7 @@ describe('PullRequestReconciliation', () => {
     const { service, saved } = reconciling(
       {
         state: 'closed',
+        head: null,
         gitHubId: 6606,
         mergeCommit: null,
         closedAt: MERGED_AT,

@@ -3,11 +3,16 @@ import type {
   FailedCheckDto,
   HeadChecksDto,
   HeadStateDto,
+  PublishedCheckRunDto,
   TestedCommit,
 } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { HeadChecks } from '@github/domain/services/head-checks';
-import { answered, call } from '@github/infrastructure/github/github.rest';
+import {
+  answered,
+  call,
+  sending,
+} from '@github/infrastructure/github/github.rest';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
 import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -18,6 +23,11 @@ import { z } from 'zod';
 const ACTIONS = 'github-actions';
 
 const RUNS_PER_PAGE = 100;
+
+// GitHub shows at most this many characters of a check's title and summary.
+const MAX_TITLE = 1_000;
+
+const MAX_SUMMARY = 65_535;
 
 const MAX_PAGES = 10;
 
@@ -399,6 +409,39 @@ export class GitHubCheckRuns implements CheckRunsPort {
     );
 
     return response.ok ? readOf(await lastOf(response.body)) : null;
+  }
+
+  async publish(
+    workspaceId: WorkspaceId,
+    pullRequest: PullRequestUrl,
+    check: PublishedCheckRunDto,
+  ): Promise<void> {
+    const repository = pullRequest.repository;
+
+    if (!repository) {
+      throw new InvalidPullRequestError(
+        `at ${pullRequest.value} is not a GitHub pull request`,
+      );
+    }
+
+    // GitHub stamps the completion time of a run posted as completed.
+    await answered(
+      await call(
+        `${this.at(repository)}/check-runs`,
+        await this.tokenFor(workspaceId),
+        sending({
+          name: check.name,
+          head_sha: check.head,
+          status: 'completed',
+          conclusion: check.conclusion,
+          output: {
+            title: check.title.slice(0, MAX_TITLE),
+            summary: check.summary.slice(0, MAX_SUMMARY),
+          },
+        }),
+      ),
+      `GitHub would not take the check ${check.name} on ${repository.value}@${check.head}`,
+    );
   }
 
   private at(repository: Repository): string {

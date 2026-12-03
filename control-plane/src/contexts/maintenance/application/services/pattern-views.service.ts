@@ -33,6 +33,10 @@ import {
   filingBlockOf,
 } from '@maintenance/domain/services/filing-block';
 import {
+  conclusionOf,
+  fixProofReport,
+} from '@maintenance/domain/services/fix-proof';
+import {
   DAY_MS,
   everyRunCountsAt,
   settlesAt,
@@ -340,6 +344,14 @@ export class PatternViews {
             fixNumber: pattern.fixRevert.fix?.number ?? null,
           }
         : null,
+      fixProofs: pattern.fixProofs.map((each) => ({
+        pullRequest: each.pullRequest,
+        head: each.head,
+        kind: each.proof.kind,
+        conclusion: conclusionOf(each.proof.kind),
+        ...fixProofReport(each.proof, each.head),
+        at: each.at.toISOString(),
+      })),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {

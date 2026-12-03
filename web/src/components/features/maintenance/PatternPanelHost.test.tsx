@@ -51,6 +51,7 @@ const pattern = (
   searchEnd: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: 'task',

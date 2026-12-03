@@ -95,6 +95,7 @@ const historyCheckOf = (row: Row): HistoryCheck | null =>
           paths: each.paths,
           pathsOmitted: each.pathsOmitted,
         })),
+        commits: row.checkCommits ?? [],
       })
     : null;
 
@@ -202,6 +203,17 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
               : null,
           }
         : null,
+    fixProofs: row.fixProofs.map((each) => ({
+      pullRequest: each.pullRequest,
+      head: each.head,
+      proof: {
+        kind: each.kind,
+        tally: each.tally,
+        checkedCommit: each.checkedCommit,
+        changesConfig: each.changesConfig,
+      },
+      at: new Date(each.at),
+    })),
     dismissal:
       row.dismissedAt && row.dismissedUntil
         ? {
@@ -232,6 +244,7 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
       checkCommand: null,
       checkedAt: null,
       checkResults: null,
+      checkCommits: null,
     };
   }
 
@@ -253,6 +266,11 @@ const evidenceColumnsOf = (evidence: PatternEvidence) => {
         outcome: each.outcome,
         paths: [...each.paths],
         pathsOmitted: each.pathsOmitted,
+      })) ?? null,
+    checkCommits:
+      check?.commits.map((each) => ({
+        repository: each.repository,
+        commit: each.commit,
       })) ?? null,
   };
 };
@@ -293,6 +311,15 @@ const columnsOf = (written: Pattern) => {
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
       : null,
+    fixProofs: written.fixProofs.map((each) => ({
+      pullRequest: each.pullRequest,
+      head: each.head,
+      kind: each.proof.kind,
+      tally: each.proof.tally,
+      checkedCommit: each.proof.checkedCommit,
+      changesConfig: each.proof.changesConfig,
+      at: each.at.toISOString(),
+    })),
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,

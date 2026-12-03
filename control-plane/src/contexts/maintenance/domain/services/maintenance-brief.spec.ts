@@ -597,6 +597,24 @@ describe('the brief of a maintenance task for a usage pattern', () => {
       'If you review this task:',
     );
   });
+
+  it('has the fix committed before the History check, and has the reviewer read the check Spotlight posts on the pull request', () => {
+    const brief = maintenanceBrief(PATTERN, [said('x')], NAMES, SOURCE);
+    const done = brief.slice(brief.indexOf('## Done when'));
+
+    expect(done).toContain(
+      'Commit the fix before you run the check, and run it again after each new commit.',
+    );
+    expect(done).toContain(
+      'If you review this task: Spotlight posts the check `Spotlight: fix removes the cause` on the head of the pull request',
+    );
+    expect(done).toContain('Do not pass a change whose check failed.');
+    expect(
+      usageMaintenanceBrief('checks-after-hand-over', CHECKS, null, null),
+    ).toContain(
+      'CI and a review show that the change works, not that it removes the cause.',
+    );
+  });
 });
 
 describe('the brief of a pattern whose last fix a person reverted', () => {

@@ -6279,6 +6279,23 @@
           "pathsOmitted"
         ]
       },
+      "CheckedCommitRequestDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/api"
+          },
+          "commit": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e"
+          }
+        },
+        "required": [
+          "repository",
+          "commit"
+        ]
+      },
       "HistoryCheckRequestDto": {
         "type": "object",
         "properties": {
@@ -6290,6 +6307,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CheckedCorrectionRequestDto"
+            }
+          },
+          "commits": {
+            "maxItems": 20,
+            "description": "The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedCommitRequestDto"
             }
           }
         },

@@ -1,10 +1,11 @@
 import { Repeat } from 'lucide-react';
 
+import { FixProofList } from '@/components/features/maintenance/FixProofList';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { TrailLink } from '@/components/shell/layout/TrailLink';
 import { useTaskMaintenance } from '@/hooks/api/useMaintenance';
-import { fixesOf, patternPath } from '@/lib/maintenance';
+import { fixesOf, fixProofsOf, patternPath } from '@/lib/maintenance';
 import { loading } from '@/lib/query';
 
 type TaskMaintenanceLinkProps = {
@@ -38,8 +39,9 @@ export function TaskMaintenanceLink({
   }
 
   const { pattern } = fixes;
+  const proofs = fixProofsOf(pattern);
 
-  return (
+  const link = (
     <TrailLink
       to={patternPath(slug, teamId, pattern.id)}
       className={`${ROW} outline-none transition-colors hover:bg-accent`}
@@ -48,5 +50,14 @@ export function TaskMaintenanceLink({
       <Repeat className="size-4 text-muted-foreground" aria-hidden />
       <span className="truncate text-foreground">{pattern.summary}</span>
     </TrailLink>
+  );
+
+  return proofs.length === 0 ? (
+    link
+  ) : (
+    <div className="flex flex-col">
+      {link}
+      <FixProofList proofs={proofs} className="px-2 pb-1" />
+    </div>
   );
 }

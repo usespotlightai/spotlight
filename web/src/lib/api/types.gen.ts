@@ -5130,6 +5130,35 @@ export type PatternFixRevertResponseDto = {
 };
 
 /**
+ * proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge
+ */
+export type FixProofKind = 'proved' | 'missed' | 'too-wide' | 'not-checked' | 'nothing-checkable' | 'after-config-apply' | 'after-settling';
+
+/**
+ * How the check on GitHub shows it
+ */
+export type FixProofConclusion = 'success' | 'failure' | 'neutral';
+
+export type FixProofResponseDto = {
+  pullRequest: string;
+  /**
+   * The head commit the verdict is about
+   */
+  head: string;
+  /**
+   * proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge
+   */
+  kind: FixProofKind;
+  /**
+   * How the check on GitHub shows it
+   */
+  conclusion: FixProofConclusion;
+  title: string;
+  summary: string;
+  at: string;
+};
+
+/**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about
  */
 export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change';
@@ -5248,6 +5277,10 @@ export type PatternFromCorrectionsResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
+   */
+  fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5442,6 +5475,10 @@ export type PatternFromUsageResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
+   */
+  fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
@@ -5652,9 +5689,18 @@ export type CheckedCorrectionRequestDto = {
   pathsOmitted: number;
 };
 
+export type CheckedCommitRequestDto = {
+  repository: string;
+  commit: string;
+};
+
 export type HistoryCheckRequestDto = {
   command: string;
   results: Array<CheckedCorrectionRequestDto>;
+  /**
+   * The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.
+   */
+  commits?: Array<CheckedCommitRequestDto>;
 };
 
 export type CheckTallyResponseDto = {

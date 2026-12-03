@@ -7,6 +7,10 @@ import {
   type RunCheckFailuresPort,
 } from '@change-review/application/ports/run-check-failures.port';
 import {
+  CHECK_RUNS,
+  type CheckRunsPort,
+} from '@github/application/ports/check-runs.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -59,6 +63,10 @@ import {
   FIX_CHANGES,
   type FixChangesPort,
 } from '@maintenance/application/ports/fix-changes.port';
+import {
+  FIX_CHECKS,
+  type FixChecksPort,
+} from '@maintenance/application/ports/fix-checks.port';
 import {
   HAND_OFFS,
   type HandOffsPort,
@@ -135,6 +143,7 @@ import { CheckedRuns } from '@maintenance/application/services/checked-runs.serv
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
@@ -167,6 +176,7 @@ import {
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
+import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -346,6 +356,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: RUN_TRAILS,
     inject: [TASK_RUN_TRAILS],
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
+  },
+  {
+    provide: FIX_CHECKS,
+    inject: [CHECK_RUNS, PULL_REQUESTS],
+    useFactory: (checkRuns: CheckRunsPort, pullRequests: PullRequestPort) =>
+      new FixChecks(checkRuns, pullRequests),
   },
   {
     provide: FIX_CHANGES,
@@ -659,13 +675,45 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternReactions,
-    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES],
+    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES, FIX_CHECKS, LOGGER],
     useFactory: (
       notices: PatternNoticesPort,
       filing: PatternFiling,
       work: WorkPort,
       lines: LinesPort,
-    ) => new PatternReactions(notices, filing, work, lines),
+      checks: FixChecksPort,
+      logger: LoggerPort,
+    ) => new PatternReactions(notices, filing, work, lines, checks, logger),
+  },
+  {
+    provide: FixProofs,
+    inject: [
+      PATTERNS,
+      WORK,
+      FIX_CHECKS,
+      StationConfigChecks,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      patterns: PatternRepository,
+      work: WorkPort,
+      checks: FixChecksPort,
+      configs: StationConfigChecks,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new FixProofs(
+        patterns,
+        work,
+        checks,
+        configs,
+        clock,
+        transaction,
+        logger,
+      ),
   },
   {
     provide: EraseMaintenance,
@@ -781,6 +829,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PatternReactions,
       EraseMaintenance,
       DigestRuns,
+      FixProofs,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -791,6 +840,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       reactions: PatternReactions,
       erasing: EraseMaintenance,
       digesting: DigestRuns,
+      proofs: FixProofs,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -801,6 +851,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           reactions,
           erasing,
           digesting,
+          proofs,
         ),
       );
       return true;
