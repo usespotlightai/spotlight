@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { nonEmpty } from '@/lib/non-empty';
 import { notificationsPath } from '@/lib/notifications';
+import { api, problem } from '@/mocks/http';
 import { serveMockApi } from '@/mocks/testing';
 import { SLUG } from '@/mocks/world';
 import { MockApplication } from '@/stories/MockApplication';
@@ -63,7 +64,7 @@ const browserWith = (permission: NotificationPermission) => {
 };
 
 describe('AccountNotifications on the mock API', () => {
-  serveMockApi();
+  const server = serveMockApi();
   quietBrowser();
 
   afterEach(() => {
@@ -87,6 +88,68 @@ describe('AccountNotifications on the mock API', () => {
       ),
     ).toBeVisible();
     expect(browser.pushManager.subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('stays off, with no push in this browser, when the server refuses to turn Web Push on', async () => {
+    server.use(
+      api.put('/me/push-subscriptions', () =>
+        problem(500, 'The server is down.'),
+      ),
+    );
+    const browser = browserWith('granted');
+    render(<MockApplication at={notificationsPath(SLUG)} />);
+
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'New inbox items' }, WAIT),
+    );
+
+    await waitFor(() =>
+      expect(browser.pushManager.subscribe).toHaveBeenCalledOnce(),
+    );
+    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    expect(browser.state.endpoint).toBeNull();
+  });
+
+  it('stays on, with push in this browser, when the server refuses to turn Web Push off', async () => {
+    server.use(
+      api.delete('/me/push-subscriptions', () =>
+        problem(500, 'The server is down.'),
+      ),
+    );
+    const browser = browserWith('granted');
+    browser.state.endpoint = ENDPOINT;
+    render(<MockApplication at={notificationsPath(SLUG)} />);
+
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'New inbox items' }, WAIT),
+    );
+
+    expect(
+      await screen.findByText(
+        'On. This browser shows new items, also when Spotlight is closed.',
+        undefined,
+        WAIT,
+      ),
+    ).toBeVisible();
+    expect(browser.state.endpoint).toBe(ENDPOINT);
+  });
+
+  it('turns Web Push off in this browser when the server no longer knows it', async () => {
+    server.use(
+      api.delete('/me/push-subscriptions', () =>
+        problem(404, 'There is no such push subscription.'),
+      ),
+    );
+    const browser = browserWith('granted');
+    browser.state.endpoint = ENDPOINT;
+    render(<MockApplication at={notificationsPath(SLUG)} />);
+
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'New inbox items' }, WAIT),
+    );
+
+    expect(await screen.findByText('Off.', undefined, WAIT)).toBeVisible();
+    expect(browser.state.endpoint).toBeNull();
   });
 
   it('turns Web Push off again', async () => {
@@ -119,6 +182,11 @@ describe('AccountNotifications on the mock API', () => {
   });
 
   it('opens the macOS notification settings from the desktop app, and offers no browser link setting there', async () => {
+    server.use(
+      api.get('/me/notifications/push-key', () =>
+        problem(500, 'The server is down.'),
+      ),
+    );
     browserWith('granted');
     const openNotificationSettings = vi.fn();
     Object.assign(window, {
@@ -140,6 +208,7 @@ describe('AccountNotifications on the mock API', () => {
     expect(
       screen.queryByRole('switch', { name: 'Open links in the desktop app' }),
     ).toBeNull();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
     Reflect.deleteProperty(window, 'spotlightDesktop');
   });
 

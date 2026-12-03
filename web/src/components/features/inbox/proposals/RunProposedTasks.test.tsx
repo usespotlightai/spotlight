@@ -15,7 +15,10 @@ const proposalsState = {
   errorUpdateCount: 0,
   refetch,
 };
-const accept = { mutate: vi.fn(), isPending: false };
+const accept = {
+  mutateAsync: vi.fn(() => Promise.resolve()),
+  isPending: false,
+};
 const dismiss = { mutate: vi.fn(), isPending: false };
 const restore = { mutate: vi.fn(), isPending: false };
 
@@ -78,7 +81,7 @@ const showing = (proposals: TaskProposal[]) => {
 };
 
 beforeEach(() => {
-  accept.mutate.mockReset();
+  accept.mutateAsync.mockClear();
   dismiss.mutate.mockReset();
   restore.mutate.mockReset();
   proposalsState.isPending = false;
@@ -136,10 +139,11 @@ describe('RunProposedTasks', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
 
-    expect(accept.mutate).toHaveBeenCalledWith(
-      { teamId: 'team_1', taskId: 'task_1', number: 4 },
-      expect.anything(),
-    );
+    expect(accept.mutateAsync).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      taskId: 'task_1',
+      number: 4,
+    });
   });
 
   it('dismisses a proposed task', async () => {

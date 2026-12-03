@@ -10,12 +10,17 @@ import {
   type SensorDescriptor,
   type SensorOptions,
 } from '@dnd-kit/core';
-import { useState } from 'react';
+import { useReducer } from 'react';
 
 import { useMoveTask } from '@/hooks/api/useMoveTask';
 import { useDragGuard } from '@/hooks/useDragGuard';
 import { useDragSensors } from '@/hooks/useDragSensors';
 import type { StationResponseDto } from '@/lib/api';
+import {
+  BOARD_IDLE,
+  boardDragging,
+  type StopAsked,
+} from '@/lib/board-drag-machine';
 import { type Landing, landingFor } from '@/lib/dragging';
 import { nonEmpty } from '@/lib/non-empty';
 import { mayLand, stopsRun, type Task } from '@/lib/task';
@@ -43,17 +48,12 @@ type Board = {
   readonly stations: readonly StationResponseDto[];
 };
 
-type Stopping = {
-  readonly task: Task;
-  readonly landing: Landing;
-};
-
 type BoardDragResult = {
   sensors: SensorDescriptor<SensorOptions>[];
   collisionDetection: CollisionDetection;
   draggedId: string | null;
   landing: Landing | null;
-  stopping: Stopping | null;
+  stopping: StopAsked | null;
   confirmStop: () => void;
   cancelStop: () => void;
   handlers: {
@@ -68,16 +68,9 @@ export function useBoardDrag(board: Board): BoardDragResult {
   const moveTask = useMoveTask();
   const swallowNextClick = useDragGuard();
 
-  const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [landing, setLanding] = useState<Landing | null>(null);
-  const [stopping, setStopping] = useState<Stopping | null>(null);
+  const [drag, dispatch] = useReducer(boardDragging, BOARD_IDLE);
 
   const sensors = useDragSensors();
-
-  const clear = () => {
-    setDraggedId(null);
-    setLanding(null);
-  };
 
   const landingOver = (moving: Task, over: DragOverEvent['over']) => {
     const target =
@@ -94,12 +87,13 @@ export function useBoardDrag(board: Board): BoardDragResult {
   const onDragOver = ({ active, over }: DragOverEvent) => {
     const moving = board.tasks.find((each) => each.id === active.id);
 
-    if (!over || !moving || active.data.current?.kind !== 'task') {
-      setLanding(null);
-      return;
-    }
-
-    setLanding(landingOver(moving, over));
+    dispatch({
+      type: 'moved',
+      landing:
+        over && moving && active.data.current?.kind === 'task'
+          ? landingOver(moving, over)
+          : null,
+    });
   };
 
   const move = (task: Task, target: Landing) => {
@@ -116,55 +110,60 @@ export function useBoardDrag(board: Board): BoardDragResult {
     });
   };
 
-  const drop = ({ active, over }: DragEndEvent) => {
+  const drop = ({ active, over }: DragEndEvent): StopAsked | null => {
     if (
       !over ||
       !nonEmpty(board.teamId) ||
       active.id === over.id ||
       active.data.current?.kind !== 'task'
     ) {
-      return;
+      return null;
     }
 
     const moving = board.tasks.find((each) => each.id === active.id);
     const target = moving ? landingOver(moving, over) : null;
 
     if (!moving || !target) {
-      return;
+      return null;
     }
 
     if (stopsRun(board.stations, moving, target.stationId)) {
-      setStopping({ task: moving, landing: target });
-    } else {
-      move(moving, target);
+      return { task: moving, landing: target };
     }
+
+    move(moving, target);
+    return null;
   };
 
   return {
     sensors,
     collisionDetection: dropping,
-    draggedId,
-    landing,
-    stopping,
+    draggedId: drag.state === 'dragging' ? drag.taskId : null,
+    landing: drag.state === 'dragging' ? drag.landing : null,
+    stopping:
+      drag.state === 'asking'
+        ? { task: drag.task, landing: drag.landing }
+        : null,
     confirmStop: () => {
-      if (stopping) {
-        move(stopping.task, stopping.landing);
+      if (drag.state === 'asking') {
+        move(drag.task, drag.landing);
       }
-      setStopping(null);
+      dispatch({ type: 'answered' });
     },
-    cancelStop: () => setStopping(null),
+    cancelStop: () => dispatch({ type: 'answered' }),
     handlers: {
       onDragStart: ({ active }: DragStartEvent) =>
-        setDraggedId(String(active.id)),
+        dispatch({ type: 'started', taskId: String(active.id) }),
       onDragOver,
       onDragCancel: () => {
-        clear();
+        dispatch({ type: 'cancelled' });
         swallowNextClick();
       },
       onDragEnd: (event: DragEndEvent) => {
-        clear();
         swallowNextClick();
-        drop(event);
+        if (drag.state === 'dragging') {
+          dispatch({ type: 'dropped', stop: drop(event) });
+        }
       },
     },
   };

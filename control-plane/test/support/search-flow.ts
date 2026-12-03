@@ -672,7 +672,7 @@ export const finished = async (
   await bearing(token)
     .post(`/api/runs/${runId}/completion`, {
       exitCode: 0,
-      failed: false,
+      outcome: 'ended',
       handover: { next: 'ship', note: 'Drained.' },
       sessionId: 'session_1',
     })
@@ -910,7 +910,7 @@ export const endedSearchRun = async (
   await bearing(token)
     .post(`/api/runs/${runId}/completion`, {
       exitCode: failed ? 1 : 0,
-      failed,
+      outcome: failed ? 'failed' : 'ended',
       handover: failed ? undefined : { next: 'review', note: 'Proposed.' },
       sessionId: 'session_1',
     })

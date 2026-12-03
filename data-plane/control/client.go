@@ -603,6 +603,10 @@ func (c *Client) RevealSandboxEnv(ctx context.Context, runID string, attempt int
 }
 
 func (c *Client) Complete(ctx context.Context, runID string, done protocol.Completion) error {
+	if err := done.Validate(); err != nil {
+		return fmt.Errorf("complete: %w", err)
+	}
+
 	path := fmt.Sprintf("/api/runs/%s/completion", url.PathEscape(runID))
 
 	if err := c.do(ctx, http.MethodPost, path, done, nil); err != nil {

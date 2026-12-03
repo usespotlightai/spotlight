@@ -1,6 +1,8 @@
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import { repositoriesReviewedOrAll } from '@work/domain/services/task-checkouts';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { UntrialableReason } from '@work/domain/value-objects/untrialable-reason';
@@ -16,6 +18,7 @@ export interface TrialFacts {
   readonly archive: TrialArchive;
   readonly briefed: boolean;
   readonly taskExists: boolean;
+  readonly askedAPerson: boolean;
 }
 
 type TrialAnswer = 'not-asked' | 'present' | 'gone';
@@ -29,6 +32,14 @@ export interface TrialBlock {
   readonly reason: UntrialableReason;
   readonly description: string;
 }
+
+export const askedAPersonIn = (
+  notes: readonly TaskNote[],
+  run: RunId,
+): boolean =>
+  notes.some(
+    (note) => note.kind === 'asked' && (note.voice.run?.equals(run) ?? false),
+  );
 
 export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
   if (!facts?.inWorkspace) {
@@ -66,6 +77,15 @@ export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
       reason: 'archive-gone',
       description:
         'The working copy archive that it started from is no longer stored.',
+    };
+  }
+  // A replay cannot give the answer at the point the agent asked, and the
+  // run's later attempts go on from the live agent's own session.
+  if (facts.askedAPerson) {
+    return {
+      reason: 'asked-a-person',
+      description:
+        'It asked a person and went on with their answer, which a replay cannot give.',
     };
   }
 

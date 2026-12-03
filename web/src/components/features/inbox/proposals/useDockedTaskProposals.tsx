@@ -1,7 +1,6 @@
-import { type RefObject, useRef } from 'react';
-
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
+import { type ProposalWaits, useProposalWaits } from '@/hooks/useProposalWaits';
 import { stillOpen } from '@/lib/chat';
 import type { DockedDecision } from '@/lib/decision-tray';
 import { taskProposalDecisionId, waitedForIn } from '@/lib/task-proposal';
@@ -15,7 +14,7 @@ type DockedTaskProposalsOf = {
 
 type DockedTaskProposals = {
   docked: DockedDecision[];
-  awaiting: RefObject<Set<number>>;
+  waits: ProposalWaits;
 };
 
 export function useDockedTaskProposals({
@@ -24,7 +23,7 @@ export function useDockedTaskProposals({
   taskId,
   runIds,
 }: DockedTaskProposalsOf): DockedTaskProposals {
-  const awaiting = useRef(new Set<number>());
+  const waits = useProposalWaits();
   const { data: all = [] } = useTaskProposals(
     runIds.length > 0 ? teamId : undefined,
     taskId,
@@ -45,7 +44,7 @@ export function useDockedTaskProposals({
                 taskId={taskId}
                 entry={entry}
                 blockerTitles={waitedForIn(all, entry)}
-                awaiting={awaiting}
+                waits={waits}
               />
             ),
           },
@@ -53,5 +52,5 @@ export function useDockedTaskProposals({
       : [],
   );
 
-  return { docked, awaiting };
+  return { docked, waits };
 }

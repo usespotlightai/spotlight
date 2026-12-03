@@ -1,0 +1,50 @@
+{
+  "outcomes": ["ended", "failed", "setup-failed", "timed-out", "stopped"],
+  "completions": [
+    { "completion": { "outcome": "ended", "exitCode": 0 }, "valid": true },
+    {
+      "completion": {
+        "outcome": "ended",
+        "exitCode": 0,
+        "sessionId": "session_1",
+        "handover": { "next": "review", "note": "Done." },
+        "heads": [{ "path": "app", "commit": "0123456789abcdef0123456789abcdef01234567" }]
+      },
+      "valid": true
+    },
+    { "completion": { "outcome": "ended", "exitCode": 1 }, "valid": false },
+    { "completion": { "outcome": "ended", "exitCode": 0, "message": "fine" }, "valid": false },
+    { "completion": { "outcome": "failed", "exitCode": 1, "message": "boom" }, "valid": true },
+    { "completion": { "outcome": "failed", "exitCode": -1 }, "valid": true },
+    {
+      "completion": { "outcome": "failed", "exitCode": 1, "sessionId": "session_1", "handover": { "next": "review" } },
+      "valid": true
+    },
+    { "completion": { "outcome": "failed", "exitCode": 0, "message": "boom" }, "valid": false },
+    { "completion": { "outcome": "setup-failed", "exitCode": -1, "message": "no checkout" }, "valid": true },
+    { "completion": { "outcome": "setup-failed", "exitCode": 1, "message": "no checkout" }, "valid": false },
+    {
+      "completion": { "outcome": "setup-failed", "exitCode": -1, "sessionId": "session_1" },
+      "valid": false
+    },
+    {
+      "completion": { "outcome": "setup-failed", "exitCode": -1, "handover": { "next": "review" } },
+      "valid": false
+    },
+    { "completion": { "outcome": "timed-out", "exitCode": -1, "message": "Run stopped at the host's time limit." }, "valid": true },
+    { "completion": { "outcome": "timed-out", "exitCode": 0 }, "valid": false },
+    {
+      "completion": {
+        "outcome": "timed-out",
+        "exitCode": -1,
+        "heads": [{ "path": "app", "commit": "0123456789abcdef0123456789abcdef01234567" }]
+      },
+      "valid": false
+    },
+    { "completion": { "outcome": "stopped", "exitCode": 0 }, "valid": true },
+    { "completion": { "outcome": "stopped", "exitCode": -1, "sessionId": "session_1" }, "valid": true },
+    { "completion": { "outcome": "stopped", "exitCode": 0, "message": "stopped" }, "valid": false },
+    { "completion": { "outcome": "finished", "exitCode": 0 }, "valid": false },
+    { "completion": { "exitCode": 0 }, "valid": false }
+  ]
+}

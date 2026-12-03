@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAttachments } from '@/hooks/useAttachments';
 import { MAX_ATTACHMENT_BYTES } from '@/lib/attachment';
+import { readinessOf } from '@/lib/attachments-machine';
 
 const uploaded = vi.fn<(...args: unknown[]) => unknown>();
 
@@ -27,12 +28,17 @@ describe('useAttachments', () => {
     });
 
     const anyFile: unknown = expect.any(File);
-    expect(uploaded).toHaveBeenCalledWith({ slug: 'acme', file: anyFile });
-    expect(result.current.uploading).toBe(true);
+    const anySignal: unknown = expect.any(AbortSignal);
+    expect(uploaded).toHaveBeenCalledWith({
+      slug: 'acme',
+      file: anyFile,
+      signal: anySignal,
+    });
+    expect(readinessOf(result.current.attachments)).toBe('uploading');
     expect(result.current.ids).toEqual([]);
 
     await waitFor(() => expect(result.current.ids).toEqual(['att_1']));
-    expect(result.current.uploading).toBe(false);
+    expect(readinessOf(result.current.attachments)).toBe('ready');
   });
 
   it('keeps a failed upload in view, with nothing to send for it', async () => {
@@ -106,5 +112,30 @@ describe('useAttachments', () => {
 
     expect(result.current.attachments).toEqual([]);
     expect(result.current.ids).toEqual([]);
+  });
+
+  it('stops the upload of a removed file, and never reports it ready', async () => {
+    let land: (granted: { id: string }) => void = () => {};
+    uploaded.mockReturnValue(
+      new Promise((resolve) => {
+        land = resolve;
+      }),
+    );
+    const onReady = vi.fn();
+    const { result } = renderHook(() => useAttachments('acme', onReady));
+
+    act(() => {
+      result.current.add([text()]);
+    });
+    act(() => result.current.remove(result.current.attachments[0]?.key ?? ''));
+    await act(async () => {
+      land({ id: 'att_1' });
+    });
+
+    expect(uploaded.mock.calls[0]?.[0]).toMatchObject({
+      signal: { aborted: true },
+    });
+    expect(onReady).not.toHaveBeenCalled();
+    expect(result.current.attachments).toEqual([]);
   });
 });

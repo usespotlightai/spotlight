@@ -1,4 +1,5 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
   isEnoughToCalibrate,
@@ -17,6 +18,7 @@ interface State {
   readonly rubricVersion: RubricVersion | null;
   readonly replayId: ReplayId;
   readonly figures: CalibrationFigures;
+  readonly passRule: PassRule | null;
   readonly measuredAt: Date;
   readonly version: number;
 }
@@ -24,6 +26,7 @@ interface State {
 export interface CalibrationMeasure {
   readonly replayId: ReplayId;
   readonly figures: CalibrationFigures;
+  readonly passRule?: PassRule | null;
   readonly at: Date;
 }
 
@@ -39,7 +42,10 @@ export class StationCalibration {
   ) {}
 
   static measured(
-    input: Omit<State, 'replayId' | 'figures' | 'measuredAt' | 'version'> &
+    input: Omit<
+      State,
+      'replayId' | 'figures' | 'passRule' | 'measuredAt' | 'version'
+    > &
       CalibrationMeasure,
   ): StationCalibration {
     return StationCalibration.rehydrate({
@@ -49,6 +55,7 @@ export class StationCalibration {
       rubricVersion: input.rubricVersion,
       replayId: input.replayId,
       figures: input.figures,
+      passRule: input.passRule ?? null,
       measuredAt: input.at,
       version: 0,
     });
@@ -70,6 +77,13 @@ export class StationCalibration {
       throw new InconsistentStateError(
         'station calibration',
         'counts more successes or discordant tasks than it measured',
+      );
+    }
+
+    if (state.passRule && !fitsFigures(state.passRule, figures)) {
+      throw new InconsistentStateError(
+        'station calibration',
+        'derives its pass rule from runs it did not score',
       );
     }
 
@@ -100,6 +114,12 @@ export class StationCalibration {
     return this.state.figures;
   }
 
+  // The pass threshold replays of the accepted tasks point to, beside the
+  // one the station's judge holds now.
+  get passRule(): PassRule | null {
+    return this.state.passRule;
+  }
+
   get measuredAt(): Date {
     return this.state.measuredAt;
   }
@@ -120,7 +140,8 @@ export class StationCalibration {
   ): StationCalibration {
     if (
       measure.replayId.equals(this.state.replayId)
-        ? sameFigures(measure.figures, this.state.figures)
+        ? sameFigures(measure.figures, this.state.figures) &&
+          samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
           (!isEnoughToCalibrate(measure.figures, standard) &&
             isEnoughToCalibrate(this.state.figures, standard))
@@ -128,14 +149,35 @@ export class StationCalibration {
       return this;
     }
 
-    return new StationCalibration({
+    return StationCalibration.rehydrate({
       ...this.state,
       replayId: measure.replayId,
       figures: measure.figures,
+      passRule: measure.passRule ?? null,
       measuredAt: measure.at,
     });
   }
 }
+
+const fitsFigures = (rule: PassRule, figures: CalibrationFigures) =>
+  [rule.matchedRuns, ...rule.claimsMet, rule.succeededAtThreshold ?? 0].every(
+    isCount,
+  ) &&
+  rule.claimsMet.length === rule.claims &&
+  rule.matchedRuns <= figures.runs &&
+  rule.claimsMet.every((met) => met <= rule.matchedRuns) &&
+  (rule.succeededAtThreshold ?? 0) <= figures.runs &&
+  (rule.passThreshold === null) === (rule.succeededAtThreshold === null);
+
+const samePassRule = (one: PassRule | null, other: PassRule | null) =>
+  one === null || other === null
+    ? one === other
+    : one.claims === other.claims &&
+      one.matchedRuns === other.matchedRuns &&
+      one.passThreshold === other.passThreshold &&
+      one.succeededAtThreshold === other.succeededAtThreshold &&
+      one.claimsMet.length === other.claimsMet.length &&
+      one.claimsMet.every((met, at) => met === other.claimsMet[at]);
 
 const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.runs === other.runs &&

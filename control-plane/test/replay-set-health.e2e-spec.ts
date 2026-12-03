@@ -433,7 +433,7 @@ const finish = async (assignment: Claimed, plan: Plan) => {
   await bearing(assignment.token)
     .post(`/api/runs/${assignment.runId}/completion`, {
       exitCode: 0,
-      failed: false,
+      outcome: 'ended',
       handover: { next: 'ship', note: 'Drained.' },
       sessionId: 'session_1',
     })

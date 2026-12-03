@@ -476,7 +476,7 @@ const inboxHas = async (taskId: string): Promise<boolean> =>
 
 const finishing = (next: string) => ({
   exitCode: 0,
-  failed: false,
+  outcome: 'ended',
   handover: { next, note: 'Done here.' },
   sessionId: 'session_1',
   archived: true,
