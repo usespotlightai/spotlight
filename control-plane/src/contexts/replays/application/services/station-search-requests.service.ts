@@ -17,6 +17,7 @@ import { searchAskProgressOf } from '@replays/domain/services/search-ask-progres
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -24,11 +25,11 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// A pick whose pull request Spotlight has not opened yet reads as open.
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
   : never;
 
+// A pick whose pull request Spotlight has not opened yet reads as open.
 const pullRequestOf = (
   pullRequest: ConfigPullRequest | null,
 ): DistributiveOmit<StationSearchPullRequest, 'canary'> => {
@@ -99,17 +100,30 @@ export class StationSearchRequests implements StationSearchRequestsPort {
   private async withCanary(
     pullRequest: ConfigPullRequest | null,
   ): Promise<StationSearchPullRequest> {
+    // The canary that ended last on the quality guards; a cost failure says nothing about the pattern.
     const concluded = pullRequest
-      ? (await this.canaries.ofPullRequest(pullRequest.id)).find(
-          (each) =>
-            each.end?.because === 'no-worse' || each.end?.because === 'worse',
+      ? firstOf(
+          (await this.canaries.ofPullRequest(pullRequest.id))
+            .filter(
+              (each) =>
+                each.end?.because === 'no-worse' ||
+                each.end?.because === 'worse',
+            )
+            .sort(
+              (one, other) =>
+                (other.end?.at.getTime() ?? 0) - (one.end?.at.getTime() ?? 0),
+            ),
         )
       : undefined;
 
     return {
       ...pullRequestOf(pullRequest),
       canary: concluded?.end
-        ? { passed: concluded.current === 'passed', at: concluded.end.at }
+        ? {
+            passed: concluded.current === 'passed',
+            patternRead: (concluded.reading?.patternFrom ?? null) !== null,
+            at: concluded.end.at,
+          }
         : null,
     };
   }

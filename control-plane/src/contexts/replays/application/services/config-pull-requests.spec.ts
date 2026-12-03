@@ -306,6 +306,7 @@ const schedules = () =>
     suppliers.configs,
     TRANSACTION,
     clock,
+    { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
   );
 
 const reconciling = () =>
@@ -1027,7 +1028,7 @@ describe('following a config pull request after it opened', () => {
     });
   });
 
-  it('rejects a reverted config against the config it went back to, and nothing once the live config moved on (C1)', async () => {
+  it('rejects a reverted config against the config it went back to, before or after the revert applies, and nothing once the live config moved on elsewhere (C1)', async () => {
     const reverted = new ConfigPullRequestReverted(
       ConfigPullRequestId.of('pr_1'),
       search.workspaceId,
@@ -1057,6 +1058,14 @@ describe('following a config pull request after it opened', () => {
       rejectedAgainst: FINGERPRINT,
       lastRejectedAt: later(80),
     });
+
+    fresh();
+    liveIs(PROPOSED);
+    await schedules().reverted(reverted);
+
+    expect(
+      memory.schedules.get(STATION_VIEW.stationId.value)?.rejected,
+    ).toEqual([PROPOSED]);
 
     fresh();
     liveIs(StationFingerprint.of('c'.repeat(64)));

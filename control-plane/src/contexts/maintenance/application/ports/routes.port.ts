@@ -45,6 +45,7 @@ interface SearchChangeRevert {
 interface SearchCanary {
   readonly pullRequest: PullRequestUrl;
   readonly passed: boolean;
+  readonly patternRead: boolean;
   readonly at: Date;
 }
 

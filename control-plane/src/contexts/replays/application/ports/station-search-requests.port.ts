@@ -32,6 +32,8 @@ interface StationSearchRevert {
 // How the newest canary of the pull request ended, once it passed or failed.
 interface StationSearchCanary {
   readonly passed: boolean;
+  // Whether it read the pattern the search was asked for, or passed on the quality guards alone.
+  readonly patternRead: boolean;
   readonly at: Date;
 }
 

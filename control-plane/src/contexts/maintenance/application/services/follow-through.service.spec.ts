@@ -39,6 +39,7 @@ import {
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -1007,7 +1008,12 @@ describe('following maintenance through', () => {
           state: 'proposed',
           pullRequest: {
             state: 'open',
-            canary: { pullRequest: URL, passed: true, at: MERGED_AT },
+            canary: {
+              pullRequest: URL,
+              passed: true,
+              patternRead: true,
+              at: MERGED_AT,
+            },
           },
         },
         now: MERGED_AT,
@@ -1019,7 +1025,12 @@ describe('following maintenance through', () => {
           pullRequest: {
             state: 'closed',
             reason: 'The canary did worse than the live config.',
-            canary: { pullRequest: URL, passed: false, at: MERGED_AT },
+            canary: {
+              pullRequest: URL,
+              passed: false,
+              patternRead: false,
+              at: MERGED_AT,
+            },
           },
         },
         now: MERGED_AT,
@@ -1038,6 +1049,27 @@ describe('following maintenance through', () => {
         state: 'surfaced',
         canaryVerdict: { kind: 'hurt', confidence: 'high' },
       });
+
+      const unread = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'open',
+            canary: {
+              pullRequest: URL,
+              passed: true,
+              patternRead: false,
+              at: MERGED_AT,
+            },
+          },
+        },
+        now: MERGED_AT,
+      });
+
+      await unread.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(firstOf(unread.saved)?.canaryVerdict ?? null).toBeNull();
     });
 
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {

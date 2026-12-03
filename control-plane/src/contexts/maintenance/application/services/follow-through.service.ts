@@ -354,10 +354,12 @@ export class FollowThrough implements PendingJobsPort {
     pullRequest: SearchPullRequest,
   ): Promise<Pattern> {
     const now = this.clock.now();
-    // A canary's verdict is kept before the pull request's end moves the pattern on.
-    const pattern = pullRequest.canary
-      ? followed.canaryConcluded(pullRequest.canary)
-      : followed;
+    // A canary's verdict is kept before the pull request's end moves the pattern on. A pass that never read the pattern says nothing about it.
+    const { canary } = pullRequest;
+    const pattern =
+      canary && (!canary.passed || canary.patternRead)
+        ? followed.canaryConcluded(canary)
+        : followed;
 
     switch (pullRequest.state) {
       case 'open':

@@ -1741,13 +1741,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       TRANSACTION,
       CLOCK,
+      LOGGER,
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
       configs: StationConfigs,
       transaction: TransactionPort,
       clock: ClockPort,
-    ) => new SearchSchedules(schedules, configs, transaction, clock),
+      logger: LoggerPort,
+    ) => new SearchSchedules(schedules, configs, transaction, clock, logger),
   },
   {
     provide: TurnOffSearches,
