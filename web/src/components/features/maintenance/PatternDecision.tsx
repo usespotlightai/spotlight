@@ -1,3 +1,6 @@
+import { useState } from 'react';
+
+import { FilePatternDialog } from '@/components/features/maintenance/FilePatternDialog';
 import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
@@ -6,7 +9,9 @@ import {
   type Pattern,
   fileLabelOf,
   failedFixOf,
+  filesTask,
   type PatternDecision as Decision,
+  type PatternTaskEdit,
   waitsForTeam,
 } from '@/lib/maintenance';
 
@@ -21,10 +26,12 @@ export type PatternExternalLink = {
 };
 
 type PatternDecisionProps = {
+  teamId: string;
   pattern: Pattern;
   blocked: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
+  onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
   // A link beside the decision, as a notice gives it. The notice then says why a search ended, or why the fix was reverted, in its own points.
   link?: PatternLink;
   // A link out of Spotlight that the notice gives, such as the revert of the pattern's fix.
@@ -32,13 +39,16 @@ type PatternDecisionProps = {
 };
 
 export function PatternDecision({
+  teamId,
   pattern,
   blocked,
   pending,
   onDecide,
+  onFileTask,
   link,
   externalLink = null,
 }: PatternDecisionProps) {
+  const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
   // One primary action: filing, while the pattern waits and its last search or fix did not just fail; else the link.
   const filesFirst = waits && !failedFixOf(pattern);
@@ -47,6 +57,11 @@ export function PatternDecision({
     return null;
   }
 
+  const fileTask = async (task: PatternTaskEdit) => {
+    await onFileTask(task);
+    setPreviewing(false);
+  };
+
   const file = (
     <DisabledReasonTooltip reason={blocked}>
       {(describedBy) => (
@@ -54,7 +69,9 @@ export function PatternDecision({
           variant={filesFirst ? 'default' : 'outline'}
           disabled={pending || blocked !== null}
           aria-describedby={describedBy}
-          onClick={() => onDecide('file')}
+          onClick={() =>
+            filesTask(pattern) ? setPreviewing(true) : onDecide('file')
+          }
         >
           {fileLabelOf(pattern)}
         </Button>
@@ -100,6 +117,15 @@ export function PatternDecision({
           </>
         )}
       </div>
+      {waits && filesTask(pattern) && (
+        <FilePatternDialog
+          teamId={teamId}
+          patternId={pattern.id}
+          open={previewing}
+          onOpenChange={setPreviewing}
+          onFile={fileTask}
+        />
+      )}
     </div>
   );
 }

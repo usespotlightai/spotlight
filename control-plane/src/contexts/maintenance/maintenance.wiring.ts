@@ -111,12 +111,14 @@ import { WORK, type WorkPort } from '@maintenance/application/ports/work.port';
 import { ListLinePatternsHandler } from '@maintenance/application/queries/handlers/list-line-patterns.handler';
 import { ReadCheckCorrectionsHandler } from '@maintenance/application/queries/handlers/read-check-corrections.handler';
 import { ReadGroupingSpendHandler } from '@maintenance/application/queries/handlers/read-grouping-spend.handler';
+import { ReadPatternTaskDraftHandler } from '@maintenance/application/queries/handlers/read-pattern-task-draft.handler';
 import { ReadPatternHandler } from '@maintenance/application/queries/handlers/read-pattern.handler';
 import { ReadTaskMaintenanceHandler } from '@maintenance/application/queries/handlers/read-task-maintenance.handler';
 import { SearchTeamPatternsHandler } from '@maintenance/application/queries/handlers/search-team-patterns.handler';
 import { ListLinePatternsQuery } from '@maintenance/application/queries/list-line-patterns.query';
 import { ReadCheckCorrectionsQuery } from '@maintenance/application/queries/read-check-corrections.query';
 import { ReadGroupingSpendQuery } from '@maintenance/application/queries/read-grouping-spend.query';
+import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read-pattern-task-draft.query';
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
@@ -238,6 +240,10 @@ import {
   type NoticesPort,
 } from '@work/application/ports/notices.port';
 import {
+  RUN_TOOL_USES,
+  type RunToolUsesPort,
+} from '@work/application/ports/run-tool-uses.port';
+import {
   STATION_RUNS as WORK_STATION_RUNS,
   type StationRunsPort as WorkStationRunsPort,
 } from '@work/application/ports/station-runs.port';
@@ -312,8 +318,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: USAGE_RUNS,
-    inject: [STATION_RUN_USAGE],
-    useFactory: (runs: StationRunUsagePort) => new UsageRuns(runs),
+    inject: [STATION_RUN_USAGE, RUN_TOOL_USES],
+    useFactory: (runs: StationRunUsagePort, tools: RunToolUsesPort) =>
+      new UsageRuns(runs, tools),
   },
   {
     provide: HAND_OFFS,
@@ -695,6 +702,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadPatternQuery, ReadPatternHandler, [
     TeamPatterns,
     PatternViews,
+  ]),
+  ...bindQueryHandler(ReadPatternTaskDraftQuery, ReadPatternTaskDraftHandler, [
+    TeamPatterns,
+    PatternFiling,
   ]),
   ...bindQueryHandler(ReadTaskMaintenanceQuery, ReadTaskMaintenanceHandler, [
     MaintenanceAccess,

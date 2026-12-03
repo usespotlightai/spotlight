@@ -47,6 +47,9 @@ export interface UsageRun {
   readonly agentFingerprint: string | null;
   readonly skills: readonly string[];
   readonly skillsRead: readonly string[] | null;
+  readonly tools: readonly string[];
+  /** The tools among them that the run used; null when its tool uses are not all known. */
+  readonly toolsUsed: readonly string[] | null;
   readonly memories: RunMemoryReach;
 }
 

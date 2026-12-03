@@ -54,7 +54,7 @@ export type UsageSettleWindow =
 
 export type UsageSubject =
   | 'none'
-  | 'skill'
+  | 'config-part'
   | 'station'
   | 'check'
   | 'tool'
@@ -113,7 +113,7 @@ export const USAGE_DETECTOR_RULES = {
   },
   'unused-skill': {
     type: 'station',
-    subject: 'skill',
+    subject: 'config-part',
     evidence: { runs: 30, tasks: 2 },
     settle: { kind: 'runs', runs: 30, onNewConfigWithinMs: 14 * DAY_MS },
   },

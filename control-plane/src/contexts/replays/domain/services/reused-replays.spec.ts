@@ -1,6 +1,7 @@
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aSet,
+  failedBeforeTheAgent,
   HASHES,
   LIVE_HASHES,
   replayedAs,
@@ -62,6 +63,16 @@ const runsOf = (reused: ReturnType<typeof reusedOf>) =>
   ]);
 
 describe('reusedOf', () => {
+  it('reuses no seed whose runs all failed before the agent ran', () => {
+    const empty = failedBeforeTheAgent(
+      replayFor(SET, 'replay_seed', 'candidate_live', null, true, 3),
+    );
+
+    expect(
+      of([searchedOn('replay_searched', [FIRST, SECOND]), empty]),
+    ).toBeNull();
+  });
+
   it('takes each run from a finished replay compared against a whole-set seed', () => {
     const reused = of([
       searchedOn('replay_searched', [FIRST, SECOND]),

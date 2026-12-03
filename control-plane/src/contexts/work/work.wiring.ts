@@ -403,6 +403,11 @@ import {
 } from '@work/application/ports/run-journal-reader.port';
 import { RUN_READER } from '@work/application/ports/run-reader.port';
 import { RUN_RESULTS } from '@work/application/ports/run-results.port';
+import {
+  RUN_TOOL_USE_READER,
+  type RunToolUseReaderPort,
+} from '@work/application/ports/run-tool-use-reader.port';
+import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
 import { RUNNER_TRACE_READER } from '@work/application/ports/runner-trace-reader.port';
 import {
   SAVEPOINT,
@@ -644,6 +649,7 @@ import { RunEvidences } from '@work/application/services/run-evidences.service';
 import { RunFiles } from '@work/application/services/run-files.service';
 import { RunLoader } from '@work/application/services/run-loader.service';
 import { RunRouting } from '@work/application/services/run-routing.service';
+import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
 import { SetupPullRequestToolUse } from '@work/application/services/setup-pull-request.tool-use';
@@ -720,6 +726,7 @@ import { DrizzleDispatchedRuns } from '@work/infrastructure/persistence/drizzle/
 import { DrizzleInboxReader } from '@work/infrastructure/persistence/drizzle/readers/inbox.reader';
 import { DrizzleOpenTaskReader } from '@work/infrastructure/persistence/drizzle/readers/open-task.reader';
 import { DrizzleRunJournalReader } from '@work/infrastructure/persistence/drizzle/readers/run-journal.reader';
+import { DrizzleRunToolUseReader } from '@work/infrastructure/persistence/drizzle/readers/run-tool-use.reader';
 import { DrizzleRunReader } from '@work/infrastructure/persistence/drizzle/readers/run.reader';
 import { DrizzleRunnerTraceReader } from '@work/infrastructure/persistence/drizzle/readers/runner-trace.reader';
 import { DrizzleStationRunReader } from '@work/infrastructure/persistence/drizzle/readers/station-run.reader';
@@ -2801,6 +2808,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ]),
 
   { provide: TOOL_USES, useClass: DrizzleToolUses },
+
+  { provide: RUN_TOOL_USE_READER, useClass: DrizzleRunToolUseReader },
+
+  {
+    provide: RUN_TOOL_USES,
+    inject: [RUN_TOOL_USE_READER, CLOCK],
+    useFactory: (reader: RunToolUseReaderPort, clock: ClockPort) =>
+      new RunToolUses(reader, clock),
+  },
 
   {
     provide: PurgeToolUses,

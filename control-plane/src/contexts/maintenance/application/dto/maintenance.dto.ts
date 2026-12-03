@@ -187,6 +187,13 @@ export interface LineMaintenanceDto {
   readonly patterns: readonly PatternDto[];
 }
 
+export interface PatternTaskDraftDto {
+  readonly title: string;
+  readonly description: string;
+  readonly stationId: string | null;
+  readonly stations: readonly { readonly id: string; readonly name: string }[];
+}
+
 export interface CheckCorrectionDto {
   readonly id: string;
   readonly source: CorrectionSource;
