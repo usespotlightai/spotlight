@@ -102,7 +102,7 @@ export class ReadCanaries implements PendingJobsPort {
     const refs = await this.runs.of(canary.id);
     const settled = await this.settlements.of(refs.map((each) => each.runId));
 
-    return refs.map((ref) => {
+    const runs = refs.map((ref) => {
       const outcome = settled.get(ref.runId);
       const cost = outcome?.cost ?? null;
 
@@ -119,5 +119,27 @@ export class ReadCanaries implements PendingJobsPort {
             : null,
       };
     });
+    const otherCurrency = refs.filter((ref) => {
+      const cost = settled.get(ref.runId)?.cost;
+
+      return (
+        cost !== null &&
+        cost !== undefined &&
+        cost.currency !== canary.plan.currency
+      );
+    }).length;
+
+    if (otherCurrency > 0) {
+      this.logger.warn(
+        {
+          canaryId: canary.id.value,
+          runs: otherCurrency,
+          currency: canary.plan.currency,
+        },
+        'Runs of a canary cost in another currency than its ceiling, so they count toward neither arm’s spend',
+      );
+    }
+
+    return runs;
   }
 }

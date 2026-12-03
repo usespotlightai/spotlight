@@ -89,15 +89,28 @@ export class ConcludeCanaries {
       });
 
     switch (event.state) {
-      case 'passed':
+      case 'passed': {
+        const merge = await this.merged(canary);
+
+        if (merge === 'refused') {
+          await notify(
+            'The canary passed, but Spotlight could not merge the config pull request',
+            [
+              'GitHub refused the merge, or the pull request moved on from the commit the canary ran. A newer commit did not run in the canary: merge it by hand only if you trust it, or start a new canary.',
+            ],
+          );
+          return;
+        }
+
         await notify(
-          (await this.merged(canary))
+          merge === 'merged'
             ? 'The canary passed and Spotlight merged the config pull request'
             : open
               ? 'The canary passed: merge the config pull request'
               : 'The canary passed',
         );
         return;
+      }
       case 'failed': {
         const closing = await this.closeAfterCanary(event.pullRequestId);
         const why =
@@ -193,9 +206,12 @@ export class ConcludeCanaries {
     }
   }
 
-  private async merged(canary: Canary): Promise<boolean> {
+  // Whether Spotlight merged it after the canary passed: not asked to, merged, or refused, for one whose head moved on or that GitHub would not merge.
+  private async merged(
+    canary: Canary,
+  ): Promise<'not-asked' | 'merged' | 'refused'> {
     if (canary.plan.onPass !== 'merge') {
-      return false;
+      return 'not-asked';
     }
 
     const pullRequest = await this.pullRequests.find(canary.pullRequestId);
@@ -203,28 +219,28 @@ export class ConcludeCanaries {
     const head = canary.commit;
 
     if (!pullRequest || !at || head === null) {
-      return false;
+      return 'refused';
     }
 
     try {
       const status = await this.configs.statusOf(pullRequest.workspaceId, at);
 
       if (status.state === 'merged') {
-        return true;
+        return 'merged';
       }
       if (status.state !== 'open' || pullRequest.current !== 'opened') {
-        return false;
+        return 'not-asked';
       }
 
       // Only the commit the canary ran merges: a push after the approval stops it.
       await this.configs.merged(pullRequest.workspaceId, at, head);
-      return true;
+      return 'merged';
     } catch (error) {
       this.logger.warn(
         { err: error, pullRequestId: pullRequest.id.value },
         'A config pull request whose canary passed could not be merged',
       );
-      return false;
+      return 'refused';
     }
   }
 

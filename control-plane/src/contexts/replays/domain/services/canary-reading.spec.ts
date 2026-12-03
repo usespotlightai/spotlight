@@ -221,6 +221,36 @@ describe('the canary reading', () => {
     expect(wronglyPassed / canaries).toBeLessThanOrEqual(0.05);
   });
 
+  it('errs at most about alpha on equal arms whose failed runs settle first, however often it is read', () => {
+    let wronglyFailed = 0;
+    const canaries = 200;
+
+    for (let seed = 1; seed <= canaries; seed += 1) {
+      const draw = drawsFrom(seed * 31_337);
+      const runs = runsOf(600, { live: 0.1, variant: 0.1 }, seed * 7_919).map(
+        (each) => ({
+          ...each,
+          settled: each.sentBackOrHeld || draw() < 0.85,
+        }),
+      );
+
+      for (let read = 40; read <= runs.length; read += 20) {
+        const { guards } = canaryReadingOf(
+          runs.slice(0, read),
+          { ...TERMS, margin: 0 },
+          null,
+        );
+
+        if (guards.some((each) => each.lower > 0)) {
+          wronglyFailed += 1;
+          break;
+        }
+      }
+    }
+
+    expect(wronglyFailed / canaries).toBeLessThanOrEqual(0.05);
+  });
+
   it('narrows its confidence sequence as runs come in', () => {
     expect(halfWidthOf(0.25, 100, 0.05)).toBeGreaterThan(
       halfWidthOf(0.25, 1_000, 0.05),
