@@ -14,17 +14,22 @@ import (
 
 // pathReadings lists what an agent may have meant by a repository path, the path as given first: without a leading
 // workspace, repositories/<owner>/<name> or clone folder, without <owner>/<name> spliced in after a working directory,
-// and without a doubled leading folder.
+// and without a doubled leading folder. An empty owner stands for any.
 func pathReadings(path, owner, name string) []string {
 	parts := strings.FieldsFunc(filepath.ToSlash(path), func(each rune) bool { return each == '/' })
 	readings := []string{strings.Join(parts, "/")}
-
-	noise := func(each string) bool {
-		return strings.EqualFold(each, "repositories") || strings.EqualFold(each, "workspace") ||
-			strings.EqualFold(each, owner) || strings.EqualFold(each, name)
+	pair := func(at int) bool {
+		return at+1 < len(parts) && (owner == "" || strings.EqualFold(parts[at], owner)) && strings.EqualFold(parts[at+1], name)
 	}
+
 	lead := 0
-	for lead < len(parts) && noise(parts[lead]) {
+	for lead < len(parts) && (strings.EqualFold(parts[lead], "workspace") || strings.EqualFold(parts[lead], "repositories")) {
+		lead++
+	}
+	switch {
+	case pair(lead):
+		lead += 2
+	case lead < len(parts) && strings.EqualFold(parts[lead], name):
 		lead++
 	}
 	if lead > 0 {
@@ -32,7 +37,7 @@ func pathReadings(path, owner, name string) []string {
 	}
 
 	for at := 1; at+1 < len(parts); at++ {
-		if owner != "" && strings.EqualFold(parts[at], owner) && strings.EqualFold(parts[at+1], name) {
+		if pair(at) {
 			readings = append(readings, strings.Join(parts[at+2:], "/"))
 		}
 	}
@@ -43,18 +48,19 @@ func pathReadings(path, owner, name string) []string {
 		}
 	}
 
-	return slices.Compact(readings)
+	distinct := readings[:0]
+	for _, each := range readings {
+		if !slices.Contains(distinct, each) {
+			distinct = append(distinct, each)
+		}
+	}
+	return distinct
 }
 
-func ownerAndName(checkout protocol.Checkout) (string, string) {
-	name := filepath.Base(filepath.Clean(checkout.Path))
-	remote := strings.TrimSuffix(strings.TrimSuffix(checkout.Remote, "/"), ".git")
-	parts := strings.FieldsFunc(remote, func(each rune) bool { return each == '/' || each == ':' })
-	if len(parts) < 2 {
-		return "", name
-	}
-
-	return parts[len(parts)-2], parts[len(parts)-1]
+// nameOf is the repository name of a checkout. Its owner is unknown when the runner clones through the git proxy, so
+// readings take any owner.
+func nameOf(checkout protocol.Checkout) string {
+	return filepath.Base(filepath.Clean(checkout.Path))
 }
 
 func joinedPath(folder, path string) string {
@@ -87,8 +93,7 @@ func rememberedPaths(dir, cwd string, checkouts []protocol.Checkout, requested [
 
 		candidates := []string{}
 		readIn := func(checkout protocol.Checkout, path string) {
-			owner, name := ownerAndName(checkout)
-			for _, each := range pathReadings(path, owner, name) {
+			for _, each := range pathReadings(path, "", nameOf(checkout)) {
 				if slices.Contains(strings.Split(each, "/"), "..") {
 					continue
 				}
@@ -115,7 +120,7 @@ func rememberedPaths(dir, cwd string, checkouts []protocol.Checkout, requested [
 			if inside {
 				break
 			}
-			_, name := ownerAndName(checkout)
+			name := nameOf(checkout)
 			parts := strings.Split(filepath.ToSlash(scanned), "/")
 			for at := len(parts) - 1; at >= 0; at-- {
 				if strings.EqualFold(parts[at], name) {

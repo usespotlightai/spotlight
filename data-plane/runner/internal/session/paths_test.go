@@ -64,7 +64,7 @@ func tidepool(t *testing.T) (string, []protocol.Checkout) {
 		}
 	}
 
-	return dir, []protocol.Checkout{{Remote: "https://github.com/usespotlightai/qa-tidepool.git", Path: "qa-tidepool"}}
+	return dir, []protocol.Checkout{{Remote: "http://127.0.0.1:4100/run_1/qa-tidepool", Path: "qa-tidepool"}}
 }
 
 func TestRemembersThePathInTheRepositoryAnAgentMeant(t *testing.T) {
