@@ -26,6 +26,8 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 const MAX_TEXT = 4_000;
 
+const MAX_ROUND_ASKS = 6;
+
 interface TaskOfRun {
   readonly taskId: string;
   readonly title: string;
@@ -58,7 +60,9 @@ const stationRoundOf = (
   return round
     ? {
         round: round.round,
-        asks: round.asks.map((each) => clipped(each.value, MAX_TEXT)),
+        asks: round.asks
+          .slice(-MAX_ROUND_ASKS)
+          .map((each) => clipped(each.value, MAX_TEXT)),
       }
     : null;
 };

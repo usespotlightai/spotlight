@@ -82,7 +82,9 @@ export interface InapplicableClaim {
 
 /**
  * The claims the diff settles as not applying, never by the judge. They are decided from the change people accepted,
- * not the candidate's, so a candidate cannot make a claim inapplicable by what it leaves out.
+ * not the candidate's, so a candidate cannot make a claim inapplicable by what it leaves out. Where the accepted
+ * change is only tests, they are the work itself: the reference question asks for them, and they have no change
+ * of their own to fail without.
  */
 export const inapplicableClaimsOf = (
   claims: readonly string[],
