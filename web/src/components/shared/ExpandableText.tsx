@@ -11,8 +11,8 @@ const HEIGHTS = {
     expanded: 'max-h-[min(50vh,16rem)]',
   },
   tall: {
-    collapsed: 'max-h-[min(30vh,12rem)]',
-    expanded: 'max-h-[min(50vh,28rem)]',
+    collapsed: 'max-h-[min(45vh,20rem)]',
+    expanded: 'max-h-[min(80vh,48rem)]',
   },
 } as const;
 
