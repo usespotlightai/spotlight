@@ -67,12 +67,51 @@ const actionsOf = (run: HistoryRun): number =>
   (run.humanAction ? 1 : 0) +
   run.calls.filter((call) => call.dismissed !== null).length;
 
+// What the runs around the task runs cost, against the task runs: change stacks, judging, replays and searches.
+const AROUND_TASK_RUNS = [
+  { purpose: 'change-review', cost: 0.85, runs: 1.4 },
+  { purpose: 'replays', cost: 0.7, runs: 1 },
+  { purpose: 'judging', cost: 0.4, runs: 0.9 },
+  { purpose: 'searches', cost: 0.01, runs: 0.02 },
+] as const;
+
+const purposesOf = (runs: readonly HistoryRun[]): PurposeSliceResponseDto[] => {
+  const spend = spendOf(runs);
+
+  if (spend === null) {
+    return [];
+  }
+
+  const priced = runs.filter((run) => run.cost !== null).length;
+  const slices = [
+    { purpose: 'task-runs' as const, amount: spend, runs: priced },
+    ...AROUND_TASK_RUNS.map((each) => ({
+      purpose: each.purpose,
+      amount: Math.round(spend * each.cost * 100) / 100,
+      runs: Math.round(priced * each.runs),
+    })),
+  ];
+  const total = sumOf(slices.map((each) => each.amount));
+
+  return slices
+    .map((each) => ({ ...each, share: shareOf(each.amount, total) }))
+    .sort((one, other) => other.amount - one.amount);
+};
+
+const paidForOf = (runs: readonly HistoryRun[]): number | null => {
+  const purposes = purposesOf(runs);
+
+  return purposes.length === 0
+    ? null
+    : sumOf(purposes.map((each) => each.amount));
+};
+
 const headlineOf = (teamId: string, window: Window) => {
   const runs = runsIn(teamId, window);
   const tasks = distinct(runs.map((run) => run.taskId));
   const finished = pullRequestsClosedIn(teamId, window);
   const merged = mergedIn(teamId, window);
-  const spend = spendOf(runs);
+  const spend = paidForOf(runs);
   const actions = runs.reduce((total, run) => total + actionsOf(run), 0);
   const people = distinct(
     tasksOfTeam(teamId)
@@ -257,21 +296,6 @@ const changesOfHeadline = (
   activePeople: changeOf(now.activePeople, before.activePeople, 'up'),
 });
 
-const purposesOf = (runs: readonly HistoryRun[]): PurposeSliceResponseDto[] => {
-  const spend = spendOf(runs);
-
-  return spend === null
-    ? []
-    : [
-        {
-          purpose: 'task-runs',
-          amount: spend,
-          share: shareOf(spend, spend),
-          runs: runs.filter((run) => run.cost !== null).length,
-        },
-      ];
-};
-
 export const overviewOf = (
   teamId: string,
   name: PeriodName,
@@ -293,7 +317,7 @@ export const overviewOf = (
       return {
         day,
         runs: dayRuns.length,
-        spend: moneyOf(spendOf(dayRuns)),
+        spend: moneyOf(paidForOf(dayRuns)),
         unpriced: dayRuns.filter((run) => run.cost === null).length,
         mixedCurrencies: false,
         merged: merged.length,
@@ -875,7 +899,7 @@ export const costOf = (
   return {
     period: span.period,
     cost: {
-      spend: moneyOf(spend),
+      spend: moneyOf(paidForOf(runs)),
       runSpend: moneyOf(spend),
       byPurpose: purposesOf(runs),
       meteredSpend: moneyOf(meteredOf(runs)),
@@ -895,8 +919,8 @@ export const costOf = (
         .sort((one, other) => (other.input ?? -1) - (one.input ?? -1)),
     },
     spendChange: changeOf(
-      spend,
-      spendOf(runsIn(teamId, span.before)),
+      paidForOf(runs),
+      paidForOf(runsIn(teamId, span.before)),
       'neither',
     ),
   };

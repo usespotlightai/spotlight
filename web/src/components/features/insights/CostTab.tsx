@@ -10,6 +10,7 @@ import {
   OVERVIEW_LAYOUT,
   PAIR_GRID,
 } from '@/components/features/insights/overview-layout';
+import { SpendByPurpose } from '@/components/features/insights/SpendByPurpose';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useInsightsCost } from '@/hooks/api/useInsightsCost';
 import {
@@ -73,6 +74,13 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
           delta={shownDeltaOf(spendChange)}
           drill={{ tab: 'traces' }}
         />
+        {breakdown.runSpend && (
+          <InsightsTile
+            label="Task runs and chats"
+            value={formatSpend(breakdown.runSpend)}
+            detail="Part of spend; the flow and slices split it"
+          />
+        )}
         {breakdown.meteredSpend && breakdown.meteredSpend.amount > 0 && (
           <InsightsTile
             label="Tool models"
@@ -93,6 +101,13 @@ export function CostTab({ slug, teamId, period, names }: CostTabProps) {
           />
         )}
       </InsightsTiles>
+
+      {spend && (
+        <SpendByPurpose
+          purposes={breakdown.byPurpose}
+          currency={spend.currency}
+        />
+      )}
 
       {spend && (
         <CostSankey
