@@ -39,6 +39,7 @@ import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { Attachment } from '@work/domain/value-objects/attachment.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import {
+  deliveryLineOf,
   lineMapOf,
   stationOf,
 } from '@work/domain/value-objects/line-map.fake-spec';
@@ -812,20 +813,37 @@ describe('ProposeTaskToolUse on a task', () => {
 describe('TaskRunProposer.proposeRest (R8-11)', () => {
   const RUN = RunId.of('run_7');
   const PR = 'https://github.com/acme/widgets/pull/188';
+  let next = 0;
+  const DELIVERY = deliveryLineOf({
+    workspaceId: WorkspaceId.of('ws_1'),
+    teamId: TeamId.of('team_1'),
+    harness: HarnessId.of('claude-code'),
+    newId: () => `rest_${(next += 1)}`,
+  });
+  const stationKeyed = (key: string): StationId => {
+    const station = DELIVERY.stationKeyed(StationKey.of(key));
+
+    if (!station) {
+      throw new Error(`the delivery line has a ${key} station`);
+    }
+
+    return station.id;
+  };
+  const CODE_REVIEW = stationKeyed('code-review');
   const task = Task.add({
-    line: LINE,
-    at: StationId.of('station_3'),
+    line: DELIVERY,
+    at: CODE_REVIEW,
     title: TaskTitle.of('Show times in the EU zones'),
     rank: TaskRank.between(null, null),
     now: NOW,
     newId: () => 'task_tz',
-  }).assignRun(RUN, LINE);
+  }).assignRun(RUN, DELIVERY);
   const context: TaskToolContext = {
     kind: 'task',
     runId: RUN,
     workspaceId: WorkspaceId.of('ws_1'),
     taskId: task.id,
-    stationId: StationId.of('station_3'),
+    stationId: CODE_REVIEW,
     requester: null,
   };
 
@@ -840,7 +858,7 @@ describe('TaskRunProposer.proposeRest (R8-11)', () => {
       save,
       proposer: new TaskRunProposer(
         partial<TaskProposalSetRepository>({ find: async () => stored, save }),
-        LINES,
+        partial<LineMapsPort>({ findByStation: async () => DELIVERY }),
         tasks,
         new AttachmentCopies(partial<AttachmentStorePort>({})),
         { generate: () => 'copy_1' },
@@ -849,7 +867,7 @@ describe('TaskRunProposer.proposeRest (R8-11)', () => {
     };
   };
 
-  it('proposes the rest at the station of the run, blocked by the task, naming the pull request', async () => {
+  it("proposes the rest at the line's first agent station, not at the station that opened the pull request, blocked by the task", async () => {
     const { proposer: rests, save } = proposer();
 
     await expect(
@@ -862,7 +880,7 @@ describe('TaskRunProposer.proposeRest (R8-11)', () => {
     const entry = firstOf(save.mock.calls)?.[0].entryOf(1);
     expect(entry?.runId).toEqual(RUN);
     expect(entry?.proposal.title.value).toBe('CLI: --tz and TIDEPOOL_TZ');
-    expect(entry?.proposal.placement.stationId.value).toBe('station_3');
+    expect(entry?.proposal.placement.stationId).toEqual(stationKeyed('triage'));
     expect(entry?.proposal.blockedByTasks).toEqual([task.id]);
     expect(entry?.proposal.description?.value).toBe(
       `The rest of “Show times in the EU zones”, which ${PR} did only part of.`,
