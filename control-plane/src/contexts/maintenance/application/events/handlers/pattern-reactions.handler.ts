@@ -63,9 +63,9 @@ export class PatternReactions {
     return this.filing.fillSlots(event.lineId);
   }
 
-  // A line switched to filing or searching by itself, or given more slots, fills them now rather than on the next sweep.
+  // A line switched to filing or searching by itself, or given more slots or a higher limit, fills them now rather than on the next sweep.
   onLineChanged(lineId: LineId): Promise<void> {
-    return this.filing.fillSlots(lineId);
+    return this.filing.lineChanged(lineId);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {

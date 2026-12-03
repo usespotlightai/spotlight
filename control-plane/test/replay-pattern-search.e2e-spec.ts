@@ -420,12 +420,30 @@ describe('a station search asked to fix a pattern', () => {
 
     const patternTasks = twenty.slice(0, 4);
     const name = `unused-${randomUUID()}`;
+    // The day's requests are spent: proposing for a canary takes none of them (DOP-12).
+    const spent = Array.from({ length: 20 }, () => randomUUID());
+
+    await db
+      .update(schema.stationSearchSchedule)
+      .set({
+        requestDay: new Date().toISOString().slice(0, 10),
+        requests: spent,
+      })
+      .where(eq(schema.stationSearchSchedule.stationId, BUILD));
 
     const requested = await requests().request(asked(name, patternTasks, true));
 
     expect(requested, JSON.stringify(requested)).toEqual({
       outcome: 'started',
     });
+    expect(
+      firstOf(
+        await db
+          .select({ requests: schema.stationSearchSchedule.requests })
+          .from(schema.stationSearchSchedule)
+          .where(eq(schema.stationSearchSchedule.stationId, BUILD)),
+      )?.requests,
+    ).toEqual(spent);
 
     const started = await activeSearchAt(searchedAt());
 

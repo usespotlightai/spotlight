@@ -43,11 +43,17 @@ const automatic = () => {
 
 const SEARCH = SearchId.of('search_running');
 
-const join = (request: string, at: Date, requestsPerDay = 3) => ({
+const join = (
+  request: string,
+  at: Date,
+  requestsPerDay = 3,
+  ofSearch: (each: CandidateId) => boolean = () => false,
+) => ({
   searchId: SEARCH,
   request: CandidateId.of(request),
   at,
   requestsPerDay,
+  ofSearch,
 });
 
 const joinOf = (request: string) => ({
@@ -279,6 +285,65 @@ describe('StationSearchSchedule', () => {
       ),
     );
     expect(once.requested(join('b', day, 5)).takesRequestOn(day, 5)).toBe(true);
+  });
+
+  it('counts a search once a day: a request that joins a search it counted that day takes none (DOP-12)', () => {
+    const day = new Date('2026-10-29T08:00:00.000Z');
+    const ofSearch = (each: CandidateId) => each.equals(CandidateId.of('a'));
+    const once = created().requested(join('a', day, 1));
+    const joined = once.requested(join('b', day, 1, ofSearch));
+
+    expect(once.takesJoinOn(day, 1, ofSearch)).toBe(true);
+    expect(once.takesJoinOn(day, 1, () => false)).toBe(false);
+    expect(joined.requests?.counted).toEqual([CandidateId.of('a')]);
+    expect(joined.pendingSteps.map((each) => each.request)).toEqual([
+      CandidateId.of('a'),
+      CandidateId.of('b'),
+    ]);
+    expect(
+      joined.requested(
+        join('c', new Date('2026-10-30T08:00:00.000Z'), 1, ofSearch),
+      ).requests,
+    ).toEqual({ day: '2026-10-30', counted: [CandidateId.of('c')] });
+  });
+
+  it('takes no request for a search that only proposes a change for a canary (DOP-12)', () => {
+    const day = new Date('2026-10-29T08:00:00.000Z');
+    const full = created().requested(join('a', day, 1));
+    const started = full.started({
+      searchId: SearchId.of('search_canary'),
+      request: CandidateId.of('ask_canary'),
+      candidates: [],
+      searched: [],
+      inSet: [],
+      at: day,
+      cooldownMilliseconds: 0,
+      requestsPerDay: 1,
+      countsRequest: false,
+    });
+
+    expect(started.requests?.counted).toEqual([CandidateId.of('a')]);
+    expect(started.pendingSteps.map((each) => each.request)).toEqual([
+      CandidateId.of('a'),
+      CandidateId.of('ask_canary'),
+    ]);
+  });
+
+  it('gives back the requests of a search that learned nothing, and forgets the day once none is left (DOP-12)', () => {
+    const day = new Date('2026-10-29T08:00:00.000Z');
+    const counted = created()
+      .requested(join('a', day))
+      .requested(join('b', day));
+    const refunded = counted.refunded((each) =>
+      each.equals(CandidateId.of('a')),
+    );
+
+    expect(refunded.requests).toEqual({
+      day: '2026-10-29',
+      counted: [CandidateId.of('b')],
+    });
+    expect(refunded.refunded(() => true).requests).toBeNull();
+    expect(counted.refunded(() => false)).toBe(counted);
   });
 
   it('counts requests afresh from the next 00:00 UTC, also across a month and a year', () => {

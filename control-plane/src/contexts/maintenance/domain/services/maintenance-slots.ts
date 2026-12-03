@@ -1,5 +1,6 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
+import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -27,6 +28,19 @@ export interface AutomaticFiling {
   readonly searches: boolean;
 }
 
+// A pattern no replay can show only gets a change proposed for a canary, which replays little and ends after one iteration: it takes a slot of its own, so it never keeps a replay search waiting.
+const CANARY_PROPOSALS_OPEN = 1;
+
+// By its failure mode, so that it stays in one pool from asking through holding the slot.
+const proposesForCanary = (pattern: Pattern): boolean => {
+  const { evidence } = pattern;
+
+  return (
+    evidence.source === 'usage' &&
+    FAILURE_MODES[evidence.finding.detector].gate === 'no'
+  );
+};
+
 const holdsSearchSlot = (
   pattern: Pattern,
   filing: AutomaticFiling,
@@ -35,7 +49,19 @@ const holdsSearchSlot = (
   pattern.waitsForSearch(now) &&
   !filing.searchesOver.some((id) => id.equals(pattern.id));
 
-// What a line that files patterns itself files next into a free slot: the highest ranked of those waiting for a pool with a free slot, the longest waiting first among equals.
+const searchSlotFree = (
+  patterns: readonly Pattern[],
+  filing: AutomaticFiling,
+  now: Date,
+  forCanary: boolean,
+): boolean =>
+  patterns.filter(
+    (each) =>
+      holdsSearchSlot(each, filing, now) &&
+      proposesForCanary(each) === forCanary,
+  ).length < (forCanary ? CANARY_PROPOSALS_OPEN : filing.searchMaxOpen);
+
+// What a line that files patterns itself files next into a free slot: the highest ranked of those waiting for a pool with a free slot, the longest waiting first among equals. A pattern a replay search can prove goes before one only a canary can, since a station runs one search at a time.
 export const filedNext = (
   patterns: readonly Pattern[],
   filing: AutomaticFiling,
@@ -43,20 +69,25 @@ export const filedNext = (
   passedOver: readonly PatternId[] = [],
 ): Pattern | null => {
   const tasks = filing.tasks && !slotsFull(patterns, filing.maxOpen);
-  const searches =
-    filing.searches &&
-    patterns.filter((each) => holdsSearchSlot(each, filing, now)).length <
-      filing.searchMaxOpen;
+  const searches = {
+    replay: filing.searches && searchSlotFree(patterns, filing, now, false),
+    canary: filing.searches && searchSlotFree(patterns, filing, now, true),
+  };
+  const searched = (pattern: Pattern): boolean =>
+    pattern.searchesAutomatically(now) &&
+    searches[proposesForCanary(pattern) ? 'canary' : 'replay'];
+  const lastForCanary = (pattern: Pattern): number =>
+    pattern.filesTo === 'search' && proposesForCanary(pattern) ? 1 : 0;
   const waiting = patterns
     .filter(
       (each) =>
-        ((tasks && each.filesAutomatically) ||
-          (searches && each.searchesAutomatically(now))) &&
+        ((tasks && each.filesAutomatically) || searched(each)) &&
         each.filingBlock(now) === null &&
         !passedOver.some((id) => id.equals(each.id)),
     )
     .sort(
       (a, b) =>
+        lastForCanary(a) - lastForCanary(b) ||
         b.rank(now) - a.rank(now) ||
         (a.surfacedAt?.getTime() ?? 0) - (b.surfacedAt?.getTime() ?? 0),
     );

@@ -251,6 +251,17 @@ export class StationSearchSchedule extends EventRecorder {
     );
   }
 
+  // A search counts once a day: a request that joins one already counted that day takes none.
+  takesJoinOn(
+    at: Date,
+    requestsPerDay: number,
+    ofSearch: (request: CandidateId) => boolean,
+  ): boolean {
+    return (
+      this.countedToday(at, ofSearch) || this.takesRequestOn(at, requestsPerDay)
+    );
+  }
+
   /** When the station counts its requests afresh after `at`: the start of the next UTC day. */
   requestsResetAfter(at: Date): Date {
     return nextDayOf(at);
@@ -272,12 +283,14 @@ export class StationSearchSchedule extends EventRecorder {
     request: CandidateId;
     at: Date;
     requestsPerDay: number;
+    // Whether a counted request is one the joined search holds.
+    ofSearch: (request: CandidateId) => boolean;
   }): StationSearchSchedule {
-    return this.counted(
-      input.request,
-      input.at,
-      input.requestsPerDay,
-    ).stepPending({
+    const counted = this.countedToday(input.at, input.ofSearch)
+      ? this
+      : this.counted(input.request, input.at, input.requestsPerDay);
+
+    return counted.stepPending({
       kind: 'join',
       searchId: input.searchId,
       at: input.at,
@@ -410,6 +423,8 @@ export class StationSearchSchedule extends EventRecorder {
     at: Date;
     cooldownMilliseconds: number;
     requestsPerDay: number;
+    // A search that only proposes a change for a canary replays none of the pattern's tasks, so its request takes none of the day's.
+    countsRequest?: boolean;
   }): StationSearchSchedule {
     const { cooldownFrom } = this;
     const cooldownEnd = cooldownFrom
@@ -439,7 +454,12 @@ export class StationSearchSchedule extends EventRecorder {
     };
 
     if (input.request) {
-      return this.counted(input.request, input.at, input.requestsPerDay)
+      const counted =
+        (input.countsRequest ?? true)
+          ? this.counted(input.request, input.at, input.requestsPerDay)
+          : this;
+
+      return counted
         .with({ searchedTasks })
         .stepPending({ ...step, replaced: null });
     }
@@ -538,6 +558,18 @@ export class StationSearchSchedule extends EventRecorder {
       : withdrawn;
   }
 
+  // A search that ended without a verdict, or a request it dropped, learned nothing: the day takes its requests back.
+  refunded(requests: (request: CandidateId) => boolean): StationSearchSchedule {
+    const { requests: tally } = this.state;
+    const counted = tally?.counted.filter((each) => !requests(each)) ?? [];
+
+    return tally && counted.length < tally.counted.length
+      ? this.with({
+          requests: counted.length > 0 ? { day: tally.day, counted } : null,
+        })
+      : this;
+  }
+
   delete(): StationSearchSchedule {
     const deleted = new StationSearchSchedule(this.state, true);
 
@@ -568,6 +600,15 @@ export class StationSearchSchedule extends EventRecorder {
         counted: [...(requests?.day === day ? requests.counted : []), request],
       },
     });
+  }
+
+  private countedToday(
+    at: Date,
+    ofSearch: (request: CandidateId) => boolean,
+  ): boolean {
+    const { requests } = this.state;
+
+    return requests?.day === dayOf(at) && requests.counted.some(ofSearch);
   }
 
   private uncounted(request: CandidateId | null): StationSearchSchedule {

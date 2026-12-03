@@ -186,6 +186,7 @@ export class StartSearch {
           at,
           cooldownMilliseconds: beginning.policy.cooldownMilliseconds,
           requestsPerDay: beginning.policy.requestsPerDay,
+          countsRequest: !beginning.aim?.provesOnCanary,
         }),
       );
 

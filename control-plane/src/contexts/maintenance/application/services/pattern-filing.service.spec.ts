@@ -25,6 +25,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -906,6 +907,38 @@ const searchFiling = (input: {
 const searched = (pattern: Pattern): Pattern =>
   pattern.claimedForSearch(NOW).filedToSearch(NOW, NOW);
 
+// A skill never read: no replay can show it, so its search only proposes a change for a canary.
+const unusedSkill = (skill: string, value = 60): Pattern =>
+  Pattern.ofFinding({
+    id: PatternId.of(`pattern_unused_${skill}`),
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+    finding: UsageFinding.found({
+      detector: 'unused-skill',
+      stationId: BUILD.id,
+      subject: skill,
+      summary: `Implementation had the skill ${skill} on ${value} runs in a row, and none of them read it`,
+      proposal: `Remove the skill ${skill}`,
+      measure: {
+        value,
+        threshold: 30,
+        unit: 'runs with the skill and no read of it',
+        currency: null,
+      },
+      runs: value,
+      tasks: 2,
+      from: new Date(NOW.getTime() - 60 * 60_000),
+      to: NOW,
+      agentFingerprint: null,
+      facts: [],
+      examples: [],
+      namedTasks: [],
+    }),
+    now: NOW,
+    surfaces: true,
+  });
+
 describe('filing station patterns to searches by itself', () => {
   it('types a tool call that fails because the harness has no such tool as about the station, and asks a search for it as Spotlight', async () => {
     const pattern = missingBash();
@@ -1080,6 +1113,59 @@ describe('filing station patterns to searches by itself', () => {
 
     expect(searching.asked).toEqual([]);
     expect(searching.filed).toHaveLength(1);
+  });
+
+  it('asks a search a replay can prove before a higher ranked one that only proposes for a canary, and gives those their own slot (DOP-12)', async () => {
+    const skill = unusedSkill('grafana');
+    const bash = missingBash();
+
+    expect(skill.rank(NOW)).toBeGreaterThan(bash.rank(NOW));
+
+    const { service, asked } = searchFiling({
+      patterns: [skill, bash],
+      line: { searchMaxOpen: 1 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => each.patternId)).toEqual([bash.id, skill.id]);
+    expect(asked.map((each) => each.evidence?.proof === 'canary')).toEqual([
+      false,
+      true,
+    ]);
+
+    const proposing = searchFiling({
+      patterns: [searched(unusedSkill('grafana')), unusedSkill('old'), bash],
+    });
+
+    await proposing.service.fillSlots(CHECKS_LINE.id);
+
+    expect(proposing.asked.map((each) => each.patternId)).toEqual([bash.id]);
+  });
+
+  it('asks again at once for a search a station refused when the line changes (DOP-12)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The station took the most requested tests for today.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const refused = present(refusing.stored.get(pattern.id.value));
+
+    expect(refused.searchRefusal).not.toBeNull();
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [refused],
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toEqual([]);
+
+    await service.lineChanged(CHECKS_LINE.id);
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

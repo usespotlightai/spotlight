@@ -28,3 +28,15 @@ export const isCutShort = (
   reason: SearchStopReason,
 ): reason is SearchCutShort =>
   !(RAN_ITS_COURSE as readonly SearchStopReason[]).includes(reason);
+
+// Stopped before it could say anything of what it was asked: by a person, by turning searches off, or because its seed could not be measured.
+const WITHOUT_A_VERDICT = [
+  'requested',
+  'turned-off',
+  'seed-failed',
+  'replay-uncalibrated',
+  'pattern-unmeasured',
+] as const satisfies readonly SearchCutShort[];
+
+export const isWithoutAVerdict = (reason: SearchStopReason): boolean =>
+  (WITHOUT_A_VERDICT as readonly SearchStopReason[]).includes(reason);

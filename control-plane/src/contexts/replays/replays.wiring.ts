@@ -1791,6 +1791,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: SearchSchedules,
     inject: [
       DrizzleStationSearchScheduleRepository,
+      DrizzleSearchRepository,
       StationConfigs,
       TRANSACTION,
       CLOCK,
@@ -1798,11 +1799,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
+      searches: DrizzleSearchRepository,
       configs: StationConfigs,
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new SearchSchedules(schedules, configs, transaction, clock, logger),
+    ) =>
+      new SearchSchedules(
+        schedules,
+        searches,
+        configs,
+        transaction,
+        clock,
+        logger,
+      ),
   },
   {
     provide: TurnOffSearches,
