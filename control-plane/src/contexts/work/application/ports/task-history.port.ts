@@ -38,6 +38,12 @@ export interface AgentRun {
   readonly orderedAt: Date;
 }
 
+export interface HistoryPullRequestWrite {
+  readonly runId: RunId;
+  readonly repository: string | null;
+  readonly at: Date;
+}
+
 interface HistoryPullRequest {
   readonly url: string;
   readonly merged: boolean;
@@ -81,6 +87,9 @@ export interface TaskHistoryPort {
 
   // The agent runs of the task, the first ordered first.
   agentRuns(taskId: TaskId): Promise<AgentRun[]>;
+
+  // When each agent run of the task opened a pull request or rewrote its title and description, and in which repository when it named one.
+  pullRequestWrites(taskId: TaskId): Promise<HistoryPullRequestWrite[]>;
 
   handoverNotes(runIds: readonly RunId[]): Promise<HistoryHandoverNote[]>;
 

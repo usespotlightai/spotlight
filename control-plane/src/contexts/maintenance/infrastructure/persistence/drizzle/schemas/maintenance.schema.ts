@@ -6,6 +6,7 @@ import {
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
@@ -49,6 +50,7 @@ export interface PatternNamingColumn {
   readonly key: string;
   readonly summary: string;
   readonly type: string;
+  readonly concerns?: string;
 }
 
 // A part of the station config that a config fix changed: a skill by its key, the prompt, or the settings of the Terraform.
@@ -164,6 +166,8 @@ export const unattributedCorrection = pgTable('unattributed_correction', {
     .references(() => correction.id, { onDelete: 'cascade' }),
 });
 
+export const patternConcern = pgEnum('pattern_concern', PATTERN_CONCERNS);
+
 export const pattern = pgTable(
   'pattern',
   {
@@ -174,6 +178,8 @@ export const pattern = pgTable(
     key: text('key').notNull(),
     summary: text('summary').notNull(),
     type: patternType('type').notNull(),
+    // What the mistake of a pattern from corrections is in: the change, or the pull request's own text. Null for a change.
+    concerns: patternConcern('concerns'),
     source: patternSource('source').notNull(),
     detector: usageDetector('detector'),
     stationId: text('station_id'),

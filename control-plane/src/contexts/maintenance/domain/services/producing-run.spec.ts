@@ -1,4 +1,11 @@
-import { producingRunOf } from '@maintenance/domain/services/producing-run';
+import {
+  countedRunOf,
+  countsAgainstPullRequestText,
+  producingRunOf,
+  pullRequestWriterOf,
+  runOfConcern,
+} from '@maintenance/domain/services/producing-run';
+import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -16,6 +23,7 @@ const run = (
   orderedAt: new Date(AT.getTime() - minutesBefore * 60_000),
   heads: [{ folder: 'api', ...heads }],
   changed,
+  pullRequestWrites: [] as { repository: string | null; at: Date }[],
 });
 
 const triage = run('triage', 18, { started: 'c0', ended: 'c0' });
@@ -89,5 +97,72 @@ describe('the run a correction is about', () => {
 
   it('is none when no run committed', () => {
     expect(producingRunOf([triage, review], about())).toBeNull();
+  });
+});
+
+describe('the run that wrote the pull request’s text (R8-22b)', () => {
+  const minutes = (before: number) => new Date(AT.getTime() - before * 60_000);
+  const writing = (
+    each: ReturnType<typeof run>,
+    writes: readonly { repository: string | null; at: Date }[],
+  ) => ({ ...each, pullRequestWrites: writes });
+  const opened = writing(review, [{ repository: null, at: minutes(12) }]);
+  const retitled = writing(reviewAgain, [
+    { repository: 'acme/api', at: minutes(7) },
+  ]);
+  const elsewhere = writing(rebuild, [
+    { repository: 'acme/web', at: minutes(5) },
+  ]);
+  const runs = [triage, build, opened, elsewhere, retitled];
+
+  it('is the run that last opened or retitled the pull request of the repository before the correction', () => {
+    expect(pullRequestWriterOf(runs, { repository: API, at: AT })?.id).toBe(
+      'review-again',
+    );
+    expect(
+      pullRequestWriterOf(runs, { repository: API, at: minutes(10) })?.id,
+    ).toBe('review');
+    expect(
+      pullRequestWriterOf(runs, { repository: API, at: minutes(13) }),
+    ).toBeNull();
+  });
+
+  it('counts a review of the whole pull request against it only in a pattern about the pull request’s text', () => {
+    const whole = {
+      source: 'review-comment' as const,
+      place: CorrectionPlace.of({ repository: API }),
+    };
+    const onAFile = {
+      ...whole,
+      place: CorrectionPlace.of({ repository: API, path: 'README.md' }),
+    };
+    const runsOf = { change: 'build', pullRequest: 'review' };
+
+    expect(runOfConcern('pull-request', whole, runsOf)).toBe('review');
+    expect(runOfConcern('change', whole, runsOf)).toBe('build');
+    expect(runOfConcern('pull-request', onAFile, runsOf)).toBe('build');
+    expect(
+      runOfConcern('pull-request', whole, { ...runsOf, pullRequest: null }),
+    ).toBe('build');
+    expect(
+      countsAgainstPullRequestText('pull-request', {
+        source: 'push',
+        place: whole.place,
+      }),
+    ).toBe(false);
+  });
+
+  it('moves a correction itself only when every pattern it is in is about the pull request’s text', () => {
+    const whole = {
+      source: 'review-comment' as const,
+      place: CorrectionPlace.of({ repository: API }),
+    };
+    const runsOf = { change: 'build', pullRequest: 'review' };
+
+    expect(countedRunOf(['pull-request'], whole, runsOf)).toBe('review');
+    expect(countedRunOf(['pull-request', 'change'], whole, runsOf)).toBe(
+      'build',
+    );
+    expect(countedRunOf([], whole, runsOf)).toBe('build');
   });
 });

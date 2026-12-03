@@ -144,6 +144,7 @@ const evidenceOf = (
       source: 'corrections',
       members: members.map(memberOf),
       historyCheck: historyCheckOf(row),
+      concerns: row.concerns ?? 'change',
     };
   }
 
@@ -290,6 +291,8 @@ const columnsOf = (written: Pattern) => {
     key: written.key,
     summary: written.summary,
     type: written.type,
+    concerns:
+      written.evidence.source === 'corrections' ? written.concerns : null,
     ...evidenceColumnsOf(written.evidence),
     state: written.state,
     routeKind: route?.kind ?? null,

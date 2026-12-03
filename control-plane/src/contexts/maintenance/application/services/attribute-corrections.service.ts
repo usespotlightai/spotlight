@@ -4,11 +4,15 @@ import type {
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
   correctedWorkOf,
+  countedRunOf,
   producingRunOf,
+  pullRequestWriterOfCorrection,
+  runOfConcern,
 } from '@maintenance/domain/services/producing-run';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -21,7 +25,30 @@ const MAX_AT_ONCE = 200;
 
 const HELD_RETRY_MS = 10 * 60_000;
 
-// Gives the corrections recorded before review feedback went to the run that wrote the code to that run, and moves their patterns with them. A pattern that leaves its search says so, and the search stops once no pattern waits for it.
+interface Attribution {
+  readonly correction: Correction;
+  readonly change: Correction;
+  readonly writer: ProducingRun | null;
+}
+
+// Where a correction counts: against the run that wrote the pull request's text when every pattern it is in counts it there, else against the run that wrote the change.
+const countedOf = (
+  found: Attribution,
+  patterns: readonly Pattern[],
+): Correction => {
+  const { correction, change, writer } = found;
+  const concerns = patterns
+    .filter((each) => each.has(correction.id))
+    .map((each) => each.concerns);
+  const counted = countedRunOf(concerns, correction, {
+    change: null,
+    pullRequest: writer,
+  });
+
+  return counted ? correction.attributedTo(counted) : change;
+};
+
+// Gives the corrections recorded before review feedback went to the run that wrote what it is about to that run, and moves their patterns with them. A pattern that leaves its search says so, and the search stops once no pattern waits for it.
 export class AttributeCorrections implements PendingJobsPort {
   readonly name = 'Correction attribution';
 
@@ -50,17 +77,9 @@ export class AttributeCorrections implements PendingJobsPort {
       return;
     }
 
-    const attributed = await this.attributedOf(due);
+    const found = await this.attributionsOf(due);
     const held = await this.transaction.inTransaction(async () => {
-      for (const each of attributed) {
-        const before = due.find((correction) => correction.id.equals(each.id));
-
-        if (before && each !== before) {
-          await this.corrections.save(each);
-        }
-      }
-
-      const kept = await this.patternsMoved(attributed, now);
+      const kept = await this.patternsMoved(found, now);
 
       await this.corrections.attributed(
         due.filter((each) => !kept.has(each.id.value)).map((each) => each.id),
@@ -77,11 +96,12 @@ export class AttributeCorrections implements PendingJobsPort {
     );
   }
 
-  private async attributedOf(
+  // Each correction with the run that wrote the change it is about, and the run that wrote the pull request's text before it.
+  private async attributionsOf(
     due: readonly Correction[],
-  ): Promise<Correction[]> {
+  ): Promise<Attribution[]> {
     const runsOfTask = new Map<string, Promise<ProducingRun[]>>();
-    const attributed: Correction[] = [];
+    const found: Attribution[] = [];
 
     for (const correction of due) {
       const about = correctedWorkOf(correction);
@@ -91,22 +111,26 @@ export class AttributeCorrections implements PendingJobsPort {
       runsOfTask.set(key, runs);
       const run = about && producingRunOf(await runs, about);
 
-      attributed.push(run ? correction.attributedTo(run) : correction);
+      found.push({
+        correction,
+        change: run ? correction.attributedTo(run) : correction,
+        writer: pullRequestWriterOfCorrection(await runs, correction),
+      });
     }
 
-    return attributed;
+    return found;
   }
 
-  // The corrections whose patterns keep their members for now.
+  // Saves each correction where it now counts, and moves pattern members to the run each pattern counts them against. Returns the corrections whose patterns keep their members for now.
   private async patternsMoved(
-    attributed: readonly Correction[],
+    found: readonly Attribution[],
     now: Date,
   ): Promise<Set<string>> {
-    const stations = new Map(
-      attributed.map((each) => [each.id.value, each.stationId]),
-    );
     const lineIds = new Map<string, LineId>(
-      attributed.map((each) => [each.lineId.value, each.lineId]),
+      found.map((each) => [
+        each.correction.lineId.value,
+        each.correction.lineId,
+      ]),
     );
     const kept = new Set<string>();
 
@@ -115,8 +139,31 @@ export class AttributeCorrections implements PendingJobsPort {
       const nameOf = (stationId: StationId): string =>
         line?.stations.find((each) => each.id.equals(stationId))?.name ??
         'another station';
+      const patterns = (await this.patterns.ofLineLocked(lineId)).filter(
+        (each) => each.source === 'corrections',
+      );
+      const onLine = found.filter((each) =>
+        each.correction.lineId.equals(lineId),
+      );
 
-      for (const pattern of await this.patterns.ofLineLocked(lineId)) {
+      for (const each of onLine) {
+        const counted = countedOf(each, patterns);
+
+        if (counted !== each.correction) {
+          await this.corrections.save(counted);
+        }
+      }
+
+      for (const pattern of patterns) {
+        const stations = new Map(
+          onLine.map((each) => [
+            each.correction.id.value,
+            runOfConcern(pattern.concerns, each.correction, {
+              change: each.change.stationId,
+              pullRequest: each.writer?.stationId ?? null,
+            }),
+          ]),
+        );
         const elsewhere = pattern.members.filter(
           (each) =>
             !(

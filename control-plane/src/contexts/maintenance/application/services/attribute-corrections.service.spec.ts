@@ -5,15 +5,17 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aFiledPattern,
   aSearchedPattern,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -55,16 +57,24 @@ const BUILT: ProducingRun = {
   orderedAt: new Date(AT.getTime() - 60_000),
   heads: [{ folder: 'api', started: 'c0', ended: 'c1' }],
   changed: [],
+  pullRequestWrites: [],
 };
 
-const sweep = (patterns: readonly Pattern[]) => {
-  const due = ['p_1', 'p_2', 'p_3'].map(commented);
+const sweep = (
+  patterns: readonly Pattern[],
+  runs: readonly ProducingRun[] = [BUILT],
+  classified: (correction: Correction) => Correction = (each) => each,
+) => {
+  const due = ['p_1', 'p_2', 'p_3'].map(commented).map(classified);
   const savedPatterns: Pattern[] = [];
+  const saved: Correction[] = [];
   const done: string[] = [];
   const service = new AttributeCorrections(
     partial<CorrectionRepository>({
       unattributed: async () => due,
-      save: async () => {},
+      save: async (correction) => {
+        saved.push(correction);
+      },
       attributed: async (ids) => {
         done.push(...ids.map((each) => each.value));
       },
@@ -75,14 +85,14 @@ const sweep = (patterns: readonly Pattern[]) => {
         savedPatterns.push(pattern);
       },
     }),
-    partial<WorkPort>({ producingRuns: async () => [BUILT] }),
+    partial<WorkPort>({ producingRuns: async () => [...runs] }),
     partial<LinesPort>({ line: async () => null }),
     { now: () => AT, sleep: async () => {} },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info: () => {} }),
   );
 
-  return { service, savedPatterns, done };
+  return { service, savedPatterns, saved, done };
 };
 
 describe('attributing corrections recorded before attribution (R8-22)', () => {
@@ -107,5 +117,61 @@ describe('attributing corrections recorded before attribution (R8-22)', () => {
 
     expect(savedPatterns).toEqual([]);
     expect(done).toEqual([]);
+  });
+
+  it('counts a review of the whole pull request against the run that wrote its title, in a pattern about that text (R8-22b)', async () => {
+    const reviewing = StationId.of('station_review');
+    const opened: ProducingRun = {
+      ...BUILT,
+      runId: RunId.of('run_opened'),
+      stationId: reviewing,
+      orderedAt: new Date(AT.getTime() - 30_000),
+      heads: [],
+      pullRequestWrites: [
+        { repository: null, at: new Date(AT.getTime() - 20_000) },
+      ],
+    };
+    const titles = Pattern.ofCorrection({
+      id: PatternId.of('titles'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      key: 'pr-title-off-convention',
+      summary: 'The pull request title leaves out the area',
+      type: 'station',
+      concerns: 'pull-request',
+      member: {
+        correctionId: CorrectionId.of('p_1'),
+        taskId: TaskId.of('task_1'),
+        stationId: StationId.of('station_build'),
+        at: AT,
+      },
+      surfaces: true,
+    });
+    const { service, savedPatterns, saved } = sweep(
+      [titles],
+      [BUILT, opened],
+      (each) =>
+        each.classifiedAs(
+          patternClassification({
+            key: 'pr-title-off-convention',
+            summary: 'The pull request title leaves out the area',
+            type: 'station',
+          }),
+        ),
+    );
+
+    await service.processDue();
+
+    expect(
+      savedPatterns.flatMap((each) =>
+        each.members.map((member) => member.stationId),
+      ),
+    ).toEqual([reviewing]);
+    expect(saved.map((each) => [each.id.value, each.runId.value])).toEqual([
+      ['p_1', 'run_opened'],
+      ['p_2', 'run_build'],
+      ['p_3', 'run_build'],
+    ]);
   });
 });

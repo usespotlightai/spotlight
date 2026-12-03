@@ -149,6 +149,7 @@ export class Work implements WorkPort {
       orderedAt: run.orderedAt,
       heads: run.heads,
       changed: run.changed,
+      pullRequestWrites: run.pullRequestWrites,
     }));
   }
 

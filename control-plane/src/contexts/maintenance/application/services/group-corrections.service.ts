@@ -5,7 +5,10 @@ import type {
   SameMistake,
 } from '@maintenance/application/ports/correction-grouper.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
-import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  ProducingRun,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { nextMonthStart } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
@@ -17,9 +20,15 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
 import { patternAbsorptionOf } from '@maintenance/domain/services/pattern-absorption';
 import {
+  countedRunOf,
+  pullRequestWriterOfCorrection,
+  runOfConcern,
+} from '@maintenance/domain/services/producing-run';
+import {
   type CorrectionClassification,
   NOT_A_PATTERN,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -225,6 +234,10 @@ export class GroupCorrections implements PendingJobsPort {
       return grouping.grouped();
     }
 
+    const runs = open.some((each) => each.place !== null)
+      ? await this.work.producingRuns(grouping.taskId)
+      : [];
+
     const answer = await this.transaction.inTransaction(async () => {
       if (!(await this.reserved(grouping, now))) {
         return null;
@@ -280,13 +293,27 @@ export class GroupCorrections implements PendingJobsPort {
       for (const correction of open) {
         const classification =
           answer.classifications.get(correction.id.value) ?? NOT_A_PATTERN;
+        const writer = pullRequestWriterOfCorrection(runs, correction);
+        const concerns = await this.concernsOf(
+          correction.lineId,
+          classification,
+          absorbedInto,
+        );
+        const counted = countedRunOf(concerns, correction, {
+          change: null,
+          pullRequest: writer,
+        });
+        const attributed = counted
+          ? correction.attributedTo(counted)
+          : correction;
 
-        await this.corrections.save(correction.classifiedAs(classification));
+        await this.corrections.save(attributed.classifiedAs(classification));
         await this.joined(
-          correction,
+          attributed,
           classification,
           line.enabled,
           absorbedInto,
+          writer,
         );
       }
     });
@@ -305,6 +332,7 @@ export class GroupCorrections implements PendingJobsPort {
       key: each.key,
       summary: each.summary,
       type: each.type,
+      concerns: each.concerns,
       examples: latestOf(each).flatMap((member) => {
         const example = byId.get(member.correctionId.value);
 
@@ -361,22 +389,42 @@ export class GroupCorrections implements PendingJobsPort {
     return absorbedInto;
   }
 
+  // What the mistakes a correction names are in: each pattern's own, or what the grouper said of a new one.
+  private async concernsOf(
+    lineId: LineId,
+    classification: CorrectionClassification,
+    absorbedInto: ReadonlyMap<string, string>,
+  ): Promise<PatternConcern[]> {
+    if (classification.verdict !== 'pattern') {
+      return [];
+    }
+
+    const concerns: PatternConcern[] = [];
+
+    for (const named of classification.patterns) {
+      const found = await this.patterns.withKey(
+        lineId,
+        'corrections',
+        keptKeyOf(absorbedInto, named.key),
+      );
+
+      concerns.push(found?.concerns ?? named.concerns ?? 'change');
+    }
+
+    return concerns;
+  }
+
   private async joined(
     correction: Correction,
     classification: CorrectionClassification,
     surfaces: boolean,
     absorbedInto: ReadonlyMap<string, string>,
+    writer: ProducingRun | null,
   ): Promise<void> {
     if (classification.verdict !== 'pattern') {
       return;
     }
 
-    const member = {
-      correctionId: correction.id,
-      taskId: correction.taskId,
-      stationId: correction.stationId,
-      at: correction.at,
-    };
     const joinedKeys = new Set<string>();
 
     for (const named of classification.patterns) {
@@ -392,6 +440,16 @@ export class GroupCorrections implements PendingJobsPort {
         'corrections',
         key,
       );
+      const concerns = found?.concerns ?? named.concerns ?? 'change';
+      const member = {
+        correctionId: correction.id,
+        taskId: correction.taskId,
+        stationId: runOfConcern(concerns, correction, {
+          change: correction.stationId,
+          pullRequest: writer?.stationId ?? null,
+        }),
+        at: correction.at,
+      };
 
       if (!found) {
         await this.patterns.add(
@@ -403,6 +461,7 @@ export class GroupCorrections implements PendingJobsPort {
             key,
             summary: named.summary,
             type: named.type,
+            concerns,
             member,
             surfaces,
           }),
