@@ -741,7 +741,6 @@ export class Search extends EventRecorder {
     return this.state.seed.replay.end === 'ceiling-reached';
   }
 
-  // A seed stopped at its ceiling still leaves a sample to compare with, so the search goes on while money is left for what it would do next.
   private get goesOnAfterSeed(): boolean {
     return this.hasRequests
       ? this.leavesRoomForRequests

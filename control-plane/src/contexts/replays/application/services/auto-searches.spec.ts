@@ -272,6 +272,37 @@ describe('AutoSearches', () => {
     expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
   });
 
+  it('still starts a search whose ceiling just pays for enough paired tasks at what the live config costs a run', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      null,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_cheap'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at: NOW,
+          by: BY,
+        }),
+        (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+        0.05,
+      ),
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toHaveLength(1);
+  });
+
   it('searches with the agent the policy names, over the station’s own', async () => {
     policy = policyOf({
       agent: { harness: 'codex', model: null, effort: 'high' },

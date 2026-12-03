@@ -110,7 +110,6 @@ export const scoredOn = (
 const finished = (replay: ReplayOutcome | null): boolean =>
   replay?.current === 'finished';
 
-// A seed stopped at its ceiling still scores the runs it reached, the only ones its candidates replay.
 const comparableSeed = (seed: ReplayOutcome | null): boolean =>
   finished(seed) || seed?.current === 'ceiling-reached';
 
@@ -128,7 +127,9 @@ export const scoresOf = (
   const gains = searchGainsOf(search, replays, minGain);
   const found = (id: ReplayId): ReplayOutcome | null =>
     replays.find((each) => each.id.equals(id)) ?? null;
-  const seedReplay = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seedReplay =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
   const seedSearched = scoredOn(
     seedReplay,
     search.split.searchedRuns,

@@ -3,6 +3,7 @@ import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.
 import { FEWEST_SEARCHED_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 export interface CeilingShortfall {
   readonly perRun: Money;
@@ -16,7 +17,7 @@ const CENTS = 100;
 const roundedUp = (amount: number, currency: string): Money =>
   Money.of(Math.ceil(amount * CENTS) / CENTS, currency);
 
-// What one priced run of the live config cost in its newest priced replay on the set, in the ceiling's currency; older replays may predate a price change.
+// Older replays may predate a price change, and one cut short may have run only its cheap runs.
 export const observedCostPerRun = (
   liveReplays: readonly Replay[],
   currency: string,
@@ -25,10 +26,12 @@ export const observedCostPerRun = (
     replay.entries.flatMap((each) =>
       each.totalCost?.currency === currency ? [each.totalCost] : [],
     );
-  const newest = [...liveReplays]
+  const priced = [...liveReplays]
     .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
-    .find((each) => pricedIn(each).length > 0);
-  const costs = newest ? pricedIn(newest) : [];
+    .filter((each) => pricedIn(each).length > 0);
+  const newest =
+    priced.find((each) => each.current === 'finished') ?? firstOf(priced);
+  const costs = newest === undefined ? [] : pricedIn(newest);
   const spent = costs.reduce(
     (sum, each) => sum.plus(each),
     Money.none(currency),

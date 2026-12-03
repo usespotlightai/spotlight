@@ -139,7 +139,6 @@ export class ReplayOutcome {
     });
   }
 
-  // Only the repeats that ran, as when a replay stopped before it ran the rest.
   withoutUnrun(): ReplayOutcome {
     return ReplayOutcome.of({
       ...this.state,
