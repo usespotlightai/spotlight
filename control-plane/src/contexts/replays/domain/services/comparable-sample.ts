@@ -50,8 +50,10 @@ export const comparableShortfall = (
   const { ceiling } = budget;
   const tasks = FEWEST_SEARCHED_TASKS;
   const shares = budget.splitCeiling(split, calibrates);
-  const seed = (perRun.amount * tasks * split.runs) / split.searched.length;
-  const change = perRun.amount * tasks * budget.repeats;
+  const runsPerTask = split.searched.length / Math.max(1, split.searchedTasks);
+  const seed =
+    (perRun.amount * tasks * runsPerTask * split.runs) / split.searched.length;
+  const change = perRun.amount * tasks * runsPerTask * budget.repeats;
   const total = seed + change + shares.heldOutReserve.amount;
   const seedShare = shares.seedReplay.amount;
 

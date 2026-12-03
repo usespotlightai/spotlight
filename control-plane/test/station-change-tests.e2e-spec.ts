@@ -613,12 +613,18 @@ describe('the improve-station chat testing its change', () => {
           .filter((each) => replayId !== seed || each.runId !== null)
           .map((each) => each.originalRunId),
       );
-    const reached = await originalsOf(seed);
-    const compared = await originalsOf(proposed);
+    try {
+      const reached = await originalsOf(seed);
+      const compared = await eventually(async () => {
+        const found = await originalsOf(proposed);
 
-    expect(compared.size).toBeGreaterThan(0);
-    expect([...compared].every((each) => reached.has(each))).toBe(true);
-    await turnedOff(search.id);
+        return found.size > 0 ? found : null;
+      }, WITHIN);
+
+      expect([...compared].every((each) => reached.has(each))).toBe(true);
+    } finally {
+      await turnedOff(search.id);
+    }
   }, 300_000);
 
   it('refuses while the last search of the station has not given its result', async () => {
