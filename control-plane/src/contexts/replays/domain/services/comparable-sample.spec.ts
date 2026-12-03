@@ -1,5 +1,10 @@
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aBudget,
+  BY,
+  candidateOf,
+  later,
+  NOW,
   aSet,
   replayedAs,
   replayFor,
@@ -14,6 +19,7 @@ import {
   HeldOutSplit,
 } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -38,6 +44,32 @@ describe('observedCostPerRun', () => {
     expect(observedCostPerRun([live], 'USD')?.amount).toBeCloseTo(0.3);
     expect(observedCostPerRun([live], 'EUR')).toBeNull();
     expect(observedCostPerRun([], 'USD')).toBeNull();
+  });
+  it('reads the newest priced replay, as an older one may predate a price change', () => {
+    const liveAt = (id: string, at: Date, cost: number) =>
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of(id),
+          set: SET.snapshot,
+          candidate: candidateOf('live', 'candidate_live').asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at,
+          by: BY,
+        }),
+        () => 'completed',
+        cost,
+      );
+
+    expect(
+      observedCostPerRun(
+        [
+          liveAt('replay_newer', later(60_000), 0.2),
+          liveAt('replay_older', NOW, 5),
+        ],
+        'USD',
+      )?.amount,
+    ).toBeCloseTo(0.2);
   });
 });
 

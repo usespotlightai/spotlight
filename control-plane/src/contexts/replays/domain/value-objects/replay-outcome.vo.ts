@@ -139,6 +139,13 @@ export class ReplayOutcome {
     });
   }
 
+  // Only the repeats that ran, as when a replay stopped before it ran the rest.
+  withoutUnrun(): ReplayOutcome {
+    return ReplayOutcome.of({
+      ...this.state,
+      entries: this.state.entries.filter((each) => each.ending !== 'not-run'),
+    });
+  }
   get id(): ReplayId {
     return this.state.id;
   }

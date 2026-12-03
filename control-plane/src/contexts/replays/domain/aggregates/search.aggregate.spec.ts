@@ -376,19 +376,52 @@ describe('Search', () => {
       expect(seeded.wantedIteration?.kind).toBe('request');
     });
 
-    it('ends, its ceiling reached, when its seed replay reached its ceiling', () => {
+    it('ends, its ceiling reached, when its seed replay reached its ceiling with nothing left for an iteration, or ran nothing', () => {
       const over = aSearch().recordReplayEndState(
         SEED,
         'ceiling-reached',
-        charged(50),
+        charged(95),
         NOW,
         searchRunIds(),
+        true,
+      );
+      const empty = aSearch().recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        charged(5),
+        NOW,
+        searchRunIds(),
+        true,
         true,
       );
 
       expect(over.current).toBe('finished');
       expect(over.stopReason).toBe('ceiling-reached');
       expect(over.iterations).toEqual([]);
+      expect(empty.stopReason).toBe('ceiling-reached');
+    });
+
+    it('runs its agent on what is left once its seed stopped at its share, and replays candidates only on the runs the seed reached', () => {
+      const runIds = searchRunIds();
+      const capped = aSearch().recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        charged(20),
+        NOW,
+        runIds,
+        true,
+      );
+
+      expect(capped.current).toBe('searching');
+      expect(capped.wantedIteration?.kind).toBe('propose');
+
+      const proposed = proposing(capped, 1, ['one']);
+      const reached = proposed.split.searchedRuns.slice(0, 2);
+
+      expect(
+        present(proposed.plannedReplay(ReplayId.of('replay_one'), reached))
+          .runSubset,
+      ).toEqual(reached);
     });
 
     it('ends with a plain reason, instead of spending its ceiling, when its seed replay finished with no entry judged', () => {

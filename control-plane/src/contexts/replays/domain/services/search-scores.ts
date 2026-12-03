@@ -110,6 +110,10 @@ export const scoredOn = (
 const finished = (replay: ReplayOutcome | null): boolean =>
   replay?.current === 'finished';
 
+// A seed stopped at its ceiling still scores the runs it reached, the only ones its candidates replay.
+const comparableSeed = (seed: ReplayOutcome | null): boolean =>
+  finished(seed) || seed?.current === 'ceiling-reached';
+
 const pairsOf = (
   replay: ReplayOutcome | null,
   runSubset: readonly RunId[],
@@ -149,8 +153,8 @@ export const scoresOf = (
       searchScore: seedSearched.score,
       searchInterval: seedSearched.interval,
       searchScored: seedSearched.scored,
-      heldOutScore: finished(seedReplay) ? seedHeldOut.score : null,
-      heldOutInterval: finished(seedReplay) ? seedHeldOut.interval : null,
+      heldOutScore: comparableSeed(seedReplay) ? seedHeldOut.score : null,
+      heldOutInterval: comparableSeed(seedReplay) ? seedHeldOut.interval : null,
       costPerRun: seedSearched.costPerRun,
       spent: seedReplay?.spent ?? Money.none(currency),
     },
@@ -240,7 +244,9 @@ const searchGainsOf = (
 ): ReadonlyMap<string, SearchGains> => {
   const found = (id: ReplayId | null | undefined): ReplayOutcome | null =>
     (id && replays.find((each) => each.id.equals(id))) || null;
-  const seed = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seed =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
 
   return new Map(
     search.proposals.map((proposal) => {
@@ -250,13 +256,13 @@ const searchGainsOf = (
           each.candidateId.equals(proposal.candidateId),
         )?.replay.replayId,
       );
-      const heldOutComparable = finished(heldOutReplay) && finished(seed);
+      const heldOutComparable = finished(heldOutReplay) && comparableSeed(seed);
       const searched = compareWithSeed(
         searchReplay,
         seed,
         {
           gain: finished(searchReplay),
-          regressions: finished(searchReplay) && finished(seed),
+          regressions: finished(searchReplay) && comparableSeed(seed),
         },
         search.split.searchedRuns,
         minGain,

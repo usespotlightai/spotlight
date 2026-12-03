@@ -16,16 +16,19 @@ const CENTS = 100;
 const roundedUp = (amount: number, currency: string): Money =>
   Money.of(Math.ceil(amount * CENTS) / CENTS, currency);
 
-// What one priced run of the live config cost when it was last replayed on the set, in the ceiling's currency.
+// What one priced run of the live config cost in its newest priced replay on the set, in the ceiling's currency; older replays may predate a price change.
 export const observedCostPerRun = (
   liveReplays: readonly Replay[],
   currency: string,
 ): Money | null => {
-  const costs = liveReplays
-    .flatMap((each) => each.entries)
-    .flatMap((each) =>
+  const pricedIn = (replay: Replay): Money[] =>
+    replay.entries.flatMap((each) =>
       each.totalCost?.currency === currency ? [each.totalCost] : [],
     );
+  const newest = [...liveReplays]
+    .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
+    .find((each) => pricedIn(each).length > 0);
+  const costs = newest ? pricedIn(newest) : [];
   const spent = costs.reduce(
     (sum, each) => sum.plus(each),
     Money.none(currency),

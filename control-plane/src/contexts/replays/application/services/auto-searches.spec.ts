@@ -17,12 +17,14 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
   aSearch,
   aSet,
   BY,
+  candidateOf,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
@@ -238,6 +240,38 @@ describe('AutoSearches', () => {
     expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
   });
 
+  it('skips as too low a ceiling whose seed share cannot reach enough tasks at what the live config costs a run', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      null,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_pricey'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at: NOW,
+          by: BY,
+        }),
+        (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+        3,
+      ),
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toEqual([]);
+    expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
+  });
+
   it('searches with the agent the policy names, over the station’s own', async () => {
     policy = policyOf({
       agent: { harness: 'codex', model: null, effort: 'high' },
@@ -437,6 +471,7 @@ describe('AutoSearches', () => {
       { spent: Money.of(1, 'USD'), unpriced: 0 },
       NOW,
       searchRunIds(),
+      true,
       true,
     );
 
