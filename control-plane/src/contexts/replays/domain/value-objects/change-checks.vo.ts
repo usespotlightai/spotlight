@@ -1,6 +1,7 @@
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import {
   checkSkipOf,
+  forWantOfARunner,
   NOT_GENERATED,
 } from '@replays/domain/value-objects/check-skip';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -92,9 +93,13 @@ export class ChangeChecks {
       );
     }
 
-    const lost = stacks.find(
+    const unchecked = stacks.filter(
       (each) => each.state === 'not-generated' || each.state === 'skipped',
     );
+    // A stack no runner took leaves the run unscorable, whatever the other stacks say.
+    const lost =
+      unchecked.find((each) => forWantOfARunner(each.skip)) ??
+      firstOf(unchecked);
 
     if (lost) {
       return new ChangeChecks(
