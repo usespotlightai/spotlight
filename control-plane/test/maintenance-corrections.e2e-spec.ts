@@ -18,6 +18,7 @@ import {
   type SearchRoute,
 } from '@maintenance/application/ports/routes.port';
 import {
+  type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
   type HandoverNote,
@@ -110,6 +111,7 @@ interface DetailBody {
 
 class FakeWork implements WorkPort {
   readonly tasks = new Map<string, CorrectedTask>();
+  readonly completed = new Map<string, CompletedTask>();
   readonly notes = new Map<string, PersonNote>();
   readonly filed: FiledMaintenanceTask[] = [];
   readonly filedIds: TaskId[] = [];
@@ -121,6 +123,10 @@ class FakeWork implements WorkPort {
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
     return this.tasks.get(taskId.value) ?? null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    return this.completed.get(taskId.value) ?? null;
   }
 
   async taskWithPullRequest(
@@ -671,6 +677,81 @@ describe('maintenance from corrections', () => {
     await eventually(async () =>
       work.noted.find((each) => each.taskId === fixTask.value),
     );
+  });
+
+  it('follows a fix made without a pull request once its task completed, and frees its slot', async () => {
+    classifiedAs = 'relative-bundle-path';
+    try {
+      const first = correctedTask();
+      const second = correctedTask();
+      await said(first, 1, team.owner.value, 'Name the bundle path in full');
+      await said(second, 1, team.owner.value, 'The bundle path is relative');
+      await grouped(first, second);
+      const watched = (await linePatterns()).patterns.find(
+        (each) => each.key === 'relative-bundle-path',
+      );
+      if (!watched) {
+        throw new Error('the pattern is not watched');
+      }
+      const open = (await linePatterns()).open;
+      await served(app)
+        .post(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${watched.id}/file`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200);
+      const fixTask =
+        itemAt(work.filedIds, work.filedIds.length - 1) ?? never();
+      expect((await linePatterns()).open).toBe(open + 1);
+
+      const appliedAt = new Date(Date.now() - 30_000);
+      await db.insert(schema.appliedCommit).values({
+        lineId,
+        lineVersion: 2,
+        stationId: work.stationId.value,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        repository: 'acme/config',
+        sha: 'c0ffee',
+        appliedAt,
+      });
+      await app.get(FollowThrough).taskCompleted(fixTask);
+      expect(
+        (await linePatterns()).patterns.find((each) => each.id === watched.id)
+          ?.state,
+      ).toBe('filed');
+
+      work.completed.set(fixTask.value, {
+        openedAt: new Date(Date.now() - 60_000),
+        completedAt: new Date(),
+        pullRequests: [],
+      });
+      await app.get(FollowThrough).taskCompleted(fixTask);
+
+      const line = await linePatterns();
+      expect(line.patterns.find((each) => each.id === watched.id)?.state).toBe(
+        'fixing',
+      );
+      expect(line.open).toBe(open);
+      expect(
+        await db
+          .select({
+            fixingSince: schema.pattern.fixingSince,
+            configFixMergedAt: schema.pattern.configFixMergedAt,
+            configFixFiles: schema.pattern.configFixFiles,
+          })
+          .from(schema.pattern)
+          .where(eq(schema.pattern.id, watched.id)),
+      ).toEqual([
+        {
+          fixingSince: expect.any(Date) as unknown,
+          configFixMergedAt: appliedAt,
+          configFixFiles: null,
+        },
+      ]);
+    } finally {
+      classifiedAs = 'missing-null-check';
+    }
   });
 
   it('refuses to file a pattern for someone outside the team', async () => {

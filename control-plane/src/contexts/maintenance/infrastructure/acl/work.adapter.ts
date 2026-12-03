@@ -1,4 +1,5 @@
 import type {
+  CompletedTask,
   CorrectedRun,
   CorrectedTask,
   FiledMaintenanceTask,
@@ -71,6 +72,18 @@ export class Work implements WorkPort {
           teamId: task.teamId,
           lineId: task.lineId,
           title: task.title,
+          pullRequests: task.pullRequests,
+        }
+      : null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    const task = await this.history.task(taskId);
+
+    return task?.stationKind === 'completed'
+      ? {
+          openedAt: task.createdAt,
+          completedAt: task.finishedAt ?? task.createdAt,
           pullRequests: task.pullRequests,
         }
       : null;

@@ -26,6 +26,13 @@ export interface CorrectedTask {
   }[];
 }
 
+// A task at the completed station of its line: when it was opened and completed, and its pull requests.
+export interface CompletedTask {
+  readonly openedAt: Date;
+  readonly completedAt: Date;
+  readonly pullRequests: CorrectedTask['pullRequests'];
+}
+
 export interface PersonNote {
   readonly position: number;
   readonly voice: 'person' | 'world';
@@ -59,6 +66,9 @@ export interface FiledMaintenanceTask {
 
 export interface WorkPort {
   task(taskId: TaskId): Promise<CorrectedTask | null>;
+
+  // Null when the task is not completed, or is gone.
+  completedTask(taskId: TaskId): Promise<CompletedTask | null>;
 
   taskWithPullRequest(
     workspaceId: WorkspaceId,

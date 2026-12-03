@@ -1,3 +1,4 @@
+import type { ConfigAppliesPort } from '@maintenance/application/ports/config-applies.port';
 import type { FixChangesPort } from '@maintenance/application/ports/fix-changes.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RunConfigsPort } from '@maintenance/application/ports/run-configs.port';
@@ -34,6 +35,7 @@ export class StationConfigChecks {
     private readonly changes: FixChangesPort,
     private readonly runs: StationRunsPort,
     private readonly configs: RunConfigsPort,
+    private readonly applies: ConfigAppliesPort,
     private readonly logger: LoggerPort,
   ) {}
 
@@ -70,6 +72,19 @@ export class StationConfigChecks {
       );
       return [];
     }
+  }
+
+  // When a commit of the line's config was first applied to the pattern's station within the time its task was open: a fix made by hand rather than by a pull request.
+  appliedBetween(
+    pattern: Pattern,
+    openedAt: Date,
+    completedAt: Date,
+  ): Promise<Date | null> {
+    return this.applies.firstAppliedAt(
+      pattern.searchedStation,
+      openedAt,
+      completedAt,
+    );
   }
 
   async read(

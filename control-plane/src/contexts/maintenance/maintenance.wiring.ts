@@ -31,6 +31,10 @@ import {
   type StationWindowRunsPort,
 } from '@insights/application/ports/station-window-runs.port';
 import {
+  APPLIED_COMMITS,
+  type AppliedCommitsPort,
+} from '@lines/application/ports/applied-commits.port';
+import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
@@ -43,6 +47,10 @@ import { RecordHistoryCheckHandler } from '@maintenance/application/commands/han
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
+import {
+  CONFIG_APPLIES,
+  type ConfigAppliesPort,
+} from '@maintenance/application/ports/config-applies.port';
 import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
@@ -157,6 +165,7 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
@@ -342,6 +351,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: FIX_CHANGES,
     inject: [PULL_REQUESTS],
     useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
+  },
+  {
+    provide: CONFIG_APPLIES,
+    inject: [APPLIED_COMMITS],
+    useFactory: (applied: AppliedCommitsPort) => new ConfigApplies(applied),
   },
   {
     provide: RUN_CONFIGS,
@@ -544,14 +558,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StationConfigChecks,
-    inject: [LINES, FIX_CHANGES, STATION_RUNS, RUN_CONFIGS, LOGGER],
+    inject: [
+      LINES,
+      FIX_CHANGES,
+      STATION_RUNS,
+      RUN_CONFIGS,
+      CONFIG_APPLIES,
+      LOGGER,
+    ],
     useFactory: (
       lines: LinesPort,
       changes: FixChangesPort,
       runs: StationRunsPort,
       configs: RunConfigsPort,
+      applies: ConfigAppliesPort,
       logger: LoggerPort,
-    ) => new StationConfigChecks(lines, changes, runs, configs, logger),
+    ) =>
+      new StationConfigChecks(lines, changes, runs, configs, applies, logger),
   },
   {
     provide: FollowThrough,
@@ -564,6 +587,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       StationConfigChecks,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -574,6 +598,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       configs: StationConfigChecks,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -584,6 +609,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         configs,
         clock,
         transaction,
+        logger,
       ),
   },
   {

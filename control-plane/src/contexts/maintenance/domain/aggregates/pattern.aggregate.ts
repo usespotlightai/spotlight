@@ -1274,6 +1274,36 @@ export class Pattern extends EventRecorder {
       : this.abandoned(now);
   }
 
+  // The task it was filed to completed without a pull request: a person fixed it by hand, often in the station config, or found it fixed already. It is watched as any fix is.
+  // configAppliedAt: when the line's config was first applied after filing, so Spotlight checks that the station's runs took it; null when it was not.
+  taskCompleted(
+    pullRequests: readonly FixPullRequest[],
+    now: Date,
+    configAppliedAt: Date | null,
+  ): Pattern {
+    if (
+      this.s.state !== 'filed' ||
+      this.s.route?.kind !== 'task' ||
+      pullRequests.length > 0
+    ) {
+      return this;
+    }
+
+    return this.with({
+      state: 'fixing',
+      fixingSince: now,
+      configFix: configAppliedAt
+        ? {
+            mergedAt: configAppliedAt,
+            files: null,
+            unappliedAt: null,
+            unappliedParts: null,
+          }
+        : null,
+      history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
   withdrawn(): Pattern {
     if (this.isWithdrawn) {
       return this;
