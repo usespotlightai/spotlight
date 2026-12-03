@@ -1,0 +1,114 @@
+import type {
+  RunMeasure,
+  RunMeasuresPort,
+} from '@maintenance/application/ports/run-measures.port';
+import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import { showsSignal } from '@maintenance/domain/services/pattern-signal';
+import { runDigestOf } from '@maintenance/domain/services/run-digests';
+import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import type { PatternSignal } from '@maintenance/domain/value-objects/failure-mode';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export interface SignalRunsRead {
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly signal: PatternSignal;
+  readonly runs: readonly { readonly runId: RunId; readonly taskId: TaskId }[];
+}
+
+const FROM_JOURNAL: readonly PatternSignal['mode'][] = [
+  'failing-tool-call',
+  'retry-loop',
+  'rediscovery',
+  'wasted-order',
+  'slow-setup',
+];
+
+const NO_MEASURE: RunMeasure = { context: null, cost: null };
+
+// Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, or from what they measured.
+export class PatternSignals {
+  constructor(
+    private readonly trails: RunTrailsPort,
+    private readonly measures: RunMeasuresPort,
+    private readonly clock: ClockPort,
+    private readonly logger: LoggerPort,
+  ) {}
+
+  async scored(
+    read: SignalRunsRead,
+  ): Promise<ReadonlyMap<string, boolean | null>> {
+    const fromJournal = FROM_JOURNAL.includes(read.signal.mode);
+    const runIds = read.runs.map((each) => each.runId);
+    const attempts = fromJournal
+      ? await this.trails.recordedAttemptsOf(runIds)
+      : new Map<string, readonly number[]>();
+    const measures =
+      fromJournal || read.signal.mode === 'judged-claim'
+        ? new Map<string, RunMeasure>()
+        : await this.measures.of(runIds);
+    const scored = new Map<string, boolean | null>();
+
+    for (const each of read.runs) {
+      const digests = fromJournal
+        ? await this.digestsOf(read, each, attempts.get(each.runId.value) ?? [])
+        : [];
+      const measure = measures.get(each.runId.value) ?? NO_MEASURE;
+
+      scored.set(
+        each.runId.value,
+        showsSignal(read.signal, {
+          run: { ...each, beganAt: this.clock.now() },
+          digests,
+          context: measure.context,
+          cost: measure.cost,
+        }),
+      );
+    }
+
+    return scored;
+  }
+
+  private async digestsOf(
+    read: SignalRunsRead,
+    run: { readonly runId: RunId; readonly taskId: TaskId },
+    attempts: readonly number[],
+  ): Promise<RunDigest[]> {
+    const digests: RunDigest[] = [];
+
+    for (const attempt of attempts) {
+      const trail = await this.trails.trailOf(run.runId, attempt);
+      const now = this.clock.now();
+
+      try {
+        digests.push(
+          runDigestOf(
+            {
+              runId: run.runId,
+              attempt,
+              workspaceId: read.workspaceId,
+              teamId: read.teamId,
+              taskId: run.taskId,
+              recordedAt: now,
+              trail: trail.kind === 'read' ? trail.trail : null,
+            },
+            { digestedAt: now, shape: DIGEST_SHAPE },
+          ),
+        );
+      } catch (error) {
+        this.logger.warn(
+          { err: error, runId: run.runId.value, attempt },
+          'Spotlight cannot read this run attempt for a pattern signal, so the attempt is left unscored.',
+        );
+      }
+    }
+
+    return digests;
+  }
+}

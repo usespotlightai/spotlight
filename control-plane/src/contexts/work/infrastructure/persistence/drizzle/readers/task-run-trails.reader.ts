@@ -9,6 +9,11 @@ import {
   RUN_JOURNALS,
   type RunJournalsPort,
 } from '@runs/application/ports/run-journals.port';
+import {
+  RUN_USAGES,
+  type RunUsageFacts,
+  type RunUsageReaderPort,
+} from '@runs/application/ports/run-usage-reader.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -34,6 +39,7 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDatabase,
     @Inject(RUN_JOURNALS) private readonly journals: RunJournalsPort,
+    @Inject(RUN_USAGES) private readonly usages: RunUsageReaderPort,
   ) {}
 
   async recordedAttemptOf(
@@ -75,6 +81,12 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]> {
     return this.journals.recordedAttemptsOf(runIds);
+  }
+
+  usagesOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunUsageFacts>> {
+    return this.usages.forRuns(runIds);
   }
 
   async recordedTaskAttemptsSince(

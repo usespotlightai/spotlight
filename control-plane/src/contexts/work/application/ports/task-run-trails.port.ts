@@ -2,6 +2,7 @@ import type {
   RecordedAttempt,
   RunTrailRead,
 } from '@runs/application/contracts/run-journal.contract';
+import type { RunUsageFacts } from '@runs/application/ports/run-usage-reader.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -33,6 +34,11 @@ export interface TaskRunTrailsPort {
   trailOf(runId: RunId, attempt: number): Promise<RunTrailRead>;
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
+
+  // What any run, a replay's too, used and cost.
+  usagesOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunUsageFacts>>;
 
   recordedTaskAttemptsSince(
     since: Date,

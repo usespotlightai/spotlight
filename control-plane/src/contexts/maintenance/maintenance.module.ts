@@ -9,8 +9,12 @@ import {
 } from '@maintenance/maintenance.wiring';
 import { MemoryModule } from '@memory/memory.module';
 import { Module } from '@nestjs/common';
+import { contextBindings } from '@platform/bindings/context-bindings';
+import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { ReplaysModule } from '@replays/replays.module';
 import { WorkModule } from '@work/work.module';
+
+const BINDINGS = contextBindings([PATTERN_SIGNALS]);
 
 @Module({
   imports: [
@@ -24,6 +28,14 @@ import { WorkModule } from '@work/work.module';
     ChangeReviewModule,
   ],
   controllers: [...MAINTENANCE_CONTROLLERS],
-  providers: [...MAINTENANCE_PROVIDERS],
+  providers: [...MAINTENANCE_PROVIDERS, ...BINDINGS.exposed],
+  exports: [...BINDINGS.exposedTokens],
 })
 export class MaintenanceModule {}
+
+@Module({
+  imports: [MaintenanceModule],
+  providers: [...BINDINGS.bound],
+  exports: [...BINDINGS.tokens],
+})
+export class MaintenanceBindingsModule {}
