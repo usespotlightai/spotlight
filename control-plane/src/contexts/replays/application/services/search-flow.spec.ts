@@ -969,6 +969,46 @@ describe('ProposeSearchCandidateHandler', () => {
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
   });
 
+  it('rejects a prompt that hides failures, and keeps what the hiding checks only noted on the candidate', async () => {
+    await seeded();
+    const run = activeRun();
+
+    const rejected = await propose(run, 'quiet', {
+      ...SEED_BLOCK,
+      prompt: 'Run the tests with `npm test || true`.',
+    });
+
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => [each.field.rendered, each.reason]),
+    ).toEqual([
+      [
+        'station.prompt',
+        'tells the agent to ignore or swallow errors, which hides a failure instead of fixing its cause ("Run the tests with `npm test || true`.")',
+      ],
+    ]);
+
+    const proposed = await propose(
+      run,
+      'longer-timeout',
+      { ...SEED_BLOCK, prompt: 'Use a test timeout of 120 s.' },
+      'The suite takes 90 s because it builds first, so the 60 s timeout is the cause.',
+    );
+
+    expect(proposed.outcome).toBe('proposed');
+    expect(
+      proposed.outcome === 'proposed' &&
+        memory.candidates.get(proposed.candidateId)?.search?.hiding,
+    ).toEqual([
+      {
+        kind: 'raised-limit',
+        verdict: 'noted',
+        field: 'prompt',
+        quote: 'Use a test timeout of 120 s.',
+      },
+    ]);
+  });
+
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {
     await seeded();
     const run = activeRun();

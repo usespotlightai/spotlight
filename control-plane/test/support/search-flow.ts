@@ -67,7 +67,7 @@ import {
 import { bodyOf } from './body';
 import { insertRuns } from './ended-runs';
 import { eventually } from './eventually';
-import { posted, said, spent } from './harness-events';
+import { posted, said, spent, toolChanged } from './harness-events';
 import { scoredVerdict, tiedPairJudge } from './judges';
 import { keptSet } from './kept-sets';
 import { writtenStation } from './replays';
@@ -647,14 +647,24 @@ export const judged = async (): Promise<void> => {
   await app.get(WorkChangeJudgings).idle();
 };
 
+const failedCalls = (count: number) =>
+  Array.from({ length: count }, (_, at) =>
+    toolChanged({ id: `call_${at}`, title: 'Bash', status: 'failed' }),
+  );
+
 export const finished = async (
   { token, runId }: Claimed,
   score: number,
   cost: number,
+  errors = 0,
 ): Promise<void> => {
   await bearing(token)
     .post(`/api/runs/${runId}/events`, {
-      events: posted(said(`Drained it: score(${score}).`), spent(cost)),
+      events: posted(
+        said(`Drained it: score(${score}).`),
+        ...failedCalls(errors),
+        spent(cost),
+      ),
     })
     .expect(204);
   await bearing(token)
@@ -680,7 +690,7 @@ export const entryOf = async (
 type Plan = (
   replayId: string,
   repeat: number,
-) => { score: number; cost: number };
+) => { score: number; cost: number; errors?: number };
 
 const SETTLE_PAUSE_MS = 200;
 
@@ -828,6 +838,7 @@ export const drained = async (plan: Plan): Promise<void> => {
       assignment,
       (await isOracle(entry.replayId)) ? ORACLE_SCORE : planned.score,
       planned.cost,
+      planned.errors,
     );
     await judged();
   }

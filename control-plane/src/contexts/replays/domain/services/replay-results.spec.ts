@@ -655,6 +655,7 @@ describe('results with repeats', () => {
 describe('usageMeansOf and usageChangeOf', () => {
   const run = (harness: number | null, metered: number | null, ms: number) => ({
     steps: 10,
+    errors: null,
     ms,
     harnessCost: harness === null ? null : Money.of(harness, 'USD'),
     meteredCalls: metered === null ? 0 : 1,

@@ -112,6 +112,22 @@ const FACTS = {
   found: [
     '“Drain on restart”: the cause is the judge. Please fix the claims of the judge.',
   ],
+  checks: {
+    hiding: [],
+    observability: {
+      changes: [
+        {
+          measure: 'tool-errors' as const,
+          tasks: 4,
+          seed: 6,
+          candidate: 5,
+          cut: false,
+        },
+      ],
+      outcomeUnchanged: false,
+      flagged: false,
+    },
+  },
 };
 
 describe('ConfigPullRequestBody', () => {
@@ -485,5 +501,69 @@ describe('ConfigPullRequestBody', () => {
 
     expect(line?.split(' | ')[0].length).toBeLessThanOrEqual(125);
     expect(line).toContain('…');
+  });
+
+  it('says the change hides nothing the checks look for, and how tool errors compared', () => {
+    const body = ConfigPullRequestBody.of(FACTS);
+
+    expect(body).toContain('## Checks against hiding the failure');
+    expect(body).toContain('swallows no error, reports nothing less');
+    expect(body).toContain(
+      'Its replays show 5 tool errors against 6 for the live config, on the same 4 tasks, and it succeeds more often.',
+    );
+    expect(body).not.toContain('before you merge it');
+  });
+
+  it('shows what the hiding checks and the observability guard flagged, and asks the reviewer to check the cause', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      checks: {
+        hiding: [
+          {
+            kind: 'raised-limit',
+            verdict: 'noted',
+            field: 'prompt',
+            quote: 'Use a test timeout of 120 s.',
+          },
+          {
+            kind: 'removed-pattern-tool',
+            verdict: 'needs-a-person',
+            field: 'tools',
+            quote: 'github',
+          },
+        ],
+        observability: {
+          changes: [
+            {
+              measure: 'tool-errors',
+              tasks: 3,
+              seed: 9,
+              candidate: 1.5,
+              cut: true,
+            },
+            { measure: 'steps', tasks: 3, seed: 90, candidate: 80, cut: false },
+          ],
+          outcomeUnchanged: true,
+          flagged: true,
+        },
+      },
+    });
+
+    expect(body).toContain('raises a limit, a timeout or the number of tries');
+    expect(body).toContain('which the pattern it was asked to fix names');
+    expect(body).toContain(
+      '1.5 tool errors against 9 for the live config, and 80 journal steps against 90 for the live config, on the same 3 tasks, while it succeeds no more often',
+    );
+    expect(body).toContain('before you merge it');
+    expect(body).not.toContain('swallows no error');
+  });
+
+  it('says when it could not compare tool errors with the live config', () => {
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        checks: { hiding: [], observability: null },
+      }),
+    ).toContain('could not compare tool errors and journal steps');
   });
 });

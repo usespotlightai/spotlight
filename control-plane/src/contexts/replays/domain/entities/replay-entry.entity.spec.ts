@@ -62,6 +62,7 @@ describe('ReplayEntry', () => {
     const measures = EntryMeasures.of({
       ms: 1_000,
       steps: 2,
+      errors: null,
       changedLines: null,
       harnessCost: Money.of(0.5, 'USD'),
       metered,
@@ -97,6 +98,7 @@ describe('ReplayEntry', () => {
     const measures = EntryMeasures.of({
       ms: 1_000,
       steps: 2,
+      errors: null,
       changedLines: null,
       harnessCost: Money.of(0.5, 'USD'),
       metered: MeteredUse.of({
