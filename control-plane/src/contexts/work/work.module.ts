@@ -18,6 +18,7 @@ import { MEMBER_INBOXES } from '@work/application/ports/member-inboxes.port';
 import { NOTE_FILES } from '@work/application/ports/note-files.port';
 import { NOTICES } from '@work/application/ports/notices.port';
 import { RUN_EVIDENCE } from '@work/application/ports/run-evidence.port';
+import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
@@ -60,6 +61,7 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     MEMBER_INBOXES,
     NOTICES,
     STATION_RUNS,
+    RUN_TOOL_USES,
     CHAT_RUNS,
     RUN_EVIDENCE,
     TRIALABLE_RUNS,

@@ -75,6 +75,7 @@ describe('LinePatterns', () => {
           dismissedUntil: null,
           route: null,
           filesTo: 'task',
+          threshold: { seen: 3, tasks: 2, withinDays: 14 },
           historyCheck: null,
           fix: null,
         },
@@ -93,6 +94,70 @@ describe('LinePatterns', () => {
     expect(within(list).getByText('Waiting for the team')).toBeInTheDocument();
     expect(within(list).getByText('Corrections')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it('lists a watched pattern of corrections with its count towards surfacing, and hides a watched usage pattern', () => {
+    const line = lineMaintenanceOf(DELIVERY_ID, []);
+    const watched = {
+      id: 'pattern_watched',
+      lineId: DELIVERY_ID,
+      key: 'cli-error-messages',
+      summary: 'CLI error messages do not match the sibling commands',
+      type: 'codebase' as const,
+      state: 'watching' as const,
+      source: 'corrections' as const,
+      rank: (2 / 3) * (2 / 2),
+      seen: 2,
+      tasks: 2,
+      recentSeen: 2,
+      recentTasks: 2,
+      lastSeenAt: '2026-11-27T10:00:00.000Z',
+      surfacedAt: null,
+      fixingSince: null,
+      searchEnd: null,
+      configFix: null,
+      fixRevert: null,
+      dismissedUntil: null,
+      route: null,
+      filesTo: 'task' as const,
+      threshold: { seen: 3, tasks: 2, withinDays: 14 },
+      historyCheck: null,
+      fix: null,
+    };
+    showing({
+      ...line,
+      patterns: [
+        watched,
+        {
+          ...watched,
+          id: 'pattern_usage',
+          key: 'usage:cost-outlier:station_build',
+          summary: 'Implementation costs more than its baseline',
+          type: 'station',
+          source: 'usage',
+          detector: 'cost-outlier',
+          stationId: 'station_build',
+          filesTo: 'search',
+          settling: null,
+          finding: { proposal: null, facts: [], examples: [] },
+        },
+      ],
+    });
+
+    const list = screen.getByRole('list', { name: 'Patterns' });
+    expect(
+      within(list).getByText(
+        'Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(list).queryByText('Implementation costs more than its baseline'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'No repeated correction and no usage pattern in the runs.',
+      ),
+    ).not.toBeInTheDocument();
   });
 
   it('asks for no station where the line files maintenance at one', () => {

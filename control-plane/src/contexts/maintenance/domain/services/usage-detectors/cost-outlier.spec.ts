@@ -45,6 +45,8 @@ const run = (
     agentFingerprint: 'config_old',
     skills: [],
     skillsRead: [],
+    tools: [],
+    toolsUsed: [],
     memories: { briefed: [], duringRun: [] },
     ...change,
   };

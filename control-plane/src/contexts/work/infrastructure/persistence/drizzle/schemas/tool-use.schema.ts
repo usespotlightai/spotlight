@@ -29,5 +29,8 @@ export const toolUse = pgTable(
     actingAs: jsonb('acting_as').$type<ToolUseActingAs>(),
     at: timestamptz('at').notNull(),
   },
-  (table) => [index('tool_use_at_idx').on(table.at)],
+  (table) => [
+    index('tool_use_at_idx').on(table.at),
+    index('tool_use_run_idx').on(table.runId),
+  ],
 );

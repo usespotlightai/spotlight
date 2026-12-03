@@ -81,6 +81,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
+  threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
   ...over,
@@ -190,6 +191,21 @@ describe('PatternReview', () => {
     expect(within(said).getByText('null').tagName).toBe('STRONG');
     expect(screen.getByText('src/settings.ts:41-44')).toBeInTheDocument();
     expect(screen.getByText('Caught by the new check')).toBeInTheDocument();
+  });
+
+  it('names the unused skill or tool detector so that it fits a pattern about a tool', () => {
+    showing(
+      usage({
+        key: 'usage:unused-skill:station_build:tool:checks',
+        summary:
+          'Implementation had the tool checks on 60 runs in a row, and it ran in none of them (a call that was denied does not count)',
+        detector: 'unused-skill',
+      }),
+    );
+
+    expect(
+      screen.getByText('Unused skill or tool in the runs'),
+    ).toBeInTheDocument();
   });
 
   it('shows what the runs of a usage pattern show, and its costliest runs', () => {
@@ -457,6 +473,38 @@ describe('PatternReview', () => {
     );
   });
 
+  it('offers to file a watched pattern of corrections now, with its count towards surfacing, and no dismissal', async () => {
+    showing(
+      pattern({
+        state: 'watching',
+        seen: 2,
+        tasks: 2,
+        recentSeen: 2,
+        recentTasks: 2,
+        surfacedAt: null,
+      }),
+    );
+
+    expect(
+      screen.getByText('Watching: 2 of 3 corrections, 2 of 2 tasks in 14 days'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Dismiss' }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'File a task' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers nothing for a watched usage pattern', () => {
+    showing(usage({ state: 'watching' }));
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('files the task with the title and station a person chose', async () => {
     showing(pattern({}));
 
@@ -529,6 +577,28 @@ describe('PatternReview', () => {
 
   it('sends a station pattern to a station search', async () => {
     showing(pattern({ type: 'station' }));
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Search the station' }),
+    );
+
+    expect(decide.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ decision: 'file' }),
+    );
+  });
+
+  it('names a station search the same way when the pattern is still watched', async () => {
+    showing(
+      pattern({
+        type: 'station',
+        state: 'watching',
+        seen: 2,
+        tasks: 2,
+        recentSeen: 2,
+        recentTasks: 2,
+        surfacedAt: null,
+      }),
+    );
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Search the station' }),

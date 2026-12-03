@@ -76,6 +76,27 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
+  it('names the unused skill or tool detector so that it fits a pattern about a tool', async () => {
+    expect(
+      await noticed({
+        ...PLACE,
+        summary:
+          'Implementation had the tool checks on 60 runs in a row, and none of them called it',
+        evidence: {
+          source: 'usage',
+          detector: 'unused-skill',
+          proposal: null,
+          runs: 60,
+          tasks: 59,
+        },
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        points: ['Unused skill or tool', '60 runs', '59 tasks'],
+      }),
+    ]);
+  });
+
   it('tells the team what to agree on when a usage pattern goes to the team', async () => {
     expect(
       await noticed({

@@ -86,7 +86,7 @@ export const seenOf = (pattern: Pattern): string =>
 
 const DETECTORS: Record<UsageDetector, string> = {
   'cost-outlier': 'Cost outlier',
-  'unused-skill': 'Unused skill',
+  'unused-skill': 'Unused skill or tool',
   'context-pressure': 'Context pressure',
   'hand-off-bounce': 'Hand-off bounce',
   'checks-after-hand-over': 'Checks fail after hand-over',
@@ -152,6 +152,15 @@ const IN_MEMORY_REVIEW =
 const CHECKING_CONFIG_FIX =
   'Fixed in the station config, waiting for runs on the new config';
 
+export const filesNow = (pattern: Pattern): boolean =>
+  pattern.source === 'corrections' && pattern.state === 'watching';
+
+const watchedOf = (pattern: PatternFromCorrectionsResponseDto): string => {
+  const { threshold } = pattern;
+
+  return `Watching: ${pattern.recentSeen} of ${counted(threshold.seen, 'correction', 'corrections')}, ${pattern.recentTasks} of ${counted(threshold.tasks, 'task', 'tasks')} in ${threshold.withinDays} days`;
+};
+
 export const stateOf = (pattern: Pattern): string => {
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
@@ -159,6 +168,10 @@ export const stateOf = (pattern: Pattern): string => {
 
   if (pattern.state === 'fixing' && pattern.configFix !== null) {
     return CHECKING_CONFIG_FIX;
+  }
+
+  if (pattern.source === 'corrections' && pattern.state === 'watching') {
+    return watchedOf(pattern);
   }
 
   return pattern.source === 'usage' && pattern.settling
@@ -423,7 +436,7 @@ export const filingBlockOf = (detail: PatternDetail): string | null =>
   detail.filingBlock === null ? null : FILING_BLOCKS[detail.filingBlock];
 
 export const PATTERNS_NOTE =
-  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it.';
+  'Mistakes that people keep correcting, stations whose runs cost far more than their own baseline, skills that no run reads, work that one station keeps sending back to another, and memories whose runs end no better than runs without them. Open a pattern to file a fix or dismiss it. A mistake that people corrected too few times to surface is watched, and you can file it now.';
 
 export const PATTERN_HEADINGS: readonly NestedHeading[] = [
   { label: 'Pattern', indent: 'edge', size: 'minmax(16rem,3fr)' },
@@ -444,4 +457,4 @@ export const GROUPING_SPEND_TILES = [
 ] as const;
 
 export const listedPatterns = (line: LineMaintenance): readonly Pattern[] =>
-  line.patterns.filter((each) => each.state !== 'watching');
+  line.patterns.filter((each) => each.state !== 'watching' || filesNow(each));

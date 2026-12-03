@@ -101,8 +101,15 @@ interface PatternBaseDto {
   readonly filesTo: PatternRouteKind;
 }
 
+export interface CorrectionThresholdDto {
+  readonly seen: number;
+  readonly tasks: number;
+  readonly withinDays: number;
+}
+
 export interface PatternFromCorrectionsDto extends PatternBaseDto {
   readonly source: 'corrections';
+  readonly threshold: CorrectionThresholdDto;
   readonly historyCheck: HistoryCheckDto | null;
   readonly fix: RateChangeDto | null;
 }

@@ -47,6 +47,7 @@ export const baselineFor = (
     .filter(
       (each) =>
         each.baseline &&
+        !each.endedWithNothingToCompare &&
         each.scoringHash === liveScoring &&
         covers(each, runs, repeats),
     )
