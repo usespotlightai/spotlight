@@ -2,9 +2,10 @@
 -- Until R8-20 the runner stored memory paths as agents gave them. Rewrite the paths of memories and of proposals awaiting
 -- a decision to where they are in the repository. Any path loses a leading [workspace/][repositories/]<owner>/<name> or
 -- workspace/<name>, and everything up to a spliced <owner>/<name>; a path that is then empty named the whole repository
--- and is dropped. A path a run remembered before the runner checked paths (R8-20 merged 2026-12-03 02:41 UTC) also
--- loses a leading <name>, a <name> spliced in after the working directory (api/<name>/api/src) and a doubled leading
--- folder (api/api/test), unless that leaves nothing. The tolerant readings in MemoryPath and the runner cover the rest.
+-- and is dropped. A path a run remembered before any runner checked paths (R8-20 merged 2026-12-03 02:41 UTC) also loses
+-- a leading <name>, a <name> spliced in after the working directory (api/<name>/api/src) and a doubled leading folder
+-- (api/api/test), unless that leaves nothing. A memory counts by its run's proposals, as it may be approved later. The
+-- tolerant readings in MemoryPath and the runner cover the rest, including paths stored after the cut-off.
 WITH "named" AS (
   SELECT
     "stored"."source",
@@ -20,7 +21,13 @@ WITH "named" AS (
       "id",
       "repository",
       "paths",
-      "source" = 'run' AND "approved_at" < '2026-12-03 02:41:59+00' AS "unchecked"
+      "source" = 'run' AND (
+        "approved_at" < '2026-12-03 02:41:59+00'
+        OR EXISTS (
+          SELECT 1 FROM "memory_proposal" AS "proposed"
+          WHERE "proposed"."run_id" = "memory"."run_id" AND "proposed"."recorded_at" < '2026-12-03 02:41:59+00'
+        )
+      ) AS "unchecked"
     FROM "memory"
     UNION ALL
     SELECT 'proposal', "id", "repository", "paths", "source" = 'run' AND "recorded_at" < '2026-12-03 02:41:59+00'

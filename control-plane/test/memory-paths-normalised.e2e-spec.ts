@@ -25,6 +25,7 @@ interface Stored {
   readonly repository?: string | null;
   readonly source?: 'run' | 'person';
   readonly at?: string;
+  readonly runId?: string | null;
 }
 
 const memory = (
@@ -34,15 +35,16 @@ const memory = (
     repository = 'usespotlightai/qa-tidepool',
     source = 'run',
     at = BEFORE_CHECKS,
+    runId = null,
   }: Stored = {},
 ): string => `
   INSERT INTO "memory" (
     "id", "workspace_id", "kind", "body", "team_id", "repository", "paths", "source",
-    "approved_by_id", "approved_at"
+    "approved_by_id", "approved_at", "run_id"
   ) VALUES (
     '${id}', 'ws_paths', 'rationale', 'A lesson', 'team_paths',
     ${repository === null ? 'NULL' : `'${repository}'`}, '${JSON.stringify(paths)}'::jsonb,
-    '${source}', 'user_paths', ${at}
+    '${source}', 'user_paths', ${at}, ${runId === null ? 'NULL' : `'${runId}'`}
   )`;
 
 const proposal = (
@@ -125,6 +127,12 @@ beforeAll(async () => {
   );
   await run(memory('m_person', ['qa-tidepool/api'], { source: 'person' }));
   await run(memory('m_team', [], { repository: null }));
+  await run(
+    memory('m_approved_later', ['qa-tidepool/api/src/db.ts'], {
+      at: 'now()',
+      runId: 'run_paths',
+    }),
+  );
 
   await run(`
     INSERT INTO "memory_proposal_set" ("id", "task_id", "workspace_id")
@@ -200,6 +208,12 @@ describe('normalising stored memory paths', () => {
       'qa-tidepool/api',
     ]);
     expect((await stored('memory', 'm_team')).paths).toEqual([]);
+  });
+
+  it('reads a memory approved after the cut-off by when its run proposed it', async () => {
+    expect((await stored('memory', 'm_approved_later')).paths).toEqual([
+      'api/src/db.ts',
+    ]);
   });
 
   it('reads a repository name literally', async () => {
