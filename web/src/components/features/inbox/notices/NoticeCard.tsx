@@ -16,7 +16,10 @@ type NoticeCardProps = {
 export function NoticeCard({ slug, notice }: NoticeCardProps) {
   const patternId =
     notice.form === 'pattern' ? patternIdOfLink(notice.link) : null;
-  const patternTeamId = patternId === null ? null : notice.teamId;
+  const review =
+    patternId !== null && notice.teamId !== null
+      ? { patternId, teamId: notice.teamId }
+      : null;
 
   return (
     <article
@@ -36,37 +39,41 @@ export function NoticeCard({ slug, notice }: NoticeCardProps) {
         </h1>
       </header>
 
-      {notice.points.length > 0 && (
-        <section
-          aria-labelledby="notice-points"
-          className="flex flex-col gap-2"
-        >
-          <h2
-            id="notice-points"
-            className="font-medium text-muted-foreground text-xs"
-          >
-            {NOTICE_POINTS_LABEL}
-          </h2>
-          <ul className="flex list-disc flex-col gap-1.5 pl-5 text-foreground text-sm leading-6">
-            {notice.points.map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {patternId !== null && patternTeamId !== null ? (
+      {review === null ? (
+        <>
+          <NoticePoints points={notice.points} />
+          <NoticeLinks slug={slug} notice={notice} />
+        </>
+      ) : (
         <PatternReview
           slug={slug}
-          teamId={patternTeamId}
-          patternId={patternId}
-          link={{ to: noticeLinkPath(slug, notice), label: notice.linkLabel }}
-          externalLink={notice.externalLink}
+          teamId={review.teamId}
+          patternId={review.patternId}
         />
-      ) : (
-        <NoticeLinks slug={slug} notice={notice} />
       )}
     </article>
+  );
+}
+
+function NoticePoints({ points }: { points: readonly string[] }) {
+  if (points.length === 0) {
+    return null;
+  }
+
+  return (
+    <section aria-labelledby="notice-points" className="flex flex-col gap-2">
+      <h2
+        id="notice-points"
+        className="font-medium text-muted-foreground text-xs"
+      >
+        {NOTICE_POINTS_LABEL}
+      </h2>
+      <ul className="flex list-disc flex-col gap-1.5 pl-5 text-foreground text-sm leading-6">
+        {points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

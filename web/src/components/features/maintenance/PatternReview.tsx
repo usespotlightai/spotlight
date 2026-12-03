@@ -2,11 +2,7 @@ import { SearchX } from 'lucide-react';
 
 import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
-import {
-  PatternDecision,
-  type PatternExternalLink,
-  type PatternLink,
-} from '@/components/features/maintenance/PatternDecision';
+import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
 import { PatternSkeleton } from '@/components/features/maintenance/PatternSkeleton';
 import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
@@ -22,8 +18,6 @@ type PatternReviewProps = {
   teamId: string;
   patternId: string;
   titled?: boolean;
-  link?: PatternLink;
-  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternReview({
@@ -31,8 +25,6 @@ export function PatternReview({
   teamId,
   patternId,
   titled = false,
-  link,
-  externalLink = null,
 }: PatternReviewProps) {
   const found = usePattern(teamId, patternId);
   const decide = useDecidePattern();
@@ -77,6 +69,20 @@ export function PatternReview({
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
 
+      {detail.source === 'usage' ? (
+        <UsageFindingDetails
+          slug={slug}
+          teamId={teamId}
+          finding={detail.pattern.finding}
+        />
+      ) : (
+        <CorrectionList
+          slug={slug}
+          teamId={teamId}
+          corrections={detail.corrections}
+        />
+      )}
+
       {addressed !== null && <AddressedWarning addressed={addressed} />}
 
       {decide.isError && (
@@ -102,23 +108,7 @@ export function PatternReview({
             task,
           })
         }
-        link={link}
-        externalLink={externalLink}
       />
-
-      {detail.source === 'usage' ? (
-        <UsageFindingDetails
-          slug={slug}
-          teamId={teamId}
-          finding={detail.pattern.finding}
-        />
-      ) : (
-        <CorrectionList
-          slug={slug}
-          teamId={teamId}
-          corrections={detail.corrections}
-        />
-      )}
     </div>
   );
 }

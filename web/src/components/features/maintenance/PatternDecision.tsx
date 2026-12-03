@@ -4,7 +4,6 @@ import { FilePatternDialog } from '@/components/features/maintenance/FilePattern
 import { PatternFailedFix } from '@/components/features/maintenance/PatternFailedFix';
 import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
 import { Button } from '@/components/ui/button';
-import { ButtonLink } from '@/components/ui/button-link';
 import {
   type Pattern,
   fileLabelOf,
@@ -16,16 +15,6 @@ import {
   waitsForTeam,
 } from '@/lib/maintenance';
 
-export type PatternLink = {
-  to: string;
-  label: string;
-};
-
-export type PatternExternalLink = {
-  url: string;
-  label: string;
-};
-
 type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
@@ -33,10 +22,6 @@ type PatternDecisionProps = {
   pending: boolean;
   onDecide: (decision: Decision) => void;
   onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
-  // A link beside the decision, as a notice gives it. The notice then says why a search ended, or why the fix was reverted, in its own points.
-  link?: PatternLink;
-  // A link out of Spotlight that the notice gives, such as the revert of the pattern's fix.
-  externalLink?: PatternExternalLink | null;
 };
 
 export function PatternDecision({
@@ -46,18 +31,16 @@ export function PatternDecision({
   pending,
   onDecide,
   onFileTask,
-  link,
-  externalLink = null,
 }: PatternDecisionProps) {
   const [previewing, setPreviewing] = useState(false);
   const waits = waitsForTeam(pattern);
-  const fileable = waits || filesNow(pattern);
-  // One primary action: filing, while the pattern can be filed and its last search or fix did not just fail; else the link.
-  const filesFirst = fileable && !failedFixOf(pattern);
 
-  if (!fileable && link === undefined) {
+  if (!waits && !filesNow(pattern)) {
     return null;
   }
+
+  // Filing is the one primary action, unless the last search or fix of the pattern failed.
+  const filesFirst = !failedFixOf(pattern);
 
   const fileTask = async (task: PatternTaskEdit) => {
     await onFileTask(task);
@@ -89,37 +72,15 @@ export function PatternDecision({
       Dismiss
     </Button>
   );
-  const linked = link && (
-    <PatternLinks
-      link={link}
-      externalLink={externalLink}
-      primary={!filesFirst}
-    />
-  );
 
   return (
     <div className="flex flex-col gap-3">
-      <PatternFailedFix pattern={pattern} linked={link !== undefined} />
+      <PatternFailedFix pattern={pattern} />
       <div className="flex flex-wrap items-center gap-2">
-        {filesFirst ? (
-          <>
-            {file}
-            {dismiss}
-            {linked}
-          </>
-        ) : (
-          <>
-            {linked}
-            {fileable && (
-              <>
-                {dismiss}
-                {file}
-              </>
-            )}
-          </>
-        )}
+        {file}
+        {dismiss}
       </div>
-      {fileable && filesTask(pattern) && (
+      {filesTask(pattern) && (
         <FilePatternDialog
           teamId={teamId}
           patternId={pattern.id}
@@ -129,26 +90,5 @@ export function PatternDecision({
         />
       )}
     </div>
-  );
-}
-
-type PatternLinksProps = {
-  link: PatternLink;
-  externalLink: PatternExternalLink | null;
-  primary: boolean;
-};
-
-function PatternLinks({ link, externalLink, primary }: PatternLinksProps) {
-  return (
-    <>
-      <ButtonLink variant={primary ? 'default' : 'outline'} to={link.to}>
-        {link.label}
-      </ButtonLink>
-      {externalLink && (
-        <ButtonLink variant="outline" href={externalLink.url}>
-          {externalLink.label}
-        </ButtonLink>
-      )}
-    </>
   );
 }
