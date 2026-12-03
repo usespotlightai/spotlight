@@ -14,6 +14,7 @@ import { DrizzlePullRequests } from '@github/infrastructure/persistence/drizzle/
 import { WorkspaceDeleted } from '@identity/domain/events/workspace-deleted.event';
 import { WorkspaceSlug } from '@identity/domain/value-objects/workspace-slug.vo';
 import { RecordPullRequests } from '@insights/application/services/record-pull-requests.service';
+import { PullRequestRecordVersionConflictError } from '@insights/domain/exceptions/pull-request-record-version-conflict.error';
 import { DrizzlePullRequestRecordRepository } from '@insights/infrastructure/persistence/drizzle/repositories/pull-request-record.repository';
 import type { INestApplication } from '@nestjs/common';
 import { EventDelivery } from '@platform/events/event-delivery';
@@ -29,7 +30,13 @@ import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
+import {
+  type Answer,
+  expiredTombstonesPurged,
+  openApp,
+  served,
+  TEST_USER_HEADER,
+} from './support/app';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
@@ -612,17 +619,44 @@ describe('what GitHub said, stored in order and purged in time (e2e)', () => {
       updatedAt: new Date(NOW - 24 * HOUR),
     });
 
-    for (const expired of await records.tombstonesBefore(
-      new Date(NOW - 210 * 24 * HOUR),
-      1_000,
-    )) {
-      await records.save(expired.delete());
-    }
+    await expiredTombstonesPurged(app);
 
     expect(await records.at(elsewhere.workspaceId, old)).toBeNull();
     expect(
       (await records.at(elsewhere.workspaceId, recent))?.githubPurgedAt,
     ).toEqual(new Date(NOW - 24 * HOUR));
+  });
+
+  it('counts a record that another delete removed first as deleted, but turns away a delete of a record changed since', async () => {
+    const recording = app.get(RecordPullRequests);
+    const records = app.get(DrizzlePullRequestRecordRepository);
+    const gone = PullRequestUrl.of(urlOf(98));
+    const renewed = PullRequestUrl.of(urlOf(99));
+    for (const pullRequest of [gone, renewed]) {
+      await recording.purgedByGitHub({
+        workspaceId: elsewhere.workspaceId,
+        pullRequest,
+        updatedAt: new Date(NOW - 2 * 24 * HOUR),
+      });
+    }
+    const loadedGone = await records.at(elsewhere.workspaceId, gone);
+    const loadedRenewed = await records.at(elsewhere.workspaceId, renewed);
+    if (!loadedGone || !loadedRenewed) {
+      throw new Error('Expected both tombstones to be stored');
+    }
+
+    await records.save(loadedGone.delete());
+    await recording.purgedByGitHub({
+      workspaceId: elsewhere.workspaceId,
+      pullRequest: renewed,
+      updatedAt: new Date(NOW - 24 * HOUR),
+    });
+
+    await expect(records.save(loadedGone.delete())).resolves.toBeUndefined();
+    await expect(records.save(loadedRenewed.delete())).rejects.toBeInstanceOf(
+      PullRequestRecordVersionConflictError,
+    );
+    expect(await records.at(elsewhere.workspaceId, renewed)).not.toBeNull();
   });
 
   it('purges the pull requests of a deleted workspace', async () => {
