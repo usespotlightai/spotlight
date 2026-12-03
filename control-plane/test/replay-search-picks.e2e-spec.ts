@@ -260,6 +260,8 @@ describe('a search for a better station config, ranking and picking its candidat
     expect(body).toContain('### Held-out tasks');
     expect(body).toContain('### Searched tasks');
     expect(body).toContain('## About this search');
+    expect(body).toContain('## Checks against hiding the failure');
+    expect(body).toContain('swallows no error, reports nothing less');
     expect(rows.length).toBeGreaterThan(0);
     for (const line of rows.filter((each) => !each.startsWith('| ---'))) {
       const [, live, candidate] = line.split(' | ');

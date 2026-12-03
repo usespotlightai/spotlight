@@ -138,6 +138,7 @@ const measuresOf = (row: EntryRow): EntryMeasures | null => {
   return EntryMeasures.of({
     ms: row.ms,
     steps: row.steps,
+    errors: row.errors,
     changedLines: row.changedLines,
     harnessCost: harnessCostOf(row),
     metered: meteredOf(row),
@@ -339,6 +340,7 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
   measured: entry.measures !== null,
   ms: entry.measures?.ms ?? null,
   steps: entry.measures?.steps ?? null,
+  errors: entry.measures?.errors ?? null,
   changedLines: entry.measures?.changedLines ?? null,
   harnessCostAmount: entry.measures?.harnessCost?.amount ?? null,
   harnessCostCurrency: entry.measures?.harnessCost?.currency ?? null,

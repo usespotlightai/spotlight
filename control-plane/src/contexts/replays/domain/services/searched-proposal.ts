@@ -1,7 +1,16 @@
 import { InvalidCandidateError } from '@replays/domain/exceptions/invalid-candidate.error';
+import {
+  hidingFindingsOf,
+  hidingProblemsOf,
+  keptFindings,
+} from '@replays/domain/services/hiding-checks';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import type { StationChangeTestMode } from '@replays/domain/services/station-change-test';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type {
+  HidingFinding,
+  KeptFinding,
+} from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
@@ -22,6 +31,7 @@ export type SearchedProposal =
       readonly ok: true;
       readonly name: CandidateName;
       readonly hypothesis: Hypothesis;
+      readonly hiding: readonly KeptFinding[];
     }
   | { readonly ok: false; readonly problems: readonly ConfigurationProblem[] };
 
@@ -72,6 +82,7 @@ const parsed = <T>(field: string, made: () => T): Parsed<T> => {
 const searchedOf = (
   input: { readonly name: string; readonly hypothesis: string },
   changeProblems: readonly ConfigurationProblem[],
+  hiding: readonly HidingFinding[] = [],
 ): SearchedProposal => {
   const name = parsed('name', () => CandidateName.searched(input.name));
   const hypothesis = parsed('hypothesis', () =>
@@ -81,10 +92,16 @@ const searchedOf = (
     ...(name.ok ? [] : [name.problem]),
     ...(hypothesis.ok ? [] : [hypothesis.problem]),
     ...changeProblems,
+    ...hidingProblemsOf(hiding),
   ];
 
   return name.ok && hypothesis.ok && problems.length === 0
-    ? { ok: true, name: name.value, hypothesis: hypothesis.value }
+    ? {
+        ok: true,
+        name: name.value,
+        hypothesis: hypothesis.value,
+        hiding: keptFindings(hiding),
+      }
     : { ok: false, problems };
 };
 
@@ -93,15 +110,28 @@ export const searchedProposalOf = (input: {
   readonly hypothesis: string;
   readonly seed: SearchSeedConfig;
   readonly proposed: ProposedBlock;
+  // What the search was asked to fix, such as a pattern Spotlight found.
+  readonly askedAbout: readonly string[];
 }): SearchedProposal =>
-  searchedOf(input, [
-    ...(input.proposed.ok
-      ? unsearchableChanges(input.seed.block, input.proposed.block)
-      : input.proposed.problems),
-    ...(input.proposed.ok && changesNothing(input.proposed, input.seed)
-      ? [UNCHANGED]
-      : []),
-  ]);
+  searchedOf(
+    input,
+    [
+      ...(input.proposed.ok
+        ? unsearchableChanges(input.seed.block, input.proposed.block)
+        : input.proposed.problems),
+      ...(input.proposed.ok && changesNothing(input.proposed, input.seed)
+        ? [UNCHANGED]
+        : []),
+    ],
+    input.proposed.ok
+      ? hidingFindingsOf({
+          seed: input.seed.block,
+          candidate: input.proposed.block,
+          hypothesis: input.hypothesis,
+          askedAbout: input.askedAbout,
+        })
+      : [],
+  );
 
 type Searched = Extract<SearchedProposal, { ok: true }>;
 
@@ -127,6 +157,7 @@ export const searchedRequestOf = <Requester>(input: {
   readonly hypothesis: string;
   readonly seed: SearchSeedConfig;
   readonly proposed: ProposedBlock;
+  readonly askedAbout: readonly string[];
   readonly requester: Requester | null;
 }): SearchedRequest<Requester> => {
   const asks =

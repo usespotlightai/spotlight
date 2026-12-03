@@ -264,19 +264,25 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
         searchId: replayCandidate.searchId,
         iteration: replayCandidate.iteration,
         hypothesis: replayCandidate.hypothesis,
+        hiding: replayCandidate.hiding,
       })
       .from(replayCandidate)
       .where(inArray(replayCandidate.id, distinct(candidateIds)));
 
-    return rows.map((row) => ({
-      id: CandidateId.of(row.id),
-      isLive: isLiveKind(row.kind),
-      isOracle: isOracleKind(row.kind),
-      fingerprint: StationFingerprint.of(row.fingerprint),
-      basedOn: StationFingerprint.of(row.changedFrom),
-      hypothesis: candidateSearchOf(row)?.hypothesis ?? null,
-      changes: row.changes.map((each) => ({ ...each })),
-    }));
+    return rows.map((row) => {
+      const search = candidateSearchOf(row);
+
+      return {
+        id: CandidateId.of(row.id),
+        isLive: isLiveKind(row.kind),
+        isOracle: isOracleKind(row.kind),
+        fingerprint: StationFingerprint.of(row.fingerprint),
+        basedOn: StationFingerprint.of(row.changedFrom),
+        hypothesis: search?.hypothesis ?? null,
+        hiding: search?.hiding ?? [],
+        changes: row.changes.map((each) => ({ ...each })),
+      };
+    });
   }
 
   async pullRequestsOfSearches(

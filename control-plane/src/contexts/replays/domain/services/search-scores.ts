@@ -6,6 +6,10 @@ import {
   pairedTasksBetween,
 } from '@replays/domain/services/gain-estimate';
 import {
+  type ObservabilityCheck,
+  observabilityOf,
+} from '@replays/domain/services/observability-guard';
+import {
   type PairTally,
   pairTallyOf,
   type RunUsageMeans,
@@ -20,7 +24,11 @@ import {
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import type {
+  EntryOutcome,
+  ReplayOutcome,
+} from '@replays/domain/value-objects/replay-outcome.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 interface CandidateScores {
@@ -35,6 +43,7 @@ interface CandidateScores {
   readonly searchedSignificance: GainSignificance | null;
   readonly heldOutSignificance: GainSignificance | null;
   readonly regressions: SearchRegressions;
+  readonly observability: ObservabilityCheck | null;
   readonly replayId: ReplayId;
   readonly heldOutReplayId: ReplayId | null;
   readonly seed: boolean;
@@ -54,6 +63,7 @@ interface SearchedReplay {
 }
 
 export interface ScoredSearch {
+  readonly objective: SearchObjective;
   readonly budget: { readonly ceiling: { readonly currency: string } };
   readonly seed: SearchedReplay;
   readonly proposals: readonly SearchedReplay[];
@@ -111,6 +121,14 @@ export const scoredOn = (
   };
 };
 
+const entriesOn = (
+  replay: ReplayOutcome | null,
+  runs: readonly RunId[],
+): readonly EntryOutcome[] =>
+  replay?.entries.filter((each) =>
+    runs.some((run) => run.equals(each.original)),
+  ) ?? [];
+
 const finished = (replay: ReplayOutcome | null): boolean =>
   replay?.current === 'finished';
 
@@ -159,6 +177,7 @@ export const scoresOf = (
       searchedSignificance: null,
       heldOutSignificance: null,
       regressions: NO_REGRESSIONS,
+      observability: null,
       replayId: search.seed.replay.replayId,
       heldOutReplayId: null,
       seed: true,
@@ -210,6 +229,17 @@ export const scoresOf = (
         searchedSignificance: gain?.searched?.significance ?? null,
         heldOutSignificance: gain?.heldOut?.significance ?? null,
         regressions: gain?.regressions ?? NO_REGRESSIONS,
+        observability: observabilityOf({
+          candidate: [
+            ...entriesOn(searchReplay, search.split.searchedRuns),
+            ...entriesOn(heldOutReplay, search.split.heldOutRuns),
+          ],
+          seed: entriesOn(seedReplay, [
+            ...search.split.searchedRuns,
+            ...search.split.heldOutRuns,
+          ]),
+          objective: search.objective,
+        }),
         replayId: proposal.replay.replayId,
         heldOutReplayId: heldOutId,
         seed: false,
