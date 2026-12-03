@@ -36,6 +36,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -74,6 +75,7 @@ import {
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
@@ -94,6 +96,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 let memory: InMemoryReplays;
+let standard: CalibrationStandard;
 let suppliers: FakeSuppliers;
 
 const HASH = { sha256 };
@@ -214,6 +217,7 @@ const progress = () =>
     memory.searchRepository,
     memory.replayRepository,
     healthsFor(),
+    calibrationsFor(memory, suppliers, standard),
     IDS,
     CLOCK,
     TRANSACTION,
@@ -464,6 +468,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
   memory = new InMemoryReplays();
@@ -483,6 +488,33 @@ beforeEach(async () => {
     withAcceptedChanges(suppliers.insights, aSet(10)),
   );
   memory.events.splice(0);
+});
+
+describe('a search seed that measures the replay calibration', () => {
+  beforeEach(() => {
+    standard = CalibrationStandard.of({});
+  });
+
+  it('ends the search before its agent runs when replay success on the accepted tasks is below the standard', async () => {
+    const started = await start();
+
+    await delivered();
+    await replayed(
+      started.seedReplayId,
+      (original) => Number(original.split('_')[1]) >= 5,
+      0.5,
+    );
+
+    expect(theSearch().current).toBe('stopped');
+    expect(theSearch().stopReason).toBe('replay-uncalibrated');
+    expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('searches on when replay tracks live', async () => {
+    await seeded();
+
+    expect(theSearch().current).toBe('searching');
+  });
 });
 
 describe('a search’s iterations', () => {

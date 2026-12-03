@@ -2057,6 +2057,230 @@
           "replays"
         ]
       }
+    },
+    "/teams/{teamId}/stations/{stationId}/calibration": {
+      "get": {
+        "description": "Every task of the replay set was accepted live. The reading compares how often replays of the live config succeed on them, and how often two repeats of a task disagree (the A/A), with the standard. It is kept per config and judge rubric, and measured again by each replay of the whole set that repeats every run.",
+        "operationId": "readStationCalibration",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read whether replays of a station’s live config track live acceptance, which searches rely on",
+        "tags": [
+          "replays"
+        ]
+      },
+      "post": {
+        "description": "A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.",
+        "operationId": "startStationCalibration",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A replay that measures it is already running; nothing more started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The calibration replay started; measuringReplayId names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The line has no replay_check, the replay set has no runs, or a search of the station is running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Measure the calibration again: replay the whole set with the live config, each run twice, under the ceiling of the line’s replay_check",
+        "tags": [
+          "replays"
+        ]
+      }
     }
   },
   "info": {
@@ -9786,6 +10010,144 @@
         "required": [
           "items",
           "replayRunsAtOnce"
+        ]
+      },
+      "CalibrationReadingResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string",
+            "description": "The replay of the live config it was measured from: the whole replay set, each run at least twice"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The station config the replay ran"
+          },
+          "rubricVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "The version of the judge’s rubric that scored it"
+          },
+          "measuredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "number",
+            "description": "Replay runs scored"
+          },
+          "succeeded": {
+            "type": "number",
+            "description": "Of those, the ones that succeeded"
+          },
+          "success": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.31,
+            "description": "succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1"
+          },
+          "pairedTasks": {
+            "type": "number",
+            "description": "Tasks scored in two repeats of the same config: the A/A"
+          },
+          "discordantTasks": {
+            "type": "number",
+            "description": "Of those, the ones whose two repeats got different verdicts"
+          },
+          "discordance": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.2,
+            "description": "discordantTasks out of pairedTasks"
+          }
+        },
+        "required": [
+          "replayId",
+          "fingerprint",
+          "rubricVersion",
+          "measuredAt",
+          "runs",
+          "succeeded",
+          "success",
+          "pairedTasks",
+          "discordantTasks",
+          "discordance"
+        ]
+      },
+      "StationCalibrationResponseDto": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "setId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "stale",
+              "too-few",
+              "off-live",
+              "tracks-live"
+            ],
+            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores"
+          },
+          "shortfalls": {
+            "type": "array",
+            "description": "What falls short when off-live",
+            "items": {
+              "type": "string",
+              "enum": [
+                "success",
+                "discordance"
+              ]
+            }
+          },
+          "reading": {
+            "nullable": true,
+            "description": "The reading for the live config and rubric, or, when stale, the newest for another",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationReadingResponseDto"
+              }
+            ]
+          },
+          "measuringReplayId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A replay of the live config still running that will measure it"
+          },
+          "refuses": {
+            "type": "boolean",
+            "description": "Whether searches wait until replay tracks live, or only report it"
+          },
+          "minSuccess": {
+            "type": "number",
+            "example": 0.7
+          },
+          "maxDiscordance": {
+            "type": "number",
+            "example": 0.2
+          },
+          "minTasks": {
+            "type": "number",
+            "example": 10
+          }
+        },
+        "required": [
+          "stationId",
+          "setId",
+          "status",
+          "shortfalls",
+          "reading",
+          "measuringReplayId",
+          "refuses",
+          "minSuccess",
+          "maxDiscordance",
+          "minTasks"
         ]
       }
     }

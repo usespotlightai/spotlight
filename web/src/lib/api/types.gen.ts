@@ -10070,6 +10070,74 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationReadingResponseDto = {
+  /**
+   * The replay of the live config it was measured from: the whole replay set, each run at least twice
+   */
+  replayId: string;
+  /**
+   * The station config the replay ran
+   */
+  fingerprint: string;
+  /**
+   * The version of the judge’s rubric that scored it
+   */
+  rubricVersion: string | null;
+  measuredAt: string;
+  /**
+   * Replay runs scored
+   */
+  runs: number;
+  /**
+   * Of those, the ones that succeeded
+   */
+  succeeded: number;
+  /**
+   * succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1
+   */
+  success: number | null;
+  /**
+   * Tasks scored in two repeats of the same config: the A/A
+   */
+  pairedTasks: number;
+  /**
+   * Of those, the ones whose two repeats got different verdicts
+   */
+  discordantTasks: number;
+  /**
+   * discordantTasks out of pairedTasks
+   */
+  discordance: number | null;
+};
+
+export type StationCalibrationResponseDto = {
+  stationId: string;
+  setId: string;
+  /**
+   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores
+   */
+  status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
+  /**
+   * What falls short when off-live
+   */
+  shortfalls: Array<'success' | 'discordance'>;
+  /**
+   * The reading for the live config and rubric, or, when stale, the newest for another
+   */
+  reading: CalibrationReadingResponseDto | null;
+  /**
+   * A replay of the live config still running that will measure it
+   */
+  measuringReplayId: string | null;
+  /**
+   * Whether searches wait until replay tracks live, or only report it
+   */
+  refuses: boolean;
+  minSuccess: number;
+  maxDiscordance: number;
+  minTasks: number;
+};
+
 export type DiffHunkResponseDto = {
   id: string;
   oldStart: number;
@@ -22883,6 +22951,107 @@ export type StopSearchResponses = {
 };
 
 export type StopSearchResponse = StopSearchResponses[keyof StopSearchResponses];
+
+export type ReadStationCalibrationData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibration';
+};
+
+export type ReadStationCalibrationErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadStationCalibrationError = ReadStationCalibrationErrors[keyof ReadStationCalibrationErrors];
+
+export type ReadStationCalibrationResponses = {
+  200: StationCalibrationResponseDto;
+};
+
+export type ReadStationCalibrationResponse = ReadStationCalibrationResponses[keyof ReadStationCalibrationResponses];
+
+export type StartStationCalibrationData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibration';
+};
+
+export type StartStationCalibrationErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The line has no replay_check, the replay set has no runs, or a search of the station is running
+   */
+  409: ProblemResponseDto;
+};
+
+export type StartStationCalibrationError = StartStationCalibrationErrors[keyof StartStationCalibrationErrors];
+
+export type StartStationCalibrationResponses = {
+  /**
+   * A replay that measures it is already running; nothing more started
+   */
+  200: StationCalibrationResponseDto;
+  /**
+   * The calibration replay started; measuringReplayId names it
+   */
+  201: StationCalibrationResponseDto;
+};
+
+export type StartStationCalibrationResponse = StartStationCalibrationResponses[keyof StartStationCalibrationResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;

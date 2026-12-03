@@ -1010,6 +1010,7 @@ export class Search extends EventRecorder {
     runIds: () => RunId,
     improved: boolean,
     judgedNone = false,
+    uncalibrated = false,
   ): Search {
     const { seed } = this.state;
 
@@ -1027,6 +1028,13 @@ export class Search extends EventRecorder {
       }
       if (end === 'finished' && judgedNone) {
         return noted.cutShort('seed-unjudged', at);
+      }
+      if (
+        uncalibrated &&
+        !judgedNone &&
+        (end === 'finished' || end === 'ceiling-reached')
+      ) {
+        return noted.cutShort('replay-uncalibrated', at);
       }
       if (end === 'finished') {
         return noted.searchingAt(at, runIds);

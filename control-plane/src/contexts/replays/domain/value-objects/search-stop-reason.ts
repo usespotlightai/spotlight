@@ -6,6 +6,7 @@ export const SEARCH_STOP_REASONS = [
   'station-gone',
   'seed-failed',
   'seed-unjudged',
+  'replay-uncalibrated',
   'requested',
 ] as const;
 

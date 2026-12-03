@@ -80,6 +80,8 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'seed-failed': 'The replay of the live config failed.',
   'seed-unjudged':
     'No replay of the live config could be judged, so no change could be scored against it. The judge compares each replay with the change people accepted for its task, and none of the replayed tasks had one Spotlight could read.',
+  'replay-uncalibrated':
+    'Replays of the live config did not track how people accepted its runs live: they succeeded too rarely on those tasks, or two replays of a task disagreed too often, or too few tasks were replayed twice to tell. Spotlight does not trust replay scores at this station until they do.',
 };
 
 export interface TaskScore {
