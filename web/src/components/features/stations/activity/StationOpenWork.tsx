@@ -3,7 +3,7 @@ import { type ReactNode, useState } from 'react';
 import { Link } from 'react-router';
 
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { Button } from '@/components/ui/button';
+import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
@@ -94,13 +94,11 @@ export function StationOpenWork({
           ))}
         </ul>
         {capsOpenWork(work) && (
-          <Button
-            variant="ghost"
-            className="-ml-2.5 self-start text-muted-foreground"
-            onClick={() => setAll((open) => !open)}
-          >
-            {all ? 'Show fewer' : `Show all ${work.length}`}
-          </Button>
+          <ShowAllToggle
+            all={all}
+            count={work.length}
+            onToggle={() => setAll((open) => !open)}
+          />
         )}
       </div>
       {couldNotLoad}

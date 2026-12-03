@@ -64,8 +64,10 @@ export const openWorkAt = (
 
 const SHOWN = 5;
 
+const FEWEST_HIDDEN = 2;
+
 export const capsOpenWork = (work: readonly OpenWork[]): boolean =>
-  work.length > SHOWN + 1;
+  work.length >= SHOWN + FEWEST_HIDDEN;
 
 export const shownOpenWork = (
   work: readonly OpenWork[],
