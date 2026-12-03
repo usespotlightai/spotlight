@@ -100,19 +100,20 @@ export class AttributeCorrections implements PendingJobsPort {
       }
 
       const found = await this.attributionsOf(due);
-      const kept = await this.transaction.inTransaction(async () => {
+      const done = await this.transaction.inTransaction(async () => {
         const holding = await this.patternsMoved(found, now);
+        const free = due.filter((each) => !holding.has(each.id.value));
 
-        await this.corrections.attributed(
-          due
-            .filter((each) => !holding.has(each.id.value))
-            .map((each) => each.id),
-        );
-        return holding;
+        await this.corrections.attributed(free.map((each) => each.id));
+        due
+          .filter((each) => holding.has(each.id.value))
+          .forEach((each) =>
+            held.set(each.id.value, holding.get(each.id.value) ?? []),
+          );
+        return free.length;
       });
 
-      attributed += due.length - kept.size;
-      kept.forEach((patterns, id) => held.set(id, patterns));
+      attributed += done;
       after = last;
 
       if (due.length < MAX_AT_ONCE) {
