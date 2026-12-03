@@ -1010,12 +1010,12 @@ func failed(
 		if err := lifecycle.advance(FailedRun(ending(message))); err != nil {
 			return errors.Join(cause, err)
 		}
-		telemetry.Report(cause, telemetry.Tags{"run": runID})
 		journal.append(protocol.Event{
 			Type:    protocol.EventFailed,
 			Message: message,
 		})
 	}
+	telemetry.Report(cause, telemetry.Tags{"run": runID})
 	journal.drain(ctx)
 
 	if err := lifecycle.report(ctx, reporter, runID, turnReport{}); err != nil {
