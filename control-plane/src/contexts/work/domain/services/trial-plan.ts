@@ -15,6 +15,7 @@ import {
   type TaskCheckout,
 } from '@work/domain/services/task-checkouts';
 import { trialRepositoriesBlockOf } from '@work/domain/services/trialability';
+import type { Branch } from '@work/domain/value-objects/branch.vo';
 import type { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { Handover } from '@work/domain/value-objects/handover.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -36,6 +37,11 @@ export interface TrialOriginal {
   readonly checkouts: readonly StartedCheckoutFact[];
 }
 
+export interface TrialTaskBranch {
+  readonly branch: Branch;
+  readonly base: Branch | null;
+}
+
 interface TrialCheckoutPlan {
   readonly repository: Repository;
   readonly commit: string;
@@ -55,9 +61,11 @@ const untrialable = (
   throw new UntrialableRunError(original.runId.value, reason, description);
 };
 
+// A trial starts on the task's branch at the original's commit, as the live run did, so its briefing holds.
 const checkoutsAt = (
   original: TrialOriginal,
   briefed: BriefedTask,
+  task: TrialTaskBranch,
   candidate: LineMap,
 ): TaskCheckout[] => {
   const repositories = repositoriesReviewedOrAll(briefed.reviewing, candidate);
@@ -78,8 +86,8 @@ const checkoutsAt = (
       .filter((repository) => each.repository?.equals(repository) ?? false)
       .map((repository) => ({
         repository,
-        branch: null,
-        base: null,
+        branch: briefed.reviewing ? null : task.branch,
+        base: briefed.reviewing ? null : task.base,
         ref: each.commit,
         diffOf,
         setup: candidate.repositories.setupOf(repository),
@@ -114,10 +122,12 @@ const movesOnAfter = (candidate: LineMap, stationId: StationId): string[] =>
 export const trialPlanFor = ({
   original,
   briefed,
+  task,
   candidate,
 }: {
   original: TrialOriginal;
   briefed: BriefedTask;
+  task: TrialTaskBranch;
   candidate: LineMap;
 }): TrialPlan => {
   if (!candidate.stationAt(original.stationId)) {
@@ -128,7 +138,7 @@ export const trialPlanFor = ({
     );
   }
 
-  const checkouts = checkoutsAt(original, briefed, candidate);
+  const checkouts = checkoutsAt(original, briefed, task, candidate);
 
   return {
     at: {

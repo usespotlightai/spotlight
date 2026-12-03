@@ -211,3 +211,97 @@ func TestAReplayWhoseStartCommitTheRemoteLacksSaysSo(t *testing.T) {
 		t.Errorf("prepared with %v, want it to name the missing start commit", err)
 	}
 }
+
+func TestAReplayStartsOnItsTasksBranchTrackingTheRemoteAsALiveRunDoes(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+
+	git(t, f.origin, "switch", "--quiet", "-c", "spotlight/task-1")
+	task := f.commitAt(t, now.Add(10*time.Minute), "task.md")
+	f.commitAt(t, now.Add(3*time.Hour), "later.md")
+	git(t, f.origin, "switch", "--quiet", "main")
+
+	replayed, options := f.throughProxy(t, now.Add(time.Hour))
+	replayed.Ref = task
+	replayed.Branch = "spotlight/task-1"
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "branch", "--show-current"); got != "spotlight/task-1" {
+		t.Errorf("on %q, want the task's branch", got)
+	}
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != task {
+		t.Errorf("started at %s, want %s", got, task)
+	}
+	if got := git(t, f.tree(), "rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/spotlight/task-1" {
+		t.Errorf("tracks %q, want origin/spotlight/task-1", got)
+	}
+
+	f.commitIn(t, "work.md")
+	git(t, f.tree(), "push", "--quiet", "-u", "origin", "HEAD")
+	if got, want := git(t, f.tree(), "ls-remote", "origin", "refs/heads/spotlight/task-1"), git(t, f.tree(), "rev-parse", "HEAD"); !strings.HasPrefix(got, want) {
+		t.Errorf("the remote's task branch is %q, want the pushed %s", got, want)
+	}
+}
+
+func TestAReplayWhoseBranchTheRemoteDidNotHaveYetStartsItAtTheReplayedCommit(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+	start := f.commitAt(t, now.Add(10*time.Minute), "start.md")
+	f.commitAt(t, now.Add(3*time.Hour), "after.md")
+
+	replayed, options := f.throughProxy(t, now.Add(time.Hour))
+	replayed.Ref = start
+	replayed.Branch = "spotlight/task-2"
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "branch", "--show-current"); got != "spotlight/task-2" {
+		t.Errorf("on %q, want the task's branch", got)
+	}
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != start {
+		t.Errorf("started at %s, want %s", got, start)
+	}
+
+	f.commitIn(t, "work.md")
+	git(t, f.tree(), "push", "--quiet", "-u", "origin", "HEAD")
+	if got := git(t, f.tree(), "rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/spotlight/task-2" {
+		t.Errorf("tracks %q after the push, want origin/spotlight/task-2", got)
+	}
+	if exec.Command("git", "-C", f.origin, "rev-parse", "--verify", "--quiet", "refs/heads/spotlight/task-2").Run() == nil {
+		t.Error("the push reached the real remote")
+	}
+}
+
+func TestARestoredReplayGoesBackToItsTasksBranchAtTheReplayedCommit(t *testing.T) {
+	f := setUp(t)
+	now := time.Now()
+	f.restored(t, "spotlight/task-1")
+	started := git(t, f.tree(), "rev-parse", "HEAD")
+	f.commitIn(t, "unpushed.md")
+	git(t, f.tree(), "switch", "--quiet", "-c", "spotlight/elsewhere")
+
+	replayed, options := f.throughProxy(t, now.Add(time.Hour))
+	replayed.Ref = started
+	replayed.Branch = "spotlight/task-1"
+	if output, err := prepared(context.Background(), []protocol.Checkout{replayed}, options); err != nil {
+		t.Fatalf("prepare: %v\n%s", err, output)
+	}
+
+	if got := git(t, f.tree(), "branch", "--show-current"); got != "spotlight/task-1" {
+		t.Errorf("on %q, want the task's branch", got)
+	}
+	if got := git(t, f.tree(), "rev-parse", "HEAD"); got != started {
+		t.Errorf("started at %s, want %s", got, started)
+	}
+}
+
+func (f fixture) commitIn(t *testing.T, name string) {
+	t.Helper()
+
+	write(t, filepath.Join(f.tree(), name), name+"\n")
+	git(t, f.tree(), "add", "--all")
+	git(t, f.tree(), "commit", "--quiet", "--message", name)
+}
