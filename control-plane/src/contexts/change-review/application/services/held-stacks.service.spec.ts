@@ -1,0 +1,94 @@
+import type {
+  ReviewedTask,
+  RunForReview,
+  WorkPort,
+} from '@change-review/application/ports/work.port';
+import { HeldStacks } from '@change-review/application/services/held-stacks.service';
+import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
+import { ChangeStackVersionConflictError } from '@change-review/domain/exceptions/change-stack-version-conflict.error';
+import type { ChangeStackRepository } from '@change-review/domain/repositories/change-stack.repository';
+import {
+  draftedStack,
+  heldStack,
+} from '@change-review/testing/held-stacks.fake-spec';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const TASK = TaskId.of('task-1');
+
+const holding = (
+  stacks: readonly ChangeStack[],
+  over: { working?: boolean; task?: boolean; conflict?: boolean } = {},
+) => {
+  const wanted: string[] = [];
+  const repository = partial<ChangeStackRepository>({
+    ofTask: async () => stacks,
+    find: async (id) => stacks.find((each) => each.id.equals(id)) ?? null,
+    save: async (stack) => {
+      if (over.conflict) {
+        throw new ChangeStackVersionConflictError(stack.id.value);
+      }
+      expect(stack.hasPendingJob).toBe(true);
+      wanted.push(stack.id.value);
+    },
+  });
+  const work = partial<WorkPort>({
+    task: async () =>
+      over.task === false
+        ? null
+        : partial<ReviewedTask>({ id: TASK, currentRunId: RunId.of('run-9') }),
+    run: async () => partial<RunForReview>({ working: over.working ?? false }),
+  });
+
+  return { held: new HeldStacks(repository, work), wanted };
+};
+
+describe('HeldStacks', () => {
+  const superseded = heldStack('first', { minute: 1, line: 'old' });
+  const latest = heldStack('second', { minute: 2 });
+
+  it('drafts the newest stack once the task stops for a person', async () => {
+    const { held, wanted } = holding([superseded, latest]);
+
+    await held.settled(TASK);
+
+    expect(wanted).toEqual(['second']);
+  });
+
+  it('drafts nothing while an agent still works on the task, or for a task that is gone', async () => {
+    const working = holding([latest], { working: true });
+    const gone = holding([latest], { task: false });
+
+    await working.held.settled(TASK);
+    await gone.held.settled(TASK);
+
+    expect([...working.wanted, ...gone.wanted]).toEqual([]);
+  });
+
+  it('drafts a stack someone opens, superseded or not, and leaves alone one already drafted', async () => {
+    const ready = draftedStack(heldStack('ready', { minute: 3 }));
+    const { held, wanted } = holding([superseded, latest, ready]);
+
+    await held.viewed([superseded.id, ready.id]);
+
+    expect(wanted).toEqual(['first']);
+  });
+
+  it('lets the held stacks of the same change take a drafted stack’s layers', async () => {
+    const ready = draftedStack(heldStack('ready', { minute: 3 }));
+    const { held, wanted } = holding([superseded, latest, ready]);
+
+    await held.drafted(ready.id);
+
+    expect(wanted).toEqual(['second']);
+  });
+
+  it('leaves a stack that changed meanwhile to whoever changed it', async () => {
+    const { held, wanted } = holding([latest], { conflict: true });
+
+    await expect(held.settled(TASK)).resolves.toBeUndefined();
+    expect(wanted).toEqual([]);
+  });
+});

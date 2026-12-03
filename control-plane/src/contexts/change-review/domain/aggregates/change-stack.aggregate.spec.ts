@@ -909,6 +909,7 @@ describe('ChangeStack read back from what was stored', () => {
       previous: null,
       removed: [],
       problems: [],
+      held: false,
       version: 1,
       ...over,
     });
@@ -980,6 +981,12 @@ describe('ChangeStack read back from what was stored', () => {
         }),
       }),
     ).toThrow('has a failure that does not match its state');
+  });
+
+  it('rejects a held stack that is already drafted', () => {
+    expect(() => stored({ held: true })).toThrow(
+      'is held back from drafting, yet is already drafted',
+    );
   });
 
   it('rejects a stack that is still generating, yet has cohorts', () => {

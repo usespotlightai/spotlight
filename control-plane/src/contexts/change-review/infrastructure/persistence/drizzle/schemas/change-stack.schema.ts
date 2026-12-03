@@ -74,6 +74,7 @@ export const changeStack = pgTable(
     checkPlacementImage: text('check_placement_image'),
     redrafting: boolean('redrafting').notNull(),
     pendingJob: boolean('pending_job').notNull(),
+    held: boolean('held').notNull().default(false),
     usage: jsonb('usage').$type<StoredModelUsage>().notNull(),
     previousStackId: text('previous_stack_id'),
     removedLayers: jsonb('removed_layers')

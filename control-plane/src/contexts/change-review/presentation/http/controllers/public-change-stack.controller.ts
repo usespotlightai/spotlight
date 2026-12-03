@@ -1,10 +1,12 @@
+import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import type { PublicChangeStacksDto } from '@change-review/application/dto/change-stack.dto';
 import { ListPublicRunChangeStacksQuery } from '@change-review/application/queries/list-public-run-change-stacks.query';
 import { ListPublicTaskChangeStacksQuery } from '@change-review/application/queries/list-public-task-change-stacks.query';
 import { PublicChangeStacksResponseDto } from '@change-review/presentation/http/dto/public-change-stack.response.dto';
 import { ChangeStackHttpMapper } from '@change-review/presentation/http/mappers/change-stack.http.mapper';
+import { generatingOf } from '@change-review/presentation/http/mappers/generating-stacks';
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -23,7 +25,10 @@ const NOT_PUBLIC =
 @InAudience('web')
 @Controller('public')
 export class PublicChangeStackController {
-  constructor(private readonly queryBus: QueryBus) {}
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly commandBus: CommandBus,
+  ) {}
 
   @Get('runs/:runId/change-stacks')
   @ApiOperation({
@@ -45,6 +50,10 @@ export class PublicChangeStackController {
     if (!found) {
       throw new NotFoundException('Change stacks not found.');
     }
+
+    await this.commandBus.execute<DraftViewedChangeStacksCommand, void>(
+      new DraftViewedChangeStacksCommand(generatingOf(found.stacks)),
+    );
 
     return ChangeStackHttpMapper.toPublicResponse(found);
   }
@@ -69,6 +78,10 @@ export class PublicChangeStackController {
     if (!found) {
       throw new NotFoundException('Change stacks not found.');
     }
+
+    await this.commandBus.execute<DraftViewedChangeStacksCommand, void>(
+      new DraftViewedChangeStacksCommand(generatingOf(found.stacks)),
+    );
 
     return ChangeStackHttpMapper.toPublicResponse(found);
   }
