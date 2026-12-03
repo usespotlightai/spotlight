@@ -140,8 +140,8 @@ func (j *journal) GenerateChangeStack(
 
 func (j *journal) ReplyToReviewComment(
 	_ context.Context, _ string, _ protocol.ReviewCommentReply,
-) error {
-	return nil
+) (protocol.ReviewCommentReplied, error) {
+	return protocol.ReviewCommentReplied{}, nil
 }
 
 func (j *journal) Trace(

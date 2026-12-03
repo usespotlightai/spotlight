@@ -197,7 +197,7 @@ func TestSaysWhySpotlightRejectedAReply(t *testing.T) {
 		t.Fatalf("client: %v", err)
 	}
 
-	server, err := agentapi.Serve([]string{"spec"}, 0, func(ctx context.Context, reply protocol.ReviewCommentReply) error {
+	server, err := agentapi.Serve([]string{"spec"}, 0, func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 		return client.ReplyToReviewComment(ctx, "run_1", reply)
 	})
 	if err != nil {
@@ -209,5 +209,49 @@ func TestSaysWhySpotlightRejectedAReply(t *testing.T) {
 
 	if status != http.StatusUnprocessableEntity || body != "No review comment c9 on this task" {
 		t.Errorf("status = %d: %s", status, body)
+	}
+}
+
+func TestPassesOnThatSpotlightRepliedWithoutResolving(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"unresolved":"the comment is on the pull request, not on a line, so it has no thread to resolve"}`))
+	}))
+	t.Cleanup(upstream.Close)
+
+	client, err := control.New(upstream.URL, "runner-token")
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+
+	server, err := agentapi.Serve([]string{"spec"}, 0, func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
+		return client.ReplyToReviewComment(ctx, "run_1", reply)
+	})
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	status, body := postTo(t, server, protocol.AgentAPIReviewCommentReplyPath, server.Token(), `{"handle":"c9","body":"Done.","resolve":true}`)
+
+	if status != http.StatusOK || !strings.Contains(body, "no thread to resolve") {
+		t.Errorf("status = %d: %s", status, body)
+	}
+}
+
+func TestReadsANoContentReplyAsResolved(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(upstream.Close)
+
+	client, err := control.New(upstream.URL, "runner-token")
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+
+	replied, err := client.ReplyToReviewComment(t.Context(), "run_1", protocol.ReviewCommentReply{Handle: "c9", Body: "Done.", Resolve: true})
+	if err != nil || replied.Unresolved != "" {
+		t.Errorf("replied = %+v, err = %v", replied, err)
 	}
 }

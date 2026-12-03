@@ -98,7 +98,9 @@ describe('GitHubReviewComments', () => {
   it('resolves the thread as well where the reply requests it', async () => {
     replies = [answered([thread()])];
 
-    await reviewComments().reply(replying({ resolve: true }));
+    await expect(
+      reviewComments().reply(replying({ resolve: true })),
+    ).resolves.toBe('in-thread');
 
     expect(named('resolveReviewThread')[0]).toMatchObject({
       variables: { thread: 'PRRT_one' },
@@ -111,6 +113,56 @@ describe('GitHubReviewComments', () => {
     await reviewComments().reply(replying({ resolve: true }));
 
     expect(named('resolveReviewThread')).toHaveLength(0);
+  });
+
+  it('reads on to the next page of threads to find the comment', async () => {
+    replies = [
+      {
+        data: {
+          repository: {
+            pullRequest: {
+              reviewThreads: {
+                pageInfo: { hasNextPage: true, endCursor: 'cursor_1' },
+                nodes: [thread({ id: 'PRRT_other', comments: { nodes: [] } })],
+              },
+            },
+          },
+        },
+      },
+      answered([thread()]),
+    ];
+
+    await expect(
+      reviewComments().reply(replying({ resolve: true })),
+    ).resolves.toBe('in-thread');
+
+    expect(named('reviewThreads')[1]).toMatchObject({
+      variables: { after: 'cursor_1' },
+    });
+    expect(named('resolveReviewThread')[0]).toMatchObject({
+      variables: { thread: 'PRRT_one' },
+    });
+  });
+
+  it('does not answer on the pull request where the threads run past what it reads', async () => {
+    const page = {
+      data: {
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              pageInfo: { hasNextPage: true, endCursor: 'more' },
+              nodes: [],
+            },
+          },
+        },
+      },
+    };
+    replies = Array.from({ length: 20 }, () => page);
+
+    await expect(
+      reviewComments().reply(replying({ resolve: true })),
+    ).rejects.toThrow(UpstreamError);
+    expect(requests.some((each) => each.url.includes('/issues/'))).toBe(false);
   });
 
   it('does not reply again where the same reply is already there', async () => {
@@ -142,12 +194,15 @@ describe('GitHubReviewComments', () => {
       expect(requests[1]?.body).toEqual({ body: 'Split out in 4a1c2b0.' });
     });
 
-    it('does not resolve what is in no thread', async () => {
+    it('replies all the same where it was asked to resolve it, as there is no thread to resolve', async () => {
       replies = [answered([])];
 
       await expect(
         reviewComments().reply(replying({ resolve: true })),
-      ).rejects.toThrow(UpstreamError);
+      ).resolves.toBe('on-pull-request');
+
+      expect(requests[1]?.url).toContain('/issues/7/comments');
+      expect(named('resolveReviewThread')).toHaveLength(0);
     });
   });
 

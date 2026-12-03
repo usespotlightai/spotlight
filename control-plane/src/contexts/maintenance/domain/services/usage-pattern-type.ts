@@ -8,7 +8,7 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 // A part of the station config that the evidence of a usage pattern names: then the config, not the code, causes it.
 export interface NamedConfigElement {
-  readonly kind: 'tool' | 'skill';
+  readonly kind: 'tool' | 'skill' | 'spotlight-command';
   readonly name: string;
 }
 
@@ -20,6 +20,21 @@ interface Named {
 const SKILL_TOOL = 'Skill';
 
 const MISSING_TOOL = /\bNo such tool available: ([^\s.,;]+)/;
+
+const SHELL_TOOL = 'Bash';
+
+const SPOTLIGHT_COMMAND = /^spotlight(?:\s|$)/;
+
+// Spotlight failed or was not reached, rather than refused how it was called: the runner passes on the status of a failure, and only the reason of a refusal.
+// Error kinds spell numbers as N, so a status reads "N Bad Gateway".
+const SPOTLIGHT_FAILED: readonly RegExp[] = [
+  /\b(?:N|\d{3}) (?:Unauthorized|Forbidden|Too Many Requests|Internal Server Error|Not Implemented|Bad Gateway|Service Unavailable|Gateway Timeout)\b/,
+  /\breach Spotlight\b|\bdial tcp\b|\bconnection (?:refused|reset)\b|\bEOF\b|\bdeadline exceeded\b/,
+  /\bnot this run's token\b|\bruns inside a Spotlight workspace\b|^panic: /,
+];
+
+const failedInSpotlight = (error: string): boolean =>
+  SPOTLIGHT_FAILED.some((each) => each.test(error));
 
 const textsOf = (subject: string): readonly (string | null)[] => {
   try {
@@ -77,6 +92,17 @@ export const namedConfigElementOf = (
 
   if (missing) {
     return { kind: 'tool', name: missing[1] };
+  }
+
+  // Spotlight refusing a call of its own CLI says how the station tells the agents to use it.
+  if (
+    call.tool === SHELL_TOOL &&
+    call.command !== null &&
+    SPOTLIGHT_COMMAND.test(call.command) &&
+    call.error !== null &&
+    !failedInSpotlight(withoutHarnessTags(call.error))
+  ) {
+    return { kind: 'spotlight-command', name: call.command };
   }
 
   // A path under .claude/skills names no skill of the station: the repository under work may have its own.

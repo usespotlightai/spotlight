@@ -23,7 +23,7 @@ const maxInput = 8 << 20
 
 type Tooler func(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error)
 
-type ReviewCommentReplier func(ctx context.Context, reply protocol.ReviewCommentReply) error
+type ReviewCommentReplier func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error)
 
 type Tracer func(ctx context.Context, taskID string) (json.RawMessage, error)
 
@@ -481,7 +481,8 @@ func (s *Server) replyToReviewComment(writer http.ResponseWriter, request *http.
 		return
 	}
 
-	if err := s.reply(request.Context(), reply); err != nil {
+	replied, err := s.reply(request.Context(), reply)
+	if err != nil {
 		var rejected messageError
 		if errors.As(err, &rejected) {
 			if because, ok := rejected.ClientErrorMessage(); ok {
@@ -494,7 +495,9 @@ func (s *Server) replyToReviewComment(writer http.ResponseWriter, request *http.
 		return
 	}
 
-	writer.WriteHeader(http.StatusNoContent)
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(writer).Encode(replied)
 }
 
 func (s *Server) traceOf(writer http.ResponseWriter, request *http.Request) {

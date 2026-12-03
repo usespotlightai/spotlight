@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   PERMISSION_ANSWERS,
   type PermissionAnswer,
@@ -78,5 +78,21 @@ export class PermissionAnswerResponseDto {
 
   constructor(decision: PermissionAnswer) {
     this.decision = decision;
+  }
+}
+
+export class ReviewCommentReplyResponseDto {
+  @ApiPropertyOptional({
+    example:
+      'the comment is on the pull request, not on a line, so it has no thread to resolve',
+    description:
+      'Why the thread was not resolved although the reply asked to; absent when it was, or when the reply did not ask',
+  })
+  readonly unresolved?: string;
+
+  constructor(unresolved: string | null) {
+    if (unresolved !== null) {
+      this.unresolved = unresolved;
+    }
   }
 }

@@ -38,6 +38,72 @@ describe('the type of a usage pattern', () => {
     expect(usagePatternTypeOf(looping('Skill', null))).toBe('station');
   });
 
+  it('is about the station when Spotlight refuses how its own CLI is called', () => {
+    for (const [command, error] of [
+      ['spotlight reply', 'No review comment cN on this task'],
+      ['spotlight reply', '--to is required'],
+      ['spotlight handover', 'flag provided but not defined: -station'],
+    ] as const) {
+      const finding = failing('Bash', command, error);
+
+      expect(namedConfigElementOf(finding)).toEqual({
+        kind: 'spotlight-command',
+        name: command,
+      });
+      expect(usagePatternTypeOf(finding)).toBe('station');
+    }
+  });
+
+  it('stays about the code when Spotlight fails, or cannot be reached, on a call of its CLI', () => {
+    for (const finding of [
+      failing(
+        'Bash',
+        'spotlight reply',
+        'reply to a review comment: POST …: N Bad Gateway: {"message":"…","…":"…","…":N}',
+      ),
+      failing(
+        'Bash',
+        'spotlight trace',
+        'read a trace: GET …: 500 Internal Server Error: {}',
+      ),
+      failing(
+        'Bash',
+        'spotlight history',
+        'reach Spotlight: Post "…": dial tcp …: connect: connection refused',
+      ),
+      failing(
+        'Bash',
+        'spotlight reply',
+        'no run to reply from: spotlight runs inside a Spotlight workspace',
+      ),
+      failing(
+        'Bash',
+        'spotlight reply',
+        'reply to a review comment: Post "…": dial tcp …: connect: connection refused',
+      ),
+      failing(
+        'Bash',
+        'spotlight reply',
+        'reply to a review comment: Post "…": EOF',
+      ),
+      failing('Bash', 'spotlight trace', "not this run's token"),
+    ]) {
+      expect(namedConfigElementOf(finding)).toBeNull();
+      expect(usagePatternTypeOf(finding)).toBe('codebase');
+    }
+  });
+
+  it('reads only Spotlight’s own CLI that way, not a program or call that merely mentions it', () => {
+    for (const finding of [
+      failing('Bash', 'spotlightctl', 'unknown flag: --resolve'),
+      failing('Bash', 'npm', 'spotlight: invalid option'),
+      looping('Bash', 'spotlight reply'),
+    ]) {
+      expect(namedConfigElementOf(finding)).toBeNull();
+      expect(usagePatternTypeOf(finding)).toBe('codebase');
+    }
+  });
+
   it('stays about the code when the evidence names no part of the station config', () => {
     for (const finding of [
       failing('Read', null, 'File does not exist.'),

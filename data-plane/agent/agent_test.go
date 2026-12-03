@@ -247,9 +247,9 @@ func TestClosingItInPlaceDoesNotSoundLikeAStation(t *testing.T) {
 
 func TestRepliesToAReviewComment(t *testing.T) {
 	var replied protocol.ReviewCommentReply
-	server, err := serveHandover([]string{"spec"}, func(_ context.Context, reply protocol.ReviewCommentReply) error {
+	server, err := serveHandover([]string{"spec"}, func(_ context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 		replied = reply
-		return nil
+		return protocol.ReviewCommentReplied{}, nil
 	})
 	if err != nil {
 		t.Fatalf("serve: %v", err)
@@ -271,6 +271,29 @@ func TestRepliesToAReviewComment(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "resolved") {
 		t.Errorf("output %q, want that it resolved the thread", out.String())
+	}
+}
+
+func TestWarnsWhereAReplyHadNoThreadToResolve(t *testing.T) {
+	server, err := serveHandover([]string{"spec"}, func(context.Context, protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
+		return protocol.ReviewCommentReplied{Unresolved: "the comment is on the pull request, not on a line, so it has no thread to resolve"}, nil
+	})
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	t.Setenv(protocol.AgentAPIURLVar, server.URL())
+	t.Setenv(protocol.AgentAPITokenVar, server.Token())
+
+	out := new(bytes.Buffer)
+	if err := run([]string{"reply", "--to", "c3", "--body", "Done.", "--resolve"}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if !strings.Contains(out.String(), "Warning") || !strings.Contains(out.String(), "no thread to resolve") ||
+		strings.Contains(out.String(), "resolved it") {
+		t.Errorf("output %q, want a warning that nothing was resolved", out.String())
 	}
 }
 

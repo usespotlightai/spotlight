@@ -3102,6 +3102,13 @@ export type ReplyToReviewCommentRequestDto = {
   resolve?: boolean;
 };
 
+export type ReviewCommentReplyResponseDto = {
+  /**
+   * Why the thread was not resolved although the reply asked to; absent when it was, or when the reply did not ask
+   */
+  unresolved?: string;
+};
+
 export type QuietHostsResponseDto = {
   /**
    * The hosts that could take it, none of which reports in; empty when none is left
@@ -18217,7 +18224,7 @@ export type ReplyToReviewCommentErrors = {
 };
 
 export type ReplyToReviewCommentResponses = {
-  204: void;
+  200: ReviewCommentReplyResponseDto;
 };
 
 export type ReplyToReviewCommentResponse = ReplyToReviewCommentResponses[keyof ReplyToReviewCommentResponses];

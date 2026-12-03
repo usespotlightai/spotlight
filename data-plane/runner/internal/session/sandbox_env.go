@@ -275,7 +275,7 @@ func (r redactingJournal) RecordCause(ctx context.Context, runID string, record 
 	return r.Journal.RecordCause(ctx, runID, record)
 }
 
-func (r redactingJournal) ReplyToReviewComment(ctx context.Context, runID string, reply protocol.ReviewCommentReply) error {
+func (r redactingJournal) ReplyToReviewComment(ctx context.Context, runID string, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 	reply.Body = r.redactor.Text(reply.Body)
 	return r.Journal.ReplyToReviewComment(ctx, runID, reply)
 }
