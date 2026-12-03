@@ -781,4 +781,34 @@ describe('following maintenance through', () => {
     expect(filled).toEqual(['line_lab']);
     expect(warned).toHaveLength(1);
   });
+
+  it('fills the slots on its sweep even when following the fixing patterns through failed', async () => {
+    const filled: string[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => {
+          throw new Error('the patterns could not be read');
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      partial<LinesPort>({ all: async () => [lineFiling('line_lab', true)] }),
+      partial<PatternFiling>({
+        fillSlots: async (lineId) => {
+          filled.push(lineId.value);
+        },
+      }),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await expect(following.processDue()).rejects.toThrow(
+      'the patterns could not be read',
+    );
+    expect(filled).toEqual(['line_lab']);
+  });
 });

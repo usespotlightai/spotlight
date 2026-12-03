@@ -155,6 +155,15 @@ export class FollowThrough implements PendingJobsPort {
 
     this.#sweptAt = now;
 
+    // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
+    try {
+      await this.followedThrough(now);
+    } finally {
+      await this.slotsFilled();
+    }
+  }
+
+  private async followedThrough(now: Date): Promise<void> {
     for (const pattern of await this.patterns.fixing()) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
@@ -191,8 +200,9 @@ export class FollowThrough implements PendingJobsPort {
         );
       }
     }
+  }
 
-    // Fills the slots that freed while nothing heard it, and the ones a pattern surfaced into while they were full.
+  private async slotsFilled(): Promise<void> {
     for (const line of await this.lines.all()) {
       if (!line.files) {
         continue;
