@@ -191,7 +191,7 @@ const claimed = async (runId: RunId) => {
 
 const endedPassingTo = async (runId: RunId, next: string) => {
   await app.get(CommandBus).execute(
-    new CompleteRunCommand(runId.value, RUNNER.value, 0, false, undefined, {
+    new CompleteRunCommand(runId.value, RUNNER.value, 0, 'ended', undefined, {
       next,
       note: 'Uploads retry now.',
     }),
@@ -211,7 +211,7 @@ const pausedAsking = async (runId: RunId) => {
         runId.value,
         RUNNER.value,
         0,
-        false,
+        'ended',
         undefined,
         { next: 'review', note: 'Which queue should I drain?' },
         'session_1',

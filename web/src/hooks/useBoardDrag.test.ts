@@ -1,4 +1,4 @@
-import type { Active, DragEndEvent, Over } from '@dnd-kit/core';
+import type { Active, DragEndEvent, DragStartEvent, Over } from '@dnd-kit/core';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +56,13 @@ const dropped = (stationId: string) =>
     }),
   });
 
+const started = partial<DragStartEvent>({
+  active: partial<Active>({
+    id: 'task_1',
+    data: { current: { kind: 'task' } },
+  }),
+});
+
 const boardWith = (moving: Task) =>
   renderHook(() =>
     useBoardDrag({
@@ -81,6 +88,7 @@ describe('useBoardDrag', () => {
   it('moves a task that no run works to the completed station at once', () => {
     const board = boardWith(task());
 
+    act(() => board.current.handlers.onDragStart(started));
     act(() => board.current.handlers.onDragEnd(dropped('completed')));
 
     expect(moved).toHaveBeenCalledWith(MOVE);
@@ -90,6 +98,7 @@ describe('useBoardDrag', () => {
   it('asks before it moves a task in progress to the completed station', () => {
     const board = boardWith(task({ progress: 'in-progress' }));
 
+    act(() => board.current.handlers.onDragStart(started));
     act(() => board.current.handlers.onDragEnd(dropped('completed')));
 
     expect(moved).not.toHaveBeenCalled();
@@ -99,6 +108,7 @@ describe('useBoardDrag', () => {
   it('moves the task in progress once the person confirms', () => {
     const board = boardWith(task({ progress: 'in-progress' }));
 
+    act(() => board.current.handlers.onDragStart(started));
     act(() => board.current.handlers.onDragEnd(dropped('completed')));
     act(() => board.current.confirmStop());
 
@@ -109,6 +119,7 @@ describe('useBoardDrag', () => {
   it('leaves the task in progress where it is when the person declines', () => {
     const board = boardWith(task({ progress: 'in-progress' }));
 
+    act(() => board.current.handlers.onDragStart(started));
     act(() => board.current.handlers.onDragEnd(dropped('completed')));
     act(() => board.current.cancelStop());
 

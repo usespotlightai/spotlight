@@ -75,7 +75,7 @@ export class CompleteRunCommand {
     readonly runId: string,
     readonly runnerId: string,
     readonly exitCode: number,
-    readonly failed: boolean,
+    readonly outcome: string,
     readonly message?: string,
     readonly handover?: {
       next?: string;
@@ -84,9 +84,6 @@ export class CompleteRunCommand {
       attachments?: readonly string[];
     } | null,
     readonly sessionId?: string | null,
-    readonly stopped: boolean = false,
-    readonly setupFailed: boolean = false,
-    readonly timedOut: boolean = false,
     readonly heads: readonly { path: string; commit: string }[] = [],
   ) {}
 }

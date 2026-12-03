@@ -15,13 +15,18 @@ import (
 
 func (h *Host) handOver(why string) {
 	h.mu.Lock()
-	if !h.updated {
-		h.updated = true
+	err := h.advance(handedOver)
+	if err == nil {
 		close(h.handover)
 	}
 	stop := h.stopClaiming
 	running := len(h.running)
 	h.mu.Unlock()
+
+	if err != nil {
+		h.log.Warn(why+"; the host does not hand over", "error", err)
+		return
+	}
 
 	h.log.Info(why+"; it restarts now, and the restarted host takes over its running sandboxes", "running", running)
 	if stop != nil {
@@ -30,8 +35,8 @@ func (h *Host) handOver(why string) {
 }
 
 type taken struct {
-	live     liveSandbox
-	draining <-chan struct{}
+	live    liveSandbox
+	holding *held
 }
 
 type leftBehind struct {
@@ -75,12 +80,12 @@ func (h *Host) takeOver(ctx context.Context) leftBehind {
 		kept[live.id], kept[live.sidecar.container] = true, true
 		h.holdNetwork(live.sidecar.networkName)
 		h.slots.occupy()
-		draining := h.hold(live.sandboxID)
-		h.placed(live.sandboxID, live.id)
+		holding := h.hold(live.sandboxID)
+		h.placed(holding, live.id)
 		if live.runnerID != "" {
 			h.track(live.id, live.runnerID)
 		}
-		left.taken = append(left.taken, taken{live: live, draining: draining})
+		left.taken = append(left.taken, taken{live: live, holding: holding})
 		h.log.Info("took over a running sandbox", "sandbox", live.id, "sandboxId", live.sandboxID, "runner", live.runnerID)
 	}
 
@@ -195,10 +200,10 @@ func (h *Host) superviseTaken(claiming, serving context.Context, taken []taken) 
 		workingCopy := h.adoptWorkingCopy(each.live, log)
 		h.sandboxes.Go(func() {
 			defer h.slots.give()
-			if kept := h.supervise(serving, claiming, each.live, each.draining, since, log); !kept {
+			if kept := h.supervise(serving, claiming, each.live, each.holding, since, log); !kept {
 				each.live.sidecar.close()
 				workingCopy.close(serving, log)
-				h.release(each.live.sandboxID)
+				h.release(each.holding)
 			} else {
 				workingCopy.stop()
 			}

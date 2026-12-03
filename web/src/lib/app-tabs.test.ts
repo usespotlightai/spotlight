@@ -56,6 +56,7 @@ const three: AppTabs = {
     },
   ],
   activeId: 'b',
+  split: null,
 };
 
 describe('moved', () => {
@@ -96,7 +97,7 @@ describe('closed', () => {
   });
 
   it('keeps the only tab open', () => {
-    const one: AppTabs = { tabs: [inbox], activeId: 'a' };
+    const one: AppTabs = { tabs: [inbox], activeId: 'a', split: null };
 
     expect(closed(one, 'a')).toBe(one);
   });
@@ -205,7 +206,11 @@ describe('tab history', () => {
   });
 
   it('moves only the tab with the given id', () => {
-    const split: AppTabs = { ...three, activeId: 'a', splitId: 'b' };
+    const split: AppTabs = {
+      ...three,
+      activeId: 'a',
+      split: { id: 'b', side: 'right' },
+    };
     const there = visited(split, insights, 'b');
     const earlier = back(there, 'b');
 
@@ -326,6 +331,7 @@ describe('storedTabs', () => {
         { id: 'new', path: here.path, title: null, back: [], forward: [] },
       ],
       activeId: 'new',
+      split: null,
     });
   });
 
@@ -397,16 +403,14 @@ describe('placed', () => {
   const split: AppTabs = {
     ...three,
     activeId: 'a',
-    splitId: 'b',
-    splitSide: 'right',
+    split: { id: 'b', side: 'right' },
   };
 
   it('shows a dropped tab on that side and focuses it', () => {
     expect(placed(three, 'c', 'right')).toEqual({
       tabs: three.tabs,
       activeId: 'c',
-      splitId: 'b',
-      splitSide: 'left',
+      split: { id: 'b', side: 'left' },
     });
     expect(panesOf(placed(three, 'c', 'left'))).toEqual({
       left: 'c',
@@ -449,7 +453,7 @@ describe('placed', () => {
     expect(placed(three, 'b', 'left')).toBe(three);
     expect(placed(three, 'x', 'right')).toBe(three);
 
-    const one: AppTabs = { tabs: [inbox], activeId: 'a' };
+    const one: AppTabs = { tabs: [inbox], activeId: 'a', split: null };
     expect(placed(one, 'a', 'right')).toBe(one);
   });
 });
@@ -458,14 +462,16 @@ describe('split view', () => {
   const split: AppTabs = {
     ...three,
     activeId: 'a',
-    splitId: 'b',
-    splitSide: 'right',
+    split: { id: 'b', side: 'right' },
   };
 
   it('focuses the other pane and keeps both panes where they are', () => {
     const next = focused(split, 'b');
 
-    expect(next).toMatchObject({ activeId: 'b', splitId: 'a' });
+    expect(next).toMatchObject({
+      activeId: 'b',
+      split: { id: 'a', side: 'left' },
+    });
     expect(panesOf(next)).toEqual(panesOf(split));
     expect(focused(split, 'c')).toBe(split);
   });
@@ -483,6 +489,7 @@ describe('split view', () => {
     expect(closed(split, 'a')).toEqual({
       tabs: [three.tabs[1], three.tabs[2]],
       activeId: 'b',
+      split: null,
     });
   });
 
@@ -490,11 +497,15 @@ describe('split view', () => {
     expect(closed(split, 'b')).toEqual({
       tabs: [three.tabs[0], three.tabs[2]],
       activeId: 'a',
+      split: null,
     });
   });
 
   it('keeps the split view when another tab closes or opens', () => {
-    expect(closed(split, 'c')).toMatchObject({ activeId: 'a', splitId: 'b' });
+    expect(closed(split, 'c')).toMatchObject({
+      activeId: 'a',
+      split: { id: 'b', side: 'right' },
+    });
     expect(panesOf(opened(split, 'd', '/w/acme/inbox'))).toEqual({
       left: 'd',
       right: 'b',
@@ -522,18 +533,19 @@ describe('withoutPane', () => {
   const split: AppTabs = {
     ...three,
     activeId: 'a',
-    splitId: 'b',
-    splitSide: 'right',
+    split: { id: 'b', side: 'right' },
   };
 
   it('gives the whole view to the other pane and keeps both tabs', () => {
     expect(withoutPane(split, 'right')).toEqual({
       tabs: three.tabs,
       activeId: 'a',
+      split: null,
     });
     expect(withoutPane(split, 'left')).toEqual({
       tabs: three.tabs,
       activeId: 'b',
+      split: null,
     });
   });
 

@@ -113,6 +113,8 @@ const ENDED_EARLY = [
 
 const PAIRING_STATE = 'finished' satisfies ReplayState;
 
+const PAIRED_REPEATS = 2;
+
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
 const repeatsOf = (
@@ -848,6 +850,25 @@ export class Replay extends EventRecorder {
       : DispatchPool.ofTeam(this.state.station.teamId);
   }
 
+  // The first two repeats of each task go out together, so a replay that its
+  // ceiling stops early still pairs the tasks it reached.
+  private get inDispatchOrder(): readonly ReplayEntry[] {
+    const order = new Map(
+      this.originals.map((each, at) => [each.value, at] as const),
+    );
+    const keyOf = (entry: ReplayEntry): readonly number[] => [
+      entry.repeat <= PAIRED_REPEATS ? 0 : entry.repeat,
+      order.get(entry.original.value) ?? 0,
+      entry.repeat,
+    ];
+
+    return [...this.state.entries].sort((one, other) => {
+      const [a, b] = [keyOf(one), keyOf(other)];
+
+      return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    });
+  }
+
   reserving(slots: readonly number[], runIds: () => RunId): Replay {
     if (
       !REPLAY_LIFECYCLE.can('reserve', this.state.state) ||
@@ -858,17 +879,24 @@ export class Replay extends EventRecorder {
 
     const free = [...slots];
     let occupying = this.occupying.length;
-    const entries = this.state.entries.map((each) => {
+    const picked = new Map<number, number>();
+
+    for (const each of this.inDispatchOrder) {
       const slot =
         each.isWaiting && this.fitsAnotherRun(occupying)
           ? free.shift()
           : undefined;
 
-      if (slot === undefined) {
-        return each;
+      if (slot !== undefined) {
+        occupying += 1;
+        picked.set(each.position, slot);
       }
-      occupying += 1;
-      return each.reserved(runIds(), slot);
+    }
+
+    const entries = this.state.entries.map((each) => {
+      const slot = picked.get(each.position);
+
+      return slot === undefined ? each : each.reserved(runIds(), slot);
     });
 
     return free.length === slots.length

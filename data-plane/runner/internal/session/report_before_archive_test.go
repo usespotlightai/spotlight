@@ -96,7 +96,7 @@ func TestJournalsAnArchiveThatFailsAfterTheReport(t *testing.T) {
 	if got := held.sentStep("archive"); !strings.HasPrefix(got, "Skipped: ") || !strings.Contains(got, "nowhere to store") {
 		t.Errorf("the sandbox journaled %q about the archive", got)
 	}
-	if len(written.completions) != 1 || written.completions[0].Failed {
+	if len(written.completions) != 1 || written.completions[0].Outcome.Failed() {
 		t.Errorf("the run reported %+v; a failed archive must not change the outcome", written.completions)
 	}
 	callOrder(t, written, "hold", "complete", "sandbox archive", "release")

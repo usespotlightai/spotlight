@@ -105,7 +105,7 @@ describe('CompleteRunHandler', () => {
     'run_1',
     'runner_1',
     0,
-    false,
+    'ended',
     undefined,
     {
       next: 'review',
@@ -147,7 +147,7 @@ describe('CompleteRunHandler', () => {
     const saved: Run[] = [];
 
     await completing(async (run) => void saved.push(run)).execute(
-      new CompleteRunCommand('run_1', 'runner_1', 0, false, undefined, {
+      new CompleteRunCommand('run_1', 'runner_1', 0, 'ended', undefined, {
         next: 'review',
         note: 'The retry already exists.',
         suggest: 'done',
@@ -198,7 +198,7 @@ describe('CompleteRunHandler', () => {
     await completing(async (run) => void saved.push(run), {
       files,
     }).execute(
-      new CompleteRunCommand('run_1', 'runner_1', 1, true, 'boom', {
+      new CompleteRunCommand('run_1', 'runner_1', 1, 'failed', 'boom', {
         next: 'review',
         attachments: ['file_light'],
       }),
@@ -230,16 +230,7 @@ describe('CompleteRunHandler', () => {
     const saved: Run[] = [];
 
     await completing(async (run) => void saved.push(run)).execute(
-      new CompleteRunCommand(
-        'run_1',
-        'runner_1',
-        130,
-        false,
-        undefined,
-        null,
-        null,
-        true,
-      ),
+      new CompleteRunCommand('run_1', 'runner_1', 130, 'stopped'),
     );
 
     expect(saved[0]?.outcome?.stopped).toBe(true);
@@ -251,13 +242,8 @@ describe('CompleteRunHandler', () => {
       'run_1',
       'runner_1',
       -1,
-      true,
+      'timed-out',
       "Sandbox stopped at the host's time limit. Time limit: 2h0m0s",
-      null,
-      null,
-      false,
-      false,
-      true,
     );
     const lastAttempt = () =>
       leased()
@@ -305,17 +291,36 @@ describe('CompleteRunHandler', () => {
     await expect(
       completing(async (run) => {
         throw new RunVersionConflictError(run.id.value);
-      }).execute(new CompleteRunCommand('run_1', 'runner_1', 0, false)),
+      }).execute(new CompleteRunCommand('run_1', 'runner_1', 0, 'ended')),
     ).rejects.toMatchObject({ kind: 'conflict' });
   });
 
   it('refuses a report from a runner that does not lease the run', async () => {
     await expect(
       completing(async () => {}).execute(
-        new CompleteRunCommand('run_1', 'runner_2', 0, false, undefined, {
+        new CompleteRunCommand('run_1', 'runner_2', 0, 'ended', undefined, {
           next: 'deploy',
         }),
       ),
     ).rejects.toMatchObject({ kind: 'conflict' });
+  });
+
+  it('refuses an outcome that does not fit its report, and saves nothing', async () => {
+    const saved: Run[] = [];
+
+    await expect(
+      completing(async (run) => void saved.push(run)).execute(
+        new CompleteRunCommand(
+          'run_1',
+          'runner_1',
+          -1,
+          'setup-failed',
+          'no checkout',
+          null,
+          'session_1',
+        ),
+      ),
+    ).rejects.toMatchObject({ kind: 'invalid' });
+    expect(saved).toEqual([]);
   });
 });

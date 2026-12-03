@@ -31,6 +31,10 @@ const toCalibration = (row: CalibrationRow): StationCalibration =>
     rubricVersion: RubricVersion.optional(row.rubricVersion),
     replayId: ReplayId.of(row.replayId),
     figures: figuresOf(row),
+    passRule: row.passRule && {
+      ...row.passRule,
+      claimsMet: [...row.passRule.claimsMet],
+    },
     measuredAt: row.measuredAt,
     version: row.version,
   });
@@ -42,6 +46,7 @@ const measureOf = (calibration: StationCalibration) => ({
   succeeded: calibration.figures.succeeded,
   pairedTasks: calibration.figures.pairedTasks,
   discordantTasks: calibration.figures.discordantTasks,
+  passRule: calibration.passRule,
   measuredAt: calibration.measuredAt,
 });
 

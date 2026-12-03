@@ -237,7 +237,7 @@ describe('runner pools (e2e)', () => {
       http()
         .post(`/api/runs/${runId}/completion`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ exitCode: 0, failed: false }),
+        .send({ exitCode: 0, outcome: 'ended' }),
   });
 
   beforeAll(async () => {
