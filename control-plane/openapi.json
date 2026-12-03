@@ -37134,6 +37134,31 @@
           "withinDays"
         ]
       },
+      "AddressedCorrectionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "corrections": {
+            "type": "number",
+            "example": 1,
+            "description": "The corrections of the pattern, all on one task"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/135",
+            "description": "The pull request of the corrected task that merged after its corrections"
+          },
+          "tasksSince": {
+            "type": "number",
+            "example": 5,
+            "description": "The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them"
+          }
+        },
+        "required": [
+          "corrections",
+          "pullRequest",
+          "tasksSince"
+        ]
+      },
       "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
@@ -37289,6 +37314,16 @@
                 "$ref": "#/components/schemas/CorrectionThresholdResponseDto"
               }
             ]
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -37315,7 +37350,8 @@
           "source",
           "historyCheck",
           "fix",
-          "threshold"
+          "threshold",
+          "addressed"
         ]
       },
       "CorrectionSource": {
@@ -38089,13 +38125,24 @@
             "items": {
               "$ref": "#/components/schemas/PatternTaskStationResponseDto"
             }
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set when the pull request of the corrected task possibly removed the cause, as on the pattern",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "title",
           "description",
           "stationId",
-          "stations"
+          "stations",
+          "addressed"
         ]
       },
       "FilePatternRequestDto": {

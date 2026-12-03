@@ -1,4 +1,5 @@
 import type {
+  AddressedCorrectionsDto,
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
@@ -496,6 +497,34 @@ class PatternBaseResponseDto {
   }
 }
 
+export class AddressedCorrectionsResponseDto {
+  @ApiProperty({
+    example: 1,
+    description: 'The corrections of the pattern, all on one task',
+  })
+  readonly corrections: number;
+
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/135',
+    description:
+      'The pull request of the corrected task that merged after its corrections',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({
+    example: 5,
+    description:
+      'The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them',
+  })
+  readonly tasksSince: number;
+
+  constructor(addressed: AddressedCorrectionsDto) {
+    this.corrections = addressed.corrections;
+    this.pullRequest = addressed.pullRequest;
+    this.tasksSince = addressed.tasksSince;
+  }
+}
+
 class CorrectionThresholdResponseDto {
   @ApiProperty({
     example: 3,
@@ -548,9 +577,20 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   })
   readonly threshold: CorrectionThresholdResponseDto;
 
+  @ApiProperty({
+    type: AddressedCorrectionsResponseDto,
+    nullable: true,
+    description:
+      'Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing',
+  })
+  readonly addressed: AddressedCorrectionsResponseDto | null;
+
   constructor(pattern: PatternFromCorrectionsDto) {
     super(pattern);
     this.threshold = new CorrectionThresholdResponseDto(pattern.threshold);
+    this.addressed = pattern.addressed
+      ? new AddressedCorrectionsResponseDto(pattern.addressed)
+      : null;
     this.historyCheck = pattern.historyCheck
       ? new HistoryCheckResponseDto(pattern.historyCheck)
       : null;
@@ -1150,6 +1190,14 @@ export class PatternTaskDraftResponseDto {
   })
   readonly stations: PatternTaskStationResponseDto[];
 
+  @ApiProperty({
+    type: AddressedCorrectionsResponseDto,
+    nullable: true,
+    description:
+      'Set when the pull request of the corrected task possibly removed the cause, as on the pattern',
+  })
+  readonly addressed: AddressedCorrectionsResponseDto | null;
+
   constructor(draft: PatternTaskDraftDto) {
     this.title = draft.title;
     this.description = draft.description;
@@ -1157,5 +1205,8 @@ export class PatternTaskDraftResponseDto {
     this.stations = draft.stations.map(
       (each) => new PatternTaskStationResponseDto(each),
     );
+    this.addressed = draft.addressed
+      ? new AddressedCorrectionsResponseDto(draft.addressed)
+      : null;
   }
 }

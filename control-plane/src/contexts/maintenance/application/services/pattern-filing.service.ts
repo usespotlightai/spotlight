@@ -5,12 +5,14 @@ import type {
 } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import { addressedOf } from '@maintenance/application/services/addressed-patterns';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
 import {
   ensureFilesTask,
   ensureTaskChangeFits,
@@ -66,6 +68,7 @@ export interface TaskDraft {
   readonly description: string;
   readonly station: MaintainedStation | null;
   readonly stations: readonly MaintainedStation[];
+  readonly addressed: AddressedCorrections | null;
 }
 
 type Filing =
@@ -93,13 +96,19 @@ export class PatternFiling {
 
     ensureFilesTask(pattern.filesTo);
 
-    const { title, description } = await this.briefOf(pattern, line.source);
+    const addressed = await addressedOf(this.work, pattern);
+    const { title, description } = await this.briefOf(
+      pattern,
+      line.source,
+      addressed,
+    );
 
     return {
       title,
       description,
       station: line.station,
       stations: line.stations,
+      addressed,
     };
   }
 
@@ -230,7 +239,11 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const brief = await this.briefOf(pattern, line.source);
+    const brief = await this.briefOf(
+      pattern,
+      line.source,
+      await addressedOf(this.work, pattern),
+    );
     const taskId = await this.work.file({
       lineId: pattern.lineId,
       stationId: station.id,
@@ -246,6 +259,7 @@ export class PatternFiling {
   private async briefOf(
     pattern: Pattern,
     source: ConfigSource | null,
+    addressed: AddressedCorrections | null,
   ): Promise<{
     title: string;
     description: string;
@@ -285,6 +299,7 @@ export class PatternFiling {
         corrections,
         await this.taskNamesOf(corrections),
         source,
+        addressed,
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };
