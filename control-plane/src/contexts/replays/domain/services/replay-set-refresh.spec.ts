@@ -272,6 +272,31 @@ describe('refreshOf', () => {
     expect(added(changes)).toEqual(['run_1']);
   });
 
+  it('lets go of a kept run that asked a person, and keeps one the line may still fit again', () => {
+    const changes = refreshing(
+      setOf([entry('run_1', NOW), entry('run_2', NOW)]),
+      [
+        {
+          ...recent('run_1'),
+          unreplayableReason: 'asked-a-person',
+          reason:
+            'It asked a person and went on with their answer, which a replay cannot give.',
+        },
+        {
+          ...recent('run_2'),
+          unreplayableReason: 'repository-missing',
+          reason: 'It ran without repository acme/web, which the line has now.',
+        },
+        recent('run_3'),
+      ],
+      NO_OUTCOMES,
+      NOW,
+    );
+
+    expect(removed(changes)).toEqual(['run_1']);
+    expect(added(changes)).toEqual(['run_3']);
+  });
+
   it('lets go of a run whose task a reflection blamed, and never takes that task back', () => {
     const changes = refreshing(
       setOf([

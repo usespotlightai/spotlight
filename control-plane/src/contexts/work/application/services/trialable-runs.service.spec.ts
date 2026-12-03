@@ -74,6 +74,7 @@ const RAN: TaskRunFacts = {
   briefed: true,
   reviewing: null,
   taskExists: true,
+  askedAPerson: false,
   title: 'Drain the queue',
 };
 
@@ -119,6 +120,15 @@ describe('TrialableRuns', () => {
     await expect(
       summaryOf(factsOf(['api', 'web']), lineWith('acme/api')),
     ).resolves.toMatchObject({ untrialableReason: 'repository-gone' });
+  });
+
+  it('leaves out a run that asked a person and went on with their answer', async () => {
+    await expect(
+      summaryOf(factsOf(['api']), lineWith('acme/api'), {
+        ...RAN,
+        askedAPerson: true,
+      }),
+    ).resolves.toMatchObject({ untrialableReason: 'asked-a-person' });
   });
 
   it('compares a review run only with the repository it reviewed', async () => {

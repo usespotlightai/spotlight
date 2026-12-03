@@ -7,7 +7,10 @@ import type {
   TrialFactsPort,
 } from '@work/application/ports/trial-facts.port';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
-import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
+import {
+  task,
+  taskNote,
+} from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 
 @Injectable()
@@ -30,6 +33,8 @@ export class DrizzleTrialFacts implements TrialFactsPort {
         reviewing: sql<string | null>`${dispatch.briefedTask}->>'reviewing'`,
         liveTask: task.id,
         title: task.title,
+        // askedAPersonIn, read in the query.
+        askedAPerson: sql<boolean>`exists (select 1 from ${taskNote} where ${taskNote.runId} = ${dispatch.id} and ${taskNote.kind} = 'asked')`,
       })
       .from(dispatch)
       .leftJoin(task, eq(task.id, dispatch.taskId))
@@ -55,6 +60,7 @@ export class DrizzleTrialFacts implements TrialFactsPort {
                   reviewing: row.reviewing,
                   taskExists: row.liveTask !== null,
                   title: row.title,
+                  askedAPerson: row.askedAPerson,
                 },
               ] as const,
             ]

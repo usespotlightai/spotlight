@@ -19,6 +19,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -84,6 +85,47 @@ describe('ReplayCalibrations', () => {
       succeeded: 20,
       pairedTasks: 12,
       discordantTasks: 0,
+    });
+  });
+
+  it('keeps the pass threshold the verdicts on the accepted tasks point to, beside the one the judge used', async () => {
+    const claims = ['Does the task.', 'Says what it tested.'];
+
+    await memory.replayRepository.add(
+      replayedAs(
+        replayFor(SET, 'replay_live', LIVE.id.value, null, true, 2),
+        () => 'completed',
+        1,
+        'USD',
+        (original) =>
+          JudgeVerdict.of({
+            reference: true,
+            claimResults: [
+              true,
+              !['original_0', 'original_1'].includes(original),
+            ],
+            claims,
+            passThreshold: 1,
+            model: 'judge/model',
+            reasons: [],
+            guidance: null,
+          }),
+      ),
+    );
+
+    await calibrationsFor(memory, suppliers, REFUSING).replayEnded(
+      endedOf('replay_live'),
+    );
+
+    const [kept] = memory.calibrations.values();
+
+    expect(kept.figures).toMatchObject({ runs: 24, succeeded: 20 });
+    expect(kept.passRule).toEqual({
+      claims: 2,
+      matchedRuns: 24,
+      claimsMet: [24, 20],
+      passThreshold: 0.5,
+      succeededAtThreshold: 24,
     });
   });
 

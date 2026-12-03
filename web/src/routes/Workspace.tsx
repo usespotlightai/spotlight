@@ -58,7 +58,7 @@ export function Workspace({ pages }: WorkspaceProps) {
     <AppTabStrip
       tabs={tabs.tabs}
       activeId={tabs.activeId}
-      splitId={narrow ? undefined : tabs.splitId}
+      splitId={narrow ? null : tabs.splitId}
       onSelect={tabs.select}
       onClose={tabs.close}
       canGoBack={tabs.canGoBack}

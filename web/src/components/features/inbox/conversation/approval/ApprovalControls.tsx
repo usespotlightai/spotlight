@@ -1,33 +1,33 @@
 import { ApprovalDecision } from '@/components/features/inbox/conversation/approval/ApprovalDecision';
 import { ApprovalDismissal } from '@/components/features/inbox/conversation/approval/ApprovalDismissal';
 import { ApprovalEditControls } from '@/components/features/inbox/conversation/approval/ApprovalEditControls';
-import type { Approval, ApprovalAnswer, ApprovalMode } from '@/lib/approval';
+import type { Approval, ApprovalAnswer } from '@/lib/approval';
+import type {
+  ApprovalCard,
+  ApprovalCardEvent,
+} from '@/lib/approval-card-machine';
 import { nonEmpty } from '@/lib/non-empty';
 
 type ApprovalControlsProps = {
   approval: Approval;
-  mode: ApprovalMode;
+  card: ApprovalCard;
   pending: boolean;
   onlyFor: string | null;
   blank: boolean;
   keyed: boolean;
-  reason: string;
-  onReason: (reason: string) => void;
-  onMode: (mode: ApprovalMode) => void;
+  onEvent: (event: ApprovalCardEvent) => void;
   onApproveEdited: () => void;
   onDecide?: (answer: ApprovalAnswer) => void;
 };
 
 export function ApprovalControls({
   approval,
-  mode,
+  card,
   pending,
   onlyFor,
   blank,
   keyed,
-  reason,
-  onReason,
-  onMode,
+  onEvent,
   onApproveEdited,
   onDecide,
 }: ApprovalControlsProps) {
@@ -35,44 +35,43 @@ export function ApprovalControls({
     return null;
   }
 
-  if (mode === 'editing') {
-    return (
-      <ApprovalEditControls
-        approval={approval}
-        pending={pending}
-        blank={blank}
-        keyed={keyed}
-        onApprove={onApproveEdited}
-        onCancel={() => onMode('viewing')}
-      />
-    );
+  switch (card.mode) {
+    case 'editing':
+      return (
+        <ApprovalEditControls
+          approval={approval}
+          pending={pending}
+          blank={blank}
+          keyed={keyed}
+          onApprove={onApproveEdited}
+          onCancel={() => onEvent({ type: 'cancel' })}
+        />
+      );
+    case 'dismissing':
+      return (
+        <ApprovalDismissal
+          approval={approval}
+          pending={pending}
+          reason={card.reason}
+          onReason={(reason) => onEvent({ type: 'reasoned', reason })}
+          onDismiss={() => onDecide({ approve: false, body: card.reason })}
+          onCancel={() => onEvent({ type: 'cancel' })}
+        />
+      );
+    case 'viewing':
+      return (
+        <ApprovalDecision
+          approval={approval}
+          pending={pending}
+          onlyFor={onlyFor}
+          keyed={keyed}
+          onApprove={
+            nonEmpty(onlyFor)
+              ? undefined
+              : () => onDecide({ approve: true, body: '' })
+          }
+          onDismiss={() => onEvent({ type: 'dismiss' })}
+        />
+      );
   }
-
-  if (mode === 'dismissing') {
-    return (
-      <ApprovalDismissal
-        approval={approval}
-        pending={pending}
-        reason={reason}
-        onReason={onReason}
-        onDismiss={() => onDecide({ approve: false, body: reason })}
-        onCancel={() => onMode('viewing')}
-      />
-    );
-  }
-
-  return (
-    <ApprovalDecision
-      approval={approval}
-      pending={pending}
-      onlyFor={onlyFor}
-      keyed={keyed}
-      onApprove={
-        nonEmpty(onlyFor)
-          ? undefined
-          : () => onDecide({ approve: true, body: '' })
-      }
-      onDismiss={() => onMode('dismissing')}
-    />
-  );
 }

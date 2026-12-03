@@ -88,7 +88,7 @@ func TestAnAssistSessionSubmitsOneResultAndDoesNothingElse(t *testing.T) {
 		t.Errorf("an assist session decided %+v, remembered %+v, proposed %+v and caused %+v",
 			written.decided, written.remembered, written.proposed, written.caused)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }
@@ -245,7 +245,7 @@ func TestAnAssistFileThatEscapesItsFolderFailsTheSetup(t *testing.T) {
 			if output := agentOutput(t, written); output != "" {
 				t.Errorf("the agent started and wrote %q", output)
 			}
-			if written.done == nil || !written.done.Failed {
+			if written.done == nil || !written.done.Outcome.Failed() {
 				t.Errorf("completion %+v", written.done)
 			}
 			if _, err := os.Stat(filepath.Join(root, ".spotlight", "notes.md")); err == nil {

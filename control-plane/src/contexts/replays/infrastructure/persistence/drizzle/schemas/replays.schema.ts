@@ -149,6 +149,14 @@ export interface StoredSkippedHook {
   readonly because: string;
 }
 
+export interface StoredPassRule {
+  readonly claims: number;
+  readonly matchedRuns: number;
+  readonly claimsMet: readonly number[];
+  readonly passThreshold: number | null;
+  readonly succeededAtThreshold: number | null;
+}
+
 export interface StoredEntryReason {
   readonly code: string;
   readonly detail: string | null;
@@ -1052,6 +1060,7 @@ export const stationCalibration = pgTable(
     succeeded: integer('succeeded').notNull(),
     pairedTasks: integer('paired_tasks').notNull(),
     discordantTasks: integer('discordant_tasks').notNull(),
+    passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
     version: integer('version').notNull().default(0),
   },
