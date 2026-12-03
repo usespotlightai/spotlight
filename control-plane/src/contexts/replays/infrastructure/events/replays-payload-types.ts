@@ -7,6 +7,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
+import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCeilingReached } from '@replays/domain/events/replay-ceiling-reached.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
@@ -220,5 +221,6 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ConfigPullRequestFailed,
   ConfigPullRequestReopened,
   ConfigPullRequestMerged,
+  ConfigPullRequestReverted,
   ConfigPullRequestClosed,
 ] as const;

@@ -24,6 +24,7 @@ import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
+import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -88,6 +89,8 @@ const clock = new ShiftedClock();
 
 const searches: SearchRoute[] = [];
 
+const progresses = new SearchProgresses();
+
 const routes: RoutesPort = {
   search: async (route) => {
     searches.push(route);
@@ -95,7 +98,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
-  progress: async () => ({ state: 'searching' }),
+  progress: async () => progresses.progress(),
   withdraw: async () => undefined,
 };
 
@@ -324,9 +327,15 @@ describe('maintenance from usage', () => {
     expect(detail).toMatchObject({ source: 'usage' });
     expect(detail).not.toHaveProperty('corrections');
 
-    const filed = await filedNow(surfaced.id);
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
-    expect(filed.pattern).toMatchObject({
+    expect((await filedNow(surfaced.id)).pattern).toMatchObject({
+      state: 'fixing',
+      fixingSince: null,
+      settling: null,
+    });
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const filed = await usagePattern();
+    const fixedAt = Date.parse(filed.fixingSince ?? '');
+    expect(filed).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
       settling: {
@@ -388,9 +397,9 @@ describe('maintenance from usage', () => {
     expect(reopened.summary).toContain('$1.50 per accepted run');
 
     clock.shifted(HOUR_MS);
-    const fixedAgain = Date.parse(
-      (await filedNow(reopened.id)).pattern.fixingSince ?? '',
-    );
+    await filedNow(reopened.id);
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const fixedAgain = Date.parse((await usagePattern()).fixingSince ?? '');
     await ran(
       10,
       0.3,

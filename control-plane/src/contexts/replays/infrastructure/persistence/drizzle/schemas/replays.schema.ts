@@ -787,6 +787,12 @@ export const configPullRequest = pgTable(
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
     dueAt: timestamptz('due_at'),
+    // Once merged: when, when the station first ran the proposed config, and when and how it was undone (reverted_by is null when an apply brought back the config it was based on).
+    mergedAt: timestamptz('merged_at'),
+    appliedAt: timestamptz('applied_at'),
+    revertedAt: timestamptz('reverted_at'),
+    revertedBy: text('reverted_by'),
+    revertReason: text('revert_reason'),
     createdAt: timestamptz('created_at').notNull(),
     updatedAt: timestamptz('updated_at').notNull(),
     version: integer('version').notNull().default(0),
@@ -795,6 +801,10 @@ export const configPullRequest = pgTable(
     check(
       'config_pull_request_retries_not_negative',
       sql`${table.retries} >= 0`,
+    ),
+    check(
+      'config_pull_request_merge_followed',
+      sql`(${table.state} = 'merged') = (${table.mergedAt} is not null) and (${table.state} = 'merged' or (${table.appliedAt} is null and ${table.revertedAt} is null)) and (${table.revertedAt} is not null or (${table.revertedBy} is null and ${table.revertReason} is null))`,
     ),
     uniqueIndex('config_pull_request_candidate_idx').on(
       table.searchId,
@@ -814,6 +824,9 @@ export const configPullRequest = pgTable(
     uniqueIndex('config_pull_request_open_station_idx')
       .on(table.stationId)
       .where(sql`${table.open}`),
+    index('config_pull_request_merged_line_idx')
+      .on(table.lineId)
+      .where(sql`${table.state} = 'merged' and ${table.revertedAt} is null`),
     index('config_pull_request_check_idx')
       .on(table.checkedAt)
       .where(sql`${table.state} = 'opened'`),

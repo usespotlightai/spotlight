@@ -181,7 +181,7 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
   return [
     '## The last fix was reverted',
     [
-      `${fixed}, and a person reverted that change in ${revert.by.value}, so the pattern is not fixed.`,
+      `${fixed}, and ${revert.by === null ? 'an apply brought back the station config from before that change' : `a person reverted that change in ${revert.by.value}`}, so the pattern is not fixed.`,
       why,
       'Do not make that change again. Find out why it was reverted, and remove the cause another way.',
     ].join('\n'),

@@ -25,6 +25,14 @@ export interface ClosedPullRequest extends HostPullRequestEvent {
   readonly merged: boolean;
 }
 
+export interface RevertedPullRequest extends HostPullRequestEvent {
+  readonly revertedBy: PullRequestUrl;
+  readonly reason: string | null;
+}
+
+// How long after a merge Spotlight watches for an apply that brings back the config from before it.
+const REVERT_WATCHED_FOR_MS = 90 * 24 * 60 * 60 * 1000;
+
 const keyOf = (event: HostPullRequestEvent): HostPullRequestKey | null =>
   event.pullRequest.number === null
     ? null
@@ -43,10 +51,23 @@ export class FollowConfigPullRequests {
   ) {}
 
   closedOnHost(closed: ClosedPullRequest): Promise<void> {
-    return this.changed(closed, (pullRequest) =>
-      pullRequest.recordHostClose({
+    return this.changed(closed, async (pullRequest) => {
+      const next = pullRequest.recordHostClose({
         merged: closed.merged,
         at: closed.at ?? this.clock.now(),
+      });
+
+      return next.current === 'merged' ? this.liveSeen(next) : next;
+    });
+  }
+
+  // A person reverted a merged config pull request on GitHub.
+  revertedOnHost(reverted: RevertedPullRequest): Promise<void> {
+    return this.changed(reverted, (pullRequest) =>
+      pullRequest.reverted({
+        at: reverted.at ?? this.clock.now(),
+        by: reverted.revertedBy,
+        reason: reverted.reason,
       }),
     );
   }
@@ -69,6 +90,25 @@ export class FollowConfigPullRequests {
     for (const each of await this.pullRequests.openedOnLine(lineId)) {
       await this.check(each.id);
     }
+
+    for (const each of await this.pullRequests.mergedOnLine(
+      lineId,
+      new Date(this.clock.now().getTime() - REVERT_WATCHED_FOR_MS),
+    )) {
+      await this.transaction.inTransaction(async () => {
+        const pullRequest = await this.pullRequests.find(each.id);
+
+        if (!pullRequest) {
+          return;
+        }
+
+        const next = await this.liveSeen(pullRequest);
+
+        if (next !== pullRequest) {
+          await this.pullRequests.save(next);
+        }
+      });
+    }
   }
 
   check(id: ConfigPullRequestId): Promise<void> {
@@ -90,6 +130,15 @@ export class FollowConfigPullRequests {
         await this.pullRequests.save(checked);
       }
     });
+  }
+
+  private async liveSeen(
+    pullRequest: ConfigPullRequest,
+  ): Promise<ConfigPullRequest> {
+    const { lineId, stationId } = pullRequest.station;
+    const live = await this.configs.live(lineId, stationId);
+
+    return pullRequest.liveSeen(live?.fingerprint ?? null, this.clock.now());
   }
 
   private async changed(

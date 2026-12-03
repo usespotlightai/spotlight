@@ -5,6 +5,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
+import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -66,6 +67,13 @@ export interface HostClose {
   readonly at: Date;
 }
 
+// How a merged config pull request was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
+export interface ConfigPullRequestRevert {
+  readonly at: Date;
+  readonly by: PullRequestUrl | null;
+  readonly reason: string | null;
+}
+
 export interface HostPullRequest {
   readonly repository: Repository;
   readonly number: number;
@@ -99,6 +107,10 @@ interface State {
   readonly retries: number;
   readonly lastCommit: CommitSha | null;
   readonly dueAt: Date | null;
+  // Once merged: when, when the station first took the config it proposed, and how it was undone.
+  readonly mergedAt: Date | null;
+  readonly appliedAt: Date | null;
+  readonly revert: ConfigPullRequestRevert | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly version: number;
@@ -149,6 +161,9 @@ export class ConfigPullRequest extends EventRecorder {
       branch: ConfigPullRequest.branchFor(input.searchId, input.candidateName),
       createdAt: input.at,
       lastCommit: null,
+      mergedAt: null,
+      appliedAt: null,
+      revert: null,
       version: 0,
       ...ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
     });
@@ -217,6 +232,16 @@ export class ConfigPullRequest extends EventRecorder {
       throw new InconsistentStateError(
         AGGREGATE,
         'is due to be tried when, and only when, it is opening or closing',
+      );
+    }
+    if (
+      (current === 'merged') !== (state.mergedAt !== null) ||
+      (current !== 'merged' &&
+        (state.appliedAt !== null || state.revert !== null))
+    ) {
+      throw new InconsistentStateError(
+        AGGREGATE,
+        'knows when it merged, took effect or was undone only once merged',
       );
     }
     return new ConfigPullRequest(state);
@@ -369,6 +394,18 @@ export class ConfigPullRequest extends EventRecorder {
 
   get dueAt(): Date | null {
     return this.state.dueAt;
+  }
+
+  get mergedAt(): Date | null {
+    return this.state.mergedAt;
+  }
+
+  get appliedAt(): Date | null {
+    return this.state.appliedAt;
+  }
+
+  get revert(): ConfigPullRequestRevert | null {
+    return this.state.revert;
   }
 
   get createdAt(): Date {
@@ -531,6 +568,45 @@ export class ConfigPullRequest extends EventRecorder {
     return reopened;
   }
 
+  // The live config of a merged pull request's station: the first time it is the proposed config, the change took effect; once it did, a live config back at the one it was based on undoes it.
+  liveSeen(live: StationFingerprint | null, at: Date): ConfigPullRequest {
+    const { state, basedOn, proposing, appliedAt, revert } = this.state;
+
+    if (state !== 'merged' || revert !== null || !live || !proposing) {
+      return this;
+    }
+
+    if (live.equals(proposing)) {
+      return appliedAt === null ? this.with({ appliedAt: at }) : this;
+    }
+
+    return appliedAt !== null && basedOn?.equals(live)
+      ? this.reverted({ at, by: null, reason: null })
+      : this;
+  }
+
+  reverted(revert: ConfigPullRequestRevert): ConfigPullRequest {
+    if (this.state.state !== 'merged' || this.state.revert !== null) {
+      return this;
+    }
+
+    const { station } = this.state;
+    const reverted = this.with({ revert, updatedAt: revert.at });
+
+    reverted.record(
+      new ConfigPullRequestReverted(
+        this.state.id,
+        station.workspaceId,
+        station.teamId,
+        station.stationId,
+        revert.by,
+        revert.at,
+      ),
+    );
+
+    return reverted;
+  }
+
   checked(at: Date): ConfigPullRequest {
     this.mustBe('opened');
 
@@ -546,6 +622,7 @@ export class ConfigPullRequest extends EventRecorder {
         closedBecause: null,
         closeFailure: null,
         dueAt: null,
+        mergedAt: close.at,
         updatedAt: close.at,
       });
 

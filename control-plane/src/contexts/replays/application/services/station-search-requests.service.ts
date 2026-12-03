@@ -1,6 +1,7 @@
 import type {
   StationSearchAsk,
   StationSearchProgress,
+  StationSearchPullRequest,
   StationSearchRequest,
   StationSearchRequestOutcome,
   StationSearchRequestsPort,
@@ -8,10 +9,13 @@ import type {
 } from '@replays/application/ports/station-search-requests.port';
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { searchAskProgressOf } from '@replays/domain/services/search-ask-progress';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -19,10 +23,68 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+// A pick whose pull request Spotlight has not opened yet reads as open.
+const pullRequestOf = (
+  pullRequest: ConfigPullRequest | null,
+): StationSearchPullRequest => {
+  const url = pullRequest?.url?.value ?? null;
+
+  if (!pullRequest) {
+    return { state: 'open', url };
+  }
+
+  const { repository, path, mergedAt, revert } = pullRequest;
+
+  switch (pullRequest.current) {
+    case 'merged':
+      if (url === null || !repository || !path || !mergedAt) {
+        throw new InconsistentStateError(
+          'config pull request',
+          'merged without its link, file or merge time',
+        );
+      }
+
+      return {
+        state: 'merged',
+        url,
+        repository: repository.value,
+        path,
+        mergedAt,
+        revert: revert && {
+          at: revert.at,
+          by: revert.by?.value ?? null,
+          reason: revert.reason,
+        },
+      };
+    case 'closed':
+      return {
+        state: 'closed',
+        url,
+        reason: SearchResultWording.pullRequestEnded(
+          url,
+          pullRequest.closedBecause ?? 'by-person',
+        ),
+      };
+    case 'failed':
+      return {
+        state: 'closed',
+        url,
+        reason: SearchResultWording.pullRequestEnded(url, {
+          failure: pullRequest.reason?.message ?? 'GitHub refused it.',
+        }),
+      };
+    case 'opening':
+    case 'opened':
+    case 'closing':
+      return { state: 'open', url };
+  }
+};
+
 export class StationSearchRequests implements StationSearchRequestsPort {
   constructor(
     private readonly tests: StationChangeTests,
     private readonly searches: SearchRepository,
+    private readonly pullRequests: ConfigPullRequestRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -66,12 +128,26 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       ask.name,
     );
 
-    return progress.state === 'ended'
-      ? {
+    switch (progress.state) {
+      case 'ended':
+        return {
           state: 'ended',
           reason: SearchResultWording.endedWithoutChange(progress.end),
-        }
-      : { state: progress.state };
+        };
+      case 'proposed':
+        return {
+          state: 'proposed',
+          pullRequest: pullRequestOf(
+            await this.pullRequests.forCandidate(
+              progress.searchId,
+              progress.candidateId,
+            ),
+          ),
+        };
+      case 'searching':
+      case 'gone':
+        return { state: progress.state };
+    }
   }
 
   async withdraw(withdrawal: StationSearchWithdrawal): Promise<void> {

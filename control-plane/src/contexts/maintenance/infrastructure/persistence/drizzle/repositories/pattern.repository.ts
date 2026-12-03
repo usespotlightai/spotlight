@@ -37,7 +37,19 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
 type MemberRow = typeof patternMember.$inferSelect;
@@ -203,14 +215,27 @@ const patternOf = (row: Row, members: readonly MemberRow[]): Pattern =>
             unappliedParts: row.configFixUnappliedParts,
           },
     fixRevert:
-      row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
-        ? {
+      row.fixRevertedAt === null
+        ? null
+        : {
             at: row.fixRevertedAt,
-            by: PullRequestUrl.of(row.fixRevertedBy),
+            by: nonEmpty(row.fixRevertedBy)
+              ? PullRequestUrl.of(row.fixRevertedBy)
+              : null,
             reason: row.fixRevertReason,
             fix: nonEmpty(row.fixRevertedPullRequest)
               ? PullRequestUrl.of(row.fixRevertedPullRequest)
               : null,
+          },
+    searchFix:
+      nonEmpty(row.searchFixPullRequest) && row.searchFixMergedAt !== null
+        ? {
+            pullRequest: PullRequestUrl.of(row.searchFixPullRequest),
+            mergedAt: row.searchFixMergedAt,
+            verdict: row.searchFixVerdict && {
+              ...row.searchFixVerdict,
+              at: new Date(row.searchFixVerdict.at),
+            },
           }
         : null,
     fixProofs: row.fixProofs.map((each) => ({
@@ -320,11 +345,19 @@ const columnsOf = (written: Pattern) => {
       : null,
     configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
     fixRevertedAt: written.fixRevert?.at ?? null,
-    fixRevertedBy: written.fixRevert?.by.value ?? null,
+    fixRevertedBy: written.fixRevert?.by?.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
+      : null,
+    searchFixPullRequest: written.searchFix?.pullRequest.value ?? null,
+    searchFixMergedAt: written.searchFix?.mergedAt ?? null,
+    searchFixVerdict: written.searchFix?.verdict
+      ? {
+          ...written.searchFix.verdict,
+          at: written.searchFix.verdict.at.toISOString(),
+        }
       : null,
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
@@ -435,12 +468,30 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
+  followingSearches(
+    mergedSince: Date,
+    workspaceId?: WorkspaceId,
+  ): Promise<Pattern[]> {
     return this.where(
       and(
-        eq(pattern.workspaceId, workspaceId.value),
-        eq(pattern.state, 'fixing'),
+        workspaceId ? eq(pattern.workspaceId, workspaceId.value) : undefined,
         eq(pattern.routeKind, 'search'),
+        or(
+          eq(pattern.state, 'fixing'),
+          and(
+            eq(pattern.state, 'resolved'),
+            gte(pattern.searchFixMergedAt, mergedSince),
+          ),
+        ),
+      ),
+    );
+  }
+
+  awaitingChangeVerdict(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        isNotNull(pattern.searchFixPullRequest),
+        isNull(pattern.searchFixVerdict),
       ),
     );
   }

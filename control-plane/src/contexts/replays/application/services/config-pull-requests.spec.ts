@@ -770,6 +770,57 @@ describe('following a config pull request after it opened', () => {
     expect(only()).toMatchObject({ current: 'merged', closedBecause: null });
   });
 
+  it('records when the station took a merged config, and that an apply bringing back the config it was based on undid it (B2)', async () => {
+    await opened();
+    liveIs(PROPOSED);
+    await closedOnHost(true);
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      mergedAt: later(100),
+      appliedAt: now,
+      revert: null,
+    });
+
+    liveIs(StationFingerprint.of('c'.repeat(64)));
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(only().revert).toBeNull();
+
+    liveIs(FINGERPRINT);
+    await following().lineChanged(STATION_VIEW.lineId);
+
+    expect(only().revert).toEqual({ at: now, by: null, reason: null });
+    expect(
+      await pullRequests.mergedOnLine(STATION_VIEW.lineId, later(0)),
+    ).toEqual([]);
+  });
+
+  it('records a revert pull request of a merged config pull request on GitHub, and none of one still open (B2)', async () => {
+    const revertedBy = PullRequestUrl.of(
+      'https://github.com/acme/platform/pull/9',
+    );
+    const reverted = () =>
+      following().revertedOnHost({
+        ...onHost({ hostId: null }),
+        revertedBy,
+        reason: 'Builds broke',
+      });
+
+    await opened();
+    await reverted();
+
+    expect(only()).toMatchObject({ current: 'opened', revert: null });
+
+    await closedOnHost(true);
+    await reverted();
+
+    expect(only()).toMatchObject({
+      current: 'merged',
+      revert: { at: later(100), by: revertedBy, reason: 'Builds broke' },
+    });
+  });
+
   it('matches GitHub by workspace and GitHub id, or by repository in any case and number without an id', async () => {
     await opened();
     await closedOnHost(false, { workspaceId: 'workspace_other' });

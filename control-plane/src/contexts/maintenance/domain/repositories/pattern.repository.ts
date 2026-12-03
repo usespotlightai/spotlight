@@ -22,7 +22,13 @@ export interface PatternRepository {
   withTask(taskId: TaskId): Promise<Pattern[]>;
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;
-  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]>;
+  // Patterns filed to a station search that still follow it: fixing, or resolved once its config change merged since mergedSince, of one workspace or of all.
+  followingSearches(
+    mergedSince: Date,
+    workspaceId?: WorkspaceId,
+  ): Promise<Pattern[]>;
+  // Patterns whose search's config change merged and has no before/after verdict yet.
+  awaitingChangeVerdict(): Promise<Pattern[]>;
   add(pattern: Pattern): Promise<void>;
   save(pattern: Pattern): Promise<void>;
   ofTeam(teamId: TeamId): Promise<Pattern[]>;

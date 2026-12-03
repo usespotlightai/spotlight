@@ -1,5 +1,9 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
-import type { RoutesPort } from '@maintenance/application/ports/routes.port';
+import type {
+  RoutesPort,
+  SearchPullRequest,
+} from '@maintenance/application/ports/routes.port';
+import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -12,6 +16,11 @@ import type {
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  CHANGE_FOLLOWED_FOR_MS,
+  CHANGE_VERDICT_WINDOW_MS,
+  changeVerdictOf,
+} from '@maintenance/domain/services/config-change-verdict';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -24,6 +33,9 @@ const SWEEP_EVERY_MS = 60 * 60 * 1000;
 
 // How long after the outbox recorded that a pull request closed Spotlight lets the outbox deliver the event again when GitHub does not send the files of the fix. The outbox's retries reach past it, so the last ones follow the fix without checking its config, rather than leave the pattern unfollowed.
 const CONFIG_FILES_RETRIED_WITHIN_MS = 3 * 60 * 1000;
+
+const UNDONE_BY_APPLY =
+  'An apply brought back the station config from before the change.';
 
 export class FollowThrough implements PendingJobsPort {
   readonly name = 'Pattern follow-through';
@@ -39,6 +51,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly configs: StationConfigChecks,
     private readonly lines: LinesPort,
     private readonly filing: PatternFiling,
+    private readonly runCounts: RunCountsPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -131,14 +144,17 @@ export class FollowThrough implements PendingJobsPort {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
 
-  // A search of the workspace came to its result: each pattern that went to one and whose search ended without a config change waits for the team again.
-  // A pattern a person changed meanwhile is left to them; the others still go back.
+  // A search of the workspace came to its result, or the config pull request of one merged, closed or was undone: each pattern that went to one follows it.
+  // A pattern a person changed meanwhile is left to them; the others still follow.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
-    for (const pattern of await this.patterns.fixingBySearch(workspaceId)) {
-      const ended = await this.searchEnded(pattern);
+    for (const pattern of await this.patterns.followingSearches(
+      this.followedSince(),
+      workspaceId,
+    )) {
+      const followed = await this.searchFollowed(pattern);
 
-      if (ended !== pattern) {
-        await this.savedUnlessChanged(ended);
+      if (followed !== pattern) {
+        await this.savedUnlessChanged(followed);
       }
     }
   }
@@ -169,12 +185,34 @@ export class FollowThrough implements PendingJobsPort {
       const next = (
         await this.configRead(
           await this.handFixDated(
-            await this.fixRevertedEarlier(await this.searchEnded(pattern)),
+            await this.fixRevertedEarlier(await this.searchFollowed(pattern)),
             now,
           ),
           now,
         )
       ).quiet(now);
+
+      if (next !== pattern) {
+        await this.savedUnlessChanged(next);
+      }
+    }
+
+    // A merged config change can be undone after its pattern resolved.
+    for (const pattern of await this.patterns.followingSearches(
+      this.followedSince(),
+    )) {
+      const next =
+        pattern.state === 'resolved'
+          ? await this.searchFollowed(pattern)
+          : pattern;
+
+      if (next !== pattern) {
+        await this.savedUnlessChanged(next);
+      }
+    }
+
+    for (const pattern of await this.patterns.awaitingChangeVerdict()) {
+      const next = await this.changeJudged(pattern, now);
 
       if (next !== pattern) {
         await this.savedUnlessChanged(next);
@@ -203,6 +241,10 @@ export class FollowThrough implements PendingJobsPort {
         );
       }
     }
+  }
+
+  private followedSince(): Date {
+    return new Date(this.clock.now().getTime() - CHANGE_FOLLOWED_FOR_MS);
   }
 
   private async slotsFilled(): Promise<void> {
@@ -284,8 +326,12 @@ export class FollowThrough implements PendingJobsPort {
       : pattern;
   }
 
-  private async searchEnded(pattern: Pattern): Promise<Pattern> {
-    if (pattern.state !== 'fixing' || pattern.route?.kind !== 'search') {
+  // Where the search it went to is: ended without a change, or proposed one whose config pull request merged, closed or was undone.
+  private async searchFollowed(pattern: Pattern): Promise<Pattern> {
+    if (
+      pattern.route?.kind !== 'search' ||
+      (pattern.state !== 'fixing' && pattern.state !== 'resolved')
+    ) {
       return pattern;
     }
 
@@ -295,9 +341,90 @@ export class FollowThrough implements PendingJobsPort {
       stationId: pattern.searchedStation,
     });
 
-    return progress.state === 'ended'
-      ? pattern.searchEnded(progress.reason, this.clock.now())
-      : pattern;
+    switch (progress.state) {
+      case 'ended':
+        return pattern.searchEnded(progress.reason, this.clock.now());
+      case 'proposed':
+        return this.pullRequestFollowed(pattern, progress.pullRequest);
+      case 'searching':
+      case 'gone':
+        return pattern;
+    }
+  }
+
+  private async pullRequestFollowed(
+    pattern: Pattern,
+    pullRequest: SearchPullRequest,
+  ): Promise<Pattern> {
+    const now = this.clock.now();
+
+    switch (pullRequest.state) {
+      case 'open':
+        return pattern;
+      case 'closed':
+        return pattern.searchEnded(pullRequest.reason, now);
+      case 'merged': {
+        const merged = pattern.awaitsConfigChange
+          ? pattern.configChangeMerged({
+              pullRequest: pullRequest.url,
+              files: await this.configs.filesOfChange(
+                pattern,
+                pullRequest.repository,
+                pullRequest.path,
+              ),
+              mergedAt: pullRequest.mergedAt,
+            })
+          : pattern;
+        const { revert } = pullRequest;
+
+        return revert && merged.searchFix?.pullRequest.equals(pullRequest.url)
+          ? merged.fixReverted(
+              {
+                by: revert.by,
+                reason: revert.reason ?? (revert.by ? null : UNDONE_BY_APPLY),
+                fix: pullRequest.url,
+              },
+              now,
+            )
+          : merged;
+      }
+    }
+  }
+
+  // Once the window after its search's change merged has passed: how often the pattern came back per run of its station, against the window before.
+  private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
+    const mergedAt = pattern.searchFix?.mergedAt;
+
+    if (
+      !mergedAt ||
+      now.getTime() < mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS
+    ) {
+      return pattern;
+    }
+
+    const windows = [
+      {
+        from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+        to: mergedAt,
+      },
+      {
+        from: mergedAt,
+        to: new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
+      },
+    ];
+    const counts = windows.map((each) =>
+      pattern.recurrencesBetween(each.from, each.to),
+    );
+    const runs = counts.includes(null)
+      ? []
+      : await this.runCounts.atStation(pattern.searchedStation, windows);
+    const recurrences = counts.map((count, at) =>
+      count === null ? null : { count, runs: runs[at] ?? 0 },
+    );
+
+    return pattern.changeJudged(
+      changeVerdictOf(recurrences[0] ?? null, recurrences[1] ?? null, now),
+    );
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
