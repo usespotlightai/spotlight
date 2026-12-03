@@ -9980,9 +9980,9 @@ export type CandidatePullRequestResponseDto = {
    */
   state: 'opening' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
   /**
-   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed
+   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks, canary-no-effect when its canary did not show the pattern going down; null unless it is closing or closed
    */
-  closedBecause: 'stale' | 'by-person' | 'canary-failed' | null;
+  closedBecause: 'stale' | 'by-person' | 'canary-failed' | 'canary-no-effect' | null;
   /**
    * Why Spotlight could not close it on GitHub after the live config changed; null unless that close failed
    */
@@ -10453,6 +10453,10 @@ export type CanaryGuardResponseDto = {
    */
   lower: number;
   upper: number;
+  /**
+   * The one-sided upper bound at the fixed horizon, which a pattern canary reads once, when its window ends
+   */
+  upperAtEnd: number;
 };
 
 export type CanaryResponseDto = {
@@ -10464,7 +10468,11 @@ export type CanaryResponseDto = {
    */
   pullRequestId: string;
   searchId: string;
-  state: 'running' | 'passed' | 'failed' | 'inconclusive' | 'stopped';
+  state: 'running' | 'passed' | 'failed' | 'no-effect' | 'inconclusive' | 'stopped';
+  /**
+   * What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live
+   */
+  aim: 'pattern' | 'no-worse';
   /**
    * The share of the station’s tasks it runs on
    */
@@ -10473,7 +10481,15 @@ export type CanaryResponseDto = {
    * How much worse than live a guard’s rate may be, fixed when it started
    */
   margin: number;
+  /**
+   * How much worse than live a quality guard may be for a pattern canary to pass at medium confidence, sized to the station’s volume when it started
+   */
+  harmMargin: number;
   alpha: number;
+  /**
+   * When the station’s volume should let it decide, estimated when it started
+   */
+  decidableBy: string;
   onPass: 'suggest' | 'merge';
   /**
    * The most the new config may spend over what live would have on the same runs
@@ -10484,7 +10500,11 @@ export type CanaryResponseDto = {
   startedAt: string;
   endsAt: string;
   endedAt: string | null;
-  ending: 'no-worse' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  ending: 'no-worse' | 'improved' | 'likely-improved' | 'no-effect' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  /**
+   * How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear
+   */
+  confidence: 'high' | 'medium' | null;
   readAt: string | null;
   live: CanaryArmResponseDto | null;
   variant: CanaryArmResponseDto | null;
@@ -10501,7 +10521,7 @@ export type CanaryResponseDto = {
    * Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard
    */
   patternFrom: 'signal' | 'corrections' | null;
-  decision: 'continue' | 'pass' | 'fail' | null;
+  decision: 'continue' | 'pass' | 'fail' | 'no-effect' | 'unclear' | null;
 };
 
 export type CanariesResponseDto = {
