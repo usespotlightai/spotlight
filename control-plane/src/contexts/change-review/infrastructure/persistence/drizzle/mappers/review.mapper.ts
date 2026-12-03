@@ -1,4 +1,7 @@
-import type { ReviewStage } from '@change-review/domain/aggregates/review.aggregate';
+import {
+  Review,
+  type ReviewStage,
+} from '@change-review/domain/aggregates/review.aggregate';
 import { DeliveryFailure } from '@change-review/domain/value-objects/delivery-failure.vo';
 import type { review } from '@change-review/infrastructure/persistence/drizzle/schemas/review.schema';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -12,6 +15,7 @@ export const reviewStageOf = (
   row: Pick<
     Row,
     | 'state'
+    | 'verdict'
     | 'githubId'
     | 'verdictOnGitHub'
     | 'postedAt'
@@ -43,7 +47,10 @@ export const reviewStageOf = (
     if (row.githubId === null) {
       throw numbered();
     }
-    if (row.verdictOnGitHub === null) {
+    if (
+      row.verdictOnGitHub === null ||
+      !Review.takesOnGitHub(row.verdict, row.verdictOnGitHub)
+    ) {
       throw verdict();
     }
     if (failure !== null) {

@@ -23,8 +23,14 @@ export const reviewCommentStageOf = (
     | 'sentBody'
   >,
 ): ReviewCommentStage => {
+  const linked = row.githubUrl !== null && row.githubUrl !== '';
+
+  if ((row.githubId !== null) !== linked) {
+    throw inconsistent('is on GitHub without both its number and its link');
+  }
+
   const github =
-    row.githubId !== null && row.githubUrl !== null && row.githubUrl !== ''
+    row.githubId !== null && row.githubUrl !== null && linked
       ? {
           at: { id: row.githubId, url: row.githubUrl },
           editPending: row.editPending,

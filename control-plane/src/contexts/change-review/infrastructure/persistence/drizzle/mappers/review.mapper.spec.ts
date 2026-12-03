@@ -9,6 +9,7 @@ type Row = Parameters<typeof reviewStageOf>[0];
 
 const row = (overrides: Partial<Row>): Row => ({
   state: 'submitted',
+  verdict: 'approve',
   githubId: null,
   verdictOnGitHub: null,
   postedAt: null,
@@ -93,6 +94,19 @@ describe('reviewStageOf', () => {
     expect(() => reviewStageOf(row({ verdictOnGitHub: 'comment' }))).toThrow(
       problem,
     );
+  });
+
+  it('is refused when GitHub took a verdict the review cannot take', () => {
+    expect(() =>
+      reviewStageOf(row({ ...posted, verdictOnGitHub: 'request-changes' })),
+    ).toThrow(
+      refused(
+        'is posted without the verdict GitHub took, or GitHub took a verdict it cannot take',
+      ),
+    );
+    expect(
+      reviewStageOf(row({ ...posted, verdictOnGitHub: 'approve' })).kind,
+    ).toBe('posted');
   });
 
   it('is refused when it failed without a reason, or has a reason while it did not fail', () => {

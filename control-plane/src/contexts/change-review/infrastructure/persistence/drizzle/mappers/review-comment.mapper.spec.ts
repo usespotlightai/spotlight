@@ -163,6 +163,27 @@ describe('reviewCommentStageOf', () => {
     );
   });
 
+  it('is refused when it is on GitHub without both its number and its link', () => {
+    const problem = new InconsistentStateError(
+      'review comment',
+      'is on GitHub without both its number and its link',
+    );
+
+    expect(() =>
+      reviewCommentStageOf(
+        row({ state: 'posted', githubId: 7, githubUrl: null }),
+      ),
+    ).toThrow(problem);
+    expect(() =>
+      reviewCommentStageOf(
+        row({ state: 'posted', githubId: 7, githubUrl: '' }),
+      ),
+    ).toThrow(problem);
+    expect(() =>
+      reviewCommentStageOf(row({ state: 'posted', githubUrl: URL })),
+    ).toThrow(problem);
+  });
+
   it('is refused when it has an edit to send but is not on GitHub', () => {
     expect(() =>
       reviewCommentStageOf(row({ state: 'posted', editPending: true })),

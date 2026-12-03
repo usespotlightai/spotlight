@@ -177,16 +177,6 @@ export class Review extends EventRecorder {
       );
     }
 
-    if (
-      input.stage.kind === 'posted' &&
-      !Review.takesOnGitHub(input.verdict, input.stage.verdictOnGitHub)
-    ) {
-      throw new InconsistentStateError(
-        'review',
-        'is posted without the verdict GitHub took, or GitHub took a verdict it cannot take',
-      );
-    }
-
     return new Review(
       input.id,
       input.workspaceId,
