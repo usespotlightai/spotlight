@@ -236,6 +236,7 @@ const pullRequests: PullRequestPort = {
     return {
       gitHubId: null,
       mergeCommit: null,
+      head: null,
       ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
     };
   },

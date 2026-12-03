@@ -4,7 +4,10 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { PeoplePort } from '@maintenance/application/ports/people.port';
+import type {
+  PeoplePort,
+  TeamViewer,
+} from '@maintenance/application/ports/people.port';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -255,7 +258,9 @@ const recordingOver = (
   const added: Correction[] = [];
   const service = new RecordCorrections(
     work,
-    partial<PeoplePort>({}),
+    partial<PeoplePort>({
+      viewerOf: async () => partial<TeamViewer>({}),
+    }),
     partial<LinesPort>({
       line: async () =>
         partial<MaintainedLine>({
@@ -276,6 +281,7 @@ const recordingOver = (
     { generate: () => randomUUID() },
     { inTransaction: (unit) => unit() },
     silentLogger,
+    { now: () => new Date(), sleep: async () => {} },
   );
 
   return { service, added };
@@ -359,5 +365,44 @@ describe('the history of a task', () => {
     ).toEqual([
       ['agent-review', built, 'medium: the new endpoint has no tests.'],
     ]);
+  });
+
+  it('records a person’s answer to what the agent asked as a correction for the classifier, but not a decision on an approval (R8-7)', async () => {
+    const { lineId, taskId, implementation, review, run, note } =
+      await taskOnLine();
+    const asked = await run(implementation, at(1));
+    await note({
+      stationId: implementation,
+      body: 'Should the glossary say job or run?',
+      at: at(2),
+      voice: 'station',
+      runId: asked,
+      kind: 'asked',
+    });
+    await note({
+      stationId: implementation,
+      body: 'Run, never job. Fix WRITING.md too.',
+      at: at(3),
+      voice: 'person',
+      authorId: 'user_1',
+      kind: 'answered',
+    });
+    await note({
+      stationId: implementation,
+      body: 'Approved.',
+      at: at(4),
+      voice: 'person',
+      authorId: 'user_1',
+      kind: 'answered',
+      form: 'decision',
+    });
+    const { service, added } = recordingOver(lineId, implementation, review);
+
+    await service.noted(TaskId.of(taskId), 1, 'answered');
+    await service.noted(TaskId.of(taskId), 2, 'answered');
+
+    expect(
+      added.map((each) => [each.source, each.runId.value, each.text]),
+    ).toEqual([['message', asked, 'Run, never job. Fix WRITING.md too.']]);
   });
 });

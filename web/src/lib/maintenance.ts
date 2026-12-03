@@ -1,7 +1,9 @@
 import type {
+  AddressedCorrectionsResponseDto,
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
   FilePatternRequestDto,
+  FixProofResponseDto,
   GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsDetailResponseDto,
@@ -45,6 +47,8 @@ type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 export type PatternDecision = 'file' | 'dismiss';
 
 export type PatternTaskDraft = PatternTaskDraftResponseDto;
+
+export type AddressedCorrections = AddressedCorrectionsResponseDto;
 
 export type PatternTaskEdit = FilePatternRequestDto;
 
@@ -458,3 +462,53 @@ export const GROUPING_SPEND_TILES = [
 
 export const listedPatterns = (line: LineMaintenance): readonly Pattern[] =>
   line.patterns.filter((each) => each.state !== 'watching' || filesNow(each));
+
+export const addressedOf = (pattern: Pattern): AddressedCorrections | null =>
+  pattern.source === 'corrections' ? pattern.addressed : null;
+
+// The words around the pull request that possibly fixed a pattern's corrections: "Its correction was fixed on #135. No one has corrected …". They say only what Spotlight saw: no new correction, not that the mistake is gone.
+export const addressedWordsOf = (
+  addressed: AddressedCorrections,
+): { lead: string; tail: string; check: string } => ({
+  lead:
+    addressed.corrections === 1
+      ? 'Its correction was fixed on'
+      : `Its ${addressed.corrections} corrections were fixed on`,
+  tail: `No one has corrected the same mistake on the ${counted(addressed.tasksSince, 'task', 'tasks')} merged since.`,
+  check: 'removed the cause before you file it.',
+});
+
+export type FixProofTone = FixProofResponseDto['conclusion'];
+
+export type FixProofView = {
+  readonly key: string;
+  readonly tone: FixProofTone;
+  readonly pullRequest: string;
+  readonly title: string;
+  readonly summary: string;
+};
+
+const PROOF_TONE_WORDS: Record<FixProofTone, string> = {
+  success: 'Shown to remove the cause',
+  failure: 'Not shown to remove the cause',
+  neutral: 'Not shown either way',
+};
+
+export const fixProofToneOf = (tone: FixProofTone): string =>
+  PROOF_TONE_WORDS[tone];
+
+const pullRequestNumberOf = (url: string): string => {
+  const found = /\/pull\/(\d+)/.exec(url);
+
+  return found ? `#${found[1]}` : url;
+};
+
+// Spotlight's verdict on the head of each open pull request of the fix, as GitHub shows it in the check "Spotlight: fix removes the cause".
+export const fixProofsOf = (pattern: Pattern): readonly FixProofView[] =>
+  pattern.fixProofs.map((each) => ({
+    key: each.pullRequest,
+    tone: each.conclusion,
+    pullRequest: pullRequestNumberOf(each.pullRequest),
+    title: each.title,
+    summary: each.summary,
+  }));

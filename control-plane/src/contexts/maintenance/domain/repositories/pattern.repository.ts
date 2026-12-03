@@ -21,6 +21,7 @@ export interface PatternRepository {
   fixedIn(taskId: TaskId): Promise<Pattern | null>;
   withTask(taskId: TaskId): Promise<Pattern[]>;
   fixing(): Promise<Pattern[]>;
+  filedToTasks(): Promise<Pattern[]>;
   fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]>;
   add(pattern: Pattern): Promise<void>;
   save(pattern: Pattern): Promise<void>;

@@ -3,7 +3,10 @@ import type {
   SearchAsk,
   SearchProgress,
 } from '@maintenance/application/ports/routes.port';
-import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  CompletedTask,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
@@ -28,6 +31,7 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -38,8 +42,11 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
+const quietLogger = partial<LoggerPort>({ warn: () => {} });
+
 const FIXED_AT = new Date('2026-10-01T10:00:00.000Z');
 const LATER = new Date(FIXED_AT.getTime() + RESOLVED_AFTER_MS + 1);
+const COMPLETED_AT = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
 
 describe('following maintenance through', () => {
   it('resolves the other quiet patterns when one changed since the sweep read it', async () => {
@@ -49,6 +56,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixing: async () => [changed, quiet],
+        filedToTasks: async () => [],
         save: async (pattern) => {
           if (pattern.id.equals(changed.id)) {
             throw new PatternVersionConflictError();
@@ -63,6 +71,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
+      quietLogger,
     );
 
     await following.processDue();
@@ -84,6 +93,7 @@ describe('following maintenance through', () => {
     const following = new FollowThrough(
       partial<PatternRepository>({
         fixing: async () => [...patterns],
+        filedToTasks: async () => [],
         fixingBySearch: async (workspaceId) =>
           patterns.filter((each) => each.workspaceId.equals(workspaceId)),
         save: async (pattern) => {
@@ -102,6 +112,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
+      quietLogger,
     );
 
     return { following, asked };
@@ -160,6 +171,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
+      quietLogger,
     );
 
     await following.searchSettled(WorkspaceId.of('ws_1'));
@@ -246,6 +258,7 @@ describe('following maintenance through', () => {
         }),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
+        quietLogger,
       );
 
       return { following, saved, asked, givingUp, decided: () => decided };
@@ -322,6 +335,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           fixing: async () => [...patterns],
+          filedToTasks: async () => [],
           save: async (pattern) => {
             saved.push(pattern);
           },
@@ -338,6 +352,7 @@ describe('following maintenance through', () => {
         }),
         { now: () => now, sleep: async () => {} },
         { inTransaction: (work) => work() },
+        quietLogger,
       );
 
       return { following, saved, reads };
@@ -437,6 +452,7 @@ describe('following maintenance through', () => {
     new FollowThrough(
       partial<PatternRepository>({
         fixing: async () => [fixing],
+        filedToTasks: async () => [],
         fixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? fixing : null,
         save: async (pattern) => {
@@ -455,6 +471,7 @@ describe('following maintenance through', () => {
       partial<StationConfigChecks>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
+      quietLogger,
     );
 
   it('sends a pattern back to the team, with the reason, once a person reverts the merged fix of its task', async () => {
@@ -494,6 +511,7 @@ describe('following maintenance through', () => {
       text: revertTextOf({ by: PullRequestUrl.of(REVERT), reason: null }),
       place: null,
       pair: null,
+      reviewedHead: null,
       notePosition: null,
       author: null,
       at,
@@ -529,5 +547,156 @@ describe('following maintenance through', () => {
     ).processDue();
 
     expect(saved).toEqual([]);
+  });
+
+  const followingCompletions = (
+    filed: Pattern,
+    completed: CompletedTask | null,
+    appliedAt: Date | null,
+    saved: Pattern[],
+  ) => {
+    const asked: { after: Date; upTo: Date }[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [],
+        filedToTasks: async () => [filed],
+        fixedIn: async (taskId) =>
+          filed.fixedIn?.equals(taskId) ? filed : null,
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({ completedTask: async () => completed }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({
+        appliedBetween: async (_pattern, after, upTo) => {
+          asked.push({ after, upTo });
+          return appliedAt;
+        },
+      }),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    return { following, asked };
+  };
+
+  it('watches a pattern once its task completed without a pull request, checking the config a person applied since filing', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_by_hand', FIXED_AT);
+    const { following, asked } = followingCompletions(
+      filed,
+      { openedAt: FIXED_AT, completedAt: COMPLETED_AT, pullRequests: [] },
+      new Date(FIXED_AT.getTime() + 60_000),
+      saved,
+    );
+
+    await following.taskCompleted(filed.fixedIn ?? TaskId.of('none'));
+
+    expect(asked).toEqual([{ after: FIXED_AT, upTo: COMPLETED_AT }]);
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_by_hand', 'fixing'],
+    ]);
+    expect(saved[0]?.configFix?.mergedAt).toEqual(
+      new Date(FIXED_AT.getTime() + 60_000),
+    );
+  });
+
+  it('leaves a pattern filed while its task is open or has a pull request', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_open', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingCompletions(
+      filed,
+      null,
+      null,
+      saved,
+    ).following.taskCompleted(taskId);
+    await followingCompletions(
+      filed,
+      {
+        openedAt: FIXED_AT,
+        completedAt: COMPLETED_AT,
+        pullRequests: [
+          {
+            url: 'https://github.com/acme/api/pull/7',
+            merged: false,
+            closed: false,
+          },
+        ],
+      },
+      null,
+      saved,
+    ).following.taskCompleted(taskId);
+
+    expect(saved).toEqual([]);
+  });
+
+  it('frees on its sweep the slot of a pattern whose task completed while nothing heard it', async () => {
+    const saved: Pattern[] = [];
+    const { following } = followingCompletions(
+      aFiledPattern('pattern_stuck', FIXED_AT),
+      { openedAt: FIXED_AT, completedAt: COMPLETED_AT, pullRequests: [] },
+      null,
+      saved,
+    );
+
+    await following.processDue();
+
+    expect(
+      saved.map((each) => [each.id.value, each.state, each.holdsSlot]),
+    ).toEqual([['pattern_stuck', 'fixing', false]]);
+    expect(saved[0]?.configFix).toBeNull();
+  });
+
+  it('keeps sweeping fixing patterns and other filed ones when reading one completed task fails', async () => {
+    const saved: Pattern[] = [];
+    const warned: unknown[] = [];
+    const broken = aFiledPattern('pattern_broken', FIXED_AT);
+    const stuck = aFiledPattern('pattern_stuck', FIXED_AT);
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixing: async () => [aFixingPattern('pattern_quiet', FIXED_AT)],
+        filedToTasks: async () => [broken, stuck],
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({
+        completedTask: async (taskId) => {
+          if (broken.fixedIn?.equals(taskId)) {
+            throw new Error('the task could not be read');
+          }
+          return {
+            openedAt: FIXED_AT,
+            completedAt: COMPLETED_AT,
+            pullRequests: [],
+          };
+        },
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({ appliedBetween: async () => null }),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      partial<LoggerPort>({
+        warn: (context) => {
+          warned.push(context);
+        },
+      }),
+    );
+
+    await following.processDue();
+
+    expect(saved.map((each) => [each.id.value, each.state])).toEqual([
+      ['pattern_quiet', 'resolved'],
+      ['pattern_stuck', 'fixing'],
+    ]);
+    expect(warned).toHaveLength(1);
   });
 });

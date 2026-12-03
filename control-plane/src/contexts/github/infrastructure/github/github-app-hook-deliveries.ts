@@ -2,6 +2,7 @@ import type {
   AppHookDeliveriesPort,
   HookDeliveryAttempt,
   HookDeliveryPage,
+  HookDeliveryRequest,
 } from '@github/application/ports/app-hook-deliveries.port';
 import { appJwt } from '@github/infrastructure/github/app-jwt';
 import { answered, call } from '@github/infrastructure/github/github.rest';
@@ -20,6 +21,13 @@ const DELIVERY_ANSWERS = z.array(
     status_code: z.number().nullish(),
   }),
 );
+
+const DELIVERY_REQUEST = z.object({
+  request: z.object({
+    headers: z.record(z.string(), z.string()),
+    payload: z.unknown(),
+  }),
+});
 
 type DeliveryAnswer = z.infer<typeof DELIVERY_ANSWERS>[number];
 
@@ -86,6 +94,27 @@ export class GitHubAppHookDeliveries implements AppHookDeliveriesPort {
     return {
       attempts: answers.map(attemptOf),
       next: cursorIn(response.headers.get('link')),
+    };
+  }
+
+  // GitHub signs its compact JSON, which serialising the logged payload again gives back.
+  async requestOf(attemptId: string): Promise<HookDeliveryRequest> {
+    const { request } = DELIVERY_REQUEST.parse(
+      await answered(
+        await call(`/app/hook/deliveries/${attemptId}`, appJwt(this.env)),
+        'Could not read a webhook delivery of the GitHub App',
+      ),
+    );
+
+    return {
+      headers: Object.fromEntries(
+        Object.entries(request.headers).map(([name, value]) => [
+          name.toLowerCase(),
+          value,
+        ]),
+      ),
+      body: request.payload,
+      raw: Buffer.from(JSON.stringify(request.payload)),
     };
   }
 

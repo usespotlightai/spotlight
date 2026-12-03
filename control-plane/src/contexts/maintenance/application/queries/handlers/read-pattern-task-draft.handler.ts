@@ -29,6 +29,7 @@ export class ReadPatternTaskDraftHandler implements QueryHandlerPort<
           id: each.id.value,
           name: each.name,
         })),
+        addressed: draft.addressed,
       };
     } catch (error) {
       rethrowAsApplicationError(error);

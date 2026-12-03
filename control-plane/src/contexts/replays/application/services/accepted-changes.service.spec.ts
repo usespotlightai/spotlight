@@ -8,30 +8,47 @@ import { AcceptedReference } from '@replays/domain/value-objects/accepted-refere
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
 
+const TRIAGED = {
+  note: 'The request comes down to draining the queue in order.\n\nClear to plan: yes.',
+  to: { kind: 'station', name: 'Spec' },
+} as const;
+
 const changesOf = () => {
   const insights = new FakeInsights();
   const pulled = new FakePulledChanges();
   const judged = new FakeJudgedRuns();
 
-  for (const run of ['pushed', 'edited', 'bash']) {
+  for (const run of ['pushed', 'edited', 'bash', 'triaged']) {
     insights.acceptedLater.set(run, `accepted_${run}`);
   }
   pulled.pushed.set('accepted_pushed', ['cs_push']);
   pulled.own.add('cs_own');
   judged.unchanged.add('accepted_pushed');
   judged.unchanged.add('accepted_bash');
+  judged.unchanged.add('accepted_triaged');
+  judged.handovers.set('accepted_triaged', TRIAGED);
 
   return new AcceptedChanges(judged, pulled, insights);
 };
 
 describe('AcceptedChanges', () => {
-  it('pins only references that give the judge a change, so a run whose agent edited through Bash and left no stack never joins a set', async () => {
+  it('pins only references that give the judge a change or a handover, so a run whose agent edited through Bash and left no stack never joins a set', async () => {
     const references = await changesOf().referencesOf(
-      ['pushed', 'edited', 'bash'].map((run) => RunId.of(run)),
+      ['pushed', 'edited', 'bash', 'triaged'].map((run) => RunId.of(run)),
     );
 
-    expect([...references.keys()]).toEqual(['pushed', 'edited']);
+    expect([...references.keys()]).toEqual(['pushed', 'edited', 'triaged']);
     expect(references.get('pushed')?.stacks).toEqual(['cs_push']);
+  });
+
+  it('gives the judge the note a run handed over with, where the run people accepted changed no file', async () => {
+    const changes = changesOf();
+
+    expect(
+      await changes.of(
+        AcceptedReference.of({ run: RunId.of('accepted_triaged'), stacks: [] }),
+      ),
+    ).toEqual({ source: 'accepted-handover', handover: TRIAGED });
   });
 
   it('says whether a pinned reference still resolves', async () => {

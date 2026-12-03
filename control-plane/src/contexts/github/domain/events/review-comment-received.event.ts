@@ -21,6 +21,7 @@ export type ReceivedComment = {
   readonly byBot: boolean;
   readonly outside: boolean;
   readonly writtenAt: Date | null;
+  readonly commitId: string | null;
 } & CommentPlace;
 
 export type CommentAction = 'created' | 'edited' | 'deleted';

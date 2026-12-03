@@ -12,6 +12,8 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type {
   AgentRun,
   HistoryHandoverNote,
+  HistoryMergedPullRequest,
+  HistoryMergedTask,
   HistoryNote,
   HistoryTask,
   OrderingNote,
@@ -25,11 +27,24 @@ import {
   taskPushedHead,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, asc, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  lt,
+  lte,
+  min,
+  sql,
+} from 'drizzle-orm';
 
 const NOTE_COLUMNS = {
   position: taskNote.position,
   kind: taskNote.kind,
+  form: taskNote.form,
   voice: taskNote.voice,
   authorId: taskNote.authorId,
   body: taskNote.body,
@@ -39,6 +54,7 @@ const NOTE_COLUMNS = {
 type NoteRow = {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly authorId: string | null;
   readonly body: string;
@@ -48,6 +64,7 @@ type NoteRow = {
 const noteOf = (row: NoteRow): HistoryNote => ({
   position: row.position,
   kind: row.kind,
+  form: row.form,
   voice: row.voice,
   author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
   text: row.body,
@@ -65,6 +82,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
           id: task.id,
           workspaceId: task.workspaceId,
           title: task.title,
+          createdAt: task.createdAt,
+          finishedAt: task.finishedAt,
           stationId: task.stationId,
           teamId: workStation.teamId,
           lineId: workStation.lineId,
@@ -97,6 +116,8 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
       stationId: StationId.of(row.stationId),
       stationKind: row.stationKind,
       title: row.title,
+      createdAt: row.createdAt,
+      finishedAt: row.finishedAt,
       pullRequests: pullRequests.map((each) => ({
         url: each.url,
         merged: each.merged,
@@ -277,5 +298,77 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     );
 
     return row?.commit ?? null;
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<HistoryMergedPullRequest[]> {
+    if (taskIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        taskId: taskPullRequest.taskId,
+        url: taskPullRequest.url,
+        closedAt: taskPullRequest.closedAt,
+      })
+      .from(taskPullRequest)
+      .where(
+        and(
+          inArray(
+            taskPullRequest.taskId,
+            taskIds.map((each) => each.value),
+          ),
+          eq(taskPullRequest.merged, true),
+          isNotNull(taskPullRequest.closedAt),
+        ),
+      );
+
+    return rows.flatMap((row) =>
+      row.closedAt
+        ? [
+            {
+              taskId: TaskId.of(row.taskId),
+              url: row.url,
+              mergedAt: row.closedAt,
+            },
+          ]
+        : [],
+    );
+  }
+
+  async tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<HistoryMergedTask[]> {
+    if (stationIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select({
+        taskId: taskPullRequest.taskId,
+        mergedAt: min(taskPullRequest.closedAt),
+      })
+      .from(taskPullRequest)
+      .innerJoin(dispatch, eq(dispatch.taskId, taskPullRequest.taskId))
+      .where(
+        and(
+          inArray(
+            dispatch.stationId,
+            stationIds.map((each) => each.value),
+          ),
+          eq(taskPullRequest.merged, true),
+          gt(taskPullRequest.closedAt, since),
+        ),
+      )
+      .groupBy(taskPullRequest.taskId);
+
+    return rows.flatMap((row) =>
+      row.mergedAt
+        ? [{ taskId: TaskId.of(row.taskId), mergedAt: row.mergedAt }]
+        : [],
+    );
   }
 }

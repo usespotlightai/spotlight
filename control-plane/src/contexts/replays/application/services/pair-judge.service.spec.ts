@@ -33,6 +33,7 @@ const evidenceOf = (line: string): JudgedRun => ({
   taskBranch: null,
   baseBranch: null,
   blockedTools: [],
+  handover: null,
 });
 
 const ROUND = SideBySideJudgingRound.of({
@@ -118,21 +119,37 @@ describe('PairJudge', () => {
     }));
 
     expect(requests.map(fastSide)).toEqual(['B', 'A']);
-    expect(requests[0]?.reference.hunks[0]?.lines).toEqual(['+drainInOrder()']);
+    expect(
+      requests[0]?.reference.source === 'accepted-handover'
+        ? null
+        : requests[0]?.reference.hunks[0]?.lines,
+    ).toEqual(['+drainInOrder()']);
     expect(requests[0]?.claims).toHaveLength(3);
     expect(judgment.judged && judgment.passes).toEqual([
       {
         ownShownFirst: false,
         outcome: 'win',
         reasons: [
-          { text: 'It drains fast.', ownHunks: ['api/q.ts#1'], theirHunks: [] },
+          {
+            text: 'It drains fast.',
+            ownHunks: ['api/q.ts#1'],
+            theirHunks: [],
+            ownSteps: [],
+            theirSteps: [],
+          },
         ],
       },
       {
         ownShownFirst: true,
         outcome: 'win',
         reasons: [
-          { text: 'It drains fast.', ownHunks: ['api/q.ts#1'], theirHunks: [] },
+          {
+            text: 'It drains fast.',
+            ownHunks: ['api/q.ts#1'],
+            theirHunks: [],
+            ownSteps: [],
+            theirSteps: [],
+          },
         ],
       },
     ]);
@@ -219,4 +236,93 @@ describe('PairJudge', () => {
       failure: 'request-failed',
     });
   });
+
+  it('compares two runs that changed no file by their steps, beside the note people accepted, and names the winner by its run', async () => {
+    const { requests, judgment } = await judging(
+      (request) => ({
+        preferred: handsToSpec(request),
+        reasons: [
+          {
+            text: 'It hands the task to Spec.',
+            hunks: [],
+            steps: [`${handsToSpec(request)}:4`],
+          },
+        ],
+      }),
+      {
+        replay_1: notedOf('Clear to plan: yes. Hand to Spec.'),
+        replay_2: notedOf('Clear to plan: no. Ask a person.'),
+        original_1: {
+          ...notedOf('Clear to plan: yes.'),
+          handover: {
+            note: 'Clear to plan: yes.',
+            to: { kind: 'station', name: 'Spec' },
+          },
+        },
+      },
+    );
+
+    expect(requests.map((each) => each.a.hunks.length)).toEqual([0, 0]);
+    expect(requests.map((each) => each.a.steps.length > 0)).toEqual([
+      true,
+      true,
+    ]);
+    expect(requests[0]?.reference).toEqual({
+      source: 'accepted-handover',
+      handover: {
+        note: 'Clear to plan: yes.',
+        to: { kind: 'station', name: 'Spec' },
+      },
+    });
+    expect(
+      judgment.judged && judgment.passes.map((each) => each.outcome),
+    ).toEqual(['win', 'win']);
+    expect(judgment.judged && judgment.passes[0]?.reasons[0]?.ownSteps).toEqual(
+      [4],
+    );
+  });
+
+  it('fails a pair of a run that changed files and one that changed none as unlike, asking nobody', async () => {
+    const { requests, judgment } = await judging(
+      () => {
+        throw new Error('the judge was asked');
+      },
+      {
+        replay_1: evidenceOf('+drainFast()'),
+        replay_2: notedOf('Clear to plan: yes.'),
+        original_1: evidenceOf('+drainInOrder()'),
+      },
+    );
+
+    expect(requests).toEqual([]);
+    expect(judgment).toEqual({ judged: false, failure: 'unlike-pair' });
+  });
 });
+
+function notedOf(text: string): JudgedRun {
+  return {
+    title: 'Drain the queue',
+    description: null,
+    steps: [
+      {
+        index: 4,
+        kind: 'message',
+        tool: null,
+        text,
+        input: null,
+        output: null,
+      },
+    ],
+    hunks: [],
+    taskBranch: null,
+    baseBranch: null,
+    blockedTools: [],
+    handover: null,
+  };
+}
+
+function handsToSpec(request: SideBySideJudgeRequest): 'A' | 'B' {
+  return request.a.steps.some((each) => each.text.includes('Hand to Spec'))
+    ? 'A'
+    : 'B';
+}

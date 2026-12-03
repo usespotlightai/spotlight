@@ -1,5 +1,6 @@
 import { SearchX } from 'lucide-react';
 
+import { AddressedWarning } from '@/components/features/maintenance/AddressedWarning';
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
 import {
   PatternDecision,
@@ -13,7 +14,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
-import { filingBlockOf } from '@/lib/maintenance';
+import { addressedOf, filingBlockOf } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
 type PatternReviewProps = {
@@ -64,6 +65,7 @@ export function PatternReview({
   }
 
   const { pattern } = detail;
+  const addressed = addressedOf(pattern);
 
   return (
     <div data-slot="pattern" className="flex flex-col gap-6">
@@ -74,6 +76,8 @@ export function PatternReview({
       )}
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
+
+      {addressed !== null && <AddressedWarning addressed={addressed} />}
 
       {decide.isError && (
         <p role="alert" className="text-destructive text-sm">

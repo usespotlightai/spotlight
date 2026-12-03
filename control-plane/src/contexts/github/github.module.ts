@@ -3,6 +3,7 @@ import { GITHUB_APP } from '@github/application/ports/github-app.port';
 import { GITHUB_WEBHOOKS } from '@github/application/ports/github-webhooks.port';
 import { INSTALLATION_PERMISSIONS } from '@github/application/ports/installation-permissions.port';
 import { INSTALLATION_REPOSITORIES } from '@github/application/ports/installation-repositories.port';
+import { MISSED_HOOK_DELIVERIES } from '@github/application/ports/missed-hook-deliveries.port';
 import { PULL_REQUEST_COMMENTS } from '@github/application/ports/pull-request-comments.port';
 import { PULL_REQUEST_REACTIONS } from '@github/application/ports/pull-request-reactions.port';
 import { PULL_REQUEST_RECONCILIATION } from '@github/application/ports/pull-request-reconciliation.port';
@@ -39,6 +40,7 @@ import { Module } from '@nestjs/common';
     PULL_REQUEST_REVIEWS,
     PULL_REQUEST_SUMMARIES,
     PULL_REQUEST_RECONCILIATION,
+    MISSED_HOOK_DELIVERIES,
     REVIEW_COMMENTS,
     CHECK_RUNS,
     GITHUB_APP,

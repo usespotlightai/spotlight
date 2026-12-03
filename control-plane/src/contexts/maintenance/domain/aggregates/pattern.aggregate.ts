@@ -1,3 +1,5 @@
+import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
+import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
@@ -17,6 +19,10 @@ import {
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
+import {
+  type FixProof,
+  sameFixProof,
+} from '@maintenance/domain/services/fix-proof';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -112,6 +118,14 @@ export interface PatternFixRevert {
   readonly fix: PullRequestUrl | null;
 }
 
+// Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
+export interface PatternFixProof {
+  readonly pullRequest: string;
+  readonly head: string;
+  readonly proof: FixProof;
+  readonly at: Date;
+}
+
 export interface PatternHistory {
   readonly filed: number;
   readonly merged: number;
@@ -182,6 +196,7 @@ interface PatternFields {
   readonly searchEnd: PatternSearchEnd | null;
   readonly configFix: PatternConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
+  readonly fixProofs: readonly PatternFixProof[];
   readonly dismissal: PatternDismissal | null;
   readonly history: PatternHistory;
   readonly version: number;
@@ -363,6 +378,10 @@ const sameProgress = (
 ): boolean =>
   a?.runs === b.runs && a.tasks === b.tasks && a.waitingFor === b.waitingFor;
 
+// A verdict on the fix is kept while its pull requests are open and once they merged, so that the pattern shows what was known when it merged.
+const provesItsFix = (state: PatternState): boolean =>
+  state === 'filed' || state === 'fixing';
+
 // A config fix is checked while the pattern is fixing, and is kept once unapplied while the pattern waits for the team.
 const configFixKept = (fields: PatternFields): PatternConfigFix | null => {
   const fix = fields.configFix;
@@ -469,6 +488,7 @@ export class Pattern extends EventRecorder {
       searchEnd: null,
       configFix: null,
       fixRevert: null,
+      fixProofs: [],
       dismissal: null,
       history: NO_HISTORY,
       version: 0,
@@ -551,6 +571,20 @@ export class Pattern extends EventRecorder {
       throw inconsistent(
         'keeps a config fix without the files it changed, or names the parts the runs did not take without its files',
       );
+    }
+
+    if (
+      fields.fixProofs.length > 0 &&
+      (!provesItsFix(fields.state) || fields.route?.kind !== 'task')
+    ) {
+      throw inconsistent('keeps a verdict on its fix while no task fixes it');
+    }
+
+    if (
+      new Set(fields.fixProofs.map((each) => each.pullRequest)).size !==
+      fields.fixProofs.length
+    ) {
+      throw inconsistent('keeps more than one verdict on a pull request');
     }
 
     if (fields.state === 'filed' && fields.route?.kind !== 'task') {
@@ -655,6 +689,10 @@ export class Pattern extends EventRecorder {
 
   get configFix(): PatternConfigFix | null {
     return this.s.configFix;
+  }
+
+  get fixProofs(): readonly PatternFixProof[] {
+    return this.s.fixProofs;
   }
 
   // The fix merged and changed the station config, and Spotlight has not yet seen whether the runs of the station took it.
@@ -1172,6 +1210,48 @@ export class Pattern extends EventRecorder {
     return waiting;
   }
 
+  // Spotlight's verdict on the head of an open pull request of the filed fix. A new verdict, or one on a new head, is recorded, so that GitHub and the task show it before the pull request merges.
+  judged(
+    pullRequest: string,
+    head: string,
+    proof: FixProof,
+    now: Date,
+  ): Pattern {
+    const taskId = this.fixedIn;
+
+    if (this.s.state !== 'filed' || !taskId) {
+      return this;
+    }
+
+    const before = this.s.fixProofs.find(
+      (each) => each.pullRequest === pullRequest,
+    );
+
+    if (before?.head === head && sameFixProof(before.proof, proof)) {
+      return this;
+    }
+
+    const judged = this.with({
+      fixProofs: [
+        ...this.s.fixProofs.filter((each) => each.pullRequest !== pullRequest),
+        { pullRequest, head, proof, at: now },
+      ],
+    });
+    judged.record(
+      new PatternFixJudged(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        taskId,
+        pullRequest,
+        head,
+        proof,
+        before?.proof.kind ?? null,
+      ),
+    );
+    return judged;
+  }
+
   // configFiles: the files of the line's station config the fix changed, so Spotlight checks that the station took it. None when the fix did not change the station config.
   merged(now: Date, configFiles: readonly string[] = []): Pattern {
     if (!PATTERN_LIFECYCLE.can('merge', this.s.state)) {
@@ -1289,6 +1369,36 @@ export class Pattern extends EventRecorder {
       : this.abandoned(now);
   }
 
+  // The task it was filed to completed without a pull request: a person fixed it by hand, often in the station config, or found it fixed already. It is watched as any fix is.
+  // configAppliedAt: when the line's config was first applied after filing, so Spotlight checks that the station's runs took it; null when it was not.
+  taskCompleted(
+    pullRequests: readonly FixPullRequest[],
+    now: Date,
+    configAppliedAt: Date | null,
+  ): Pattern {
+    if (
+      this.s.state !== 'filed' ||
+      this.s.route?.kind !== 'task' ||
+      pullRequests.length > 0
+    ) {
+      return this;
+    }
+
+    return this.with({
+      state: PATTERN_LIFECYCLE.next('merge', this.s.state),
+      fixingSince: now,
+      configFix: configAppliedAt
+        ? {
+            mergedAt: configAppliedAt,
+            files: null,
+            unappliedAt: null,
+            unappliedParts: null,
+          }
+        : null,
+      history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
   withdrawn(): Pattern {
     if (this.isWithdrawn) {
       return this;
@@ -1383,7 +1493,16 @@ export class Pattern extends EventRecorder {
 
     this.assertOwnCorrections(check);
 
-    return this.with({ evidence: { ...evidence, historyCheck: check } });
+    const checked = this.with({
+      evidence: { ...evidence, historyCheck: check },
+    });
+    const taskId = this.fixedIn;
+
+    if (taskId) {
+      checked.record(new PatternChecked(this.s.id, taskId));
+    }
+
+    return checked;
   }
 
   assertReplayCheck(check: HistoryCheck, asOf: Date): void {
@@ -1576,6 +1695,7 @@ export class Pattern extends EventRecorder {
       searchEnd: merged.state === 'surfaced' ? merged.searchEnd : null,
       configFix: configFixKept(merged),
       fixRevert: merged.state === 'surfaced' ? merged.fixRevert : null,
+      fixProofs: provesItsFix(merged.state) ? merged.fixProofs : [],
       evidence: settlingKept(merged),
     });
     next.inheritEvents(this);

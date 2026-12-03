@@ -216,6 +216,7 @@ export class StationTrials implements StationTrialsPort {
     const plan = trialPlanFor({
       original: startedIn(candidate, original.trial),
       briefed: original.briefed,
+      task: original.task,
       candidate,
     });
 

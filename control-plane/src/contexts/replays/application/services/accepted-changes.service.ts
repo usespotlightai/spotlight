@@ -1,7 +1,10 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { JudgedRunsPort } from '@replays/application/ports/judged-runs.port';
 import type { PulledChangesPort } from '@replays/application/ports/pulled-changes.port';
-import type { AcceptedChange } from '@replays/domain/services/judge-evidence';
+import {
+  type AcceptedChange,
+  acceptedChangeOfRun,
+} from '@replays/domain/services/judge-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -33,10 +36,11 @@ export class AcceptedChanges {
   }
 
   /**
-   * Whether a pinned reference still gives the judge a change to compare
-   * with. One that does not (its stacks are gone, or it has no stacks and the
-   * run left no Edit or Write hunks, as when an agent edits through Bash)
-   * would judge every replay of its entry `no-reference`.
+   * Whether a pinned reference still gives the judge something to compare
+   * with: a change, or, where the accepted run changed no file and pushed
+   * nothing, the note it handed the task over with. One that gives neither
+   * (its stacks are gone, or the run left no hunks and no handover) would
+   * judge every replay of its entry `no-reference`.
    */
   async resolves(reference: AcceptedReference): Promise<boolean> {
     return (await this.of(reference)) !== null;
@@ -58,10 +62,9 @@ export class AcceptedChanges {
       };
     }
 
-    const run = await this.runs.of(reference.run);
-
-    return run && run.hunks.length > 0
-      ? { source: 'accepted-run', hunks: run.hunks }
-      : null;
+    return acceptedChangeOfRun(
+      await this.runs.of(reference.run),
+      reference.stacks.length > 0,
+    );
   }
 }

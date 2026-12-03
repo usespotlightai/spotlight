@@ -1,10 +1,19 @@
+import { AgentPushNotKeptError } from '@maintenance/application/errors/agent-push-not-kept.error';
 import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { PeoplePort } from '@maintenance/application/ports/people.port';
-import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  PeoplePort,
+  TeamViewer,
+} from '@maintenance/application/ports/people.port';
+import type {
+  PersonNote,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
 import {
+  AGENT_PUSH_KEPT_WITHIN_MS,
+  type AgentPush,
   type ReviewComment,
   RecordCorrections,
   type SubmittedReview,
@@ -21,6 +30,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -39,6 +49,15 @@ const COMMENT: ReviewComment = {
   path: 'src/a.ts',
   lines: { start: 9, end: 12 },
   outside: false,
+  reviewedHead: 'abc1234',
+  at: AT,
+};
+
+const AGENT_PUSH: AgentPush = {
+  workspaceId: WORKSPACE,
+  pullRequest: PULL_REQUEST,
+  repository: 'acme/api',
+  head: 'bcd2345',
   at: AT,
 };
 
@@ -48,7 +67,9 @@ const REVIEW: SubmittedReview = {
   repository: 'acme/api',
   reviewId: 900,
   body: 'The README must list every page and endpoint',
+  approves: false,
   outside: false,
+  reviewedHead: 'abc1234',
   at: AT,
 };
 
@@ -60,11 +81,15 @@ const recording = (
   over: {
     task?: boolean;
     repositories?: readonly string[];
+    pushedHead?: () => string | null;
+    now?: Date;
     trigger?: RunTrigger;
     handoverNote?: string | null;
+    note?: PersonNote | null;
   } = {},
 ) => {
   const added: Correction[] = [];
+  const saved: Correction[] = [];
   const info = vi.fn();
   const service = new RecordCorrections(
     partial<WorkPort>({
@@ -77,6 +102,8 @@ const recording = (
         title: 'Write the README',
         pullRequests: [],
       }),
+      pushedHead: async () => (over.pushedHead ?? (() => null))(),
+      message: async () => over.note ?? null,
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
         lineId: LINE,
@@ -107,7 +134,9 @@ const recording = (
               at: AT,
             })),
     }),
-    partial<PeoplePort>({}),
+    partial<PeoplePort>({
+      viewerOf: async () => partial<TeamViewer>({}),
+    }),
     partial<LinesPort>({
       line: async () =>
         partial<MaintainedLine>({
@@ -125,14 +154,20 @@ const recording = (
       add: async (correction) => {
         added.push(correction);
       },
+      awaitingAgentPush: async () =>
+        added.filter((each) => each.reviewedHead !== null),
+      save: async (correction) => {
+        saved.push(correction);
+      },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => 'correction_1' },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info }),
+    { now: () => over.now ?? AT, sleep: async () => {} },
   );
 
-  return { service, added, info };
+  return { service, added, saved, info };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -240,6 +275,18 @@ describe('recording review feedback as corrections', () => {
     );
   });
 
+  it('leaves out an approving review, whatever its body says', async () => {
+    const { service, added, info } = recording();
+
+    await service.reviewed({ ...REVIEW, body: 'Looks good.', approves: true });
+
+    expect(added).toEqual([]);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'review:900', reason: 'approval' }),
+      'Did not record review feedback as a correction',
+    );
+  });
+
   it('leaves out a review with nothing written in its body', async () => {
     const { service, added, info } = recording();
 
@@ -250,6 +297,73 @@ describe('recording review feedback as corrections', () => {
       expect.objectContaining({ reason: 'empty-review-body' }),
       'Did not record review feedback as a correction',
     );
+  });
+
+  it('pairs a review comment and a review with the agent’s next push, from the commit each was on', async () => {
+    const { service, added, saved } = recording({
+      pushedHead: () => 'bcd2345',
+    });
+
+    await service.commented(COMMENT);
+    await service.reviewed(REVIEW);
+    expect(added.map((each) => each.uncheckable)).toEqual([
+      'awaiting-agent-push',
+      'awaiting-agent-push',
+    ]);
+
+    await service.agentPushed(AGENT_PUSH);
+
+    expect(
+      saved.map((each) => [each.key, each.pair?.before, each.pair?.after]),
+    ).toEqual([
+      ['comment:300', 'abc1234', 'bcd2345'],
+      ['review:900', 'abc1234', 'bcd2345'],
+    ]);
+  });
+
+  it('pairs from the commit the comment names, not the agent’s last push, after a person pushed', async () => {
+    const { service, saved } = recording({ pushedHead: () => 'bcd2345' });
+
+    await service.commented({ ...COMMENT, reviewedHead: 'fed9876' });
+    await service.agentPushed(AGENT_PUSH);
+
+    expect(saved.map((each) => each.pair?.before)).toEqual(['fed9876']);
+  });
+
+  it('asks to be tried again when the agent’s push arrives before the task kept it', async () => {
+    const { service, saved } = recording({
+      pushedHead: () => 'abc1234',
+      now: new Date(AT.getTime() + 5_000),
+    });
+
+    await service.commented(COMMENT);
+
+    await expect(service.agentPushed(AGENT_PUSH)).rejects.toThrow(
+      AgentPushNotKeptError,
+    );
+    expect(saved).toEqual([]);
+  });
+
+  it('leaves a push the task never kept, once it is older than a task takes to keep one', async () => {
+    const { service, saved } = recording({
+      pushedHead: () => 'abc1234',
+      now: new Date(AT.getTime() + AGENT_PUSH_KEPT_WITHIN_MS),
+    });
+
+    await service.commented(COMMENT);
+    await service.agentPushed(AGENT_PUSH);
+
+    expect(saved).toEqual([]);
+  });
+
+  it('records a review comment it cannot pair when the agent pushed nothing yet', async () => {
+    const { service, added } = recording();
+
+    await service.commented({ ...COMMENT, reviewedHead: null });
+
+    expect(added.map((each) => each.uncheckable)).toEqual([
+      'unknown-reviewed-commit',
+    ]);
   });
 });
 
@@ -345,6 +459,37 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     const { service, added } = recording({ handoverNote: '  ' });
 
     await service.passed(SENT_BACK);
+
+    expect(added).toEqual([]);
+  });
+});
+
+describe('recording what a person writes on a task as a correction', () => {
+  const NOTE: PersonNote = {
+    position: 3,
+    voice: 'person',
+    author: UserId.of('user_1'),
+    text: 'Write it as the glossary says: run, not job',
+    at: AT,
+  };
+
+  it.each(['message', 'answered'])(
+    'records a %s, so the classifier decides whether it corrects the agent (R8-7)',
+    async (kind) => {
+      const { service, added } = recording({ note: NOTE });
+
+      await service.noted(TASK, 3, kind);
+
+      expect(added.map((each) => [each.key, each.text])).toEqual([
+        ['note:3', NOTE.text],
+      ]);
+    },
+  );
+
+  it('leaves out a note of any other kind', async () => {
+    const { service, added } = recording({ note: NOTE });
+
+    await service.noted(TASK, 3, 'passed');
 
     expect(added).toEqual([]);
   });

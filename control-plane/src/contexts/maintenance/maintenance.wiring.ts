@@ -7,6 +7,10 @@ import {
   type RunCheckFailuresPort,
 } from '@change-review/application/ports/run-check-failures.port';
 import {
+  CHECK_RUNS,
+  type CheckRunsPort,
+} from '@github/application/ports/check-runs.port';
+import {
   PULL_REQUESTS,
   type PullRequestPort,
 } from '@github/application/ports/pull-request.port';
@@ -31,6 +35,10 @@ import {
   type StationWindowRunsPort,
 } from '@insights/application/ports/station-window-runs.port';
 import {
+  APPLIED_COMMITS,
+  type AppliedCommitsPort,
+} from '@lines/application/ports/applied-commits.port';
+import {
   LINES as LINES_VIEW,
   type LinesPort as LinesViewPort,
 } from '@lines/application/ports/lines.port';
@@ -44,6 +52,10 @@ import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebu
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import {
+  CONFIG_APPLIES,
+  type ConfigAppliesPort,
+} from '@maintenance/application/ports/config-applies.port';
+import {
   CORRECTION_GROUPER,
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
@@ -51,6 +63,10 @@ import {
   FIX_CHANGES,
   type FixChangesPort,
 } from '@maintenance/application/ports/fix-changes.port';
+import {
+  FIX_CHECKS,
+  type FixChecksPort,
+} from '@maintenance/application/ports/fix-checks.port';
 import {
   HAND_OFFS,
   type HandOffsPort,
@@ -127,6 +143,7 @@ import { CheckedRuns } from '@maintenance/application/services/checked-runs.serv
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
@@ -157,7 +174,9 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
+import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -339,9 +358,20 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (trails: TaskRunTrailsPort) => new RunTrails(trails),
   },
   {
+    provide: FIX_CHECKS,
+    inject: [CHECK_RUNS, PULL_REQUESTS],
+    useFactory: (checkRuns: CheckRunsPort, pullRequests: PullRequestPort) =>
+      new FixChecks(checkRuns, pullRequests),
+  },
+  {
     provide: FIX_CHANGES,
     inject: [PULL_REQUESTS],
     useFactory: (pullRequests: PullRequestPort) => new FixChanges(pullRequests),
+  },
+  {
+    provide: CONFIG_APPLIES,
+    inject: [APPLIED_COMMITS],
+    useFactory: (applied: AppliedCommitsPort) => new ConfigApplies(applied),
   },
   {
     provide: RUN_CONFIGS,
@@ -426,14 +456,15 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternViews,
-    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, CLOCK],
+    inject: [CORRECTIONS, PATTERNS, LINES, RUN_COUNTS, WORK, CLOCK],
     useFactory: (
       corrections: CorrectionRepository,
       patterns: PatternRepository,
       lines: LinesPort,
       runs: RunCountsPort,
+      work: WorkPort,
       clock: ClockPort,
-    ) => new PatternViews(corrections, patterns, lines, runs, clock),
+    ) => new PatternViews(corrections, patterns, lines, runs, work, clock),
   },
   {
     provide: RecordCorrections,
@@ -446,6 +477,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ID_GENERATOR,
       TRANSACTION,
       LOGGER,
+      CLOCK,
     ],
     useFactory: (
       work: WorkPort,
@@ -456,6 +488,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       ids: IdGeneratorPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      clock: ClockPort,
     ) =>
       new RecordCorrections(
         work,
@@ -466,6 +499,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         ids,
         transaction,
         logger,
+        clock,
       ),
   },
   {
@@ -540,14 +574,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: StationConfigChecks,
-    inject: [LINES, FIX_CHANGES, STATION_RUNS, RUN_CONFIGS, LOGGER],
+    inject: [
+      LINES,
+      FIX_CHANGES,
+      STATION_RUNS,
+      RUN_CONFIGS,
+      CONFIG_APPLIES,
+      LOGGER,
+    ],
     useFactory: (
       lines: LinesPort,
       changes: FixChangesPort,
       runs: StationRunsPort,
       configs: RunConfigsPort,
+      applies: ConfigAppliesPort,
       logger: LoggerPort,
-    ) => new StationConfigChecks(lines, changes, runs, configs, logger),
+    ) =>
+      new StationConfigChecks(lines, changes, runs, configs, applies, logger),
   },
   {
     provide: FollowThrough,
@@ -560,6 +603,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       StationConfigChecks,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -570,6 +614,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       configs: StationConfigChecks,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -580,6 +625,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         configs,
         clock,
         transaction,
+        logger,
       ),
   },
   {
@@ -629,13 +675,45 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternReactions,
-    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES],
+    inject: [PATTERN_NOTICES, PatternFiling, WORK, LINES, FIX_CHECKS, LOGGER],
     useFactory: (
       notices: PatternNoticesPort,
       filing: PatternFiling,
       work: WorkPort,
       lines: LinesPort,
-    ) => new PatternReactions(notices, filing, work, lines),
+      checks: FixChecksPort,
+      logger: LoggerPort,
+    ) => new PatternReactions(notices, filing, work, lines, checks, logger),
+  },
+  {
+    provide: FixProofs,
+    inject: [
+      PATTERNS,
+      WORK,
+      FIX_CHECKS,
+      StationConfigChecks,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      patterns: PatternRepository,
+      work: WorkPort,
+      checks: FixChecksPort,
+      configs: StationConfigChecks,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new FixProofs(
+        patterns,
+        work,
+        checks,
+        configs,
+        clock,
+        transaction,
+        logger,
+      ),
   },
   {
     provide: EraseMaintenance,
@@ -751,6 +829,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       PatternReactions,
       EraseMaintenance,
       DigestRuns,
+      FixProofs,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -761,6 +840,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       reactions: PatternReactions,
       erasing: EraseMaintenance,
       digesting: DigestRuns,
+      proofs: FixProofs,
     ) => {
       types.register('maintenance', MAINTENANCE_PAYLOAD_TYPES);
       subscribers.register(
@@ -771,6 +851,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
           reactions,
           erasing,
           digesting,
+          proofs,
         ),
       );
       return true;

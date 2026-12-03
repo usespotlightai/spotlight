@@ -15219,7 +15219,7 @@
     },
     "/teams/{teamId}/tasks/{taskId}/messages": {
       "post": {
-        "description": "For a task with no run at its station, for example because its agent could not start. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
+        "description": "For a task with no run at its station, for example because its agent could not start, or whose run waits on a person’s answer. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, so a run waiting on an answer takes it up, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
         "operationId": "sendTaskMessage",
         "parameters": [
           {
@@ -15272,7 +15272,7 @@
             "description": "No such task for this caller"
           },
           "409": {
-            "description": "The message answers a question that another person is the assignee of"
+            "description": "The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
           }
         },
         "summary": "Send a message to a task at the station it stands at",
@@ -25669,8 +25669,8 @@
           "referenceQuestion": {
             "type": "string",
             "nullable": true,
-            "example": "Does the candidate’s change do what the accepted change did?",
-            "description": "The question the judge asks of every replay of the station, before its claims. Null for a backlog or the completed station."
+            "example": "Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?",
+            "description": "The question the judge asks of every replay of the station, before its claims: of the change, or, where the run people accepted changed no file, of the note it handed the task over with. Null for a backlog or the completed station."
           },
           "alerts": {
             "description": "When a measure of the station’s runs worsens enough to warn about, in the order they were written",
@@ -34354,6 +34354,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -34742,6 +34743,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -35079,6 +35081,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -35466,6 +35469,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -36986,6 +36990,78 @@
           "fixNumber"
         ]
       },
+      "FixProofKind": {
+        "type": "string",
+        "enum": [
+          "proved",
+          "missed",
+          "too-wide",
+          "not-checked",
+          "nothing-checkable",
+          "after-config-apply",
+          "after-settling"
+        ],
+        "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge"
+      },
+      "FixProofConclusion": {
+        "type": "string",
+        "enum": [
+          "success",
+          "failure",
+          "neutral"
+        ],
+        "description": "How the check on GitHub shows it"
+      },
+      "FixProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/7"
+          },
+          "head": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345",
+            "description": "The head commit the verdict is about"
+          },
+          "kind": {
+            "description": "proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofKind"
+              }
+            ]
+          },
+          "conclusion": {
+            "description": "How the check on GitHub shows it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FixProofConclusion"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "example": "No History check ran on this commit"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-02T10:23:16.000Z"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "head",
+          "kind",
+          "conclusion",
+          "title",
+          "summary",
+          "at"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -37134,6 +37210,31 @@
           "withinDays"
         ]
       },
+      "AddressedCorrectionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "corrections": {
+            "type": "number",
+            "example": 1,
+            "description": "The corrections of the pattern, all on one task"
+          },
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/135",
+            "description": "The pull request of the corrected task that merged after its corrections"
+          },
+          "tasksSince": {
+            "type": "number",
+            "example": 5,
+            "description": "The other tasks that merged at the pattern’s stations after that pull request. No one corrected the same mistake on them"
+          }
+        },
+        "required": [
+          "corrections",
+          "pullRequest",
+          "tasksSince"
+        ]
+      },
       "PatternFromCorrectionsResponseDto": {
         "type": "object",
         "properties": {
@@ -37234,6 +37335,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37289,6 +37397,16 @@
                 "$ref": "#/components/schemas/CorrectionThresholdResponseDto"
               }
             ]
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set while the pattern proposes filing, all its corrections are on one task, a pull request of that task merged after them, and enough other tasks merged at its stations since with no new correction. The merged change possibly removed the cause: check it before filing",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -37309,13 +37427,15 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
           "source",
           "historyCheck",
           "fix",
-          "threshold"
+          "threshold",
+          "addressed"
         ]
       },
       "CorrectionSource": {
@@ -37746,6 +37866,13 @@
               }
             ]
           },
+          "fixProofs": {
+            "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FixProofResponseDto"
+            }
+          },
           "dismissedUntil": {
             "type": "string",
             "nullable": true
@@ -37821,6 +37948,7 @@
           "searchEnd",
           "configFix",
           "fixRevert",
+          "fixProofs",
           "dismissedUntil",
           "route",
           "filesTo",
@@ -38089,13 +38217,24 @@
             "items": {
               "$ref": "#/components/schemas/PatternTaskStationResponseDto"
             }
+          },
+          "addressed": {
+            "nullable": true,
+            "description": "Set when the pull request of the corrected task possibly removed the cause, as on the pattern",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressedCorrectionsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "title",
           "description",
           "stationId",
-          "stations"
+          "stations",
+          "addressed"
         ]
       },
       "FilePatternRequestDto": {
@@ -38154,6 +38293,16 @@
           "end"
         ]
       },
+      "CorrectionUncheckable": {
+        "type": "string",
+        "enum": [
+          "message",
+          "revert",
+          "awaiting-agent-push",
+          "unknown-reviewed-commit"
+        ],
+        "description": "Why a history check cannot check the correction, or null when it has a commit pair"
+      },
       "CheckCorrectionResponseDto": {
         "type": "object",
         "properties": {
@@ -38197,6 +38346,15 @@
           "after": {
             "type": "string",
             "nullable": true
+          },
+          "uncheckable": {
+            "nullable": true,
+            "description": "Why a history check cannot check the correction, or null when it has a commit pair",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CorrectionUncheckable"
+              }
+            ]
           }
         },
         "required": [
@@ -38207,7 +38365,8 @@
           "path",
           "lines",
           "before",
-          "after"
+          "after",
+          "uncheckable"
         ]
       },
       "CheckCorrectionsResponseDto": {
@@ -38285,6 +38444,23 @@
           "pathsOmitted"
         ]
       },
+      "CheckedCommitRequestDto": {
+        "type": "object",
+        "properties": {
+          "repository": {
+            "type": "string",
+            "example": "acme/api"
+          },
+          "commit": {
+            "type": "string",
+            "example": "3f9c2a1b7d4e"
+          }
+        },
+        "required": [
+          "repository",
+          "commit"
+        ]
+      },
       "HistoryCheckRequestDto": {
         "type": "object",
         "properties": {
@@ -38296,6 +38472,14 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CheckedCorrectionRequestDto"
+            }
+          },
+          "commits": {
+            "maxItems": 20,
+            "description": "The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckedCommitRequestDto"
             }
           }
         },

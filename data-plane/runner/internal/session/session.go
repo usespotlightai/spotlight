@@ -449,8 +449,6 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		},
 		func(ctx context.Context, check protocol.MaintenanceCheck) (json.RawMessage, error) {
 			switch {
-			case replays(run):
-				return nil, notAllowedInReplay("record a maintenance check")
 			case searches(run):
 				return nil, notAllowedInSearch("record a maintenance check")
 			case assists(run):
