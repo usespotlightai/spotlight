@@ -153,6 +153,21 @@ export class DrizzleLessonRepository implements LessonRepository {
     );
   }
 
+  ofTeamAt(
+    teamId: TeamId,
+    at: { lineId: LineId | null; stationId: StationId | null },
+  ): Promise<readonly Lesson[]> {
+    return this.where(
+      and(
+        eq(lessonTable.teamId, teamId.value),
+        at.lineId ? eq(lessonTable.lineId, at.lineId.value) : undefined,
+        at.stationId
+          ? eq(lessonTable.stationId, at.stationId.value)
+          : undefined,
+      ),
+    );
+  }
+
   ofTeam(teamId: TeamId): Promise<readonly Lesson[]> {
     return this.where(eq(lessonTable.teamId, teamId.value));
   }

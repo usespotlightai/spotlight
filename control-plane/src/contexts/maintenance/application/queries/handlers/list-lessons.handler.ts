@@ -5,6 +5,8 @@ import type { Lesson } from '@maintenance/domain/aggregates/lesson.aggregate';
 import type { LessonRepository } from '@maintenance/domain/repositories/lesson.repository';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
@@ -53,13 +55,13 @@ export class ListLessonsHandler implements QueryHandlerPort<
       const teamId = TeamId.of(query.teamId);
       await this.access.forTeam(teamId, UserId.of(query.viewerId));
 
-      return (await this.lessons.ofTeam(teamId))
-        .filter(
-          (each) =>
-            (query.lineId === null || each.lineId.value === query.lineId) &&
-            (query.stationId === null ||
-              each.stationId?.value === query.stationId),
-        )
+      return [
+        ...(await this.lessons.ofTeamAt(teamId, {
+          lineId: query.lineId === null ? null : LineId.of(query.lineId),
+          stationId:
+            query.stationId === null ? null : StationId.of(query.stationId),
+        })),
+      ]
         .sort(
           (one, other) =>
             other.lastEvidenceAt.getTime() - one.lastEvidenceAt.getTime(),

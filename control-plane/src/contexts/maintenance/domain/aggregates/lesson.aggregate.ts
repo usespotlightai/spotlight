@@ -247,13 +247,21 @@ export class Lesson {
     }
   }
 
-  // Each piece of evidence counts once: a second report of the same thing is ignored.
+  // Each piece of evidence counts once: a second report of the same thing is ignored, unless a search changed its word on the candidate.
   withEvidence(evidence: LessonEvidence): Lesson {
-    if (this.holds(evidence.source, evidence.ref)) {
+    const staged = STAGE_SOURCES.includes(evidence.source);
+    const same = this.s.evidence.find(
+      (each) => each.source === evidence.source && each.ref === evidence.ref,
+    );
+
+    if (
+      same &&
+      (!staged ||
+        (same.finding === evidence.finding && same.note === evidence.note))
+    ) {
       return this;
     }
 
-    const staged = STAGE_SOURCES.includes(evidence.source);
     const kept = this.s.evidence.filter(
       (each) =>
         !(

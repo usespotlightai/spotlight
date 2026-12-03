@@ -94,7 +94,7 @@ export const componentsOfModes = (
 
 // A revert whose reason says what the change did wrong counts against it; one for another cause tells nothing about it.
 const NAMES_AN_EFFECT =
-  /\b(worse|broke|breaks|broken|regress\w*|slower|fail\w*|more errors|hurt|caused|didn'?t help|did not help|no effect|stall\w*)\b/i;
+  /\b(worse|regress\w*|slower|more errors|hurt|didn'?t help|did not help|no effect|stall\w*)\b/i;
 
 export const revertNamesEffect = (reason: string | null): boolean =>
   reason !== null && NAMES_AN_EFFECT.test(reason);

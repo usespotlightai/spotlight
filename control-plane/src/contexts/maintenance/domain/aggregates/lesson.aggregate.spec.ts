@@ -89,7 +89,7 @@ describe('a lesson', () => {
   it('counts the same evidence once, and takes a search’s latest word on the candidate, as when it withdraws a pick', () => {
     const lesson = aLesson();
 
-    expect(lesson.withEvidence(evidenceOf({ note: 'again' }))).toBe(lesson);
+    expect(lesson.withEvidence(evidenceOf())).toBe(lesson);
     expect(lesson.holds('screen', 'search_1')).toBe(true);
 
     const picked = aLesson({
@@ -110,6 +110,20 @@ describe('a lesson', () => {
       verdict: 'inconclusive',
       confidence: 'low',
     });
+  });
+
+  it('takes a search’s changed word on the same stage, and ignores the same word again', () => {
+    const gate = evidenceOf({ source: 'gate', proposerVisible: false });
+    const lesson = aLesson({ evidence: [gate] });
+    const regressed = lesson.withEvidence({
+      ...gate,
+      finding: 'hurt',
+      note: 'Broke the station.',
+    });
+
+    expect(lesson.withEvidence(gate)).toBe(lesson);
+    expect(regressed.evidence).toHaveLength(1);
+    expect(regressed).toMatchObject({ verdict: 'hurt', confidence: 'medium' });
   });
 
   it('never shows proposers the gate’s results or its pick', () => {

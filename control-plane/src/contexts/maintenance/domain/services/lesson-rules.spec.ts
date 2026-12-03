@@ -166,6 +166,9 @@ describe('the update rules of the lessons store', () => {
     );
     expect(revertNamesEffect('it made things worse')).toBe(true);
     expect(revertNamesEffect('wrong branch')).toBe(false);
+    expect(revertNamesEffect('CI failed on main, caused by a conflict')).toBe(
+      false,
+    );
   });
 
   it('records a canary as helped or hurt, and nothing for a canary that ended for another reason', () => {
