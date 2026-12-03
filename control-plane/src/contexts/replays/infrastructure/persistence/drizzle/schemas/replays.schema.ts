@@ -238,7 +238,8 @@ export interface StoredSearchAsk {
   readonly id: string;
   readonly name: string;
   readonly hypothesis: string;
-  readonly requestedBy: string;
+  // Null when Spotlight asked by itself.
+  readonly requestedBy: string | null;
   readonly from: number;
 }
 

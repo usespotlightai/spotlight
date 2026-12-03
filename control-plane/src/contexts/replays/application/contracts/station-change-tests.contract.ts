@@ -14,7 +14,8 @@ export interface StationChangeTestRequest {
   readonly teamId: TeamId;
   readonly lineId: LineId;
   readonly stationId: StationId;
-  readonly requester: UserId;
+  // Null when Spotlight asks by itself: it only asks, and never proposes a config.
+  readonly requester: UserId | null;
   readonly mode: StationChangeTestMode;
   readonly name: string;
   readonly hypothesis: string;

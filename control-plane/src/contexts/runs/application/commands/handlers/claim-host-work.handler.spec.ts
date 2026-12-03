@@ -848,11 +848,10 @@ describe('ClaimHostWorkHandler', () => {
         }),
       });
 
-    it('is started after the queued runs, before a check, with the repositories to clone, on the host’s offer', async () => {
+    it('is started after the waiting checks and queued runs, with the repositories to clone, on the host’s offer', async () => {
       const { handler, sandboxes, claimCheck, runners } = pulling({
         requestedWarm: ['sandbox_w'],
         startsWarm: warm,
-        check: aCheck,
       });
 
       expect(await handler.execute(pull())).toEqual({
@@ -868,7 +867,7 @@ describe('ClaimHostWorkHandler', () => {
         RunnerOffer.of(['linux']),
         NOW,
       );
-      expect(claimCheck).not.toHaveBeenCalled();
+      expect(claimCheck).toHaveBeenCalledTimes(1);
       expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
     });
 
@@ -891,28 +890,21 @@ describe('ClaimHostWorkHandler', () => {
         requestedWarm: ['sandbox_w'],
         startsWarm: warm,
         roomForWarm: false,
-        check: aCheck,
       });
 
-      expect(await handler.execute(pull())).toMatchObject({
-        outcome: 'claimed',
-        work: { kind: 'check' },
-      });
+      expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
       expect(roomForWarmOn).toHaveBeenCalledWith(HOST, NOW);
       expect(sandboxes.startWarm).not.toHaveBeenCalled();
     });
 
-    it('takes up a check when no host offer fits the requested warm sandbox', async () => {
-      const { handler } = pulling({
+    it('starts nothing when no host offer fits the requested warm sandbox', async () => {
+      const { handler, sandboxes } = pulling({
         requestedWarm: ['sandbox_w'],
         startsWarm: null,
-        check: aCheck,
       });
 
-      expect(await handler.execute(pull())).toMatchObject({
-        outcome: 'claimed',
-        work: { kind: 'check' },
-      });
+      expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
+      expect(sandboxes.startWarm).toHaveBeenCalled();
     });
 
     it('keeps from other hosts the first run of its line that it waits for', async () => {
@@ -1148,7 +1140,7 @@ describe('ClaimHostWorkHandler', () => {
     });
   });
 
-  it('hands over a check once no run wants the runner, with no sandbox', async () => {
+  it('hands over a check with no sandbox', async () => {
     const { handler, runners, sandboxes } = pulling({ check: aCheck });
 
     const claimed = await handler.execute(pull());
@@ -1208,29 +1200,38 @@ describe('ClaimHostWorkHandler', () => {
     );
   });
 
-  it('assigns no run whose start a hook denied, and takes up a check instead', async () => {
-    const { handler, runners, mayStart } = pulling({
+  it('takes up a waiting check before a queued run, so a steady queue of runs cannot starve the checks', async () => {
+    const { handler, runners, claimNext, mayStart } = pulling({
       run: taken(),
       check: aCheck,
+    });
+
+    expect(await handler.execute(pull())).toMatchObject({
+      outcome: 'claimed',
+      work: { kind: 'check', check: aCheck },
+    });
+    expect(claimNext).not.toHaveBeenCalled();
+    expect(mayStart).not.toHaveBeenCalled();
+    expect(runners.claim).toHaveBeenCalledWith(
+      POOLED,
+      { kind: 'check', id: 'stack_1' },
+      NOW,
+    );
+  });
+
+  it('assigns no run whose start a hook denied', async () => {
+    const { handler, runners, mayStart } = pulling({
+      run: taken(),
       starts: 'denied',
     });
 
-    const claimed = await handler.execute(pull());
-
+    expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
     expect(mayStart).toHaveBeenCalledWith(
       expect.objectContaining({ id: RunId.of('run_1') }),
       POOLED,
       new Date(NOW.getTime() + 10_000),
     );
-    expect(claimed).toMatchObject({
-      outcome: 'claimed',
-      work: { kind: 'check', check: aCheck },
-    });
-    expect(runners.claim).not.toHaveBeenCalledWith(
-      POOLED,
-      { kind: 'run', id: 'run_1' },
-      expect.anything(),
-    );
+    expect(runners.claim).not.toHaveBeenCalled();
   });
 
   it('keeps polling after a hook denied the start of a run', async () => {
@@ -1240,16 +1241,15 @@ describe('ClaimHostWorkHandler', () => {
     expect(claimNext.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('stops polling at once, taking up no check, when a run had to be requeued', async () => {
+  it('stops polling at once when a run had to be requeued', async () => {
     const { handler, claimNext, claimCheck, runners } = pulling({
       run: taken(),
-      check: aCheck,
       starts: 'requeued',
     });
 
     expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
     expect(claimNext).toHaveBeenCalledTimes(1);
-    expect(claimCheck).not.toHaveBeenCalled();
+    expect(claimCheck).toHaveBeenCalledTimes(1);
     expect(runners.release).toHaveBeenCalledWith(POOLED, NOW);
   });
 });

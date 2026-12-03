@@ -53,6 +53,15 @@ describe('ChangeChecks', () => {
     });
   });
 
+  it('says no runner took a stack before any other reason a stack went unchecked', () => {
+    expect(
+      ChangeChecks.of([
+        stack('api', 'skipped', { skip: 'setup-failed' }),
+        stack('web', 'skipped', { skip: 'queue-timeout' }),
+      ]),
+    ).toMatchObject({ state: 'unchecked', why: 'queue-timeout' });
+  });
+
   it('passes when every checked stack passed, has none to check without a check, and is absent without a stack', () => {
     expect(
       ChangeChecks.of([stack('api', 'passed'), stack('web', 'unchecked')])

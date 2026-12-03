@@ -200,6 +200,9 @@ export const pattern = pgTable(
     // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
     searchEndedAt: timestamptz('search_ended_at'),
     searchEndReason: text('search_end_reason'),
+    // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
+    searchRefusedAt: timestamptz('search_refused_at'),
+    searchRefusalReason: text('search_refusal_reason'),
     // A merged fix that changed files of the line's station config: when it merged, the files it changed (by their path in the folder of the line's Terraform; null for a fix merged before they were kept), when Spotlight found that the runs of the station still used the config from before it, and which parts of the config they still used.
     configFixMergedAt: timestamptz('config_fix_merged_at'),
     configFixFiles: text('config_fix_files').array(),
@@ -252,6 +255,10 @@ export const pattern = pgTable(
     check(
       'pattern_search_end_while_surfaced',
       sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_search_refusal_while_surfaced',
+      sql`(${table.searchRefusedAt} is null) = (${table.searchRefusalReason} is null) and (${table.searchRefusedAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_config_fix_while_fixing',

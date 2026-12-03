@@ -344,7 +344,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       ...regressionLimitOf(regressions, live.threshold),
       tasks,
       search: {
-        trigger: search.trigger,
+        trigger: search.startedBySpotlight ? 'pattern' : search.trigger,
         iterations: search.iterations.length,
         reflections: search.iterations.filter((each) => each.reflects).length,
         maxIterations: search.budget.iterations,

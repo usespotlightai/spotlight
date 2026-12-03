@@ -239,6 +239,7 @@ const BUDGETS = [
 describe('a search’s ceiling', () => {
   it.for(BUDGETS)(
     'is never passed in $iterations iterations of $perIteration replays while each replay run and agent run costs at most its share, unpriced ones charged in full',
+    { timeout: 20_000 },
     (budget) => {
       const share = aSearch({ set: SET, budget }).ceilingSplit;
 

@@ -18,6 +18,7 @@ const maintenanceViewOf = ({
   station: station?.value ?? null,
   maxOpen: policy.maxOpen,
   file: policy.file,
+  search: policy.search,
   needsStation,
 });
 

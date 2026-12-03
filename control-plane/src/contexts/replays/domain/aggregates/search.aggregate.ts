@@ -434,11 +434,15 @@ export class Search extends EventRecorder {
     return this.state.split.searchedRuns;
   }
 
+  private shares: SearchCeilingSplit | null = null;
+
   get ceilingSplit(): SearchCeilingSplit {
-    return this.state.budget.splitCeiling(
+    this.shares ??= this.state.budget.splitCeiling(
       this.state.split,
       this.state.calibrates,
     );
+
+    return this.shares;
   }
 
   get calibrates(): boolean {
@@ -469,10 +473,10 @@ export class Search extends EventRecorder {
     return this.state.asks;
   }
 
-  askedAs(requester: UserId, name: CandidateName): SearchAsk | null {
+  askedAs(requester: UserId | null, name: CandidateName): SearchAsk | null {
     return (
       this.state.asks.find(
-        (each) => each.requestedBy.equals(requester) && each.isNamed(name),
+        (each) => each.isAskedBy(requester) && each.isNamed(name),
       ) ?? null
     );
   }
@@ -546,6 +550,18 @@ export class Search extends EventRecorder {
           firstOf(this.state.asks)?.id ??
           null)
       : null;
+  }
+
+  // Spotlight asked for it by itself, for a pattern it found, and no person did.
+  get startedBySpotlight(): boolean {
+    const opening = this.openingRequest;
+
+    return (
+      opening !== null &&
+      this.state.asks.some(
+        (each) => each.id.equals(opening) && each.bySpotlight,
+      )
+    );
   }
 
   get requestIteration(): number {
