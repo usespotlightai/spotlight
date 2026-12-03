@@ -1,4 +1,4 @@
-import { DECISION_STATUSES } from '@change-review/domain/lifecycles/decision-set.lifecycle';
+import { DECISION_STATUSES } from '@change-review/domain/value-objects/decision-status.vo';
 
 export const DECISION_KIND_NAMES = [
   'trade-off',

@@ -5,8 +5,10 @@ import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { Diff } from '@change-review/domain/value-objects/diff.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
-import { WAITING_LIMIT_MS } from '@change-review/domain/value-objects/runner-assignment.vo';
-import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
+import {
+  RunnerAssignment,
+  WAITING_LIMIT_MS,
+} from '@change-review/domain/value-objects/runner-assignment.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import type { CheckOutcome } from '@change-review/domain/value-objects/stack-check.vo';
 import { WHOLE_STEP } from '@change-review/domain/value-objects/stack-check.vo';
@@ -94,7 +96,7 @@ const stackOf = (
 
 const checkOf = (
   id: string,
-  outcome: CheckOutcome | null,
+  outcome: CheckOutcome<'checked'> | null,
   since = NOW,
   recheck = false,
 ) =>
@@ -107,18 +109,20 @@ const checkOf = (
     workspaceId: WorkspaceId.of('ws-1'),
     request: CheckRequest.of('npm test', null),
     stack: RepositoryStack.of({ repository: null, startedAt: since }),
-    status: outcome?.status ?? 'waiting',
+    stage: outcome
+      ? {
+          kind: 'checked',
+          outcome,
+          history: { attempts: 0, provisioning: Provisioning.none() },
+        }
+      : { kind: 'waiting', assignment: RunnerAssignment.none() },
     entries: [],
     redraftCount: 0,
-    outcome,
-    claim: RunnerClaim.none(),
     waitingSince: since,
-    reservation: null,
-    provisioning: Provisioning.none(),
     version: 0,
   });
 
-const checked = (passed: boolean): CheckOutcome => ({
+const checked = (passed: boolean): CheckOutcome<'checked'> => ({
   status: 'checked',
   skip: null,
   whole: { step: WHOLE_STEP, passed, output: '', durationMs: 1 },

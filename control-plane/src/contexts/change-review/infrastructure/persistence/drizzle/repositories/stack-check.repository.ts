@@ -5,13 +5,15 @@ import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
+import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import { parseStoredSkip } from '@change-review/domain/value-objects/stack-check.vo';
 import {
   checkedStepOf,
   entryOf,
-} from '@change-review/infrastructure/persistence/drizzle/repositories/change-stack.mapping';
+} from '@change-review/infrastructure/persistence/drizzle/mappers/change-stack.mapper';
+import { stackCheckStageOf } from '@change-review/infrastructure/persistence/drizzle/mappers/stack-check.mapper';
 import { stackCheck } from '@change-review/infrastructure/persistence/drizzle/schemas/stack-check.schema';
 import { Inject, Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
@@ -57,43 +59,49 @@ export const toStackCheck = (row: Row): StackCheck =>
       repository: RepositoryName.optional(row.repository),
       startedAt: row.stackStartedAt,
     }),
-    status: row.status,
+    stage: stackCheckStageOf({
+      status: row.status,
+      outcome: row.outcome && {
+        status: row.outcome.status,
+        skip: row.outcome.skip
+          ? parseStoredSkip(
+              row.outcome.skip.code,
+              row.outcome.skip.detail,
+              row.outcome.skip.attempts ?? null,
+            )
+          : null,
+        whole: row.outcome.whole && checkedStepOf(row.outcome.whole),
+        layers: row.outcome.layers.map(checkedStepOf),
+        checkedAt: new Date(row.outcome.checkedAt),
+      },
+      assignment: RunnerAssignment.of({
+        claim: RunnerClaim.rehydrate({
+          claimedBy: nonEmpty(row.claimedBy)
+            ? RunnerId.of(row.claimedBy)
+            : null,
+          attempts: row.attempts,
+          leaseExpiresAt: row.leaseExpiresAt,
+          claimedAt: row.claimedAt,
+        }),
+        reservation:
+          nonEmpty(row.reservedFor) &&
+          nonEmpty(row.reservedPool) &&
+          row.reservedUntil
+            ? RunnerReservation.of(
+                RunnerId.of(row.reservedFor),
+                PoolId.of(row.reservedPool),
+                row.reservedUntil,
+              )
+            : null,
+        provisioning: Provisioning.rehydrate(
+          row.provisionAttempts,
+          row.nextProvisionAttemptAt,
+        ),
+      }),
+    }),
     entries: row.entries.map(entryOf),
     redraftCount: row.redraftCount,
-    outcome: row.outcome && {
-      status: row.outcome.status,
-      skip: row.outcome.skip
-        ? parseStoredSkip(
-            row.outcome.skip.code,
-            row.outcome.skip.detail,
-            row.outcome.skip.attempts ?? null,
-          )
-        : null,
-      whole: row.outcome.whole && checkedStepOf(row.outcome.whole),
-      layers: row.outcome.layers.map(checkedStepOf),
-      checkedAt: new Date(row.outcome.checkedAt),
-    },
-    claim: RunnerClaim.rehydrate({
-      claimedBy: nonEmpty(row.claimedBy) ? RunnerId.of(row.claimedBy) : null,
-      attempts: row.attempts,
-      leaseExpiresAt: row.leaseExpiresAt,
-      claimedAt: row.claimedAt,
-    }),
     waitingSince: row.waitingSince,
-    reservation:
-      nonEmpty(row.reservedFor) &&
-      nonEmpty(row.reservedPool) &&
-      row.reservedUntil
-        ? RunnerReservation.of(
-            RunnerId.of(row.reservedFor),
-            PoolId.of(row.reservedPool),
-            row.reservedUntil,
-          )
-        : null,
-    provisioning: Provisioning.rehydrate(
-      row.provisionAttempts,
-      row.nextProvisionAttemptAt,
-    ),
     version: row.version,
   });
 

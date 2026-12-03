@@ -5,15 +5,15 @@ import { StackCheckReservationDropped } from '@change-review/domain/events/stack
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { InvalidStackCheckError } from '@change-review/domain/exceptions/invalid-stack-check.error';
 import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack-check-not-leased.error';
-import {
-  STACK_CHECK_LIFECYCLE,
-  type StackCheckEvent,
-} from '@change-review/domain/lifecycles/stack-check.lifecycle';
+import { STACK_CHECK_LIFECYCLE } from '@change-review/domain/lifecycles/stack-check.lifecycle';
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import type { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
-import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
+import {
+  RunnerAssignment,
+  type RunnerHistory,
+} from '@change-review/domain/value-objects/runner-assignment.vo';
 import type { RunnerClaim } from '@change-review/domain/value-objects/runner-claim.vo';
 import { StackCheckId } from '@change-review/domain/value-objects/stack-check-id.vo';
 import type {
@@ -34,6 +34,7 @@ import {
 import type { LayerId } from '@change-review/domain/value-objects/stack-ids';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import type { ProvisionFailure } from '@shared-kernel/domain/value-objects/provision-failure.vo';
 import type { Provisioning } from '@shared-kernel/domain/value-objects/provisioning.vo';
@@ -49,14 +50,17 @@ const MAX_CHECK_OUTPUT = 16_000;
 
 const MAX_REDRAFTS = 1;
 
-const OUTCOME_OF: Readonly<
-  Record<StackCheckStatus, CheckOutcome['status'] | null>
-> = {
-  waiting: null,
-  redrafting: 'checked',
-  checked: 'checked',
-  skipped: 'skipped',
-};
+export type StackCheckStage = StateOf<
+  StackCheckStatus,
+  {
+    waiting: { assignment: RunnerAssignment };
+    redrafting: { outcome: CheckOutcome<'checked'>; history: RunnerHistory };
+    checked: { outcome: CheckOutcome<'checked'>; history: RunnerHistory };
+    skipped: { outcome: CheckOutcome<'skipped'>; history: RunnerHistory };
+  }
+>;
+
+type Waiting = Extract<StackCheckStage, { kind: 'waiting' }>;
 
 export interface PlannedCheck {
   readonly steps: readonly CheckStep[];
@@ -80,11 +84,9 @@ export class StackCheck extends EventRecorder {
     readonly workspaceId: WorkspaceId,
     readonly request: CheckRequest,
     readonly stack: RepositoryStack,
-    readonly status: StackCheckStatus,
+    readonly stage: StackCheckStage,
     readonly entries: readonly CheckEntry[],
     readonly redraftCount: number,
-    readonly outcome: CheckOutcome | null,
-    readonly assignment: RunnerAssignment,
     readonly waitingSince: Date,
     readonly version: number,
   ) {
@@ -109,22 +111,10 @@ export class StackCheck extends EventRecorder {
       throw new InvalidStackCheckError(RUNLESS_OUTSIDE_TASK);
     }
 
-    return new StackCheck(
+    return StackCheck.waitingFor(
       StackCheckId.first(input.stackId),
-      input.runId,
-      input.taskId,
-      input.teamId,
-      input.trial,
-      input.workspaceId,
-      input.request,
-      input.stack,
-      'waiting',
-      input.entries,
-      0,
-      null,
-      RunnerAssignment.none(),
+      input,
       input.now,
-      0,
     );
   }
 
@@ -156,14 +146,10 @@ export class StackCheck extends EventRecorder {
     workspaceId: WorkspaceId;
     request: CheckRequest;
     stack: RepositoryStack;
-    status: StackCheckStatus;
+    stage: StackCheckStage;
     entries: readonly CheckEntry[];
     redraftCount: number;
-    outcome: CheckOutcome | null;
-    claim: RunnerClaim;
     waitingSince: Date;
-    reservation: RunnerReservation | null;
-    provisioning: Provisioning;
     version: number;
   }): StackCheck {
     assertOneOwner('change stack check', input);
@@ -172,15 +158,6 @@ export class StackCheck extends EventRecorder {
       throw new InconsistentStateError(
         'change stack check',
         RUNLESS_OUTSIDE_TASK,
-      );
-    }
-
-    const stored = input.outcome?.status ?? null;
-
-    if (stored !== OUTCOME_OF[input.status]) {
-      throw new InconsistentStateError(
-        'change stack check',
-        `is ${input.status} with ${stored ? `a ${stored} outcome` : 'no outcome'}`,
       );
     }
     if (!Number.isInteger(input.redraftCount) || input.redraftCount < 0) {
@@ -205,13 +182,42 @@ export class StackCheck extends EventRecorder {
       input.workspaceId,
       input.request,
       input.stack,
-      input.status,
+      input.stage,
       input.entries,
       input.redraftCount,
-      input.outcome,
-      RunnerAssignment.of(input),
       input.waitingSince,
       input.version,
+    );
+  }
+
+  private static waitingFor(
+    id: StackCheckId,
+    of: {
+      readonly runId: RunId | null;
+      readonly taskId: TaskId | null;
+      readonly teamId: TeamId | null;
+      readonly trial: boolean;
+      readonly workspaceId: WorkspaceId;
+      readonly request: CheckRequest;
+      readonly stack: RepositoryStack;
+      readonly entries: readonly CheckEntry[];
+    },
+    now: Date,
+  ): StackCheck {
+    return new StackCheck(
+      id,
+      of.runId,
+      of.taskId,
+      of.teamId,
+      of.trial,
+      of.workspaceId,
+      of.request,
+      of.stack,
+      { kind: 'waiting', assignment: RunnerAssignment.none() },
+      of.entries,
+      0,
+      now,
+      0,
     );
   }
 
@@ -221,6 +227,20 @@ export class StackCheck extends EventRecorder {
         !latest || each.id.laterRoundThan(latest.id) ? each : latest,
       null,
     );
+  }
+
+  get status(): StackCheckStatus {
+    return this.stage.kind;
+  }
+
+  get outcome(): CheckOutcome | null {
+    return this.stage.kind === 'waiting' ? null : this.stage.outcome;
+  }
+
+  get assignment(): RunnerAssignment {
+    return this.stage.kind === 'waiting'
+      ? this.stage.assignment
+      : RunnerAssignment.after(this.stage.history);
   }
 
   get claim(): RunnerClaim {
@@ -254,31 +274,19 @@ export class StackCheck extends EventRecorder {
       );
     }
 
-    return new StackCheck(
+    return StackCheck.waitingFor(
       StackCheckId.recheckOf(this.stackId),
-      this.runId,
-      this.taskId,
-      this.teamId,
-      this.trial,
-      this.workspaceId,
-      this.request,
-      this.stack,
-      'waiting',
-      this.entries,
-      0,
-      null,
-      RunnerAssignment.none(),
+      this,
       now,
-      0,
     );
   }
 
   get hasWholeResult(): boolean {
-    return this.status === 'checked' && Boolean(this.outcome?.whole);
+    return this.stage.kind === 'checked' && Boolean(this.stage.outcome.whole);
   }
 
   get redrafting(): boolean {
-    return this.status === 'redrafting';
+    return this.stage.kind === 'redrafting';
   }
 
   statusAt(now: Date): CheckStatusView {
@@ -314,9 +322,9 @@ export class StackCheck extends EventRecorder {
 
   claimableAt(now: Date, by: RunnerId | null = null): boolean {
     return (
-      this.status === 'waiting' &&
+      this.stage.kind === 'waiting' &&
       this.statusAt(now) === 'waiting' &&
-      this.assignment.claimableAt(now, by)
+      this.stage.assignment.claimableAt(now, by)
     );
   }
 
@@ -327,7 +335,9 @@ export class StackCheck extends EventRecorder {
   }
 
   claimedFor(runner: RunnerId, offer: RunnerOffer, now: Date): StackCheck {
-    if (!this.claimableAt(now, runner)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.claimableAt(now, runner)) {
       throw new InvalidStackCheckError(
         'is not waiting for a runner to claim it',
       );
@@ -338,26 +348,32 @@ export class StackCheck extends EventRecorder {
       );
     }
 
-    const unreserved = this.assignment.isReservedFor(runner)
-      ? this
-      : this.droppingReservation();
-
-    return unreserved.with({
-      assignment: unreserved.assignment.claimedBy(runner, now),
+    const claimed = this.with({
+      stage: { ...stage, assignment: stage.assignment.claimedBy(runner, now) },
     });
+
+    if (!stage.assignment.isReservedFor(runner)) {
+      claimed.recordReservationDropped(stage.assignment.reservation);
+    }
+
+    return claimed;
   }
 
   unclaimedBy(runner: RunnerId, now: Date): StackCheck {
-    this.assertCheckedBy(runner, now);
+    const stage = this.checkedBy(runner, now);
 
-    return this.with({ assignment: this.assignment.unclaimed() });
+    return this.with({
+      stage: { ...stage, assignment: stage.assignment.unclaimed() },
+    });
   }
 
   renewedFor(runner: RunnerId, now: Date): StackCheck {
     this.assertCheckable(now, 'keep being checked');
-    this.assertCheckedBy(runner, now);
+    const stage = this.checkedBy(runner, now);
 
-    return this.with({ assignment: this.assignment.renewed(now) });
+    return this.with({
+      stage: { ...stage, assignment: stage.assignment.renewed(now) },
+    });
   }
 
   beingCheckedBy(runner: RunnerId, now: Date): boolean {
@@ -383,20 +399,27 @@ export class StackCheck extends EventRecorder {
   }
 
   reservedFor(runner: RunnerId, pool: PoolId, now: Date): StackCheck {
-    if (!this.provisionableAt(now)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.provisionableAt(now)) {
       throw new InvalidStackCheckError(
         'cannot be reserved for a runner to be provisioned while it is not waiting for one',
       );
     }
 
     return this.with({
-      assignment: this.assignment.reservedFor(runner, pool, now),
+      stage: {
+        ...stage,
+        assignment: stage.assignment.reservedFor(runner, pool, now),
+      },
     });
   }
 
   unreservedFor(runner: RunnerId): StackCheck {
-    return this.assignment.isReservedFor(runner)
-      ? this.droppingReservation()
+    const { stage } = this;
+
+    return stage.kind === 'waiting' && stage.assignment.isReservedFor(runner)
+      ? this.droppingReservation(stage)
       : this;
   }
 
@@ -405,7 +428,12 @@ export class StackCheck extends EventRecorder {
     failure: ProvisionFailure,
     now: Date,
   ): StackCheck {
-    if (!this.assignment.takesProvisionFailureFrom(runner, now)) {
+    const { stage } = this;
+
+    if (
+      stage.kind !== 'waiting' ||
+      !stage.assignment.takesProvisionFailureFrom(runner, now)
+    ) {
       return this;
     }
 
@@ -413,17 +441,17 @@ export class StackCheck extends EventRecorder {
       return this.unreservedFor(runner);
     }
 
-    const dropped = this.droppingReservation();
-    const failed = dropped.with({
-      assignment: dropped.assignment.provisionFailedAt(failure, now),
-    });
-    const { provisioning } = failed.assignment;
+    const assignment = stage.assignment.provisionFailedAt(failure, now);
+    const failed = this.with({ stage: { ...stage, assignment } });
+    failed.recordReservationDropped(stage.assignment.reservation);
+
+    const { provisioning } = assignment;
 
     if (!provisioning.exhausted) {
       return failed;
     }
 
-    return failed.complete(
+    return failed.skipped(
       'skip',
       {
         status: 'skipped',
@@ -432,6 +460,7 @@ export class StackCheck extends EventRecorder {
         layers: [],
         checkedAt: now,
       },
+      assignment.history,
       now,
     );
   }
@@ -441,13 +470,15 @@ export class StackCheck extends EventRecorder {
   }
 
   expireWait(now: Date): StackCheck {
-    if (!this.waitExpiredAt(now)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !this.waitExpiredAt(now)) {
       throw new InvalidStackCheckError(
         'has not waited past its limit, so nobody failed to check it yet',
       );
     }
 
-    return this.droppingReservation().complete(
+    return this.droppingReservation(stage).skipped(
       'expire',
       {
         status: 'skipped',
@@ -456,19 +487,29 @@ export class StackCheck extends EventRecorder {
         layers: [],
         checkedAt: now,
       },
+      stage.assignment.history,
       now,
     );
   }
 
   delete(now: Date): StackCheck {
-    const deleted = this.droppingReservation();
+    const { stage } = this;
 
-    if (!this.assignment.isLeasedAt(now)) {
+    if (stage.kind !== 'waiting') {
+      return this;
+    }
+
+    const deleted = this.droppingReservation(stage);
+
+    if (!stage.assignment.isLeasedAt(now)) {
       return deleted;
     }
 
     const released = deleted.with({
-      assignment: deleted.assignment.released(),
+      stage: {
+        ...stage,
+        assignment: stage.assignment.withoutReservation().released(),
+      },
     });
     released.record(new LeasedStackCheckDeleted(this.id));
 
@@ -493,7 +534,7 @@ export class StackCheck extends EventRecorder {
     now: Date,
   ): StackCheck {
     this.assertCheckable(now, 'take what a check found');
-    this.assertCheckedBy(by, now);
+    const stage = this.checkedBy(by, now);
 
     const known = new Set(planned.steps.map((step) => step.id));
     const problems = steps
@@ -523,8 +564,7 @@ export class StackCheck extends EventRecorder {
         })
       : [];
 
-    return this.complete(
-      'check',
+    return this.checked(
       {
         status: 'checked',
         skip: null,
@@ -532,15 +572,16 @@ export class StackCheck extends EventRecorder {
         layers,
         checkedAt: now,
       },
+      stage.assignment.history,
       now,
     );
   }
 
   skip(by: RunnerId, reason: StackSkip, now: Date): StackCheck {
     this.assertCheckable(now, 'take what a check found');
-    this.assertCheckedBy(by, now);
+    const stage = this.checkedBy(by, now);
 
-    return this.complete(
+    return this.skipped(
       'skip',
       {
         status: 'skipped',
@@ -549,26 +590,44 @@ export class StackCheck extends EventRecorder {
         layers: [],
         checkedAt: now,
       },
+      stage.assignment.history,
       now,
     );
   }
 
   redrafted(entries: readonly CheckEntry[], now: Date): StackCheck {
-    const status = this.nextOn('takeRedraft', 'take redrafted layers');
-
-    return this.droppingReservation().with({
-      status,
+    return this.with({
+      stage: {
+        kind: STACK_CHECK_LIFECYCLE.next(
+          'takeRedraft',
+          this.status,
+          () =>
+            new InvalidStackCheckError(
+              `cannot take redrafted layers while it is ${this.status}`,
+            ),
+        ),
+        assignment: this.assignment.restarted(),
+      },
       entries,
       redraftCount: this.redraftCount + 1,
-      outcome: null,
       waitingSince: now,
-      assignment: this.assignment.restarted(),
     });
   }
 
   retainCheckedLayers(now: Date): StackCheck {
+    const { stage } = this;
+
+    if (stage.kind !== 'redrafting') {
+      throw new InvalidStackCheckError(
+        `cannot retain its layers while it is ${stage.kind}`,
+      );
+    }
+
     const checked = this.with({
-      status: this.nextOn('retainLayers', 'retain its layers'),
+      stage: {
+        ...stage,
+        kind: STACK_CHECK_LIFECYCLE.next('retainLayers', stage.kind),
+      },
     });
     checked.record(
       new StackChecked(
@@ -576,7 +635,7 @@ export class StackCheck extends EventRecorder {
         this.runId,
         this.taskId,
         this.workspaceId,
-        this.outcome?.whole?.passed ?? null,
+        stage.outcome.whole?.passed ?? null,
         this.trial,
         this.stack,
         now,
@@ -586,30 +645,37 @@ export class StackCheck extends EventRecorder {
     return checked;
   }
 
-  private droppingReservation(): StackCheck {
-    const { reservation } = this.assignment;
+  private droppingReservation(stage: Waiting): StackCheck {
+    const { reservation } = stage.assignment;
 
     if (!reservation) {
       return this;
     }
 
     const dropped = this.with({
-      assignment: this.assignment.withoutReservation(),
+      stage: { ...stage, assignment: stage.assignment.withoutReservation() },
     });
-    dropped.record(
-      new StackCheckReservationDropped(this.id, reservation.runner),
-    );
+    dropped.recordReservationDropped(reservation);
 
     return dropped;
   }
 
-  private complete(
-    event: 'check' | 'skip' | 'expire',
-    outcome: CheckOutcome,
+  private recordReservationDropped(
+    reservation: RunnerReservation | null,
+  ): void {
+    if (reservation) {
+      this.record(
+        new StackCheckReservationDropped(this.id, reservation.runner),
+      );
+    }
+  }
+
+  private checked(
+    outcome: CheckOutcome<'checked'>,
+    history: RunnerHistory,
     now: Date,
   ): StackCheck {
     const redraft =
-      outcome.status === 'checked' &&
       outcome.whole?.passed === true &&
       outcome.layers.some((layer) => !layer.passed) &&
       !this.recheck &&
@@ -617,33 +683,57 @@ export class StackCheck extends EventRecorder {
       this.redraftCount < MAX_REDRAFTS;
 
     const completed = this.with({
-      status: STACK_CHECK_LIFECYCLE.next(
-        redraft ? 'failLayers' : event,
-        this.status,
-      ),
-      outcome,
-      assignment: this.assignment.released(),
+      stage: {
+        kind: STACK_CHECK_LIFECYCLE.next(
+          redraft ? 'failLayers' : 'check',
+          this.status,
+        ),
+        outcome,
+        history,
+      },
       waitingSince: now,
     });
 
     completed.record(
       redraft
         ? new StackCheckLayersFailed(this.id, this.runId)
-        : new StackChecked(
-            this.id,
-            this.runId,
-            this.taskId,
-            this.workspaceId,
-            outcome.status === 'checked'
-              ? (outcome.whole?.passed ?? null)
-              : null,
-            this.trial,
-            this.stack,
-            now,
-          ),
+        : this.checkedEvent(outcome.whole?.passed ?? null, now),
     );
 
     return completed;
+  }
+
+  private skipped(
+    event: 'skip' | 'expire',
+    outcome: CheckOutcome<'skipped'>,
+    history: RunnerHistory,
+    now: Date,
+  ): StackCheck {
+    const completed = this.with({
+      stage: {
+        kind: STACK_CHECK_LIFECYCLE.next(event, this.status),
+        outcome,
+        history,
+      },
+      waitingSince: now,
+    });
+
+    completed.record(this.checkedEvent(null, now));
+
+    return completed;
+  }
+
+  private checkedEvent(passed: boolean | null, now: Date): StackChecked {
+    return new StackChecked(
+      this.id,
+      this.runId,
+      this.taskId,
+      this.workspaceId,
+      passed,
+      this.trial,
+      this.stack,
+      now,
+    );
   }
 
   private assertCheckable(now: Date, to: string): void {
@@ -654,27 +744,20 @@ export class StackCheck extends EventRecorder {
     }
   }
 
-  private assertCheckedBy(runner: RunnerId, now: Date): void {
-    if (!this.beingCheckedBy(runner, now)) {
+  private checkedBy(runner: RunnerId, now: Date): Waiting {
+    const { stage } = this;
+
+    if (stage.kind !== 'waiting' || !stage.assignment.isLeasedBy(runner, now)) {
       throw new StackCheckNotLeasedError(this.id);
     }
-  }
 
-  private nextOn(event: StackCheckEvent, to: string): StackCheckStatus {
-    return STACK_CHECK_LIFECYCLE.next(
-      event,
-      this.status,
-      () =>
-        new InvalidStackCheckError(`cannot ${to} while it is ${this.status}`),
-    );
+    return stage;
   }
 
   private with(change: {
-    status?: StackCheckStatus;
+    stage?: StackCheckStage;
     entries?: readonly CheckEntry[];
     redraftCount?: number;
-    outcome?: CheckOutcome | null;
-    assignment?: RunnerAssignment;
     waitingSince?: Date;
   }): StackCheck {
     const next = new StackCheck(
@@ -686,11 +769,9 @@ export class StackCheck extends EventRecorder {
       this.workspaceId,
       this.request,
       this.stack,
-      change.status ?? this.status,
+      change.stage ?? this.stage,
       change.entries ?? this.entries,
       change.redraftCount ?? this.redraftCount,
-      change.outcome !== undefined ? change.outcome : this.outcome,
-      change.assignment ?? this.assignment,
       change.waitingSince ?? this.waitingSince,
       this.version,
     );

@@ -9,6 +9,7 @@ import { commitSha as sha } from '@change-review/domain/value-objects/commit-sha
 import { PushDiffId } from '@change-review/domain/value-objects/push-diff-id.vo';
 import { Pusher } from '@change-review/domain/value-objects/pusher.vo';
 import { RepositoryName } from '@change-review/domain/value-objects/repository-name.vo';
+import { RunnerAssignment } from '@change-review/domain/value-objects/runner-assignment.vo';
 import {
   RunnerClaim,
   MAX_ATTEMPTS,
@@ -21,7 +22,6 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
-import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -71,11 +71,7 @@ const stored = (
     repository: diff.repository,
     push: diff.push,
     placement: diff.placement,
-    status: 'waiting',
-    failure: null,
-    claim: RunnerClaim.none(),
-    reservation: null,
-    provisioning: Provisioning.none(),
+    stage: { kind: 'waiting', assignment: RunnerAssignment.none() },
     recordedAt: NOW,
     version: 3,
     ...over,
@@ -226,12 +222,19 @@ describe('PushDiff', () => {
 
     it('fails with the reason trimmed and cut short once no attempt is left', () => {
       const exhausted = stored({
-        claim: RunnerClaim.rehydrate({
-          claimedBy: RUNNER,
-          attempts: MAX_ATTEMPTS + 1,
-          leaseExpiresAt: LATER,
-          claimedAt: NOW,
-        }),
+        stage: {
+          kind: 'waiting',
+          assignment: RunnerAssignment.of({
+            claim: RunnerClaim.rehydrate({
+              claimedBy: RUNNER,
+              attempts: MAX_ATTEMPTS + 1,
+              leaseExpiresAt: LATER,
+              claimedAt: NOW,
+            }),
+            reservation: null,
+            provisioning: Provisioning.none(),
+          }),
+        },
       });
 
       const failed = exhausted.failedFor(
@@ -509,49 +512,25 @@ describe('PushDiff', () => {
 
   describe('read back from what was stored', () => {
     it('takes a diff back as it was left', () => {
-      const diff = stored({ status: 'failed', failure: 'clone failed' });
+      const diff = stored({
+        stage: {
+          kind: 'failed',
+          history: { attempts: 1, provisioning: Provisioning.none() },
+          failure: 'clone failed',
+        },
+      });
 
       expect(diff.status).toBe('failed');
       expect(diff.failure).toBe('clone failed');
+      expect(diff.claim.attempts).toBe(1);
+      expect(diff.claim.claimedBy).toBeNull();
       expect(diff.version).toBe(3);
-    });
-
-    it('is refused when it failed with no failure, or carries a failure without failing', () => {
-      expect(() => stored({ status: 'failed', failure: null })).toThrow(
-        InconsistentStateError,
-      );
-      expect(() =>
-        stored({ status: 'diffed', failure: 'clone failed' }),
-      ).toThrow(InconsistentStateError);
-    });
-
-    it('is refused when it no longer waits, yet still holds a runner by a lease or a reservation', () => {
-      const { claim } = leased();
-
-      expect(() => stored({ status: 'diffed', claim })).toThrow(
-        InconsistentStateError,
-      );
-      expect(() =>
-        stored({
-          status: 'superseded',
-          reservation: RunnerReservation.from(RUNNER, POOL, NOW),
-        }),
-      ).toThrow(InconsistentStateError);
     });
 
     it('is refused when its repository is not the one of its pull request', () => {
       expect(() =>
         stored({ repository: RepositoryName.of('gadgets') }),
       ).toThrow(InconsistentStateError);
-    });
-
-    it('takes back a diff that no longer waits with the attempts its runners made', () => {
-      const diff = stored({
-        status: 'diffed',
-        claim: leased().claim.released(),
-      });
-
-      expect(diff.claim.attempts).toBe(1);
     });
   });
 });

@@ -19,6 +19,11 @@ export const waitExpiredSince = (
   now.getTime() - since.getTime() > WAITING_LIMIT_MS &&
   !isLeaseActiveAt(lease, now);
 
+export interface RunnerHistory {
+  readonly attempts: number;
+  readonly provisioning: Provisioning;
+}
+
 export class RunnerAssignment {
   private constructor(
     readonly claim: RunnerClaim,
@@ -28,6 +33,14 @@ export class RunnerAssignment {
 
   static none(): RunnerAssignment {
     return new RunnerAssignment(RunnerClaim.none(), null, Provisioning.none());
+  }
+
+  static after(history: RunnerHistory): RunnerAssignment {
+    return new RunnerAssignment(
+      RunnerClaim.releasedAfter(history.attempts),
+      null,
+      history.provisioning,
+    );
   }
 
   static of(input: {
@@ -40,6 +53,10 @@ export class RunnerAssignment {
       input.reservation,
       input.provisioning,
     );
+  }
+
+  get history(): RunnerHistory {
+    return { attempts: this.claim.attempts, provisioning: this.provisioning };
   }
 
   get holdsRunner(): boolean {

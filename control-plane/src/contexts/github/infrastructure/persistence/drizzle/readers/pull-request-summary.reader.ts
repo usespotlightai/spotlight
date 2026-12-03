@@ -4,7 +4,7 @@ import type {
   StoredPullRequestSummary,
 } from '@github/application/ports/pull-request-summary-reader.port';
 import { pullRequestStatusOf } from '@github/domain/value-objects/pull-request-state.vo';
-import { headChecksOf } from '@github/infrastructure/persistence/drizzle/head-checks.mapping';
+import { headChecksOf } from '@github/infrastructure/persistence/drizzle/mappers/head-checks.mapper';
 import { githubPullRequest } from '@github/infrastructure/persistence/drizzle/schemas/pull-request.schema';
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
