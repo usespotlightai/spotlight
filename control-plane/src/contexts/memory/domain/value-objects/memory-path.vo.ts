@@ -36,8 +36,8 @@ export class MemoryPath {
 
   /**
    * What an agent may have meant by this path in the repository, the path itself first: without a leading workspace,
-   * repositories/<owner>/<name> or clone folder, without <owner>/<name> spliced in after its working directory, and
-   * without a doubled leading folder. A reading of no path at all is left out.
+   * repositories/<owner>/<name> or clone folder, without <owner>/<name> or <name> spliced in after its working directory,
+   * and without a doubled leading folder. A reading of no path at all is left out.
    */
   readingsIn(repository: Repository): readonly string[] {
     const parts = this.value.split('/');
@@ -56,6 +56,13 @@ export class MemoryPath {
     for (let at = 1; at + 1 < lower.length; at += 1) {
       if (lower[at] === owner && lower[at + 1] === name) {
         readings.push(parts.slice(at + 2).join('/'));
+      }
+      if (
+        lower[at] === name &&
+        parts.slice(0, at).join('/') ===
+          parts.slice(at + 1, at * 2 + 1).join('/')
+      ) {
+        readings.push(parts.slice(at + 1).join('/'));
       }
     }
 

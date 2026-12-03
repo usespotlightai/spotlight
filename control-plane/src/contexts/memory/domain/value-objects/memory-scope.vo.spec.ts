@@ -35,6 +35,8 @@ describe('MemoryScope', () => {
       'repositories/acme/api/src/uploads',
       'src/acme/api/src/uploads',
       'src/src/uploads',
+      'src/api/src/uploads',
+      'src/uploads/api/src/uploads',
     ]) {
       expect(
         aboutPaths([stored]).matches(touchedContext(['src/uploads/retry.ts'])),
@@ -45,6 +47,11 @@ describe('MemoryScope', () => {
     ).toBe(false);
     expect(
       aboutPaths(['api']).matches(touchedContext(['src/uploads/retry.ts'])),
+    ).toBe(false);
+    expect(
+      aboutPaths(['lib/api/src/uploads']).matches(
+        touchedContext(['src/uploads/retry.ts']),
+      ),
     ).toBe(false);
   });
 
