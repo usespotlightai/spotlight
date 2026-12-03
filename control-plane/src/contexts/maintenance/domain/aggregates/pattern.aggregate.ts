@@ -1820,7 +1820,6 @@ export class Pattern extends EventRecorder {
 
   // Whether it waits for a station search at this station: one it went to whose change has not merged, or one it is being filed to.
   waitsForSearchAt(stationId: StationId): boolean {
-    const { stage } = this.s;
     const searching = this.awaitsConfigChange || this.searchClaimedAt !== null;
 
     return searching && this.searchedStation.equals(stationId);
