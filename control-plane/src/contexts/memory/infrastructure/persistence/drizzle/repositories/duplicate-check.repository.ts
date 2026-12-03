@@ -2,10 +2,7 @@ import { DuplicateCheck } from '@memory/domain/aggregates/duplicate-check.aggreg
 import { DuplicateCheckVersionConflictError } from '@memory/domain/exceptions/duplicate-check-version-conflict.error';
 import type { DuplicateCheckRepository } from '@memory/domain/repositories/duplicate-check.repository';
 import { DuplicateQuestion } from '@memory/domain/value-objects/duplicate-question.vo';
-import { DuplicateVerdict } from '@memory/domain/value-objects/duplicate-verdict.vo';
-import { MemoryHandle } from '@memory/domain/value-objects/memory-handle.vo';
-import { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
-import { MemoryProposalSetId } from '@memory/domain/value-objects/memory-proposal-set-id.vo';
+import { toDuplicateCheck } from '@memory/infrastructure/persistence/drizzle/mappers/duplicate-check.mapper';
 import {
   duplicateCheck,
   type DuplicateQuestionColumn,
@@ -13,36 +10,10 @@ import {
 import { Injectable } from '@nestjs/common';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
-
-type CheckRow = typeof duplicateCheck.$inferSelect;
-
-const questionOf = (
-  column: DuplicateQuestionColumn | null,
-): DuplicateQuestion | null =>
-  column &&
-  DuplicateQuestion.of({
-    proposals: column.proposals.map((each) => ({
-      ref: each.ref,
-      proposal: MemoryId.of(each.proposal),
-      kind: each.kind,
-      body: each.body,
-      where: each.where,
-      candidates: each.candidates.map((id) => MemoryId.of(id)),
-    })),
-    memories: column.memories.map((each) => ({
-      memory: MemoryId.of(each.memory),
-      handle: MemoryHandle.of(each.handle),
-      kind: each.kind,
-      body: each.body,
-      where: each.where,
-    })),
-  });
 
 const questionColumn = (
   question: DuplicateQuestion | null,
@@ -64,31 +35,6 @@ const questionColumn = (
       where: each.where,
     })),
   };
-
-const checkOf = (row: CheckRow): DuplicateCheck =>
-  DuplicateCheck.rehydrate({
-    runId: RunId.of(row.runId),
-    workspaceId: WorkspaceId.of(row.workspaceId),
-    teamId: TeamId.of(row.teamId),
-    taskId: TaskId.of(row.taskId),
-    setId: MemoryProposalSetId.of(row.setId),
-    createdAt: row.createdAt,
-    state: row.state,
-    job: PendingJob.rehydrate({
-      attempts: row.jobAttempts,
-      nextAttemptAt: row.jobDueAt,
-      waitingSince: row.waitingSince,
-    }),
-    question: questionOf(row.question),
-    verdicts: row.verdicts.map((each) =>
-      DuplicateVerdict.of({
-        proposal: MemoryId.of(each.proposal),
-        repeats: each.repeats === null ? null : MemoryId.of(each.repeats),
-        reason: each.reason,
-      }),
-    ),
-    version: row.version,
-  });
 
 const checkColumns = (check: DuplicateCheck) => ({
   state: check.state,
@@ -115,7 +61,7 @@ export class DrizzleDuplicateCheckRepository implements DuplicateCheckRepository
         .where(eq(duplicateCheck.runId, runId.value)),
     );
 
-    return row !== undefined ? checkOf(row) : null;
+    return row !== undefined ? toDuplicateCheck(row) : null;
   }
 
   async ofTask(taskId: TaskId): Promise<readonly DuplicateCheck[]> {
@@ -124,7 +70,7 @@ export class DrizzleDuplicateCheckRepository implements DuplicateCheckRepository
       .from(duplicateCheck)
       .where(eq(duplicateCheck.taskId, taskId.value));
 
-    return rows.map(checkOf);
+    return rows.map(toDuplicateCheck);
   }
 
   async ofTeam(teamId: TeamId): Promise<readonly DuplicateCheck[]> {
@@ -133,7 +79,7 @@ export class DrizzleDuplicateCheckRepository implements DuplicateCheckRepository
       .from(duplicateCheck)
       .where(eq(duplicateCheck.teamId, teamId.value));
 
-    return rows.map(checkOf);
+    return rows.map(toDuplicateCheck);
   }
 
   async add(added: DuplicateCheck): Promise<void> {
@@ -215,6 +161,6 @@ export class DrizzleDuplicateCheckRepository implements DuplicateCheckRepository
         .for('update', { skipLocked: true }),
     );
 
-    return row !== undefined ? checkOf(row) : null;
+    return row !== undefined ? toDuplicateCheck(row) : null;
   }
 }

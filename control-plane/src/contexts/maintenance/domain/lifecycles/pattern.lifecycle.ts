@@ -27,7 +27,6 @@ export const PATTERN_LIFECYCLE = lifecycle(
       fileToFix: { from: ['surfaced'], to: 'fixing' },
       merge: { from: ['filed'], to: 'fixing' },
       abandon: { from: ['filed'], to: 'dismissed' },
-      settle: { from: ['fixing'], to: 'fixing' },
       endSearch: { from: ['fixing'], to: 'surfaced' },
       findUnapplied: { from: ['fixing'], to: 'surfaced' },
       resolve: { from: ['fixing'], to: 'resolved' },

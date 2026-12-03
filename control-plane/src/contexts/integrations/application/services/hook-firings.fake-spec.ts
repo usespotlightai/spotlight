@@ -155,7 +155,6 @@ export const stateOf = (
   steps: firing.steps,
   progress: firing.progress,
   attempts: firing.attempts,
-  failure: firing.failure,
   version: firing.version,
 });
 

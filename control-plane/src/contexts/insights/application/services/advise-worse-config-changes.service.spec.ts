@@ -63,16 +63,15 @@ const outcomeAt = (
     },
     link: { pullRequest: null, commit: null, lookups: 0, job: null },
     collected: closing === 'worse' ? 10 : 3,
-    closing:
+    stage:
       closing === 'worse'
         ? {
+            kind: 'closed',
             at: new Date(Date.UTC(2026, 10, day + 1, 12)),
-            window: 'closed',
             baseline: 'previous-config',
             measures: WORSE,
           }
-        : null,
-    remeasureAt: null,
+        : { kind: 'collecting', remeasureAt: null },
     version: 1,
   });
 
