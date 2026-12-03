@@ -2,6 +2,7 @@ import type {
   CheckCorrectionDto,
   CheckCorrectionsDto,
   CorrectionDto,
+  CorrectionThresholdDto,
   GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
@@ -495,6 +496,32 @@ class PatternBaseResponseDto {
   }
 }
 
+class CorrectionThresholdResponseDto {
+  @ApiProperty({
+    example: 3,
+    description: 'The corrections it needs within the window to surface',
+  })
+  readonly seen: number;
+
+  @ApiProperty({
+    example: 2,
+    description: 'The tasks those corrections must be on',
+  })
+  readonly tasks: number;
+
+  @ApiProperty({
+    example: 14,
+    description: 'The days back that count, to the time of reading',
+  })
+  readonly withinDays: number;
+
+  constructor(threshold: CorrectionThresholdDto) {
+    this.seen = threshold.seen;
+    this.tasks = threshold.tasks;
+    this.withinDays = threshold.withinDays;
+  }
+}
+
 class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   @ApiProperty({
     enum: ['corrections'],
@@ -514,8 +541,16 @@ class PatternFromCorrectionsResponseDto extends PatternBaseResponseDto {
   })
   readonly fix: CorrectionRateChangeResponseDto | null;
 
+  @ApiProperty({
+    type: CorrectionThresholdResponseDto,
+    description:
+      'What surfaces the pattern for the team. Until then it is watched, and recentSeen and recentTasks count towards it',
+  })
+  readonly threshold: CorrectionThresholdResponseDto;
+
   constructor(pattern: PatternFromCorrectionsDto) {
     super(pattern);
+    this.threshold = new CorrectionThresholdResponseDto(pattern.threshold);
     this.historyCheck = pattern.historyCheck
       ? new HistoryCheckResponseDto(pattern.historyCheck)
       : null;

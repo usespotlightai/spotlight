@@ -51,6 +51,8 @@ const REVIEW_STATION_ID = 'station_review';
 
 const FIX_TASK_ID = 'task_retry_after';
 
+const WATCHED_PATTERN_ID = 'pattern_cli_errors';
+
 const FILES_TO = {
   codebase: 'task',
   station: 'search',
@@ -84,6 +86,7 @@ const pattern = (
   dismissedUntil: null,
   route: null,
   filesTo: FILES_TO[over.type],
+  threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
   ...over,
@@ -216,6 +219,43 @@ const seed = (): Record<string, PatternRecord> => ({
         source: 'message',
         text: 'The rate limit test timed out again on CI.',
         at: daysAgo(2),
+      }),
+    ],
+  },
+  [WATCHED_PATTERN_ID]: {
+    pattern: pattern({
+      id: WATCHED_PATTERN_ID,
+      key: 'cli-error-messages-inconsistent',
+      summary:
+        'CLI error messages do not match the format of the sibling commands',
+      type: 'codebase',
+      state: 'watching',
+      seen: 2,
+      tasks: 2,
+      surfacedAt: null,
+    }),
+    corrections: [
+      correction({
+        id: 'correction_cli_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'Say "error: incident 999 not found", like the other commands.',
+        repository: 'acme/cli',
+        path: 'src/commands/show.ts',
+        lineStart: 22,
+        lineEnd: 22,
+        at: daysAgo(2),
+      }),
+      correction({
+        id: 'correction_cli_2',
+        taskId: 'task_rate_limits',
+        source: 'review-comment',
+        text: 'The usage line should match the other commands.',
+        repository: 'acme/cli',
+        path: 'src/commands/ack.ts',
+        lineStart: 9,
+        lineEnd: 9,
+        at: hoursAgo(20),
       }),
     ],
   },
@@ -978,7 +1018,10 @@ const filingBlockOf = (
   pattern: Pattern,
   records: readonly PatternRecord[],
 ): PatternDetail['filingBlock'] => {
-  if (pattern.state !== 'surfaced') {
+  const filesNow =
+    pattern.state === 'watching' && pattern.source === 'corrections';
+
+  if (pattern.state !== 'surfaced' && !filesNow) {
     return 'not-waiting';
   }
   if (pattern.type !== 'codebase') {
