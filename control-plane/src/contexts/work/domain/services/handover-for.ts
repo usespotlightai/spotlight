@@ -3,6 +3,10 @@ import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-re
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
+import {
+  type UnbackedClaim,
+  unbackedNotice,
+} from '@work/domain/services/claimed-checks';
 import type { Handover } from '@work/domain/value-objects/handover.vo';
 import type { PassDenial } from '@work/domain/value-objects/line-denial';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -55,16 +59,17 @@ export const HandoverFor = {
     line: LineMap | null;
     currentStation: StationId;
     lastWords?: string | null;
+    /** What the run's note claims passes that its own commands do not show passing. */
+    unbacked?: readonly UnbackedClaim[];
   }): ResolvedHandover {
     if (input.outcome.stopped) {
       return HandoverFor.stopped();
     }
 
     if (input.handover && !input.outcome.failed) {
-      return HandoverFor.resolve(
-        input.handover,
-        input.line,
-        input.currentStation,
+      return ResolvedHandover.withNotice(
+        HandoverFor.resolve(input.handover, input.line, input.currentStation),
+        unbackedNotice(input.unbacked ?? []),
       );
     }
 

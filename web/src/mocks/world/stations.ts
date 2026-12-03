@@ -15,8 +15,13 @@ export const LINE_SEARCH: LineSearchResponseDto = {
   requestsPerDay: 3,
 };
 
+/**
+ * The question as the control plane composes it from its change and handover questions (REFERENCE_QUESTION in
+ * judge-criteria.vo.ts, which is also the API's example of referenceQuestion). The web app cannot import control-plane
+ * code, so keep the two the same.
+ */
 export const REFERENCE_QUESTION =
-  'Does the candidate’s change do what the accepted change did?';
+  'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
 
 export const station = (
   over: Partial<StationResponseDto> & {

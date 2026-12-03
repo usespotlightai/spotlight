@@ -102,6 +102,7 @@ const correctionOf = (
     text: 'Every entry needs an `## In the API` section, acronyms included.',
     place: null,
     pair: null,
+    reviewedHead: null,
     notePosition: 1,
     author: UserId.of('user_maya'),
     at: each.beganAt,

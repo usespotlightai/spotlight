@@ -40,7 +40,13 @@ const judged = (
     ownShownFirst: order === 'run-first',
     outcome: outcomes[at] ?? 'tie',
     reasons: [
-      { text: 'It drains fast.', ownHunks: ['api/q.ts#1'], theirHunks: [] },
+      {
+        text: 'It drains fast.',
+        ownHunks: ['api/q.ts#1'],
+        theirHunks: [],
+        ownSteps: [],
+        theirSteps: [],
+      },
     ],
   })),
   model: 'some/model',

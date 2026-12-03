@@ -602,7 +602,7 @@ afterAll(async () => {
 });
 
 describe('a replay claimed by a runner', () => {
-  it('receives the candidate’s spec, starting at the original’s archive and commits, with no tools, secrets or starting-point report', async () => {
+  it('receives the candidate’s spec, starting at the original’s archive and commits on the task’s branch, with no tools, secrets or starting-point report', async () => {
     const { original, replayId, run } = await aClaimedReplay();
     const spec = run.spec;
 
@@ -614,7 +614,12 @@ describe('a replay claimed by a runner', () => {
       asOf: original.startedAt.toISOString(),
     });
     expect(spec.checkouts).toEqual([
-      { remote: 'spotlight:repository', path: 'api', ref: COMMIT },
+      {
+        remote: 'spotlight:repository',
+        path: 'api',
+        branch: `feat/test-${original.taskId}`,
+        ref: COMMIT,
+      },
     ]);
     expect(spec.resume).toEqual({ key: `replays/replay-${replayId}` });
     expect(spec.briefing).toContain(

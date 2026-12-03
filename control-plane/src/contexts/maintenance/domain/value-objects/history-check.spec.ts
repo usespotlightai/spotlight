@@ -51,4 +51,45 @@ describe('a history check', () => {
     expect(() => checked(['a.ts'], -1)).toThrow(InvalidPatternError);
     expect(() => checked(['a.ts'], 1.5)).toThrow(InvalidPatternError);
   });
+
+  it('keeps one commit per repository it ran on, and finds it by any case of the name', () => {
+    const at = new Date('2026-11-20T10:00:00.000Z');
+    const results = [
+      {
+        correctionId: CorrectionId.of('corr_1'),
+        outcome: 'caught' as const,
+        paths: [],
+        pathsOmitted: 0,
+      },
+    ];
+    const check = HistoryCheck.of({
+      command: 'npm run lint',
+      at,
+      results,
+      commits: [{ repository: 'acme/api', commit: 'abc1234' }],
+    });
+
+    expect(check.commitIn('Acme/API')).toBe('abc1234');
+    expect(check.commitIn('acme/web')).toBeNull();
+    expect(checked(['a.ts']).commitIn('acme/api')).toBeNull();
+    expect(() =>
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at,
+        results,
+        commits: [{ repository: 'acme/api', commit: 'not a commit' }],
+      }),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      HistoryCheck.of({
+        command: 'npm run lint',
+        at,
+        results,
+        commits: [
+          { repository: 'acme/api', commit: 'abc1234' },
+          { repository: 'acme/api', commit: 'bcd2345' },
+        ],
+      }),
+    ).toThrow(InvalidPatternError);
+  });
 });

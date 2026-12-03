@@ -456,6 +456,35 @@ describe('GenerateChangeStack', () => {
     expect(waiting.job.waitingSince).not.toBeNull();
   });
 
+  it('drafts a trial’s stack in no session, checking its whole change as one layer', async () => {
+    const { service, stacks, saved, dispatched, requests } = generating({
+      answers: [],
+    });
+
+    const stack = await service.begin(
+      { ...RUN, trial: true },
+      {
+        diff: DIFF,
+        owner: 'acme',
+        repository: 'web',
+        base: null,
+        request: CheckRequest.of('npm test', null),
+      },
+    );
+    await stacks.save(await service.generated(stack));
+
+    const ready = saved[saved.length - 1];
+    expect(requests).toEqual([]);
+    expect(ready.state).toBe('ready');
+    expect(ready.usage.calls).toBe(0);
+    expect(ready.cohorts.map((each) => each.layers.length)).toEqual([1]);
+    expect(ready.cohorts[0]?.layers[0]?.hunks).toHaveLength(2);
+    expect(dispatched.map((each) => each.kind)).toEqual([
+      'change-stack.completed',
+      'change-stack.trial-settled',
+    ]);
+  });
+
   it('rejects text that is not a diff, storing nothing', async () => {
     const { service, saved } = generating();
 
@@ -992,6 +1021,41 @@ describe('for a task that had a stack before', () => {
       diffUnchanged: false,
     });
     expect(done.cohorts[0]?.layers[0]?.revision).toEqual({
+      status: 'modified',
+      previous: 'c1.l1',
+    });
+  });
+
+  it('takes the layers of a later stack of the same change without a session, though it follows an earlier one', async () => {
+    const generation = generating({
+      ids: counted(),
+      answers: [
+        [cohort(['h1', 'h2'])],
+        [cohort(['h1', 'h2', 'h3'], CHANGED_PATHS)],
+      ],
+    });
+    const input = {
+      owner: 'acme',
+      repository: 'web',
+      base: null,
+      request: null,
+    };
+    const begun = (diff: string) =>
+      generation.service.begin(TASK_RUN, { ...input, diff });
+
+    await generation.stacks.save(
+      await generation.service.generated(await begun(DIFF)),
+    );
+    const superseded = await begun(CHANGED);
+    await generation.stacks.save(
+      await generation.service.generated(await begun(CHANGED)),
+    );
+    const copied = await generation.service.generated(superseded);
+
+    expect(superseded.previous?.value).toBe('stack-1');
+    expect(generation.requests).toHaveLength(2);
+    expect(copied.state).toBe('ready');
+    expect(copied.cohorts[0]?.layers[0]?.revision).toEqual({
       status: 'modified',
       previous: 'c1.l1',
     });

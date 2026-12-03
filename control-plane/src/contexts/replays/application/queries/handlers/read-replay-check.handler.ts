@@ -17,6 +17,7 @@ import type { ReplaysAccess } from '@replays/application/services/replays-access
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { UnknownReplayCheckError } from '@replays/domain/exceptions/unknown-replay-check.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
+import { progressOf } from '@replays/domain/services/replay-progress';
 import type { ReplayTotals } from '@replays/domain/services/replay-results';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
@@ -38,6 +39,7 @@ const sideOf = (
   spent: totals ? moneyView(totals.spent) : null,
   stoppedBecause: replay?.stoppedBecause ?? null,
   usage: totals && usageView(totals.usage),
+  progress: replay && progressOf([replay]),
   skippedHooks:
     replay?.skippedHooks.map(({ hook, because }) => ({ hook, because })) ?? [],
 });

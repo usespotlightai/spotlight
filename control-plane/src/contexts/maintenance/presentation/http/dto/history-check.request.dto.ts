@@ -1,5 +1,6 @@
 import {
   CHECK_OUTCOMES,
+  MAX_CHECKED_COMMITS,
   MAX_CHECKED_PATH,
   MAX_CHECKED_PATHS,
 } from '@maintenance/domain/value-objects/history-check';
@@ -31,10 +32,28 @@ export class CheckedCorrectionRequestDto {
   readonly pathsOmitted!: number;
 }
 
+export class CheckedCommitRequestDto {
+  @ApiProperty({ example: 'acme/api' })
+  readonly repository!: string;
+
+  @ApiProperty({ example: '3f9c2a1b7d4e' })
+  readonly commit!: string;
+}
+
 export class HistoryCheckRequestDto {
   @ApiProperty({ example: 'npm run lint' })
   readonly command!: string;
 
   @ApiProperty({ type: CheckedCorrectionRequestDto, isArray: true })
   readonly results!: readonly CheckedCorrectionRequestDto[];
+
+  @ApiProperty({
+    type: CheckedCommitRequestDto,
+    isArray: true,
+    required: false,
+    maxItems: MAX_CHECKED_COMMITS,
+    description:
+      'The commit the check ran on in each repository whose clone had nothing uncommitted. Spotlight shows the check on a pull request only while one of these is its head.',
+  })
+  readonly commits?: readonly CheckedCommitRequestDto[];
 }

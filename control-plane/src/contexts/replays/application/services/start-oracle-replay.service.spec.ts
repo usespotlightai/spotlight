@@ -229,7 +229,7 @@ describe('StartOracleReplay', () => {
 
   it('keeps the answer of a search’s calibrating seed to the share its search planned for it, not what the seed may spend', async () => {
     const search = aSearch({ calibrates: true });
-    const seedCeiling = search.plannedReplay(ReplayId.of('replay_seed'))
+    const seedCeiling = search.plannedReplay(ReplayId.of('replay_seed'), null)
       ?.ceiling.amount;
 
     insights.accepted.add('original_0');

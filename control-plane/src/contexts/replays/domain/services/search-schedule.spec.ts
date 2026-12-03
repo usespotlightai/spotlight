@@ -61,6 +61,7 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
 const set = (over: Partial<SetInput> = {}): SetInput => ({
   now: NOW,
   tooSmall: false,
+  calibrating: false,
   warnings: [],
   objective: 'success',
   freshHeldOut: true,
@@ -166,6 +167,30 @@ describe('setVerdict', () => {
   it('skips for the first failing gate, and looks again a day later', () => {
     const cases: [Partial<SetInput>, string][] = [
       [{ tooSmall: true }, 'set-too-small'],
+      [{ calibrating: true }, 'calibrating'],
+      [
+        {
+          warnings: [
+            {
+              kind: 'noisy',
+              spread: 0.2,
+              minGain: 0.05,
+              neededRepeats: 4,
+              suggestedRepeats: 4,
+            },
+            {
+              kind: 'replay-off-live',
+              success: 0.3,
+              discordance: 0.2,
+              runs: 60,
+              pairedTasks: 25,
+              minSuccess: 0.7,
+              maxDiscordance: 0.2,
+            },
+          ],
+        },
+        'replay-off-live',
+      ],
       [
         {
           warnings: [

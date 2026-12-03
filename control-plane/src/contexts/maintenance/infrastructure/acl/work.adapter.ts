@@ -1,24 +1,33 @@
 import type {
+  CompletedTask,
   CorrectedRun,
   CorrectedTask,
   FiledMaintenanceTask,
   HandoverNote,
   PersonNote,
+  ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
 import type {
   AgentRun,
+  HistoryMergedPullRequest,
   HistoryNote,
   OrderingNote,
   TaskHistoryPort,
 } from '@work/application/ports/task-history.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 
 const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
@@ -32,6 +41,11 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
       }
     : null;
 
+// A message, or an answer in words to what an agent asked, which often asks for a change; a decision on an approval says nothing.
+const saysSomething = (note: HistoryNote): boolean =>
+  note.kind === 'message' ||
+  (note.kind === 'answered' && note.form === 'words');
+
 const correctedRunOf = (run: AgentRun | null): CorrectedRun | null =>
   run
     ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
@@ -42,11 +56,18 @@ const triggerOf = (note: OrderingNote): RunTrigger =>
     ? { kind: 'hand-over', runId: note.writtenBy, stationId: note.stationId }
     : { kind: 'request' };
 
+const mergedOf = (merged: HistoryMergedPullRequest): MergedPullRequest => ({
+  taskId: merged.taskId,
+  url: merged.url,
+  mergedAt: merged.mergedAt,
+});
+
 export class Work implements WorkPort {
   constructor(
     private readonly history: TaskHistoryPort,
     private readonly lookup: WorkTaskLookupPort,
     private readonly filed: FiledTasksPort,
+    private readonly outputs: TaskRunOutputsPort,
   ) {}
 
   async task(taskId: TaskId): Promise<CorrectedTask | null> {
@@ -59,6 +80,18 @@ export class Work implements WorkPort {
           teamId: task.teamId,
           lineId: task.lineId,
           title: task.title,
+          pullRequests: task.pullRequests,
+        }
+      : null;
+  }
+
+  async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
+    const task = await this.history.task(taskId);
+
+    return task?.stationKind === 'completed'
+      ? {
+          openedAt: task.createdAt,
+          completedAt: task.finishedAt ?? task.createdAt,
           pullRequests: task.pullRequests,
         }
       : null;
@@ -93,7 +126,7 @@ export class Work implements WorkPort {
   async message(taskId: TaskId, position: number): Promise<PersonNote | null> {
     const note = await this.history.note(taskId, position);
 
-    return note?.kind === 'message' ? personNoteOf(note) : null;
+    return note && saysSomething(note) ? personNoteOf(note) : null;
   }
 
   async personNoteAt(
@@ -106,6 +139,18 @@ export class Work implements WorkPort {
 
   async agentRunBefore(taskId: TaskId, at: Date): Promise<CorrectedRun | null> {
     return correctedRunOf(await this.history.agentRunBefore(taskId, at));
+  }
+
+  async producingRuns(taskId: TaskId): Promise<ProducingRun[]> {
+    return (await this.outputs.ofTask(taskId)).map((run) => ({
+      runId: run.runId,
+      lineId: run.lineId,
+      stationId: run.stationId,
+      orderedAt: run.orderedAt,
+      heads: run.heads,
+      changed: run.changed,
+      pullRequestWrites: run.pullRequestWrites,
+    }));
   }
 
   async triggersOf(
@@ -143,5 +188,20 @@ export class Work implements WorkPort {
 
   async note(taskId: TaskId, text: string): Promise<void> {
     await this.filed.note(taskId, text);
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<MergedPullRequest[]> {
+    return (await this.history.mergedPullRequests(taskIds)).map(mergedOf);
+  }
+
+  async tasksMergedAt(
+    stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]> {
+    return (await this.history.tasksMergedAt(stationIds, since)).map(
+      (each) => ({ taskId: each.taskId, mergedAt: each.mergedAt }),
+    );
   }
 }

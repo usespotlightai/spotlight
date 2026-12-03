@@ -85,6 +85,8 @@ export const CHECK_SKIPS: Readonly<Record<CheckSkip, string>> = {
 const UNJUDGED: Readonly<Record<Unjudged, string>> = {
   unavailable: 'no judge model was available',
   'no-reference': 'the task has no accepted change to compare with',
+  'unlike-pair':
+    'one replay changed files and the other changed none, so the judge cannot compare them',
   'no-evidence': 'there was nothing to judge',
   'request-failed': 'the judge request failed',
   'insufficient-credits': 'the judge model account has no credits',

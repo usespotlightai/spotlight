@@ -26,6 +26,21 @@ export type SearchWarning =
       readonly rechecked: number;
     }
   | {
+      readonly kind: 'replay-off-live';
+      readonly success: number;
+      readonly discordance: number;
+      readonly runs: number;
+      readonly pairedTasks: number;
+      readonly minSuccess: number;
+      readonly maxDiscordance: number;
+    }
+  | {
+      readonly kind: 'replay-uncalibrated';
+      readonly pairedTasks: number;
+      readonly minTasks: number;
+      readonly tasks: number;
+    }
+  | {
       readonly kind: 'no-headroom';
       readonly gain: number;
       readonly low: number;

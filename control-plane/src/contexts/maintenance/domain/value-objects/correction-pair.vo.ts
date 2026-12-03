@@ -3,7 +3,7 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 
 const COMMIT = /^[0-9a-f]{7,64}$/;
 
-const commitOf = (raw: string, what: string): string => {
+export const commitOf = (raw: string, what: string): string => {
   const commit = raw.trim().toLowerCase();
 
   if (!COMMIT.test(commit)) {

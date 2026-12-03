@@ -1,5 +1,7 @@
 import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
 import {
+  acceptedChangeOfRun,
+  type JudgedHandover,
   type JudgedStep,
   JudgeEvidence,
 } from '@replays/domain/services/judge-evidence';
@@ -193,5 +195,61 @@ describe('JudgeEvidence', () => {
 
     expect(evidence.steps.length).toBeLessThan(5_000);
     expect(evidence.stepsLeftOut).toBe(5_000 - evidence.steps.length);
+  });
+
+  it('gives the note the accepted run handed over with as the reference, clipped, and where it handed the task', () => {
+    const reference = evidenceOf().referenceOf({
+      source: 'accepted-handover',
+      handover: {
+        note: 'n'.repeat(10_000),
+        to: { kind: 'station', name: 'Spec' },
+      },
+    });
+
+    expect(reference?.source).toBe('accepted-handover');
+    expect(
+      reference?.source === 'accepted-handover'
+        ? reference.handover.note.length
+        : null,
+    ).toBeLessThanOrEqual(4_002);
+    expect(
+      reference?.source === 'accepted-handover' ? reference.handover.to : null,
+    ).toEqual({ kind: 'station', name: 'Spec' });
+  });
+});
+
+const HANDED_OVER: JudgedHandover = {
+  note: 'Clear to plan: yes.',
+  to: { kind: 'station', name: 'Spec' },
+};
+
+const HUNK = {
+  id: 'api/src/uploads.ts#1',
+  path: 'api/src/uploads.ts',
+  header: '@@ -1 +1 @@',
+  lines: ['-a', '+b'],
+};
+
+describe('acceptedChangeOfRun', () => {
+  it('is the change the accepted run made, before its note', () => {
+    expect(
+      acceptedChangeOfRun({ hunks: [HUNK], handover: HANDED_OVER }, false),
+    ).toEqual({ source: 'accepted-run', hunks: [HUNK] });
+  });
+
+  it('is the note the run handed over with, where it changed no file and pinned no stack', () => {
+    expect(
+      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, false),
+    ).toEqual({ source: 'accepted-handover', handover: HANDED_OVER });
+  });
+
+  it('is nothing for a run that pinned a stack, changed no file the judge can see, or handed nothing over', () => {
+    expect(
+      acceptedChangeOfRun({ hunks: [], handover: HANDED_OVER }, true),
+    ).toBeNull();
+    expect(
+      acceptedChangeOfRun({ hunks: [], handover: null }, false),
+    ).toBeNull();
+    expect(acceptedChangeOfRun(null, false)).toBeNull();
   });
 });

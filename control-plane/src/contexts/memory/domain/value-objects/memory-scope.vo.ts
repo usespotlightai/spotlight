@@ -88,7 +88,7 @@ export class MemoryScope {
         runContext.touched.some(
           (touched) =>
             repository?.equals(touched.repository) === true &&
-            this.paths.some((path) => path.covers(touched.path)),
+            this.paths.some((path) => path.coversIn(repository, touched.path)),
         ))
     );
   }

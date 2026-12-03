@@ -448,7 +448,7 @@ export const searchRunIds = (): (() => RunId) => {
   return () => RunId.of(`search_run_${++nextSearchRun}`);
 };
 
-const PASSED = ChangeChecks.of([
+export const PASSED = ChangeChecks.of([
   {
     repository: 'api',
     state: 'passed',

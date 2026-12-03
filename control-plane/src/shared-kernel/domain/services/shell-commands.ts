@@ -1,5 +1,13 @@
 const SEPARATORS = new Set([';', '\n', '&', '|', '(', ')']);
 
+/** How a simple command hands on its exit status: into a pipe, to `||`, or neither. */
+type Link = 'pipe' | 'or' | null;
+
+export interface ShellStatement {
+  readonly words: readonly string[];
+  readonly link: Link;
+}
+
 interface Heredoc {
   readonly delimiter: string;
   readonly indented: boolean;
@@ -9,8 +17,12 @@ interface Heredoc {
  * The simple commands a shell script runs, each as its words with quotes
  * removed. Heredoc bodies, redirections and `$(…)` inside quotes are left out.
  */
-export const shellCommandsOf = (script: string): string[][] => {
-  const commands: string[][] = [];
+export const shellCommandsOf = (script: string): string[][] =>
+  shellStatementsOf(script).map((each) => [...each.words]);
+
+/** The simple commands of a script, each with what follows it: a pipe, `||`, or neither. */
+export const shellStatementsOf = (script: string): ShellStatement[] => {
+  const commands: ShellStatement[] = [];
   const heredocs: Heredoc[] = [];
   let words: string[] = [];
   let word: string | null = null;
@@ -27,10 +39,10 @@ export const shellCommandsOf = (script: string): string[][] => {
     }
     word = null;
   };
-  const endCommand = () => {
+  const endCommand = (link: Link = null) => {
     endWord();
     if (words.length > 0) {
-      commands.push(words);
+      commands.push({ words, link });
     }
     words = [];
   };
@@ -109,6 +121,13 @@ export const shellCommandsOf = (script: string): string[][] => {
       endCommand();
       at += 1;
       skipHeredocs();
+      continue;
+    }
+    if (char === '|') {
+      const or = script[at + 1] === '|';
+
+      endCommand(or ? 'or' : 'pipe');
+      at += or || script[at + 1] === '&' ? 2 : 1;
       continue;
     }
     if (SEPARATORS.has(char)) {

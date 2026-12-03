@@ -19,6 +19,8 @@ export interface MaintainedLine {
   readonly repositories: readonly string[];
   readonly enabled: boolean;
   readonly files: boolean;
+  // It files its station patterns to station searches by itself too.
+  readonly searches: boolean;
   readonly maxOpen: number;
   readonly needsStation: boolean;
   readonly station: MaintainedStation | null;

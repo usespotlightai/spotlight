@@ -27,6 +27,7 @@ import { TASK_HISTORY } from '@work/application/ports/task-history.port';
 import { TASK_LINKS } from '@work/application/ports/task-links.port';
 import { TASK_MESSAGES } from '@work/application/ports/task-messages.port';
 import { TASK_NOTES_FROM_HOOKS } from '@work/application/ports/task-notes-from-hooks.port';
+import { TASK_RUN_OUTPUTS } from '@work/application/ports/task-run-outputs.port';
 import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import { TASK_VIEWS } from '@work/application/ports/task-views.port';
 import { TRACE_SCOPES } from '@work/application/ports/trace-scopes.port';
@@ -78,6 +79,7 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     FILED_TASKS,
     TASK_MESSAGES,
     TASK_RUN_TRAILS,
+    TASK_RUN_OUTPUTS,
     ...BINDINGS.exposedTokens,
   ],
 })

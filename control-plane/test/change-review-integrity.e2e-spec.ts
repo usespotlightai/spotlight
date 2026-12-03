@@ -233,6 +233,75 @@ describe('reading a trial’s change that was checked again', () => {
   });
 });
 
+describe('holding a task’s change stack until someone looks', () => {
+  const TASK = TaskId.of('task_held');
+  const held = () =>
+    ChangeStack.startGeneration({
+      id: ChangeStackId.of('held_stack'),
+      origin: StackOrigin.run(RunId.of('held_run')),
+      taskId: TASK,
+      teamOfRun: null,
+      trial: false,
+      checkouts: 1,
+      workspaceId: WORKSPACE,
+      owner: 'acme',
+      repository: 'api',
+      base: null,
+      diff: Diff.of([
+        {
+          path: 'retry.ts',
+          previousPath: null,
+          status: 'modified',
+          binary: false,
+          hunks: [
+            {
+              id: HunkId.of('h1'),
+              oldStart: 1,
+              oldLines: 1,
+              newStart: 1,
+              newLines: 1,
+              patch: '@@ -1 +1 @@\n-once\n+twice',
+            },
+          ],
+        },
+      ]),
+      facts: StackFacts.of({
+        hunks: [
+          {
+            hunk: HunkId.of('h1'),
+            path: 'retry.ts',
+            fileClass: 'source',
+            incidental: false,
+            renamed: false,
+            moved: false,
+            linkable: false,
+            defines: [],
+            outside: [],
+          },
+        ],
+        links: [],
+        imports: [],
+      }),
+      request: null,
+      now: NOW,
+    });
+
+  it('keeps a held stack out of the drafting queue until it is wanted', async () => {
+    await stacks.add(held());
+
+    const stored = present(await stacks.find(ChangeStackId.of('held_stack')));
+    expect(stored.held).toBe(true);
+    expect((await stacks.nextDueJob(LATER))?.id.value).not.toBe('held_stack');
+
+    await stacks.save(stored.want());
+
+    expect((await stacks.find(ChangeStackId.of('held_stack')))?.held).toBe(
+      false,
+    );
+    expect((await stacks.nextDueJob(LATER))?.id.value).toBe('held_stack');
+  });
+});
+
 describe('deleting the change review of a task', () => {
   const TASK = TaskId.of('task_deleted');
   const RUN = RunId.of('run_deleted');

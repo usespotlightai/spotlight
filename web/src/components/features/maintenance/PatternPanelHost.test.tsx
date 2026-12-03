@@ -49,14 +49,17 @@ const pattern = (
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: 'task',
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
+  addressed: null,
 });
 
 const NULL_CHECK = pattern(
@@ -79,6 +82,7 @@ const detailOf = (each: PatternFromCorrectionsResponseDto): PatternDetail => ({
   source: 'corrections',
   pattern: each,
   filingBlock: null,
+  configChangedAt: null,
   corrections: [],
 });
 

@@ -52,6 +52,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -93,7 +94,11 @@ export const searchSkipReason = pgEnum(
 
 export type StoredSearchPick =
   | { readonly outcome: 'picked'; readonly candidateId: string }
-  | { readonly outcome: 'declined'; readonly reason: SearchPickDecline };
+  | {
+      readonly outcome: 'declined';
+      readonly reason: SearchPickDecline;
+      readonly compared?: number;
+    };
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',
@@ -171,6 +176,8 @@ export interface StoredEntryPairing {
         readonly text: string;
         readonly ownHunks: readonly string[];
         readonly theirHunks: readonly string[];
+        readonly ownSteps?: readonly number[];
+        readonly theirSteps?: readonly number[];
       }[];
     }[];
   } | null;
@@ -208,6 +215,8 @@ export interface StoredSearchReplay {
   readonly end: ReplayEndState | null;
   readonly spent: number | null;
   readonly unpriced: number;
+  readonly measured?: number;
+  readonly ceiling?: number | null;
 }
 
 export interface StoredSearchProposal {
@@ -222,6 +231,15 @@ export interface StoredSearchRequest {
   readonly candidateId: string;
   readonly name: string;
   readonly requestedBy: string;
+}
+
+export interface StoredSearchAsk {
+  readonly id: string;
+  readonly name: string;
+  readonly hypothesis: string;
+  // Null when Spotlight asked by itself.
+  readonly requestedBy: string | null;
+  readonly from: number;
 }
 
 export interface StoredReflectedTask {
@@ -587,6 +605,10 @@ export const replaySearch = pgTable(
       .$type<StoredSearchRequest[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    asks: jsonb('asks')
+      .$type<StoredSearchAsk[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     heldOut: jsonb('held_out')
       .$type<StoredHeldOutReplay[]>()
       .notNull()
@@ -769,6 +791,12 @@ export const configPullRequest = pgTable(
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
     dueAt: timestamptz('due_at'),
+    // Once merged: when, when the station first ran the proposed config, and when and how it was undone (reverted_by is null when an apply brought back the config it was based on).
+    mergedAt: timestamptz('merged_at'),
+    appliedAt: timestamptz('applied_at'),
+    revertedAt: timestamptz('reverted_at'),
+    revertedBy: text('reverted_by'),
+    revertReason: text('revert_reason'),
     createdAt: timestamptz('created_at').notNull(),
     updatedAt: timestamptz('updated_at').notNull(),
     version: integer('version').notNull().default(0),
@@ -777,6 +805,10 @@ export const configPullRequest = pgTable(
     check(
       'config_pull_request_retries_not_negative',
       sql`${table.retries} >= 0`,
+    ),
+    check(
+      'config_pull_request_merge_followed',
+      sql`(${table.state} = 'merged') = (${table.mergedAt} is not null) and (${table.state} = 'merged' or (${table.appliedAt} is null and ${table.revertedAt} is null)) and (${table.revertedAt} is not null or (${table.revertedBy} is null and ${table.revertReason} is null))`,
     ),
     uniqueIndex('config_pull_request_candidate_idx').on(
       table.searchId,
@@ -796,6 +828,9 @@ export const configPullRequest = pgTable(
     uniqueIndex('config_pull_request_open_station_idx')
       .on(table.stationId)
       .where(sql`${table.open}`),
+    index('config_pull_request_merged_line_idx')
+      .on(table.lineId)
+      .where(sql`${table.state} = 'merged' and ${table.revertedAt} is null`),
     index('config_pull_request_check_idx')
       .on(table.checkedAt)
       .where(sql`${table.state} = 'opened'`),
@@ -985,5 +1020,35 @@ export const replayRunDecision = pgTable(
       'replay_run_decision_unreplayable_reason',
       sql`(${table.decided} = 'unreplayable') = (${table.unreplayableReason} is not null)`,
     ),
+  ],
+);
+
+export const stationCalibration = pgTable(
+  'station_calibration',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id').notNull(),
+    setId: text('set_id').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    rubricVersion: text('rubric_version'),
+    replayId: text('replay_id').notNull(),
+    runs: integer('runs').notNull(),
+    succeeded: integer('succeeded').notNull(),
+    pairedTasks: integer('paired_tasks').notNull(),
+    discordantTasks: integer('discordant_tasks').notNull(),
+    measuredAt: timestamptz('measured_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    unique('station_calibration_config_idx')
+      .on(table.stationId, table.fingerprint, table.rubricVersion)
+      .nullsNotDistinct(),
+    index('station_calibration_station_measured_idx').on(
+      table.stationId,
+      table.measuredAt,
+    ),
+    index('station_calibration_set_idx').on(table.setId),
   ],
 );

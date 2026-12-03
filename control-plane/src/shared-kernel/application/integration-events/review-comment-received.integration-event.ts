@@ -14,6 +14,7 @@ export type ReviewCommentReceivedIntegrationEvent = {
   readonly byBot: boolean;
   readonly outside: boolean;
   readonly writtenAt: string | null;
+  readonly commitId: string | null;
 } & (
   | { readonly subject: 'file' }
   | {

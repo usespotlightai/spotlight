@@ -24,6 +24,7 @@ import { RecordStationPass } from '@insights/application/services/record-station
 import { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
+import { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
 import { RunOutcomes } from '@insights/application/services/run-outcomes.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
 import { RunRecordVersionConflictError } from '@insights/domain/exceptions/run-record-version-conflict.error';
@@ -31,9 +32,11 @@ import type { ConfigIntervalBound } from '@insights/domain/services/config-inter
 import { ConfigFingerprint } from '@insights/domain/value-objects/config-fingerprint.vo';
 import { DeletionScope } from '@insights/domain/value-objects/deletion-scope.vo';
 import { InsightsPeriod } from '@insights/domain/value-objects/insights-period.vo';
+import { SpendSources } from '@insights/infrastructure/acl/spend-sources.adapter';
 import { WorkRunOutcomes } from '@insights/infrastructure/acl/work-run-outcomes.adapter';
 import { DrizzleChats } from '@insights/infrastructure/persistence/drizzle/ledgers/chats.ledger';
 import { DrizzleDeletions } from '@insights/infrastructure/persistence/drizzle/ledgers/deletions.ledger';
+import { DrizzleTeamRunSpend } from '@insights/infrastructure/persistence/drizzle/ledgers/team-run-spend.ledger';
 import { costCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/cost-counts.sql';
 import { overviewCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/overview-counts.sql';
 import { stationCountsIn } from '@insights/infrastructure/persistence/drizzle/readers/insights/station-counts.sql';
@@ -47,6 +50,7 @@ import { DrizzleTaskFailuresRepository } from '@insights/infrastructure/persiste
 import {
   chatRecord,
   chatRunSpend,
+  teamRunSpend,
 } from '@insights/infrastructure/persistence/drizzle/schemas/insights.schema';
 import { insightsSubscribers } from '@insights/presentation/events/insights.subscribers';
 import { checkOf, factOf, lastConfigRunsFrom } from '@insights/runs.fake-spec';
@@ -196,6 +200,7 @@ let listing: ReadStationInsightsHandler;
 let context: DrizzleContext;
 let deletions: DrizzleDeletions;
 let chats: DrizzleChats;
+let teamRunSpending: DrizzleTeamRunSpend;
 let recorder: FactRecorder;
 let configPullRequests: ReturnType<typeof stationConfigPullRequestsInMemory>;
 
@@ -293,6 +298,7 @@ beforeAll(async () => {
   const taskActions = projected.taskActions;
   failures = new DrizzleTaskFailuresRepository(context);
   chats = new DrizzleChats(context);
+  teamRunSpending = new DrizzleTeamRunSpend(context);
   const shapes = projected.shapes;
   const alertStates = new DrizzleStationAlertStateRepository(context, quiet);
   configPullRequests = stationConfigPullRequestsInMemory();
@@ -313,6 +319,7 @@ beforeAll(async () => {
         pullRequests,
         alertStates,
         chats,
+        teamRunSpend: teamRunSpending,
         outcomes: new DrizzleConfigChangeOutcomeRepository(context, quiet),
         outcomeComments: new DrizzleConfigChangeOutcomeCommentRepository(
           context,
@@ -328,6 +335,15 @@ beforeAll(async () => {
     recordingTaskActions: new RecordTaskAction(taskActions, recorder, context),
     chatting: new RecordChat(chats, deletions, context),
     spendingInChats: new RecordChatSpend(work, chats, deletions, context),
+    spendingForTeams: new RecordTeamRunSpend(
+      new SpendSources({
+        purposeOf: async (requester) =>
+          requester.owner === 'assist' ? 'change-review.change-stack' : null,
+      }),
+      teamRunSpending,
+      deletions,
+      context,
+    ),
     recording: new RecordPullRequests(pullRequests, recorder, context),
     shaping: new RecordChangeShape(work, shapes, recorder, context),
     watching: new WatchStations(
@@ -1323,6 +1339,130 @@ describe('what the stations’ signals leave out, and what Agent chats spent', (
         .select()
         .from(chatRunSpend)
         .where(eq(chatRunSpend.teamId, TEAM.value)),
+    ).toEqual([]);
+  });
+});
+
+describe('what the runs Spotlight ran for a team spent', () => {
+  const TEAM = TeamId.of('team_paid_for');
+  const ON = new Date('2026-11-01T05:00:00.000Z');
+  const inPeriod = () => ({
+    workspaceId: WorkspaceId.of(WORKSPACE),
+    teamId: TEAM,
+    period: InsightsPeriod.of('7d', new Date('2026-11-02T00:00:00.000Z')),
+  });
+  const usage = (
+    runId: string,
+    owner: string,
+    kind: string,
+    cost: number,
+    attempt = 1,
+  ) => ({
+    kind: RUN_USAGE_RECORDED,
+    runId,
+    workspaceId: WORKSPACE,
+    requester: { owner, kind, id: `${kind}_1`, token: null, team: TEAM.value },
+    listed: false,
+    attempt,
+    usage: {
+      known: true,
+      ms: 30_000,
+      steps: 2,
+      errors: 0,
+      changedLines: 0,
+      contextTokens: null,
+      contextWindow: null,
+      harnessCost: cost,
+      harnessCurrency: 'USD',
+      spentCosts: [{ amount: cost, currency: 'USD' }],
+      unpricedCalls: 0,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      servers: [],
+      skillsRead: [],
+      metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+    },
+  });
+
+  beforeAll(async () => {
+    endedRun('paid_task', {
+      teamId: TEAM,
+      stationId: StationId.of('station_paid'),
+      taskId: TaskId.of('task_paid'),
+      startedAt: ON,
+      endedAt: ON,
+    });
+    await runEnded('paid_task');
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('paid_task', 'work', 'task', 0.4),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('stack_run_1', 'assist', 'session', 1),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('stack_run_1', 'assist', 'session', 1.4, 2),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('stack_run_1', 'assist', 'session', 1.5, 2),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('stack_run_1', 'assist', 'session', 0.2),
+    );
+    await deliver(
+      'insights.record-team-run-spend',
+      usage('replay_run_1', 'replays', 'replay', 0.6),
+    );
+  });
+
+  it('adds them to the spend, by where they came from, and leaves them out of the stations’ slices', async () => {
+    const { current } = await costCountsIn(database.db, inPeriod());
+
+    expect(current.spend?.amount).toBeCloseTo(0.4 + 1.5 + 0.6);
+    expect(
+      current.sources.map(({ source, runs }) => ({ source, runs })),
+    ).toEqual([
+      { source: 'assist.change-review.change-stack', runs: 1 },
+      { source: 'replays.replay', runs: 1 },
+      { source: 'work.task', runs: 1 },
+    ]);
+    expect(
+      current.sources.find((each) => each.source === 'replays.replay')?.amount,
+    ).toBeCloseTo(0.6);
+    expect(
+      current.shares
+        .filter((each) => each.part === 'station')
+        .map(({ key, amount }) => ({ key, amount })),
+    ).toEqual([{ key: 'station_paid', amount: 0.4 }]);
+  });
+
+  it('adds them to the Overview’s spend and to the day they were spent', async () => {
+    const counts = await overviewCountsIn(database.db, inPeriod());
+
+    expect(counts.current.spend?.amount).toBeCloseTo(2.5);
+    expect(counts.spending.get('2026-11-01')?.spend?.amount).toBeCloseTo(2.5);
+    expect(counts.sources).toHaveLength(3);
+  });
+
+  it('forgets what a deleted team’s runs spent', async () => {
+    await deliver('insights.delete-team-run-spend-of-deleted-team', {
+      kind: TEAM_DELETED,
+      workspaceId: WORKSPACE,
+      teamId: TEAM.value,
+      key: 'paid-for',
+    });
+
+    expect(
+      await database.db
+        .select()
+        .from(teamRunSpend)
+        .where(eq(teamRunSpend.teamId, TEAM.value)),
     ).toEqual([]);
   });
 });
