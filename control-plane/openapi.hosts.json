@@ -2063,7 +2063,7 @@
     },
     "/runs/{runId}/review-comment-replies": {
       "post": {
-        "description": "Spotlight replies with its own credential. No GitHub credential is ever sent to a runner.",
+        "description": "Spotlight replies with its own credential. No GitHub credential is ever sent to a runner. A comment that is not on a line has no thread to resolve: the reply is posted all the same, and the answer says so.",
         "operationId": "replyToReviewComment",
         "parameters": [
           {
@@ -2086,8 +2086,15 @@
           }
         },
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentReplyResponseDto"
+                }
+              }
+            }
           },
           "401": {
             "description": "Missing, no longer valid or wrong runner token"
@@ -6085,6 +6092,16 @@
           "handle",
           "body"
         ]
+      },
+      "ReviewCommentReplyResponseDto": {
+        "type": "object",
+        "properties": {
+          "unresolved": {
+            "type": "string",
+            "example": "the comment is on the pull request, not on a line, so it has no thread to resolve",
+            "description": "Why the thread was not resolved although the reply asked to; absent when it was, or when the reply did not ask"
+          }
+        }
       },
       "CorrectionSource": {
         "type": "string",

@@ -1544,7 +1544,7 @@ export const askPermission = <ThrowOnError extends boolean = false>(options: Opt
 /**
  * Reply to a review comment on the pull request, and resolve it
  *
- * Spotlight replies with its own credential. No GitHub credential is ever sent to a runner.
+ * Spotlight replies with its own credential. No GitHub credential is ever sent to a runner. A comment that is not on a line has no thread to resolve: the reply is posted all the same, and the answer says so.
  */
 export const replyToReviewComment = <ThrowOnError extends boolean = false>(options: Options<ReplyToReviewCommentData, ThrowOnError>): RequestResult<ReplyToReviewCommentResponses, ReplyToReviewCommentErrors, ThrowOnError> => (options.client ?? client).post<ReplyToReviewCommentResponses, ReplyToReviewCommentErrors, ThrowOnError>({
   url: '/runs/{runId}/review-comment-replies',

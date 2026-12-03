@@ -20,7 +20,7 @@ type channel struct {
 	granted  []string
 	manifest []protocol.ToolManifest
 	use      func(ctx context.Context, name string, input json.RawMessage) (json.RawMessage, error)
-	reply    func(ctx context.Context, reply protocol.ReviewCommentReply) error
+	reply    func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error)
 	trace    func(ctx context.Context, taskID string) (json.RawMessage, error)
 	history  func(received protocol.HistoryRequest) (json.RawMessage, error)
 	recall   func(received protocol.RecallRequest) (json.RawMessage, error)
@@ -40,7 +40,7 @@ const handoverToken = "handover-token"
 
 func serveHandover(
 	options []string,
-	reply func(ctx context.Context, reply protocol.ReviewCommentReply) error,
+	reply func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error),
 ) (*channel, error) {
 	served := &channel{options: options, reply: reply}
 	served.server = httptest.NewServer(served)
@@ -258,12 +258,14 @@ func (h *channel) replyToReviewComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.reply(r.Context(), reply); err != nil {
+	replied, err := h.reply(r.Context(), reply)
+	if err != nil {
 		fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(replied)
 }
 
 func (h *channel) traceOf(w http.ResponseWriter, r *http.Request) {

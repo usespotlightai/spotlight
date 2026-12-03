@@ -40,6 +40,7 @@ import { UseToolCommand } from '@work/application/commands/use-tool.command';
 import type { AttachmentUploadDto } from '@work/application/dto/attachment.dto';
 import type { PendingMessageDto } from '@work/application/dto/pending-message.dto';
 import type { PermissionAnswerDto } from '@work/application/dto/permission-answer.dto';
+import type { ReviewCommentReplyDto } from '@work/application/dto/review-comment-reply.dto';
 import type { RunnerHistoryAnswer } from '@work/application/dto/runner-history.dto';
 import type { TaskTraceDto } from '@work/application/dto/task-trace.dto';
 import type { ToolAnswerDto } from '@work/application/dto/tool-answer.dto';
@@ -62,6 +63,7 @@ import {
 } from '@work/presentation/http/dto/runner.request.dto';
 import {
   PermissionAnswerResponseDto,
+  ReviewCommentReplyResponseDto,
   ToolActingAsResponseDto,
   ToolAnswerResponseDto,
 } from '@work/presentation/http/dto/runner.response.dto';
@@ -372,21 +374,25 @@ export class RunWorkController {
   }
 
   @Post('runs/:runId/review-comment-replies')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     operationId: 'replyToReviewComment',
     summary: 'Reply to a review comment on the pull request, and resolve it',
     description:
       'Spotlight replies with its own credential. No GitHub credential ' +
-      'is ever sent to a runner.',
+      'is ever sent to a runner. A comment that is not on a line has no ' +
+      'thread to resolve: the reply is posted all the same, and the answer says so.',
   })
-  @ApiNoContentResponse()
+  @ApiOkResponse({ type: ReviewCommentReplyResponseDto })
   async replyToReviewComment(
     @Param('runId') runId: string,
     @CurrentMachine() runnerId: string,
     @Body() body: ReplyToReviewCommentRequestDto,
-  ): Promise<void> {
-    await this.commandBus.execute(
+  ): Promise<ReviewCommentReplyResponseDto> {
+    const replied = await this.commandBus.execute<
+      ReplyToReviewCommentCommand,
+      ReviewCommentReplyDto
+    >(
       new ReplyToReviewCommentCommand(
         runId,
         runnerId,
@@ -395,5 +401,7 @@ export class RunWorkController {
         body.resolve ?? false,
       ),
     );
+
+    return new ReviewCommentReplyResponseDto(replied.unresolved);
   }
 }
