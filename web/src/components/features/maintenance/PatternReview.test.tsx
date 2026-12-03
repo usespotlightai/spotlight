@@ -21,7 +21,7 @@ const found = {
   isPending: false,
   isFetching: false,
   errorUpdateCount: 0,
-  error: null,
+  error: null as Error | null,
   refetch: vi.fn(),
 };
 const draft = {
@@ -185,6 +185,8 @@ const showing = (
 };
 
 beforeEach(() => {
+  found.errorUpdateCount = 0;
+  found.error = null;
   draft.data.addressed = null;
   decide.mutate.mockReset();
   decide.mutateAsync.mockClear();
@@ -209,7 +211,6 @@ describe('PatternReview', () => {
     showing(pattern({}));
 
     expect(screen.getByText('3 corrections on 2 tasks')).toBeInTheDocument();
-    expect(screen.getAllByText('Corrections')).toHaveLength(2);
     const said = screen.getByRole('textbox', {
       name: /^Review comment, /,
     });
@@ -220,26 +221,32 @@ describe('PatternReview', () => {
     expect(screen.getByText('Caught by the new check')).toBeInTheDocument();
   });
 
-  it('names the unused skill or tool detector so that it fits a pattern about a tool', () => {
-    showing(
-      usage({
-        key: 'usage:unused-skill:station_build:tool:checks',
-        summary:
-          'Implementation had the tool checks on 60 runs in a row, and it ran in none of them (a call that was denied does not count)',
-        detector: 'unused-skill',
-      }),
-    );
+  it('leaves out the state, the detector and the cause of a pattern that waits for the team', () => {
+    showing(usage());
+
+    const facts = screen.getAllByRole('term').map((term) => term.textContent);
+
+    expect(facts).not.toContain('State');
+    expect(facts).not.toContain('Found by');
+    expect(facts).not.toContain('Cause');
+  });
+
+  it('shows the evidence before the decision', () => {
+    showing(usage());
+
+    const finding = screen.getByRole('heading', { name: 'What the runs show' });
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
 
     expect(
-      screen.getByText('Unused skill or tool in the runs'),
-    ).toBeInTheDocument();
+      finding.compareDocumentPosition(dismiss) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('shows what the runs of a usage pattern show, and its costliest runs', () => {
     showing(usage());
 
     expect(screen.getByText('10 runs on 4 tasks')).toBeInTheDocument();
-    expect(screen.getByText('Cost outlier in the runs')).toBeInTheDocument();
     expect(
       screen.getByText('$0.32 over the 30 runs before'),
     ).toBeInTheDocument();
@@ -373,7 +380,6 @@ describe('PatternReview', () => {
       }),
     );
 
-    expect(screen.getByText('Hand-off bounce in the runs')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Agree on what work from Implementation must have before Review takes it',
@@ -731,32 +737,18 @@ describe('PatternReview', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps the link it is given beside the decision, with filing as the one primary action', () => {
-    found.data = {
-      source: 'corrections',
-      pattern: pattern({}),
-      corrections: [correction],
-      filingBlock: null,
-      configChangedAt: null,
-    };
-    render(
-      <MemoryRouter>
-        <PatternReview
-          slug="acme"
-          teamId="team_1"
-          patternId="pattern_1"
-          link={{ to: '/pattern', label: 'Open the pattern' }}
-        />
-      </MemoryRouter>,
-    );
+  it('offers filing as the one primary action and Dismiss beside it, and nothing else', () => {
+    showing(pattern({}));
 
-    expect(
-      screen.getByRole('link', { name: 'Open the pattern' }),
-    ).toHaveAttribute('data-variant', 'outline');
     expect(screen.getByRole('button', { name: 'File a task' })).toHaveAttribute(
       'data-variant',
       'default',
     );
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    );
+    expect(screen.queryByRole('link', { name: 'Open the pattern' })).toBeNull();
   });
 
   const SEARCH_END = {
@@ -765,44 +757,7 @@ describe('PatternReview', () => {
       'Spotlight did not replay the candidate: the search reached its ceiling first.',
   };
 
-  it('leads with the link and offers searching again only as a secondary action once a search ended without a change', () => {
-    found.data = {
-      source: 'corrections',
-      pattern: pattern({ type: 'station', searchEnd: SEARCH_END }),
-      corrections: [correction],
-      filingBlock: null,
-      configChangedAt: null,
-    };
-    render(
-      <MemoryRouter>
-        <PatternReview
-          slug="acme"
-          teamId="team_1"
-          patternId="pattern_1"
-          link={{ to: '/pattern', label: 'Open the pattern' }}
-        />
-      </MemoryRouter>,
-    );
-
-    expect(
-      screen.getByRole('link', { name: 'Open the pattern' }),
-    ).toHaveAttribute('data-variant', 'default');
-    expect(
-      screen.getByRole('button', { name: 'Search the station again' }),
-    ).toHaveAttribute('data-variant', 'outline');
-    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveAttribute(
-      'data-variant',
-      'outline',
-    );
-    expect(
-      screen.queryByRole('button', { name: 'Search the station' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/The last search of the station ended/),
-    ).not.toBeInTheDocument();
-  });
-
-  it('says in Insights why the last search ended and what to do instead', () => {
+  it('says why the last search ended and what to do instead', () => {
     showing(pattern({ type: 'station', searchEnd: SEARCH_END }));
 
     expect(
@@ -847,7 +802,7 @@ describe('PatternReview', () => {
     fixNumber: 155,
   };
 
-  it('says in Insights that the fix was reverted, why, and links the revert', () => {
+  it('says that the fix was reverted, why, and links the revert', () => {
     showing(pattern({ fixRevert: FIX_REVERT }));
 
     expect(screen.getByText(/The fix in/, { selector: 'p' })).toHaveTextContent(
@@ -878,41 +833,46 @@ describe('PatternReview', () => {
     );
   });
 
-  it('leads with the link of the notice once the fix was reverted, and offers the revert and a new task as secondary actions', () => {
-    found.data = {
-      source: 'corrections',
-      pattern: pattern({ fixRevert: FIX_REVERT }),
-      corrections: [correction],
-      filingBlock: null,
-      configChangedAt: null,
-    };
+  it('shows the state of a pattern that no longer waits for the team', () => {
+    showing(pattern({ state: 'dismissed' }));
+
+    const state = screen
+      .getAllByRole('term')
+      .find((term) => term.textContent === 'State');
+
+    expect(state?.nextElementSibling).toHaveTextContent('Dismissed');
+  });
+
+  const withFallback = () =>
     render(
       <MemoryRouter>
         <PatternReview
           slug="acme"
           teamId="team_1"
           patternId="pattern_1"
-          link={{ to: '/pattern', label: 'Open the pattern' }}
-          externalLink={{
-            url: FIX_REVERT.pullRequest,
-            label: 'Open the revert',
-          }}
+          fallback={<p>What the notice said</p>}
         />
       </MemoryRouter>,
     );
 
+  it('shows the fallback it is given in place of a pattern that is gone', () => {
+    found.data = undefined;
+    withFallback();
+
+    expect(screen.getByText('What the notice said')).toBeInTheDocument();
+    expect(screen.queryByText('This pattern is gone')).toBeNull();
+  });
+
+  it('shows the fallback it is given below the error when the pattern could not load', () => {
+    found.data = undefined;
+    found.errorUpdateCount = 1;
+    found.error = new Error('Network down');
+    withFallback();
+
+    expect(screen.getByText('What the notice said')).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Open the pattern' }),
-    ).toHaveAttribute('data-variant', 'default');
-    expect(
-      screen.getByRole('link', { name: 'Open the revert' }),
-    ).toHaveAttribute('data-variant', 'outline');
-    expect(
-      screen.getByRole('button', { name: 'File a new task' }),
-    ).toHaveAttribute('data-variant', 'outline');
-    expect(
-      screen.queryByText(/The fix was reverted in/),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: /try again/i }),
+    ).toBeInTheDocument();
   });
 
   it('links a filed pattern to its maintenance task and offers no choice', () => {
