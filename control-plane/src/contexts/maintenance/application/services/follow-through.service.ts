@@ -1,5 +1,7 @@
+import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -35,6 +37,8 @@ export class FollowThrough implements PendingJobsPort {
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
     private readonly configs: StationConfigChecks,
+    private readonly lines: LinesPort,
+    private readonly filing: PatternFiling,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -151,6 +155,15 @@ export class FollowThrough implements PendingJobsPort {
 
     this.#sweptAt = now;
 
+    // Slots are filled even when following a pattern through failed, since a missed event waits for the next sweep.
+    try {
+      await this.followedThrough(now);
+    } finally {
+      await this.slotsFilled();
+    }
+  }
+
+  private async followedThrough(now: Date): Promise<void> {
     for (const pattern of await this.patterns.fixing()) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
@@ -184,6 +197,23 @@ export class FollowThrough implements PendingJobsPort {
         this.logger.warn(
           { err: error, patternId: pattern.id.value },
           'Not following through a pattern whose task may have completed',
+        );
+      }
+    }
+  }
+
+  private async slotsFilled(): Promise<void> {
+    for (const line of await this.lines.all()) {
+      if (!line.files) {
+        continue;
+      }
+
+      try {
+        await this.filing.fillSlots(line.id);
+      } catch (error) {
+        this.logger.warn(
+          { err: error, lineId: line.id.value },
+          'Not filing the waiting patterns of a line that files them itself',
         );
       }
     }

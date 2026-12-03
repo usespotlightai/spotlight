@@ -4,6 +4,7 @@ import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-rever
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import {
   PatternSurfaced,
   type SurfacedEvidence,
@@ -1392,6 +1393,9 @@ export class Pattern extends EventRecorder {
     const withdrawn = new Pattern(this.s, true);
     withdrawn.inheritEvents(this);
     withdrawn.record(new PatternSettled(this.s.id, this.s.teamId, 'withdrawn'));
+    if (this.holdsSlot) {
+      withdrawn.record(new PatternSlotFreed(this.s.id, this.s.lineId));
+    }
     return withdrawn;
   }
 
@@ -1678,6 +1682,9 @@ export class Pattern extends EventRecorder {
       evidence: settlingKept(merged),
     });
     next.inheritEvents(this);
+    if (this.holdsSlot && !next.holdsSlot) {
+      next.record(new PatternSlotFreed(this.s.id, this.s.lineId));
+    }
     return next;
   }
 }

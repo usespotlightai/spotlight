@@ -8,6 +8,7 @@ import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import {
   conclusionOf,
@@ -41,15 +42,19 @@ export class PatternReactions {
     private readonly logger: LoggerPort,
   ) {}
 
-  async onSurfaced(event: PatternSurfaced): Promise<void> {
-    await this.notices.surfaced({
+  onSurfaced(event: PatternSurfaced): Promise<void> {
+    return this.notices.surfaced({
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
       summary: event.summary,
       evidence: event.evidence,
     });
-    await this.filing.fileAutomatically(event.patternId);
+  }
+
+  // A pattern that surfaced may go into a free slot, and a freed slot may take a waiting pattern.
+  onSlotsMayFill(event: PatternSurfaced | PatternSlotFreed): Promise<void> {
+    return this.filing.fillSlots(event.lineId);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {
