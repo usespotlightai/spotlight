@@ -320,6 +320,8 @@ const endReplay = async (
   succeeded: (position: number) => boolean | null,
   state: 'finished' | 'stopped' = 'finished',
 ) => {
+  const now = new Date();
+
   await db.transaction(async (tx) => {
     await tx
       .select({ id: schema.replay.id })
@@ -348,7 +350,7 @@ const endReplay = async (
           stopped: false,
           asked: false,
           next: 'ship',
-          endedAt: new Date(),
+          endedAt: now,
           measured: true,
           steps: 10,
           ms: 60_000,
@@ -390,7 +392,9 @@ const endReplay = async (
       .update(schema.replay)
       .set({
         state,
-        endedAt: new Date(),
+        endedAt: now,
+        stoppedAt: state === 'stopped' ? now : null,
+        stoppedBecause: state === 'stopped' ? 'superseded' : null,
         version: sql`${schema.replay.version} + 1`,
       })
       .where(eq(schema.replay.id, replayId));
