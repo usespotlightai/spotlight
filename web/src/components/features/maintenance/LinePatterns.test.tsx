@@ -78,6 +78,7 @@ describe('LinePatterns', () => {
           threshold: { seen: 3, tasks: 2, withinDays: 14 },
           historyCheck: null,
           fix: null,
+          addressed: null,
         },
       ],
     });
@@ -123,6 +124,7 @@ describe('LinePatterns', () => {
       threshold: { seen: 3, tasks: 2, withinDays: 14 },
       historyCheck: null,
       fix: null,
+      addressed: null,
     };
     showing({
       ...line,

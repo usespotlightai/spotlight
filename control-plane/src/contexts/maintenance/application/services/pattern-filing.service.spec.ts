@@ -16,6 +16,7 @@ import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/mainte
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import type { MergedPullRequest } from '@maintenance/domain/services/addressed-corrections';
 import { checksAfterHandOverFindings } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -543,7 +544,12 @@ const watchedCorrections = (): Pattern =>
     surfaces: true,
   });
 
-const watchedFiling = (patterns: Pattern[]) => {
+const watchedFiling = (
+  patterns: Pattern[],
+  merged: readonly MergedPullRequest[] = [],
+  line: MaintainedLine = CHECKS_LINE,
+  mergedSince: readonly MergedPullRequest[] = [],
+) => {
   const stored = new Map(patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
 
@@ -559,12 +565,18 @@ const watchedFiling = (patterns: Pattern[]) => {
         },
       }),
       partial<CorrectionRepository>({ find: async () => [] }),
-      { line: async () => CHECKS_LINE, all: async () => [CHECKS_LINE] },
+      { line: async () => line, all: async () => [line] },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
           return TaskId.of('task_fix');
         },
+        mergedPullRequests: async (taskIds) =>
+          merged.filter((each) =>
+            taskIds.some((taskId) => taskId.equals(each.taskId)),
+          ),
+        tasksMergedAt: async (_stationIds, since) =>
+          mergedSince.filter((each) => each.mergedAt > since),
       }),
       partial<RoutesPort>({}),
       { now: () => NOW, sleep: async () => {} },
@@ -602,5 +614,72 @@ describe('filing a pattern of corrections that is still watched', () => {
       MaintenanceSlotsFullError,
     );
     expect(stored.get(pattern.id.value)?.state).toBe('watching');
+  });
+});
+
+const MERGED_AFTER = {
+  taskId: TaskId.of('task_a'),
+  url: 'https://github.com/acme/api/pull/135',
+  mergedAt: new Date(NOW.getTime() + 60 * 60 * 1000),
+};
+
+const CLEAN_SINCE = [1, 2, 3].map((each) => ({
+  taskId: TaskId.of(`task_later_${each}`),
+  url: `https://github.com/acme/api/pull/${200 + each}`,
+  mergedAt: new Date(NOW.getTime() + (1 + each) * 60 * 60 * 1000),
+}));
+
+describe('filing a pattern whose corrections a merged change possibly fixed', () => {
+  it('warns in the draft, and has the brief check whether the merged change removed the cause first', async () => {
+    const pattern = watchedCorrections();
+    const { service } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE,
+    );
+
+    const draft = await service.draft(pattern.id);
+
+    expect(draft.addressed).toEqual({
+      corrections: 1,
+      pullRequest: 'https://github.com/acme/api/pull/135',
+      tasksSince: 3,
+    });
+    expect(draft.description).toContain(
+      '## Addressed before\n\nThe correction above was fixed on its task in https://github.com/acme/api/pull/135. No one has corrected the same mistake on the 3 tasks merged since at the same stations.',
+    );
+    expect(draft.description).toContain(
+      'If it did, make no change, and say in your hand-over note which change removed it.',
+    );
+  });
+
+  it('neither warns nor adds the section while too few tasks merged since', async () => {
+    const pattern = watchedCorrections();
+    const { service } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE.slice(1),
+    );
+
+    const draft = await service.draft(pattern.id);
+
+    expect(draft.addressed).toBeNull();
+    expect(draft.description).not.toContain('## Addressed before');
+  });
+
+  it('still files it when a person asks, with the section in the brief', async () => {
+    const pattern = watchedCorrections();
+    const { service, filed } = watchedFiling(
+      [pattern],
+      [MERGED_AFTER],
+      CHECKS_LINE,
+      CLEAN_SINCE,
+    );
+
+    await service.file(pattern.id, UserId.of('user_1'));
+
+    expect(filed[0]?.description).toContain('## Addressed before');
   });
 });

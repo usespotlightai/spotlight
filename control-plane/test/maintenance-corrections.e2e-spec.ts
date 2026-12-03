@@ -42,6 +42,10 @@ import {
   PATTERNS,
   type PatternRepository,
 } from '@maintenance/domain/repositories/pattern.repository';
+import type {
+  MergedPullRequest,
+  MergedTask,
+} from '@maintenance/domain/services/addressed-corrections';
 import { patternClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { INestApplication } from '@nestjs/common';
@@ -189,6 +193,26 @@ class FakeWork implements WorkPort {
 
   async note(taskId: TaskId, text: string): Promise<void> {
     this.noted.push({ taskId: taskId.value, text });
+  }
+
+  readonly merged: MergedPullRequest[] = [];
+  readonly mergedAtStations: MergedPullRequest[] = [];
+
+  async tasksMergedAt(
+    _stationIds: readonly StationId[],
+    since: Date,
+  ): Promise<MergedTask[]> {
+    return this.mergedAtStations.filter(
+      (each) => each.mergedAt.getTime() > since.getTime(),
+    );
+  }
+
+  async mergedPullRequests(
+    taskIds: readonly TaskId[],
+  ): Promise<MergedPullRequest[]> {
+    return this.merged.filter((each) =>
+      taskIds.some((taskId) => taskId.equals(each.taskId)),
+    );
   }
 }
 
@@ -654,6 +678,72 @@ describe('maintenance from corrections', () => {
       );
     } finally {
       classifiedAs = 'missing-null-check';
+    }
+  });
+
+  it('says a watched pattern was possibly addressed once its task merged and 3 more tasks merged without the mistake, and warns in its draft', async () => {
+    classifiedAs = 'slow-migration-tests-time-out-under-load';
+    try {
+      const corrected = correctedTask();
+      await said(corrected, 1, team.owner.value, 'Migration tests time out');
+      await grouped(corrected);
+
+      const watched = (await linePatterns()).patterns.find(
+        (each) => each.key === 'slow-migration-tests-time-out-under-load',
+      );
+      if (!watched) {
+        throw new Error('the pattern is not watched');
+      }
+      const path = `/api/teams/${team.teamId.value}/maintenance/patterns/${watched.id}`;
+      const read = async () =>
+        bodyOf<{ pattern: { addressed: unknown } }>(
+          await served(app)
+            .get(path)
+            .set(TEST_USER_HEADER, team.owner.value)
+            .expect(200),
+        ).pattern.addressed;
+      const mergedAt = (minutes: number) =>
+        new Date(AT.getTime() + minutes * 60_000);
+
+      work.merged.push({
+        taskId: corrected,
+        url: 'https://github.com/acme/api/pull/135',
+        mergedAt: mergedAt(1),
+      });
+      for (const minutes of [2, 3]) {
+        work.mergedAtStations.push({
+          taskId: TaskId.of(randomUUID()),
+          url: `https://github.com/acme/api/pull/${200 + minutes}`,
+          mergedAt: mergedAt(minutes),
+        });
+      }
+
+      expect(await read()).toBeNull();
+
+      work.mergedAtStations.push({
+        taskId: TaskId.of(randomUUID()),
+        url: 'https://github.com/acme/api/pull/204',
+        mergedAt: mergedAt(4),
+      });
+      const addressed = {
+        corrections: 1,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 3,
+      };
+
+      expect(await read()).toEqual(addressed);
+      const draft = bodyOf<{ addressed: unknown; description: string }>(
+        await served(app)
+          .get(`${path}/task-draft`)
+          .set(TEST_USER_HEADER, team.owner.value)
+          .expect(200),
+      );
+      expect(draft.addressed).toEqual(addressed);
+      expect(draft.description).toContain('## Addressed before');
+    } finally {
+      classifiedAs = 'missing-null-check';
+      work.merged.length = 0;
+      work.mergedAtStations.length = 0;
     }
   });
 

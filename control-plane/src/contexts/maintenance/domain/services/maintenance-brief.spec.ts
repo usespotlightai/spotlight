@@ -150,6 +150,30 @@ describe('the brief of a maintenance task', () => {
     );
   });
 
+  it('says which change possibly fixed the corrections before, and has the agent check it first', () => {
+    const brief = maintenanceBrief(
+      PATTERN,
+      [said('Check for null first')],
+      NAMES,
+      null,
+      {
+        corrections: 2,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 4,
+      },
+    );
+
+    expect(brief).toContain(
+      '## Addressed before\n\nThe corrections above were fixed on their task in https://github.com/acme/api/pull/135. No one has corrected the same mistake on the 4 tasks merged since at the same stations.\nFirst find out whether that change removed the cause.',
+    );
+    expect(brief.indexOf('## Addressed before')).toBeLessThan(
+      brief.indexOf('## What to change'),
+    );
+    expect(maintenanceBrief(PATTERN, [said('x')], NAMES, null)).not.toContain(
+      '## Addressed before',
+    );
+  });
+
   it('uses a fence the quoted text cannot close', () => {
     const brief = maintenanceBrief(
       PATTERN,

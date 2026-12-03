@@ -53,6 +53,8 @@ const FIX_TASK_ID = 'task_retry_after';
 
 const WATCHED_PATTERN_ID = 'pattern_cli_errors';
 
+const ADDRESSED_PATTERN_ID = 'pattern_slow_migrations';
+
 const FILES_TO = {
   codebase: 'task',
   station: 'search',
@@ -89,6 +91,7 @@ const pattern = (
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
+  addressed: null,
   ...over,
 });
 
@@ -256,6 +259,34 @@ const seed = (): Record<string, PatternRecord> => ({
         lineStart: 9,
         lineEnd: 9,
         at: hoursAgo(20),
+      }),
+    ],
+  },
+  [ADDRESSED_PATTERN_ID]: {
+    pattern: pattern({
+      id: ADDRESSED_PATTERN_ID,
+      key: 'slow-migration-tests-time-out-under-load',
+      summary: 'Slow migration tests time out under load',
+      type: 'codebase',
+      state: 'watching',
+      seen: 1,
+      tasks: 1,
+      surfacedAt: null,
+      lastSeenAt: daysAgo(1),
+      addressed: {
+        corrections: 1,
+        pullRequest: 'https://github.com/acme/api/pull/135',
+        tasksSince: 5,
+      },
+    }),
+    corrections: [
+      correction({
+        id: 'correction_migrations_1',
+        taskId: 'task_checkout',
+        source: 'review-comment',
+        text: 'Two migration tests time out at the 5 s default under load.',
+        repository: 'acme/api',
+        at: daysAgo(1),
       }),
     ],
   },
@@ -1077,6 +1108,8 @@ export const patternTaskDraftOf = (
     'Make the mistake impossible to repeat: a check that fails on it, a change to the code that removes the cause, or documentation in the repository.',
   ].join('\n\n'),
   stationId: BUILD_STATION_ID,
+  addressed:
+    record.pattern.source === 'corrections' ? record.pattern.addressed : null,
   stations: [
     { id: 'station_spec', name: 'Spec' },
     { id: BUILD_STATION_ID, name: 'Implementation' },
