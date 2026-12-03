@@ -351,10 +351,10 @@ export const maintenanceSubscribers = (
     ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
   ),
-  subscribing<PatternSlotFreed>(
-    'maintenance.file-waiting-pattern-into-freed-slot',
-    ['pattern.slot-freed'],
-    (event) => reactions.onSlotFreed(event),
+  subscribing<PatternSurfaced | PatternSlotFreed>(
+    'maintenance.file-waiting-patterns-into-free-slots',
+    ['pattern.surfaced', 'pattern.slot-freed'],
+    (event) => reactions.onSlotsMayFill(event),
   ),
   subscribing<PatternSearchEnded>(
     'maintenance.notify-ended-pattern-search',

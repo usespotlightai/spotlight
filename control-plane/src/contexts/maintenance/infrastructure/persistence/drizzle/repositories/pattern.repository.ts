@@ -357,6 +357,7 @@ export class DrizzlePatternRepository implements PatternRepository {
       .select()
       .from(pattern)
       .where(eq(pattern.lineId, lineId.value))
+      .orderBy(pattern.id)
       .for('update');
 
     return this.withMembers(rows);

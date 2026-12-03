@@ -195,6 +195,7 @@ let made = 0;
 const checksPattern = (
   command = 'npm test',
   tasks = ['task_a', 'task_b', 'task_c'],
+  surfacedAt = NOW,
 ): Pattern => {
   made += 1;
   const detected = checksAfterHandOverFindings({
@@ -226,7 +227,7 @@ const checksPattern = (
     teamId: CHECKS_LINE.teamId,
     lineId: CHECKS_LINE.id,
     finding,
-    now: NOW,
+    now: surfacedAt,
     surfaces: true,
   });
 };
@@ -234,6 +235,7 @@ const checksPattern = (
 const checksFiling = (input: {
   patterns: Pattern[];
   line?: MaintainedLine;
+  refuses?: (task: FiledMaintenanceTask) => boolean;
 }) => {
   const stored = new Map(input.patterns.map((each) => [each.id.value, each]));
   const filed: FiledMaintenanceTask[] = [];
@@ -251,6 +253,9 @@ const checksFiling = (input: {
   };
   const work = partial<WorkPort>({
     file: async (task) => {
+      if (input.refuses?.(task)) {
+        throw new Error('the task could not be filed');
+      }
       filed.push(task);
       return TaskId.of(`task_fix_${filed.length}`);
     },
@@ -381,6 +386,47 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(stored.get(highest.id.value)?.state).toBe('filed');
     expect(stored.get(middle.id.value)?.state).toBe('filed');
     expect(stored.get(lowest.id.value)?.state).toBe('surfaced');
+  });
+
+  it('files the longest waiting first among patterns that rank the same', async () => {
+    const later = checksPattern();
+    const earlier = checksPattern(
+      'npm run lint',
+      ['task_a', 'task_b', 'task_c'],
+      new Date(NOW.getTime() - 60_000),
+    );
+    const { service, stored } = checksFiling({
+      patterns: [later, earlier],
+      line: { ...CHECKS_LINE, files: true },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(stored.get(earlier.id.value)?.state).toBe('filed');
+    expect(stored.get(later.id.value)?.state).toBe('surfaced');
+  });
+
+  it('leaves the slot to the next pattern when one cannot be filed, and says so', async () => {
+    const refused = checksPattern('npm run e2e', [
+      'task_a',
+      'task_b',
+      'task_c',
+      'task_d',
+    ]);
+    const next = checksPattern('npm run lint');
+    const { service, filed, stored } = checksFiling({
+      patterns: [refused, next],
+      line: { ...CHECKS_LINE, files: true },
+      refuses: (task) => task.title.includes('npm run e2e'),
+    });
+
+    await expect(service.fillSlots(CHECKS_LINE.id)).rejects.toThrow(
+      'the task could not be filed',
+    );
+
+    expect(filed).toHaveLength(1);
+    expect(stored.get(next.id.value)?.state).toBe('filed');
+    expect(stored.get(refused.id.value)?.state).toBe('surfaced');
   });
 
   it('shows the task it would file, and the work stations it can go to, before filing it', async () => {

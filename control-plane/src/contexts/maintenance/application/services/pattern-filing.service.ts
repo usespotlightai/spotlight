@@ -171,25 +171,56 @@ export class PatternFiling {
       : this.searched(filing.claim);
   }
 
-  // A line that files patterns itself files the highest ranked waiting ones into its free slots; the lock on the line's patterns keeps two fillings from filing one twice.
-  fillSlots(lineId: LineId): Promise<void> {
-    return this.transaction.inTransaction(async () => {
-      const line = await this.lines.line(lineId);
+  // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
+  // The lock on the line's patterns keeps two fillings from filing one twice.
+  async fillSlots(lineId: LineId): Promise<void> {
+    const failed: PatternId[] = [];
+    let failure: { error: unknown } | null = null;
 
-      if (!line?.files || !line.station) {
-        return;
+    for (;;) {
+      const trying: { id: PatternId | null } = { id: null };
+
+      try {
+        const filed = await this.transaction.inTransaction(async () => {
+          const line = await this.lines.line(lineId);
+
+          if (!line?.files || !line.station) {
+            return false;
+          }
+
+          const onLine = await this.patterns.ofLineLocked(lineId);
+          const next = filedNext(
+            onLine,
+            line.maxOpen,
+            this.clock.now(),
+            failed,
+          );
+
+          if (!next) {
+            return false;
+          }
+
+          trying.id = next.id;
+          await this.filedToTask(next, line, onLine, null, NO_EDIT);
+          return true;
+        });
+
+        if (!filed) {
+          break;
+        }
+      } catch (error) {
+        if (!trying.id) {
+          throw error;
+        }
+
+        failed.push(trying.id);
+        failure ??= { error };
       }
+    }
 
-      let onLine = await this.patterns.ofLineLocked(lineId);
-
-      for (const next of filedNext(onLine, line.maxOpen, this.clock.now())) {
-        const filed = await this.filedToTask(next, line, onLine, null, NO_EDIT);
-
-        onLine = onLine.map((each) =>
-          each.id.equals(filed.id) ? filed : each,
-        );
-      }
-    });
+    if (failure) {
+      throw failure.error;
+    }
   }
 
   private async lockedOrUnknown(patternId: PatternId): Promise<{

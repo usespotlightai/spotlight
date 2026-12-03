@@ -149,7 +149,7 @@ describe('filing into a freed maintenance slot', () => {
       partial<LoggerPort>({}),
     );
 
-    await reactions.onSlotFreed(
+    await reactions.onSlotsMayFill(
       new PatternSlotFreed(PatternId.of('pattern_1'), LineId.of('line_lab')),
     );
 
