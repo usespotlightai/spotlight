@@ -138,6 +138,16 @@ func TestReadsAPathWithoutTheNoiseAnAgentAddsToIt(t *testing.T) {
 	}
 }
 
+func TestReadsAPathWithTheCloneFolderSplicedInAfterTheWorkingDirectory(t *testing.T) {
+	got := pathReadings("api/qa-tidepool/api/src", "usespotlightai", "qa-tidepool")
+	if !slices.Contains(got, "api/src") {
+		t.Errorf("read %v", got)
+	}
+	if got := pathReadings("lib/qa-tidepool/api/src", "usespotlightai", "qa-tidepool"); slices.Contains(got, "api/src") {
+		t.Errorf("read %v", got)
+	}
+}
+
 func TestNeverReadsAPathOutsideTheWorkspaceOrInAnotherCheckout(t *testing.T) {
 	dir, checkouts := tidepool(t)
 	checkouts = append(checkouts, protocol.Checkout{Remote: "https://github.com/usespotlightai/web.git", Path: "web"})
