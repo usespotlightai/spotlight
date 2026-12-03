@@ -173,6 +173,7 @@ export const hidingFindingsOf = (input: {
   readonly candidate: StationBlock;
   readonly hypothesis: string;
   readonly askedAbout: readonly string[];
+  readonly skillsRemovable?: boolean;
 }): readonly HidingFinding[] => {
   const was = input.seed.value;
   const now = input.candidate.value;
@@ -180,7 +181,9 @@ export const hidingFindingsOf = (input: {
   return [
     ...textFindings(textOf(was.prompt), textOf(now.prompt), input.hypothesis),
     ...removedFindings('tools', was.tools, now.tools, input.askedAbout),
-    ...removedFindings('skills', was.skills, now.skills, input.askedAbout),
+    ...(input.skillsRemovable
+      ? []
+      : removedFindings('skills', was.skills, now.skills, input.askedAbout)),
   ];
 };
 

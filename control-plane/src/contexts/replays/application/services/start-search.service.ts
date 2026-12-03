@@ -160,7 +160,9 @@ export class StartSearch {
 
       const split = HeldOutSplit.drawn({
         searchId: beginning.id,
-        entries: set.entries,
+        entries: beginning.aim
+          ? beginning.aim.splitOf(set.entries)
+          : set.entries,
         hash: (text) => this.hash.sha256(text),
         excluding: [
           ...schedule.searchedTasks,

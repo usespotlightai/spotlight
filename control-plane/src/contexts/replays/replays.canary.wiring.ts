@@ -53,6 +53,7 @@ import { ReadCanaries } from '@replays/application/services/read-canaries.servic
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
+import { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { CanaryNotices } from '@replays/infrastructure/acl/canary-notices.adapter';
 import { WorkCanaryRuns } from '@replays/infrastructure/acl/canary-runs.adapter';
@@ -213,6 +214,21 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: StartProposedCanaries,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleConfigPullRequestRepository,
+      StartCanary,
+      LOGGER,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      starting: StartCanary,
+      logger: LoggerPort,
+    ) => new StartProposedCanaries(searches, pullRequests, starting, logger),
+  },
+  {
     provide: ConcludeCanaries,
     inject: [
       DrizzleCanaryRepository,
@@ -250,13 +266,19 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CANARY_EVENTS,
-    inject: [EventSubscribers, ConcludeCanaries, SearchSchedules],
+    inject: [
+      EventSubscribers,
+      ConcludeCanaries,
+      SearchSchedules,
+      StartProposedCanaries,
+    ],
     useFactory: (
       subscribers: EventSubscribers,
       concluding: ConcludeCanaries,
       schedules: SearchSchedules,
+      proposed: StartProposedCanaries,
     ) => {
-      subscribers.register(canarySubscribers(concluding, schedules));
+      subscribers.register(canarySubscribers(concluding, schedules, proposed));
       return true;
     },
   },

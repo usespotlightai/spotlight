@@ -238,6 +238,8 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
       taskId: TaskId.of(each.taskId),
     })),
     reproduction: stored.reproduction && { ...stored.reproduction },
+    proof: stored.proof ?? 'replay',
+    removesSkills: stored.removesSkills ?? false,
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -251,6 +253,8 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
       taskId: each.taskId.value,
     })),
     reproduction: aim.reproduction && { ...aim.reproduction },
+    proof: aim.proof,
+    removesSkills: aim.removesSkills,
   };
 
 const toSearch = (

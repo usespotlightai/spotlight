@@ -32,7 +32,7 @@ export type CanaryReadingRow = CanaryReading;
 
 export type CanaryApprovalRow =
   | { readonly by: 'person'; readonly userId: string }
-  | Extract<CanaryApproval, { by: 'review' }>;
+  | Extract<CanaryApproval, { by: 'review' | 'spotlight' }>;
 
 export const canary = pgTable(
   'canary',

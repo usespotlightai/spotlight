@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { CanaryPolicy } from '@lines/domain/value-objects/canary-policy.vo';
 import {
   PATTERN_SIGNALS,
   type PatternSignalsPort,
@@ -11,8 +12,12 @@ import {
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
+import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import type { StationBaseline } from '@replays/domain/services/canary-horizon';
+import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -23,17 +28,21 @@ import {
   anOriginal,
   app,
   BUILD,
+  CONFIG_FILE,
+  CONFIG_LINE,
   createSet,
   DELIVERY,
   db,
   drained,
   endedSearchRun,
+  github,
   judged,
   leasedSearchRun,
   liveBlock,
   type Original,
   openSearchFlow,
   owner,
+  PROMPT_FILE,
   proposing,
   searchedAt,
   searchOf,
@@ -73,8 +82,21 @@ const signals: PatternSignalsPort = {
   },
 };
 
+// A station busy enough for a canary to decide in its window.
+const BUSY: StationBaseline = {
+  runsPerDay: 400,
+  runs: 5_600,
+  sentBackOrHeld: { count: 280, of: 5_600 },
+  checkFailed: { count: 280, of: 5_600 },
+  pattern: null,
+};
+
 openSearchFlow((module) =>
-  module.overrideProvider(PATTERN_SIGNALS).useValue(signals),
+  module
+    .overrideProvider(PATTERN_SIGNALS)
+    .useValue(signals)
+    .overrideProvider(CanaryBaselines)
+    .useValue({ of: async () => BUSY }),
 );
 
 const briefingOf = (spec: unknown): string =>
@@ -92,6 +114,7 @@ const requests = (): StationSearchRequestsPort =>
 const asked = (
   name: string,
   patternTasks: readonly Original[] = tenTasks,
+  forCanary = false,
 ): StationSearchRequest => {
   return {
     workspaceId: team.workspaceId.value,
@@ -102,9 +125,14 @@ const asked = (
     name,
     hypothesis: 'The runs at this station call bash, which the harness lacks.',
     pattern: {
-      code: '{"mode":"failing-tool-call","failure":"f"}',
-      shows: 'The run calls bash, and the call fails with: No such tool',
-      gate: 'yes',
+      code: forCanary
+        ? '{"mode":"unused-skill"}'
+        : '{"mode":"failing-tool-call","failure":"f"}',
+      shows: forCanary
+        ? 'Build never loads the skill release-notes'
+        : 'The run calls bash, and the call fails with: No such tool',
+      gate: forCanary ? 'no' : 'yes',
+      proof: forCanary ? 'canary' : 'replay',
       tasks: patternTasks.map((each) => each.taskId),
       runs: patternTasks.map((each) => ({
         runId: each.runId,
@@ -248,5 +276,140 @@ describe('a station search asked to fix a pattern', () => {
       .find((each) => each.name === 'call-bash');
 
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
+  }, 300_000);
+
+  it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
+    // The pick before opens its pull request; a person closes it, since a station has one open at a time.
+    await eventually(async () => {
+      await app.get(OpenConfigPullRequests).processDue();
+
+      return (
+        await db
+          .select({ state: schema.configPullRequest.state })
+          .from(schema.configPullRequest)
+          .where(eq(schema.configPullRequest.stationId, BUILD))
+      ).every((each) => each.state !== 'opening');
+    }, WITHIN);
+    await db
+      .update(schema.configPullRequest)
+      .set({ state: 'closed', open: false, closedBecause: 'by-person' })
+      .where(
+        and(
+          eq(schema.configPullRequest.stationId, BUILD),
+          eq(schema.configPullRequest.open, true),
+        ),
+      );
+    await db
+      .update(schema.line)
+      .set({
+        maintenance: {
+          enabled: true,
+          station: 'build',
+          maxOpen: 2,
+          file: 'ask',
+          search: 'automatic',
+          canary: {
+            ...CanaryPolicy.DEFAULT.toPrimitives(),
+            enabled: true,
+            onPass: 'merge',
+          },
+        },
+      })
+      .where(eq(schema.line.id, DELIVERY));
+
+    const twenty = [...tenTasks];
+
+    while (twenty.length < 20) {
+      twenty.push(await anOriginal());
+    }
+    await createSet(twenty);
+    github.files.set(CONFIG_FILE, CONFIG_LINE);
+    github.files.set(PROMPT_FILE, 'Build it.');
+
+    const patternTasks = twenty.slice(0, 4);
+    const name = `unused-${randomUUID()}`;
+
+    const requested = await requests().request(asked(name, patternTasks, true));
+
+    expect(requested, JSON.stringify(requested)).toEqual({
+      outcome: 'started',
+    });
+
+    const started = await activeSearchAt(searchedAt());
+
+    if (!started) {
+      throw new Error('Spotlight started no search for the pattern');
+    }
+
+    const seedOriginals = await eventually(async () => {
+      const found = new Set(
+        (
+          await db
+            .select({ original: schema.replayEntry.originalRunId })
+            .from(schema.replayEntry)
+            .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
+        ).map((each) => each.original),
+      );
+
+      return found.size > 0 ? found : null;
+    }, WITHIN);
+
+    expect(seedOriginals.size).toBe(16);
+    expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
+      false,
+    );
+
+    await drained(() => ({ score: 3, cost: 0.1 }));
+
+    const agent = await leasedSearchRun(started.id, 1);
+    const block = await liveBlock();
+
+    bodyOf<{ replayId: string }>(
+      await proposing(agent, {
+        name: 'drop-release-notes',
+        hypothesis:
+          'The skill is never loaded, so removing it trims the prompt.',
+        station: { ...block, prompt: 'Build it, and keep the prompt short.' },
+      }).expect(201),
+    );
+    await endedSearchRun(agent);
+    await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchState(started.id)) === 'finished';
+    }, WITHIN);
+
+    expect(
+      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+    ).toMatchObject({ outcome: 'picked', name: 'drop-release-notes' });
+    expect((await searchRow(started.id))?.aim).toMatchObject({
+      proof: 'canary',
+      reproduction: null,
+    });
+
+    const canary = await eventually(async () => {
+      await app.get(OpenConfigPullRequests).processDue();
+
+      return (
+        firstOf(
+          await db
+            .select()
+            .from(canaryTable)
+            .where(eq(canaryTable.searchId, started.id)),
+        ) ?? null
+      );
+    }, WITHIN);
+
+    expect(canary.approval).toEqual({ by: 'spotlight' });
+    // Never reviewed, so a person merges it, whatever the line says.
+    expect(canary.onPass).toBe('suggest');
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({ state: 'proposed' });
   }, 300_000);
 });

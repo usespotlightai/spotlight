@@ -219,6 +219,7 @@ export class DispatchSearchIteration {
       pattern: search.aim && {
         shows: search.aim.shows,
         reproduction: reproductionText(search.aim),
+        provesOnCanary: search.aim.provesOnCanary,
         runs: search.aim.runs
           .filter(
             (run) =>

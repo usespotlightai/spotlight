@@ -18,7 +18,10 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import { patternPickOf } from '@replays/domain/services/pattern-picks';
+import {
+  canaryPickOf,
+  patternPickOf,
+} from '@replays/domain/services/pattern-picks';
 import {
   autoPickOf,
   type PickConstraints,
@@ -83,7 +86,7 @@ export class PickSearchCandidates {
         seen.station.stationId,
       )) === null;
     const gated =
-      seen.aim === null
+      seen.aim === null || seen.aim.provesOnCanary
         ? null
         : await this.signalled.gatesOf(
             seen,
@@ -92,7 +95,7 @@ export class PickSearchCandidates {
             ),
           );
 
-    if (seen.aim !== null && gated === null) {
+    if (seen.aim !== null && !seen.aim.provesOnCanary && gated === null) {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 
@@ -123,9 +126,21 @@ export class PickSearchCandidates {
         proofs,
         measured,
       );
-      const pick = gated
-        ? patternPickOf(scores, gated.screens, standard.threshold, constraints)
-        : autoPickOf(scores, search.objective, standard.threshold, constraints);
+      const pick = search.aim?.provesOnCanary
+        ? canaryPickOf(scores, standard.threshold, constraints)
+        : gated
+          ? patternPickOf(
+              scores,
+              gated.screens,
+              standard.threshold,
+              constraints,
+            )
+          : autoPickOf(
+              scores,
+              search.objective,
+              standard.threshold,
+              constraints,
+            );
 
       await this.searches.save(search.picked({ ...pick, proofs }));
     });

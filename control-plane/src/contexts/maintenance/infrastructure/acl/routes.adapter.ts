@@ -90,6 +90,8 @@ export class Routes implements RoutesPort {
         code: route.evidence.code,
         shows: route.evidence.shows,
         gate: route.evidence.gate,
+        proof: route.evidence.proof,
+        removesSkills: route.evidence.removesSkills,
         tasks: route.evidence.tasks.map((each) => each.value),
         runs: route.evidence.runs.map((each) => ({
           runId: each.runId.value,

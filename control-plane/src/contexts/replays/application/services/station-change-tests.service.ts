@@ -242,14 +242,19 @@ export class StationChangeTests {
 
     const aim = 'ask' in opening ? (request.pattern ?? null) : null;
 
-    await this.refreshing.refreshBefore(set.id, aim?.tasks ?? []);
+    // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
+    await this.refreshing.refreshBefore(
+      set.id,
+      aim && !aim.provesOnCanary ? aim.tasks : [],
+    );
 
     const ready = await this.readiness.check({
       set,
       schedule,
       policy,
       stationAgent: live.agent,
-      iterations: policy.iterations,
+      // One agent iteration proposes the change a canary tries.
+      iterations: aim?.provesOnCanary ? 1 : policy.iterations,
       agentless: request.mode === 'test',
       aim,
     });

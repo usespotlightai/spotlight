@@ -25,6 +25,7 @@ const PICKED: PickedResult = {
   currency: 'USD',
   flags: [],
   proof: null,
+  forCanary: false,
 };
 
 const REQUESTED: RequestedResult = {

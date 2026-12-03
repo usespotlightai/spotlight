@@ -147,6 +147,25 @@ describe('hidingFindingsOf', () => {
       [],
     );
   });
+
+  it('lets a fix for a skill never used remove the skill it names, but still not a tool', () => {
+    expect(
+      hidingFindingsOf({
+        seed: StationBlock.of(SEED),
+        candidate: StationBlock.of({ ...SEED, tools: ['github'], skills: [] }),
+        hypothesis: 'The tests skill is never loaded.',
+        askedAbout: ['Build never loads the skill tests, nor the linear tool'],
+        skillsRemovable: true,
+      }),
+    ).toEqual([
+      {
+        kind: 'removed-pattern-tool',
+        verdict: 'needs-a-person',
+        field: 'tools',
+        quote: 'linear',
+      },
+    ]);
+  });
 });
 
 describe('hidingProblemsOf', () => {

@@ -51368,7 +51368,8 @@
           },
           "approvedBy": {
             "type": "string",
-            "example": "review:octocat"
+            "example": "review:octocat",
+            "description": "person:<user id>, review:<GitHub login>, or spotlight when Spotlight started it for a change no replay can prove"
           },
           "startedAt": {
             "type": "string"
