@@ -13,10 +13,16 @@ const thresholdOf = (finding: UsageFinding): string =>
 const elementAskOf = (
   element: NamedConfigElement,
   finding: UsageFinding,
-): string =>
-  element.kind === 'tool'
-    ? `The agents call the tool ${element.name}, which the harness does not provide. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents which tool to call instead, or give them this one.`
-    : `The calls use the skill ${element.name} of the station config. Find a station config that brings it under ${thresholdOf(finding)}: fix the skill, or how the prompt tells the agents to use it.`;
+): string => {
+  switch (element.kind) {
+    case 'tool':
+      return `The agents call the tool ${element.name}, which the harness does not provide. Find a station config that brings it under ${thresholdOf(finding)}: tell the agents which tool to call instead, or give them this one.`;
+    case 'skill':
+      return `The calls use the skill ${element.name} of the station config. Find a station config that brings it under ${thresholdOf(finding)}: fix the skill, or how the prompt tells the agents to use it.`;
+    case 'spotlight-command':
+      return `Spotlight refuses how the agents call \`${element.name}\`. Find a station config that brings it under ${thresholdOf(finding)}: fix how the prompt or a skill tells the agents to call it.`;
+  }
+};
 
 const askOf = (finding: UsageFinding): string => {
   const { about, proposal } = finding;
