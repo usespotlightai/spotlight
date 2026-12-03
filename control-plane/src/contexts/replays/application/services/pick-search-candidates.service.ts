@@ -86,8 +86,9 @@ export class PickSearchCandidates {
         seen.station.lineId,
         seen.station.stationId,
       )) === null;
+    // A gate short of tasks is inconclusive whatever its replays showed.
     const gated =
-      seen.aim === null || seen.aim.provesOnCanary
+      seen.aim === null || seen.aim.provesOnCanary || seen.gateShort
         ? null
         : await this.signalled.gatesOf(
             seen,
@@ -96,7 +97,12 @@ export class PickSearchCandidates {
             ),
           );
 
-    if (seen.aim !== null && !seen.aim.provesOnCanary && gated === null) {
+    if (
+      seen.aim !== null &&
+      !seen.aim.provesOnCanary &&
+      !seen.gateShort &&
+      gated === null
+    ) {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 

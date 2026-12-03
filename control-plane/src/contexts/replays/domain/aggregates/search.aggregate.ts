@@ -486,6 +486,13 @@ export class Search extends EventRecorder {
     return this.isActive && !this.isWaiting;
   }
 
+  // What a waiting search keeps of the line's month for its gate replays.
+  get held(): Money {
+    return this.isWaiting
+      ? this.gateReserve
+      : Money.none(this.state.budget.ceiling.currency);
+  }
+
   // Its seed was replayed, and before anyone proposes, its replays must show whether they reproduce the pattern; a search that proposes for a canary never replays the pattern's tasks.
   get awaitsReproduction(): boolean {
     return (
@@ -1609,12 +1616,15 @@ export class Search extends EventRecorder {
       );
     }
 
+    // As many as it kept money for, the first found.
+    const replayed = tasks.slice(0, gate.needed);
+
     const left = this.committed
       .plus(this.oracleReserve)
       .leftUnder(budget.ceiling);
     const cost = budget.repeatedCost(
       this.perRunCost,
-      tasks.length,
+      replayed.length,
       GATE_REPEATS,
     );
     const fits =
@@ -1634,7 +1644,7 @@ export class Search extends EventRecorder {
     }));
 
     return this.with({
-      gate: gate.replaying(tasks, seed, replays),
+      gate: gate.replaying(replayed, seed, replays),
       stage: { ...stage, kind: SEARCH_LIFECYCLE.next('gate', stage.kind) },
     })
       .planning([seed.replayId, ...replays.map((each) => each.replay.replayId)])

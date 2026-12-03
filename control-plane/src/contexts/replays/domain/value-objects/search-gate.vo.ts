@@ -149,10 +149,16 @@ export class SearchGate {
     return this.allReplays.every((each) => each.hasEnded);
   }
 
+  // Its wait ran out before enough tasks came; one with enough waits on for its station.
   timedOut(at: Date): boolean {
     const { until } = this;
 
-    return this.collects && until !== null && at.getTime() >= until.getTime();
+    return (
+      this.collects &&
+      !this.hasEnough &&
+      until !== null &&
+      at.getTime() >= until.getTime()
+    );
   }
 
   isGateTask(taskId: TaskId): boolean {

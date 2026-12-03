@@ -54,8 +54,9 @@ export type SetVerdict =
     };
 
 export interface SpendingSearch {
-  // A search waiting for gate tasks commits only what it spent.
   readonly holdsStation: boolean;
+  // A search waiting for gate tasks commits what it spent and what it keeps for their replays.
+  readonly held?: Money;
   readonly spent: Money;
   readonly budget: { readonly ceiling: Money };
 }
@@ -71,7 +72,9 @@ export const nextMonthStartOf = (at: Date): Date =>
 const committedBy = (search: SpendingSearch): Money =>
   search.holdsStation && search.spent.isWithin(search.budget.ceiling)
     ? search.budget.ceiling
-    : search.spent;
+    : search.held
+      ? search.spent.plus(search.held)
+      : search.spent;
 
 export const monthSpentOf = (
   searches: readonly SpendingSearch[],

@@ -301,6 +301,22 @@ describe('month spend', () => {
     ).toEqual(Money.of(3.5, 'USD'));
   });
 
+  it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
+    expect(
+      monthSpentOf(
+        [
+          {
+            holdsStation: false,
+            held: Money.of(3, 'USD'),
+            spent: Money.of(4, 'USD'),
+            budget: { ceiling: Money.of(10, 'USD') },
+          },
+        ],
+        'USD',
+      ),
+    ).toEqual(Money.of(7, 'USD'));
+  });
+
   it('counts an active search at its ceiling until it spends past it', () => {
     expect(
       monthSpentOf(

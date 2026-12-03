@@ -2726,6 +2726,24 @@ describe('a pattern search that gates on new tasks', () => {
     expect(ended.gateShort).toBe(true);
   });
 
+  it('waits on past its time once it has enough tasks, for its station to be free, and replays only as many as it needs', () => {
+    const tasks = [1, 2, 3, 4].map(gateTask);
+    const enough = waiting().gateTasksFound(tasks);
+
+    expect(enough.gateTimedOut(later(30 * DAY))).toBe(enough);
+    expect(enough.held.amount).toBeGreaterThan(0);
+
+    const ids = ['gate_seed', 'gate_one'];
+    const gating = enough.gatedOn(
+      tasks,
+      () => ReplayId.of(ids.shift() ?? 'none'),
+      later(30 * DAY),
+    );
+
+    expect(gating.gate?.tasks).toHaveLength(3);
+    expect(gating.held.amount).toBe(0);
+  });
+
   it('can be stopped while it waits', () => {
     const stopped = waiting().stop(later(DAY), BY);
 

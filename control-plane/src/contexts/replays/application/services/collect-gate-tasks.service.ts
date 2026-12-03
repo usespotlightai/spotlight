@@ -167,7 +167,12 @@ export class CollectGateTasks implements PendingJobsPort {
       const set = await this.sets.locked(search.setId);
       const waiting = locked?.isWaiting ? locked.gate : null;
 
-      if (!locked || !waiting || !set) {
+      if (
+        !locked ||
+        !waiting ||
+        !set ||
+        (await this.searches.activeAtStation(search.station.stationId))
+      ) {
         return;
       }
 
