@@ -35,6 +35,9 @@ export type SetSkipReason = Extract<
   | 'judge-unstable'
   | 'flaky-checks'
   | 'no-headroom'
+  | 'replay-off-live'
+  | 'replay-uncalibrated'
+  | 'calibrating'
   | 'no-fresh-held-out'
   | 'ceiling-too-low'
   | 'no-agent'
@@ -176,6 +179,7 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
 export interface SetInput {
   readonly now: Date;
   readonly tooSmall: boolean;
+  readonly calibrating: boolean;
   readonly warnings: readonly SearchWarning[];
   readonly objective: SearchObjective;
   readonly freshHeldOut: boolean;
@@ -185,6 +189,8 @@ export interface SetInput {
 }
 
 const HEALTH_SKIPS = [
+  'replay-off-live',
+  'replay-uncalibrated',
   'noisy',
   'judge-unstable',
   'flaky-checks',
@@ -216,6 +222,9 @@ export const setVerdict = (input: SetInput): SetVerdict => {
 
   if (input.tooSmall) {
     return skip('set-too-small');
+  }
+  if (input.calibrating) {
+    return skip('calibrating');
   }
   if (warned !== undefined) {
     return skip(warned.reason, warned.warning);

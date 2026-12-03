@@ -1,0 +1,65 @@
+import type { StationCalibrationDto } from '@replays/application/dto/station-calibration.dto';
+import type { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
+import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+
+const calibrationView = (
+  set: ReplaySet,
+  status: CalibrationStatus,
+  calibrations: ReplayCalibrations,
+): StationCalibrationDto => {
+  const { standard } = calibrations;
+  const calibration = status.kind === 'missing' ? null : status.calibration;
+
+  return {
+    stationId: set.station.stationId.value,
+    setId: set.id.value,
+    status: status.kind,
+    shortfalls: status.kind === 'off-live' ? status.shortfalls : [],
+    reading: calibration && {
+      replayId: calibration.replayId.value,
+      fingerprint: calibration.fingerprint.value,
+      rubricVersion: calibration.rubricVersion,
+      measuredAt: calibration.measuredAt.toISOString(),
+      ...calibration.figures,
+    },
+    measuringReplayId: status.measuring?.value ?? null,
+    refuses: standard.refuses,
+    minSuccess: standard.minSuccess,
+    maxDiscordance: standard.maxDiscordance,
+    minTasks: standard.minTasks,
+  };
+};
+
+export class ReadStationCalibrationHandler implements QueryHandlerPort<
+  ReadStationCalibrationQuery,
+  StationCalibrationDto
+> {
+  constructor(
+    private readonly access: ReplaysAccess,
+    private readonly calibrations: ReplayCalibrations,
+  ) {}
+
+  async execute(
+    query: ReadStationCalibrationQuery,
+  ): Promise<StationCalibrationDto> {
+    try {
+      const access = await this.access.forTeam(query.teamId, query.principal);
+      const set = await this.access.setOfStationOn(access, query.stationId);
+      const status = await this.calibrations.statusOf(set);
+
+      if (!status) {
+        throw new UnknownStationError(query.stationId);
+      }
+
+      return calibrationView(set, status, this.calibrations);
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+}

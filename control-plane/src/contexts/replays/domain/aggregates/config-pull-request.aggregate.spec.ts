@@ -8,6 +8,7 @@ import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestRequested } from '@replays/domain/events/config-pull-request-requested.event';
+import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/config-pull-request-transition.error';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -389,6 +390,79 @@ describe('ConfigPullRequest', () => {
         ConfigPullRequestTransitionError,
       );
       expect(() => opened().closed(later(9))).toThrow(/opened, not closing/);
+    });
+  });
+
+  describe('once merged (B2)', () => {
+    const merged = () => {
+      const pullRequest = picked()
+        .open(OPENED, later(5))
+        .recordHostClose({ merged: true, at: later(9) });
+
+      pullRequest.pullEvents();
+      return pullRequest;
+    };
+
+    const REVERT = PullRequestUrl.of('https://github.com/acme/platform/pull/8');
+
+    it('knows when it merged, and when the station first took the config it proposed', () => {
+      const pullRequest = merged();
+
+      expect(pullRequest).toMatchObject({
+        mergedAt: later(9),
+        appliedAt: null,
+        revert: null,
+      });
+
+      const applied = pullRequest.liveSeen(PROPOSED, later(10));
+
+      expect(applied.appliedAt).toEqual(later(10));
+      expect(applied.liveSeen(PROPOSED, later(11))).toBe(applied);
+      expect(pullRequest.liveSeen(BASED_ON, later(10))).toBe(pullRequest);
+      expect(pullRequest.liveSeen(null, later(10))).toBe(pullRequest);
+    });
+
+    it('is undone once an apply brings back the config it was based on after it took effect, and not by an unrelated config', () => {
+      const applied = merged().liveSeen(PROPOSED, later(10));
+
+      expect(applied.liveSeen(ELSEWHERE, later(11))).toBe(applied);
+
+      const undone = applied.liveSeen(BASED_ON, later(12));
+
+      expect(undone.revert).toEqual({ at: later(12), by: null, reason: null });
+      expect(undone.pullEvents()).toEqual([
+        new ConfigPullRequestReverted(
+          ConfigPullRequestId.of('pr_1'),
+          STATION.workspaceId,
+          STATION.teamId,
+          STATION.stationId,
+          null,
+          later(12),
+        ),
+      ]);
+      expect(undone.liveSeen(PROPOSED, later(13))).toBe(undone);
+    });
+
+    it('records a revert pull request once, and only once merged', () => {
+      const revert = { at: later(12), by: REVERT, reason: 'It broke builds' };
+      const reverted = merged().reverted(revert);
+
+      expect(reverted.revert).toEqual(revert);
+      expect(reverted.pullEvents()).toEqual([
+        new ConfigPullRequestReverted(
+          ConfigPullRequestId.of('pr_1'),
+          STATION.workspaceId,
+          STATION.teamId,
+          STATION.stationId,
+          REVERT,
+          later(12),
+        ),
+      ]);
+      expect(reverted.reverted({ ...revert, at: later(13) })).toBe(reverted);
+
+      const opened = picked().open(OPENED, later(5));
+
+      expect(opened.reverted(revert)).toBe(opened);
     });
   });
 });

@@ -67,6 +67,7 @@ import type {
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -76,6 +77,13 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-29T12:00:00.000Z');
+
+// The config change its search proposed merged at NOW, so its settling counts from then.
+const MERGED_NOW = {
+  pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+  files: null,
+  mergedAt: NOW,
+};
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -641,7 +649,10 @@ describe('detecting usage patterns', () => {
     if (!found) {
       throw new Error('no unused skill pattern');
     }
-    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      found.key,
+      found.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
     const stillUnread = (count: number, from: number) =>
       Array.from({ length: count }, (_, index) => ({
         ...run(0.3, -from - index - 1, 'config_new'),
@@ -661,7 +672,10 @@ describe('detecting usage patterns', () => {
 
     expect(patterns.stored.get(found.key)?.state).toBe('resolved');
 
-    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      found.key,
+      found.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
 
     await detection({
       patterns,
@@ -714,7 +728,10 @@ describe('detecting usage patterns', () => {
   it('settles a fixing pattern on the first runs of a new config after its fix', async () => {
     const patterns = new Patterns();
     const known = await surfacedAt(patterns);
-    patterns.stored.set(known.key, known.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      known.key,
+      known.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
     const onNewConfig = Array.from({ length: 10 }, (_, index) =>
       run(0.3, -index - 1, 'config_new'),
     );
@@ -742,7 +759,10 @@ describe('detecting usage patterns', () => {
   it('settles on the runs of any config once its fix is older than the bound', async () => {
     const patterns = new Patterns();
     const known = await surfacedAt(patterns);
-    patterns.stored.set(known.key, known.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      known.key,
+      known.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
     const onSameConfig = Array.from({ length: 10 }, (_, index) =>
       run(0.3, -index - 1),
     );
@@ -782,7 +802,10 @@ describe('detecting usage patterns', () => {
     const settledAfter = async (afterFix: readonly UsageRun[]) => {
       const patterns = new Patterns();
       const known = await surfacedAt(patterns);
-      patterns.stored.set(known.key, known.filed({ kind: 'search' }, NOW));
+      patterns.stored.set(
+        known.key,
+        known.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+      );
 
       await detection({
         patterns,
@@ -829,7 +852,10 @@ describe('detecting usage patterns', () => {
     if (!grafana) {
       throw new Error('no pattern for grafana');
     }
-    patterns.stored.set(grafana.key, grafana.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      grafana.key,
+      grafana.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
     const withoutGrafana = Array.from({ length: 2 }, (_, index) => ({
       ...run(0.3, -index - 1, 'config_new'),
       skills: ['our-migrations'],
@@ -885,6 +911,7 @@ describe('detecting usage patterns', () => {
     const known = await surfacedAt(patterns);
     const resolved = known
       .filed({ kind: 'search' }, NOW)
+      .configChangeMerged(MERGED_NOW)
       .settledBy({ kind: 'under' }, NOW);
     patterns.stored.set(known.key, resolved);
 
@@ -2763,7 +2790,10 @@ describe('detecting a wasted order', () => {
     }).sweep();
     const [found] = wastedOrderPatterns(patterns);
 
-    patterns.stored.set(found.key, found.filed({ kind: 'search' }, NOW));
+    patterns.stored.set(
+      found.key,
+      found.filed({ kind: 'search' }, NOW).configChangeMerged(MERGED_NOW),
+    );
     const stillOld = wastedLookupRunsOf({
       count: 12,
       from: NOW,

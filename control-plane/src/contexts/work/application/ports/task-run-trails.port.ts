@@ -18,6 +18,14 @@ export interface RecordedTaskAttempt {
   readonly recordedAt: Date;
 }
 
+// What a run, a replay's too, used of its context window and what it cost; null where it was not measured.
+export interface RunMeasures {
+  readonly contextTokens: number | null;
+  readonly contextWindow: number | null;
+  readonly contextOverflowed: boolean;
+  readonly cost: { readonly amount: number; readonly currency: string } | null;
+}
+
 export interface TaskAttemptsPage {
   readonly read: number;
   readonly attempts: readonly RecordedTaskAttempt[];
@@ -33,6 +41,10 @@ export interface TaskRunTrailsPort {
   trailOf(runId: RunId, attempt: number): Promise<RunTrailRead>;
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]>;
+
+  measuresOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunMeasures>>;
 
   recordedTaskAttemptsSince(
     since: Date,

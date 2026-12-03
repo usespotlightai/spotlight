@@ -24,7 +24,7 @@ import type {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Harnesses report the model's whole context window, but part of it is held back for the model's answer: Claude Code on a 200k window with a 64k output limit fails with "Prompt is too long" once the prompt passes about 136k tokens, 68% of the window. No harness reports that reserve, so the bar sits below the smallest usable share seen, and a run that overflowed counts as full.
-const CONTEXT_PRESSURE_USE = 0.6;
+export const CONTEXT_PRESSURE_USE = 0.6;
 
 const CONTEXT_PRESSURE_RECENT_RUNS = 10;
 

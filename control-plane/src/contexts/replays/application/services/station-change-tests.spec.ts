@@ -14,6 +14,7 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -131,6 +132,7 @@ const tests = () => {
       memory.setRepository,
       healths,
       suppliers.dispatch,
+      calibrationsFor(memory, suppliers),
       { sha256: (text: string) => text },
       IDS,
       clock,

@@ -58,6 +58,7 @@ const usage: MeasuredRunUsageFacts = {
   changedLines: 0,
   contextTokens: 40_000,
   contextWindow: 200_000,
+  contextOverflowed: false,
   totalCost: { amount: 0.42, currency: 'USD' },
   meteredCost: null,
   spent: {

@@ -192,11 +192,12 @@ describe('a pattern from corrections', () => {
     expect(fixing.holdsSlot).toBe(false);
   });
 
-  it('goes straight to fixing when routed to a search or a memory', () => {
+  it('goes straight to fixing when routed to a search or a memory, fixed since nothing until the search’s change merges', () => {
     const routed = surfacedStation().filed({ kind: 'search' }, NOW);
 
     expect(routed.state).toBe('fixing');
-    expect(routed.fixingSince).toEqual(NOW);
+    expect(routed.fixingSince).toBeNull();
+    expect(routed.awaitsConfigChange).toBe(true);
   });
 
   it('is claimed for one station search at a time, and filed to it only under that claim', () => {
@@ -506,8 +507,8 @@ describe('a pattern from corrections', () => {
     ).toThrow(InconsistentStateError);
     expect(() =>
       Pattern.rehydrate({
-        ...fieldsOf(surfacedStation()),
-        fixRevert: { at: NOW, fix: null, ...REVERT },
+        ...fieldsOf(reverted),
+        fixRevert: { at: NOW, by: null, reason: null, fix: null },
       }),
     ).toThrow(InconsistentStateError);
     expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
@@ -889,6 +890,18 @@ const found = (finding = findingOf(), surfaces = true, now = NOW) =>
 
 const searched = () => found().filed({ kind: 'search' }, NOW);
 
+const CONFIG_CHANGE = PullRequestUrl.of(
+  'https://github.com/acme/config/pull/7',
+);
+
+// The config change its search proposed merged at NOW.
+const searchMerged = () =>
+  searched().configChangeMerged({
+    pullRequest: CONFIG_CHANGE,
+    files: null,
+    mergedAt: NOW,
+  });
+
 const findingIn = (pattern: Pattern): UsageFinding | null =>
   pattern.evidence.source === 'usage' ? pattern.evidence.finding : null;
 
@@ -913,6 +926,7 @@ const fieldsOf = (pattern: Pattern) => ({
   searchRefusal: pattern.searchRefusal,
   configFix: pattern.configFix,
   fixRevert: pattern.fixRevert,
+  searchFix: pattern.searchFix,
   fixProofs: pattern.fixProofs,
   dismissal: pattern.dismissal,
   history: pattern.history,
@@ -1341,7 +1355,7 @@ describe('a pattern from usage', () => {
   });
 
   it('opens again when the runs after its fix are still over the threshold', () => {
-    const fixing = searched();
+    const fixing = searchMerged();
     fixing.pullEvents();
     const after = findingOf({ from: at(1), to: at(2) });
 
@@ -1362,7 +1376,7 @@ describe('a pattern from usage', () => {
   });
 
   it('opens again once resolved only for a finding on runs after its fix', () => {
-    const resolved = searched().settledBy({ kind: 'under' }, at(1));
+    const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.measured(findingOf(), at(2), true)).toBe(resolved);
     expect(
@@ -2774,5 +2788,158 @@ describe('a usage pattern whose evidence names the station config', () => {
     expect(pattern.type).toBe('codebase');
     expect(pattern.filesTo).toBe('task');
     expect(pattern.searchesAutomatically(NOW)).toBe(false);
+  });
+});
+
+describe('a pattern following the config pull request of its search (B2)', () => {
+  const MERGE = {
+    pullRequest: CONFIG_CHANGE,
+    files: ['delivery.tf'],
+    mergedAt: at(3),
+  };
+  const searching = () => surfacedStation().filed({ kind: 'search' }, NOW);
+  const merged = () => searching().configChangeMerged(MERGE);
+  const UNDONE = {
+    by: PullRequestUrl.of('https://github.com/acme/config/pull/8'),
+    reason: 'Builds broke',
+  };
+
+  it('is fixing from the merge, with the config change to check, once its search’s change merged', () => {
+    const fixing = merged();
+
+    expect(fixing).toMatchObject({
+      state: 'fixing',
+      fixingSince: at(3),
+      awaitsConfigChange: false,
+      searchFix: { pullRequest: CONFIG_CHANGE, mergedAt: at(3), verdict: null },
+      configFix: {
+        mergedAt: at(3),
+        files: ['delivery.tf'],
+        unappliedAt: null,
+        unappliedParts: null,
+      },
+    });
+    expect(fixing.checksConfigFix).toBe(true);
+    expect(fixing.history).toMatchObject({ filed: 1, merged: 1, closed: 0 });
+    expect(fixing.configChangeMerged({ ...MERGE, mergedAt: at(4) })).toBe(
+      fixing,
+    );
+    expect(Pattern.rehydrate(fieldsOf(fixing)).searchFix).toEqual(
+      fixing.searchFix,
+    );
+  });
+
+  it('restarts settling at the merge for a pattern found in usage', () => {
+    const fixing = searchMerged();
+
+    expect(fixing.fixingSince).toEqual(NOW);
+    expect(settlingIn(fixing)).toEqual(settlingIn(searched()));
+  });
+
+  it('takes corrections before the merge as evidence and after it as a recurrence', () => {
+    const before = searching().joined(member('task_3', at(1)), true);
+
+    expect(before.state).toBe('fixing');
+    expect(before.members).toHaveLength(4);
+    expect(merged().joined(member('task_3', at(4)), true).state).toBe(
+      'surfaced',
+    );
+  });
+
+  it('waits for its search, and its search ends, only until the change merged', () => {
+    expect(searching().waitsForSearch(NOW)).toBe(true);
+    expect(merged().waitsForSearch(NOW)).toBe(false);
+    expect(merged().waitsForSearchAt(StationId.of('station_build'))).toBe(
+      false,
+    );
+    expect(merged().keepsMembers).toBe(true);
+    expect(merged().searchEnded('A person closed it.', at(4)).state).toBe(
+      'fixing',
+    );
+  });
+
+  it('goes back to the team, not searched again by itself, once its merged change is undone', () => {
+    const reverted = merged().fixReverted(UNDONE, at(5));
+
+    expect(reverted).toMatchObject({
+      state: 'surfaced',
+      route: null,
+      fixRevert: {
+        at: at(5),
+        by: UNDONE.by,
+        reason: 'Builds broke',
+        fix: CONFIG_CHANGE,
+      },
+    });
+    expect(reverted.history).toMatchObject({ merged: 0, closed: 1 });
+    expect(reverted.searchesAutomatically(at(6))).toBe(false);
+    expect(reverted.searchFix).toBeNull();
+    expect(Pattern.rehydrate(fieldsOf(reverted)).fixRevert).toEqual(
+      reverted.fixRevert,
+    );
+
+    const byApply = merged().fixReverted(
+      { by: null, reason: 'An apply undid it.' },
+      at(5),
+    );
+
+    expect(byApply.fixRevert).toMatchObject({ by: null, fix: CONFIG_CHANGE });
+    expect(searching().fixReverted(UNDONE, at(5)).state).toBe('fixing');
+  });
+
+  it('is undone also once resolved', () => {
+    const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
+
+    expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
+  });
+
+  it('keeps one before/after verdict on its change, across a reopen and a hand fix, until it goes to another search', () => {
+    const verdict = {
+      kind: 'helped',
+      confidence: 'medium',
+      before: { count: 4, runs: 100 },
+      after: { count: 0, runs: 100 },
+      pValue: 0.0625,
+      at: at(31),
+    } as const;
+    const judged = merged().changeJudged(verdict);
+
+    expect(judged.searchFix?.verdict).toEqual(verdict);
+    expect(judged.changeJudged({ ...verdict, kind: 'worse' })).toBe(judged);
+    expect(searching().changeJudged(verdict).searchFix).toBeNull();
+
+    const reopened = judged.joined(member('task_3', at(32)), true);
+
+    expect(reopened.searchFix?.verdict).toEqual(verdict);
+    expect(reopened.filed({ kind: 'search' }, at(33)).searchFix).toBeNull();
+    expect(
+      reopened.fixedInConfig(UserId.of('user_1'), null, at(33)).searchFix,
+    ).toEqual(judged.searchFix);
+    expect(Pattern.rehydrate(fieldsOf(judged)).searchFix).toEqual(
+      judged.searchFix,
+    );
+    expect(() =>
+      Pattern.rehydrate({
+        ...fieldsOf(judged),
+        searchFix: { ...MERGE, verdict: { ...verdict, at: at(2) } },
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('counts its corrections in a window, and none of a pattern found in usage', () => {
+    const fixing = merged().joined(member('task_3', at(4)), true);
+
+    expect(fixing.recurrencesBetween(at(-1), at(3))).toBe(3);
+    expect(fixing.recurrencesBetween(at(3), at(5))).toBe(1);
+    expect(searchMerged().recurrencesBetween(at(-30), at(30))).toBeNull();
+  });
+
+  it('is fixed since a time exactly when its search’s change merged', () => {
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(searching()), fixingSince: NOW }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(merged()), fixingSince: null }),
+    ).toThrow(InconsistentStateError);
   });
 });

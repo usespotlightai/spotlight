@@ -49,6 +49,9 @@ export const STATION_CHANGE_REFUSALS = [
   'judge-unstable',
   'flaky-checks',
   'no-headroom',
+  'replay-off-live',
+  'replay-uncalibrated',
+  'calibrating',
 ] as const satisfies readonly StationChangeRefusal[];
 
 export interface StationChangeTestScope {

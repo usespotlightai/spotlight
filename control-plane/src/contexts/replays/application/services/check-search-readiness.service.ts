@@ -1,9 +1,11 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import { calibrationGateOf } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type CeilingShortfall,
@@ -43,6 +45,7 @@ export type SearchReadiness =
     }
   | {
       readonly kind: 'go';
+      readonly calibrationWarning: SearchWarning | null;
       readonly id: SearchId;
       readonly set: ReplaySet;
       readonly agent: SearchAgent | null;
@@ -66,6 +69,7 @@ export class CheckSearchReadiness {
     private readonly sets: ReplaySetRepository,
     private readonly healths: SetHealths,
     private readonly searchRuns: SearchRunDispatching,
+    private readonly calibrations: ReplayCalibrations,
     private readonly hash: HashPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -107,10 +111,22 @@ export class CheckSearchReadiness {
             ),
           )
         : null;
+    const calibration = await this.calibrations.statusOf(set);
+    const gate = calibration
+      ? calibrationGateOf(
+          calibration,
+          this.calibrations.standard,
+          set.entries.length,
+        )
+      : null;
     const verdict = setVerdict({
       now: this.clock.now(),
       tooSmall: split === 'too-small',
-      warnings: searchWarningsOf(health, standard.minGain, budget.repeats),
+      calibrating: gate?.kind === 'calibrating',
+      warnings: [
+        ...searchWarningsOf(health, standard.minGain, budget.repeats),
+        ...(gate?.kind === 'refused' ? [gate.warning] : []),
+      ],
       objective,
       freshHeldOut: split !== 'no-fresh',
       affordable: typeof split === 'string' || (affords && !shortfall),
@@ -141,6 +157,7 @@ export class CheckSearchReadiness {
 
     return {
       kind: 'go',
+      calibrationWarning: gate?.kind === 'go' ? gate.warning : null,
       id,
       set,
       agent: verdict.agent,

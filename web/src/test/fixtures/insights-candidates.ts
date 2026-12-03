@@ -46,6 +46,8 @@ const SEARCH = {
   objective: 'success' as const,
   state: 'finished' as const,
   startedAt: daysAgo(5),
+  stopReason: 'iterations-spent' as const,
+  verdict: null,
   seed: {
     successRate: 0.55,
     interval: null,

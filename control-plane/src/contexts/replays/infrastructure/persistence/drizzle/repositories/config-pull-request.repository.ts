@@ -31,13 +31,25 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 const OPEN_AT_STATION = 'config_pull_request_open_station_idx';
 
@@ -75,6 +87,18 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest =>
     retries: row.retries,
     lastCommit: row.lastCommit === null ? null : CommitSha.of(row.lastCommit),
     dueAt: row.dueAt,
+    mergedAt: row.mergedAt,
+    appliedAt: row.appliedAt,
+    revert:
+      row.revertedAt === null
+        ? null
+        : {
+            at: row.revertedAt,
+            by: nonEmpty(row.revertedBy)
+              ? PullRequestUrl.of(row.revertedBy)
+              : null,
+            reason: row.revertReason,
+          },
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     version: row.version,
@@ -111,6 +135,11 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   retries: aggregate.retries,
   lastCommit: aggregate.lastCommit,
   dueAt: aggregate.dueAt,
+  mergedAt: aggregate.mergedAt,
+  appliedAt: aggregate.appliedAt,
+  revertedAt: aggregate.revert?.at ?? null,
+  revertedBy: aggregate.revert?.by?.value ?? null,
+  revertReason: aggregate.revert?.reason ?? null,
   createdAt: aggregate.createdAt,
   updatedAt: aggregate.updatedAt,
 });
@@ -244,6 +273,20 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
       and(
         eq(configPullRequest.lineId, lineId.value),
         eq(configPullRequest.state, 'opened'),
+      ),
+    );
+  }
+
+  mergedOnLine(
+    lineId: LineId,
+    since: Date,
+  ): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.lineId, lineId.value),
+        eq(configPullRequest.state, 'merged'),
+        isNull(configPullRequest.revertedAt),
+        gte(configPullRequest.mergedAt, since),
       ),
     );
   }

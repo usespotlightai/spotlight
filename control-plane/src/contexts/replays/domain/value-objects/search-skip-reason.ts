@@ -7,6 +7,9 @@ export const SEARCH_SKIP_REASONS = [
   'judge-unstable',
   'flaky-checks',
   'no-headroom',
+  'replay-off-live',
+  'replay-uncalibrated',
+  'calibrating',
   'monthly-ceiling',
   'pull-request-open',
   'cooldown',
@@ -21,6 +24,7 @@ const TRANSIENT_SKIP_REASONS = [
   'no-fresh-held-out',
   'monthly-ceiling',
   'no-headroom',
+  'calibrating',
 ] as const satisfies readonly SearchSkipReason[];
 
 export type LastingSkipReason = Exclude<
