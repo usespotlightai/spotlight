@@ -38,6 +38,8 @@ interface GateState {
   readonly closed?: boolean;
   // Opened after the search finished, for these candidates, since its own tasks could not decide gate (a).
   readonly keep?: readonly CandidateId[];
+  // The gate it replaced when it reopened, whose replays and tasks stay spent.
+  readonly earlier?: SearchGate | null;
 }
 
 const counted = (value: number, least: number): boolean =>
@@ -75,6 +77,7 @@ export class SearchGate {
     waitDays: number;
     keep: readonly CandidateId[];
     at: Date;
+    earlier?: SearchGate | null;
   }): SearchGate {
     if (input.keep.length === 0) {
       throw new InvalidSearchError('reopens its gate for some candidate');
@@ -84,7 +87,20 @@ export class SearchGate {
       ...SearchGate.of(input).state,
       from: input.at,
       keep: [...input.keep],
+      earlier: input.earlier ?? null,
     });
+  }
+
+  get earlier(): SearchGate | null {
+    return this.state.earlier ?? null;
+  }
+
+  // The tasks it and the gate it replaced replayed on.
+  get spentTasks(): readonly GateTask[] {
+    return [
+      ...(this.earlier?.spentTasks ?? []),
+      ...(this.hasReplayed ? this.state.tasks : []),
+    ];
   }
 
   static rehydrate(state: GateState): SearchGate {
@@ -143,7 +159,10 @@ export class SearchGate {
   get allReplays(): readonly SearchReplay[] {
     const { seed } = this.state;
 
-    return seed ? [seed, ...this.state.replays.map((each) => each.replay)] : [];
+    return [
+      ...(this.earlier?.allReplays ?? []),
+      ...(seed ? [seed, ...this.state.replays.map((each) => each.replay)] : []),
+    ];
   }
 
   get isReopened(): boolean {
@@ -264,10 +283,13 @@ export class SearchGate {
       return replay === each.replay ? each : { ...each, replay };
     });
 
+    const earlier = this.earlier?.replayChanged(replayId, change) ?? null;
+
     return nextSeed === seed &&
+      earlier === this.earlier &&
       replays.every((each, at) => each === this.state.replays[at])
       ? this
-      : this.with({ seed: nextSeed, replays });
+      : this.with({ seed: nextSeed, replays, earlier });
   }
 
   holds(replayId: ReplayId): boolean {

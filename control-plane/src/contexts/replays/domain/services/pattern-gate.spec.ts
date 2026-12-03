@@ -7,7 +7,12 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
+import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -191,21 +196,53 @@ describe('the tasks spent on gating a pattern', () => {
     ).toEqual(['a', 'b']);
   });
 
-  it('include the new tasks an earlier gate for the pattern replayed, not those it only waited for', () => {
-    const gated = (hasReplayed: boolean, ...tasks: string[]) => ({
+  it('include the new tasks an earlier gate for the pattern replayed, also one it reopened after, not those it only waited for', () => {
+    const at = new Date('2026-12-01T00:00:00.000Z');
+    const task = (name: string) => ({
+      taskId: TaskId.of(name),
+      runId: RunId.of(`run_${name}`),
+      at,
+    });
+    const replayed = (...names: string[]) =>
+      SearchGate.of({ needed: names.length, waitDays: 21 })
+        .frozenAt(at)
+        .found(names.map(task))
+        .replaying(
+          names.map(task),
+          SearchReplay.planned(ReplayId.of(`seed_${names.join()}`)),
+          [
+            {
+              candidateId: CandidateId.of('candidate'),
+              replay: SearchReplay.planned(ReplayId.of(`one_${names.join()}`)),
+            },
+          ],
+        );
+    const waited = SearchGate.of({ needed: 3, waitDays: 21 })
+      .frozenAt(at)
+      .found([task('n3')]);
+    const reopened = SearchGate.reopened({
+      needed: 3,
+      waitDays: 21,
+      keep: [CandidateId.of('candidate')],
+      at,
+      earlier: replayed('n4'),
+    });
+    const gated = (gate: SearchGate) => ({
       ...searchOf(AIM.code, [], false),
-      gate: {
-        hasReplayed,
-        tasks: tasks.map((each) => ({ taskId: TaskId.of(each) })),
-      },
+      gate,
     });
 
     expect(
       spentGateTasksOf(
-        [gated(true, 'n1', 'n2'), gated(false, 'n3'), gated(true, 'n1')],
+        [
+          gated(replayed('n1', 'n2')),
+          gated(waited),
+          gated(replayed('n1')),
+          gated(reopened),
+        ],
         AIM,
       ).map((each) => each.value),
-    ).toEqual(['n1', 'n2']);
+    ).toEqual(['n1', 'n2', 'n4']);
   });
 
   it('are none for a search that aims at no pattern', () => {

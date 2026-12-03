@@ -285,6 +285,7 @@ const gateOf = (
     })),
     closed: stored.closed ?? false,
     keep: (stored.keep ?? []).map((each) => CandidateId.of(each)),
+    earlier: gateOf(stored.earlier ?? null, currency),
   });
 
 const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
@@ -304,6 +305,7 @@ const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
     })),
     closed: gate.isClosed,
     keep: gate.keep.map((each) => each.value),
+    earlier: storedGate(gate.earlier),
   };
 
 const toSearch = (

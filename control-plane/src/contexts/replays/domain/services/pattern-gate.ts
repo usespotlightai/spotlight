@@ -139,8 +139,7 @@ interface GatedSearch {
   readonly heldOut: readonly unknown[];
   readonly split: { readonly heldOut: readonly { readonly taskId: TaskId }[] };
   readonly gate: {
-    readonly hasReplayed: boolean;
-    readonly tasks: readonly { readonly taskId: TaskId }[];
+    readonly spentTasks: readonly { readonly taskId: TaskId }[];
   } | null;
 }
 
@@ -160,9 +159,7 @@ export const spentGateTasksOf = (
       .flatMap((each) => each.split.heldOut.map((entry) => entry.taskId))
       .filter((task) => aim.isPatternTask(task)),
     ...same.flatMap((each) =>
-      each.gate?.hasReplayed
-        ? each.gate.tasks.map((entry) => entry.taskId)
-        : [],
+      (each.gate?.spentTasks ?? []).map((entry) => entry.taskId),
     ),
   ];
 

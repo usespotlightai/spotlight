@@ -50,6 +50,7 @@ export const newGateTasksOf = (input: {
       ...search.split.searched.map((each) => each.taskId),
       ...search.split.heldOut.map((each) => each.taskId),
       ...gate.tasks.map((each) => each.taskId),
+      ...gate.spentTasks.map((each) => each.taskId),
       ...input.spent,
     ].map((each) => each.value),
   );

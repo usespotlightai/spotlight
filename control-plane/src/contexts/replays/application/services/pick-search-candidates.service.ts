@@ -18,7 +18,10 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
-import { provenAimOf } from '@replays/domain/services/pattern-gate';
+import {
+  gateDecides,
+  provenAimOf,
+} from '@replays/domain/services/pattern-gate';
 import {
   canaryPickOf,
   keptForGateOf,
@@ -60,6 +63,9 @@ export class PickSearchCandidates implements PendingJobsPort {
   readonly name = 'PickSearchCandidates';
 
   #reconsideredAt: Date | null = null;
+
+  // Each search is looked at again once: one that does not reopen keeps its decline.
+  readonly #reconsidered = new Set<string>();
 
   constructor(
     private readonly searches: SearchRepository,
@@ -104,7 +110,20 @@ export class PickSearchCandidates implements PendingJobsPort {
   }
 
   async reconsiderNow(): Promise<void> {
-    for (const search of await this.searches.unprovenDeclines()) {
+    const undecided = (await this.searches.unprovenDeclines()).filter(
+      (each) =>
+        !this.#reconsidered.has(each.id.value) &&
+        (each.pick?.proofs ?? []).some(
+          (proof) =>
+            proof.pattern !== null &&
+            !proof.pattern.passes &&
+            !gateDecides(proof.pattern),
+        ),
+    );
+
+    for (const search of undecided) {
+      this.#reconsidered.add(search.id.value);
+
       try {
         await this.pickFor(search.id, true);
       } catch (error) {
@@ -226,12 +245,16 @@ export class PickSearchCandidates implements PendingJobsPort {
         !search.gateShort &&
         search.gate?.isReopened !== true &&
         pick.outcome === 'declined' &&
-        pick.reason === 'inconclusive'
+        pick.reason !== 'station-gone' &&
+        pick.reason !== 'pull-request-open'
           ? keptForGateOf(
               scores,
               gated.screens,
               standard.threshold,
               constraints,
+            ).filter(
+              (each) =>
+                !constraints.rejected.some((rejected) => rejected.equals(each)),
             )
           : [];
       const best = firstOf(kept);

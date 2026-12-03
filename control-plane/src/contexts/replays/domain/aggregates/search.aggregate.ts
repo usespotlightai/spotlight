@@ -494,7 +494,7 @@ export class Search extends EventRecorder {
 
   // What a waiting search keeps of the line's month for its gate replays.
   get held(): Money {
-    return this.isWaiting
+    return this.waitsForGateTasks
       ? this.gateReserve
       : Money.none(this.state.budget.ceiling.currency);
   }
@@ -1747,7 +1747,7 @@ export class Search extends EventRecorder {
 
     return this.with({
       stage: { ...stage, pick: null },
-      gate: SearchGate.reopened({ ...terms, keep, at }),
+      gate: SearchGate.reopened({ ...terms, keep, at, earlier: gate }),
     });
   }
 

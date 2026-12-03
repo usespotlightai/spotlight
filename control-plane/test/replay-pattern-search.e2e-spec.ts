@@ -674,11 +674,28 @@ describe('a station search asked to fix a pattern', () => {
     ).toMatchObject({ wins: 6, passes: true });
 
     // A search that declined its candidate as not proven before this rule: its pick is taken back and its gate reopened.
+    // As search a81d7bb9: one win and one tie on its held-out pattern tasks.
+    const picked = (await searchRow(started.id))?.pick;
+
     await db
       .update(schema.replaySearch)
       .set({
         gate: null,
-        pick: { outcome: 'declined', reason: 'pattern-not-proven' },
+        pick: {
+          outcome: 'declined',
+          reason: 'pattern-not-proven',
+          proofs: (picked?.proofs ?? []).map((each) => ({
+            ...each,
+            pattern: each.pattern && {
+              ...each.pattern,
+              wins: 1,
+              losses: 0,
+              ties: 1,
+              pValue: 0.5,
+              passes: false,
+            },
+          })),
+        },
       })
       .where(eq(schema.replaySearch.id, started.id));
     await app.get(PickSearchCandidates).reconsiderNow();

@@ -326,6 +326,7 @@ export interface StoredSearchGate {
   readonly replays: readonly StoredHeldOutReplay[];
   readonly closed?: boolean;
   readonly keep?: readonly string[];
+  readonly earlier?: StoredSearchGate | null;
 }
 
 export interface StoredReflectedTask {
