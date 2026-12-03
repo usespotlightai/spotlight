@@ -10,15 +10,22 @@ import { describe, expect, it } from 'vitest';
 
 const CLAIMS = Array.from({ length: 10 }, (_, at) => `Claim ${at}.`);
 
-const verdictOf = (missed: readonly number[], reference = true) =>
+const verdictOf = (
+  missed: readonly number[],
+  reference = true,
+  inapplicable: readonly number[] = [],
+) =>
   JudgeVerdict.of({
     reference,
-    claimResults: CLAIMS.map((_, at) => !missed.includes(at)),
+    claimResults: CLAIMS.map(
+      (_, at) => !missed.includes(at) && !inapplicable.includes(at),
+    ),
     claims: CLAIMS,
     passThreshold: 1,
     model: 'judge',
     reasons: [],
     guidance: null,
+    inapplicable,
   });
 
 interface Run {
@@ -74,6 +81,19 @@ describe('passRuleOf', () => {
 
     expect(rule).toMatchObject({
       passThreshold: 0.9,
+      succeededAtThreshold: MIN_MATCHED_RUNS,
+    });
+  });
+
+  it('reads a claim that does not apply as neither met nor missed', () => {
+    const rule = ruleOf([
+      ...times(MIN_MATCHED_RUNS, { verdict: verdictOf([], true, [3]) }),
+      ...times(2, { verdict: verdictOf([1], true, [3]) }),
+    ]);
+
+    expect(rule).toMatchObject({
+      claimsMet: [22, 20, 22, 22, 22, 22, 22, 22, 22, 22],
+      passThreshold: 1,
       succeededAtThreshold: MIN_MATCHED_RUNS,
     });
   });

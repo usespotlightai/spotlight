@@ -9,6 +9,7 @@ import type {
   SettledSession,
 } from '@replays/application/ports/session-outcomes';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import { inapplicableClaimsOf } from '@replays/domain/services/claim-applicability';
 import { splitEffectClaims } from '@replays/domain/services/effect-claims';
 import { groundedVerdict } from '@replays/domain/services/grounded-verdict';
 import { guardedGuidanceOf } from '@replays/domain/services/guarded-guidance';
@@ -17,6 +18,7 @@ import { AcceptedReference } from '@replays/domain/value-objects/accepted-refere
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import type { JudgingFailureCode } from '@replays/domain/value-objects/judging-failure.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
 
 const unjudged = (failure: JudgingFailureCode): ChangeJudgment => ({
   judged: false,
@@ -52,6 +54,7 @@ export class ChangeJudge implements ChangeJudgePort {
       description: run.description,
       steps: run.steps,
       hunks: run.hunks,
+      stationRound: run.stationRound,
     });
 
     if (evidence.isEmpty) {
@@ -60,21 +63,27 @@ export class ChangeJudge implements ChangeJudgePort {
 
     const reference = accepted ? evidence.referenceOf(accepted) : null;
 
-    if (!reference) {
+    if (!accepted || !reference) {
       return unjudged('no-reference');
     }
 
-    const split = splitEffectClaims(order.criteria.claims, run.steps, {
+    const { claims } = order.criteria;
+    const inapplicable = inapplicableClaimsOf(claims, accepted);
+    const split = splitEffectClaims(claims, run.steps, {
       task: run.taskBranch,
       base: run.baseBranch,
     });
-    const asked = split.judged.map((each) => each.claim);
+    const judged = split.judged.filter(
+      (each) => !inapplicable.some((other) => other.index === each.index),
+    );
+    const asked = judged.map((each) => each.claim);
     const answer = await this.sessions.judge({
       workspaceId: order.workspaceId,
       round: order.round,
       claims: asked,
       title: evidence.title,
       description: evidence.description,
+      stationRound: evidence.stationRound,
       steps: evidence.steps,
       stepsLeftOut: evidence.stepsLeftOut,
       hunks: evidence.hunks,
@@ -97,9 +106,9 @@ export class ChangeJudge implements ChangeJudgePort {
       return unjudged(grounded.failure);
     }
 
-    const claimResults = order.criteria.claims.map(() => false);
+    const claimResults = claims.map(() => false);
 
-    split.judged.forEach((each, at) => {
+    judged.forEach((each, at) => {
       claimResults[each.index] = grounded.claimResults[at] ?? false;
     });
     for (const each of split.settled) {
@@ -110,6 +119,14 @@ export class ChangeJudge implements ChangeJudgePort {
       judged: true,
       reference: grounded.reference,
       claimResults,
+      inapplicable: [
+        ...inapplicable.map((each) => each.index),
+        ...grounded.inapplicable.flatMap((at) => {
+          const claim = itemAt(judged, at);
+
+          return claim ? [claim.index] : [];
+        }),
+      ].sort((one, other) => one - other),
       reasons: [
         ...grounded.reasons.map((reason) => ({
           text: reason.text,
@@ -122,11 +139,17 @@ export class ChangeJudge implements ChangeJudgePort {
           claim:
             reason.claim === null
               ? null
-              : (split.judged[reason.claim]?.index ?? null),
+              : (judged[reason.claim]?.index ?? null),
         })),
         ...split.settled.map((each) => ({
           text: each.reason,
           steps: each.steps,
+          hunks: [],
+          claim: each.index,
+        })),
+        ...inapplicable.map((each) => ({
+          text: each.reason,
+          steps: [],
           hunks: [],
           claim: each.index,
         })),

@@ -6,10 +6,12 @@ import type {
 import type { RunJournalReadingsPort } from '@runs/application/ports/run-journal-readings.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { RunOrdersMapper } from '@work/application/mappers/run-orders.mapper';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type {
   EvidencedHandover,
+  EvidencedStationRound,
   EvidencedRun,
   EvidencedStep,
   RunEvidencePort,
@@ -20,6 +22,7 @@ import type { Task } from '@work/domain/aggregates/task.aggregate';
 import type { DispatchRepository } from '@work/domain/repositories/dispatch.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import type { RunHandover } from '@work/domain/services/handed-over-by';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 const MAX_TEXT = 4_000;
 
@@ -28,6 +31,7 @@ interface TaskOfRun {
   readonly title: string;
   readonly description: string | null;
   readonly handover: EvidencedHandover | null;
+  readonly stationRound: EvidencedStationRound | null;
   readonly branch: string | null;
   readonly base: string | null;
 }
@@ -42,6 +46,22 @@ const evidencedHandover = (
         ? { kind: 'station', name: handover.to.name?.value ?? null }
         : handover.to,
   };
+
+const stationRoundOf = (
+  task: Task | null,
+  dispatch: Dispatch,
+  stationId: StationId,
+  line: LineMap | null,
+): EvidencedStationRound | null => {
+  const round = task?.roundAt(stationId, dispatch.orderedAt, line);
+
+  return round
+    ? {
+        round: round.round,
+        asks: round.asks.map((each) => clipped(each.value, MAX_TEXT)),
+      }
+    : null;
+};
 
 const branchesOf = (task: Task | null) => ({
   branch: task?.branch.value ?? null,
@@ -130,12 +150,19 @@ export class RunEvidences implements RunEvidencePort {
         return null;
       }
 
+      const { taskId, stationId } = original.subject;
+      const [task, line] = await Promise.all([
+        this.tasks.find(taskId),
+        this.lines.findByStation(stationId),
+      ]);
+
       return {
-        taskId: original.subject.taskId.value,
+        taskId: taskId.value,
         title: briefed.title,
         description: briefed.description,
         handover: null,
-        ...branchesOf(await this.tasks.find(original.subject.taskId)),
+        stationRound: stationRoundOf(task, original, stationId, line),
+        ...branchesOf(task),
       };
     }
 
@@ -157,6 +184,7 @@ export class RunEvidences implements RunEvidencePort {
       title: task.title.value,
       description: task.description?.value ?? null,
       handover: evidencedHandover(task.handoverOf(runId, line)),
+      stationRound: stationRoundOf(task, dispatch, subject.stationId, line),
       ...branchesOf(task),
     };
   }

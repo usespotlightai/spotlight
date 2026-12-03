@@ -3,7 +3,6 @@ import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import {
   claimShareOf,
-  claimsPass,
   passesAt,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
@@ -19,7 +18,7 @@ export interface PassRule {
   readonly claims: number;
   /** Scored runs whose change the judge found to do what the accepted one did. */
   readonly matchedRuns: number;
-  /** For each claim, how many of the matched runs met it. */
+  /** For each claim, how many of the matched runs met it or found it did not apply. */
   readonly claimsMet: readonly number[];
   /** Null with too few matched runs to tell. */
   readonly passThreshold: number | null;
@@ -53,7 +52,11 @@ const thresholdOf = (
     return null;
   }
 
-  const shares = matched.map((each) => claimShareOf(each.verdict.claimResults));
+  const shares = matched.map((each) =>
+    each.verdict.applicableResults.length === 0
+      ? 1
+      : claimShareOf(each.verdict.applicableResults),
+  );
 
   for (let met = claims; met > 0; met -= 1) {
     const threshold = met / claims;
@@ -73,8 +76,7 @@ const succeedsAt = (each: Scored, threshold: number): boolean =>
   each.succeeded ||
   (each.onlyTheJudgeFailed &&
     each.verdict !== null &&
-    each.verdict.reference &&
-    claimsPass(each.verdict.claimResults, threshold));
+    each.verdict.passesAt(threshold));
 
 const mostCommonOf = (values: readonly number[]): number | undefined => {
   const counts = new Map<number, number>();
@@ -125,7 +127,11 @@ export const passRuleOf = (
     claimsMet: Array.from(
       { length: claims },
       (_, at) =>
-        matched.filter((each) => itemAt(each.verdict.claimResults, at)).length,
+        matched.filter(
+          (each) =>
+            itemAt(each.verdict.claimResults, at) ||
+            each.verdict.inapplicable.includes(at),
+        ).length,
     ),
     passThreshold,
     succeededAtThreshold:

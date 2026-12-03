@@ -37,6 +37,7 @@ const REQUEST: ChangeJudgeRequest = {
   claims: [],
   title: 'Retry uploads',
   description: 'They fail on a flaky network.',
+  stationRound: null,
   steps: [
     {
       index: 7,
@@ -165,6 +166,44 @@ describe('judging a replay’s change in an assist session', () => {
     expect(briefing.indexOf(CHANGE_QUESTION)).toBeLessThan(
       briefing.indexOf('<claims>'),
     );
+  });
+
+  it('lets the judge find a claim does not apply, from the task and the accepted change but never the candidate, numbering the rules after it', async () => {
+    const sessions = new FakeAssistSessions(submitted(VERDICT));
+
+    await judging(sessions, {
+      ...REQUEST,
+      claims: ['It retries the upload without a queue.'],
+      guidanceRequested: true,
+    });
+
+    const briefing = firstOf(sessions.orders)?.briefing ?? '';
+    expect(briefing).toContain('5. Answer "applies": false only for a claim');
+    expect(briefing).toContain('never from what the candidate did');
+    expect(briefing).toContain('6. Answer "guidance"');
+    expect(briefing).toContain('"applies": true, "met": true');
+  });
+
+  it('shows a later round of the task with what was asked since, and judges the claims on that round’s work', async () => {
+    const sessions = new FakeAssistSessions(submitted(VERDICT));
+
+    await judging(sessions, {
+      ...REQUEST,
+      stationRound: { round: 3, asks: ['Rebase the branch on main.'] },
+    });
+
+    const order = firstOf(sessions.orders);
+    expect(order?.briefing).toContain('round 3 of the task at this station');
+    expect(order?.briefing).toContain(
+      '5. This run is a later round of the task',
+    );
+    expect(order?.briefing).toContain(
+      'never count against the run that its note covers only this round',
+    );
+    expect(order?.briefing).not.toContain('—');
+    expect(JSON.parse(order?.files['evidence.json'] ?? '')).toMatchObject({
+      round: { number: 3, asked: ['Rebase the branch on main.'] },
+    });
   });
 
   it('reads the verdict the session submitted, with guidance only when asked for', async () => {

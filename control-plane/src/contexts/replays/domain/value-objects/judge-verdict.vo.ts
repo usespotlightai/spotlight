@@ -2,6 +2,7 @@ import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.er
 import { judgeGuidanceOf } from '@replays/domain/value-objects/judge-guidance';
 import {
   ALL_CLAIMS,
+  applicableResultsOf,
   claimShareOf,
   claimsPass,
   isPassThreshold,
@@ -23,6 +24,8 @@ export class JudgeVerdict {
     readonly model: string,
     readonly reasons: readonly CitedReason[],
     readonly guidance: string | null,
+    // Undefined on a verdict in an event written before claims could be inapplicable.
+    private readonly inapplicableClaims: readonly number[] | undefined,
   ) {}
 
   static of(input: {
@@ -33,12 +36,26 @@ export class JudgeVerdict {
     model: string;
     reasons: readonly CitedReason[];
     guidance: string | null;
+    inapplicable?: readonly number[];
   }): JudgeVerdict {
     const { claimResults, passThreshold } = input;
+    const inapplicable = [...new Set(input.inapplicable ?? [])].sort(
+      (one, other) => one - other,
+    );
 
     if (claimResults.length !== input.claims.length) {
       throw new InvalidReplayError(
         'judge must name exactly the claims it marks',
+      );
+    }
+    if (
+      inapplicable.some(
+        (each) =>
+          !Number.isInteger(each) || each < 0 || each >= claimResults.length,
+      )
+    ) {
+      throw new InvalidReplayError(
+        'only a claim the judge marks can be inapplicable',
       );
     }
     if (!isPassThreshold(passThreshold)) {
@@ -54,7 +71,7 @@ export class JudgeVerdict {
 
     const verdict = new JudgeVerdict(
       input.reference,
-      [...claimResults],
+      claimResults.map((met, at) => met && !inapplicable.includes(at)),
       [...input.claims],
       passThreshold,
       input.model,
@@ -65,6 +82,7 @@ export class JudgeVerdict {
         claim: each.claim,
       })),
       null,
+      inapplicable,
     );
 
     return verdict.passes
@@ -77,18 +95,34 @@ export class JudgeVerdict {
           verdict.model,
           verdict.reasons,
           judgeGuidanceOf(input.guidance),
+          inapplicable,
         );
   }
 
+  /** The claims that do not apply to the task, by index: they neither pass nor fail. */
+  get inapplicable(): readonly number[] {
+    return this.inapplicableClaims ?? [];
+  }
+
+  /** The results of the claims that apply to the task, in order. */
+  get applicableResults(): readonly boolean[] {
+    return applicableResultsOf(this.claimResults, this.inapplicable);
+  }
+
   get value(): number {
-    return claimShareOf([this.reference, ...this.claimResults]);
+    return claimShareOf([this.reference, ...this.applicableResults]);
   }
 
   get passes(): boolean {
+    return this.passesAt(this.passThreshold);
+  }
+
+  /** Whether the verdict passes at another threshold: on the reference alone where no claim applies. */
+  passesAt(passThreshold: number): boolean {
     return (
       this.reference &&
-      (this.claims.length === 0 ||
-        claimsPass(this.claimResults, this.passThreshold))
+      (this.applicableResults.length === 0 ||
+        claimsPass(this.applicableResults, passThreshold))
     );
   }
 
@@ -101,7 +135,8 @@ export class JudgeVerdict {
       this.passThreshold === other.passThreshold &&
       this.model === other.model &&
       JSON.stringify(this.reasons) === JSON.stringify(other.reasons) &&
-      this.guidance === other.guidance
+      this.guidance === other.guidance &&
+      JSON.stringify(this.inapplicable) === JSON.stringify(other.inapplicable)
     );
   }
 }

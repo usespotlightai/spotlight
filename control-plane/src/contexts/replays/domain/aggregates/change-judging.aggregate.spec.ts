@@ -35,6 +35,7 @@ const judged = (guidance: string | null, met = [true, false, false]) =>
     judged: true,
     reference: false,
     claimResults: met,
+    inapplicable: [],
     reasons: met.map((_, claim) => ({
       text: 'It retries.',
       steps: [2],

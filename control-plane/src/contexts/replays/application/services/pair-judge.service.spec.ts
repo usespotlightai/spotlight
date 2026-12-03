@@ -34,6 +34,7 @@ const evidenceOf = (line: string): JudgedRun => ({
   baseBranch: null,
   blockedTools: [],
   handover: null,
+  stationRound: null,
 });
 
 const ROUND = SideBySideJudgingRound.of({
@@ -318,6 +319,7 @@ function notedOf(text: string): JudgedRun {
     baseBranch: null,
     blockedTools: [],
     handover: null,
+    stationRound: null,
   };
 }
 

@@ -140,6 +140,8 @@ const generator: ChangeStackGeneratorPort = {
 
 const SCORED = /score\((\d)\)/;
 
+const INAPPLICABLE = /n\/a\((\d)\)/;
+
 const requests: ChangeJudgeRequest[] = [];
 
 const judge: ChangeJudgeSessionsPort = {
@@ -148,20 +150,28 @@ const judge: ChangeJudgeSessionsPort = {
     requests.push(request);
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
     const value = Number(SCORED.exec(scoredStep?.text ?? '')?.[1] ?? 1);
+    const inapplicable = INAPPLICABLE.exec(scoredStep?.text ?? '')?.[1];
+    const verdict = scoredVerdict(
+      value,
+      CLAIMS,
+      `It drains the queue as a ${value}.`,
+      {
+        steps: scoredStep ? [scoredStep.index] : [],
+        hunks: request.hunks.slice(0, 1).map((each) => each.id),
+      },
+    );
 
     return {
       status: 'judged' as const,
       model: 'stub/judge',
       guidance: null,
-      verdict: scoredVerdict(
-        value,
-        CLAIMS,
-        `It drains the queue as a ${value}.`,
-        {
-          steps: scoredStep ? [scoredStep.index] : [],
-          hunks: request.hunks.slice(0, 1).map((each) => each.id),
-        },
-      ),
+      verdict: {
+        ...verdict,
+        claims: verdict.claims.map((each) => ({
+          ...each,
+          applies: String(each.index) !== inapplicable,
+        })),
+      },
     };
   },
 };
@@ -528,7 +538,11 @@ describe('a replay at a station that checks and judges', () => {
 
       await bearing(assignment.token)
         .post(`/api/runs/${assignment.runId}/events`, {
-          events: changing(`Drained it: score(${score}).`, 'drain()'),
+          events: changing(
+            // The judge finds the worse run's last claim does not apply.
+            `Drained it: score(${score})${score === 2 ? ' n/a(3)' : ''}.`,
+            'drain()',
+          ),
         })
         .expect(204);
       await bearing(assignment.token)
@@ -673,7 +687,7 @@ describe('a replay at a station that checks and judges', () => {
       ]),
     ).toEqual([
       [first.runId, false, 0.2, true, true],
-      [second.runId, false, -0.4, false, true],
+      [second.runId, false, -0.3, false, true],
     ]);
 
     const [steady, worse] = comparison.map((row) =>
@@ -699,7 +713,8 @@ describe('a replay at a station that checks and judges', () => {
       why: null,
     });
     expect(worse?.verdict?.reference).toBe(true);
-    expect(worse?.verdict?.value).toBeCloseTo(0.4);
+    expect(worse?.verdict?.value).toBeCloseTo(0.5);
+    expect(worse?.verdict?.inapplicable).toEqual([3]);
     expect(worse?.verdict?.passes).toBe(false);
     expect(worse?.reasons.map((each) => each.code)).toEqual([
       'check-failed',

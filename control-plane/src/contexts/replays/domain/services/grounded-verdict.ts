@@ -15,6 +15,8 @@ export interface ReferenceVerdict {
 
 export interface ClaimVerdict extends ReferenceVerdict {
   readonly index: number;
+  /** False where the claim does not apply to the task, or to the round of it the run did. */
+  readonly applies: boolean;
 }
 
 export interface Verdict {
@@ -27,6 +29,8 @@ export type GroundedVerdict =
       readonly grounded: true;
       readonly reference: boolean;
       readonly claimResults: readonly boolean[];
+      /** Indexes into the claims asked. */
+      readonly inapplicable: readonly number[];
       readonly reasons: readonly JudgeReason[];
     }
   | { readonly grounded: false; readonly failure: 'unreadable' | 'ungrounded' };
@@ -87,7 +91,8 @@ export const groundedVerdict = (
   return {
     grounded: true,
     reference: verdict.reference.met,
-    claimResults: claims.map((each) => each.met),
+    claimResults: claims.map((each) => each.applies && each.met),
+    inapplicable: claims.flatMap((each, at) => (each.applies ? [] : [at])),
     reasons,
   };
 };

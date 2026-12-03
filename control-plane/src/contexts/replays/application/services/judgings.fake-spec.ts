@@ -256,6 +256,7 @@ export const judgedOnce = async (
       {
         judged: true,
         claimResults: input.criteria.claims.map(() => true),
+        inapplicable: [],
         reasons: [],
         guidance: null,
         reference: true,

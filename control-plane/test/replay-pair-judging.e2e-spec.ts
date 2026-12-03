@@ -171,6 +171,7 @@ const judge: ChangeJudgeSessionsPort = {
         },
         claims: request.claims.map((claim, index) => ({
           index,
+          applies: true,
           met: index === 0 || !fast,
           reasons: [{ text: `On "${claim}".`, steps: [], hunks: cited }],
         })),

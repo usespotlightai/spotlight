@@ -167,6 +167,8 @@ export interface StoredEntryReason {
 export interface StoredEntryVerdict {
   readonly reference: boolean;
   readonly claimResults: readonly boolean[];
+  /** Absent on verdicts stored before claims could be inapplicable. */
+  readonly inapplicable?: readonly number[];
   readonly claims: readonly string[];
   readonly passThreshold: number;
   readonly model: string;
