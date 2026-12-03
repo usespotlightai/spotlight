@@ -49,6 +49,8 @@ interface OutcomePullRequest {
     readonly by: string | null;
     readonly reason: string | null;
   } | null;
+  // For a change proposed for a canary: whether one ran, Spotlight vouched for an unused skill's removal without one, or a person judged it.
+  readonly canaryRoute: 'canary' | 'unused-removal' | 'person' | null;
 }
 
 interface OutcomeCanary {

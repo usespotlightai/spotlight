@@ -1,4 +1,7 @@
-import type { CanaryStationsPort } from '@replays/application/ports/canary-stations.port';
+import type {
+  CanarySettings,
+  CanaryStationsPort,
+} from '@replays/application/ports/canary-stations.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { CanaryBaselines } from '@replays/application/services/canary-baselines.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -6,6 +9,7 @@ import {
   Canary,
   type CanaryApproval,
 } from '@replays/domain/aggregates/canary.aggregate';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { CanaryRunningError } from '@replays/domain/exceptions/canary-running.error';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
@@ -13,9 +17,11 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import {
   type CanaryHorizon,
   canaryHorizonOf,
+  type HorizonTerms,
   canaryWindowOf,
   type StationBaseline,
 } from '@replays/domain/services/canary-horizon';
+import type { CanaryOutlook } from '@replays/domain/services/canary-route';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -71,6 +77,18 @@ const undecidableBecause = (
     : `${volume}, a canary at this station needs about ${horizon.days} days to ${showing}, over its ${windowDays}-day window`;
 };
 
+const termsOf = (
+  settings: CanarySettings,
+  atLeastDays: number | null = null,
+): HorizonTerms => ({
+  share: settings.share,
+  margin: settings.margin,
+  harmMargin: settings.harmMargin,
+  alpha: CANARY_ALPHA,
+  windowDays: Math.floor(settings.windowMilliseconds / DAY_MS),
+  atLeastDays: atLeastDays ?? undefined,
+});
+
 // Runs an approved config pull request's config on a share of its station's live tasks, before it merges.
 export class StartCanary {
   constructor(
@@ -85,6 +103,28 @@ export class StartCanary {
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
+
+  // Whether a canary of the pull request could run and decide in the line's window, asked before it opens.
+  async outlook(pullRequest: ConfigPullRequest): Promise<CanaryOutlook> {
+    const { lineId, stationId } = pullRequest.station;
+    const settings = await this.stations.settingsOf(lineId);
+    const ceiling =
+      (await this.lines.stationSettings(lineId, stationId))?.search?.ceiling ??
+      null;
+
+    if (!settings?.enabled || !ceiling) {
+      return { kind: 'off' };
+    }
+
+    const horizon = canaryHorizonOf(
+      await this.baselines.of(pullRequest.station, pullRequest.searchId),
+      termsOf(settings),
+    );
+
+    return horizon.decidable
+      ? { kind: 'decidable', days: horizon.days, onPass: settings.onPass }
+      : { kind: 'undecidable', days: horizon.days, onPass: settings.onPass };
+  }
 
   // A person may ask for a longer canary than the station's volume needs, up to the line's window: after one that ended before a partial fix could show.
   async start(
@@ -152,14 +192,7 @@ export class StartCanary {
     const atLeastDays =
       days ??
       ((await this.endedPatternUnclear(pullRequestId)) ? windowDays : null);
-    const horizon = canaryHorizonOf(baseline, {
-      share: settings.share,
-      margin: settings.margin,
-      harmMargin: settings.harmMargin,
-      alpha: CANARY_ALPHA,
-      windowDays,
-      atLeastDays: atLeastDays ?? undefined,
-    });
+    const horizon = canaryHorizonOf(baseline, termsOf(settings, atLeastDays));
 
     if (!horizon.decidable) {
       return refused(

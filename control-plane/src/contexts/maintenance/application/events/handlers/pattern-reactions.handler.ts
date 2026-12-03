@@ -119,6 +119,7 @@ export class PatternReactions {
       pullRequest: event.pullRequest,
       before: event.before,
       after: event.after,
+      counts: event.counts,
     });
   }
 

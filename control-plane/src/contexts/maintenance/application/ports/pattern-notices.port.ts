@@ -35,7 +35,7 @@ export interface FixRevertNotice {
   readonly at: Date;
 }
 
-// The pattern came back more often after its search's config change merged: Spotlight suggests reverting it, and never reverts it by itself.
+// The pattern came back more often after its search's config change merged, or the station's runs were corrected more often after one that only removed unused skills: Spotlight suggests reverting it, and never reverts it by itself.
 export interface RevertSuggestion {
   readonly patternId: PatternId;
   readonly workspaceId: WorkspaceId;
@@ -43,6 +43,8 @@ export interface RevertSuggestion {
   readonly pullRequest: PullRequestUrl;
   readonly before: string;
   readonly after: string;
+  // Undefined on an event recorded before the station's corrections were counted.
+  readonly counts: 'pattern' | 'station-corrections' | undefined;
 }
 
 export interface PatternNoticesPort {

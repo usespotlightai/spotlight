@@ -1,0 +1,27 @@
+import type { CanaryStart } from '@replays/application/services/start-canary.service';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+
+type CanaryRefusal = Extract<CanaryStart, { outcome: 'refused' }>;
+
+const WHY: Readonly<Record<CanaryRefusal['reason'], string>> = {
+  'pull-request-not-open': 'the pull request is no longer open',
+  'canary-off': 'the line no longer runs canaries',
+  'live-changed': 'the station’s live config changed since the search',
+  'station-has-canary': 'another canary already runs at this station',
+  'candidate-gone': 'the proposed config is gone',
+  'no-ceiling': 'the station has no spending ceiling for a canary',
+  undecidable: 'no canary could decide at this station’s volume',
+  'longer-than-window': 'the canary asked for is longer than the line’s window',
+  'variant-refused': 'the station refused the canary’s variant',
+};
+
+// What Spotlight says on a config pull request when it could not do what the body said it would.
+export const ProposedCanaryComments = {
+  notStarted(refusal: CanaryRefusal): string {
+    return `Spotlight did not start the canary this pull request describes: ${WHY[refusal.reason]}${nonEmpty(refusal.detail) ? ` (${refusal.detail})` : ''}. Approve the pull request to start one once that changes, or judge the change yourself and merge or close it.`;
+  },
+
+  notMerged(): string {
+    return 'Spotlight could not merge this pull request when it opened: the live config moved on, or GitHub refused the merge, for example while required checks run. Merge it yourself once you are happy with it, or close it.';
+  },
+};

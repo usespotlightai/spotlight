@@ -1,4 +1,7 @@
-import { changeVerdictOf } from '@maintenance/domain/services/config-change-verdict';
+import {
+  changeVerdictOf,
+  stationHarmOf,
+} from '@maintenance/domain/services/config-change-verdict';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-01T10:00:00.000Z');
@@ -70,5 +73,34 @@ describe('the before/after verdict on a merged config change (B2)', () => {
         verdictOf([before, 1_000], [after, 1_000]).confidence,
       );
     }
+  });
+});
+
+describe('the station’s corrections after an unused skill’s removal merged without a canary (DOP-16)', () => {
+  const harmOf = (before: [number, number], after: [number, number]) =>
+    stationHarmOf(
+      { count: before[0], runs: before[1] },
+      { count: after[0], runs: after[1] },
+      AT,
+    );
+
+  it('says worse when the station’s runs were corrected significantly more often after it', () => {
+    expect(harmOf([3, 700], [30, 700])).toMatchObject({
+      kind: 'worse',
+      confidence: 'medium',
+      counts: 'station-corrections',
+    });
+  });
+
+  it('reads anything short of worse as inconclusive, since fewer corrections are no evidence the removal helped', () => {
+    for (const after of [1, 3, 5]) {
+      expect(harmOf([3, 700], [after, 700])).toMatchObject({
+        kind: 'inconclusive',
+        confidence: 'low',
+        pValue: null,
+        counts: 'station-corrections',
+      });
+    }
+    expect(harmOf([30, 700], [1, 700]).kind).toBe('inconclusive');
   });
 });

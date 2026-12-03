@@ -244,8 +244,8 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     })),
     reproduction: stored.reproduction && { ...stored.reproduction },
     proof: stored.proof ?? 'replay',
-    removesSkills: stored.removesSkills ?? false,
     recent: stored.recent ?? null,
+    unusedSkills: stored.unusedSkills ?? [],
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -260,8 +260,8 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     })),
     reproduction: aim.reproduction && { ...aim.reproduction },
     proof: aim.proof,
-    removesSkills: aim.removesSkills,
     recent: aim.recent,
+    unusedSkills: [...aim.unusedSkills],
   };
 
 const gateOf = (

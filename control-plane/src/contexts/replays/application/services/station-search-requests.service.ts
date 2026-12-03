@@ -111,7 +111,7 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
       taskId: TaskId.of(each.taskId),
     })),
     proof: pattern.proof ?? 'replay',
-    removesSkills: pattern.removesSkills ?? false,
+    unusedSkills: pattern.unusedSkills ?? [],
     recent: pattern.recent ?? null,
   });
 
@@ -180,7 +180,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly transaction: TransactionPort,
   ) {}
 
-  // The pull request, and the verdict of its newest canary that said something of the pattern.
+  // The pull request, and the verdict of its newest canary that said something of the pattern; an unused skill's removal merged without one, as no canary could decide, stands at helped with medium confidence.
   private async withCanary(
     pullRequest: ConfigPullRequest | null,
   ): Promise<StationSearchPullRequest> {
@@ -193,14 +193,27 @@ export class StationSearchRequests implements StationSearchRequestsPort {
               const { confidence, end } = each;
 
               return verdict && confidence && end
-                ? [{ verdict, confidence, at: end.at }]
+                ? [{ verdict, confidence, at: end.at, from: 'canary' as const }]
                 : [];
             })
             .sort((one, other) => other.at.getTime() - one.at.getTime()),
         )
       : undefined;
+    const vouched =
+      pullRequest?.canaryRoute?.kind === 'unused-removal' &&
+      pullRequest.mergedAt
+        ? {
+            verdict: 'helped' as const,
+            confidence: 'medium' as const,
+            at: pullRequest.mergedAt,
+            from: 'unused-removal' as const,
+          }
+        : null;
 
-    return { ...pullRequestOf(pullRequest), canary: concluded ?? null };
+    return {
+      ...pullRequestOf(pullRequest),
+      canary: concluded ?? vouched,
+    };
   }
 
   async request(

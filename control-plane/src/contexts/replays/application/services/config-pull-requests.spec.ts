@@ -287,6 +287,7 @@ const opening = () =>
     ),
     memory.setRepository,
     new SearchFindings(suppliers.trialableRuns),
+    { outlook: async () => ({ kind: 'off' }) },
   );
 
 const following = () =>

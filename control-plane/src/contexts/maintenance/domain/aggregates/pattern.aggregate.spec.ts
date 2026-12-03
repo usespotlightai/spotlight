@@ -3129,6 +3129,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       verdict: 'helped',
       confidence: 'medium',
       at: at(5),
+      from: 'canary',
     });
 
     expect(passed.canaryVerdict).toEqual({
@@ -3136,6 +3137,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       kind: 'helped',
       confidence: 'medium',
       at: at(5),
+      from: 'canary',
     });
     expect(
       passed.canaryConcluded({
@@ -3143,6 +3145,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         verdict: 'hurt',
         confidence: 'high',
         at: at(4),
+        from: 'canary',
       }),
     ).toBe(passed);
     expect(
@@ -3151,6 +3154,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         verdict: 'hurt',
         confidence: 'high',
         at: at(6),
+        from: 'canary',
       }).canaryVerdict,
     ).toMatchObject({ kind: 'hurt', at: at(6) });
     expect(
@@ -3159,6 +3163,7 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         verdict: 'hurt',
         confidence: 'high',
         at: at(6),
+        from: 'canary',
       }).canaryVerdict?.kind,
     ).toBe('hurt');
     expect(Pattern.rehydrate(fieldsOf(passed)).canaryVerdict).toEqual(
@@ -3170,8 +3175,47 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         verdict: 'helped',
         confidence: 'high',
         at: at(5),
+        from: 'canary',
       }).canaryVerdict,
     ).toBeNull();
+  });
+
+  it('knows its change merged as an unused skill’s removal without a canary, and words a worse verdict on the station’s corrections (DOP-16)', () => {
+    const vouched = searching()
+      .canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        verdict: 'helped',
+        confidence: 'medium',
+        at: at(1),
+        from: 'unused-removal',
+      })
+      .configChangeMerged(MERGE);
+
+    expect(vouched.fixRemovedUnusedSkills).toBe(true);
+    expect(vouched.canaryVerdict).toMatchObject({
+      kind: 'helped',
+      confidence: 'medium',
+      from: 'unused-removal',
+    });
+    expect(merged().fixRemovedUnusedSkills).toBe(false);
+    expect(
+      vouched
+        .changeJudged({
+          kind: 'worse',
+          confidence: 'medium',
+          before: { count: 3, runs: 700 },
+          after: { count: 30, runs: 700 },
+          pValue: 0.001,
+          at: at(31),
+          counts: 'station-corrections',
+        })
+        .pullEvents(),
+    ).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.change-worse',
+        counts: 'station-corrections',
+      }),
+    );
   });
 
   it('keeps one before/after verdict on its change, across a reopen and a hand fix, until it goes to another search', () => {

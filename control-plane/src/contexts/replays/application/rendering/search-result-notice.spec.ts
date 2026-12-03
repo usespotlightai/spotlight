@@ -25,7 +25,7 @@ const PICKED: PickedResult = {
   currency: 'USD',
   flags: [],
   proof: null,
-  forCanary: false,
+  forCanary: null,
 };
 
 const REQUESTED: RequestedResult = {
@@ -108,6 +108,25 @@ describe('SearchResultWording', () => {
         'Held-out gain: +12 points',
       ],
     });
+  });
+
+  it('says how a change proposed for a canary goes on, as its pull request’s canary route says (DOP-16)', () => {
+    const second = (forCanary: PickedResult['forCanary']) =>
+      SearchResultWording.opened({ ...PICKED, objective: 'pattern', forCanary })
+        .points[1];
+
+    expect(second({ kind: 'canary', days: 9 })).toBe(
+      'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.',
+    );
+    expect(
+      second({ kind: 'unused-removal', days: 60, onPass: 'suggest' }),
+    ).toContain('so Spotlight recommends merging it');
+    expect(
+      second({ kind: 'unused-removal', days: 60, onPass: 'merge' }),
+    ).toContain('so Spotlight merges it');
+    expect(second({ kind: 'person', because: 'undecidable', days: null })).toBe(
+      'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.',
+    );
   });
 
   it('tells the cost per run against the live config for a candidate a cost search picked', () => {

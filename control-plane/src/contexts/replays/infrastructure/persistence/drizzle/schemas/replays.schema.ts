@@ -5,6 +5,7 @@ import {
 } from '@platform/persistence/drizzle/columns';
 import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status';
+import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
 import type { WantedValue } from '@replays/domain/value-objects/config-pull-request-reason.vo';
@@ -302,7 +303,8 @@ export interface StoredPatternAim {
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
   // Absent on aims kept before a search could propose for a canary.
   readonly proof?: 'replay' | 'canary';
-  readonly removesSkills?: boolean;
+  // Absent on aims kept before DOP-16, whose removesSkills named no skill.
+  readonly unusedSkills?: readonly string[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly reproduction: {
     readonly tasks: number;
@@ -886,6 +888,7 @@ export const configPullRequest = pgTable(
     errorWanted: jsonb('error_wanted').$type<WantedValue>(),
     retries: integer('retries').notNull(),
     lastCommit: text('last_commit'),
+    canaryRoute: jsonb('canary_route').$type<CanaryRoute>(),
     dueAt: timestamptz('due_at'),
     // Once merged: when, when the station first ran the proposed config, and when and how it was undone (reverted_by is null when an apply brought back the config it was based on).
     mergedAt: timestamptz('merged_at'),

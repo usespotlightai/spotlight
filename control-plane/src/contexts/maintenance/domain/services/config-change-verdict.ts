@@ -42,6 +42,8 @@ export interface ChangeVerdict {
   readonly after: Recurrences | null;
   readonly pValue: number | null;
   readonly at: Date;
+  // What before and after count: the station's corrections, for a change that only removed unused skills; absent, the pattern's recurrences.
+  readonly counts?: 'station-corrections';
 }
 
 // P(X <= k) for X ~ Binomial(n, p), summed in logs so that no term underflows.
@@ -123,4 +125,28 @@ export const changeVerdictOf = (
     after.count / after.runs >= before.count / before.runs
     ? verdict('no-effect', 'medium', more)
     : verdict('inconclusive', 'low', fewer);
+};
+
+/**
+ * A change merged without a canary that only removed skills no run used cannot make its pattern recur, so Spotlight compares how often the station's runs were corrected before and after it.
+ * Only worse says something: a drop in corrections is no evidence the removal helped.
+ */
+export const stationHarmOf = (
+  before: Recurrences,
+  after: Recurrences,
+  at: Date,
+): ChangeVerdict => {
+  const verdict = changeVerdictOf(before, after, at);
+
+  return verdict.kind === 'worse'
+    ? { ...verdict, counts: 'station-corrections' }
+    : {
+        kind: 'inconclusive',
+        confidence: 'low',
+        before,
+        after,
+        pValue: null,
+        at,
+        counts: 'station-corrections',
+      };
 };

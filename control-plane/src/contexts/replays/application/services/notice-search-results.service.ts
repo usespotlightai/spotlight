@@ -295,7 +295,7 @@ export class NoticeSearchResults {
       liveCostPerRun: scores.seed.costPerRun,
       currency: search.budget.ceiling.currency,
       proof: proofFor(search.pick?.proofs, pullRequest.candidateId),
-      forCanary: search.goesToCanary,
+      forCanary: pullRequest.canaryRoute,
     };
   }
 

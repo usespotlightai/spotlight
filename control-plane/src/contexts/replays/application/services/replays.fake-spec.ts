@@ -1261,6 +1261,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
         stage: saved.stage,
         retries: saved.retries,
         lastCommit: saved.lastCommit,
+        canaryRoute: saved.canaryRoute,
         createdAt: saved.createdAt,
         updatedAt: saved.updatedAt,
         version: saved.version + 1,

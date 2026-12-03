@@ -7,6 +7,10 @@ import {
   type RunSignal,
 } from '@replays/application/ports/pattern-signals.port';
 import {
+  SEARCH_OUTCOMES,
+  type SearchOutcomesPort,
+} from '@replays/application/ports/search-outcomes.port';
+import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequest,
   type StationSearchRequestsPort,
@@ -16,6 +20,7 @@ import { CanaryBaselines } from '@replays/application/services/canary-baselines.
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { PickSearchCandidates } from '@replays/application/services/pick-search-candidates.service';
+import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -100,12 +105,23 @@ const BUSY: StationBaseline = {
   pattern: null,
 };
 
+// A station as quiet as tidepool's, where no canary decides in its window (DOP-16).
+const QUIET: StationBaseline = {
+  runsPerDay: 25,
+  runs: 350,
+  sentBackOrHeld: { count: 18, of: 350 },
+  checkFailed: { count: 10, of: 350 },
+  pattern: null,
+};
+
+const baseline = { current: BUSY };
+
 openSearchFlow((module) =>
   module
     .overrideProvider(PATTERN_SIGNALS)
     .useValue(signals)
     .overrideProvider(CanaryBaselines)
-    .useValue({ of: async () => BUSY }),
+    .useValue({ of: async () => baseline.current }),
 );
 
 const briefingOf = (spec: unknown): string =>
@@ -152,6 +168,7 @@ const asked = (
         : 'The run calls bash, and the call fails with: No such tool',
       gate: forCanary ? 'no' : 'yes',
       proof: forCanary ? 'canary' : 'replay',
+      unusedSkills: forCanary ? ['small-pull-requests'] : [],
       tasks: patternTasks.map((each) => each.taskId),
       runs: patternTasks.map((each) => ({
         runId: each.runId,
@@ -179,6 +196,140 @@ const startedFor = async (
   showing.seedCandidateId = started.seedCandidateId;
   showing.tasks = new Set(tasks);
   showing.live = new Set();
+
+  return started;
+};
+
+// Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
+const pickedForCanary = async (
+  name: string,
+  onPass: 'suggest' | 'merge',
+  candidate = 'drop-release-notes',
+) => {
+  // The pick before opens its pull request; a person closes it, since a station has one open at a time.
+  await eventually(async () => {
+    await app.get(OpenConfigPullRequests).processDue();
+
+    return (
+      await db
+        .select({ state: schema.configPullRequest.state })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, BUILD))
+    ).every((each) => each.state !== 'opening');
+  }, WITHIN);
+  await db
+    .update(schema.configPullRequest)
+    .set({ state: 'closed', open: false, closedBecause: 'by-person' })
+    .where(
+      and(
+        eq(schema.configPullRequest.stationId, BUILD),
+        eq(schema.configPullRequest.open, true),
+      ),
+    );
+  await db
+    .update(schema.line)
+    .set({
+      maintenance: {
+        enabled: true,
+        station: 'build',
+        maxOpen: 2,
+        file: 'ask',
+        search: 'automatic',
+        canary: {
+          ...CanaryPolicy.DEFAULT.toPrimitives(),
+          enabled: true,
+          onPass,
+        },
+      },
+    })
+    .where(eq(schema.line.id, DELIVERY));
+
+  const twenty = [...tenTasks];
+
+  while (twenty.length < 20) {
+    twenty.push(await anOriginal());
+  }
+  await createSet(twenty);
+  github.files.set(CONFIG_FILE, CONFIG_LINE);
+  github.files.set(PROMPT_FILE, 'Build it.');
+
+  const patternTasks = twenty.slice(0, 4);
+  // The day's requests are spent: proposing for a canary takes none of them (DOP-12).
+  const spent = Array.from({ length: 20 }, () => randomUUID());
+
+  await db
+    .update(schema.stationSearchSchedule)
+    .set({
+      requestDay: new Date().toISOString().slice(0, 10),
+      requests: spent,
+    })
+    .where(eq(schema.stationSearchSchedule.stationId, BUILD));
+
+  const requested = await requests().request(asked(name, patternTasks, true));
+
+  expect(requested, JSON.stringify(requested)).toEqual({
+    outcome: 'started',
+  });
+  expect(
+    firstOf(
+      await db
+        .select({ requests: schema.stationSearchSchedule.requests })
+        .from(schema.stationSearchSchedule)
+        .where(eq(schema.stationSearchSchedule.stationId, BUILD)),
+    )?.requests,
+  ).toEqual(spent);
+
+  const started = await activeSearchAt(searchedAt());
+
+  if (!started) {
+    throw new Error('Spotlight started no search for the pattern');
+  }
+
+  const seedOriginals = await eventually(async () => {
+    const found = new Set(
+      (
+        await db
+          .select({ original: schema.replayEntry.originalRunId })
+          .from(schema.replayEntry)
+          .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
+      ).map((each) => each.original),
+    );
+
+    return found.size > 0 ? found : null;
+  }, WITHIN);
+
+  expect(seedOriginals.size).toBe(16);
+  expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
+    false,
+  );
+
+  await drained(() => ({ score: 3, cost: 0.1 }));
+
+  const agent = await leasedSearchRun(started.id, 1);
+  const block = await liveBlock();
+
+  bodyOf<{ replayId: string }>(
+    await proposing(agent, {
+      name: candidate,
+      hypothesis: 'The skill is never loaded, so removing it trims the prompt.',
+      station: { ...block, prompt: 'Build it, and keep the prompt short.' },
+    }).expect(201),
+  );
+  await endedSearchRun(agent);
+  await eventually(async () => {
+    await app.get(AdvanceSearches).processDue();
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await judged();
+    return (await searchState(started.id)) === 'finished';
+  }, WITHIN);
+
+  expect(
+    await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+  ).toMatchObject({ outcome: 'picked', name: candidate });
+  expect((await searchRow(started.id))?.aim).toMatchObject({
+    proof: 'canary',
+    reproduction: null,
+  });
 
   return started;
 };
@@ -708,132 +859,8 @@ describe('a station search asked to fix a pattern', () => {
   }, 400_000);
 
   it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
-    // The pick before opens its pull request; a person closes it, since a station has one open at a time.
-    await eventually(async () => {
-      await app.get(OpenConfigPullRequests).processDue();
-
-      return (
-        await db
-          .select({ state: schema.configPullRequest.state })
-          .from(schema.configPullRequest)
-          .where(eq(schema.configPullRequest.stationId, BUILD))
-      ).every((each) => each.state !== 'opening');
-    }, WITHIN);
-    await db
-      .update(schema.configPullRequest)
-      .set({ state: 'closed', open: false, closedBecause: 'by-person' })
-      .where(
-        and(
-          eq(schema.configPullRequest.stationId, BUILD),
-          eq(schema.configPullRequest.open, true),
-        ),
-      );
-    await db
-      .update(schema.line)
-      .set({
-        maintenance: {
-          enabled: true,
-          station: 'build',
-          maxOpen: 2,
-          file: 'ask',
-          search: 'automatic',
-          canary: {
-            ...CanaryPolicy.DEFAULT.toPrimitives(),
-            enabled: true,
-            onPass: 'merge',
-          },
-        },
-      })
-      .where(eq(schema.line.id, DELIVERY));
-
-    const twenty = [...tenTasks];
-
-    while (twenty.length < 20) {
-      twenty.push(await anOriginal());
-    }
-    await createSet(twenty);
-    github.files.set(CONFIG_FILE, CONFIG_LINE);
-    github.files.set(PROMPT_FILE, 'Build it.');
-
-    const patternTasks = twenty.slice(0, 4);
     const name = `unused-${randomUUID()}`;
-    // The day's requests are spent: proposing for a canary takes none of them (DOP-12).
-    const spent = Array.from({ length: 20 }, () => randomUUID());
-
-    await db
-      .update(schema.stationSearchSchedule)
-      .set({
-        requestDay: new Date().toISOString().slice(0, 10),
-        requests: spent,
-      })
-      .where(eq(schema.stationSearchSchedule.stationId, BUILD));
-
-    const requested = await requests().request(asked(name, patternTasks, true));
-
-    expect(requested, JSON.stringify(requested)).toEqual({
-      outcome: 'started',
-    });
-    expect(
-      firstOf(
-        await db
-          .select({ requests: schema.stationSearchSchedule.requests })
-          .from(schema.stationSearchSchedule)
-          .where(eq(schema.stationSearchSchedule.stationId, BUILD)),
-      )?.requests,
-    ).toEqual(spent);
-
-    const started = await activeSearchAt(searchedAt());
-
-    if (!started) {
-      throw new Error('Spotlight started no search for the pattern');
-    }
-
-    const seedOriginals = await eventually(async () => {
-      const found = new Set(
-        (
-          await db
-            .select({ original: schema.replayEntry.originalRunId })
-            .from(schema.replayEntry)
-            .where(eq(schema.replayEntry.replayId, started.seedReplay.replayId))
-        ).map((each) => each.original),
-      );
-
-      return found.size > 0 ? found : null;
-    }, WITHIN);
-
-    expect(seedOriginals.size).toBe(16);
-    expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
-      false,
-    );
-
-    await drained(() => ({ score: 3, cost: 0.1 }));
-
-    const agent = await leasedSearchRun(started.id, 1);
-    const block = await liveBlock();
-
-    bodyOf<{ replayId: string }>(
-      await proposing(agent, {
-        name: 'drop-release-notes',
-        hypothesis:
-          'The skill is never loaded, so removing it trims the prompt.',
-        station: { ...block, prompt: 'Build it, and keep the prompt short.' },
-      }).expect(201),
-    );
-    await endedSearchRun(agent);
-    await eventually(async () => {
-      await app.get(AdvanceSearches).processDue();
-      await drained(() => ({ score: 3, cost: 0.1 }));
-      await judged();
-      return (await searchState(started.id)) === 'finished';
-    }, WITHIN);
-
-    expect(
-      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
-    ).toMatchObject({ outcome: 'picked', name: 'drop-release-notes' });
-    expect((await searchRow(started.id))?.aim).toMatchObject({
-      proof: 'canary',
-      reproduction: null,
-    });
+    const started = await pickedForCanary(name, 'merge');
 
     const canary = await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
@@ -858,5 +885,184 @@ describe('a station search asked to fix a pattern', () => {
         name,
       }),
     ).toMatchObject({ state: 'proposed' });
+  }, 300_000);
+
+  it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {
+    baseline.current = QUIET;
+
+    try {
+      const name = `unused-${randomUUID()}`;
+      const started = await pickedForCanary(
+        name,
+        'merge',
+        'drop-small-pull-requests',
+      );
+
+      // The candidate removes the unused skill and nothing else.
+      await db
+        .update(schema.replayCandidate)
+        .set({
+          changes: [
+            {
+              part: 'skill',
+              name: 'small-pull-requests',
+              kind: 'removed',
+              was: null,
+              now: null,
+            },
+          ],
+        })
+        .where(
+          and(
+            eq(schema.replayCandidate.searchId, started.id),
+            eq(schema.replayCandidate.name, 'drop-small-pull-requests'),
+          ),
+        );
+
+      const opened = await eventually(async () => {
+        await app.get(OpenConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select()
+              .from(schema.configPullRequest)
+              .where(
+                and(
+                  eq(schema.configPullRequest.searchId, started.id),
+                  eq(schema.configPullRequest.state, 'opened'),
+                ),
+              ),
+          ) ?? null
+        );
+      }, WITHIN);
+
+      expect(opened.canaryRoute).toMatchObject({
+        kind: 'unused-removal',
+        onPass: 'merge',
+      });
+
+      const body =
+        github.opened.find((each) => each.branch === opened.branch)?.body ?? '';
+
+      expect(body).toContain(
+        'Spotlight recommends merging it: it removes an unused skill, `small-pull-requests`',
+      );
+      expect(body).toContain('No canary runs: at this station');
+      expect(body).toContain('Spotlight merges it once it opens');
+      expect(body).toContain('- `skill` · small-pull-requests: removed');
+      expect(body).not.toContain('not set → not set');
+      expect(body).not.toContain('runs it as a canary');
+
+      await eventually(
+        async () =>
+          github.merged.some(
+            (each) =>
+              each.number === opened.number && each.head === opened.lastCommit,
+          ),
+        WITHIN,
+      );
+      expect(
+        await db
+          .select()
+          .from(canaryTable)
+          .where(eq(canaryTable.searchId, started.id)),
+      ).toEqual([]);
+
+      await db
+        .update(schema.configPullRequest)
+        .set({ checkedAt: new Date(Date.now() - 7 * 60 * 60_000) })
+        .where(eq(schema.configPullRequest.id, opened.id));
+      await eventually(async () => {
+        await app.get(ReconcileConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select({ state: schema.configPullRequest.state })
+              .from(schema.configPullRequest)
+              .where(eq(schema.configPullRequest.id, opened.id)),
+          )?.state === 'merged'
+        );
+      }, WITHIN);
+
+      expect(
+        await requests().progress({
+          workspaceId: team.workspaceId.value,
+          stationId: BUILD,
+          name,
+        }),
+      ).toMatchObject({
+        state: 'proposed',
+        pullRequest: {
+          state: 'merged',
+          canary: {
+            verdict: 'helped',
+            confidence: 'medium',
+            from: 'unused-removal',
+          },
+        },
+      });
+      expect(
+        (
+          await app
+            .get<SearchOutcomesPort>(SEARCH_OUTCOMES)
+            .ofSearch(started.id)
+        )?.pullRequest,
+      ).toMatchObject({ state: 'merged', canaryRoute: 'unused-removal' });
+    } finally {
+      baseline.current = BUSY;
+    }
+  }, 300_000);
+
+  it('says no canary runs and leaves any other change to a person when none can decide at the station’s volume (DOP-16)', async () => {
+    baseline.current = QUIET;
+
+    try {
+      const started = await pickedForCanary(
+        `unused-${randomUUID()}`,
+        'merge',
+        'trim-the-prompt',
+      );
+      const opened = await eventually(async () => {
+        await app.get(OpenConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select()
+              .from(schema.configPullRequest)
+              .where(
+                and(
+                  eq(schema.configPullRequest.searchId, started.id),
+                  eq(schema.configPullRequest.state, 'opened'),
+                ),
+              ),
+          ) ?? null
+        );
+      }, WITHIN);
+      const body =
+        github.opened.find((each) => each.branch === opened.branch)?.body ?? '';
+
+      expect(opened.canaryRoute).toMatchObject({
+        kind: 'person',
+        because: 'undecidable',
+      });
+      expect(body).toContain('Spotlight proposes it for a person to judge.');
+      expect(body).toContain('No canary runs: at this station');
+      expect(body).not.toContain('runs it as a canary');
+      expect(body).not.toContain('Spotlight recommends merging');
+      expect(
+        await db
+          .select()
+          .from(canaryTable)
+          .where(eq(canaryTable.searchId, started.id)),
+      ).toEqual([]);
+      expect(github.merged.some((each) => each.number === opened.number)).toBe(
+        false,
+      );
+    } finally {
+      baseline.current = BUSY;
+    }
   }, 300_000);
 });

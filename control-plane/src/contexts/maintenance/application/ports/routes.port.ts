@@ -54,6 +54,7 @@ interface SearchCanary {
   readonly verdict: PatternCanaryVerdict['kind'];
   readonly confidence: PatternCanaryVerdict['confidence'];
   readonly at: Date;
+  readonly from: PatternCanaryVerdict['from'];
 }
 
 // The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.

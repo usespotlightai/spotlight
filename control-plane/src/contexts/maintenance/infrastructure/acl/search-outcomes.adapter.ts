@@ -52,6 +52,7 @@ const outcomeOf = (
       reason: pullRequest.reason,
       at: pullRequest.at,
       revert: pullRequest.revert,
+      canaryRoute: pullRequest.canaryRoute,
     },
     canary: outcome.canary,
   };

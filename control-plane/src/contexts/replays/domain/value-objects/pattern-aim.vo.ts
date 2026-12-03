@@ -52,8 +52,8 @@ export class PatternAim {
     readonly runs: readonly PatternRun[],
     readonly reproduction: PatternReproduction | null,
     readonly proof: PatternProof,
-    // An unused skill's fix removes the skill it names, which the hiding checks would otherwise leave to a person.
-    readonly removesSkills: boolean,
+    // The skills the pattern proved no run used: its fix removes them, which the hiding checks would otherwise leave to a person.
+    readonly unusedSkills: readonly string[],
     readonly recent: PatternRecent | null,
   ) {}
 
@@ -65,7 +65,7 @@ export class PatternAim {
     runs: readonly PatternRun[];
     reproduction?: PatternReproduction | null;
     proof?: PatternProof;
-    removesSkills?: boolean;
+    unusedSkills?: readonly string[];
     recent?: PatternRecent | null;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
@@ -139,7 +139,7 @@ export class PatternAim {
       input.runs.map((each) => ({ ...each })),
       reproduction,
       proof,
-      input.removesSkills ?? false,
+      [...(input.unusedSkills ?? [])],
       recent && { ...recent },
     );
   }
@@ -170,7 +170,7 @@ export class PatternAim {
       runs: this.runs,
       reproduction,
       proof: this.proof,
-      removesSkills: this.removesSkills,
+      unusedSkills: this.unusedSkills,
       recent: this.recent,
     });
   }
@@ -184,7 +184,7 @@ export class PatternAim {
       tasks: this.tasks,
       runs: this.runs,
       proof: 'canary',
-      removesSkills: this.removesSkills,
+      unusedSkills: this.unusedSkills,
       recent: this.recent,
     });
   }

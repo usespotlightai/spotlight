@@ -25,6 +25,7 @@ const pullRequestOf = (pullRequest: ConfigPullRequest): OutcomePullRequest => {
     candidateId: pullRequest.candidateId.value,
     url,
     revert: null,
+    canaryRoute: pullRequest.canaryRoute?.kind ?? null,
   };
 
   switch (pullRequest.current) {

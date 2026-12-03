@@ -322,11 +322,13 @@ const WAITING_AFRESH: WaitingForTheTeam = {
 
 // What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or the canary ended before the pattern clearly went down.
 // High confidence only for a verdict on always-valid bounds and the strict margin; a pass on the wider harm margin or at the window end, and inconclusive, are medium. Kept until the pattern goes to another search.
+// From unused-removal: no canary could decide at the station's volume, so the merge of a change that only removed skills no run used stands as helped at medium confidence.
 export interface PatternCanaryVerdict {
   readonly pullRequest: PullRequestUrl;
   readonly kind: 'helped' | 'hurt' | 'inconclusive';
   readonly confidence: 'high' | 'medium';
   readonly at: Date;
+  readonly from: 'canary' | 'unused-removal';
 }
 
 interface PatternFields {
@@ -853,6 +855,18 @@ export class Pattern extends EventRecorder {
 
   get canaryVerdict(): PatternCanaryVerdict | null {
     return this.s.canaryVerdict;
+  }
+
+  // Its search's change merged without a canary, as one that only removed skills no run used.
+  get fixRemovedUnusedSkills(): boolean {
+    const fix = this.s.searchFix;
+    const vouched = this.s.canaryVerdict;
+
+    return (
+      fix !== null &&
+      vouched?.from === 'unused-removal' &&
+      vouched.pullRequest.equals(fix.pullRequest)
+    );
   }
 
   // It went to a station search whose config change has not merged yet.
@@ -1656,6 +1670,7 @@ export class Pattern extends EventRecorder {
           rate(verdict.before),
           rate(verdict.after),
           verdict.at,
+          verdict.counts ?? 'pattern',
         ),
       );
     }
@@ -1669,6 +1684,7 @@ export class Pattern extends EventRecorder {
     readonly verdict: PatternCanaryVerdict['kind'];
     readonly confidence: PatternCanaryVerdict['confidence'];
     readonly at: Date;
+    readonly from: PatternCanaryVerdict['from'];
   }): Pattern {
     const known = this.s.canaryVerdict;
 
@@ -1686,6 +1702,7 @@ export class Pattern extends EventRecorder {
         kind: canary.verdict,
         confidence: canary.confidence,
         at: canary.at,
+        from: canary.from,
       },
     });
   }

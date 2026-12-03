@@ -239,6 +239,7 @@ import { SetHealths } from '@replays/application/services/set-healths.service';
 import { SetStations } from '@replays/application/services/set-stations.service';
 import { SetUsage } from '@replays/application/services/set-usage.service';
 import { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
 import { StartOracleReplay } from '@replays/application/services/start-oracle-replay.service';
 import { StartSearchReplays } from '@replays/application/services/start-search-replays.service';
@@ -1099,6 +1100,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       DrizzleReplaySetRepository,
       SearchFindings,
+      StartCanary,
     ],
     useFactory: (
       pullRequests: DrizzleConfigPullRequestRepository,
@@ -1116,6 +1118,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       sets: DrizzleReplaySetRepository,
       findings: SearchFindings,
+      canaries: StartCanary,
     ) =>
       new OpenConfigPullRequests(
         pullRequests,
@@ -1133,6 +1136,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         sets,
         findings,
+        canaries,
       ),
   },
   {
