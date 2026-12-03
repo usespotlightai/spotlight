@@ -1,5 +1,15 @@
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aBudget,
+  BY,
+  candidateOf,
+  endOf,
+  FINGERPRINT,
+  measuresOf,
+  runIds,
+  slots,
+  later,
+  NOW,
   aSet,
   replayedAs,
   replayFor,
@@ -9,12 +19,12 @@ import {
   comparableShortfall,
   observedCostPerRun,
 } from '@replays/domain/services/comparable-sample';
-import {
-  FEWEST_SEARCHED_TASKS,
-  HeldOutSplit,
-} from '@replays/domain/value-objects/held-out-split.vo';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const SET = aSet(20);
@@ -39,6 +49,55 @@ describe('observedCostPerRun', () => {
     expect(observedCostPerRun([live], 'EUR')).toBeNull();
     expect(observedCostPerRun([], 'USD')).toBeNull();
   });
+  it('reads the newest priced replay, as an older one may predate a price change', () => {
+    const liveAt = (id: string, at: Date, cost: number) =>
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of(id),
+          set: SET.snapshot,
+          candidate: candidateOf('live', 'candidate_live').asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at,
+          by: BY,
+        }),
+        () => 'completed',
+        cost,
+      );
+
+    expect(
+      observedCostPerRun(
+        [
+          liveAt('replay_newer', later(60_000), 0.2),
+          liveAt('replay_older', NOW, 5),
+        ],
+        'USD',
+      )?.amount,
+    ).toBeCloseTo(0.2);
+
+    const reserved = Replay.start({
+      id: ReplayId.of('replay_cut'),
+      set: SET.snapshot,
+      candidate: candidateOf('live', 'candidate_live').asReplayed,
+      baseline: true,
+      ceiling: Money.ceiling(100, 'USD'),
+      at: later(120_000),
+      by: BY,
+    }).reserving(slots(1), runIds());
+    const run = present(reserved.entries.find((each) => each.run)?.run);
+    const unfinished = reserved
+      .confirm(run, FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('completed'))
+      .measure(run, measuresOf(0.01, 60_000, 10), later(121_000));
+
+    expect(unfinished.current).toBe('running');
+    expect(
+      observedCostPerRun(
+        [unfinished, liveAt('replay_newer', later(60_000), 0.2)],
+        'USD',
+      )?.amount,
+    ).toBeCloseTo(0.2);
+  });
 });
 
 describe('comparableShortfall', () => {
@@ -54,18 +113,37 @@ describe('comparableShortfall', () => {
   it('names the ceiling a minimal comparison needs when the live config costs too much a run', () => {
     const budget = aBudget({ ceiling: 10, iterations: 1 });
     const shortfall = comparableShortfall(budget, SPLIT, false, usd(3));
-    const seedShare = budget.splitCeiling(SPLIT, false).seedReplay.amount;
 
     expect(shortfall).toMatchObject({
       perRun: usd(3),
       ceiling: Money.ceiling(10, 'USD'),
-      tasks: FEWEST_SEARCHED_TASKS,
+      tasks: MIN_PAIRED_TASKS,
     });
-    expect(shortfall?.needed.amount).toBeGreaterThanOrEqual(
-      Math.max(
-        3 * FEWEST_SEARCHED_TASKS * 2,
-        (10 * 3 * FEWEST_SEARCHED_TASKS) / seedShare,
-      ) - 0.01,
+    expect(shortfall?.needed.amount).toBeGreaterThan(
+      budget.comparisonCost(usd(3), MIN_PAIRED_TASKS).amount * 2,
     );
+    expect(
+      comparableShortfall(
+        aBudget({ ceiling: present(shortfall).needed.amount, iterations: 1 }),
+        SPLIT,
+        false,
+        usd(3),
+      ),
+    ).toBeNull();
+  });
+
+  it('refuses a ceiling a capped seed leaves too little of to compare one candidate on the gate’s minimum, and takes one that does', () => {
+    const set = aSet(30);
+    const split = HeldOutSplit.drawn({
+      searchId: SearchId.of('search_1'),
+      entries: set.entries,
+      hash: sha256,
+    });
+    const budget = aBudget({ ceiling: 10, iterations: 3, perIteration: 2 });
+
+    expect(comparableShortfall(budget, split, true, usd(0.15))).toBeNull();
+    expect(comparableShortfall(budget, split, true, usd(0.4))).toMatchObject({
+      tasks: MIN_PAIRED_TASKS,
+    });
   });
 });

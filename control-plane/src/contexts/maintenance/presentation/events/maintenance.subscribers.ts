@@ -18,6 +18,10 @@ import {
   type AssistSessionSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
 import {
+  CONFIG_PULL_REQUEST_SETTLED,
+  type ConfigPullRequestSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
+import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/line-changed.integration-event';
@@ -334,6 +338,11 @@ export const maintenanceSubscribers = (
   subscribing<SearchSettledIntegrationEvent>(
     'maintenance.follow-through-on-settled-search',
     [SEARCH_SETTLED],
+    (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
+  ),
+  subscribing<ConfigPullRequestSettledIntegrationEvent>(
+    'maintenance.follow-through-on-settled-config-pull-request',
+    [CONFIG_PULL_REQUEST_SETTLED],
     (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
   ),
   subscribing<AssistSessionSettledIntegrationEvent>(

@@ -12,17 +12,21 @@ import {
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
   aSearch,
   aSet,
   BY,
+  candidateOf,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
@@ -31,6 +35,8 @@ import {
   sha256,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -61,6 +67,7 @@ let pullRequests: InMemoryConfigPullRequests;
 let now: Date;
 let policy: SearchPolicy;
 let scoring: CandidateScoring;
+let standard: CalibrationStandard;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -96,6 +103,7 @@ const auto = () =>
         memory.candidateRepository,
       ),
       suppliers.dispatch,
+      calibrationsFor(memory, suppliers, standard),
       { sha256 },
       IDS,
       clock,
@@ -152,6 +160,7 @@ beforeEach(async () => {
   now = NOW;
   policy = policyOf();
   scoring = CHECKED;
+  standard = CalibrationStandard.of({ refuses: false });
   suppliers.configs.live = async () => ({
     lineKey: 'delivery',
     block: StationBlock.of({ key: 'build', name: 'Build', kind: 'work' }),
@@ -229,6 +238,106 @@ describe('AutoSearches', () => {
     ).toBe(false);
   });
 
+  describe('when the standard refuses a station whose replays do not track live', () => {
+    const calibrated = (succeeded: number) =>
+      memory.calibrationRepository.add(
+        StationCalibration.measured({
+          station: STATION,
+          setId: aSet(10).id,
+          fingerprint: LIVE_FINGERPRINT,
+          rubricVersion: null,
+          replayId: ReplayId.of('replay_calibration'),
+          figures: figuresOf({
+            runs: 20,
+            succeeded,
+            pairedTasks: 10,
+            discordantTasks: 1,
+          }),
+          at: NOW,
+        }),
+      );
+
+    beforeEach(() => {
+      standard = CalibrationStandard.of({});
+    });
+
+    it('skips, saying so, while replay success on the accepted tasks is below the standard', async () => {
+      await calibrated(6);
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('replay-off-live');
+    });
+
+    it('starts once it tracks live, and starts a station never measured, whose seed measures it', async () => {
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
+
+      await stopAll();
+      await calibrated(18);
+      now = new Date(NOW.getTime() + 8 * DAY);
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(2);
+    });
+
+    it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
+      await memory.calibrationRepository.add(
+        StationCalibration.measured({
+          station: STATION,
+          setId: aSet(10).id,
+          fingerprint: LIVE_FINGERPRINT,
+          rubricVersion: null,
+          replayId: ReplayId.of('replay_capped'),
+          figures: figuresOf({
+            runs: 12,
+            succeeded: 12,
+            pairedTasks: 6,
+            discordantTasks: 0,
+          }),
+          at: NOW,
+        }),
+      );
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('replay-uncalibrated');
+    });
+
+    it('waits while another replay of the live config measures it', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await calibrated(6);
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        Replay.start({
+          id: ReplayId.of('replay_measuring'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: false,
+          ceiling: Money.ceiling(5, 'USD'),
+          repeats: 2,
+          at: NOW,
+          by: BY,
+        }),
+      );
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('calibrating');
+    });
+  });
+
   it('skips as too low a ceiling that covers a plain seed but not a calibrating one', async () => {
     policy = policyOf({ ceiling: 1 });
 
@@ -236,6 +345,69 @@ describe('AutoSearches', () => {
 
     expect(searches()).toEqual([]);
     expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
+  });
+
+  it('skips as too low a ceiling whose seed share cannot reach enough tasks at what the live config costs a run', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      null,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_pricey'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at: NOW,
+          by: BY,
+        }),
+        (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+        3,
+      ),
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toEqual([]);
+    expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
+  });
+
+  it('still starts a search whose ceiling just pays for enough paired tasks at what the live config costs a run', async () => {
+    const live = candidateOf(
+      'live',
+      'candidate_live',
+      null,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+
+    await memory.candidateRepository.add(live);
+    await memory.replayRepository.add(
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of('replay_cheap'),
+          set: aSet(10).snapshot,
+          candidate: live.asReplayed,
+          baseline: true,
+          ceiling: Money.ceiling(100, 'USD'),
+          at: NOW,
+          by: BY,
+        }),
+        (original) => (original.endsWith('1') ? 'completed' : 'failed'),
+        0.05,
+      ),
+    );
+
+    await auto().processDue();
+
+    expect(searches()).toHaveLength(1);
   });
 
   it('searches with the agent the policy names, over the station’s own', async () => {
@@ -437,6 +609,7 @@ describe('AutoSearches', () => {
       { spent: Money.of(1, 'USD'), unpriced: 0 },
       NOW,
       searchRunIds(),
+      true,
       true,
     );
 

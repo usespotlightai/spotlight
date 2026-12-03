@@ -3,6 +3,7 @@ import { ChangeReviewBindingsModule } from '@change-review/change-review.module'
 import { ConfigurationBindingsModule } from '@configuration/configuration.module';
 import { InsightsBindingsModule } from '@insights/insights.module';
 import { IntegrationsBindingsModule } from '@integrations/integrations.module';
+import { MaintenanceBindingsModule } from '@maintenance/maintenance.module';
 import { MemoryBindingsModule } from '@memory/memory.module';
 import { Global, Module } from '@nestjs/common';
 import { ReplaysBindingsModule } from '@replays/replays.module';
@@ -19,6 +20,7 @@ const BINDINGS = [
   MemoryBindingsModule,
   InsightsBindingsModule,
   ReplaysBindingsModule,
+  MaintenanceBindingsModule,
 ];
 
 @Global()

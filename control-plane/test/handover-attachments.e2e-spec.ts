@@ -477,7 +477,7 @@ describe('a handover note that says checks pass (R8-23)', () => {
               status: 'completed',
               input: { command },
               output:
-                'Test Files  24 passed (24)\n      Tests  462 passed (462)',
+                ' RUN  v5.1.2 /workspace/cli\n\n\n Test Files  24 passed (24)\n      Tests  462 passed (462)\n   Start at  04:20:45\n   Duration  1.40s',
             }),
           },
         ],

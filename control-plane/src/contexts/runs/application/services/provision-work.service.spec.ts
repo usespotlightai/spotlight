@@ -658,7 +658,7 @@ describe('ProvisionWork', () => {
 
     expect(provision).toHaveBeenCalledTimes(2);
     expect(awaitingProvision).toHaveBeenCalledOnce();
-    expect(checks.awaiting).not.toHaveBeenCalled();
+    expect(checks.awaiting).toHaveBeenCalledOnce();
   });
 
   it('provisions no runner for the runs of keys that ready host sandboxes keep', async () => {
@@ -1428,7 +1428,7 @@ describe('ProvisionWork', () => {
       );
     });
 
-    it('gives the runs the room before the checks when there is not enough for both', async () => {
+    it('gives the checks the room before the runs when there is not enough for both, so queued runs cannot starve them', async () => {
       const { provisioner, provision, checks } = provisioning(
         [waiting('run_1')],
         [{ ...aPool('burst'), maxRuns: 2 }],
@@ -1441,19 +1441,40 @@ describe('ProvisionWork', () => {
       await provisioner.due();
 
       expect(provision.mock.calls.map(([request]) => request.work)).toEqual([
-        { kind: 'run', id: 'run_1' },
+        { kind: 'check', id: 'stack_1', runId: RunId.of('run_of_stack_1') },
       ]);
-      expect(checks.reserve).not.toHaveBeenCalled();
+      expect(checks.reserve).toHaveBeenCalledOnce();
     });
 
-    it('shares what room is left after the runs with the checks', async () => {
+    it('places the runs a check kept out of the room on the next tick', async () => {
+      const waitingChecks = { awaiting: [aWaitingCheck('stack_1')] };
       const { provisioner, provision } = provisioning(
         [waiting('run_1')],
+        [{ ...aPool('burst'), maxRuns: 1 }],
+        {},
+        NOON,
+        0,
+        waitingChecks,
+      );
+
+      await provisioner.due();
+      waitingChecks.awaiting = [];
+      await provisioner.due();
+
+      expect(provision.mock.calls.map(([request]) => request.work)).toEqual([
+        { kind: 'check', id: 'stack_1', runId: RunId.of('run_of_stack_1') },
+        { kind: 'run', id: 'run_1' },
+      ]);
+    });
+
+    it('shares what room is left after the checks with the runs', async () => {
+      const { provisioner, provision } = provisioning(
+        [waiting('run_1'), waiting('run_2')],
         [{ ...aPool('burst'), maxRuns: 2 }],
         {},
         NOON,
         0,
-        { awaiting: [aWaitingCheck('stack_1'), aWaitingCheck('stack_2')] },
+        { awaiting: [aWaitingCheck('stack_1')] },
       );
 
       await provisioner.due();

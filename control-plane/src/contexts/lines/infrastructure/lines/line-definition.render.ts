@@ -164,6 +164,7 @@ export const renderLine = (line: Line): LineDefinition => {
             ...present('station', line.maintenance.station?.value ?? null),
             maxOpen: line.maintenance.maxOpen,
             file: line.maintenance.file,
+            search: line.maintenance.search,
           },
         }
       : {}),

@@ -293,6 +293,42 @@ describe('whether a replayed task succeeded', () => {
     });
   });
 
+  it('leaves unscored a run whose checks no runner took, even when the judge failed it, so timeouts do not drop only the runs that might have succeeded', () => {
+    for (const skip of ['queue-timeout', 'provision-failed']) {
+      for (const judging of [PASSES, verdict([false])]) {
+        expect(
+          resultOf(
+            completed({
+              checks: ChangeChecks.of([stack('skipped', { skip })]),
+              judging,
+            }),
+            CHECKED,
+          ),
+          skip,
+        ).toMatchObject({
+          succeeded: null,
+          concluded: true,
+          reasons: [
+            { code: 'check-skipped', detail: skip },
+            { code: judging === PASSES ? 'judged' : 'judge-failed' },
+          ],
+        });
+      }
+    }
+  });
+
+  it('still fails a run the judge failed when its checks were skipped for something about the change', () => {
+    expect(
+      resultOf(
+        completed({
+          checks: ChangeChecks.of([stack('skipped', { skip: 'setup-failed' })]),
+          judging: verdict([false]),
+        }),
+        CHECKED,
+      ),
+    ).toMatchObject({ succeeded: false, concluded: true });
+  });
+
   it('fails a run that failed on its own or asked a person', () => {
     for (const [end, code] of [
       [endOf('failed'), 'run-failed'],

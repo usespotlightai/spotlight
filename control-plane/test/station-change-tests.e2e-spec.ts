@@ -239,6 +239,32 @@ const freshRequests = async (stationId: string): Promise<void> => {
     .where(eq(schema.stationSearchSchedule.stationId, stationId));
 };
 
+// The Delivery line files its patterns, and asks station searches for them, by itself; only the pattern a test surfaces next waits.
+const searchingByItself = async (on = true): Promise<void> => {
+  await db
+    .delete(schema.pattern)
+    .where(
+      and(
+        eq(schema.pattern.lineId, DELIVERY),
+        eq(schema.pattern.state, 'surfaced'),
+      ),
+    );
+  await db
+    .update(schema.line)
+    .set({
+      maintenance: on
+        ? {
+            enabled: true,
+            station: 'build',
+            maxOpen: 2,
+            file: 'automatic',
+            search: 'automatic',
+          }
+        : null,
+    })
+    .where(eq(schema.line.id, DELIVERY));
+};
+
 const polishSet = async (count: number) => {
   const originals = [];
   for (let each = 0; each < count; each += 1) {
@@ -399,13 +425,13 @@ describe('the improve-station chat testing its change', () => {
           'Spotlight did not open a config pull request for the Polish station',
         points: [
           expect.stringMatching(
-            /^No candidate did better than the live config on the (searched|held-out) tasks\.$/,
+            /^(No candidate did better than the live config on the (searched|held-out) tasks|Inconclusive: compared on \d tasks? \(needs 5\), so it is not known whether a candidate does better than the live config)\.$/,
           ),
           expect.stringMatching(
             /^Live config: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\.$/,
           ),
           expect.stringMatching(
-            /^Candidate worse(, held-out gain: [+−]\d+ points|(: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\. It did not beat the live config there\.| did not beat the live config on the searched tasks\.) Searched gain: [+−]\d+ points)$/,
+            /^Candidate worse(: inconclusive: compared on \d tasks? \(needs 5\)\. It spent \d+\.\d\d USD, and its share of the ceiling was \d+\.\d\d USD\.|, held-out gain: [+−]\d+ points|(: (\d+% success on (\d+ of )?\d+ searched tasks?|none of the \d+ searched tasks? scored)\. It did not beat the live config there\.| did not beat the live config on the searched tasks\.) Searched gain: [+−]\d+ points)$/,
           ),
         ],
       }),
@@ -590,6 +616,79 @@ describe('the improve-station chat testing its change', () => {
     expect(briefing).toContain('Agents polish out of order');
 
     await turnedOff(search.id);
+  }, 300_000);
+
+  it('asks a search by itself for a station pattern on a line that files and searches by itself, as Spotlight, and leaves it to the team once that search ends', async () => {
+    const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+
+    await turnedOff(earlier.id);
+    await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
+    await freshRequests(POLISH);
+    await searchingByItself();
+
+    try {
+      const pattern = await surfacedStationPattern(POLISH);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      const search = await requestedAt(POLISH);
+
+      expect(search.asks).toEqual([
+        expect.objectContaining({
+          name: `pattern-${pattern.value}`,
+          requestedBy: null,
+          from: 1,
+        }),
+      ]);
+      expect(
+        firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        ),
+      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
+
+      await turnedOff(search.id);
+    } finally {
+      await searchingByItself(false);
+    }
+  }, 300_000);
+
+  it('leaves a station pattern waiting with why when the station refuses the search it asked for by itself', async () => {
+    await searchingByItself();
+
+    try {
+      await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
+      await freshRequests(POLISH);
+      const running = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+
+      await drained(() => ({ score: 2, cost: 0.1 }));
+      expect(await replayEnded(running.seedReplayId)).toBe('finished');
+      await leasedSearchRun(running.id, 1);
+
+      const pattern = await surfacedStationPattern(POLISH);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      expect(
+        firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        ),
+      ).toMatchObject({
+        state: 'surfaced',
+        searchClaimedAt: null,
+        searchRefusalReason:
+          'A search of the station is running and takes no more candidates.',
+      });
+
+      await turnedOff(running.id);
+    } finally {
+      await searchingByItself(false);
+    }
   }, 300_000);
 
   it('replays a change that joined a running search before the ceiling ends that search', async () => {

@@ -143,22 +143,35 @@ const searched = (
     const proposed: Replay[] = [];
 
     search = search.queueRun(run);
-    for (let each = 0; each < budget.perIteration; each += 1) {
+    for (let each = 0; search.fundedProposals(null) > 0; each += 1) {
       const name = `c${iteration.number}-${each}`;
-      const replay = started(
-        search,
-        `replay_${name}`,
-        `candidate_${name}`,
-        search.ceilingSplit.searchReplay,
-        search.split.searchedRuns,
+      const replayId = ReplayId.of(`replay_${name}`);
+
+      search = search.acceptProposal(
+        run,
+        {
+          candidateId: CandidateId.of(`candidate_${name}`),
+          name: CandidateName.searched(name),
+          replayId,
+        },
+        null,
       );
 
-      search = search.acceptProposal(run, {
-        candidateId: CandidateId.of(`candidate_${name}`),
-        name: CandidateName.searched(name),
-        replayId: replay.id,
-      });
-      proposed.push(replayed(replay, budget.concurrency, priced));
+      const terms = present(search.plannedReplay(replayId, null));
+
+      proposed.push(
+        replayed(
+          started(
+            search,
+            replayId.value,
+            `candidate_${name}`,
+            terms.ceiling,
+            terms.runSubset ?? undefined,
+          ),
+          budget.concurrency,
+          priced,
+        ),
+      );
     }
     search = search
       .recordRunEnd(run, { failed: false, started: true }, later(4), runIds)
@@ -187,13 +200,16 @@ const searched = (
       later(6),
     );
     for (const heldOut of search.heldOut) {
+      const terms = present(
+        search.plannedReplay(heldOut.replay.replayId, null),
+      );
       const replay = replayed(
         started(
           search,
           heldOut.replay.replayId.value,
           heldOut.candidateId.value,
-          search.ceilingSplit.heldOutReplay,
-          search.split.heldOutRuns,
+          terms.ceiling,
+          terms.runSubset ?? undefined,
         ),
         budget.concurrency,
         priced,
@@ -223,6 +239,7 @@ const BUDGETS = [
 describe('a search’s ceiling', () => {
   it.for(BUDGETS)(
     'is never passed in $iterations iterations of $perIteration replays while each replay run and agent run costs at most its share, unpriced ones charged in full',
+    { timeout: 20_000 },
     (budget) => {
       const share = aSearch({ set: SET, budget }).ceilingSplit;
 
