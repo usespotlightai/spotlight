@@ -3913,7 +3913,7 @@
     },
     "/teams/{teamId}/tasks/{taskId}/messages": {
       "post": {
-        "description": "For a task with no run at its station, for example because its agent could not start. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
+        "description": "For a task with no run at its station, for example because its agent could not start, or whose run waits on a person’s answer. The message joins the trail at the task’s station. It answers or drives as a message to a run there does, so a run waiting on an answer takes it up, but it never puts the task on hold, and Spotlight tries to start the station’s agent again. When it still cannot, the message stays and runNotStarted says why.",
         "operationId": "sendTaskMessage",
         "parameters": [
           {
@@ -3966,7 +3966,7 @@
             "description": "No such task for this caller"
           },
           "409": {
-            "description": "The message answers a question that another person is the assignee of"
+            "description": "The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)"
           }
         },
         "summary": "Send a message to a task at the station it stands at",
@@ -12678,6 +12678,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13066,6 +13067,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13403,6 +13405,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"
@@ -13790,6 +13793,7 @@
               "waits-for-chat",
               "message",
               "awaits-another",
+              "awaits-decision",
               "moved-on",
               "not-acting",
               "not-on-team"

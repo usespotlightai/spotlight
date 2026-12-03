@@ -2,17 +2,21 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import type {
+  SendTaskMessageCommand,
+  TaskMessageSent,
+} from '@work/application/commands/send-task-message.command';
 import type { DraftSending } from '@work/application/services/draft-sending.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { LineLoader } from '@work/application/services/line-loader.service';
 import type { MessageSending } from '@work/application/services/message-sending.service';
+import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 
 export class SendTaskMessageHandler implements CommandHandlerPort<
   SendTaskMessageCommand,
-  void
+  TaskMessageSent
 > {
   constructor(
     private readonly tasks: TaskRepository,
@@ -23,7 +27,7 @@ export class SendTaskMessageHandler implements CommandHandlerPort<
     private readonly sending: MessageSending,
   ) {}
 
-  async execute(command: SendTaskMessageCommand): Promise<void> {
+  async execute(command: SendTaskMessageCommand): Promise<TaskMessageSent> {
     try {
       const unknown = () => new UnknownTaskError(command.taskId);
       const task = await this.tasks.find(TaskId.of(command.taskId));
@@ -61,7 +65,13 @@ export class SendTaskMessageHandler implements CommandHandlerPort<
         ),
       );
       await this.drafts.announce(task.id, next, command.body);
+
+      return { kind: 'sent' };
     } catch (error) {
+      if (error instanceof RunAwaitsDecisionError) {
+        return { kind: 'awaits-decision', runId: error.runId };
+      }
+
       rethrowAsApplicationError(error);
     }
   }

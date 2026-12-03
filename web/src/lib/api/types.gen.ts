@@ -4082,7 +4082,7 @@ export type TaskResponseDto = {
   /**
    * What a message from you to the task does. A message to the task puts nothing on hold, so it is never holds, not-on-team or moved-on. answer: it answers the open question. drives: it drives the next turn while a person holds the task. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message, and starts a run that did not start. awaits-another: it is refused, because the question waits for another person. not-acting: it is refused, because you do not act on the tasks of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether the line finished the task. A message to a finished task sends it back to its station, unless it finished at the completed station.
    */
@@ -4233,7 +4233,7 @@ export type TeamRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -4349,7 +4349,7 @@ export type LatestRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -4493,7 +4493,7 @@ export type TaskRunResponseDto = {
   /**
    * What a message from you does here. answer: it answers the question the task waits on. drives: it drives the next turn while a person holds the task. holds: it puts the task on hold and assigns it to you, and stops a run that is in progress. reopens: it sends the finished task back to its station, where a run starts again if an agent works there. waits-for-chat: it goes to the agent chat that holds the task, and the chat takes it up at once. The station agent reads it once the task is handed back to the line. message: it adds a message. awaits-another: it is refused, because the question waits for another person. moved-on: it is refused, because the task has left the station of the run. not-acting: it is refused, because you do not act on the tasks of the team. not-on-team: it is refused, because it puts the task on hold and you are not a member of the team.
    */
-  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'moved-on' | 'not-acting' | 'not-on-team';
+  yourMessage: 'answer' | 'drives' | 'holds' | 'reopens' | 'waits-for-chat' | 'message' | 'awaits-another' | 'awaits-decision' | 'moved-on' | 'not-acting' | 'not-on-team';
   /**
    * Whether you may stop it while it is in progress: it works at a station of its task, and you act on the tasks of the team
    */
@@ -19035,7 +19035,7 @@ export type SendTaskMessageErrors = {
    */
   404: unknown;
   /**
-   * The message answers a question that another person is the assignee of
+   * The message answers a question that another person is the assignee of, or the task’s run waits on a decision, such as an approval, that a message cannot give (type urn:spotlight:problem:run-awaits-decision)
    */
   409: unknown;
 };

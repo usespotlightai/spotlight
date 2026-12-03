@@ -39,6 +39,12 @@ not finish at the end of its line while all its pull requests in a repository
 were closed without merging, so open a new one there before you hand it over
 as done.
 
+A task is done when its pull request merges. Where it was agreed to split
+the task, and this pull request does only part of it, name the rest with
+`--rest "<the rest, in a line>"`, as in `--rest "Add the time zone flag to the CLI"`.
+Spotlight proposes the rest as a task blocked by this one, for a person to
+create. Without it, nothing is left to do the rest once this one merges.
+
 Without `--repository`, it changes the task's first pull request. Without
 `--body`, the body stays as it is. Call it again when the branch changes what
 the description says, so that the description stays true.

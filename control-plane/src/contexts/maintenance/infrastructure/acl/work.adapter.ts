@@ -39,6 +39,11 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
       }
     : null;
 
+// A message, or an answer in words to what an agent asked, which often asks for a change; a decision on an approval says nothing.
+const saysSomething = (note: HistoryNote): boolean =>
+  note.kind === 'message' ||
+  (note.kind === 'answered' && note.form === 'words');
+
 const correctedRunOf = (run: AgentRun | null): CorrectedRun | null =>
   run
     ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
@@ -118,7 +123,7 @@ export class Work implements WorkPort {
   async message(taskId: TaskId, position: number): Promise<PersonNote | null> {
     const note = await this.history.note(taskId, position);
 
-    return note?.kind === 'message' ? personNoteOf(note) : null;
+    return note && saysSomething(note) ? personNoteOf(note) : null;
   }
 
   async personNoteAt(

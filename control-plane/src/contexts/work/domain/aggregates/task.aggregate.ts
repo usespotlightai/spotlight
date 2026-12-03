@@ -70,6 +70,7 @@ import {
 } from '@work/domain/exceptions/not-on-the-team-asked.error';
 import { NothingSaidError } from '@work/domain/exceptions/nothing-said.error';
 import { ReopenedByNobodyError } from '@work/domain/exceptions/reopened-by-nobody.error';
+import { RunAwaitsDecisionError } from '@work/domain/exceptions/run-awaits-decision.error';
 import { StaleTaskRevisionError } from '@work/domain/exceptions/stale-task-revision.error';
 import { TaskBlockedError } from '@work/domain/exceptions/task-blocked.error';
 import { TaskNotReopenableError } from '@work/domain/exceptions/task-not-reopenable.error';
@@ -1816,10 +1817,12 @@ export class Task extends EventRecorder {
   }
 
   private addressOf(by: RunId | null, at: StationId | null): MessageAddress {
+    if (by === null && at === null) {
+      return MessageEffect.toTask(this.messagedOn(null));
+    }
+
     return MessageEffect.addressTo(
-      by === null && at === null
-        ? null
-        : { current: by !== null && this.hasCurrentRun(by), stationId: at },
+      { current: by !== null && this.hasCurrentRun(by), stationId: at },
       this.stationId,
     );
   }
@@ -1894,6 +1897,10 @@ export class Task extends EventRecorder {
       throw new InvalidTaskTransitionError(
         `Task ${this.id.value} is put on hold by a message here.`,
       );
+    }
+
+    if (outcome === 'awaits-decision' && this.currentRunId) {
+      throw new RunAwaitsDecisionError(this.id.value, this.currentRunId.value);
     }
 
     const withMessage = this.addMessage(newNote);

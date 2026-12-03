@@ -1390,6 +1390,7 @@ describe('DispatchTask, the tools a run is told about', () => {
       'title',
       'body',
       'repository',
+      'rest',
     ]);
     expect(providedRequested).toEqual(['pull-request']);
   });

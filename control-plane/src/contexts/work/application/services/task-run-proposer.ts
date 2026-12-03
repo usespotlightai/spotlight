@@ -17,7 +17,13 @@ import type { TaskProposalSetRepository } from '@work/domain/repositories/task-p
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ProposalList } from '@work/domain/services/proposal-list';
 import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
-import { PROPOSE_TASK } from '@work/domain/value-objects/built-in-tools';
+import {
+  PROPOSE_TASK,
+  PULL_REQUEST,
+} from '@work/domain/value-objects/built-in-tools';
+import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
+import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
+import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
 export class TaskRunProposer {
   constructor(
@@ -65,9 +71,7 @@ export class TaskRunProposer {
       task.attachmentsOf(request.attach),
       (place) => `${copied}-${place}`,
     );
-    const propose = async (
-      current: TaskProposalSet,
-    ): Promise<TaskProposalSet> => {
+    const proposed = await this.saved(task, set, async (current) => {
       const next = current.propose({
         by: task,
         runId,
@@ -83,12 +87,6 @@ export class TaskRunProposer {
       });
       await this.proposalSets.save(next);
       return next;
-    };
-    const proposed = await propose(set).catch(async (error: unknown) => {
-      if (error instanceof TaskProposalVersionConflictError) {
-        return propose(await this.setOf(task));
-      }
-      throw error;
     });
 
     return {
@@ -96,6 +94,69 @@ export class TaskRunProposer {
       blockedByTasks,
       next: 'A person decides whether to create it. Carry on and hand over as usual, and do not wait for it.',
     };
+  }
+
+  /** Proposes the rest of the task, which one of its pull requests leaves for another, as a task blocked by this one. */
+  async proposeRest(
+    { runId, taskId, stationId }: TaskToolContext,
+    rest: { readonly title: TaskTitle; readonly pullRequest: string },
+  ): Promise<number> {
+    const task = await this.tasks.find(taskId);
+    const line = task && (await this.lines.findByStation(task.stationId));
+
+    if (!task || !line) {
+      throw new UnknownTaskError(taskId.value);
+    }
+
+    const set = await this.setOf(task);
+
+    set.assertProposableBy(task, runId);
+
+    const blockedByTasks = await ProposalRequests.openTasksAmong(
+      PULL_REQUEST,
+      { tasks: this.tasks, lines: this.lines },
+      { workspaceId: task.workspaceId, teamId: line.teamId },
+      [task.id],
+    );
+    const placement = ProposalPlacement.of({
+      lineId: line.id,
+      stationId: line.stationAt(stationId) ? stationId : task.stationId,
+    });
+
+    return this.saved(task, set, async (current) => {
+      const already = current.numberTitled(rest.title);
+
+      if (already !== null) {
+        return already;
+      }
+
+      const next = current.propose({
+        by: task,
+        runId,
+        placement,
+        title: rest.title,
+        description: TaskDescription.restOf(task.title, rest.pullRequest),
+        base: null,
+        blockedByTasks,
+        at: this.clock.now(),
+      });
+      await this.proposalSets.save(next);
+
+      return next.nextNumber - 1;
+    });
+  }
+
+  private async saved<T>(
+    task: Task,
+    set: TaskProposalSet,
+    attempt: (current: TaskProposalSet) => Promise<T>,
+  ): Promise<T> {
+    return attempt(set).catch(async (error: unknown) => {
+      if (error instanceof TaskProposalVersionConflictError) {
+        return attempt(await this.setOf(task));
+      }
+      throw error;
+    });
   }
 
   private async setOf(task: Task): Promise<TaskProposalSet> {

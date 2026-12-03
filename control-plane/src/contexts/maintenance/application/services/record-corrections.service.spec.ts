@@ -3,8 +3,14 @@ import type {
   LinesPort,
   MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
-import type { PeoplePort } from '@maintenance/application/ports/people.port';
-import type { WorkPort } from '@maintenance/application/ports/work.port';
+import type {
+  PeoplePort,
+  TeamViewer,
+} from '@maintenance/application/ports/people.port';
+import type {
+  PersonNote,
+  WorkPort,
+} from '@maintenance/application/ports/work.port';
 import {
   AGENT_PUSH_KEPT_WITHIN_MS,
   type AgentPush,
@@ -24,6 +30,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -78,6 +85,7 @@ const recording = (
     now?: Date;
     trigger?: RunTrigger;
     handoverNote?: string | null;
+    note?: PersonNote | null;
   } = {},
 ) => {
   const added: Correction[] = [];
@@ -95,6 +103,7 @@ const recording = (
         pullRequests: [],
       }),
       pushedHead: async () => (over.pushedHead ?? (() => null))(),
+      message: async () => over.note ?? null,
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
         lineId: LINE,
@@ -125,7 +134,9 @@ const recording = (
               at: AT,
             })),
     }),
-    partial<PeoplePort>({}),
+    partial<PeoplePort>({
+      viewerOf: async () => partial<TeamViewer>({}),
+    }),
     partial<LinesPort>({
       line: async () =>
         partial<MaintainedLine>({
@@ -448,6 +459,37 @@ describe('recording what a reviewing agent sent back as a correction', () => {
     const { service, added } = recording({ handoverNote: '  ' });
 
     await service.passed(SENT_BACK);
+
+    expect(added).toEqual([]);
+  });
+});
+
+describe('recording what a person writes on a task as a correction', () => {
+  const NOTE: PersonNote = {
+    position: 3,
+    voice: 'person',
+    author: UserId.of('user_1'),
+    text: 'Write it as the glossary says: run, not job',
+    at: AT,
+  };
+
+  it.each(['message', 'answered'])(
+    'records a %s, so the classifier decides whether it corrects the agent (R8-7)',
+    async (kind) => {
+      const { service, added } = recording({ note: NOTE });
+
+      await service.noted(TASK, 3, kind);
+
+      expect(added.map((each) => [each.key, each.text])).toEqual([
+        ['note:3', NOTE.text],
+      ]);
+    },
+  );
+
+  it('leaves out a note of any other kind', async () => {
+    const { service, added } = recording({ note: NOTE });
+
+    await service.noted(TASK, 3, 'passed');
 
     expect(added).toEqual([]);
   });

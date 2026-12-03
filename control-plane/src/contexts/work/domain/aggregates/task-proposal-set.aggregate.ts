@@ -85,6 +85,14 @@ export class TaskProposalSet extends EventRecorder {
     }));
   }
 
+  /** The number of the proposal with this title, whatever became of it. */
+  numberTitled(title: TaskTitle): number | null {
+    return (
+      this.proposals.find(({ proposal }) => proposal.title.equals(title))
+        ?.number ?? null
+    );
+  }
+
   get nextNumber(): number {
     return this.entries.length + 1;
   }

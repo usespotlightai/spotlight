@@ -11,6 +11,7 @@ export const TASK_HISTORY = Symbol('TASK_HISTORY');
 export interface HistoryNote {
   readonly position: number;
   readonly kind: string;
+  readonly form: string;
   readonly voice: 'station' | 'person' | 'world';
   readonly author: UserId | null;
   readonly text: string;
