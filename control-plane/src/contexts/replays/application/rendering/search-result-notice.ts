@@ -7,6 +7,7 @@ import type {
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
 import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
+import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { SearchPickDecline } from '@replays/domain/value-objects/search-pick';
@@ -394,6 +395,25 @@ export const SearchResultWording = {
     return !end.replayed && first !== undefined
       ? `Spotlight did not replay the candidate: ${first}.`
       : DECLINES[end.reason];
+  },
+
+  // Why the config pull request of a search's pick ended without a merge: a person or Spotlight closed it, or Spotlight could not open it.
+  pullRequestEnded(
+    url: string | null,
+    end: ConfigPullRequestCloseReason | { readonly failure: string },
+  ): string {
+    const named =
+      url === null
+        ? 'the config pull request'
+        : `the config pull request ${url}`;
+
+    if (typeof end === 'object') {
+      return `Spotlight could not open ${named}: ${end.failure}`;
+    }
+
+    return end === 'stale'
+      ? `The config of the station changed while ${named} was open, so Spotlight closed it.`
+      : `A person closed ${named} without merging it.`;
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

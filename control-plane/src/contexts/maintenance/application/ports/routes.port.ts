@@ -1,5 +1,6 @@
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -33,9 +34,30 @@ export interface SearchWithdrawal {
   readonly patternIds: readonly PatternId[];
 }
 
+// How a merged config change was undone: by a revert pull request, or by an apply that brought back the config it was based on, when by is null.
+interface SearchChangeRevert {
+  readonly at: Date;
+  readonly by: PullRequestUrl | null;
+  readonly reason: string | null;
+}
+
+// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why.
+export type SearchPullRequest =
+  | { readonly state: 'open' }
+  | {
+      readonly state: 'merged';
+      readonly url: PullRequestUrl;
+      readonly repository: string;
+      readonly path: string;
+      readonly mergedAt: Date;
+      readonly revert: SearchChangeRevert | null;
+    }
+  | { readonly state: 'closed'; readonly reason: string };
+
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
-  | { readonly state: 'searching' | 'proposed' | 'gone' }
+  | { readonly state: 'searching' | 'gone' }
+  | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
   | { readonly state: 'ended'; readonly reason: string };
 
 type MemoryCitation =

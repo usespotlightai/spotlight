@@ -6,19 +6,52 @@ import type {
   RouteOutcome,
   SearchAsk,
   SearchProgress,
+  SearchPullRequest,
   SearchRoute,
   SearchWithdrawal,
 } from '@maintenance/application/ports/routes.port';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
-import type { StationSearchRequestsPort } from '@replays/application/ports/station-search-requests.port';
+import type {
+  StationSearchPullRequest,
+  StationSearchRequestsPort,
+} from '@replays/application/ports/station-search-requests.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 
 const candidateNameOf = (route: { readonly patternId: PatternId }): string =>
   `pattern-${route.patternId.value}`
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
     .slice(0, 63);
+
+const pullRequestOf = (
+  pullRequest: StationSearchPullRequest,
+): SearchPullRequest => {
+  switch (pullRequest.state) {
+    case 'open':
+      return { state: 'open' };
+    case 'closed':
+      return { state: 'closed', reason: pullRequest.reason };
+    case 'merged': {
+      const { revert } = pullRequest;
+
+      return {
+        state: 'merged',
+        url: PullRequestUrl.of(pullRequest.url),
+        repository: pullRequest.repository,
+        path: pullRequest.path,
+        mergedAt: pullRequest.mergedAt,
+        revert: revert && {
+          at: revert.at,
+          by: nonEmpty(revert.by) ? PullRequestUrl.of(revert.by) : null,
+          reason: revert.reason,
+        },
+      };
+    }
+  }
+};
 
 export class Routes implements RoutesPort {
   constructor(
@@ -50,9 +83,18 @@ export class Routes implements RoutesPort {
       name: candidateNameOf(ask),
     });
 
-    return progress.state === 'ended'
-      ? { state: 'ended', reason: progress.reason }
-      : { state: progress.state };
+    switch (progress.state) {
+      case 'ended':
+        return { state: 'ended', reason: progress.reason };
+      case 'proposed':
+        return {
+          state: 'proposed',
+          pullRequest: pullRequestOf(progress.pullRequest),
+        };
+      case 'searching':
+      case 'gone':
+        return { state: progress.state };
+    }
   }
 
   withdraw(withdrawal: SearchWithdrawal): Promise<void> {

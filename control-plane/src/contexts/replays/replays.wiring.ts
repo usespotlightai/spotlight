@@ -1600,13 +1600,27 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: STATION_SEARCH_REQUESTS,
-    inject: [StationChangeTests, DrizzleSearchRepository, CLOCK, TRANSACTION],
+    inject: [
+      StationChangeTests,
+      DrizzleSearchRepository,
+      DrizzleConfigPullRequestRepository,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
       tests: StationChangeTests,
       searches: DrizzleSearchRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
       clock: ClockPort,
       transaction: TransactionPort,
-    ) => new StationSearchRequests(tests, searches, clock, transaction),
+    ) =>
+      new StationSearchRequests(
+        tests,
+        searches,
+        pullRequests,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: TestStationChange,

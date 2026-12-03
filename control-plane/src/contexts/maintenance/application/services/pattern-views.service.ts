@@ -21,6 +21,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import {
   type CorrectionEvidence,
   type Pattern,
+  type PatternFixRevert,
   READY_AT,
   RESOLVED_AFTER_MS,
   type UsageEvidence,
@@ -51,6 +52,22 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+// An apply that undid a config change names no revert, so the link is the change it undid.
+const revertLinkOf = (
+  revert: PatternFixRevert,
+): { pullRequest: string; number: number | null } => {
+  const link = revert.by ?? revert.fix;
+
+  if (!link) {
+    throw new InconsistentStateError(
+      'pattern',
+      'names neither the revert nor the fix',
+    );
+  }
+
+  return { pullRequest: link.value, number: link.number };
+};
 
 const findingOf = (finding: UsageFinding): UsageFindingDto => ({
   proposal: finding.proposal,
@@ -368,8 +385,7 @@ export class PatternViews {
       fixRevert: pattern.fixRevert
         ? {
             at: pattern.fixRevert.at.toISOString(),
-            pullRequest: pattern.fixRevert.by.value,
-            number: pattern.fixRevert.by.number,
+            ...revertLinkOf(pattern.fixRevert),
             reason: pattern.fixRevert.reason,
             fix: pattern.fixRevert.fix?.value ?? null,
             fixNumber: pattern.fixRevert.fix?.number ?? null,

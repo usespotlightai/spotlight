@@ -4,6 +4,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import type { SearchStopReason } from '@replays/domain/value-objects/search-stop-reason';
@@ -12,6 +13,14 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NAME = 'pattern-dd14b3fe';
+
+const SEARCH = SearchId.of('search_1');
+
+const PROPOSED = {
+  state: 'proposed',
+  searchId: SEARCH,
+  candidateId: CandidateId.of('cand_x'),
+};
 
 const requestNamed = (name: string) =>
   SearchRequest.of({
@@ -48,6 +57,7 @@ const aSearch = (shape: Shape): Search => {
   );
 
   return partial<Search>({
+    id: SEARCH,
     startedAt: shape.startedAt ?? new Date('2026-11-30T01:00:00.000Z'),
     isActive: shape.isActive ?? false,
     awaitsPick: shape.awaitsPick ?? false,
@@ -74,7 +84,7 @@ describe('the progress of a candidate asked of a station search', () => {
     });
   });
 
-  it('proposed a change once the search picked a candidate', () => {
+  it('proposed a change once the search picked a candidate, and names the search and its pick', () => {
     expect(
       progressOf([
         aSearch({
@@ -82,7 +92,7 @@ describe('the progress of a candidate asked of a station search', () => {
           stopReason: 'iterations-spent',
         }),
       ]),
-    ).toEqual({ state: 'proposed' });
+    ).toEqual(PROPOSED);
   });
 
   it('ended without a change when the search picked none, and says whether it replayed the candidate', () => {
@@ -164,7 +174,7 @@ describe('the progress of a candidate asked of a station search', () => {
           stopReason: 'iterations-spent',
         }),
       ]),
-    ).toEqual({ state: 'proposed' });
+    ).toEqual(PROPOSED);
     expect(progressOf([aSearch({ asks: ['pattern-other'] })])).toEqual({
       state: 'gone',
     });
