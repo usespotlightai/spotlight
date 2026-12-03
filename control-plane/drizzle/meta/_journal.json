@@ -596,6 +596,55 @@
       "when": 1796307349434,
       "tag": "20261203141549_pattern_canary_verdict",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1796310193617,
+      "tag": "20261203150313_lessons_store",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796312545810,
+      "tag": "20261203154225_canary_horizon",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796314799555,
+      "tag": "20261203161959_gate_control_underpowered",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796316533833,
+      "tag": "20261203164853_dop_6_7_9_detection_schedule_slots_hand_back",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796317315408,
+      "tag": "20261203170155_pattern_search_retry",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796318517307,
+      "tag": "20261203172157_canary_pattern_unclear",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796320399943,
+      "tag": "20261203175319_b6_prospective_gate_tasks",
+      "breakpoints": true
     }
   ]
 }

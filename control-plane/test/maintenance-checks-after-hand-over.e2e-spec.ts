@@ -329,6 +329,7 @@ beforeAll(async () => {
     files: false,
     searches: false,
     maxOpen: 1,
+    searchMaxOpen: 1,
     needsStation: false,
     station,
     stations: [station],

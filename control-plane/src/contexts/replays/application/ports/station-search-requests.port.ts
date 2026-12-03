@@ -17,9 +17,15 @@ export interface SearchedPattern {
   // The per-run signal as maintenance registered it; replays keep it and hand it back to score runs.
   readonly code: string;
   readonly shows: string;
-  readonly gate: 'yes' | 'conditional';
+  readonly gate: 'yes' | 'conditional' | 'no';
   readonly tasks: readonly string[];
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  // replay: a seed replay of its tasks decides whether replay can prove a fix; canary: none can, so the search proposes one change for a canary.
+  readonly proof?: 'replay' | 'canary';
+  // Its fix removes the skills it names, as for a skill never used.
+  readonly removesSkills?: boolean;
+  // How often it came lately: the tasks it was found on, over how many days.
+  readonly recent?: { readonly tasks: number; readonly days: number } | null;
 }
 
 export type StationSearchRequestOutcome =
@@ -40,11 +46,10 @@ interface StationSearchRevert {
   readonly reason: string | null;
 }
 
-// How the newest canary of the pull request ended, once it passed or failed.
+// What the newest canary of the pull request said of the pattern: the change helped it, hurt the station, or ended before the pattern clearly went down, and how sure that is.
 interface StationSearchCanary {
-  readonly passed: boolean;
-  // How it read the pattern the search was asked for: on its per-run signal, on corrections of the runs, or not at all.
-  readonly patternFrom: 'signal' | 'corrections' | null;
+  readonly verdict: 'helped' | 'hurt' | 'inconclusive';
+  readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }
 
@@ -69,6 +74,8 @@ export type StationSearchPullRequest = (
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change and where its pull request is, or ended without one, and why. Gone when no search holds the candidate.
 export type StationSearchProgress =
   | { readonly state: 'searching' | 'gone' }
+  // It found candidates and waits, holding nothing, for new tasks the pattern shows on to prove them on.
+  | { readonly state: 'waiting'; readonly reason: string }
   | {
       readonly state: 'proposed';
       readonly pullRequest: StationSearchPullRequest;
@@ -77,7 +84,8 @@ export type StationSearchProgress =
   | {
       readonly state: 'ended';
       readonly reason: string;
-      readonly waitsFor: 'team' | 'canary';
+      // Retry: the search stopped without a verdict, such as a person's stop, so the pattern may be searched again later.
+      readonly waitsFor: 'team' | 'canary' | 'retry';
     };
 
 // Candidates asked for by name at a station whose asker no longer waits for them.

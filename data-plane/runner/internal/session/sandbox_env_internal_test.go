@@ -51,7 +51,7 @@ func TestWhatGoesToSpotlightBesideTheJournalIsRedacted(t *testing.T) {
 	})
 	_, _ = journal.AskPermission(t.Context(), "run_1", protocol.PermissionRequest{Title: "curl secret-value", Input: json.RawMessage(`{"command":"curl secret-value"}`)})
 	_, _ = journal.Remember(t.Context(), "run_1", protocol.RememberRequest{Body: "the key is secret-value"})
-	_ = journal.ReplyToReviewComment(t.Context(), "run_1", protocol.ReviewCommentReply{Body: "used secret-value"})
+	_, _ = journal.ReplyToReviewComment(t.Context(), "run_1", protocol.ReviewCommentReply{Body: "used secret-value"})
 	_, _ = journal.RecallMemories(t.Context(), "run_1", "where secret-value is")
 	_, _ = journal.RecallMemory(t.Context(), "run_1", "secret-value")
 	_, _ = journal.Trace(t.Context(), "run_1", "secret-value")
@@ -142,9 +142,9 @@ func (s *sentToSpotlight) Remember(_ context.Context, _ string, remembered proto
 	return nil, nil
 }
 
-func (s *sentToSpotlight) ReplyToReviewComment(_ context.Context, _ string, reply protocol.ReviewCommentReply) error {
+func (s *sentToSpotlight) ReplyToReviewComment(_ context.Context, _ string, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 	s.Replied = reply
-	return nil
+	return protocol.ReviewCommentReplied{}, nil
 }
 
 func TestARedactedErrorStillSaysTheRunWasLost(t *testing.T) {

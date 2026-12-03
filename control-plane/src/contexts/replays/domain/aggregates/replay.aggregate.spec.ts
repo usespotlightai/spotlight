@@ -361,6 +361,42 @@ describe('Replay', () => {
     });
   });
 
+  describe('replaying some tasks first', () => {
+    it('puts the given tasks first, and hands out their paired repeats before any other task (DOP-10)', () => {
+      const set = aSet(5);
+      const last = set.entries.slice(3).map((each) => each.taskId);
+      const replay = Replay.start({
+        id: ReplayId.of('replay_first'),
+        set: set.snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(30, 'USD'),
+        repeats: 3,
+        searchId: SEARCH,
+        firstTasks: last,
+        at: NOW,
+        by: BY,
+      });
+
+      expect(replay.originals.slice(0, 2)).toEqual(
+        set.entries.slice(3).map((each) => each.runId),
+      );
+
+      const handedOut = reserved(replay, 4).entries.filter(
+        (each) => each.run !== null,
+      );
+
+      expect(handedOut.map((each) => [each.taskId.value, each.repeat])).toEqual(
+        [
+          [last[0].value, 1],
+          [last[1].value, 1],
+          [last[0].value, 2],
+          [last[1].value, 2],
+        ],
+      );
+    });
+  });
+
   describe('wanting a baseline', () => {
     it('says it wants one under a reserved id, against the live config, with the terms decided for it', () => {
       const replay = Replay.start({

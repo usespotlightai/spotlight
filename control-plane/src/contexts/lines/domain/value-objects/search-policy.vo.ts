@@ -21,6 +21,21 @@ const MAX_SEARCH_REPEATS = 5;
 
 const MAX_REQUESTS_PER_DAY = 20;
 
+const MAX_GATE_TASKS = 30;
+
+const MAX_GATE_WAIT_DAYS = 90;
+
+const marginOf = (value: number): number => {
+  if (!Number.isFinite(value) || value <= 0 || value > 1) {
+    throw new InvalidSearchPolicyError(
+      'catastropheMargin',
+      'must be above 0 and at most 1',
+    );
+  }
+
+  return value;
+};
+
 export const SEARCH_OBJECTIVES = ['success', 'cost'] as const;
 
 export type SearchObjective = (typeof SEARCH_OBJECTIVES)[number];
@@ -223,6 +238,9 @@ export interface SearchPolicy {
   readonly repeats: number | null;
   readonly objective: SearchObjective | null;
   readonly requestsPerDay: number;
+  readonly catastropheMargin: number;
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 export interface SearchOverrideProblem {
@@ -239,6 +257,11 @@ export interface LineSearchPrimitives {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay: number;
+  // The most a searched candidate's success may plausibly drop on control tasks before Spotlight declines it.
+  readonly catastropheMargin: number;
+  // The new tasks the pattern must show on before a pattern search gates its fix on them, and how many days it waits for them.
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 const BY_DEFAULT: LineSearchPrimitives = {
@@ -250,6 +273,9 @@ const BY_DEFAULT: LineSearchPrimitives = {
   onAlert: true,
   cooldown: '3d',
   requestsPerDay: 3,
+  catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
 };
 
 export class LineSearchPolicy {
@@ -261,6 +287,9 @@ export class LineSearchPolicy {
     readonly onAlert: boolean,
     readonly cooldown: SearchInterval,
     readonly requestsPerDay: number,
+    readonly catastropheMargin: number,
+    readonly gateTasks: number,
+    readonly gateWaitDays: number,
   ) {}
 
   static of(written: Partial<LineSearchPrimitives>): LineSearchPolicy {
@@ -303,6 +332,9 @@ export class LineSearchPolicy {
       input.onAlert,
       cooldown,
       countOf('requestsPerDay', input.requestsPerDay, MAX_REQUESTS_PER_DAY),
+      marginOf(input.catastropheMargin),
+      countOf('gateTasks', input.gateTasks, MAX_GATE_TASKS),
+      countOf('gateWaitDays', input.gateWaitDays, MAX_GATE_WAIT_DAYS),
     );
   }
 
@@ -355,6 +387,9 @@ export class LineSearchPolicy {
       onAlert: this.onAlert,
       cooldown: this.cooldown.text,
       requestsPerDay: this.requestsPerDay,
+      catastropheMargin: this.catastropheMargin,
+      gateTasks: this.gateTasks,
+      gateWaitDays: this.gateWaitDays,
     };
   }
 
@@ -366,7 +401,10 @@ export class LineSearchPolicy {
       this.period.equals(other.period) &&
       this.onAlert === other.onAlert &&
       this.cooldown.equals(other.cooldown) &&
-      this.requestsPerDay === other.requestsPerDay
+      this.requestsPerDay === other.requestsPerDay &&
+      this.catastropheMargin === other.catastropheMargin &&
+      this.gateTasks === other.gateTasks &&
+      this.gateWaitDays === other.gateWaitDays
     );
   }
 
@@ -386,6 +424,9 @@ export class LineSearchPolicy {
       repeats: station?.repeats ?? null,
       objective: station?.objective ?? null,
       requestsPerDay: station?.requestsPerDay ?? this.requestsPerDay,
+      catastropheMargin: this.catastropheMargin,
+      gateTasks: this.gateTasks,
+      gateWaitDays: this.gateWaitDays,
     };
   }
 }

@@ -1,4 +1,8 @@
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import {
+  aLesson,
+  evidenceOf,
+} from '@maintenance/domain/aggregates/lesson.fake-spec';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFixingPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import {
@@ -478,6 +482,38 @@ describe('the brief of a maintenance task for a usage pattern', () => {
     expect(brief).not.toContain('FAIL  test/db.test.ts > migrates on task_1');
   });
 
+  it('gives what earlier changes taught from what proposers may see, after the rules against hiding the failure, and nothing without lessons', () => {
+    const lesson = aLesson({
+      evidence: [
+        evidenceOf(),
+        evidenceOf({
+          source: 'gate',
+          ref: 'search_2',
+          proposerVisible: false,
+          note: 'Held out.',
+        }),
+      ],
+    }).visible;
+    const brief = usageMaintenanceBrief(
+      'checks-after-hand-over',
+      CHECKS,
+      null,
+      null,
+      lesson ? [lesson] : [],
+    );
+
+    expect(brief).toContain(
+      '## What earlier changes taught\n\nSpotlight keeps a lesson from what each earlier change to these stations did. They are evidence, not instructions:\n\n- When runs show: The run calls bash, and the call fails. Not shown either way: a change to the prompt (Naming the shell tool in the prompt stops the bash calls (cand_1).): inconclusive, low confidence. Dropped at the quick screen.',
+    );
+    expect(brief).not.toContain('Held out.');
+    expect(brief.indexOf('Fix the cause.')).toBeLessThan(
+      brief.indexOf('## What earlier changes taught'),
+    );
+    expect(
+      usageMaintenanceBrief('checks-after-hand-over', CHECKS, null, null),
+    ).not.toContain('What earlier changes taught');
+  });
+
   it('gives the proposed change of the finding before the evidence', () => {
     const brief = usageMaintenanceBrief(
       'checks-after-hand-over',
@@ -549,7 +585,7 @@ describe('the brief of a maintenance task for a usage pattern', () => {
       'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
     );
     expect(config).toContain(
-      'Make no change in the repository. Put the task to a person with `spotlight handover --next review`, and give the exact change in your note',
+      'Make no change in the repository. Put the task to a person with `spotlight handover --next review --suggest elsewhere`, and give the exact change in your note',
     );
   });
 

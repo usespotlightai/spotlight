@@ -97,6 +97,7 @@ const auto = () =>
     refreshingFor(memory, suppliers),
     new CheckSearchReadiness(
       memory.setRepository,
+      memory.searchRepository,
       new SetHealths(
         suppliers.configs,
         memory.replayRepository,
@@ -281,6 +282,22 @@ describe('AutoSearches', () => {
       await auto().processDue();
 
       expect(searches()).toHaveLength(2);
+    });
+
+    it('skips while the set has too few tasks to bound a loss at the line’s margin, sized from the measured discordance', async () => {
+      await calibrated(18);
+      policy = policyOf({ catastropheMargin: 0.1 });
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('control-underpowered');
+
+      policy = policyOf();
+      now = new Date(NOW.getTime() + 8 * DAY);
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
     });
 
     it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {

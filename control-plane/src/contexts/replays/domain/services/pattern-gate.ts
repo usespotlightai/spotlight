@@ -1,0 +1,197 @@
+import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
+import { signTestOf } from '@replays/domain/services/sign-test';
+import type {
+  PatternGate,
+  SignTally,
+} from '@replays/domain/value-objects/candidate-proof';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+
+// The tasks a tally counts: the pattern's own, or the gate tasks recorded after its evidence pack was frozen.
+interface TallyTasks {
+  isPatternTask(taskId: TaskId): boolean;
+}
+
+interface TaskSignal {
+  readonly shown: number;
+  readonly scored: number;
+  // Each scored run, in replay order.
+  readonly runs: readonly boolean[];
+}
+
+const byTask = (
+  aim: TallyTasks,
+  runs: readonly SignalledRun[],
+): ReadonlyMap<string, TaskSignal> => {
+  const tallies = new Map<string, TaskSignal>();
+
+  for (const each of runs.filter((run) => aim.isPatternTask(run.taskId))) {
+    const tally = tallies.get(each.taskId.value) ?? {
+      shown: 0,
+      scored: 0,
+      runs: [],
+    };
+
+    tallies.set(each.taskId.value, {
+      shown: tally.shown + (each.shown ? 1 : 0),
+      scored: tally.scored + 1,
+      runs: [...tally.runs, each.shown],
+    });
+  }
+
+  return tallies;
+};
+
+const pairedOf = (
+  aim: TallyTasks,
+  seed: readonly SignalledRun[],
+  candidate: readonly SignalledRun[],
+) => {
+  const seedTasks = byTask(aim, seed);
+  const candidateTasks = byTask(aim, candidate);
+
+  return [...candidateTasks.entries()].flatMap(([task, mine]) => {
+    const theirs = seedTasks.get(task);
+
+    return theirs ? [{ seed: theirs, candidate: mine }] : [];
+  });
+};
+
+// Per pattern task both replayed, on as many runs a side, so a candidate like the seed wins as often as it loses: a win when the seed showed it in a replay and the candidate in none, a loss the other way round.
+export const gateTallyOf = (
+  aim: TallyTasks,
+  seed: readonly SignalledRun[],
+  candidate: readonly SignalledRun[],
+): SignTally => {
+  const paired = pairedOf(aim, seed, candidate).map((each) => {
+    const runs = Math.min(each.seed.runs.length, each.candidate.runs.length);
+
+    return {
+      seed: each.seed.runs.slice(0, runs).some(Boolean),
+      candidate: each.candidate.runs.slice(0, runs).some(Boolean),
+    };
+  });
+  const wins = paired.filter((each) => each.seed && !each.candidate).length;
+  const losses = paired.filter((each) => !each.seed && each.candidate).length;
+
+  return { wins, losses, ties: paired.length - wins - losses };
+};
+
+// How much smaller a share of its runs of the paired pattern tasks show the pattern than the seed's do.
+export const signalDropOf = (
+  aim: TallyTasks,
+  seed: readonly SignalledRun[],
+  candidate: readonly SignalledRun[],
+): number | null => {
+  const paired = pairedOf(aim, seed, candidate);
+
+  if (paired.length === 0) {
+    return null;
+  }
+
+  const rateOf = (side: 'seed' | 'candidate') =>
+    paired.reduce((sum, each) => sum + each[side].shown, 0) /
+    paired.reduce((sum, each) => sum + each[side].scored, 0);
+
+  return rateOf('seed') - rateOf('candidate');
+};
+
+/**
+ * Gate (a), by an exact sign test at the search's Bonferroni share of alpha:
+ * on the prospective gate tasks against the seed's replays of them when the
+ * search gated on new tasks, else on the held-out pattern tasks.
+ */
+export const patternGateOf = (input: {
+  readonly aim: PatternAim;
+  readonly seed: readonly SignalledRun[];
+  readonly searched: readonly SignalledRun[];
+  readonly heldOut: readonly SignalledRun[];
+  readonly candidates: number;
+  readonly gate?: {
+    readonly tasks: TallyTasks;
+    readonly seed: readonly SignalledRun[];
+  } | null;
+}): PatternGate => {
+  const { aim, seed } = input;
+  const gated = input.gate ?? null;
+  const gateTasks = gated?.tasks ?? aim;
+  const gateSeed = gated?.seed ?? seed;
+  const searchedDrop = signalDropOf(aim, seed, input.searched);
+  const heldOutDrop = signalDropOf(gateTasks, gateSeed, input.heldOut);
+
+  return {
+    ...signTestOf(
+      gateTallyOf(gateTasks, gateSeed, input.heldOut),
+      input.candidates,
+    ),
+    searchedDrop,
+    heldOutDrop,
+    fitted:
+      searchedDrop !== null &&
+      heldOutDrop !== null &&
+      searchedDrop > 0 &&
+      heldOutDrop < searchedDrop / 2,
+  };
+};
+
+interface GatedSearch {
+  readonly aim: PatternAim | null;
+  readonly heldOut: readonly unknown[];
+  readonly split: { readonly heldOut: readonly { readonly taskId: TaskId }[] };
+  readonly gate: {
+    readonly spentTasks: readonly { readonly taskId: TaskId }[];
+  } | null;
+}
+
+// The tasks earlier searches for the pattern gated a candidate on: held-out pattern tasks, and new tasks a gate replayed. Each task tests a fix for a pattern once.
+export const spentGateTasksOf = (
+  searches: readonly GatedSearch[],
+  aim: PatternAim | null,
+): readonly TaskId[] => {
+  if (aim === null) {
+    return [];
+  }
+
+  const same = searches.filter((each) => each.aim?.code === aim.code);
+  const spent = [
+    ...same
+      .filter((each) => each.heldOut.length > 0)
+      .flatMap((each) => each.split.heldOut.map((entry) => entry.taskId))
+      .filter((task) => aim.isPatternTask(task)),
+    ...same.flatMap((each) =>
+      (each.gate?.spentTasks ?? []).map((entry) => entry.taskId),
+    ),
+  ];
+
+  return spent.filter(
+    (task, at) => !spent.slice(0, at).some((each) => each.equals(task)),
+  );
+};
+
+// A search that proves a pattern's fix by replay gates it on new tasks, so proposers may see every one of the pattern's own.
+export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
+  aim !== null && aim !== undefined && !aim.provesOnCanary;
+
+// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones.
+export const gatedTasksOf = (
+  aim: PatternAim | null | undefined,
+): readonly TaskId[] => (aim && gatesOnNewTasks(aim) ? aim.tasks : []);
+
+// Decided before the search starts: a pattern that came too rarely to show on enough new tasks within the wait goes to a canary instead.
+export const provenAimOf = (
+  aim: PatternAim,
+  gate: { readonly needed: number; readonly waitDays: number },
+): PatternAim =>
+  gatesOnNewTasks(aim) &&
+  (aim.tasksExpectedIn(gate.waitDays) ?? Number.POSITIVE_INFINITY) < gate.needed
+    ? aim.forCanary()
+    : aim;
+
+// Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet.
+export const gateDecides = (
+  gate: SignTally & { readonly candidates: number },
+): boolean =>
+  signTestOf(
+    { wins: gate.wins + gate.losses, losses: 0, ties: gate.ties },
+    gate.candidates,
+  ).passes;

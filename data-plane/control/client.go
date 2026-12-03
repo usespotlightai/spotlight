@@ -179,14 +179,15 @@ func (c *Client) AskPermission(
 
 func (c *Client) ReplyToReviewComment(
 	ctx context.Context, runID string, reply protocol.ReviewCommentReply,
-) error {
+) (protocol.ReviewCommentReplied, error) {
+	var out protocol.ReviewCommentReplied
 	path := "/api/runs/" + runID + "/review-comment-replies"
 
-	if err := c.do(ctx, http.MethodPost, path, reply, nil); err != nil {
-		return fmt.Errorf("reply to a review comment: %w", err)
+	if err := c.do(ctx, http.MethodPost, path, reply, &out); err != nil {
+		return protocol.ReviewCommentReplied{}, fmt.Errorf("reply to a review comment: %w", err)
 	}
 
-	return nil
+	return out, nil
 }
 
 func (c *Client) Trace(

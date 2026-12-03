@@ -13,6 +13,7 @@ const briefed = (
   configCauses: readonly FailureCause[] = [],
   asks: readonly string[] = [],
   pattern: Parameters<typeof SearchBriefing.of>[0]['pattern'] = null,
+  lessons: Parameters<typeof SearchBriefing.of>[0]['lessons'] = [],
 ) =>
   SearchBriefing.of({
     stationKey: 'build',
@@ -30,6 +31,7 @@ const briefed = (
     configCauses,
     asks,
     pattern,
+    lessons,
   });
 
 describe('SearchBriefing', () => {
@@ -39,6 +41,7 @@ describe('SearchBriefing', () => {
       reproduction:
         'The live config’s replays showed the pattern in 4 of 6 replays of 3 of its tasks, and in 1 of 14 replays of the other tasks.',
       runs: ['run_1', 'run_2'],
+      provesOnCanary: false,
     });
 
     expect(brief).toContain('compares candidates on it');
@@ -48,6 +51,19 @@ describe('SearchBriefing', () => {
     expect(brief).toContain('in 4 of 6 replays of 3 of its tasks');
     expect(brief).toContain('Live runs that showed it: `run_1`, `run_2`.');
     expect(briefed('success')).not.toContain('The pattern, and how');
+  });
+
+  it('tells the agent of a pattern no replay can show that it proposes one change for a canary', () => {
+    const brief = briefed('pattern', [], [], {
+      shows: 'The station never loads the skill release-notes',
+      reproduction: null,
+      runs: [],
+      provesOnCanary: true,
+    });
+
+    expect(brief).toContain('a canary on the station');
+    expect(brief).toContain('Propose the one change that removes the pattern');
+    expect(brief).not.toContain('compares candidates on it');
   });
 
   it('tells the agent a better candidate succeeds on more tasks when the search looks for success', () => {
@@ -120,5 +136,26 @@ describe('SearchBriefing', () => {
     expect(briefing).toContain(
       'Spotlight rejects a candidate that runs as the live config or the block below does',
     );
+  });
+
+  it('gives the lessons of earlier changes to the station after what it was asked to fix, and nothing without them', () => {
+    const briefing = briefed('pattern', [], ['Stop calling bash.'], null, [
+      {
+        cue: 'When runs show: The run calls bash, and the call fails',
+        lesson:
+          'Made it worse: a change to the tools (Removing bash leaves no shell.)',
+        verdict: 'hurt',
+        confidence: 'high',
+        notes: ['Its canary on live tasks did worse than the live config.'],
+      },
+    ]);
+
+    expect(briefing).toContain(
+      '## What earlier changes taught\n\nSpotlight keeps a lesson from what each earlier change to this station did, judged only on what proposers may see. Use them to avoid a change that did not work, and to build on one that did:\n\n- When runs show: The run calls bash, and the call fails. Made it worse: a change to the tools (Removing bash leaves no shell.): hurt, high confidence. Its canary on live tasks did worse than the live config.',
+    );
+    expect(briefing.indexOf('## What you were asked to fix')).toBeLessThan(
+      briefing.indexOf('## What earlier changes taught'),
+    );
+    expect(briefed('pattern')).not.toContain('What earlier changes taught');
   });
 });

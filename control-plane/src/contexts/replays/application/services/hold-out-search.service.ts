@@ -42,17 +42,15 @@ export class HoldOutSearch {
       throw new InconsistentStateError('search', 'keeps its seed candidate');
     }
 
-    const drops =
-      seen.aim === null
-        ? null
-        : await this.signalled.dropsOf(
-            seen,
-            (await this.replays.ofSearch(seen.id)).map((each) =>
-              each.outcome(),
-            ),
-          );
+    const scoresPattern = seen.aim !== null && !seen.aim.provesOnCanary;
+    const drops = !scoresPattern
+      ? null
+      : await this.signalled.dropsOf(
+          seen,
+          (await this.replays.ofSearch(seen.id)).map((each) => each.outcome()),
+        );
 
-    if (seen.aim !== null && drops === null) {
+    if (scoresPattern && drops === null) {
       return;
     }
 

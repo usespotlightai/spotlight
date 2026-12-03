@@ -12958,7 +12958,7 @@
     },
     "/runs/{runId}/review-comment-replies": {
       "post": {
-        "description": "Spotlight replies with its own credential. No GitHub credential is ever sent to a runner.",
+        "description": "Spotlight replies with its own credential. No GitHub credential is ever sent to a runner. A comment that is not on a line has no thread to resolve: the reply is posted all the same, and the answer says so.",
         "operationId": "replyToReviewComment",
         "parameters": [
           {
@@ -12981,8 +12981,15 @@
           }
         },
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCommentReplyResponseDto"
+                }
+              }
+            }
           },
           "401": {
             "description": "Missing, no longer valid or wrong runner token"
@@ -16350,6 +16357,52 @@
         ]
       }
     },
+    "/teams/{teamId}/lines/{lineId}/maintenance/usage-sweep": {
+      "post": {
+        "description": "Spotlight sweeps every usage pattern detector over the runs of each line every 6 hours, on a schedule it keeps across restarts, and runs the detectors that read run digests, such as failing tool calls and retry loops, about 2 minutes after a run of the line is digested. This makes the sweep of the line due now: it runs within seconds, and the patterns it surfaces show in the line’s patterns. The next sweep then comes 6 hours later.",
+        "operationId": "sweepLineUsage",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSweepResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "Run every usage pattern detector on a line now",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/maintenance/grouping-spend": {
       "get": {
         "operationId": "readGroupingSpend",
@@ -16382,6 +16435,62 @@
           }
         },
         "summary": "What grouping corrections cost the team this month, against the monthly cap of the team. All lines of the team share it",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/teams/{teamId}/maintenance/lessons": {
+      "get": {
+        "operationId": "listLessons",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lineId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LessonResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          }
+        },
+        "summary": "What the outcomes of the team’s station searches taught: each lesson with all its evidence, gate results included, its derived verdict and confidence, and the lesson that supersedes it. Newest evidence first",
         "tags": [
           "maintenance"
         ]
@@ -16924,6 +17033,49 @@
           }
         ],
         "summary": "Digest the task run attempts of the last 30 days from their stored journals, one page a call",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/admin/lines/{lineId}/usage-sweep": {
+      "post": {
+        "description": "Spotlight sweeps every usage pattern detector over the runs of each line every 6 hours, on a schedule it keeps across restarts, and runs the detectors that read run digests, such as failing tool calls and retry loops, about 2 minutes after a run of the line is digested. This makes the sweep of the line due now: it runs within seconds, and the patterns it surfaces show in the line’s patterns. The next sweep then comes 6 hours later.",
+        "operationId": "adminSweepLineUsage",
+        "parameters": [
+          {
+            "name": "lineId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSweepResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token"
+          },
+          "404": {
+            "description": "No such line, or no admin token is set"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Run every usage pattern detector on a line now",
         "tags": [
           "admin"
         ]
@@ -22839,6 +22991,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartCanaryRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -22891,7 +23053,7 @@
             }
           },
           "409": {
-            "description": "The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config",
+            "description": "The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, the station’s volume cannot decide it within the line’s window (undecidable), more days were asked for than the window allows, or the line does not take the config",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22906,7 +23068,7 @@
             "bearer": []
           }
         ],
-        "summary": "Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings; answers the canary it already runs, if any",
+        "summary": "Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings, for as long as the station’s volume needs or the days asked for; answers the canary it already runs, if any",
         "tags": [
           "replays"
         ]
@@ -26648,6 +26810,21 @@
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
           },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
+          },
           "agent": {
             "nullable": true,
             "description": "The agent that proposes candidates. Null when Spotlight picks one.",
@@ -26691,6 +26868,9 @@
           "onAlert",
           "cooldown",
           "requestsPerDay",
+          "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays",
           "agent",
           "iterations",
           "repeats",
@@ -27022,6 +27202,21 @@
             "type": "number",
             "example": 3,
             "description": "The most requested tests of station changes that one station takes in one UTC day"
+          },
+          "catastropheMargin": {
+            "type": "number",
+            "example": 0.25,
+            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+          },
+          "gateTasks": {
+            "type": "number",
+            "example": 6,
+            "description": "The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))"
+          },
+          "gateWaitDays": {
+            "type": "number",
+            "example": 21,
+            "description": "The most days a pattern search waits for its gate tasks before it ends inconclusive"
           }
         },
         "required": [
@@ -27032,7 +27227,10 @@
           "period",
           "onAlert",
           "cooldown",
-          "requestsPerDay"
+          "requestsPerDay",
+          "catastropheMargin",
+          "gateTasks",
+          "gateWaitDays"
         ]
       },
       "LineResponseDto": {
@@ -33212,6 +33410,16 @@
           "body"
         ]
       },
+      "ReviewCommentReplyResponseDto": {
+        "type": "object",
+        "properties": {
+          "unresolved": {
+            "type": "string",
+            "example": "the comment is on the pull request, not on a line, so it has no thread to resolve",
+            "description": "Why the thread was not resolved although the reply asked to; absent when it was, or when the reply did not ask"
+          }
+        }
+      },
       "QuietHostsResponseDto": {
         "type": "object",
         "properties": {
@@ -37991,9 +38199,10 @@
             "type": "string",
             "enum": [
               "team",
-              "canary"
+              "canary",
+              "retry"
             ],
-            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks."
+            "description": "Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day."
           }
         },
         "required": [
@@ -38133,6 +38342,30 @@
           "reason",
           "fix",
           "fixNumber"
+        ]
+      },
+      "PatternHandBackResponseDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T15:20:00.000Z"
+          },
+          "taskId": {
+            "type": "string",
+            "example": "task_1",
+            "description": "The task handed back"
+          },
+          "reason": {
+            "type": "string",
+            "example": "The cause is the prompt of Code Review, not the code.",
+            "description": "Why, as the agent’s hand-over note says"
+          }
+        },
+        "required": [
+          "at",
+          "taskId",
+          "reason"
         ]
       },
       "FixProofKind": {
@@ -38509,6 +38742,16 @@
               }
             ]
           },
+          "handBack": {
+            "nullable": true,
+            "description": "When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternHandBackResponseDto"
+              }
+            ]
+          },
           "fixProofs": {
             "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
             "type": "array",
@@ -38613,6 +38856,7 @@
           "searchRefusal",
           "configFix",
           "fixRevert",
+          "handBack",
           "fixProofs",
           "dismissedUntil",
           "route",
@@ -39071,6 +39315,16 @@
               }
             ]
           },
+          "handBack": {
+            "nullable": true,
+            "description": "When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternHandBackResponseDto"
+              }
+            ]
+          },
           "fixProofs": {
             "description": "Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”",
             "type": "array",
@@ -39165,6 +39419,7 @@
           "searchRefusal",
           "configFix",
           "fixRevert",
+          "handBack",
           "fixProofs",
           "dismissedUntil",
           "route",
@@ -39288,6 +39543,11 @@
             "example": 1,
             "description": "Maintenance tasks open now"
           },
+          "searchMaxOpen": {
+            "type": "number",
+            "example": 1,
+            "description": "How many station searches the line asks for by itself at once, apart from its maintenance tasks"
+          },
           "station": {
             "type": "string",
             "nullable": true,
@@ -39337,11 +39597,30 @@
           "searches",
           "maxOpen",
           "open",
+          "searchMaxOpen",
           "station",
           "needsStation",
           "correctionRate",
           "measures",
           "patterns"
+        ]
+      },
+      "UsageSweepResponseDto": {
+        "type": "object",
+        "properties": {
+          "lineId": {
+            "type": "string",
+            "example": "line_1"
+          },
+          "sweepDueAt": {
+            "type": "string",
+            "example": "2026-12-03T15:20:00.000Z",
+            "description": "When the sweep is due: now, or the sweep already due. Spotlight runs it within seconds, and the patterns it surfaces show in the line’s patterns"
+          }
+        },
+        "required": [
+          "lineId",
+          "sweepDueAt"
         ]
       },
       "GroupingSpendResponseDto": {
@@ -39376,6 +39655,291 @@
           "capUsd",
           "unpriced",
           "estimated"
+        ]
+      },
+      "LessonScope": {
+        "type": "string",
+        "enum": [
+          "workspace",
+          "team",
+          "line",
+          "station"
+        ]
+      },
+      "LessonKind": {
+        "type": "string",
+        "enum": [
+          "procedure",
+          "domain"
+        ]
+      },
+      "LessonComponent": {
+        "type": "string",
+        "enum": [
+          "hook",
+          "script",
+          "skill",
+          "prompt",
+          "memory",
+          "tools",
+          "model",
+          "decisions"
+        ],
+        "description": "The part of the station config the change touched"
+      },
+      "LessonDiffResponseDto": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "example": "prompt"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true,
+            "example": null
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "nullable": true
+          },
+          "now": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "part",
+          "name",
+          "kind",
+          "was",
+          "now"
+        ]
+      },
+      "LessonChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string",
+            "description": "The search candidate that made the change"
+          },
+          "hypothesis": {
+            "type": "string",
+            "example": "Telling the agent the shell tool is `shell` stops it calling `bash`."
+          },
+          "diff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonDiffResponseDto"
+            }
+          }
+        },
+        "required": [
+          "candidateId",
+          "hypothesis",
+          "diff"
+        ]
+      },
+      "LessonSource": {
+        "type": "string",
+        "enum": [
+          "seed",
+          "screen",
+          "gate",
+          "pick",
+          "pull-request",
+          "merge",
+          "before-after",
+          "canary",
+          "revert",
+          "recurrence"
+        ]
+      },
+      "LessonVerdict": {
+        "type": "string",
+        "enum": [
+          "confounded",
+          "inconclusive",
+          "helped",
+          "no-effect",
+          "hurt"
+        ],
+        "description": "What it says about the change; null for a note"
+      },
+      "LessonEvidenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonSource"
+              }
+            ]
+          },
+          "ref": {
+            "type": "string",
+            "example": "https://github.com/acme/config/pull/12",
+            "description": "What it points at: a search, a pull request, a canary"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          },
+          "proposerVisible": {
+            "type": "boolean",
+            "description": "False for the gate’s results, which a search’s proposers never see"
+          },
+          "finding": {
+            "nullable": true,
+            "description": "What it says about the change; null for a note",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonVerdict"
+              }
+            ]
+          },
+          "note": {
+            "type": "string",
+            "example": "Passed the held-out gate and was picked."
+          }
+        },
+        "required": [
+          "source",
+          "ref",
+          "at",
+          "proposerVisible",
+          "finding",
+          "note"
+        ]
+      },
+      "LessonConfidence": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "description": "Derived from the evidence; only a canary gives high"
+      },
+      "LessonResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonScope"
+              }
+            ]
+          },
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonKind"
+              }
+            ]
+          },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "patternId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The pattern whose search taught it"
+          },
+          "failureMode": {
+            "type": "string",
+            "example": "failing-tool-call"
+          },
+          "component": {
+            "nullable": true,
+            "description": "The part of the station config the change touched",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonComponent"
+              }
+            ]
+          },
+          "cue": {
+            "type": "string",
+            "description": "When it applies, in one sentence"
+          },
+          "lesson": {
+            "type": "string",
+            "description": "What to do or avoid, in one sentence"
+          },
+          "change": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonChangeResponseDto"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonEvidenceResponseDto"
+            }
+          },
+          "verdict": {
+            "description": "Derived from the evidence: the strongest, the newest among equals",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonVerdict"
+              }
+            ]
+          },
+          "confidence": {
+            "description": "Derived from the evidence; only a canary gives high",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LessonConfidence"
+              }
+            ]
+          },
+          "supersededBy": {
+            "type": "string",
+            "nullable": true,
+            "description": "The lesson with the same scope, failure mode, component and cue that replaces it"
+          },
+          "lastEvidenceAt": {
+            "type": "string",
+            "example": "2026-12-03T09:12:40.120Z"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "kind",
+          "lineId",
+          "stationId",
+          "patternId",
+          "failureMode",
+          "component",
+          "cue",
+          "lesson",
+          "change",
+          "evidence",
+          "verdict",
+          "confidence",
+          "supersededBy",
+          "lastEvidenceAt"
         ]
       },
       "PatternMatchResponseDto": {
@@ -49489,6 +50053,9 @@
               "pattern-not-dropped",
               "success-regressed",
               "needs-a-person",
+              "pattern-not-proven",
+              "catastrophic-loss",
+              "control-underpowered",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"
@@ -49509,6 +50076,137 @@
           "declined",
           "compared",
           "needed"
+        ]
+      },
+      "ReplayedPatternGateResponseDto": {
+        "type": "object",
+        "properties": {
+          "wins": {
+            "type": "number",
+            "description": "Held-out pattern tasks where the live config showed the pattern in a replay and the candidate in none"
+          },
+          "losses": {
+            "type": "number",
+            "description": "Held-out pattern tasks where the candidate showed the pattern in a replay and the live config in none"
+          },
+          "ties": {
+            "type": "number",
+            "description": "The other held-out pattern tasks both replayed"
+          },
+          "pValue": {
+            "type": "number",
+            "example": 0.016,
+            "description": "The exact one-sided sign test p-value of the wins among the non-tied tasks"
+          },
+          "candidates": {
+            "type": "number",
+            "description": "The candidates the search held out and tested, which the family alpha 0.05 is divided by (Bonferroni)"
+          },
+          "alpha": {
+            "type": "number",
+            "example": 0.025,
+            "description": "The alpha the p-value is held to"
+          },
+          "passes": {
+            "type": "boolean"
+          },
+          "searchedDrop": {
+            "type": "number",
+            "nullable": true,
+            "description": "How much smaller a share of the candidate’s runs of the searched pattern tasks showed the pattern than the live config’s"
+          },
+          "heldOutDrop": {
+            "type": "number",
+            "nullable": true,
+            "description": "The same share on the held-out pattern tasks"
+          },
+          "fitted": {
+            "type": "boolean",
+            "description": "The held-out drop is less than half the searched drop: the candidate may fit the tasks its proposer saw"
+          }
+        },
+        "required": [
+          "wins",
+          "losses",
+          "ties",
+          "pValue",
+          "candidates",
+          "alpha",
+          "passes",
+          "searchedDrop",
+          "heldOutDrop",
+          "fitted"
+        ]
+      },
+      "ReplayedControlBoundResponseDto": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "number",
+            "description": "The control tasks, outside the pattern’s, both the candidate and the live config were scored on"
+          },
+          "needed": {
+            "type": "number",
+            "description": "The control tasks the bound needs, sized from the station’s A/A discordance and the margin"
+          },
+          "margin": {
+            "type": "number",
+            "example": 0.25
+          },
+          "discordance": {
+            "type": "number",
+            "example": 0.107
+          },
+          "loss": {
+            "type": "number",
+            "nullable": true,
+            "description": "The mean loss in task success against the live config; negative when the candidate did better"
+          },
+          "bound": {
+            "type": "number",
+            "nullable": true,
+            "description": "The one-sided 95% upper bound on that loss"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "held",
+              "broken",
+              "underpowered"
+            ],
+            "description": "held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared"
+          }
+        },
+        "required": [
+          "tasks",
+          "needed",
+          "margin",
+          "discordance",
+          "loss",
+          "bound",
+          "verdict"
+        ]
+      },
+      "ReplayedProofResponseDto": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "nullable": true,
+            "description": "Gate (a), for a search asked to fix a pattern; else null",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedPatternGateResponseDto"
+              }
+            ]
+          },
+          "control": {
+            "$ref": "#/components/schemas/ReplayedControlBoundResponseDto"
+          }
+        },
+        "required": [
+          "pattern",
+          "control"
         ]
       },
       "ReplayedSeedResponseDto": {
@@ -49570,6 +50268,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -49600,6 +50299,7 @@
               "seed-unjudged",
               "replay-uncalibrated",
               "not-replay-provable",
+              "pattern-unmeasured",
               "requested",
               null
             ],
@@ -49612,6 +50312,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ReplayedSearchVerdictResponseDto"
+              }
+            ]
+          },
+          "proof": {
+            "nullable": true,
+            "description": "What the strict gate measured for this candidate when the search picked; null until then",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedProofResponseDto"
               }
             ]
           },
@@ -49631,6 +50341,7 @@
           "startedAt",
           "stopReason",
           "verdict",
+          "proof",
           "seed"
         ]
       },
@@ -50327,7 +51038,8 @@
             "enum": [
               "seeding",
               "searching",
-              "holding-out"
+              "holding-out",
+              "waiting"
             ]
           },
           "trigger": {
@@ -50358,6 +51070,12 @@
                 "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
+          },
+          "waitingFor": {
+            "type": "string",
+            "nullable": true,
+            "example": "Waiting for 4 more failing runs: its candidates are proven on 6 tasks the pattern shows on after they were found, which no proposer saw. It waits until 2026-12-24, and spends nothing meanwhile.",
+            "description": "Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on"
           }
         },
         "required": [
@@ -50368,7 +51086,8 @@
           "trigger",
           "objective",
           "startedAt",
-          "progress"
+          "progress",
+          "waitingFor"
         ]
       },
       "RunningSearchesResponseDto": {
@@ -50605,6 +51324,7 @@
               "seeding",
               "searching",
               "holding-out",
+              "waiting",
               "finished",
               "stopped"
             ]
@@ -50763,6 +51483,10 @@
           },
           "upper": {
             "type": "number"
+          },
+          "upperAtEnd": {
+            "type": "number",
+            "description": "The one-sided upper bound at the fixed horizon, which a pattern canary reads once, when its window ends"
           }
         },
         "required": [
@@ -50771,7 +51495,8 @@
           "variant",
           "difference",
           "lower",
-          "upper"
+          "upper",
+          "upperAtEnd"
         ]
       },
       "CanaryResponseDto": {
@@ -50803,6 +51528,14 @@
               "stopped"
             ]
           },
+          "aim": {
+            "type": "string",
+            "enum": [
+              "pattern",
+              "no-worse"
+            ],
+            "description": "What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live"
+          },
           "share": {
             "type": "number",
             "description": "The share of the station’s tasks it runs on"
@@ -50811,8 +51544,16 @@
             "type": "number",
             "description": "How much worse than live a guard’s rate may be, fixed when it started"
           },
+          "harmMargin": {
+            "type": "number",
+            "description": "How much worse than live a quality guard may be for a pattern canary to pass at medium confidence, sized to the station’s volume when it started"
+          },
           "alpha": {
             "type": "number"
+          },
+          "decidableBy": {
+            "type": "string",
+            "description": "When the station’s volume should let it decide, estimated when it started"
           },
           "onPass": {
             "type": "string",
@@ -50830,7 +51571,8 @@
           },
           "approvedBy": {
             "type": "string",
-            "example": "review:octocat"
+            "example": "review:octocat",
+            "description": "person:<user id>, review:<GitHub login>, or spotlight when Spotlight started it for a change no replay can prove"
           },
           "startedAt": {
             "type": "string"
@@ -50846,6 +51588,9 @@
             "type": "string",
             "enum": [
               "no-worse",
+              "improved",
+              "likely-improved",
+              "pattern-unclear",
               "worse",
               "costlier",
               "window-ended",
@@ -50857,6 +51602,16 @@
               null
             ],
             "nullable": true
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              null
+            ],
+            "nullable": true,
+            "description": "How sure its verdict is: high only on always-valid bounds and the strict margin, medium for a pass on the wider margin or at the window end and for a window that ended before the pattern clearly went down; null while running, stopped or otherwise unclear"
           },
           "readAt": {
             "type": "string",
@@ -50912,6 +51667,8 @@
               "continue",
               "pass",
               "fail",
+              "pattern-unclear",
+              "unclear",
               null
             ],
             "nullable": true
@@ -50924,9 +51681,12 @@
           "pullRequestId",
           "searchId",
           "state",
+          "aim",
           "share",
           "margin",
+          "harmMargin",
           "alpha",
+          "decidableBy",
           "onPass",
           "ceiling",
           "currency",
@@ -50935,6 +51695,7 @@
           "endsAt",
           "endedAt",
           "ending",
+          "confidence",
           "readAt",
           "live",
           "variant",
@@ -50958,6 +51719,17 @@
         "required": [
           "items"
         ]
+      },
+      "StartCanaryRequestDto": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "description": "How many days the canary should run, at least as many as the station’s volume needs and at most the line’s window; leave it out for as long as the volume needs, or for the whole window after a canary that ended before the pattern clearly went down. Ignored while the pull request’s canary still runs."
+          }
+        }
       },
       "DiffHunkResponseDto": {
         "type": "object",

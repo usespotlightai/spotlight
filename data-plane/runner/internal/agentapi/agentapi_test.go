@@ -476,9 +476,9 @@ func postTo(t *testing.T, server *agentapi.Server, path, token, body string) (in
 func TestRepliesToAReviewCommentThroughSpotlight(t *testing.T) {
 	var replied protocol.ReviewCommentReply
 	server, err := agentapi.Serve([]string{"spec"}, 0,
-		func(_ context.Context, reply protocol.ReviewCommentReply) error {
+		func(_ context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 			replied = reply
-			return nil
+			return protocol.ReviewCommentReplied{}, nil
 		})
 	if err != nil {
 		t.Fatalf("serve: %v", err)
@@ -488,19 +488,37 @@ func TestRepliesToAReviewCommentThroughSpotlight(t *testing.T) {
 	status, body := postTo(t, server, protocol.AgentAPIReviewCommentReplyPath, server.Token(),
 		`{"handle":"c3","body":"Split out in 4a1c2b0.","resolve":true}`)
 
-	if status != http.StatusNoContent {
-		t.Fatalf("status = %d, want 204: %s", status, body)
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", status, body)
 	}
 	if replied.Handle != "c3" || !replied.Resolve {
 		t.Errorf("replied = %+v, want the review comment the agent named", replied)
 	}
 }
 
+func TestSaysWhyAReplyLeftItsCommentUnresolved(t *testing.T) {
+	server, err := agentapi.Serve([]string{"spec"}, 0,
+		func(context.Context, protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
+			return protocol.ReviewCommentReplied{Unresolved: "it has no thread"}, nil
+		})
+	if err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+
+	status, body := postTo(t, server, protocol.AgentAPIReviewCommentReplyPath, server.Token(),
+		`{"handle":"c3","body":"Done.","resolve":true}`)
+
+	if status != http.StatusOK || body != `{"unresolved":"it has no thread"}` {
+		t.Errorf("status = %d: %s", status, body)
+	}
+}
+
 func TestRejectsAReplyWithNothingToGoOn(t *testing.T) {
 	server, err := agentapi.Serve([]string{"spec"}, 0,
-		func(context.Context, protocol.ReviewCommentReply) error {
+		func(context.Context, protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 			t.Error("replied anyway")
-			return nil
+			return protocol.ReviewCommentReplied{}, nil
 		})
 	if err != nil {
 		t.Fatalf("serve: %v", err)

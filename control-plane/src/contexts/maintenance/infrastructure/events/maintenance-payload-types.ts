@@ -1,3 +1,4 @@
+import { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
@@ -12,10 +13,12 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
+import { LessonId } from '@maintenance/domain/value-objects/lesson-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
 export const MAINTENANCE_PAYLOAD_TYPES = [
+  PatternChangeJudged,
   PatternChecked,
   PatternFixJudged,
   PatternFixReverted,
@@ -30,6 +33,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   CorrectionPair,
   CorrectionPlace,
   HistoryCheck,
+  LessonId,
   PatternId,
   UsageFinding,
 ] as const;

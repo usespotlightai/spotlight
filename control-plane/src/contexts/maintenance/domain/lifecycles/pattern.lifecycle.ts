@@ -32,6 +32,7 @@ export const PATTERN_LIFECYCLE = lifecycle(
       resolve: { from: ['fixing'], to: 'resolved' },
       reopen: { from: ['fixing', 'resolved'], to: 'surfaced' },
       revert: { from: ['filed', 'fixing', 'resolved'], to: 'surfaced' },
+      handBack: { from: ['filed'], to: 'surfaced' },
     },
   },
   ({ event, from }) => new InvalidPatternError(`cannot ${event} while ${from}`),
@@ -43,6 +44,7 @@ export type PatternSurfacing =
   | 'endSearch'
   | 'findUnapplied'
   | 'reopen'
-  | 'revert';
+  | 'revert'
+  | 'handBack';
 
 export type PatternDismissing = 'dismiss' | 'keep' | 'abandon';

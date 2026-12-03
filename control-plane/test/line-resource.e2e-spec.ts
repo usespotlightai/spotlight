@@ -558,6 +558,9 @@ describe('a line, created through the resource API (e2e)', () => {
       onAlert: true,
       cooldown: '1d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
     expect(made.body.definition.stations[1].search).toEqual({
       enabled: false,
@@ -578,6 +581,9 @@ describe('a line, created through the resource API (e2e)', () => {
       onAlert: true,
       cooldown: '1d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
       agent: { harness: 'claude-code', model: null, effort: 'high' },
       iterations: 4,
       repeats: null,
@@ -598,6 +604,9 @@ describe('a line, created through the resource API (e2e)', () => {
       onAlert: true,
       cooldown: '3d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
   });
 

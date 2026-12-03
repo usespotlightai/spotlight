@@ -17,6 +17,7 @@ const maintenanceViewOf = ({
   enabled: policy.enabled,
   station: station?.value ?? null,
   maxOpen: policy.maxOpen,
+  searchMaxOpen: policy.searchMaxOpen,
   file: policy.file,
   search: policy.search,
   canary: {
@@ -25,6 +26,7 @@ const maintenanceViewOf = ({
     window: policy.canary.window.text,
     windowMilliseconds: policy.canary.window.milliseconds,
     margin: policy.canary.margin,
+    harmMargin: policy.canary.harmMargin,
     onPass: policy.canary.onPass,
   },
   needsStation,
@@ -46,6 +48,9 @@ const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
     repeats: policy.repeats,
     objective: policy.objective,
     requestsPerDay: policy.requestsPerDay,
+    catastropheMargin: policy.catastropheMargin,
+    gateTasks: policy.gateTasks,
+    gateWaitDays: policy.gateWaitDays,
   };
 
 const stationOf = (

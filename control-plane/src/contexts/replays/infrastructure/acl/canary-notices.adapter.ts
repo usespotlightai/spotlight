@@ -15,7 +15,10 @@ export class CanaryNotices implements CanaryNoticesPort {
       addressee: null,
       autoResolve: false,
       form: 'ended',
-      subject: `canary ${notice.canaryId.value}`,
+      subject:
+        notice.on === 'start'
+          ? `canary ${notice.canaryId.value} started`
+          : `canary ${notice.canaryId.value}`,
       link: `lines/${notice.lineId.value}/stations/${notice.stationId.value}`,
       linkLabel: 'Open the station',
       externalLink:

@@ -26,6 +26,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { overfitOf } from '@replays/domain/services/overfit';
 import { taskComparisons } from '@replays/domain/services/replay-results';
+import { proofFor } from '@replays/domain/services/search-proofs';
 import {
   NO_REGRESSIONS,
   regressionLimitOf,
@@ -332,10 +333,14 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         searched: picked?.searchedPairs ?? null,
         heldOut: picked?.heldOutPairs ?? null,
       },
-      overfit: overfitOf(
-        picked?.searchedGain ?? null,
-        picked?.heldOutGain ?? null,
-      ),
+      // A pattern search flags overfit on its signal, in the proof.
+      overfit:
+        search.objective === 'pattern'
+          ? null
+          : overfitOf(
+              picked?.searchedGain ?? null,
+              picked?.heldOutGain ?? null,
+            ),
       heldOutPending: heldOutPendingFor(scores, candidate.id, outcomes),
       currency: search.budget.ceiling.currency,
       searchedTasks: search.split.searchedTasks,
@@ -366,6 +371,9 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         hiding: candidate.search?.hiding ?? [],
         observability: picked?.observability ?? null,
       },
+      proof: proofFor(search.pick?.proofs, candidate.id),
+      forCanary:
+        search.goesToCanary && search.aim ? { shows: search.aim.shows } : null,
     };
   }
 

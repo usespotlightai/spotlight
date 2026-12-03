@@ -273,9 +273,13 @@ describe('where a station search request is', () => {
     });
     expect(await progressOf([aSearch({ stopReason: 'seed-failed' })])).toEqual({
       state: 'ended',
-      reason: 'The replay of the live config failed.',
-      waitsFor: 'team',
+      reason:
+        'The replay of the live config failed. That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.',
+      waitsFor: 'retry',
     });
+    expect(
+      await progressOf([aSearch({ stopReason: 'station-gone' })]),
+    ).toMatchObject({ waitsFor: 'team' });
   });
 
   it('sends a pattern on to a canary, with what the seed’s replays showed, when replay cannot prove a fix for it', async () => {
@@ -303,7 +307,7 @@ describe('where a station search request is', () => {
     });
   });
 
-  it('leaves a pattern to the team when no seed replay of its tasks could be scored', async () => {
+  it('asks again later for a pattern whose seed replays of its tasks could not be scored, or whose search a person stopped (DOP-10, DOP-11)', async () => {
     const aim = PatternAim.of({
       code: 'code',
       shows: 'The run calls bash, and the call fails',
@@ -319,8 +323,16 @@ describe('where a station search request is', () => {
     });
 
     expect(
-      await progressOf([aSearch({ stopReason: 'not-replay-provable', aim })]),
-    ).toMatchObject({ state: 'ended', waitsFor: 'team' });
+      await progressOf([aSearch({ stopReason: 'pattern-unmeasured', aim })]),
+    ).toEqual({
+      state: 'ended',
+      reason:
+        'The search could not tell whether a replay can prove a fix for this pattern. No replay of the live config on the pattern’s tasks could be scored on its signal; it scored 12 replays of other tasks. Spotlight asks for another search after a day.',
+      waitsFor: 'retry',
+    });
+    expect(
+      await progressOf([aSearch({ stopReason: 'requested', aim })]),
+    ).toMatchObject({ state: 'ended', waitsFor: 'retry' });
   });
 
   it('says an ask ended without a change because the agent proposed nothing for it, or never took it up', async () => {
@@ -380,6 +392,7 @@ describe('withdrawing station search requests', () => {
       partial<StationChangeTests>({}),
       partial<SearchRepository>({
         activeAtStation: async () => active,
+        waiting: async () => [],
         locked: async () => active,
         save: async (search) => {
           saved.push(search);

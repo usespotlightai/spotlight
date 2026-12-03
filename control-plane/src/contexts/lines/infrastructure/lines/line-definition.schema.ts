@@ -144,12 +144,16 @@ const lineSearchSchema = z.object({
   onAlert: z.boolean().optional(),
   cooldown: z.string().optional(),
   requestsPerDay: z.number().optional(),
+  catastropheMargin: z.number().optional(),
+  gateTasks: z.number().optional(),
+  gateWaitDays: z.number().optional(),
 });
 
 const maintenanceSchema = z.object({
   enabled: z.boolean().optional(),
   station: z.string().optional(),
   maxOpen: z.number().optional(),
+  searchMaxOpen: z.number().optional(),
   file: z.string().optional(),
   search: z.string().optional(),
   canary: z
@@ -158,6 +162,7 @@ const maintenanceSchema = z.object({
       share: z.number().optional(),
       window: z.string().optional(),
       margin: z.number().optional(),
+      harmMargin: z.number().optional(),
       onPass: z.string().optional(),
     })
     .optional(),

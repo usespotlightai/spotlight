@@ -4,6 +4,7 @@ import {
   type PatternFixProof,
   type PatternMember,
   type PatternStage,
+  type SearchEndWaitsFor,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -180,15 +181,21 @@ const fixProofsOf = (row: Row): readonly PatternFixProof[] => {
   }));
 };
 
+const waitsForOf = (row: Row): SearchEndWaitsFor => {
+  if (row.searchEndForCanary) {
+    return 'canary';
+  }
+
+  return row.searchEndRetries ? 'retry' : 'team';
+};
+
 const stageOf = (row: Row): PatternStage => {
   const searchEnd =
     row.searchEndedAt !== null && nonEmpty(row.searchEndReason)
       ? {
           at: row.searchEndedAt,
           reason: row.searchEndReason,
-          waitsFor: row.searchEndForCanary
-            ? ('canary' as const)
-            : ('team' as const),
+          waitsFor: waitsForOf(row),
         }
       : null;
   const searchRefusal =
@@ -206,6 +213,16 @@ const stageOf = (row: Row): PatternStage => {
           fix: nonEmpty(row.fixRevertedPullRequest)
             ? PullRequestUrl.of(row.fixRevertedPullRequest)
             : null,
+        }
+      : null;
+  const handBack =
+    row.handedBackAt !== null &&
+    nonEmpty(row.handedBackBy) &&
+    nonEmpty(row.handBackReason)
+      ? {
+          at: row.handedBackAt,
+          taskId: TaskId.of(row.handedBackBy),
+          reason: row.handBackReason,
         }
       : null;
   const dismissal =
@@ -265,6 +282,12 @@ const stageOf = (row: Row): PatternStage => {
   if (fixRevert !== null && row.state !== 'surfaced') {
     throw inconsistent(
       'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
+    );
+  }
+
+  if (handBack !== null && row.state !== 'surfaced') {
+    throw inconsistent(
+      'keeps why its task was handed back while it does not wait for the team',
     );
   }
 
@@ -338,6 +361,7 @@ const stageOf = (row: Row): PatternStage => {
               ? { mergedAt, files, unappliedAt, unappliedParts: null }
               : { mergedAt, files, unappliedAt, unappliedParts },
         fixRevert,
+        handBack,
       };
     case 'fixing': {
       if (route?.kind === 'search' && fixingSince === null) {

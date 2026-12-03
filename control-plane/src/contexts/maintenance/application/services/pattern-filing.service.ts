@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { addressedOf } from '@maintenance/application/services/addressed-patterns';
+import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
@@ -88,6 +89,7 @@ export class PatternFiling {
     private readonly lines: LinesPort,
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
+    private readonly lessons: BriefLessons,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -182,6 +184,21 @@ export class PatternFiling {
       : this.searched(filing.claim);
   }
 
+  // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
+  async lineChanged(lineId: LineId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      for (const each of await this.patterns.ofLineLocked(lineId)) {
+        const lifted = each.searchRefusalLifted();
+
+        if (lifted !== each) {
+          await this.patterns.save(lifted);
+        }
+      }
+    });
+
+    await this.fillSlots(lineId);
+  }
+
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
   // The lock on the line's patterns keeps two fillings from filing one twice. A station pattern goes to a station search that Spotlight asks for, when the line searches by itself.
   async fillSlots(lineId: LineId): Promise<void> {
@@ -213,6 +230,7 @@ export class PatternFiling {
               onLine,
               {
                 maxOpen: line.maxOpen,
+                searchMaxOpen: line.searchMaxOpen,
                 searchesOver,
                 tasks: line.station !== null,
                 searches: line.searches,
@@ -380,6 +398,7 @@ export class PatternFiling {
           finding,
           source,
           pattern.fixRevert,
+          await this.lessons.forPattern(pattern, pattern.searchedStation),
         ),
         agentCommands: USAGE_MAINTENANCE_AGENT_COMMANDS,
       };
@@ -397,6 +416,7 @@ export class PatternFiling {
         await this.taskNamesOf(corrections),
         source,
         addressed,
+        await this.lessons.forPattern(pattern, pattern.searchedStation),
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };
@@ -482,7 +502,7 @@ export class PatternFiling {
         stationId: pattern.searchedStation,
         requester: by,
         hypothesis: searchHypothesisOf(pattern, source),
-        evidence: searchEvidenceOf(pattern),
+        evidence: searchEvidenceOf(pattern, this.clock.now()),
       })
       .catch(async (error: unknown) => {
         await this.released(claim);

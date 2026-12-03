@@ -11,21 +11,28 @@ export const reproductionText = (aim: PatternAim): string | null => {
     return null;
   }
   if (found.scored === 0) {
-    return 'No replay of the live config on the pattern’s tasks could be scored on its signal: the replay set held none of them that Spotlight could replay.';
+    return `No replay of the live config on the pattern’s tasks could be scored on its signal; it scored ${counted(found.otherScored, 'replay', 'replays')} of other tasks.`;
   }
 
   return `The live config’s replays showed the pattern in ${found.shown} of ${counted(found.scored, 'replay', 'replays')} of ${counted(found.tasks, 'of its tasks', 'of its tasks')}, and in ${found.otherShown} of ${counted(found.otherScored, 'replay', 'replays')} of the other tasks.`;
 };
 
+// Stopped as not-replay-provable: a rate failure, which waits for a canary.
 export const notReplayProvable = (aim: PatternAim): string =>
   [
-    aim.failureKind === 'rate'
-      ? 'A replay cannot prove a fix for this pattern.'
-      : 'The search could not tell whether a replay can prove a fix for this pattern.',
+    'A replay cannot prove a fix for this pattern.',
     reproductionText(aim),
-    aim.failureKind === 'rate'
-      ? 'It hits runs at random rather than recurring on its own tasks, so it waits for a canary on live tasks.'
-      : 'Change the station config by hand, or dismiss the pattern.',
+    'It hits runs at random rather than recurring on its own tasks, so it waits for a canary on live tasks.',
+  ]
+    .filter((each) => each !== null)
+    .join(' ');
+
+// Stopped as pattern-unmeasured: no verdict on the pattern, so it is searched again later.
+export const patternUnmeasured = (aim: PatternAim): string =>
+  [
+    'The search could not tell whether a replay can prove a fix for this pattern.',
+    reproductionText(aim),
+    'Spotlight asks for another search after a day.',
   ]
     .filter((each) => each !== null)
     .join(' ');

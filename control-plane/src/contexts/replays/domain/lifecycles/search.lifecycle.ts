@@ -13,8 +13,16 @@ export const SEARCH_LIFECYCLE = lifecycle(
     transitions: {
       search: { from: ['seeding'], to: 'searching' },
       holdOut: { from: ['searching'], to: 'holding-out' },
-      finish: { from: ['searching', 'holding-out'], to: 'finished' },
-      stop: { from: ['seeding', 'searching', 'holding-out'], to: 'stopped' },
+      wait: { from: ['holding-out'], to: 'waiting' },
+      gate: { from: ['waiting'], to: 'holding-out' },
+      finish: {
+        from: ['searching', 'holding-out', 'waiting'],
+        to: 'finished',
+      },
+      stop: {
+        from: ['seeding', 'searching', 'holding-out', 'waiting'],
+        to: 'stopped',
+      },
     },
   },
   ({ event, from }) => new InvalidSearchError(`cannot ${event} while ${from}`),

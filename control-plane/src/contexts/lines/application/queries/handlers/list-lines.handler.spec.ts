@@ -19,6 +19,9 @@ const LINE_SEARCH = {
   onAlert: true,
   cooldown: '3d',
   requestsPerDay: 3,
+  catastropheMargin: 0.25,
+  gateTasks: 6,
+  gateWaitDays: 21,
 };
 
 const bare = {

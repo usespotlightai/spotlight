@@ -43,6 +43,9 @@ export const LINE_DEFINITION_STATION_DEFAULTS = {
 
 export const LINE_DEFINITION_SEARCH_DEFAULTS = {
   requestsPerDay: LineSearchPolicy.DEFAULT.requestsPerDay,
+  catastropheMargin: LineSearchPolicy.DEFAULT.catastropheMargin,
+  gateTasks: LineSearchPolicy.DEFAULT.gateTasks,
+  gateWaitDays: LineSearchPolicy.DEFAULT.gateWaitDays,
 } as const;
 
 /** The search settings a station has when its search block leaves them out: what it inherits from the line's search block, or from the defaults when the line has none. */
@@ -130,6 +133,9 @@ export type LineDefinitionSearch = {
   readonly onAlert?: boolean;
   readonly cooldown?: string;
   readonly requestsPerDay?: number;
+  readonly catastropheMargin?: number;
+  readonly gateTasks?: number;
+  readonly gateWaitDays?: number;
 };
 
 type LineDefinitionCanary = {
@@ -137,6 +143,7 @@ type LineDefinitionCanary = {
   readonly share?: number;
   readonly window?: string;
   readonly margin?: number;
+  readonly harmMargin?: number;
   readonly onPass?: string;
 };
 
@@ -144,6 +151,7 @@ export type LineDefinitionMaintenance = {
   readonly enabled: boolean;
   readonly station?: string;
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly file: string;
   readonly search: string;
   readonly canary?: LineDefinitionCanary;

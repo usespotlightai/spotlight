@@ -87,6 +87,8 @@ describe('the notices the web mocks show', () => {
       liveCostPerRun: null,
       currency: 'USD',
       flags: [],
+      proof: null,
+      forCanary: false,
     });
 
     expect(pointsOfMock('PULL_REQUEST_NOTICE_ID')).toEqual(points);

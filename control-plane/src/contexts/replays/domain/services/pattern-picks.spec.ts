@@ -1,12 +1,27 @@
-import { patternPickOf } from '@replays/domain/services/pattern-picks';
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
+import {
+  canaryPickOf,
+  keptForGateOf,
+  patternPickOf,
+} from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
-import { NO_CONSTRAINTS } from '@replays/domain/services/search-picks';
+import {
+  NO_CONSTRAINTS,
+  type PickConstraints,
+} from '@replays/domain/services/search-picks';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
+import { signTestOf } from '@replays/domain/services/sign-test';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { describe, expect, it } from 'vitest';
+
+const TWO_A_SIDE = { candidate: 2, seed: 2 };
 
 type Scored = SearchScores['candidates'][number];
 
@@ -47,70 +62,160 @@ const drop = (seedRecurs: number, candidateRecurs: number): PatternDrop => ({
   candidateRecurs,
 });
 
+const SIZING = controlSizingOf(0.1, 0.25, TWO_A_SIDE);
+
+const held = (tasks = 10) =>
+  catastropheBoundOf(
+    Array.from({ length: tasks }, () => ({ candidate: 1, baseline: 1 })),
+    SIZING,
+  );
+
+const proof = (
+  name: string,
+  wins: number,
+  losses = 0,
+  control = held(),
+): CandidateProof => ({
+  candidateId: CandidateId.of(name),
+  pattern: {
+    ...signTestOf({ wins, losses, ties: 1 }, 1),
+    searchedDrop: 0.6,
+    heldOutDrop: 0.5,
+    fitted: false,
+  },
+  control,
+});
+
+const gated = (...proofs: CandidateProof[]): PickConstraints => ({
+  ...NO_CONSTRAINTS,
+  proofs,
+});
+
+const heldOut = (name: string, over: Partial<Scored> = {}): Scored =>
+  scored(name, { heldOutReplayId: ReplayId.of(`held_${name}`), ...over });
+
 describe('picking a candidate for a pattern', () => {
-  it('picks the candidate that cuts the pattern most, even when it succeeds no more often', () => {
+  it('picks the candidate whose held-out sign test is strongest, even when it succeeds no more often', () => {
     expect(
       patternPickOf(
-        scoresOf(scored('some'), scored('most'), scored('none')),
+        scoresOf(heldOut('some'), heldOut('most'), heldOut('none')),
         new Map([
           ['some', drop(4, 2)],
           ['most', drop(4, 0)],
           ['none', drop(4, 4)],
         ]),
         null,
-        NO_CONSTRAINTS,
+        gated(proof('some', 5), proof('most', 7), proof('none', 0, 3)),
       ),
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('most') });
   });
 
-  it('ranks by the share of the seed’s recurring tasks a candidate cut, not by how many tasks it was compared on', () => {
+  it('breaks a tie in the sign test by the share of the seed’s recurring tasks a candidate cut', () => {
     expect(
       patternPickOf(
-        scoresOf(scored('wide'), scored('narrow')),
+        scoresOf(heldOut('wide'), heldOut('narrow')),
         new Map([
           ['wide', { tasks: 8, seedRecurs: 8, candidateRecurs: 4 }],
           ['narrow', { tasks: 3, seedRecurs: 3, candidateRecurs: 0 }],
         ]),
         null,
-        NO_CONSTRAINTS,
+        gated(proof('wide', 6), proof('narrow', 6)),
       ),
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('narrow') });
   });
 
-  it('declines when no candidate cut the pattern clearly, or the one that did succeeds less often', () => {
+  it('declines a candidate the screen dropped, and one the held-out sign test does not prove', () => {
     expect(
       patternPickOf(
         scoresOf(scored('barely')),
         new Map([['barely', drop(4, 3)]]),
         null,
-        NO_CONSTRAINTS,
+        gated(proof('barely', 0)),
       ),
     ).toEqual({ outcome: 'declined', reason: 'pattern-not-dropped' });
     expect(
       patternPickOf(
-        scoresOf(scored('worse', { heldOutSignificance: 'worse' })),
-        new Map([['worse', drop(4, 0)]]),
+        scoresOf(heldOut('mixed')),
+        new Map([['mixed', drop(4, 0)]]),
         null,
-        NO_CONSTRAINTS,
+        gated(proof('mixed', 4, 2)),
       ),
-    ).toEqual({ outcome: 'declined', reason: 'success-regressed' });
+    ).toEqual({ outcome: 'declined', reason: 'pattern-not-proven' });
+  });
+
+  it('calls gate (a) inconclusive, not failed, when its tasks could not pass it even on a win each, and keeps the candidate that passed everything else (DOP-13)', () => {
+    const scores = scoresOf(heldOut('right'), heldOut('broken'));
+    const drops = new Map([
+      ['right', drop(4, 0)],
+      ['broken', drop(4, 0)],
+    ]);
+    const losing = catastropheBoundOf(
+      Array.from({ length: 10 }, (_, at) => ({
+        candidate: at < 5 ? 0 : 1,
+        baseline: 1,
+      })),
+      SIZING,
+    );
+    // One win and one tie, as search a81d7bb9 held out: five wins are the fewest that pass.
+    const undecided = gated(proof('right', 1), proof('broken', 1, 0, losing));
+
+    expect(patternPickOf(scores, drops, null, undecided)).toEqual({
+      outcome: 'declined',
+      reason: 'inconclusive',
+      compared: 1,
+    });
+    expect(
+      keptForGateOf(scores, drops, null, undecided).map((each) => each.value),
+    ).toEqual(['right']);
+    expect(
+      keptForGateOf(
+        scoresOf(heldOut('right')),
+        drops,
+        null,
+        gated(proof('right', 4, 2)),
+      ),
+    ).toEqual([]);
+  });
+
+  it('declines a proven candidate whose loss on the control tasks may reach the margin', () => {
+    const broken = catastropheBoundOf(
+      Array.from({ length: 10 }, (_, at) => ({
+        candidate: at < 5 ? 0 : 1,
+        baseline: 1,
+      })),
+      SIZING,
+    );
+    const thin = held(3);
+    const scores = scoresOf(heldOut('fix'));
+    const drops = new Map([['fix', drop(4, 0)]]);
+
+    expect(
+      patternPickOf(scores, drops, null, gated(proof('fix', 6, 0, broken))),
+    ).toEqual({ outcome: 'declined', reason: 'catastrophic-loss' });
+    expect(
+      patternPickOf(scores, drops, null, {
+        ...gated(proof('fix', 6, 0, thin)),
+        requiresPower: true,
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'control-underpowered' });
+    expect(
+      patternPickOf(scores, drops, null, gated(proof('fix', 6, 0, thin))),
+    ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('fix') });
   });
 
   it('keeps to the same constraints as any pick', () => {
-    const scores = scoresOf(scored('fix'));
+    const scores = scoresOf(heldOut('fix'));
     const drops = new Map([['fix', drop(3, 0)]]);
+    const proven = gated(proof('fix', 6));
 
     expect(
       patternPickOf(scores, drops, null, {
-        ...NO_CONSTRAINTS,
+        ...proven,
         rejected: [CandidateId.of('fix')],
       }),
     ).toEqual({ outcome: 'declined', reason: 'rejected-before' });
     expect(
-      patternPickOf(scores, drops, null, {
-        ...NO_CONSTRAINTS,
-        pullRequestOpen: true,
-      }),
+      patternPickOf(scores, drops, null, { ...proven, pullRequestOpen: true }),
     ).toEqual({ outcome: 'declined', reason: 'pull-request-open' });
     expect(patternPickOf(scoresOf(), new Map(), null, NO_CONSTRAINTS)).toEqual({
       outcome: 'declined',
@@ -124,5 +229,82 @@ describe('picking a candidate for a pattern', () => {
         NO_CONSTRAINTS,
       ),
     ).toEqual({ outcome: 'declined', reason: 'inconclusive', compared: 0 });
+  });
+});
+
+describe('picking a change to propose for a canary', () => {
+  it('picks the candidate that succeeded most, even on a bound too few control tasks could power', () => {
+    expect(
+      canaryPickOf(
+        scoresOf(
+          heldOut('less', { heldOutScore: 0.6 }),
+          heldOut('more', { heldOutScore: 0.8 }),
+        ),
+        null,
+        {
+          ...gated(
+            {
+              candidateId: CandidateId.of('less'),
+              pattern: null,
+              control: held(2),
+            },
+            {
+              candidateId: CandidateId.of('more'),
+              pattern: null,
+              control: held(2),
+            },
+          ),
+          requiresPower: true,
+        },
+      ),
+    ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('more') });
+  });
+
+  it('declines a change that loses badly on the control tasks, or may hide the failure', () => {
+    const broken = catastropheBoundOf(
+      Array.from({ length: 10 }, (_, at) => ({
+        candidate: at < 5 ? 0 : 1,
+        baseline: 1,
+      })),
+      SIZING,
+    );
+
+    expect(
+      canaryPickOf(
+        scoresOf(heldOut('fix')),
+        null,
+        gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: broken,
+        }),
+      ),
+    ).toEqual({ outcome: 'declined', reason: 'catastrophic-loss' });
+    expect(
+      canaryPickOf(scoresOf(heldOut('fix')), null, {
+        ...gated({
+          candidateId: CandidateId.of('fix'),
+          pattern: null,
+          control: held(),
+        }),
+        hiding: [
+          {
+            candidateId: CandidateId.of('fix'),
+            findings: [
+              {
+                kind: 'removed-pattern-tool',
+                verdict: 'needs-a-person',
+                field: 'tools',
+                quote: 'release-notes',
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual({ outcome: 'declined', reason: 'needs-a-person' });
+    expect(canaryPickOf(scoresOf(), null, NO_CONSTRAINTS)).toEqual({
+      outcome: 'declined',
+      reason: 'no-candidate',
+    });
   });
 });

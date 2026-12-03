@@ -6,7 +6,10 @@ import type {
   ReplayedCandidatesDto,
   ReplayedHeldOutDto,
   ReplayedLiveDto,
+  ReplayedControlBoundDto,
+  ReplayedPatternGateDto,
   ReplayedPeriodDto,
+  ReplayedProofDto,
   ReplayedSearchDto,
   ReplayedSearchVerdictDto,
   ReplayedSeedDto,
@@ -409,6 +412,152 @@ export class ReplayedSearchVerdictResponseDto {
   }
 }
 
+export class ReplayedPatternGateResponseDto {
+  @ApiProperty({
+    description:
+      'Held-out pattern tasks where the live config showed the pattern in a replay and the candidate in none',
+  })
+  readonly wins: number;
+
+  @ApiProperty({
+    description:
+      'Held-out pattern tasks where the candidate showed the pattern in a replay and the live config in none',
+  })
+  readonly losses: number;
+
+  @ApiProperty({
+    description: 'The other held-out pattern tasks both replayed',
+  })
+  readonly ties: number;
+
+  @ApiProperty({
+    example: 0.016,
+    description:
+      'The exact one-sided sign test p-value of the wins among the non-tied tasks',
+  })
+  readonly pValue: number;
+
+  @ApiProperty({
+    description:
+      'The candidates the search held out and tested, which the family alpha 0.05 is divided by (Bonferroni)',
+  })
+  readonly candidates: number;
+
+  @ApiProperty({
+    example: 0.025,
+    description: 'The alpha the p-value is held to',
+  })
+  readonly alpha: number;
+
+  @ApiProperty()
+  readonly passes: boolean;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'How much smaller a share of the candidate’s runs of the searched pattern tasks showed the pattern than the live config’s',
+  })
+  readonly searchedDrop: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'The same share on the held-out pattern tasks',
+  })
+  readonly heldOutDrop: number | null;
+
+  @ApiProperty({
+    description:
+      'The held-out drop is less than half the searched drop: the candidate may fit the tasks its proposer saw',
+  })
+  readonly fitted: boolean;
+
+  constructor(gate: ReplayedPatternGateDto) {
+    this.wins = gate.wins;
+    this.losses = gate.losses;
+    this.ties = gate.ties;
+    this.pValue = gate.pValue;
+    this.candidates = gate.candidates;
+    this.alpha = gate.alpha;
+    this.passes = gate.passes;
+    this.searchedDrop = gate.searchedDrop;
+    this.heldOutDrop = gate.heldOutDrop;
+    this.fitted = gate.fitted;
+  }
+}
+
+export class ReplayedControlBoundResponseDto {
+  @ApiProperty({
+    description:
+      'The control tasks, outside the pattern’s, both the candidate and the live config were scored on',
+  })
+  readonly tasks: number;
+
+  @ApiProperty({
+    description:
+      'The control tasks the bound needs, sized from the station’s A/A discordance and the margin',
+  })
+  readonly needed: number;
+
+  @ApiProperty({ example: 0.25 })
+  readonly margin: number;
+
+  @ApiProperty({ example: 0.107 })
+  readonly discordance: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'The mean loss in task success against the live config; negative when the candidate did better',
+  })
+  readonly loss: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'The one-sided 95% upper bound on that loss',
+  })
+  readonly bound: number | null;
+
+  @ApiProperty({
+    enum: ['held', 'broken', 'underpowered'],
+    description:
+      'held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared',
+  })
+  readonly verdict: 'held' | 'broken' | 'underpowered';
+
+  constructor(bound: ReplayedControlBoundDto) {
+    this.tasks = bound.tasks;
+    this.needed = bound.needed;
+    this.margin = bound.margin;
+    this.discordance = bound.discordance;
+    this.loss = bound.loss;
+    this.bound = bound.bound;
+    this.verdict = bound.verdict;
+  }
+}
+
+export class ReplayedProofResponseDto {
+  @ApiProperty({
+    nullable: true,
+    type: ReplayedPatternGateResponseDto,
+    description: 'Gate (a), for a search asked to fix a pattern; else null',
+  })
+  readonly pattern: ReplayedPatternGateResponseDto | null;
+
+  @ApiProperty({ type: ReplayedControlBoundResponseDto })
+  readonly control: ReplayedControlBoundResponseDto;
+
+  constructor(proof: ReplayedProofDto) {
+    this.pattern = proof.pattern
+      ? new ReplayedPatternGateResponseDto(proof.pattern)
+      : null;
+    this.control = new ReplayedControlBoundResponseDto(proof.control);
+  }
+}
+
 export class ReplayedSearchResponseDto {
   @ApiProperty()
   readonly searchId: string;
@@ -442,6 +591,14 @@ export class ReplayedSearchResponseDto {
   readonly verdict: ReplayedSearchVerdictResponseDto | null;
 
   @ApiProperty({
+    nullable: true,
+    type: ReplayedProofResponseDto,
+    description:
+      'What the strict gate measured for this candidate when the search picked; null until then',
+  })
+  readonly proof: ReplayedProofResponseDto | null;
+
+  @ApiProperty({
     type: ReplayedSeedResponseDto,
     description:
       'The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency',
@@ -456,6 +613,9 @@ export class ReplayedSearchResponseDto {
     this.stopReason = search.stopReason;
     this.verdict = search.verdict
       ? new ReplayedSearchVerdictResponseDto(search.verdict)
+      : null;
+    this.proof = search.proof
+      ? new ReplayedProofResponseDto(search.proof)
       : null;
     this.seed = new ReplayedSeedResponseDto(search.seed);
   }

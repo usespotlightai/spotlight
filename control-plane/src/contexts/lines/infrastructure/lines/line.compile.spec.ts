@@ -416,6 +416,9 @@ describe('compileLine', () => {
         period: '36h',
         cooldown: '1d',
         requestsPerDay: 5,
+        catastropheMargin: 0.2,
+        gateTasks: 8,
+        gateWaitDays: 28,
       },
     });
 
@@ -428,6 +431,9 @@ describe('compileLine', () => {
       onAlert: true,
       cooldown: '1d',
       requestsPerDay: 5,
+      catastropheMargin: 0.2,
+      gateTasks: 8,
+      gateWaitDays: 28,
     });
 
     const unset = compileLine(DELIVERY);
@@ -447,6 +453,7 @@ describe('compileLine', () => {
     expect(at({ onAlert: 'yes' })).toBe('search.onAlert');
     expect(at({ period: '2d' })).toBe('search.cooldown');
     expect(at({ requestsPerDay: 0 })).toBe('search.requestsPerDay');
+    expect(at({ catastropheMargin: 2 })).toBe('search.catastropheMargin');
   });
 
   it('reads a station’s own search settings, and none where it has none', () => {

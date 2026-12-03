@@ -8,7 +8,10 @@ import type {
   StationSearchRequestsPort,
   StationSearchWithdrawal,
 } from '@replays/application/ports/station-search-requests.port';
-import { notReplayProvable } from '@replays/application/rendering/pattern-reproduction';
+import {
+  notReplayProvable,
+  patternUnmeasured,
+} from '@replays/application/rendering/pattern-reproduction';
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -18,8 +21,11 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import {
   type SearchEndWithoutChange,
   searchAskProgressOf,
+  waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
+import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -104,23 +110,65 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
       runId: RunId.of(each.runId),
       taskId: TaskId.of(each.taskId),
     })),
+    proof: pattern.proof ?? 'replay',
+    removesSkills: pattern.removesSkills ?? false,
+    recent: pattern.recent ?? null,
   });
 
-// Only a rate failure waits for a canary; a seed that left nothing to score leaves the pattern to the team.
-const endedOf = (end: SearchEndWithoutChange): StationSearchProgress =>
-  end.kind === 'stopped' &&
-  end.reason === 'not-replay-provable' &&
-  end.aim !== null
-    ? {
-        state: 'ended',
-        reason: notReplayProvable(end.aim),
-        waitsFor: end.aim.failureKind === 'rate' ? 'canary' : 'team',
-      }
-    : {
-        state: 'ended',
-        reason: SearchResultWording.endedWithoutChange(end),
-        waitsFor: 'team',
-      };
+const canaryVerdictOf = (
+  because: CanaryEnding | undefined,
+): 'helped' | 'hurt' | 'inconclusive' | null => {
+  switch (because) {
+    case 'improved':
+    case 'likely-improved':
+      return 'helped';
+    case 'worse':
+      return 'hurt';
+    case 'pattern-unclear':
+      return 'inconclusive';
+    case 'no-worse':
+    case 'costlier':
+    case 'window-ended':
+    case 'stopped-by-person':
+    case 'pull-request-merged':
+    case 'pull-request-closed':
+    case 'live-changed':
+    case 'canary-off':
+    case undefined:
+      return null;
+  }
+};
+
+const reasonOf = (end: SearchEndWithoutChange): string => {
+  if (end.kind === 'stopped' && end.aim !== null) {
+    if (end.reason === 'not-replay-provable') {
+      return notReplayProvable(end.aim);
+    }
+    if (end.reason === 'pattern-unmeasured') {
+      return patternUnmeasured(end.aim);
+    }
+  }
+
+  return SearchResultWording.endedWithoutChange(end);
+};
+
+const SEARCHED_AGAIN =
+  'That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.';
+
+const endedOf = (end: SearchEndWithoutChange): StationSearchProgress => {
+  const waitsFor = waitsForOf(end);
+  const reason = reasonOf(end);
+
+  return {
+    state: 'ended',
+    reason:
+      waitsFor === 'retry' &&
+      !(end.kind === 'stopped' && end.reason === 'pattern-unmeasured')
+        ? `${reason} ${SEARCHED_AGAIN}`
+        : reason,
+    waitsFor,
+  };
+};
 
 export class StationSearchRequests implements StationSearchRequestsPort {
   constructor(
@@ -132,36 +180,27 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly transaction: TransactionPort,
   ) {}
 
-  // The pull request, and its newest canary that passed or failed.
+  // The pull request, and the verdict of its newest canary that said something of the pattern.
   private async withCanary(
     pullRequest: ConfigPullRequest | null,
   ): Promise<StationSearchPullRequest> {
-    // The canary that ended last on the quality guards; a cost failure says nothing about the pattern.
+    // A pass on no worse says nothing of the pattern, nor does a cost failure.
     const concluded = pullRequest
       ? firstOf(
           (await this.canaries.ofPullRequest(pullRequest.id))
-            .filter(
-              (each) =>
-                each.end?.because === 'no-worse' ||
-                each.end?.because === 'worse',
-            )
-            .sort(
-              (one, other) =>
-                (other.end?.at.getTime() ?? 0) - (one.end?.at.getTime() ?? 0),
-            ),
+            .flatMap((each) => {
+              const verdict = canaryVerdictOf(each.end?.because);
+              const { confidence, end } = each;
+
+              return verdict && confidence && end
+                ? [{ verdict, confidence, at: end.at }]
+                : [];
+            })
+            .sort((one, other) => other.at.getTime() - one.at.getTime()),
         )
       : undefined;
 
-    return {
-      ...pullRequestOf(pullRequest),
-      canary: concluded?.end
-        ? {
-            passed: concluded.current === 'passed',
-            patternFrom: concluded.reading?.patternFrom ?? null,
-            at: concluded.end.at,
-          }
-        : null,
-    };
+    return { ...pullRequestOf(pullRequest), canary: concluded ?? null };
   }
 
   async request(
@@ -217,6 +256,15 @@ export class StationSearchRequests implements StationSearchRequestsPort {
             ),
           ),
         };
+      case 'waiting':
+        return {
+          state: 'waiting',
+          reason: SearchResultWording.waitingForGateTasks(
+            progress.missing,
+            progress.needed,
+            progress.until,
+          ),
+        };
       case 'searching':
       case 'gone':
         return { state: progress.state };
@@ -225,23 +273,33 @@ export class StationSearchRequests implements StationSearchRequestsPort {
 
   async withdraw(withdrawal: StationSearchWithdrawal): Promise<void> {
     const workspaceId = WorkspaceId.of(withdrawal.workspaceId);
-    const active = await this.searches.activeAtStation(
-      StationId.of(withdrawal.stationId),
+    const stationId = StationId.of(withdrawal.stationId);
+    const active = await this.searches.activeAtStation(stationId);
+    const waiting = (await this.searches.waiting()).filter((each) =>
+      each.station.stationId.equals(stationId),
     );
 
-    if (!active?.workspaceId.equals(workspaceId)) {
-      return;
+    for (const search of [...(active ? [active] : []), ...waiting]) {
+      if (search.workspaceId.equals(workspaceId)) {
+        await this.withdrawn(search.id, withdrawal.names, workspaceId);
+      }
     }
+  }
 
-    await this.transaction.inTransaction(async () => {
-      const locked = await this.searches.locked(active.id);
+  private withdrawn(
+    searchId: SearchId,
+    names: readonly string[],
+    workspaceId: WorkspaceId,
+  ): Promise<void> {
+    return this.transaction.inTransaction(async () => {
+      const locked = await this.searches.locked(searchId);
 
       if (!locked) {
         return;
       }
 
       const withdrawn = locked.withdrawn(
-        withdrawal.names,
+        names,
         this.clock.now(),
         ChangeActor.spotlight(workspaceId),
       );

@@ -128,9 +128,14 @@ import {
 import { REPLAYED_CANDIDATES_READER } from '@replays/application/ports/replayed-candidates-reader.port';
 import { RUNS, type RunsPort } from '@replays/application/ports/runs.port';
 import {
+  SEARCH_LESSONS,
+  type SearchLessonsPort,
+} from '@replays/application/ports/search-lessons.port';
+import {
   SEARCH_NOTICES,
   type SearchNoticesPort,
 } from '@replays/application/ports/search-notices.port';
+import { SEARCH_OUTCOMES } from '@replays/application/ports/search-outcomes.port';
 import {
   SIDE_BY_SIDE_JUDGE_SESSIONS,
   type SideBySideJudgeSessionsPort,
@@ -179,6 +184,7 @@ import { ChangeJudge } from '@replays/application/services/change-judge.service'
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import { CloseStaleConfigPullRequests } from '@replays/application/services/close-stale-config-pull-requests.service';
+import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { DeleteChangeJudgings } from '@replays/application/services/delete-change-judgings.service';
 import { DeleteConfigPullRequests } from '@replays/application/services/delete-config-pull-requests.service';
 import { DeleteLineSearchBudgets } from '@replays/application/services/delete-line-search-budgets.service';
@@ -225,6 +231,7 @@ import { RequestReplayRejudging } from '@replays/application/services/request-re
 import { RequestReplaySideBySideJudging } from '@replays/application/services/request-replay-side-by-side-judging.service';
 import { RequestSideBySideJudging } from '@replays/application/services/request-side-by-side-judging.service';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
+import { SearchOutcomes } from '@replays/application/services/search-outcomes.service';
 import { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import { SearchRunDispatch } from '@replays/application/services/search-run-dispatch.service';
 import { SearchSchedules } from '@replays/application/services/search-schedules.service';
@@ -1292,6 +1299,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       REPLAYS_LINES,
       SearchRunDispatch,
+      SEARCH_LESSONS,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1303,6 +1311,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       lines: ReplaysLinesPort,
       searchRuns: SearchRunDispatch,
+      lessons: SearchLessonsPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1314,6 +1323,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         lines,
         searchRuns,
+        lessons,
         ids,
         clock,
         transaction,
@@ -1497,6 +1507,45 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: CollectGateTasks,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleReplaySetRepository,
+      REPLAYS_TRIALABLE_RUNS,
+      AcceptedChanges,
+      PATTERN_SIGNALS,
+      RefreshReplaySets,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+      LOGGER,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      sets: DrizzleReplaySetRepository,
+      trialableRuns: ReplaysTrialableRunsPort,
+      accepted: AcceptedChanges,
+      signals: PatternSignalsPort,
+      refreshing: RefreshReplaySets,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new CollectGateTasks(
+        searches,
+        sets,
+        trialableRuns,
+        accepted,
+        signals,
+        refreshing,
+        ids,
+        clock,
+        transaction,
+        logger,
+      ),
+  },
+  {
     provide: KeepReplaySets,
     inject: [
       DrizzleReplaySetRepository,
@@ -1627,6 +1676,21 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: SEARCH_OUTCOMES,
+    inject: [
+      DrizzleSearchRepository,
+      DrizzleCandidateRepository,
+      DrizzleConfigPullRequestRepository,
+      DrizzleCanaryRepository,
+    ],
+    useFactory: (
+      searches: DrizzleSearchRepository,
+      candidates: DrizzleCandidateRepository,
+      pullRequests: DrizzleConfigPullRequestRepository,
+      canaries: DrizzleCanaryRepository,
+    ) => new SearchOutcomes(searches, candidates, pullRequests, canaries),
+  },
+  {
     provide: STATION_SEARCH_REQUESTS,
     inject: [
       StationChangeTests,
@@ -1734,6 +1798,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: CheckSearchReadiness,
     inject: [
       DrizzleReplaySetRepository,
+      DrizzleSearchRepository,
       SetHealths,
       SearchRunDispatch,
       ReplayCalibrations,
@@ -1743,6 +1808,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       sets: DrizzleReplaySetRepository,
+      searches: DrizzleSearchRepository,
       healths: SetHealths,
       searchRuns: SearchRunDispatch,
       calibrations: ReplayCalibrations,
@@ -1752,6 +1818,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ) =>
       new CheckSearchReadiness(
         sets,
+        searches,
         healths,
         searchRuns,
         calibrations,
@@ -1764,6 +1831,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: SearchSchedules,
     inject: [
       DrizzleStationSearchScheduleRepository,
+      DrizzleSearchRepository,
       StationConfigs,
       TRANSACTION,
       CLOCK,
@@ -1771,11 +1839,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ],
     useFactory: (
       schedules: DrizzleStationSearchScheduleRepository,
+      searches: DrizzleSearchRepository,
       configs: StationConfigs,
       transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new SearchSchedules(schedules, configs, transaction, clock, logger),
+    ) =>
+      new SearchSchedules(
+        schedules,
+        searches,
+        configs,
+        transaction,
+        clock,
+        logger,
+      ),
   },
   {
     provide: TurnOffSearches,
@@ -1798,9 +1875,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SetHealths,
       SignalledReplays,
       REPLAYS_LINES,
+      ReplayCalibrations,
+      DrizzleReplaySetRepository,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1811,9 +1891,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       healths: SetHealths,
       signalled: SignalledReplays,
       lines: ReplaysLinesPort,
+      calibrations: ReplayCalibrations,
+      sets: DrizzleReplaySetRepository,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new PickSearchCandidates(
         searches,
@@ -1824,9 +1907,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         healths,
         signalled,
         lines,
+        calibrations,
+        sets,
         ids,
         clock,
         transaction,
+        logger,
       ),
   },
   {
@@ -1884,6 +1970,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       WorkSideBySideJudgings,
       PurgeOrphanedReplayRunDecisions,
       ReadCanaries,
+      CollectGateTasks,
+      PickSearchCandidates,
       LOGGER,
     ],
     useFactory: (
@@ -1900,6 +1988,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       pairs: WorkSideBySideJudgings,
       orphans: PurgeOrphanedReplayRunDecisions,
       canaries: ReadCanaries,
+      gates: CollectGateTasks,
+      picking: PickSearchCandidates,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
@@ -1917,6 +2007,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           pairs,
           orphans,
           canaries,
+          gates,
+          picking,
         ],
         logger,
       ),

@@ -10,6 +10,14 @@ import type {
 import type { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CHECK_OUTCOMES } from '@maintenance/domain/value-objects/history-check';
+import {
+  LESSON_COMPONENTS,
+  LESSON_CONFIDENCES,
+  LESSON_KINDS,
+  LESSON_SCOPES,
+  LESSON_VERDICTS,
+  type LessonSource,
+} from '@maintenance/domain/value-objects/lesson-evidence';
 import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_SOURCES } from '@maintenance/domain/value-objects/pattern-source';
@@ -28,6 +36,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -74,8 +83,8 @@ export interface ChangeVerdictColumn {
 
 export interface CanaryVerdictColumn {
   readonly pullRequest: string;
-  readonly kind: 'helped' | 'hurt';
-  readonly confidence: 'high';
+  readonly kind: 'helped' | 'hurt' | 'inconclusive';
+  readonly confidence: 'high' | 'medium';
   readonly at: string;
 }
 
@@ -221,6 +230,7 @@ export const pattern = pgTable(
     // When and why the last station search of the pattern ended without a config change, while the pattern waits for the team.
     searchEndedAt: timestamptz('search_ended_at'),
     searchEndReason: text('search_end_reason'),
+    searchEndRetries: boolean('search_end_retries').notNull().default(false),
     searchEndForCanary: boolean('search_end_for_canary')
       .notNull()
       .default(false),
@@ -237,6 +247,10 @@ export const pattern = pgTable(
     fixRevertReason: text('fix_revert_reason'),
     // The merged pull request of the fix that the person reverted, when Spotlight knows it.
     fixRevertedPullRequest: text('fix_reverted_pull_request'),
+    // When the agent of the pattern's task handed it back with no change, its task and why, while the pattern waits for the team.
+    handedBackAt: timestamptz('handed_back_at'),
+    handedBackBy: text('handed_back_by'),
+    handBackReason: text('hand_back_reason'),
     configFixUnappliedParts: jsonb('config_fix_unapplied_parts').$type<
       ConfigFixPartColumn[]
     >(),
@@ -283,7 +297,7 @@ export const pattern = pgTable(
     ),
     check(
       'pattern_search_end_while_surfaced',
-      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced') and (not ${table.searchEndForCanary} or ${table.searchEndedAt} is not null)`,
+      sql`(${table.searchEndedAt} is null) = (${table.searchEndReason} is null) and (${table.searchEndedAt} is null or ${table.state} = 'surfaced') and (not ${table.searchEndForCanary} or ${table.searchEndedAt} is not null) and (not ${table.searchEndRetries} or (${table.searchEndedAt} is not null and not ${table.searchEndForCanary}))`,
     ),
     check(
       'pattern_search_refusal_while_surfaced',
@@ -300,6 +314,10 @@ export const pattern = pgTable(
     check(
       'pattern_fix_revert_while_surfaced',
       sql`(${table.fixRevertedBy} is null or ${table.fixRevertedAt} is not null) and (${table.fixRevertedAt} is null or ${table.fixRevertedBy} is not null or ${table.fixRevertedPullRequest} is not null) and (${table.fixRevertedAt} is not null or (${table.fixRevertReason} is null and ${table.fixRevertedPullRequest} is null)) and (${table.fixRevertedAt} is null or ${table.state} = 'surfaced')`,
+    ),
+    check(
+      'pattern_hand_back_while_surfaced',
+      sql`(${table.handedBackAt} is null) = (${table.handedBackBy} is null) and (${table.handedBackAt} is null) = (${table.handBackReason} is null) and (${table.handedBackAt} is null or ${table.state} = 'surfaced')`,
     ),
     check(
       'pattern_search_fix_whole',
@@ -493,5 +511,99 @@ export const runDigest = pgTable(
     index('run_digest_task_idx').on(table.taskId),
     index('run_digest_team_idx').on(table.teamId),
     index('run_digest_workspace_idx').on(table.workspaceId),
+  ],
+);
+
+export const lessonScope = pgEnum('lesson_scope', LESSON_SCOPES);
+export const lessonKind = pgEnum('lesson_kind', LESSON_KINDS);
+export const lessonComponent = pgEnum('lesson_component', LESSON_COMPONENTS);
+export const lessonVerdict = pgEnum('lesson_verdict', LESSON_VERDICTS);
+export const lessonConfidence = pgEnum('lesson_confidence', LESSON_CONFIDENCES);
+
+export interface LessonChangeColumn {
+  readonly candidateId: string;
+  readonly hypothesis: string;
+  readonly diff: readonly {
+    readonly part: string;
+    readonly name: string | null;
+    readonly kind: 'added' | 'removed' | 'changed';
+    readonly was: string | null;
+    readonly now: string | null;
+  }[];
+}
+
+export interface LessonEvidenceColumn {
+  readonly source: LessonSource;
+  readonly ref: string;
+  readonly at: string;
+  readonly proposerVisible: boolean;
+  readonly finding: (typeof LESSON_VERDICTS)[number] | null;
+  readonly note: string;
+  readonly confidence?: (typeof LESSON_CONFIDENCES)[number];
+}
+
+// What a pattern's station search taught. Verdict, confidence and the lesson's text are derived from its evidence and kept only to read it in SQL.
+export const lesson = pgTable(
+  'lesson',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id'),
+    scope: lessonScope('scope').notNull(),
+    kind: lessonKind('kind').notNull(),
+    failureMode: text('failure_mode').notNull(),
+    component: lessonComponent('component'),
+    cue: text('cue').notNull(),
+    lesson: text('lesson').notNull(),
+    patternId: text('pattern_id'),
+    candidateId: text('candidate_id'),
+    change: jsonb('change').$type<LessonChangeColumn>(),
+    evidence: jsonb('evidence').$type<LessonEvidenceColumn[]>().notNull(),
+    verdict: lessonVerdict('verdict').notNull(),
+    confidence: lessonConfidence('confidence').notNull(),
+    supersededBy: text('superseded_by'),
+    createdAt: timestamptz('created_at').notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    index('lesson_team_idx').on(table.teamId),
+    index('lesson_workspace_idx').on(table.workspaceId),
+    // One lesson per change of a pattern's search, and one about the pattern itself.
+    unique('lesson_pattern_change_key')
+      .on(table.patternId, table.candidateId)
+      .nullsNotDistinct(),
+    check(
+      'lesson_station_of_station_scope',
+      sql`(${table.scope} = 'station') = (${table.stationId} is not null)`,
+    ),
+    check(
+      'lesson_change_of_candidate',
+      sql`(${table.change} is null) = (${table.candidateId} is null)`,
+    ),
+  ],
+);
+
+// When usage pattern detection next looks at the runs of each line: the next sweep of every detector, and the first run digested since the digest detectors last looked.
+export const usageDetectionSchedule = pgTable(
+  'usage_detection_schedule',
+  {
+    lineId: text('line_id').primaryKey(),
+    sweepDueAt: timestamptz('sweep_due_at').notNull(),
+    digestedAt: timestamptz('digested_at'),
+    // The earlier of the sweep and the look of the digest detectors.
+    dueAt: timestamptz('due_at').notNull(),
+    jobAttempts: integer('job_attempts').notNull().default(0),
+    jobDueAt: timestamptz('job_due_at'),
+    waitingSince: timestamptz('waiting_since'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    check(
+      'usage_detection_schedule_attempts_not_negative',
+      sql`${table.jobAttempts} >= 0`,
+    ),
+    index('usage_detection_schedule_due_idx').on(table.dueAt),
   ],
 );

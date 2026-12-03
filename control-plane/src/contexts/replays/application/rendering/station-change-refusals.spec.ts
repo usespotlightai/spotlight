@@ -1,5 +1,6 @@
 import { STATION_CHANGE_REFUSALS } from '@replays/application/contracts/station-change-tests.contract';
 import { stationChangeRefusalReason } from '@replays/application/rendering/station-change-refusals';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { describe, expect, it } from 'vitest';
 
 const NEXT_MONTH = new Date('2026-11-01T00:00:00.000Z');
@@ -14,6 +15,22 @@ describe('stationChangeRefusalReason', () => {
       expect(reason).toMatch(/[.\d]$/);
     },
   );
+
+  it('says what replaying the pattern’s tasks first would cost against the seed’s share of the ceiling (DOP-10)', () => {
+    expect(
+      stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
+        patternCost: {
+          tasks: 10,
+          runs: 20,
+          perRun: Money.of(0.15, 'USD'),
+          needed: Money.of(3, 'USD'),
+          ceiling: Money.of(2, 'USD'),
+        },
+      }),
+    ).toBe(
+      'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Raise the search ceiling of the station or the line in Terraform.',
+    );
+  });
 
   it('names the day the next month starts once the monthly ceiling is reached', () => {
     expect(stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH)).toBe(

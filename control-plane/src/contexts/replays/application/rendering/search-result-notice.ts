@@ -1,3 +1,4 @@
+import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
 import { CHECK_SKIPS } from '@replays/application/rendering/task-rows';
@@ -6,7 +7,11 @@ import type {
   ReplayChecks,
   SkippedChecks,
 } from '@replays/domain/services/replay-checks';
-import type { SearchEndWithoutChange } from '@replays/domain/services/search-ask-progress';
+import type {
+  GateShortfall,
+  SearchEndWithoutChange,
+} from '@replays/domain/services/search-ask-progress';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ConfigPullRequestCloseReason } from '@replays/domain/value-objects/config-pull-request-state';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -36,6 +41,8 @@ export interface PickedResult {
   readonly liveCostPerRun: number | null;
   readonly currency: string;
   readonly flags: readonly string[];
+  readonly proof: CandidateProof | null;
+  readonly forCanary: boolean;
 }
 
 const changeOf = (picked: PickedResult): string =>
@@ -59,7 +66,7 @@ const RESULT_OF: Readonly<
   success: gainOf,
   cost: costOf,
   pattern: (picked) =>
-    `${gainOf(picked)}. It showed the pattern on fewer of its tasks than the live config`,
+    `${gainOf(picked)}. It showed the pattern on significantly fewer of its held-out tasks than the live config`,
 };
 
 const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
@@ -84,6 +91,12 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'The candidate that showed the pattern less often succeeded clearly less often than the live config.',
   'needs-a-person':
     'The best candidate may hide the failure instead of fixing it, so Spotlight leaves it to a person.',
+  'pattern-not-proven':
+    'No candidate showed the pattern on significantly fewer of its held-out tasks than the live config, by a sign test corrected for the candidates the search tested.',
+  'catastrophic-loss':
+    'The best candidate may succeed less often than the live config on the control tasks by more than the line’s catastrophe margin allows.',
+  'control-underpowered':
+    'Too few control tasks were compared to bound how much success the best candidate could lose against the live config.',
 };
 
 export interface FlaggedCandidate {
@@ -97,6 +110,12 @@ const LEFT_TO_A_PERSON =
 const flaggedOf = (flagged: readonly FlaggedCandidate[]): readonly string[] =>
   flagged.map((each) => `Candidate ${each.name}: ${each.flags.join(' ')}`);
 
+const tasksText = (count: number): string =>
+  `${count} ${count === 1 ? 'task' : 'tasks'}`;
+
+const gateShortOf = (short: GateShortfall): string =>
+  `Inconclusive: the search waited ${short.days} days for ${tasksText(short.needed)} the pattern showed on after its candidates were found, to prove them on tasks no proposer saw, and only ${short.found} came. It is not known whether a candidate fixes the pattern.`;
+
 const inconclusiveOn = (compared: number): string =>
   `Inconclusive: compared on ${compared} ${compared === 1 ? 'task' : 'tasks'} (needs ${MIN_PAIRED_TASKS}), so it is not known whether a candidate does better than the live config.`;
 
@@ -105,6 +124,8 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   requested: 'Someone stopped the search before it ended.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
+  'pattern-unmeasured':
+    'No replay of the live config on the pattern’s tasks could be scored on its signal, so the search could not tell whether a replay can prove a fix. Spotlight searches again later.',
   'not-replay-provable':
     'The replays of the live config did not show the pattern on its own tasks in at least half of them, so a replay cannot prove a fix for it.',
   'seed-unjudged':
@@ -147,6 +168,8 @@ export interface SearchSummary {
   readonly candidateFinished: boolean;
   // When the pick was inconclusive, the most tasks a candidate was compared on.
   readonly inconclusiveOn: number | null;
+  // When it was inconclusive because too few new tasks came to gate on.
+  readonly gateShort?: GateShortfall | null;
   readonly live: {
     readonly replayed: ReplayEndState | null;
     readonly calibrates: boolean;
@@ -157,6 +180,11 @@ export interface SearchSummary {
   };
   readonly checks: ReplayChecks;
   readonly flagged: readonly FlaggedCandidate[];
+  // What the strict gate measured for each candidate it tested.
+  readonly proofs: readonly {
+    readonly name: string;
+    readonly proof: CandidateProof;
+  }[];
 }
 
 const counted = (count: number, one: string, many: string): string =>
@@ -246,6 +274,9 @@ const declineOf = (
   reason: SearchPickDecline,
   summary: SearchSummary,
 ): string => {
+  if (reason === 'inconclusive' && summary.gateShort) {
+    return gateShortOf(summary.gateShort);
+  }
   if (reason === 'inconclusive' && summary.inconclusiveOn !== null) {
     return inconclusiveOn(summary.inconclusiveOn);
   }
@@ -344,12 +375,20 @@ const resultsOf = (
 ];
 
 export const SearchResultWording = {
+  // A pattern search that waits for new tasks to prove its candidates on.
+  waitingForGateTasks(missing: number, needed: number, until: Date): string {
+    return `Waiting for ${missing} more failing ${missing === 1 ? 'run' : 'runs'}: its candidates are proven on ${tasksText(needed)} the pattern shows on after they were found, which no proposer saw. It waits until ${until.toISOString().slice(0, 10)}, and spends nothing meanwhile.`;
+  },
+
   opened(picked: PickedResult): NoticeWords {
     return {
       headline: `Spotlight opened a config pull request for ${stationOf(picked.stationName)}`,
       points: [
         changeOf(picked),
-        RESULT_OF[picked.objective](picked),
+        picked.forCanary
+          ? 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks, if the line runs canaries.'
+          : RESULT_OF[picked.objective](picked),
+        ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...picked.flags,
       ],
     };
@@ -373,6 +412,10 @@ export const SearchResultWording = {
       points: [
         declineOf(reason, summary),
         ...(reason === 'needs-a-person' ? flaggedOf(summary.flagged) : []),
+        ...summary.proofs.map(
+          (each) =>
+            `Candidate ${each.name}: ${proofLinesOf(each.proof).join(' ')}`,
+        ),
         ...resultsOf(summary, results),
       ],
     };
@@ -430,7 +473,9 @@ export const SearchResultWording = {
       return `The search agent never took it up: ${first ?? 'the search ended first'}.`;
     }
     if (end.kind === 'inconclusive') {
-      return inconclusiveOn(end.compared);
+      return end.gateShort
+        ? gateShortOf(end.gateShort)
+        : inconclusiveOn(end.compared);
     }
 
     return !end.replayed && first !== undefined

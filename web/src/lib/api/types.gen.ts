@@ -195,6 +195,18 @@ export type StationSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
+   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   */
+  catastropheMargin: number;
+  /**
+   * The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))
+   */
+  gateTasks: number;
+  /**
+   * The most days a pattern search waits for its gate tasks before it ends inconclusive
+   */
+  gateWaitDays: number;
+  /**
    * The agent that proposes candidates. Null when Spotlight picks one.
    */
   agent: StationSearchAgentResponseDto | null;
@@ -384,6 +396,18 @@ export type LineSearchResponseDto = {
    * The most requested tests of station changes that one station takes in one UTC day
    */
   requestsPerDay: number;
+  /**
+   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   */
+  catastropheMargin: number;
+  /**
+   * The new tasks a pattern must show on, after its search froze the evidence, before the search gates its fix on them (gate (a))
+   */
+  gateTasks: number;
+  /**
+   * The most days a pattern search waits for its gate tasks before it ends inconclusive
+   */
+  gateWaitDays: number;
 };
 
 export type LineResponseDto = {
@@ -3102,6 +3126,13 @@ export type ReplyToReviewCommentRequestDto = {
   resolve?: boolean;
 };
 
+export type ReviewCommentReplyResponseDto = {
+  /**
+   * Why the thread was not resolved although the reply asked to; absent when it was, or when the reply did not ask
+   */
+  unresolved?: string;
+};
+
 export type QuietHostsResponseDto = {
   /**
    * The hosts that could take it, none of which reports in; empty when none is left
@@ -5069,9 +5100,9 @@ export type PatternSearchEndResponseDto = {
   at: string;
   reason: string;
   /**
-   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks.
+   * Team: it waits for the team to change the config by hand or dismiss it. Canary: a replay cannot prove a fix, so it waits for a canary on live tasks. Retry: the search stopped without a verdict on the pattern, so Spotlight searches again after a day.
    */
-  waitsFor: 'team' | 'canary';
+  waitsFor: 'team' | 'canary' | 'retry';
 };
 
 export type PatternSearchRefusalResponseDto = {
@@ -5130,6 +5161,18 @@ export type PatternFixRevertResponseDto = {
    */
   fix: string | null;
   fixNumber: number | null;
+};
+
+export type PatternHandBackResponseDto = {
+  at: string;
+  /**
+   * The task handed back
+   */
+  taskId: string;
+  /**
+   * Why, as the agent’s hand-over note says
+   */
+  reason: string;
 };
 
 /**
@@ -5293,6 +5336,10 @@ export type PatternFromCorrectionsResponseDto = {
    * When and how a person reverted the merged fix of the task the pattern was filed to, while the pattern waits for the team
    */
   fixRevert: PatternFixRevertResponseDto | null;
+  /**
+   * When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself
+   */
+  handBack: PatternHandBackResponseDto | null;
   /**
    * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
    */
@@ -5508,6 +5555,10 @@ export type PatternFromUsageResponseDto = {
    */
   fixRevert: PatternFixRevertResponseDto | null;
   /**
+   * When and why the agent of the pattern’s maintenance task handed the task back with no change, since the cause is not in the code, while the pattern waits for the team. Spotlight does not file it to a task again by itself
+   */
+  handBack: PatternHandBackResponseDto | null;
+  /**
    * Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”
    */
   fixProofs: Array<FixProofResponseDto>;
@@ -5604,6 +5655,10 @@ export type LineMaintenanceResponseDto = {
    */
   open: number;
   /**
+   * How many station searches the line asks for by itself at once, apart from its maintenance tasks
+   */
+  searchMaxOpen: number;
+  /**
    * The station maintenance tasks are filed at
    */
   station: string | null;
@@ -5619,6 +5674,14 @@ export type LineMaintenanceResponseDto = {
   patterns: Array<PatternFromCorrectionsResponseDto | PatternFromUsageResponseDto>;
 };
 
+export type UsageSweepResponseDto = {
+  lineId: string;
+  /**
+   * When the sweep is due: now, or the sweep already due. Spotlight runs it within seconds, and the patterns it surfaces show in the line’s patterns
+   */
+  sweepDueAt: string;
+};
+
 export type GroupingSpendResponseDto = {
   month: string;
   spentUsd: number;
@@ -5631,6 +5694,102 @@ export type GroupingSpendResponseDto = {
    * Sessions whose cost was never reported, because they failed to finish, waited too long or their task was deleted, each charged 0.25 USD against the cap
    */
   estimated: number;
+};
+
+export type LessonScope = 'workspace' | 'team' | 'line' | 'station';
+
+export type LessonKind = 'procedure' | 'domain';
+
+/**
+ * The part of the station config the change touched
+ */
+export type LessonComponent = 'hook' | 'script' | 'skill' | 'prompt' | 'memory' | 'tools' | 'model' | 'decisions';
+
+export type LessonDiffResponseDto = {
+  part: string;
+  name: string | null;
+  kind: 'added' | 'removed' | 'changed';
+  was: string | null;
+  now: string | null;
+};
+
+export type LessonChangeResponseDto = {
+  /**
+   * The search candidate that made the change
+   */
+  candidateId: string;
+  hypothesis: string;
+  diff: Array<LessonDiffResponseDto>;
+};
+
+export type LessonSource = 'seed' | 'screen' | 'gate' | 'pick' | 'pull-request' | 'merge' | 'before-after' | 'canary' | 'revert' | 'recurrence';
+
+/**
+ * What it says about the change; null for a note
+ */
+export type LessonVerdict = 'confounded' | 'inconclusive' | 'helped' | 'no-effect' | 'hurt';
+
+export type LessonEvidenceResponseDto = {
+  source: LessonSource;
+  /**
+   * What it points at: a search, a pull request, a canary
+   */
+  ref: string;
+  at: string;
+  /**
+   * False for the gate’s results, which a search’s proposers never see
+   */
+  proposerVisible: boolean;
+  /**
+   * What it says about the change; null for a note
+   */
+  finding: LessonVerdict | null;
+  note: string;
+};
+
+/**
+ * Derived from the evidence; only a canary gives high
+ */
+export type LessonConfidence = 'low' | 'medium' | 'high';
+
+export type LessonResponseDto = {
+  id: string;
+  scope: LessonScope;
+  kind: LessonKind;
+  lineId: string;
+  stationId: string | null;
+  /**
+   * The pattern whose search taught it
+   */
+  patternId: string | null;
+  failureMode: string;
+  /**
+   * The part of the station config the change touched
+   */
+  component: LessonComponent | null;
+  /**
+   * When it applies, in one sentence
+   */
+  cue: string;
+  /**
+   * What to do or avoid, in one sentence
+   */
+  lesson: string;
+  change: LessonChangeResponseDto | null;
+  evidence: Array<LessonEvidenceResponseDto>;
+  /**
+   * Derived from the evidence: the strongest, the newest among equals
+   */
+  verdict: LessonVerdict;
+  /**
+   * Derived from the evidence; only a canary gives high
+   */
+  confidence: LessonConfidence;
+  /**
+   * The lesson with the same scope, failure mode, component and cue that replaces it
+   */
+  supersededBy: string | null;
+  lastEvidenceAt: string;
 };
 
 export type PatternMatchResponseDto = {
@@ -9801,7 +9960,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | 'needs-a-person' | 'pattern-not-proven' | 'catastrophic-loss' | 'control-underpowered' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9810,6 +9969,79 @@ export type ReplayedSearchVerdictResponseDto = {
    * The tasks a comparison needs; null unless inconclusive
    */
   needed: number | null;
+};
+
+export type ReplayedPatternGateResponseDto = {
+  /**
+   * Held-out pattern tasks where the live config showed the pattern in a replay and the candidate in none
+   */
+  wins: number;
+  /**
+   * Held-out pattern tasks where the candidate showed the pattern in a replay and the live config in none
+   */
+  losses: number;
+  /**
+   * The other held-out pattern tasks both replayed
+   */
+  ties: number;
+  /**
+   * The exact one-sided sign test p-value of the wins among the non-tied tasks
+   */
+  pValue: number;
+  /**
+   * The candidates the search held out and tested, which the family alpha 0.05 is divided by (Bonferroni)
+   */
+  candidates: number;
+  /**
+   * The alpha the p-value is held to
+   */
+  alpha: number;
+  passes: boolean;
+  /**
+   * How much smaller a share of the candidate’s runs of the searched pattern tasks showed the pattern than the live config’s
+   */
+  searchedDrop: number | null;
+  /**
+   * The same share on the held-out pattern tasks
+   */
+  heldOutDrop: number | null;
+  /**
+   * The held-out drop is less than half the searched drop: the candidate may fit the tasks its proposer saw
+   */
+  fitted: boolean;
+};
+
+export type ReplayedControlBoundResponseDto = {
+  /**
+   * The control tasks, outside the pattern’s, both the candidate and the live config were scored on
+   */
+  tasks: number;
+  /**
+   * The control tasks the bound needs, sized from the station’s A/A discordance and the margin
+   */
+  needed: number;
+  margin: number;
+  discordance: number;
+  /**
+   * The mean loss in task success against the live config; negative when the candidate did better
+   */
+  loss: number | null;
+  /**
+   * The one-sided 95% upper bound on that loss
+   */
+  bound: number | null;
+  /**
+   * held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared
+   */
+  verdict: 'held' | 'broken' | 'underpowered';
+};
+
+export type ReplayedProofResponseDto = {
+  /**
+   * Gate (a), for a search asked to fix a pattern; else null
+   */
+  pattern: ReplayedPatternGateResponseDto | null;
+  control: ReplayedControlBoundResponseDto;
 };
 
 export type ReplayedSeedResponseDto = {
@@ -9837,7 +10069,7 @@ export type ReplayedSeedResponseDto = {
 
 export type ReplayedSearchResponseDto = {
   searchId: string;
-  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished' | 'stopped';
   /**
    * What the search looks for, which decides whether this candidate is on its frontier
    */
@@ -9846,11 +10078,15 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */
   verdict: ReplayedSearchVerdictResponseDto | null;
+  /**
+   * What the strict gate measured for this candidate when the search picked; null until then
+   */
+  proof: ReplayedProofResponseDto | null;
   /**
    * The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency
    */
@@ -10157,7 +10393,7 @@ export type RunningSearchResponseDto = {
   searchId: string;
   lineId: string;
   stationId: string;
-  state: 'seeding' | 'searching' | 'holding-out';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting';
   /**
    * What started it: a schedule, an alert, or a person’s request
    */
@@ -10168,6 +10404,10 @@ export type RunningSearchResponseDto = {
    * How far all its replays got so far
    */
   progress: ReplayProgressResponseDto;
+  /**
+   * Set while a pattern search waits, holding no slot and spending nothing, for new tasks the pattern shows on to prove its candidates on
+   */
+  waitingFor: string | null;
 };
 
 export type RunningSearchesResponseDto = {
@@ -10283,7 +10523,7 @@ export type StationRunningSearchResponseDto = {
    * What started it: its schedule, an alert, or a request, such as a person asking to test a change
    */
   trigger: 'schedule' | 'alert' | 'request';
-  state: 'seeding' | 'searching' | 'holding-out' | 'finished' | 'stopped';
+  state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished' | 'stopped';
   startedAt: string;
   /**
    * The candidates people or agents asked it to replay, by name
@@ -10357,6 +10597,10 @@ export type CanaryGuardResponseDto = {
    */
   lower: number;
   upper: number;
+  /**
+   * The one-sided upper bound at the fixed horizon, which a pattern canary reads once, when its window ends
+   */
+  upperAtEnd: number;
 };
 
 export type CanaryResponseDto = {
@@ -10370,6 +10614,10 @@ export type CanaryResponseDto = {
   searchId: string;
   state: 'running' | 'passed' | 'failed' | 'inconclusive' | 'stopped';
   /**
+   * What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live
+   */
+  aim: 'pattern' | 'no-worse';
+  /**
    * The share of the station’s tasks it runs on
    */
   share: number;
@@ -10377,18 +10625,33 @@ export type CanaryResponseDto = {
    * How much worse than live a guard’s rate may be, fixed when it started
    */
   margin: number;
+  /**
+   * How much worse than live a quality guard may be for a pattern canary to pass at medium confidence, sized to the station’s volume when it started
+   */
+  harmMargin: number;
   alpha: number;
+  /**
+   * When the station’s volume should let it decide, estimated when it started
+   */
+  decidableBy: string;
   onPass: 'suggest' | 'merge';
   /**
    * The most the new config may spend over what live would have on the same runs
    */
   ceiling: number;
   currency: string;
+  /**
+   * person:<user id>, review:<GitHub login>, or spotlight when Spotlight started it for a change no replay can prove
+   */
   approvedBy: string;
   startedAt: string;
   endsAt: string;
   endedAt: string | null;
-  ending: 'no-worse' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  ending: 'no-worse' | 'improved' | 'likely-improved' | 'pattern-unclear' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  /**
+   * How sure its verdict is: high only on always-valid bounds and the strict margin, medium for a pass on the wider margin or at the window end and for a window that ended before the pattern clearly went down; null while running, stopped or otherwise unclear
+   */
+  confidence: 'high' | 'medium' | null;
   readAt: string | null;
   live: CanaryArmResponseDto | null;
   variant: CanaryArmResponseDto | null;
@@ -10405,11 +10668,18 @@ export type CanaryResponseDto = {
    * Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard
    */
   patternFrom: 'signal' | 'corrections' | null;
-  decision: 'continue' | 'pass' | 'fail' | null;
+  decision: 'continue' | 'pass' | 'fail' | 'pattern-unclear' | 'unclear' | null;
 };
 
 export type CanariesResponseDto = {
   items: Array<CanaryResponseDto>;
+};
+
+export type StartCanaryRequestDto = {
+  /**
+   * How many days the canary should run, at least as many as the station’s volume needs and at most the line’s window; leave it out for as long as the volume needs, or for the whole window after a canary that ended before the pattern clearly went down. Ignored while the pull request’s canary still runs.
+   */
+  days?: number | null;
 };
 
 export type DiffHunkResponseDto = {
@@ -18101,7 +18371,7 @@ export type ReplyToReviewCommentErrors = {
 };
 
 export type ReplyToReviewCommentResponses = {
-  204: void;
+  200: ReviewCommentReplyResponseDto;
 };
 
 export type ReplyToReviewCommentResponse = ReplyToReviewCommentResponses[keyof ReplyToReviewCommentResponses];
@@ -20284,6 +20554,33 @@ export type ListLinePatternsResponses = {
 
 export type ListLinePatternsResponse = ListLinePatternsResponses[keyof ListLinePatternsResponses];
 
+export type SweepLineUsageData = {
+  body?: never;
+  path: {
+    teamId: string;
+    lineId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/lines/{lineId}/maintenance/usage-sweep';
+};
+
+export type SweepLineUsageErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type SweepLineUsageResponses = {
+  202: UsageSweepResponseDto;
+};
+
+export type SweepLineUsageResponse = SweepLineUsageResponses[keyof SweepLineUsageResponses];
+
 export type ReadGroupingSpendData = {
   body?: never;
   path: {
@@ -20309,6 +20606,35 @@ export type ReadGroupingSpendResponses = {
 };
 
 export type ReadGroupingSpendResponse = ReadGroupingSpendResponses[keyof ReadGroupingSpendResponses];
+
+export type ListLessonsData = {
+  body?: never;
+  path: {
+    teamId: string;
+  };
+  query?: {
+    stationId?: string;
+    lineId?: string;
+  };
+  url: '/teams/{teamId}/maintenance/lessons';
+};
+
+export type ListLessonsErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+};
+
+export type ListLessonsResponses = {
+  200: Array<LessonResponseDto>;
+};
+
+export type ListLessonsResponse = ListLessonsResponses[keyof ListLessonsResponses];
 
 export type SearchTeamPatternsData = {
   body?: never;
@@ -20630,6 +20956,32 @@ export type RebuildRunDigestsResponses = {
 };
 
 export type RebuildRunDigestsResponse = RebuildRunDigestsResponses[keyof RebuildRunDigestsResponses];
+
+export type AdminSweepLineUsageData = {
+  body?: never;
+  path: {
+    lineId: string;
+  };
+  query?: never;
+  url: '/admin/lines/{lineId}/usage-sweep';
+};
+
+export type AdminSweepLineUsageErrors = {
+  /**
+   * The request does not have the admin token (SPOTLIGHT_ADMIN_TOKEN) as its bearer token
+   */
+  401: unknown;
+  /**
+   * No such line, or no admin token is set
+   */
+  404: unknown;
+};
+
+export type AdminSweepLineUsageResponses = {
+  202: UsageSweepResponseDto;
+};
+
+export type AdminSweepLineUsageResponse = AdminSweepLineUsageResponses[keyof AdminSweepLineUsageResponses];
 
 export type ReadMemoryReviewData = {
   body?: never;
@@ -23461,7 +23813,7 @@ export type ReadCanaryResponses = {
 export type ReadCanaryResponse = ReadCanaryResponses[keyof ReadCanaryResponses];
 
 export type StartCanaryData = {
-  body?: never;
+  body?: StartCanaryRequestDto;
   headers?: {
     /**
      * The API version the client was written against; every response names the version that it uses
@@ -23498,7 +23850,7 @@ export type StartCanaryErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config
+   * The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, the station’s volume cannot decide it within the line’s window (undecidable), more days were asked for than the window allows, or the line does not take the config
    */
   409: ProblemResponseDto;
 };

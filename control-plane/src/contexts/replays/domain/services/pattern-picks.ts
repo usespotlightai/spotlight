@@ -1,11 +1,17 @@
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import { gateDecides } from '@replays/domain/services/pattern-gate';
 import {
   dropsPattern,
   type PatternDrop,
 } from '@replays/domain/services/pattern-recurrence';
-import type { PickConstraints } from '@replays/domain/services/search-picks';
+import {
+  controlDeclineOf,
+  type PickConstraints,
+  proofOf,
+} from '@replays/domain/services/search-picks';
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type {
   SearchPick,
@@ -24,16 +30,36 @@ const fewer = (drop: PatternDrop | undefined): number =>
 const successOf = (candidate: Scored): number =>
   candidate.heldOutScore ?? candidate.searchScore ?? 0;
 
-// The pattern decides; station success only guards against a loss, on the held-out tasks once the candidate was held out.
-const declineOf = (
+const pValueOf = (proof: CandidateProof | null): number =>
+  proof?.pattern?.pValue ?? 1;
+
+// Gate (a) decides: a candidate its tasks could not decide is inconclusive, never refuted.
+const patternDeclineOf = (
   candidate: Scored,
-  drop: PatternDrop | undefined,
-  threshold: ReplayThreshold | null,
-  hiding: PickConstraints['hiding'],
+  screen: PatternDrop | undefined,
+  constraints: PickConstraints,
 ): SearchPickDecline | null => {
-  if (!drop || !dropsPattern(drop)) {
+  const gate = proofOf(constraints, candidate.candidateId)?.pattern ?? null;
+
+  if (gate?.passes) {
+    return null;
+  }
+  if (candidate.heldOutReplayId === null && !(screen && dropsPattern(screen))) {
     return 'pattern-not-dropped';
   }
+
+  return gate && gateDecides(gate) ? 'pattern-not-proven' : 'inconclusive';
+};
+
+// Gate (b) and the other guards, which hold whatever gate (a) said.
+const otherDeclineOf = (
+  candidate: Scored,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPickDecline | null => {
+  const proof = proofOf(constraints, candidate.candidateId);
+
+  // The bootstrap stays a guard: gate (b) leaves out the pattern's own tasks.
   if (
     (candidate.heldOutSignificance ?? candidate.searchedSignificance) ===
     'worse'
@@ -41,29 +67,53 @@ const declineOf = (
     return 'success-regressed';
   }
 
+  const control = controlDeclineOf(proof, constraints.requiresPower);
+
+  if (control) {
+    return control;
+  }
   if (exceedsRegressionLimit(candidate.regressions, threshold)) {
     return 'over-regression-limit';
   }
 
   // A candidate that may hide the failure cuts the signal without fixing it.
   const findings =
-    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
-      ?.findings ?? [];
+    constraints.hiding.find((each) =>
+      each.candidateId.equals(candidate.candidateId),
+    )?.findings ?? [];
 
   return leftToAPerson(findings, candidate.observability)
     ? 'needs-a-person'
     : null;
 };
 
+// Gate (a) on the gate tasks decides; gate (b) guards station success on the control tasks.
+const declineOf = (
+  candidate: Scored,
+  screen: PatternDrop | undefined,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPickDecline | null =>
+  patternDeclineOf(candidate, screen, constraints) ??
+  otherDeclineOf(candidate, threshold, constraints);
+
 const rankedBy = (
   candidates: readonly Scored[],
-  drops: ReadonlyMap<string, PatternDrop>,
+  screens: ReadonlyMap<string, PatternDrop>,
+  proofs: readonly CandidateProof[] = [],
 ): Scored[] => {
-  const dropOf = (candidate: Scored) => drops.get(candidate.candidateId.value);
+  const screenOf = (candidate: Scored) =>
+    screens.get(candidate.candidateId.value);
+  const pOf = (candidate: Scored) =>
+    pValueOf(
+      proofs.find((each) => each.candidateId.equals(candidate.candidateId)) ??
+        null,
+    );
 
   return [...candidates].sort(
     (one, other) =>
-      fewer(dropOf(other)) - fewer(dropOf(one)) ||
+      pOf(one) - pOf(other) ||
+      fewer(screenOf(other)) - fewer(screenOf(one)) ||
       successOf(other) - successOf(one) ||
       (one.costPerRun ?? Number.POSITIVE_INFINITY) -
         (other.costPerRun ?? Number.POSITIVE_INFINITY) ||
@@ -88,9 +138,10 @@ export const patternHeldOutOf = (
     drops,
   );
 
+// screens: how far each candidate's searched replay cut the pattern.
 export const patternPickOf = (
   scores: SearchScores,
-  drops: ReadonlyMap<string, PatternDrop>,
+  screens: ReadonlyMap<string, PatternDrop>,
   threshold: ReplayThreshold | null,
   constraints: PickConstraints,
 ): SearchPick => {
@@ -98,10 +149,10 @@ export const patternPickOf = (
     return { outcome: 'declined', reason: 'station-gone' };
   }
 
-  const dropOf = (candidate: Scored) => drops.get(candidate.candidateId.value);
   const ranked = rankedBy(
     scores.candidates.filter((each) => each.finished),
-    drops,
+    screens,
+    constraints.proofs,
   );
   const top = firstOf(ranked);
 
@@ -109,13 +160,143 @@ export const patternPickOf = (
     return { outcome: 'declined', reason: 'no-candidate' };
   }
   // No candidate replayed a pattern task the seed replayed too: nothing was compared.
-  if (ranked.every((each) => (dropOf(each)?.tasks ?? 0) === 0)) {
+  if (
+    ranked.every(
+      (each) => (screens.get(each.candidateId.value)?.tasks ?? 0) === 0,
+    ) &&
+    ranked.every((each) => {
+      const gate = proofOf(constraints, each.candidateId)?.pattern;
+
+      return !gate || gate.wins + gate.losses + gate.ties === 0;
+    })
+  ) {
     return { outcome: 'declined', reason: 'inconclusive', compared: 0 };
   }
 
-  const passing = ranked.filter(
+  const declineFor = (candidate: Scored) =>
+    declineOf(
+      candidate,
+      screens.get(candidate.candidateId.value),
+      threshold,
+      constraints,
+    );
+  const passing = ranked.filter((each) => declineFor(each) === null);
+  const fresh = passing.find(
     (each) =>
-      declineOf(each, dropOf(each), threshold, constraints.hiding) === null,
+      !constraints.rejected.some((rejected) =>
+        rejected.equals(each.candidateId),
+      ),
+  );
+
+  if (fresh && constraints.pullRequestOpen) {
+    return { outcome: 'declined', reason: 'pull-request-open' };
+  }
+  if (fresh) {
+    return { outcome: 'picked', candidateId: fresh.candidateId };
+  }
+
+  const reason =
+    passing.length > 0
+      ? 'rejected-before'
+      : (declineFor(top) ?? 'no-candidate');
+  const gate = proofOf(constraints, top.candidateId)?.pattern;
+
+  return reason === 'inconclusive'
+    ? {
+        outcome: 'declined',
+        reason,
+        compared: gate ? gate.wins + gate.losses : 0,
+      }
+    : { outcome: 'declined', reason };
+};
+
+/**
+ * The candidates to keep when gate (a) could not be decided: those that passed
+ * the screen and every other gate, best first. They wait for new tasks to
+ * gate them on, or go to a canary.
+ */
+export const keptForGateOf = (
+  scores: SearchScores,
+  screens: ReadonlyMap<string, PatternDrop>,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): readonly Scored['candidateId'][] =>
+  rankedBy(
+    scores.candidates.filter((each) => each.finished),
+    screens,
+    constraints.proofs,
+  )
+    .filter((each) => {
+      const screen = screens.get(each.candidateId.value);
+
+      return (
+        screen !== undefined &&
+        dropsPattern(screen) &&
+        patternDeclineOf(each, screen, constraints) === 'inconclusive' &&
+        otherDeclineOf(each, threshold, constraints) === null
+      );
+    })
+    .map((each) => each.candidateId);
+
+const canaryDeclineOf = (
+  candidate: Scored,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPickDecline | null => {
+  if (
+    (candidate.heldOutSignificance ?? candidate.searchedSignificance) ===
+    'worse'
+  ) {
+    return 'success-regressed';
+  }
+
+  const control = controlDeclineOf(
+    proofOf(constraints, candidate.candidateId),
+    false,
+  );
+
+  if (control) {
+    return control;
+  }
+  if (exceedsRegressionLimit(candidate.regressions, threshold)) {
+    return 'over-regression-limit';
+  }
+
+  const findings =
+    constraints.hiding.find((each) =>
+      each.candidateId.equals(candidate.candidateId),
+    )?.findings ?? [];
+
+  return leftToAPerson(findings, candidate.observability)
+    ? 'needs-a-person'
+    : null;
+};
+
+// Proposing for a canary, which proves the fix on live tasks: the candidate that succeeded most, unless it may hide the failure or lose badly on the control tasks. A bound too few tasks could power is only noted.
+export const canaryPickOf = (
+  scores: SearchScores,
+  threshold: ReplayThreshold | null,
+  constraints: PickConstraints,
+): SearchPick => {
+  if (constraints.stationGone) {
+    return { outcome: 'declined', reason: 'station-gone' };
+  }
+
+  const ranked = [...scores.candidates]
+    .filter((each) => each.finished)
+    .sort(
+      (one, other) =>
+        successOf(other) - successOf(one) ||
+        one.candidateId.value.localeCompare(other.candidateId.value),
+    );
+  const top = firstOf(ranked);
+
+  if (top === undefined) {
+    return { outcome: 'declined', reason: 'no-candidate' };
+  }
+
+  const passing = ranked.filter(
+    (each) => canaryDeclineOf(each, threshold, constraints) === null,
   );
   const fresh = passing.find(
     (each) =>
@@ -136,7 +317,6 @@ export const patternPickOf = (
     reason:
       passing.length > 0
         ? 'rejected-before'
-        : (declineOf(top, dropOf(top), threshold, constraints.hiding) ??
-          'no-candidate'),
+        : (canaryDeclineOf(top, threshold, constraints) ?? 'no-candidate'),
   };
 };

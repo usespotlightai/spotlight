@@ -60,9 +60,11 @@ export const REPLAYS_EVENT_MAPPERS = [
     'config-pull-request.reverted',
     pullRequestSettled,
   ),
-  // A canary that passed or failed is evidence for the pattern its search was asked for.
+  // A canary that passed, failed or ended before the pattern clearly went down is evidence for the pattern its search was asked for.
   mapping<CanaryEnded>('canary.ended', (event) =>
-    event.state === 'passed' || event.state === 'failed'
+    event.state === 'passed' ||
+    event.state === 'failed' ||
+    event.because === 'pattern-unclear'
       ? pullRequestSettled(event)
       : null,
   ),

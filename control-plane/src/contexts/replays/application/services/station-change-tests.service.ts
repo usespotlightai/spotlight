@@ -13,7 +13,10 @@ import {
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
-import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
+import type {
+  CheckSearchReadiness,
+  SearchReadiness,
+} from '@replays/application/services/check-search-readiness.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -38,6 +41,7 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import { provenAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonthAfter,
   monthStartOf,
@@ -54,6 +58,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -67,6 +72,9 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+
+// A pattern's tasks are replayed in pairs to tell whether the seed shows it.
+const PATTERN_PAIR = 2;
 
 const NAME_TAKEN = 'names another candidate of the running search already';
 
@@ -216,6 +224,14 @@ export class StationChangeTests {
     if (!policy || !schedule || !set || set.isAtGoneStation) {
       return this.refused('no-replay-set');
     }
+
+    const asked = 'ask' in opening ? (request.pattern ?? null) : null;
+    const aim =
+      asked &&
+      provenAimOf(asked, {
+        needed: policy.gateTasks,
+        waitDays: policy.gateWaitDays,
+      });
     const refusal = requestRefusalOf({
       resultPending: await resultPendingAt(
         stationId,
@@ -230,7 +246,10 @@ export class StationChangeTests {
           monthStartOf(now),
         ),
       ),
-      takesRequest: schedule.takesRequestOn(now, policy.requestsPerDay),
+      // Proposing one change for a canary takes none of the day's requests, which pay for replay searches.
+      takesRequest:
+        aim?.provesOnCanary === true ||
+        schedule.takesRequestOn(now, policy.requestsPerDay),
     });
 
     if (refusal) {
@@ -240,21 +259,35 @@ export class StationChangeTests {
       );
     }
 
-    const aim = 'ask' in opening ? (request.pattern ?? null) : null;
-
-    await this.refreshing.refreshBefore(set.id, aim?.tasks ?? []);
+    // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
+    await this.refreshing.refreshBefore(
+      set.id,
+      aim && !aim.provesOnCanary ? aim.tasks : [],
+    );
 
     const ready = await this.readiness.check({
       set,
       schedule,
       policy,
       stationAgent: live.agent,
-      iterations: policy.iterations,
+      // One agent iteration proposes the change a canary tries.
+      iterations: aim?.provesOnCanary ? 1 : policy.iterations,
       agentless: request.mode === 'test',
+      aim,
     });
 
     if (ready.kind === 'skip') {
       return this.refused(ready.reason, ready);
+    }
+
+    // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
+    const patternRefusal =
+      aim && !aim.provesOnCanary
+        ? await this.patternRefusalOf(aim, ready)
+        : null;
+
+    if (patternRefusal) {
+      return patternRefusal;
     }
 
     const candidate =
@@ -349,7 +382,7 @@ export class StationChangeTests {
     };
     const refused = await this.requestCounted(
       stationId,
-      seen.id,
+      seen,
       candidate.id,
       this.clock.now(),
       policy.requestsPerDay,
@@ -421,7 +454,7 @@ export class StationChangeTests {
     };
     const refused = await this.requestCounted(
       stationId,
-      seen.id,
+      seen,
       asking.id,
       this.clock.now(),
       policy.requestsPerDay,
@@ -486,18 +519,20 @@ export class StationChangeTests {
 
   private requestCounted(
     stationId: StationId,
-    searchId: SearchId,
+    search: Search,
     request: CandidateId,
     at: Date,
     requestsPerDay: number,
   ): Promise<StationChangeTestOutcome | null> {
+    const ofSearch = (each: CandidateId) => search.holdsRequest(each);
+
     return this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(stationId);
 
       if (!schedule) {
         return this.refused('no-replay-set');
       }
-      if (!schedule.takesRequestOn(at, requestsPerDay)) {
+      if (!schedule.takesJoinOn(at, requestsPerDay, ofSearch)) {
         return this.refused(
           'request-limit',
           this.limitOf(requestsPerDay, schedule.requestsResetAfter(at)),
@@ -505,7 +540,13 @@ export class StationChangeTests {
       }
 
       await this.schedules.save(
-        schedule.requested({ searchId, request, at, requestsPerDay }),
+        schedule.requested({
+          searchId: search.id,
+          request,
+          at,
+          requestsPerDay,
+          ofSearch,
+        }),
       );
 
       return null;
@@ -645,6 +686,37 @@ export class StationChangeTests {
 
   private limitOf(perDay: number, resetsAt: Date): RefusalDetail {
     return { requestLimit: { perDay, resetsAt } };
+  }
+
+  // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
+  private async patternRefusalOf(
+    aim: PatternAim,
+    ready: Extract<SearchReadiness, { kind: 'go' }>,
+  ): Promise<StationChangeTestOutcome | null> {
+    const tasks = ready.set.entries.filter((each) =>
+      aim.isPatternTask(each.taskId),
+    ).length;
+
+    if (tasks === 0) {
+      return this.refused('pattern-tasks-unreplayable');
+    }
+
+    const ceiling = ready.budget.splitCeiling(
+      ready.split,
+      ready.calibrates,
+    ).seedReplay;
+    const perRun = await this.readiness.liveCostPerRun(
+      ready.set,
+      ceiling.currency,
+    );
+    const runs = tasks * Math.min(PATTERN_PAIR, ready.budget.seedRepeats);
+    const needed = perRun && perRun.scaled(runs, 1);
+
+    return perRun && needed && !needed.isWithin(ceiling)
+      ? this.refused('pattern-unaffordable', {
+          patternCost: { tasks, runs, perRun, needed, ceiling },
+        })
+      : null;
   }
 
   private refused(

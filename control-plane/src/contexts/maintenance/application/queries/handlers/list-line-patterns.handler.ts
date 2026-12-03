@@ -51,6 +51,7 @@ export class ListLinePatternsHandler implements QueryHandlerPort<
         searches: line.searches,
         maxOpen: line.maxOpen,
         open: patterns.filter((each) => each.holdsSlot).length,
+        searchMaxOpen: line.searchMaxOpen,
         station: line.station?.name ?? null,
         needsStation: line.needsStation,
         correctionRate,

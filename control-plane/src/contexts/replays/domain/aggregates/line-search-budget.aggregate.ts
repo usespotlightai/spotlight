@@ -131,7 +131,7 @@ export class LineSearchBudget extends EventRecorder {
     const notStartedYet = kept
       .filter((each) => !isStarted(each))
       .map((each): SpendingSearch => ({
-        isActive: true,
+        holdsStation: true,
         spent: Money.none(each.ceiling.currency),
         budget: { ceiling: each.ceiling },
       }));

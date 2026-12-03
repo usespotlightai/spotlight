@@ -1,8 +1,11 @@
 import type { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
+import type { StartProposedCanaries } from '@replays/application/services/start-proposed-canaries.service';
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
+import type { ConfigPullRequestOpened } from '@replays/domain/events/config-pull-request-opened.event';
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import {
   REVIEW_SUBMITTED,
@@ -23,11 +26,23 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 export const canarySubscribers = (
   concluding: ConcludeCanaries,
   schedules: SearchSchedules,
+  proposed: StartProposedCanaries,
 ): readonly DomainEventSubscriber[] => [
+  subscribing<ConfigPullRequestOpened>(
+    'replays.start-canary-of-change-proposed-for-one',
+    ['config-pull-request.opened'],
+    (event) => proposed.pullRequestOpened(event),
+    { callsOut: true },
+  ),
   subscribing<ConfigPullRequestReverted>(
     'replays.remember-reverted-config-rejected',
     ['config-pull-request.reverted'],
     (event) => schedules.reverted(event),
+  ),
+  subscribing<CanaryStarted>(
+    'replays.announce-started-canary',
+    ['canary.started'],
+    (event) => concluding.started(event),
   ),
   subscribing<CanaryEnded>(
     'replays.conclude-ended-canary',

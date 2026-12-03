@@ -12,6 +12,7 @@ import type {
   FiledMaintenanceTask,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
@@ -24,6 +25,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -106,6 +108,7 @@ const filing = (pattern: Pattern) => {
       files: true,
       searches: false,
       maxOpen: 0,
+      searchMaxOpen: 1,
       needsStation: false,
       station: BUILD,
       stations: [BUILD, REVIEW],
@@ -138,6 +141,7 @@ const filing = (pattern: Pattern) => {
       lines,
       work,
       routes,
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (work) => work() },
     ),
@@ -188,6 +192,7 @@ const CHECKS_LINE: MaintainedLine = {
   files: false,
   searches: false,
   maxOpen: 1,
+  searchMaxOpen: 1,
   needsStation: false,
   station: BUILD,
   stations: [BUILD],
@@ -275,6 +280,7 @@ const checksFiling = (input: {
       lines,
       work,
       partial<RoutesPort>({}),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -588,6 +594,7 @@ const rememberingFiling = (pattern: Pattern) => {
           return 'memory_proposed';
         },
       }),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -691,6 +698,7 @@ const watchedFiling = (
           mergedSince.filter((each) => each.mergedAt > since),
       }),
       partial<RoutesPort>({}),
+      noLessons,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -865,6 +873,11 @@ const searchFiling = (input: {
           return { state: 'ended', reason: 'nothing better', waitsFor: 'team' };
         case 'proposed':
           return { state: 'proposed', pullRequest: { state: 'open' } };
+        case 'waiting':
+          return {
+            state: 'waiting',
+            reason: 'Waiting for 4 more failing runs',
+          };
         case 'gone':
         case 'searching':
         case undefined:
@@ -889,6 +902,7 @@ const searchFiling = (input: {
         },
       }),
       routes,
+      noLessons,
       { now: () => clock.at, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -897,6 +911,38 @@ const searchFiling = (input: {
 
 const searched = (pattern: Pattern): Pattern =>
   pattern.claimedForSearch(NOW).filedToSearch(NOW, NOW);
+
+// A skill never read: no replay can show it, so its search only proposes a change for a canary.
+const unusedSkill = (skill: string, value = 60): Pattern =>
+  Pattern.ofFinding({
+    id: PatternId.of(`pattern_unused_${skill}`),
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+    finding: UsageFinding.found({
+      detector: 'unused-skill',
+      stationId: BUILD.id,
+      subject: skill,
+      summary: `Implementation had the skill ${skill} on ${value} runs in a row, and none of them read it`,
+      proposal: `Remove the skill ${skill}`,
+      measure: {
+        value,
+        threshold: 30,
+        unit: 'runs with the skill and no read of it',
+        currency: null,
+      },
+      runs: value,
+      tasks: 2,
+      from: new Date(NOW.getTime() - 60 * 60_000),
+      to: NOW,
+      agentFingerprint: null,
+      facts: [],
+      examples: [],
+      namedTasks: [],
+    }),
+    now: NOW,
+    surfaces: true,
+  });
 
 describe('filing station patterns to searches by itself', () => {
   it('types a tool call that fails because the harness has no such tool as about the station, and asks a search for it as Spotlight', async () => {
@@ -998,41 +1044,54 @@ describe('filing station patterns to searches by itself', () => {
     expect(filed).toEqual([]);
   });
 
-  it('holds a slot while a pattern’s search still runs, and frees it once the search proposed a change', async () => {
+  it('holds a search slot while a pattern’s search still runs, and frees it once the search proposed a change', async () => {
     const running = searched(
       toolPattern('Skill', 'Unknown skill: release-notes'),
     );
-    const checks = checksPattern();
+    const next = missingBash();
 
-    const busy = searchFiling({ patterns: [running, checks] });
+    const busy = searchFiling({ patterns: [running, next] });
     await busy.service.fillSlots(CHECKS_LINE.id);
-    expect(busy.filed).toEqual([]);
+    expect(busy.asked).toEqual([]);
 
     const proposed = searchFiling({
-      patterns: [running, checks],
+      patterns: [running, next],
       progress: 'proposed',
     });
     await proposed.service.fillSlots(CHECKS_LINE.id);
-    expect(proposed.filed).toHaveLength(1);
+    expect(proposed.asked.map((each) => each.patternId)).toEqual([next.id]);
   });
 
-  it('holds a slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open', async () => {
-    const claimed = toolPattern(
-      'Skill',
-      'Unknown skill: release-notes',
-    ).claimedForSearch(NOW);
-    const checks = checksPattern();
-    const { service, filed, asked } = searchFiling({
-      patterns: [claimed, checks],
+  it('frees a search slot while a pattern’s search waits for new tasks to prove its candidates on', async () => {
+    const waiting = searched(
+      toolPattern('Skill', 'Unknown skill: release-notes'),
+    );
+    const next = missingBash();
+    const { service, asked } = searchFiling({
+      patterns: [waiting, next],
+      progress: 'waiting',
     });
 
     await service.fillSlots(CHECKS_LINE.id);
 
-    expect(filed).toEqual([]);
+    expect(asked.map((each) => each.patternId)).toEqual([next.id]);
+  });
+
+  it('holds a search slot for a pattern another filling is filing to a search, so that two fillings at once do not pass the line’s most open searches', async () => {
+    const claimed = toolPattern(
+      'Skill',
+      'Unknown skill: release-notes',
+    ).claimedForSearch(NOW);
+    const { service, asked } = searchFiling({
+      patterns: [claimed, missingBash()],
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
     expect(asked).toEqual([]);
   });
 
-  it('fills every free slot with searches it asked for, and stops at the line’s most open', async () => {
+  it('fills every free search slot, and stops at the line’s most open searches', async () => {
     const first = missingBash();
     const second = toolPattern(
       'Glob',
@@ -1042,12 +1101,91 @@ describe('filing station patterns to searches by itself', () => {
     const third = toolPattern('Skill', 'Unknown skill: changelog');
     const { service, asked } = searchFiling({
       patterns: [first, second, third],
-      line: { maxOpen: 2 },
+      line: { searchMaxOpen: 2 },
     });
 
     await service.fillSlots(CHECKS_LINE.id);
 
     expect(asked.map((each) => each.patternId)).toEqual([second.id, first.id]);
+  });
+
+  it('keeps tasks and searches apart: open maintenance tasks hold back no search, and a running search holds back no task', async () => {
+    const task = checksPattern('npm run lint');
+    const open = toolPattern('Glob', 'Unknown skill: glob');
+    const running = searched(
+      toolPattern('Skill', 'Unknown skill: release-notes'),
+    );
+    const both = searchFiling({
+      patterns: [task, missingBash()],
+      line: { maxOpen: 1, searchMaxOpen: 1 },
+    });
+
+    await both.service.fillSlots(CHECKS_LINE.id);
+
+    expect(both.filed).toHaveLength(1);
+    expect(both.asked).toHaveLength(1);
+
+    const searching = searchFiling({
+      patterns: [running, open, checksPattern()],
+    });
+
+    await searching.service.fillSlots(CHECKS_LINE.id);
+
+    expect(searching.asked).toEqual([]);
+    expect(searching.filed).toHaveLength(1);
+  });
+
+  it('asks a search a replay can prove before a higher ranked one that only proposes for a canary, and gives those their own slot (DOP-12)', async () => {
+    const skill = unusedSkill('grafana');
+    const bash = missingBash();
+
+    expect(skill.rank(NOW)).toBeGreaterThan(bash.rank(NOW));
+
+    const { service, asked } = searchFiling({
+      patterns: [skill, bash],
+      line: { searchMaxOpen: 1 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => each.patternId)).toEqual([bash.id, skill.id]);
+    expect(asked.map((each) => each.evidence?.proof === 'canary')).toEqual([
+      false,
+      true,
+    ]);
+
+    const proposing = searchFiling({
+      patterns: [searched(unusedSkill('grafana')), unusedSkill('old'), bash],
+    });
+
+    await proposing.service.fillSlots(CHECKS_LINE.id);
+
+    expect(proposing.asked.map((each) => each.patternId)).toEqual([bash.id]);
+  });
+
+  it('asks again at once for a search a station refused when the line changes (DOP-12)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal: 'The station took the most requested tests for today.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const refused = present(refusing.stored.get(pattern.id.value));
+
+    expect(refused.searchRefusal).not.toBeNull();
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [refused],
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+    expect(asked).toEqual([]);
+
+    await service.lineChanged(CHECKS_LINE.id);
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
   it('leaves a pattern whose search ended without a change to the team', async () => {

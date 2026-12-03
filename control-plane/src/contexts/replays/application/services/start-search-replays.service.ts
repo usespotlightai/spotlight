@@ -38,7 +38,7 @@ export class StartSearchReplays {
         search && !search.seed.replay.is(replayId)
           ? await this.replays.find(search.seed.replay.replayId)
           : null;
-      const terms = search?.isActive
+      const terms = search?.runsReplays
         ? search.plannedReplay(replayId, seed?.ranOriginals ?? null)
         : null;
 
@@ -76,6 +76,7 @@ export class StartSearchReplays {
           ...(terms.runSubset ? { runSubset: terms.runSubset } : {}),
           pairwiseReferenceId: terms.pairwiseReferenceId,
           searchId: search.id,
+          firstTasks: search.aim?.tasks ?? [],
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),
         }),

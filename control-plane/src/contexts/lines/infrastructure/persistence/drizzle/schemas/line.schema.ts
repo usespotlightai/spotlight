@@ -33,6 +33,8 @@ export interface MaintenanceRow {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly maxOpen: number;
+  // Missing on a line stored before it was kept.
+  readonly searchMaxOpen?: number;
   readonly file: string;
   // Missing on a line stored before it was kept.
   readonly search?: string;
@@ -56,6 +58,9 @@ export interface LineSearchRow {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay?: number;
+  readonly catastropheMargin?: number;
+  readonly gateTasks?: number;
+  readonly gateWaitDays?: number;
 }
 
 export interface StationSearchRow {

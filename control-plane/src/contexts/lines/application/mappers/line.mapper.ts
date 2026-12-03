@@ -34,6 +34,9 @@ export const LineMapper = {
         repeats: policy.repeats,
         objective: policy.objective,
         requestsPerDay: policy.requestsPerDay,
+        catastropheMargin: policy.catastropheMargin,
+        gateTasks: policy.gateTasks,
+        gateWaitDays: policy.gateWaitDays,
       }
     );
   },

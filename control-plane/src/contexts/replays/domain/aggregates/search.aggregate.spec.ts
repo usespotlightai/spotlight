@@ -2398,6 +2398,40 @@ describe('a search that aims at a pattern', () => {
     expect(ended.aim?.reproduction).toEqual(seen(1, 6));
   });
 
+  it('tells from the pattern’s tasks before its seed ends: goes on seeding when they reproduce it, stops the seed when they do not (DOP-10)', () => {
+    const runIds = searchRunIds();
+    const seeding = startedFor();
+
+    const bound = seeding.reproduced(seen(4, 6), later(1), runIds);
+
+    expect(bound.current).toBe('seeding');
+    expect(bound.aim?.failureKind).toBe('task-bound');
+    expect(bound.wantsReproduction).toBe(false);
+    expect(searching(bound, runIds).current).toBe('searching');
+
+    const rate = seeding.reproduced(seen(1, 6), later(1), runIds);
+
+    expect(rate.stopReason).toBe('not-replay-provable');
+    expect(rate.pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'search.ended',
+        stopping: [SEED],
+      }),
+    );
+  });
+
+  it('stops as unmeasured, not as not provable, when none of the pattern’s tasks could be scored (DOP-10)', () => {
+    const runIds = searchRunIds();
+    const ended = startedFor().reproduced(
+      { tasks: 0, shown: 0, scored: 0, otherShown: 0, otherScored: 35 },
+      later(1),
+      runIds,
+    );
+
+    expect(ended.stopReason).toBe('pattern-unmeasured');
+    expect(ended.aim?.failureKind).toBe('unmeasured');
+  });
+
   it('answers only its own ask: it takes no other ask or requested candidate', () => {
     const runIds = searchRunIds();
     const going = searching(startedFor(), runIds).reproduced(
@@ -2490,5 +2524,378 @@ describe('a search that aims at a pattern', () => {
     expect(() => Search.rehydrate({ ...state, aim: null })).toThrow(
       InconsistentStateError,
     );
+  });
+});
+
+describe('a pattern search that gates on new tasks', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const set = aSet(10);
+  const ask = SearchAsk.of({
+    id: CandidateId.of('ask_pattern'),
+    name: CandidateName.searched('pattern-a'),
+    hypothesis: Hypothesis.of('The runs call bash, which the harness lacks.'),
+    requestedBy: null,
+    from: 1,
+  });
+  const aim = PatternAim.of({
+    code: '{"mode":"failing-tool-call","failure":"f"}',
+    shows: 'The run calls bash, and the call fails',
+    gate: 'yes',
+    tasks: set.entries.slice(0, 3).map((each) => each.taskId),
+    runs: [],
+  });
+  const splitOf = (excluding = aim.tasks) =>
+    HeldOutSplit.drawn({
+      searchId: SEARCH_ID,
+      entries: set.entries,
+      hash: sha256,
+      excluding,
+    });
+  const started = (split = splitOf()) =>
+    Search.start({
+      id: SEARCH_ID,
+      calibrates: false,
+      set: set.snapshot,
+      agent: AGENT,
+      budget: aBudget({ iterations: 1 }),
+      objective: 'pattern',
+      aim,
+      gate: { needed: 3, waitDays: 21 },
+      split,
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [],
+      asks: [ask],
+      at: NOW,
+      by: BY,
+    });
+  const scoredAs = (name: string, seed = false) => ({
+    candidateId: CandidateId.of(seed ? 'live' : `candidate_${name}`),
+    searchedGain: null,
+    heldOutGain: null,
+    searchedPairs: null,
+    heldOutPairs: null,
+    searchedSignificance: null,
+    heldOutSignificance: null,
+    regressions: regressionsOf(0, 0),
+    replayId: seed ? SEED : ReplayId.of(`replay_${name}`),
+    heldOutReplayId: null,
+    seed,
+    finished: true,
+    searchScore: 0.5,
+    searchInterval: null,
+    searchScored: 7,
+    searchedTasks: 7,
+    heldOutTasks: 0,
+    observability: null,
+    heldOutScore: null,
+    heldOutInterval: null,
+    costPerRun: 1,
+    spent: usd(1),
+  });
+  const gateTask = (number: number) => ({
+    taskId: TaskId.of(`task_new_${number}`),
+    runId: RunId.of(`run_new_${number}`),
+    at: later(DAY + number),
+  });
+  const heldOut = ReplayId.of('held_out_1');
+
+  // Searched, screened and held out: the candidate that cut the pattern on the searched tasks waits for new ones.
+  const waiting = (): Search => {
+    const runIds = searchRunIds();
+    const reproduced = searching(started(), runIds).reproduced(
+      { tasks: 3, shown: 4, scored: 6, otherShown: 1, otherScored: 14 },
+      later(1),
+      runIds,
+    );
+    const held = iterated(reproduced, 1, ['one'], runIds).heldOutFrom(
+      {
+        seed: {
+          ...scoredAs('live', true),
+          candidateId: reproduced.seed.candidateId,
+        },
+        candidates: [scoredAs('one')],
+      },
+      () => heldOut,
+      later(2),
+      new Map([
+        ['candidate_one', { tasks: 3, seedRecurs: 3, candidateRecurs: 0 }],
+      ]),
+    );
+
+    return held.recordReplayEndState(
+      heldOut,
+      'finished',
+      charged(1),
+      later(3),
+      runIds,
+      true,
+    );
+  };
+
+  it('holds out none of the pattern’s tasks, so the proposers may see them all', () => {
+    expect(() =>
+      started(
+        HeldOutSplit.drawn({
+          searchId: SEARCH_ID,
+          entries: set.entries,
+          hash: sha256,
+          excluding: set.entries.slice(3).map((each) => each.taskId),
+        }),
+      ),
+    ).toThrow(InvalidSearchError);
+  });
+
+  it('freezes its evidence once a candidate passed the screen, and waits after holding out, holding no station and spending nothing', () => {
+    const search = waiting();
+
+    expect(search.current).toBe('waiting');
+    expect(search.isActive).toBe(true);
+    expect(search.holdsStation).toBe(false);
+    expect(search.endedAt).toBeNull();
+    expect(search.unendedReplays).toEqual([]);
+    expect(search.gate?.from).toEqual(later(2));
+    expect(search.gate?.until).toEqual(new Date(later(2).getTime() + 21 * DAY));
+    expect(search.gate?.missing).toBe(3);
+  });
+
+  it('records each new task once, and replays the seed and its candidate twice on them once it has enough', () => {
+    const ids = ['gate_seed', 'gate_one'];
+    const found = waiting()
+      .gateTasksFound([gateTask(1), gateTask(2)])
+      .gateTasksFound([gateTask(2)]);
+
+    expect(found.gate?.missing).toBe(1);
+    expect(() =>
+      found.gatedOn(found.gate?.tasks ?? [], () => SEED, later(DAY)),
+    ).toThrow(InvalidSearchError);
+
+    const tasks = [gateTask(1), gateTask(2), gateTask(3)];
+    const gating = found
+      .gateTasksFound([gateTask(3)])
+      .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY));
+
+    expect(gating.current).toBe('holding-out');
+    expect(gating.holdsStation).toBe(true);
+    expect(gating.unendedReplays.map((each) => each.value)).toEqual([
+      'gate_seed',
+      'gate_one',
+    ]);
+    expect(gating.plannedReplay(ReplayId.of('gate_one'), null)).toMatchObject({
+      candidateId: CandidateId.of('candidate_one'),
+      repeats: 2,
+      runSubset: tasks.map((each) => each.runId),
+      pairwiseReferenceId: ReplayId.of('gate_seed'),
+    });
+    expect(gating.plannedReplay(ReplayId.of('gate_seed'), null)).toMatchObject({
+      candidateId: gating.seed.candidateId,
+      baseline: false,
+      repeats: 2,
+      pairwiseReferenceId: null,
+    });
+
+    const runIds = searchRunIds();
+    const ended = ['gate_seed', 'gate_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(2 * DAY),
+          runIds,
+          true,
+        ),
+      gating,
+    );
+
+    expect(ended.current).toBe('finished');
+    expect(ended.awaitsPick).toBe(true);
+    expect(ended.gateShort).toBe(false);
+    expect(ended.gate?.hasReplayed).toBe(true);
+  });
+
+  it('ends for its pick once the wait runs out with too few tasks', () => {
+    const search = waiting().gateTasksFound([gateTask(1)]);
+
+    expect(search.gateTimedOut(later(20 * DAY))).toBe(search);
+
+    const ended = search.gateTimedOut(later(22 * DAY));
+
+    expect(ended.current).toBe('finished');
+    expect(ended.awaitsPick).toBe(true);
+    expect(ended.gateShort).toBe(true);
+  });
+
+  it('waits on past its time once it has enough tasks, for its station to be free, and replays only as many as it needs', () => {
+    const tasks = [1, 2, 3, 4].map(gateTask);
+    const enough = waiting().gateTasksFound(tasks);
+
+    expect(enough.gateTimedOut(later(30 * DAY))).toBe(enough);
+    expect(enough.held.amount).toBeGreaterThan(0);
+
+    const ids = ['gate_seed', 'gate_one'];
+    const gating = enough.gatedOn(
+      tasks,
+      () => ReplayId.of(ids.shift() ?? 'none'),
+      later(30 * DAY),
+    );
+
+    expect(gating.gate?.tasks).toHaveLength(3);
+    expect(gating.held.amount).toBe(0);
+  });
+
+  it('reopens its gate once after it finished, when its tasks could not decide gate (a), and picks once the kept candidate replayed on new tasks (DOP-13)', () => {
+    const tasks = [1, 2, 3].map(gateTask);
+    const runIds = searchRunIds();
+    const ended = ['gate_seed', 'gate_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(2 * DAY),
+          runIds,
+          true,
+        ),
+      (() => {
+        const ids = ['gate_seed', 'gate_one'];
+
+        return waiting()
+          .gateTasksFound(tasks)
+          .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY));
+      })(),
+    );
+    const keep = [CandidateId.of('candidate_one')];
+
+    expect(ended.awaitsPick).toBe(true);
+    expect(() =>
+      ended
+        .picked({ outcome: 'declined', reason: 'catastrophic-loss' })
+        .gateReopened({ needed: 3, waitDays: 21 }, keep, later(3 * DAY)),
+    ).toThrow(InvalidSearchError);
+
+    const reopened = ended.gateReopened(
+      { needed: 3, waitDays: 21 },
+      keep,
+      later(3 * DAY),
+    );
+
+    expect(reopened.current).toBe('finished');
+    expect(reopened.awaitsPick).toBe(false);
+    expect(reopened.waitsForGateTasks).toBe(true);
+    expect(reopened.holdsStation).toBe(false);
+    expect(reopened.gate?.isReopened).toBe(true);
+
+    const fresh = [4, 5, 6].map(gateTask);
+    const ids = ['again_seed', 'again_one'];
+    const replaying = reopened
+      .gateTasksFound(fresh)
+      .gatedOn(fresh, () => ReplayId.of(ids.shift() ?? 'none'), later(4 * DAY));
+
+    expect(replaying.runsReplays).toBe(true);
+    expect(replaying.unendedReplays.map((each) => each.value)).toEqual([
+      'again_seed',
+      'again_one',
+    ]);
+    expect(replaying.awaitsPick).toBe(false);
+
+    replaying.pullEvents();
+    const settled = ['again_seed', 'again_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(5 * DAY),
+          runIds,
+          true,
+        ),
+      replaying,
+    );
+
+    expect(settled.awaitsPick).toBe(true);
+    expect(settled.pullEvents().map((each) => each.kind)).toContain(
+      'search.gate-settled',
+    );
+    expect(() =>
+      settled.gateReopened({ needed: 3, waitDays: 21 }, keep, later(6 * DAY)),
+    ).toThrow(InvalidSearchError);
+  });
+
+  it('picks, short of tasks, once a reopened gate’s wait runs out', () => {
+    const ended = waiting()
+      .gateTasksFound([1, 2].map(gateTask))
+      .gateTimedOut(later(30 * DAY));
+    const reopened = ended
+      .picked({ outcome: 'declined', reason: 'inconclusive', compared: 2 })
+      .gateReopened(
+        { needed: 3, waitDays: 21 },
+        [CandidateId.of('candidate_one')],
+        later(31 * DAY),
+      );
+
+    reopened.pullEvents();
+    const closed = reopened.gateTimedOut(later(60 * DAY));
+
+    expect(closed.awaitsPick).toBe(true);
+    expect(closed.gateShort).toBe(true);
+    expect(closed.pullEvents().map((each) => each.kind)).toEqual([
+      'search.gate-settled',
+    ]);
+  });
+
+  it('restates an old decline as not proven as the pick reads it now, and nothing else', () => {
+    const declined = waiting()
+      .gateTasksFound([1].map(gateTask))
+      .gateTimedOut(later(30 * DAY))
+      .picked({ outcome: 'declined', reason: 'pattern-not-proven' });
+
+    declined.pullEvents();
+    const restated = declined.declineRestated({
+      outcome: 'declined',
+      reason: 'catastrophic-loss',
+    });
+
+    expect(restated.pick).toEqual({
+      outcome: 'declined',
+      reason: 'catastrophic-loss',
+    });
+    expect(restated.pullEvents()).toEqual([]);
+    expect(() =>
+      restated.declineRestated({ outcome: 'declined', reason: 'inconclusive' }),
+    ).toThrow(InvalidSearchError);
+  });
+
+  it('can be stopped while it waits', () => {
+    const stopped = waiting().stop(later(DAY), BY);
+
+    expect(stopped.current).toBe('stopped');
+    expect(stopped.stopReason).toBe('requested');
+  });
+
+  it('finishes without waiting when no candidate passed the screen', () => {
+    const runIds = searchRunIds();
+    const reproduced = searching(started(), runIds).reproduced(
+      { tasks: 3, shown: 4, scored: 6, otherShown: 1, otherScored: 14 },
+      later(1),
+      runIds,
+    );
+    const ended = iterated(reproduced, 1, ['one'], runIds).heldOutFrom(
+      {
+        seed: {
+          ...scoredAs('live', true),
+          candidateId: reproduced.seed.candidateId,
+        },
+        candidates: [scoredAs('one')],
+      },
+      () => heldOut,
+      later(2),
+      new Map([
+        ['candidate_one', { tasks: 3, seedRecurs: 3, candidateRecurs: 3 }],
+      ]),
+    );
+
+    expect(ended.current).toBe('finished');
+    expect(ended.gate?.isFrozen).toBe(false);
   });
 });

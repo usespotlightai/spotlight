@@ -1,4 +1,7 @@
-import type { SearchEndWaitsFor } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type {
+  PatternCanaryVerdict,
+  SearchEndWaitsFor,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { SearchEvidence } from '@maintenance/domain/services/search-evidence';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -45,12 +48,11 @@ interface SearchChangeRevert {
   readonly reason: string | null;
 }
 
-// How the newest canary of the pull request ended, once it passed or failed on the station's live tasks.
+// What the newest canary of the pull request said of the pattern on the station's live tasks, and how sure that is.
 interface SearchCanary {
   readonly pullRequest: PullRequestUrl;
-  readonly passed: boolean;
-  // A pass read on the pattern's own signal: corrections come late, so runs not yet corrected say little.
-  readonly patternSignalRead: boolean;
+  readonly verdict: PatternCanaryVerdict['kind'];
+  readonly confidence: PatternCanaryVerdict['confidence'];
   readonly at: Date;
 }
 
@@ -71,6 +73,8 @@ export type SearchPullRequest = (
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =
   | { readonly state: 'searching' | 'gone' }
+  // It found candidates and waits for new tasks to prove them on; the pattern's slot is free meanwhile.
+  | { readonly state: 'waiting'; readonly reason: string }
   | { readonly state: 'proposed'; readonly pullRequest: SearchPullRequest }
   | {
       readonly state: 'ended';

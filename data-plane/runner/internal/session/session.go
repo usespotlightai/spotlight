@@ -37,7 +37,7 @@ type Journal interface {
 	Complete(ctx context.Context, runID string, done protocol.Completion) error
 	UseTool(ctx context.Context, runID, name string, input json.RawMessage) (json.RawMessage, error)
 	GenerateChangeStack(ctx context.Context, runID, repository, diff, base string) error
-	ReplyToReviewComment(ctx context.Context, runID string, reply protocol.ReviewCommentReply) error
+	ReplyToReviewComment(ctx context.Context, runID string, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error)
 	Trace(ctx context.Context, runID, taskID string) (json.RawMessage, error)
 	History(ctx context.Context, runID string, request protocol.HistoryRequest) (json.RawMessage, error)
 	SearchView(ctx context.Context, runID string) (json.RawMessage, error)
@@ -296,15 +296,15 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	channel, err := agentapi.Serve(
 		slices.Concat(run.Spec.Handover.Options, run.Spec.Handover.ResumeOptions),
 		run.Spec.Handover.NoteLimit,
-		func(ctx context.Context, reply protocol.ReviewCommentReply) error {
+		func(ctx context.Context, reply protocol.ReviewCommentReply) (protocol.ReviewCommentReplied, error) {
 			if replays(run) {
-				return notAllowedInReplay("reply to a review comment")
+				return protocol.ReviewCommentReplied{}, notAllowedInReplay("reply to a review comment")
 			}
 			if searches(run) {
-				return notAllowedInSearch("reply to a review comment")
+				return protocol.ReviewCommentReplied{}, notAllowedInSearch("reply to a review comment")
 			}
 			if assists(run) {
-				return notAllowedInAssist("reply to a review comment")
+				return protocol.ReviewCommentReplied{}, notAllowedInAssist("reply to a review comment")
 			}
 			return opts.Journal.ReplyToReviewComment(ctx, run.ID, reply)
 		},

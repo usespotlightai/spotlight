@@ -45,6 +45,9 @@ export interface SearchPolicyView {
   readonly repeats: number | null;
   readonly objective: SearchObjectiveView | null;
   readonly requestsPerDay: number;
+  readonly catastropheMargin: number;
+  readonly gateTasks: number;
+  readonly gateWaitDays: number;
 }
 
 export interface StationAlertView {
@@ -112,6 +115,7 @@ interface CanaryView {
   readonly window: string;
   readonly windowMilliseconds: number;
   readonly margin: number;
+  readonly harmMargin: number;
   readonly onPass: 'suggest' | 'merge';
 }
 
@@ -119,6 +123,7 @@ interface MaintenanceView {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly maxOpen: number;
+  readonly searchMaxOpen: number;
   readonly file: 'ask' | 'automatic';
   readonly search: 'ask' | 'automatic';
   readonly canary: CanaryView;

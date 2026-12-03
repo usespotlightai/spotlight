@@ -221,6 +221,9 @@ describe('renderLine', () => {
       onAlert: false,
       cooldown: '3d',
       requestsPerDay: 3,
+      catastropheMargin: 0.25,
+      gateTasks: 6,
+      gateWaitDays: 21,
     });
     expect(definition.stations[1]?.search).toEqual({
       enabled: false,

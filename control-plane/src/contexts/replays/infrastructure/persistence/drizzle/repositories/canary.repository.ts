@@ -38,9 +38,7 @@ const RUNNING_AT_STATION = 'canary_running_station_idx';
 type CanaryRow = typeof canary.$inferSelect;
 
 const approvalOf = (row: CanaryApprovalRow): CanaryApproval =>
-  row.by === 'person'
-    ? { by: 'person', userId: UserId.of(row.userId) }
-    : { by: 'review', login: row.login };
+  row.by === 'person' ? { by: 'person', userId: UserId.of(row.userId) } : row;
 
 const approvalRow = (approval: CanaryApproval): CanaryApprovalRow =>
   approval.by === 'person'
@@ -78,9 +76,12 @@ const toCanary = (row: CanaryRow): Canary =>
     proposing: StationFingerprint.of(row.proposing),
     commit: row.commit,
     plan: {
+      aim: row.aim,
       share: row.share,
       margin: row.margin,
+      harmMargin: row.harmMargin,
       alpha: row.alpha,
+      decidableBy: row.decidableBy,
       endsAt: row.endsAt,
       onPass: row.onPass,
       ceiling: row.ceiling,
@@ -162,9 +163,12 @@ export class DrizzleCanaryRepository implements CanaryRepository {
           basedOn: added.basedOn.value,
           proposing: added.proposing.value,
           commit: added.commit,
+          aim: plan.aim,
           share: plan.share,
           margin: plan.margin,
+          harmMargin: plan.harmMargin,
           alpha: plan.alpha,
+          decidableBy: plan.decidableBy,
           endsAt: plan.endsAt,
           onPass: plan.onPass,
           ceiling: plan.ceiling,

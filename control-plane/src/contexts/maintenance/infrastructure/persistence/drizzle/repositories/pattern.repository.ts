@@ -113,6 +113,7 @@ const columnsOf = (written: Pattern) => {
     searchEndedAt: written.searchEnd?.at ?? null,
     searchEndReason: written.searchEnd?.reason ?? null,
     searchEndForCanary: written.searchEnd?.waitsFor === 'canary',
+    searchEndRetries: written.searchEnd?.waitsFor === 'retry',
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,
@@ -124,6 +125,9 @@ const columnsOf = (written: Pattern) => {
     fixRevertedBy: written.fixRevert?.by?.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
+    handedBackAt: written.handBack?.at ?? null,
+    handedBackBy: written.handBack?.taskId.value ?? null,
+    handBackReason: written.handBack?.reason ?? null,
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
       : null,

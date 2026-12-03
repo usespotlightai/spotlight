@@ -65,6 +65,7 @@ import type { ReplayStopped } from '@replays/domain/events/replay-stopped.event'
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
+import type { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import type { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import type { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -319,6 +320,11 @@ export const replaysSubscribers = (
     (event) => reactions.stoppingFailedChecks.concluded(event),
   ),
   subscribing<ReplayEntryConcluded>(
+    'replays.reproduce-pattern-from-seed-entries',
+    ['replay.entry-concluded'],
+    (event) => reactions.searching.entryConcluded(event),
+  ),
+  subscribing<ReplayEntryConcluded>(
     'replays.find-replays-to-pair',
     ['replay.entry-concluded'],
     (event) => reactions.pairing.concluded(event),
@@ -534,6 +540,11 @@ export const replaysSubscribers = (
     ['search.ended'],
     (event) => reactions.picking.searchEnded(event),
   ),
+  subscribing<SearchGateSettled>(
+    'replays.pick-candidate-of-settled-gate',
+    ['search.gate-settled'],
+    (event) => reactions.picking.gateSettled(event.searchId),
+  ),
   subscribing<SearchCandidatePicked>(
     'replays.open-config-pull-request-of-picked-candidate',
     ['search.candidate-picked'],
@@ -686,6 +697,11 @@ export const replaysSubscribers = (
     [TEAM_DELETED],
     (event) => reactions.schedules.ofTeam(TeamId.of(event.teamId)),
     { callsOut: true },
+  ),
+  subscribing<SearchEnded>(
+    'replays.refund-requests-of-ended-search',
+    ['search.ended'],
+    (event) => reactions.schedules.searchEnded(event),
   ),
   subscribing<SearchEnded>(
     'replays.cancel-ended-search',

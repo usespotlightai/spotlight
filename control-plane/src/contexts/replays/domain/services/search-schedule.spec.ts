@@ -290,8 +290,8 @@ describe('month spend', () => {
     expect(nextMonthStartOf(new Date('2026-12-31T23:59:59.000Z'))).toEqual(
       new Date('2027-01-01T00:00:00.000Z'),
     );
-    const spent = (amount: number, currency = 'USD', isActive = false) => ({
-      isActive,
+    const spent = (amount: number, currency = 'USD', holdsStation = false) => ({
+      holdsStation,
       spent: Money.of(amount, currency),
       budget: { ceiling: Money.of(10, currency) },
     });
@@ -301,17 +301,33 @@ describe('month spend', () => {
     ).toEqual(Money.of(3.5, 'USD'));
   });
 
+  it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
+    expect(
+      monthSpentOf(
+        [
+          {
+            holdsStation: false,
+            held: Money.of(3, 'USD'),
+            spent: Money.of(4, 'USD'),
+            budget: { ceiling: Money.of(10, 'USD') },
+          },
+        ],
+        'USD',
+      ),
+    ).toEqual(Money.of(7, 'USD'));
+  });
+
   it('counts an active search at its ceiling until it spends past it', () => {
     expect(
       monthSpentOf(
         [
           {
-            isActive: true,
+            holdsStation: true,
             spent: Money.of(1, 'USD'),
             budget: { ceiling: Money.of(10, 'USD') },
           },
           {
-            isActive: true,
+            holdsStation: true,
             spent: Money.of(12, 'USD'),
             budget: { ceiling: Money.of(10, 'USD') },
           },

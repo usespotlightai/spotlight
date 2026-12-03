@@ -101,6 +101,7 @@ const LINE: MaintainedLine = {
   files: false,
   searches: false,
   maxOpen: 2,
+  searchMaxOpen: 1,
   needsStation: false,
   station: BUILD,
   stations: [BUILD, REVIEW],

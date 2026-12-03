@@ -99,13 +99,48 @@ export const searchSkipReason = pgEnum(
   SEARCH_SKIP_REASONS,
 );
 
-export type StoredSearchPick =
-  | { readonly outcome: 'picked'; readonly candidateId: string }
+interface StoredPatternGate {
+  readonly wins: number;
+  readonly losses: number;
+  readonly ties: number;
+  readonly pValue: number;
+  readonly candidates: number;
+  readonly alpha: number;
+  readonly passes: boolean;
+  readonly searchedDrop: number | null;
+  readonly heldOutDrop: number | null;
+  readonly fitted: boolean;
+}
+
+interface StoredCatastropheBound {
+  readonly margin: number;
+  readonly discordance: number;
+  readonly nullVariance: number;
+  readonly needed: number;
+  readonly tasks: number;
+  readonly loss: number | null;
+  readonly bound: number | null;
+  readonly verdict: 'held' | 'broken' | 'underpowered';
+}
+
+export interface StoredCandidateProof {
+  readonly candidateId: string;
+  readonly pattern: StoredPatternGate | null;
+  readonly control: StoredCatastropheBound;
+}
+
+export type StoredSearchPick = (
+  | {
+      readonly outcome: 'picked';
+      readonly candidateId: string;
+      readonly forCanary?: boolean;
+    }
   | {
       readonly outcome: 'declined';
       readonly reason: SearchPickDecline;
       readonly compared?: number;
-    };
+    }
+) & { readonly proofs?: readonly StoredCandidateProof[] };
 
 export const replaySearchIterationState = pgEnum(
   'replay_search_iteration_state',
@@ -262,9 +297,13 @@ export interface StoredSearchAsk {
 export interface StoredPatternAim {
   readonly code: string;
   readonly shows: string;
-  readonly gate: 'yes' | 'conditional';
+  readonly gate: 'yes' | 'conditional' | 'no';
   readonly tasks: readonly string[];
   readonly runs: readonly { readonly runId: string; readonly taskId: string }[];
+  // Absent on aims kept before a search could propose for a canary.
+  readonly proof?: 'replay' | 'canary';
+  readonly removesSkills?: boolean;
+  readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;
@@ -272,6 +311,22 @@ export interface StoredPatternAim {
     readonly otherShown: number;
     readonly otherScored: number;
   } | null;
+}
+
+export interface StoredSearchGate {
+  readonly needed: number;
+  readonly waitDays: number;
+  readonly from: string | null;
+  readonly tasks: readonly {
+    readonly taskId: string;
+    readonly runId: string;
+    readonly at: string;
+  }[];
+  readonly seed: StoredSearchReplay | null;
+  readonly replays: readonly StoredHeldOutReplay[];
+  readonly closed?: boolean;
+  readonly keep?: readonly string[];
+  readonly earlier?: StoredSearchGate | null;
 }
 
 export interface StoredReflectedTask {
@@ -632,6 +687,7 @@ export const replaySearch = pgTable(
     agentRuns: boolean('agent_runs').notNull(),
     objective: replaySearchObjective('objective').notNull(),
     aim: jsonb('aim').$type<StoredPatternAim>(),
+    gate: jsonb('gate').$type<StoredSearchGate>(),
     split: jsonb('split').$type<StoredSplit>().notNull(),
     calibrates: boolean('calibrates').notNull(),
     seedCandidateId: text('seed_candidate_id').notNull(),

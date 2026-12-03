@@ -32,6 +32,7 @@ import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchDeleted } from '@replays/domain/events/search-deleted.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
+import { SearchGateSettled } from '@replays/domain/events/search-gate-settled.event';
 import { SearchHoldingOutRequested } from '@replays/domain/events/search-holding-out-requested.event';
 import { SearchIterationRequested } from '@replays/domain/events/search-iteration-requested.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -98,6 +99,7 @@ import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -160,6 +162,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   PlannedRef,
   HeldOutSplit,
   PatternAim,
+  SearchGate,
   Hypothesis,
   SearchAgent,
   SearchBudget,
@@ -204,6 +207,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchDeleted,
   SearchEnded,
   SearchHoldingOutRequested,
+  SearchGateSettled,
   SearchIterationRequested,
   SearchStarted,
   SearchStopRequested,

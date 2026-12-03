@@ -36,6 +36,7 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     files,
     searches: files && line.maintenance.search === 'automatic',
     maxOpen: line.maintenance.maxOpen,
+    searchMaxOpen: line.maintenance.searchMaxOpen,
     needsStation: line.maintenance.needsStation,
     station: target ? { id: StationId.of(target.id), name: target.name } : null,
     stations,

@@ -9,6 +9,7 @@ import {
   READY_WITHIN_MS,
   RESOLVED_AFTER_MS,
   SEARCH_CLAIM_MS,
+  SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
@@ -2622,6 +2623,41 @@ describe('the maintenance slot of a pattern', () => {
     }
   });
 
+  it('frees once its agent hands the task back with the cause elsewhere, and waits for the team with why, not filed again by itself (DOP-9)', () => {
+    const taskId = TaskId.of('task_fix');
+    const handed = filed().handedBack(
+      taskId,
+      '  The cause is a prompt.  ',
+      at(1),
+    );
+
+    expect(handed).toMatchObject({
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: { at: at(1), taskId, reason: 'The cause is a prompt.' },
+    });
+    expect(kinds(handed)).toEqual(
+      expect.arrayContaining(['pattern.slot-freed', 'pattern.surfaced']),
+    );
+    expect(filed().handedBack(TaskId.of('task_other'), 'x', at(1)).state).toBe(
+      'filed',
+    );
+    expect(handed.handedBack(taskId, 'again', at(2))).toBe(handed);
+    expect(filed().handedBack(taskId, ' ', at(1)).handBack?.reason).toBe(
+      'The agent gave no reason.',
+    );
+  });
+
+  it('drops the hand-back once a person files it again', () => {
+    const again = filed()
+      .handedBack(TaskId.of('task_fix'), 'The cause is a prompt.', at(1))
+      .filed(TASK_ROUTE, at(2));
+
+    expect(again.state).toBe('filed');
+    expect(again.handBack).toBeNull();
+  });
+
   it('frees nothing it did not hold', () => {
     const pattern = surfaced();
     pattern.pullEvents();
@@ -2887,6 +2923,30 @@ describe('a usage pattern whose evidence names the station config', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('asks again for a refused search from the next UTC day, when the station counts its requests afresh, or at once once the line changed (DOP-12)', () => {
+    const late = new Date('2026-10-01T23:30:00.000Z');
+    const refused = toolPattern()
+      .claimedForSearch(late)
+      .searchRefused(
+        late,
+        'The station took the most requested tests for today.',
+        late,
+      );
+
+    expect(
+      refused.searchesAutomatically(new Date('2026-10-01T23:59:00.000Z')),
+    ).toBe(false);
+    expect(
+      refused.searchesAutomatically(new Date('2026-10-02T00:00:00.000Z')),
+    ).toBe(true);
+
+    const lifted = refused.searchRefusalLifted();
+
+    expect(lifted.searchRefusal).toBeNull();
+    expect(lifted.searchesAutomatically(late)).toBe(true);
+    expect(lifted.searchRefusalLifted()).toBe(lifted);
+  });
+
   it('records a refusal only under the claim that asked, and with a reason', () => {
     const claimed = toolPattern().claimedForSearch(NOW);
 
@@ -2904,6 +2964,26 @@ describe('a usage pattern whose evidence names the station config', () => {
 
     expect(ended.state).toBe('surfaced');
     expect(ended.searchesAutomatically(at(2))).toBe(false);
+  });
+
+  it('is searched by itself again a day after a search for it stopped without a verdict, such as a person’s stop (DOP-11)', () => {
+    const filed = toolPattern().claimedForSearch(NOW).filedToSearch(NOW, NOW);
+    const stopped = filed.searchEnded(
+      'Someone stopped the search before it ended.',
+      at(1),
+      'retry',
+    );
+    const atDay = new Date(at(1).getTime() + SEARCH_RESTARTED_AFTER_MS);
+
+    expect(stopped.searchesAutomatically(new Date(atDay.getTime() - 1))).toBe(
+      false,
+    );
+    expect(stopped.searchesAutomatically(atDay)).toBe(true);
+    expect(
+      filed
+        .searchEnded('No candidate beat the live config.', at(1), 'team')
+        .searchesAutomatically(atDay),
+    ).toBe(false);
   });
 
   it('stays about the code when the error names no part of the station config', () => {
@@ -3043,37 +3123,41 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ).toBe(false);
   });
 
-  it('records the newest canary of its search’s pull request as helped or hurt at high confidence, until it goes to another search', () => {
+  it('records the newest canary of its search’s pull request with its verdict and confidence, until it goes to another search', () => {
     const passed = searching().canaryConcluded({
       pullRequest: CONFIG_CHANGE,
-      passed: true,
+      verdict: 'helped',
+      confidence: 'medium',
       at: at(5),
     });
 
     expect(passed.canaryVerdict).toEqual({
       pullRequest: CONFIG_CHANGE,
       kind: 'helped',
-      confidence: 'high',
+      confidence: 'medium',
       at: at(5),
     });
     expect(
       passed.canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(4),
       }),
     ).toBe(passed);
     expect(
       passed.canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(6),
       }).canaryVerdict,
     ).toMatchObject({ kind: 'hurt', at: at(6) });
     expect(
       searching().canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: false,
+        verdict: 'hurt',
+        confidence: 'high',
         at: at(6),
       }).canaryVerdict?.kind,
     ).toBe('hurt');
@@ -3083,7 +3167,8 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(
       surfacedStation().canaryConcluded({
         pullRequest: CONFIG_CHANGE,
-        passed: true,
+        verdict: 'helped',
+        confidence: 'high',
         at: at(5),
       }).canaryVerdict,
     ).toBeNull();

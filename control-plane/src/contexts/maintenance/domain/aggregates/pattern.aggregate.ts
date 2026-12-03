@@ -1,3 +1,4 @@
+import { PatternChangeJudged } from '@maintenance/domain/events/pattern-change-judged.event';
 import { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
@@ -91,8 +92,17 @@ export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
 
-// How long a line that searches by itself waits before it asks again for a search the station refused.
+// How long a line that searches by itself waits before it asks again for a search the station refused. A refusal from an earlier UTC day waits no longer: the station's daily request count started afresh.
 const SEARCH_RETRIED_AFTER_MS = 60 * 60 * 1_000;
+
+const utcDayOf = (at: Date): string => at.toISOString().slice(0, 10);
+
+const refusalWaitedOut = (refusal: PatternSearchRefusal, now: Date): boolean =>
+  now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS ||
+  utcDayOf(refusal.at) < utcDayOf(now);
+
+// A day: a person's stop holds for the day, and what stopped the search (the live config, calibration, the seed's spend) has time to change.
+export const SEARCH_RESTARTED_AFTER_MS = 24 * 60 * 60 * 1_000;
 
 export interface PatternMember {
   readonly correctionId: CorrectionId;
@@ -109,7 +119,8 @@ export interface PatternDismissal {
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
 // Team: the team changes the config by hand or dismisses it. Canary: replay cannot prove a fix, so a canary on live tasks has to.
-export type SearchEndWaitsFor = 'team' | 'canary';
+// Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
+export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
 
 export interface PatternSearchEnd {
   readonly at: Date;
@@ -153,6 +164,13 @@ export interface PatternFixRevert {
   readonly by: PullRequestUrl | null;
   readonly reason: string | null;
   readonly fix: PullRequestUrl | null;
+}
+
+// The agent of its maintenance task handed the task back without a change, since the cause is not in the code it works on. Kept while the pattern waits for the team, so that Spotlight does not file it to a task again by itself.
+export interface PatternHandBack {
+  readonly at: Date;
+  readonly taskId: TaskId;
+  readonly reason: string;
 }
 
 // The config change a station search proposed for it merged: by which pull request, when, and Spotlight's before/after verdict once the window after the merge passed. Kept until the pattern goes to another search or the change is undone, so the verdict outlives a reopen and a fix by other means.
@@ -238,6 +256,7 @@ interface WaitingForTheTeam {
   readonly searchRefusal: PatternSearchRefusal | null;
   readonly configFix: UnappliedConfigFix | null;
   readonly fixRevert: PatternFixRevert | null;
+  readonly handBack: PatternHandBack | null;
 }
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
@@ -298,13 +317,15 @@ const WAITING_AFRESH: WaitingForTheTeam = {
   searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  handBack: null,
 };
 
-// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (it ran no worse than live) or hurt. The only evidence Spotlight holds at high confidence. Kept until the pattern goes to another search.
+// What a canary of its search's config pull request showed on the station's live tasks, before the pull request merged: the change helped (the pattern went down, no worse than live), hurt, or the canary ended before the pattern clearly went down.
+// High confidence only for a verdict on always-valid bounds and the strict margin; a pass on the wider harm margin or at the window end, and inconclusive, are medium. Kept until the pattern goes to another search.
 export interface PatternCanaryVerdict {
   readonly pullRequest: PullRequestUrl;
-  readonly kind: 'helped' | 'hurt';
-  readonly confidence: 'high';
+  readonly kind: 'helped' | 'hurt' | 'inconclusive';
+  readonly confidence: 'high' | 'medium';
   readonly at: Date;
 }
 
@@ -859,27 +880,36 @@ export class Pattern extends EventRecorder {
     return (
       this.s.type === 'codebase' &&
       this.state === 'surfaced' &&
-      this.fixRevert === null
+      this.fixRevert === null &&
+      this.handBack === null
     );
   }
 
-  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended without a change: then the team decides. A station that refused is asked again once a while passed.
+  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides. A search stopped without one, and a station that refused, are asked again once a while passed.
   searchesAutomatically(now: Date): boolean {
     const refusal = this.searchRefusal;
+    const end = this.searchEnd;
 
     return (
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
-      this.searchEnd === null &&
+      // A search that found no replay can prove a fix leaves it to one that proposes a change for a canary; one stopped without a verdict, to another a day later.
+      (end === null ||
+        end.waitsFor === 'canary' ||
+        (end.waitsFor === 'retry' &&
+          now.getTime() - end.at.getTime() >= SEARCH_RESTARTED_AFTER_MS)) &&
       this.fixRevert === null &&
-      (refusal === null ||
-        now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS)
+      (refusal === null || refusalWaitedOut(refusal, now))
     );
   }
 
   // It waits for a station search it went to, until its change merges, or for one it is being filed to.
   waitsForSearch(now: Date): boolean {
     return this.awaitsConfigChange || this.filingBlock(now) === 'search-asked';
+  }
+
+  get handBack(): PatternHandBack | null {
+    return this.waitingForTheTeam?.handBack ?? null;
   }
 
   get searchRefusal(): PatternSearchRefusal | null {
@@ -1379,6 +1409,15 @@ export class Pattern extends EventRecorder {
     });
   }
 
+  // The line's settings changed, so a station that refused its search may take it now: it is asked again without waiting.
+  searchRefusalLifted(): Pattern {
+    const { stage } = this.s;
+
+    return stage.kind === 'surfaced' && stage.searchRefusal
+      ? this.with({ stage: { ...stage, searchRefusal: null } })
+      : this;
+  }
+
   private broughtForwardBy(waiting: SurfacedStage, claimedAt: Date): boolean {
     return (
       this.s.evidence.source === 'corrections' &&
@@ -1594,6 +1633,15 @@ export class Pattern extends EventRecorder {
     }
 
     const judged = this.with({ searchFix: { ...fix, verdict } });
+    judged.record(
+      new PatternChangeJudged(
+        this.s.id,
+        this.s.workspaceId,
+        this.s.teamId,
+        fix.pullRequest.value,
+        verdict,
+      ),
+    );
 
     if (verdict.kind === 'worse') {
       const rate = (seen: ChangeVerdict['before']) =>
@@ -1615,10 +1663,11 @@ export class Pattern extends EventRecorder {
     return judged;
   }
 
-  // The canary of its search's config pull request passed or failed on the station's live tasks: the newest one is kept, while the pattern still follows that search.
+  // The canary of its search's config pull request said something of the pattern on the station's live tasks: the newest one is kept, while the pattern still follows that search.
   canaryConcluded(canary: {
     readonly pullRequest: PullRequestUrl;
-    readonly passed: boolean;
+    readonly verdict: PatternCanaryVerdict['kind'];
+    readonly confidence: PatternCanaryVerdict['confidence'];
     readonly at: Date;
   }): Pattern {
     const known = this.s.canaryVerdict;
@@ -1634,8 +1683,8 @@ export class Pattern extends EventRecorder {
     return this.with({
       canaryVerdict: {
         pullRequest: canary.pullRequest,
-        kind: canary.passed ? 'helped' : 'hurt',
-        confidence: 'high',
+        kind: canary.verdict,
+        confidence: canary.confidence,
         at: canary.at,
       },
     });
@@ -1878,6 +1927,23 @@ export class Pattern extends EventRecorder {
           : null,
       },
       history: { ...this.s.history, merged: this.s.history.merged + 1 },
+    });
+  }
+
+  // The agent of the task it was filed to handed the task back with no pull request, since the cause is not in the code: the slot frees, and the pattern waits for the team with the agent's reason.
+  handedBack(taskId: TaskId, reason: string, now: Date): Pattern {
+    if (this.state !== 'filed' || !this.fixedIn?.equals(taskId)) {
+      return this;
+    }
+
+    const told = reason.trim();
+
+    return this.surfaced('handBack', now, {
+      handBack: {
+        at: now,
+        taskId,
+        reason: nonEmpty(told) ? told : 'The agent gave no reason.',
+      },
     });
   }
 

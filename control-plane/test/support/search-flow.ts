@@ -328,7 +328,7 @@ export const teamPath = (): string => `/api/teams/${team.teamId.value}`;
 export const stationPath = (stationId = BUILD): string =>
   `${teamPath()}/lines/${DELIVERY}/stations/${stationId}`;
 
-interface Original {
+export interface Original {
   readonly taskId: string;
   readonly runId: string;
 }

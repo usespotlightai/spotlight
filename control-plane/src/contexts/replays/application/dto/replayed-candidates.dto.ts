@@ -77,6 +77,36 @@ export interface ReplayedSearchVerdictDto {
   readonly needed: number | null;
 }
 
+// Gate (a) of a pattern search: an exact one-sided sign test on the held-out pattern tasks.
+export interface ReplayedPatternGateDto {
+  readonly wins: number;
+  readonly losses: number;
+  readonly ties: number;
+  readonly pValue: number;
+  readonly candidates: number;
+  readonly alpha: number;
+  readonly passes: boolean;
+  readonly searchedDrop: number | null;
+  readonly heldOutDrop: number | null;
+  readonly fitted: boolean;
+}
+
+// Gate (b): the one-sided 95% upper bound on the loss in success on the control tasks.
+export interface ReplayedControlBoundDto {
+  readonly tasks: number;
+  readonly needed: number;
+  readonly margin: number;
+  readonly discordance: number;
+  readonly loss: number | null;
+  readonly bound: number | null;
+  readonly verdict: 'held' | 'broken' | 'underpowered';
+}
+
+export interface ReplayedProofDto {
+  readonly pattern: ReplayedPatternGateDto | null;
+  readonly control: ReplayedControlBoundDto;
+}
+
 export interface ReplayedSearchDto {
   readonly searchId: string;
   readonly state: string;
@@ -84,6 +114,8 @@ export interface ReplayedSearchDto {
   readonly startedAt: string;
   readonly stopReason: string | null;
   readonly verdict: ReplayedSearchVerdictDto | null;
+  // What the strict gate measured for this candidate; null until the search picked.
+  readonly proof: ReplayedProofDto | null;
   readonly seed: ReplayedSeedDto;
 }
 

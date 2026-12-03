@@ -1,5 +1,7 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -57,5 +59,69 @@ describe('the pattern a search aims at', () => {
       }),
     ).toThrow(InvalidSearchError);
     expect(() => aim().reproducedAs(seen(5, 4))).toThrow(InvalidSearchError);
+  });
+});
+
+describe('a pattern a search proposes a change for a canary on', () => {
+  const canary = (tasks: readonly string[]) =>
+    PatternAim.of({
+      code: '{"mode":"unused-skill"}',
+      shows: 'Build never loads the skill release-notes',
+      gate: 'no',
+      tasks: tasks.map((each) => TaskId.of(each)),
+      runs: [],
+      proof: 'canary',
+      removesSkills: true,
+    });
+  const entries = (tasks: readonly string[]) =>
+    tasks.map((each, at) => ({
+      runId: RunId.of(`run_${at}`),
+      taskId: TaskId.of(each),
+    }));
+
+  it('splits only the entries outside its tasks, and none when every entry is one of them, which a split refuses as too small', () => {
+    expect(
+      canary(['a'])
+        .splitOf(entries(['a', 'b', 'c']))
+        .map((each) => each.taskId.value),
+    ).toEqual(['b', 'c']);
+    expect(canary(['a', 'b']).splitOf(entries(['a', 'b']))).toEqual([]);
+    expect(
+      HeldOutSplit.tryDraw({
+        searchId: SearchId.of('search_1'),
+        entries: [],
+        hash: (text) => text,
+      }),
+    ).toBe('too-small');
+  });
+
+  it('may have no tasks, and never a reproduction or replay proof without a signal', () => {
+    expect(canary([]).provesOnCanary).toBe(true);
+    expect(() =>
+      PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'Build never loads a skill',
+        gate: 'no',
+        tasks: [],
+        runs: [],
+      }),
+    ).toThrow(InvalidSearchError);
+    expect(() =>
+      PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'Build never loads a skill',
+        gate: 'no',
+        tasks: [],
+        runs: [],
+        proof: 'canary',
+        reproduction: {
+          tasks: 0,
+          shown: 0,
+          scored: 0,
+          otherShown: 0,
+          otherScored: 0,
+        },
+      }),
+    ).toThrow(InvalidSearchError);
   });
 });

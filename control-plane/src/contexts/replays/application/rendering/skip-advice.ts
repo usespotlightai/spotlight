@@ -27,6 +27,10 @@ export const SKIP_ADVICE: Readonly<
     'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice.',
     'Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
   ],
+  'control-underpowered': [
+    'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
+    'Please let the replay set grow, start a calibration so the bound is sized from this station, or raise catastrophe_margin in the search block of the line.',
+  ],
   'flaky-checks': [
     'The check of the station gives a different result when it runs twice on the same change.',
     'Please fix the check of the station.',

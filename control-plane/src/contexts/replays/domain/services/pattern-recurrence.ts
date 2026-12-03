@@ -4,6 +4,27 @@ import type {
 } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
+// The first repeats of each task run as a pair, so the pattern can be told from them.
+const REPRODUCED_ON_REPEATS = 2;
+
+// Whether the seed replayed every pair of the pattern's tasks it holds: then whether it reproduces the pattern is known, before the rest of the seed runs.
+export const patternTasksReplayed = (
+  aim: PatternAim,
+  entries: readonly {
+    readonly taskId: TaskId;
+    readonly repeat: number;
+    readonly hasEnded: boolean;
+  }[],
+): boolean => {
+  const pairs = entries.filter(
+    (each) =>
+      aim.isPatternTask(each.taskId) && each.repeat <= REPRODUCED_ON_REPEATS,
+  );
+
+  // A seed without the pattern's tasks tells only once it ended.
+  return pairs.length > 0 && pairs.every((each) => each.hasEnded);
+};
+
 // A replay run scored on the pattern's signal; one that left nothing to tell is left out.
 export interface SignalledRun {
   readonly taskId: TaskId;

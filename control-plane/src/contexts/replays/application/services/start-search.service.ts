@@ -13,6 +13,11 @@ import type { LineSearchBudgetRepository } from '@replays/domain/repositories/li
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import {
+  gatedTasksOf,
+  gatesOnNewTasks,
+  spentGateTasksOf,
+} from '@replays/domain/services/pattern-gate';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -159,9 +164,20 @@ export class StartSearch {
 
       const split = HeldOutSplit.drawn({
         searchId: beginning.id,
-        entries: set.entries,
+        entries: beginning.aim
+          ? beginning.aim.splitOf(set.entries)
+          : set.entries,
         hash: (text) => this.hash.sha256(text),
-        excluding: schedule.searchedTasks,
+        excluding: [
+          ...schedule.searchedTasks,
+          ...gatedTasksOf(beginning.aim),
+          ...(beginning.aim
+            ? spentGateTasksOf(
+                await this.searches.ofStation(set.station.stationId),
+                beginning.aim,
+              )
+            : []),
+        ],
       });
 
       await this.schedules.save(
@@ -175,6 +191,7 @@ export class StartSearch {
           at,
           cooldownMilliseconds: beginning.policy.cooldownMilliseconds,
           requestsPerDay: beginning.policy.requestsPerDay,
+          countsRequest: !beginning.aim?.provesOnCanary,
         }),
       );
 
@@ -217,6 +234,12 @@ export class StartSearch {
           requests: requested ? [requested.request] : [],
           asks: beginning.asked ? [beginning.asked] : [],
           aim: beginning.aim ?? null,
+          gate: gatesOnNewTasks(beginning.aim)
+            ? {
+                needed: beginning.policy.gateTasks,
+                waitDays: beginning.policy.gateWaitDays,
+              }
+            : null,
           at,
           by: ChangeActor.spotlight(set.workspaceId),
         }),

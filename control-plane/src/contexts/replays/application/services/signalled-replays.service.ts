@@ -1,13 +1,16 @@
 import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { patternGateOf } from '@replays/domain/services/pattern-gate';
 import {
   type PatternDrop,
   patternDropOf,
   type SignalledRun,
 } from '@replays/domain/services/pattern-recurrence';
+import type { PatternGate } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // The ended runs of a search's replays, scored on the per-run signal of the pattern it aims at; a run that left nothing to tell is left out.
 export class SignalledReplays {
@@ -108,5 +111,78 @@ export class SignalledReplays {
     }
 
     return drops;
+  }
+
+  /**
+   * For a pattern search's pick: how far each candidate's searched replay cut
+   * the pattern (the screen), and gate (a) on its replay of the new gate tasks
+   * when the search gated on them, else on its held-out replay. Null when the
+   * runs could not be scored now.
+   */
+  async gatesOf(
+    search: Search,
+    outcomes: readonly ReplayOutcome[],
+  ): Promise<{
+    readonly screens: ReadonlyMap<string, PatternDrop>;
+    readonly gates: ReadonlyMap<string, PatternGate>;
+  } | null> {
+    const { aim } = search;
+    const screens = new Map<string, PatternDrop>();
+    const gates = new Map<string, PatternGate>();
+
+    if (aim === null) {
+      return { screens, gates };
+    }
+
+    const signalledOf = (replayId: ReplayId) =>
+      this.of(
+        search,
+        outcomes.find((each) => each.id.equals(replayId)) ?? null,
+      );
+    const seed = await signalledOf(search.seed.replay.replayId);
+    const { gate } = search;
+    const gateSeed = gate?.seed ? await signalledOf(gate.seed.replayId) : [];
+
+    if (seed === null || gateSeed === null) {
+      return null;
+    }
+
+    const gating = gate?.hasReplayed
+      ? {
+          tasks: { isPatternTask: (task: TaskId) => gate.isGateTask(task) },
+          seed: gateSeed,
+        }
+      : null;
+    const gatedReplays = gating ? (gate?.replays ?? []) : search.heldOut;
+
+    for (const proposal of search.proposals) {
+      const gated = gatedReplays.find((each) =>
+        each.candidateId.equals(proposal.candidateId),
+      );
+      const searched = await signalledOf(proposal.replay.replayId);
+      const held = gated ? await signalledOf(gated.replay.replayId) : [];
+
+      if (searched === null || held === null) {
+        return null;
+      }
+
+      screens.set(
+        proposal.candidateId.value,
+        patternDropOf(aim, seed, searched),
+      );
+      gates.set(
+        proposal.candidateId.value,
+        patternGateOf({
+          aim,
+          seed,
+          searched,
+          heldOut: held,
+          candidates: gatedReplays.length,
+          gate: gating,
+        }),
+      );
+    }
+
+    return { screens, gates };
   }
 }

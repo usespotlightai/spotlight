@@ -68,7 +68,7 @@ describe('the routes of a pattern', () => {
           state: 'closed',
           url: 'https://github.com/acme/config/pull/6',
           reason: 'Closed.',
-          canary: { passed: false, patternFrom: 'corrections', at },
+          canary: { verdict: 'hurt', confidence: 'high', at },
         },
       },
       {
@@ -111,8 +111,8 @@ describe('the routes of a pattern', () => {
           pullRequest: PullRequestUrl.of(
             'https://github.com/acme/config/pull/6',
           ),
-          passed: false,
-          patternSignalRead: false,
+          verdict: 'hurt',
+          confidence: 'high',
           at,
         },
       },
@@ -150,8 +150,11 @@ describe('the routes of a pattern', () => {
         code: '{"mode":"context-pressure","share":0.6}',
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
+        proof: 'canary',
+        removesSkills: false,
         tasks: [TaskId.of('task_1')],
         runs: [{ runId: RunId.of('run_1'), taskId: TaskId.of('task_1') }],
+        recent: { tasks: 3, days: 14 },
       },
     });
 
@@ -161,8 +164,11 @@ describe('the routes of a pattern', () => {
         code: '{"mode":"context-pressure","share":0.6}',
         shows: 'The run uses 60% or more of its context window',
         gate: 'yes',
+        proof: 'canary',
+        removesSkills: false,
         tasks: ['task_1'],
         runs: [{ runId: 'run_1', taskId: 'task_1' }],
+        recent: { tasks: 3, days: 14 },
       },
     ]);
   });

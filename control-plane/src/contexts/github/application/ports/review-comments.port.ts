@@ -11,8 +11,11 @@ export interface ReviewCommentReply {
   readonly resolve: boolean;
 }
 
+// Where the reply went: into the thread of a comment on a line, or onto the pull request, where no thread can be resolved.
+export type ReviewCommentReplied = 'in-thread' | 'on-pull-request';
+
 export const REVIEW_COMMENTS = Symbol('REVIEW_COMMENTS');
 
 export interface ReviewCommentsPort {
-  reply(reply: ReviewCommentReply): Promise<void>;
+  reply(reply: ReviewCommentReply): Promise<ReviewCommentReplied>;
 }

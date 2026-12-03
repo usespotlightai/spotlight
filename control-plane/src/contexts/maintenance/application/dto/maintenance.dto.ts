@@ -10,6 +10,14 @@ import type { CorrectionSource } from '@maintenance/domain/value-objects/correct
 import type { CorrectionUncheckable } from '@maintenance/domain/value-objects/correction-uncheckable';
 import type { CheckOutcome } from '@maintenance/domain/value-objects/history-check';
 import type {
+  LessonComponent,
+  LessonConfidence,
+  LessonKind,
+  LessonScope,
+  LessonSource,
+  LessonVerdict,
+} from '@maintenance/domain/value-objects/lesson-evidence';
+import type {
   PatternFilingKind,
   PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
@@ -59,7 +67,7 @@ export interface PatternSearchEndDto {
 }
 
 export interface PatternSearchEndedDto extends PatternSearchEndDto {
-  readonly waitsFor: 'team' | 'canary';
+  readonly waitsFor: 'team' | 'canary' | 'retry';
 }
 
 export interface ConfigFixPartDto {
@@ -81,6 +89,12 @@ export interface PatternFixRevertDto {
   readonly reason: string | null;
   readonly fix: string | null;
   readonly fixNumber: number | null;
+}
+
+export interface PatternHandBackDto {
+  readonly at: string;
+  readonly taskId: string;
+  readonly reason: string;
 }
 
 // A pattern a search found: enough to name it and open it.
@@ -121,6 +135,7 @@ interface PatternBaseDto {
   readonly searchRefusal: PatternSearchEndDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
+  readonly handBack: PatternHandBackDto | null;
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly route: PatternRouteDto | null;
@@ -225,6 +240,7 @@ export interface LineMaintenanceDto {
   readonly searches: boolean;
   readonly maxOpen: number;
   readonly open: number;
+  readonly searchMaxOpen: number;
   readonly station: string | null;
   readonly needsStation: boolean;
   readonly measures: MaintenanceMeasures;
@@ -259,10 +275,53 @@ export interface CheckCorrectionsDto {
   readonly corrections: readonly CheckCorrectionDto[];
 }
 
+export interface UsageSweepDto {
+  readonly lineId: string;
+  readonly sweepDueAt: string;
+}
+
 export interface RunDigestsRebuildDto {
   readonly read: number;
   readonly digested: number;
   readonly unreadable: number;
   readonly undigestible: number;
   readonly next: string | null;
+}
+
+export interface LessonEvidenceDto {
+  readonly source: LessonSource;
+  readonly ref: string;
+  readonly at: string;
+  readonly proposerVisible: boolean;
+  readonly finding: LessonVerdict | null;
+  readonly note: string;
+}
+
+export interface LessonDto {
+  readonly id: string;
+  readonly scope: LessonScope;
+  readonly kind: LessonKind;
+  readonly lineId: string;
+  readonly stationId: string | null;
+  readonly patternId: string | null;
+  readonly failureMode: string;
+  readonly component: LessonComponent | null;
+  readonly cue: string;
+  readonly lesson: string;
+  readonly change: {
+    readonly candidateId: string;
+    readonly hypothesis: string;
+    readonly diff: readonly {
+      readonly part: string;
+      readonly name: string | null;
+      readonly kind: 'added' | 'removed' | 'changed';
+      readonly was: string | null;
+      readonly now: string | null;
+    }[];
+  } | null;
+  readonly evidence: readonly LessonEvidenceDto[];
+  readonly verdict: LessonVerdict;
+  readonly confidence: LessonConfidence;
+  readonly supersededBy: string | null;
+  readonly lastEvidenceAt: string;
 }

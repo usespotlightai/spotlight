@@ -658,6 +658,107 @@ describe('following maintenance through', () => {
     );
   });
 
+  const followingHandBacks = (
+    filed: Pattern,
+    pullRequests: CompletedTask['pullRequests'],
+    saved: Pattern[],
+  ) =>
+    new FollowThrough(
+      partial<PatternRepository>({
+        fixedIn: async (taskId) =>
+          filed.fixedIn?.equals(taskId) ? filed : null,
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({}),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({
+        task: async (taskId) => ({
+          id: taskId,
+          workspaceId: filed.workspaceId,
+          teamId: filed.teamId,
+          lineId: filed.lineId,
+          title: 'Fix it',
+          pullRequests,
+        }),
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({}),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      { now: () => LATER, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+  it('watches a pattern whose agent handed its task back as already fixed, freeing its slot (DOP-9)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_fixed', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'done',
+      note: 'Fixed already by #172.',
+    });
+
+    expect(saved.map((each) => [each.state, each.holdsSlot])).toEqual([
+      ['fixing', false],
+    ]);
+    expect(saved[0]?.fixingSince).toEqual(LATER);
+  });
+
+  it('gives a pattern back to the team with the agent’s reason when its cause is elsewhere, and does not file it again by itself (DOP-9)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_elsewhere', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'elsewhere',
+      note: 'The cause is the prompt of Code Review.',
+    });
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: {
+        at: LATER,
+        taskId,
+        reason: 'The cause is the prompt of Code Review.',
+      },
+    });
+  });
+
+  it('keeps the slot of a task handed to a person with a question, or with a pull request', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_asking', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: null,
+      note: 'Which retry limit do you want?',
+    });
+    await followingHandBacks(
+      filed,
+      [
+        {
+          url: 'https://github.com/acme/api/pull/7',
+          merged: false,
+          closed: false,
+        },
+      ],
+      saved,
+    ).handedBack({ taskId, suggest: 'done', note: 'Done.' });
+
+    expect(saved).toEqual([]);
+  });
+
   const handFixSweep = (now: Date) => {
     const marked = aSearchedPattern('pattern_marked', FIXED_AT)
       .searchEnded(ENDED_BECAUSE, FIXED_AT)
@@ -830,6 +931,7 @@ describe('following maintenance through', () => {
     files,
     searches: false,
     maxOpen: 2,
+    searchMaxOpen: 1,
     needsStation: false,
     station: null,
     stations: [],
@@ -1005,7 +1107,7 @@ describe('following maintenance through', () => {
       });
     });
 
-    it('records a passed canary as helped and a failed one as hurt, at high confidence, before the pull request moves the pattern on', async () => {
+    it('records a canary’s verdict with its confidence before the pull request moves the pattern on', async () => {
       const passed = following({
         patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
         progress: {
@@ -1014,8 +1116,8 @@ describe('following maintenance through', () => {
             state: 'open',
             canary: {
               pullRequest: URL,
-              passed: true,
-              patternSignalRead: true,
+              verdict: 'helped',
+              confidence: 'high',
               at: MERGED_AT,
             },
           },
@@ -1031,8 +1133,8 @@ describe('following maintenance through', () => {
             reason: 'The canary did worse than the live config.',
             canary: {
               pullRequest: URL,
-              passed: false,
-              patternSignalRead: false,
+              verdict: 'hurt',
+              confidence: 'high',
               at: MERGED_AT,
             },
           },
@@ -1054,7 +1156,7 @@ describe('following maintenance through', () => {
         canaryVerdict: { kind: 'hurt', confidence: 'high' },
       });
 
-      const unread = following({
+      const unclear = following({
         patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
         progress: {
           state: 'proposed',
@@ -1062,8 +1164,8 @@ describe('following maintenance through', () => {
             state: 'open',
             canary: {
               pullRequest: URL,
-              passed: true,
-              patternSignalRead: false,
+              verdict: 'inconclusive',
+              confidence: 'medium',
               at: MERGED_AT,
             },
           },
@@ -1071,9 +1173,12 @@ describe('following maintenance through', () => {
         now: MERGED_AT,
       });
 
-      await unread.service.searchSettled(WorkspaceId.of('ws_1'));
+      await unclear.service.searchSettled(WorkspaceId.of('ws_1'));
 
-      expect(firstOf(unread.saved)?.canaryVerdict ?? null).toBeNull();
+      expect(firstOf(unclear.saved)?.canaryVerdict).toMatchObject({
+        kind: 'inconclusive',
+        confidence: 'medium',
+      });
     });
 
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {
