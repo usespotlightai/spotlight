@@ -415,6 +415,15 @@ export const maintenanceSubscribers = (
       }
     },
   ),
+  subscribing<LineChangedIntegrationEvent>(
+    'maintenance.fill-slots-of-changed-line',
+    [LINE_CHANGED],
+    async (event) => {
+      if (!event.deleted) {
+        await reactions.onLineChanged(LineId.of(event.lineId));
+      }
+    },
+  ),
   subscribing<TeamDeletedIntegrationEvent>(
     'maintenance.erase-maintenance-of-deleted-team',
     [TEAM_DELETED],

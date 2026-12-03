@@ -19,6 +19,7 @@ import {
 } from '@maintenance/domain/services/fix-proof';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
@@ -59,6 +60,11 @@ export class PatternReactions {
   // A pattern that surfaced may go into a free slot, and a freed slot may take a waiting pattern.
   onSlotsMayFill(event: PatternSurfaced | PatternSlotFreed): Promise<void> {
     return this.filing.fillSlots(event.lineId);
+  }
+
+  // A line switched to filing or searching by itself, or given more slots, fills them now rather than on the next sweep.
+  onLineChanged(lineId: LineId): Promise<void> {
+    return this.filing.fillSlots(lineId);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {
