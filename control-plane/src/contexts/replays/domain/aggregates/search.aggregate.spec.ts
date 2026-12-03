@@ -2581,6 +2581,7 @@ describe('a search that aims at a pattern', () => {
       searchScored: 7,
       searchedTasks: 7,
       heldOutTasks: 0,
+      observability: null,
       heldOutScore: null,
       heldOutInterval: null,
       costPerRun: 1,

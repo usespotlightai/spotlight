@@ -57,6 +57,19 @@ describe('SearchBriefing', () => {
     expect(briefed('success')).not.toContain('less cost');
   });
 
+  it('rules out changes that hide a failure, with the rules maintenance briefs give, and says what is left to a person', () => {
+    const briefing = briefed('success');
+
+    expect(briefing).toContain('## Fix the cause, do not hide it');
+    expect(briefing).toContain(
+      'unless you show that the limit itself is the cause and say why in the hypothesis;',
+    );
+    expect(briefing).toContain('- catch an error and ignore it.');
+    expect(briefing).toContain(
+      'is left to a person and never picked by itself',
+    );
+  });
+
   it('tells the agent to find the same success for less when the search looks for cost', () => {
     const briefing = briefed('cost');
 

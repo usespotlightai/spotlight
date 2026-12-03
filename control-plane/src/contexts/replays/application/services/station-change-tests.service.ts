@@ -52,6 +52,7 @@ import {
 import { isBlock } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -72,6 +73,7 @@ const NAME_TAKEN = 'names another candidate of the running search already';
 interface Proposal {
   readonly name: CandidateName;
   readonly hypothesis: Hypothesis;
+  readonly hiding: readonly KeptFinding[];
   readonly validated: Extract<ValidatedCandidate, { ok: true }>;
   readonly address: StationPath;
   readonly requester: UserId;
@@ -561,6 +563,7 @@ export class StationChangeTests {
       hypothesis: request.hypothesis,
       seed,
       proposed: validated,
+      askedAbout: [],
       requester: request.requester,
     });
 
@@ -586,6 +589,7 @@ export class StationChangeTests {
       proposal: {
         name: proposal.name,
         hypothesis: proposal.hypothesis,
+        hiding: proposal.hiding,
         validated,
         address,
         requester: proposal.requester,
@@ -621,7 +625,12 @@ export class StationChangeTests {
       hashes: validated.hashes,
       scoring: validated.scoring,
       changedFrom: validated.changedFrom,
-      search: { searchId, iteration, hypothesis: proposal.hypothesis },
+      search: {
+        searchId,
+        iteration,
+        hypothesis: proposal.hypothesis,
+        hiding: proposal.hiding,
+      },
       at: this.clock.now(),
     });
   }

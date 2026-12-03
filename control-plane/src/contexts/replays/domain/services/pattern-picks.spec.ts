@@ -28,6 +28,7 @@ const scored = (name: string, over: Partial<Scored> = {}): Scored => ({
   searchScored: 7,
   searchedTasks: 7,
   heldOutTasks: 0,
+  observability: null,
   heldOutScore: null,
   heldOutInterval: null,
   costPerRun: 1,

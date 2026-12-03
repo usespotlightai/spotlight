@@ -1,34 +1,34 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
-const BLOCKING = new Set(['high', 'critical']);
+const BLOCKING = new Set(["high", "critical"]);
 
 const exceptions = JSON.parse(
-  readFileSync(new URL('../audit-exceptions.json', import.meta.url), 'utf8'),
+  readFileSync(new URL("../audit-exceptions.json", import.meta.url), "utf8"),
 );
 
 const audited = () => {
   try {
-    return execFileSync('npm', ['audit', '--omit=dev', '--json'], {
-      encoding: 'utf8',
+    return execFileSync("npm", ["audit", "--omit=dev", "--json"], {
+      encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {
-    if (typeof error.stdout === 'string' && error.stdout.length > 0) {
+    if (typeof error.stdout === "string" && error.stdout.length > 0) {
       return error.stdout;
     }
     throw error;
   }
 };
 
-const advisoryOf = (url) => url.split('/').pop();
+const advisoryOf = (url) => url.split("/").pop();
 
 const report = JSON.parse(audited());
 const found = new Map();
 
 for (const vulnerability of Object.values(report.vulnerabilities ?? {})) {
   for (const via of vulnerability.via) {
-    if (typeof via === 'object' && BLOCKING.has(via.severity)) {
+    if (typeof via === "object" && BLOCKING.has(via.severity)) {
       found.set(advisoryOf(via.url), via);
     }
   }
@@ -61,9 +61,7 @@ for (const exception of exceptions) {
 }
 
 for (const [advisory, via] of blocking) {
-  console.log(
-    `::error::${via.name} ${via.range}: ${via.title} (${via.severity}) ${via.url}`,
-  );
+  console.log(`::error::${via.name} ${via.range}: ${via.title} (${via.severity}) ${via.url}`);
 }
 
 if (blocking.length > 0) {
@@ -71,5 +69,5 @@ if (blocking.length > 0) {
 }
 
 console.log(
-  `No ${[...BLOCKING].join(' or ')} vulnerabilities in production dependencies without an exception.`,
+  `No ${[...BLOCKING].join(" or ")} vulnerabilities in production dependencies without an exception.`,
 );

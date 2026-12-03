@@ -12,6 +12,7 @@ export const SEARCH_PICK_DECLINES = [
   'inconclusive',
   'pattern-not-dropped',
   'success-regressed',
+  'needs-a-person',
 ] as const;
 
 export type SearchPickDecline = (typeof SEARCH_PICK_DECLINES)[number];

@@ -189,6 +189,29 @@ describe('replayedCandidatesView', () => {
     });
   });
 
+  it('shows what the hiding checks kept on a candidate, and that it needs a person', () => {
+    const removed = {
+      kind: 'removed-pattern-tool',
+      verdict: 'needs-a-person',
+      field: 'tools',
+      quote: 'linear',
+    } as const;
+    const candidates = world.candidates.map((each) =>
+      each.name.value === 'terse'
+        ? { ...candidateRowOf(each), hiding: [removed] }
+        : candidateRowOf(each),
+    );
+
+    expect(candidateNamed('terse', { candidates }).checks).toMatchObject({
+      hiding: [removed],
+      needsAPerson: true,
+    });
+    expect(candidateNamed('wordy', { candidates }).checks).toMatchObject({
+      hiding: [],
+      needsAPerson: false,
+    });
+  });
+
   it('counts the regressions against the set baseline it names', () => {
     expect(candidateNamed('terse').regressions).toBe(1);
     expect(candidateNamed('wordy').regressions).toBe(0);

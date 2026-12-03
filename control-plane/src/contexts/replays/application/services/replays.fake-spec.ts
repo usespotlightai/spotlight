@@ -157,6 +157,7 @@ export const candidateRowOf = (candidate: Candidate): ReplayedCandidateRow => ({
   fingerprint: candidate.fingerprint,
   basedOn: candidate.basedOn,
   hypothesis: candidate.search?.hypothesis ?? null,
+  hiding: candidate.search?.hiding ?? [],
   changes: candidate.changedFrom.changes,
 });
 

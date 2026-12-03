@@ -1,3 +1,4 @@
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import {
   dropsPattern,
   type PatternDrop,
@@ -28,6 +29,7 @@ const declineOf = (
   candidate: Scored,
   drop: PatternDrop | undefined,
   threshold: ReplayThreshold | null,
+  hiding: PickConstraints['hiding'],
 ): SearchPickDecline | null => {
   if (!drop || !dropsPattern(drop)) {
     return 'pattern-not-dropped';
@@ -39,8 +41,17 @@ const declineOf = (
     return 'success-regressed';
   }
 
-  return exceedsRegressionLimit(candidate.regressions, threshold)
-    ? 'over-regression-limit'
+  if (exceedsRegressionLimit(candidate.regressions, threshold)) {
+    return 'over-regression-limit';
+  }
+
+  // A candidate that may hide the failure cuts the signal without fixing it.
+  const findings =
+    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
+      ?.findings ?? [];
+
+  return leftToAPerson(findings, candidate.observability)
+    ? 'needs-a-person'
     : null;
 };
 
@@ -103,7 +114,8 @@ export const patternPickOf = (
   }
 
   const passing = ranked.filter(
-    (each) => declineOf(each, dropOf(each), threshold) === null,
+    (each) =>
+      declineOf(each, dropOf(each), threshold, constraints.hiding) === null,
   );
   const fresh = passing.find(
     (each) =>
@@ -124,6 +136,7 @@ export const patternPickOf = (
     reason:
       passing.length > 0
         ? 'rejected-before'
-        : (declineOf(top, dropOf(top), threshold) ?? 'no-candidate'),
+        : (declineOf(top, dropOf(top), threshold, constraints.hiding) ??
+          'no-candidate'),
   };
 };

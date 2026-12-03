@@ -12,6 +12,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -51,6 +52,7 @@ describe('Candidate', () => {
           searchId: SearchId.of('search_1'),
           iteration: 1,
           hypothesis: Hypothesis.of('Shorter is better.'),
+          hiding: [],
         },
         at: NOW,
       }),
@@ -92,7 +94,11 @@ describe('Candidate', () => {
       at: NOW,
     };
 
-    const searched = (name = 'terse-prompt', iteration = 2) =>
+    const searched = (
+      name = 'terse-prompt',
+      iteration = 2,
+      hiding: readonly KeptFinding[] = [],
+    ) =>
       Candidate.fromSearch({
         ...made,
         id: CandidateId.of('candidate_searched'),
@@ -102,6 +108,7 @@ describe('Candidate', () => {
           searchId: SearchId.of('search_1'),
           iteration,
           hypothesis: Hypothesis.of('  A shorter prompt keeps it on task.  '),
+          hiding,
         },
       });
 
@@ -147,6 +154,19 @@ describe('Candidate', () => {
         );
       }
       expect(() => searched('terse', 0)).toThrow(InvalidCandidateError);
+    });
+
+    it('keeps what its hiding checks flagged', () => {
+      const removed = {
+        kind: 'removed-pattern-tool',
+        verdict: 'needs-a-person',
+        field: 'tools',
+        quote: 'linear',
+      } as const;
+
+      expect(searched('fewer-tools', 1, [removed]).search?.hiding).toEqual([
+        removed,
+      ]);
     });
 
     it('says what it hopes for in 1 to 4,000 characters', () => {

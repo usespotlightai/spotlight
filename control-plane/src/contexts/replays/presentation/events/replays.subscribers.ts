@@ -253,6 +253,7 @@ export const replaysSubscribers = (
               known: true,
               ms: usage.ms,
               steps: usage.steps,
+              errors: usage.errors,
               changedLines: usage.changedLines,
               harnessCost: usage.harnessCost,
               harnessCurrency: usage.harnessCurrency,
@@ -626,6 +627,12 @@ export const replaysSubscribers = (
     'replays.advise-on-search-stalled-outside-config',
     ['search.pick-declined'],
     (event) => reactions.noticingResults.pickDeclined(event),
+    { callsOut: true },
+  ),
+  subscribing<SearchPickDeclined>(
+    'replays.advise-on-search-left-to-a-person',
+    ['search.pick-declined'],
+    (event) => reactions.noticingResults.leftToAPerson(event),
     { callsOut: true },
   ),
   subscribing<SearchPickDeclined>(

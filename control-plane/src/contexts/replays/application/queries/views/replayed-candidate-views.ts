@@ -1,4 +1,5 @@
 import type {
+  CandidateChecksDto,
   ReplayedBaselineDto,
   ReplayedCandidateDto,
   ReplayedCandidatesDto,
@@ -34,6 +35,8 @@ import {
   gainBetween,
   MIN_PAIRED_TASKS,
 } from '@replays/domain/services/gain-estimate';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import {
   taskComparisons,
   usageChangeOf,
@@ -45,6 +48,7 @@ import {
   shownOverLive,
 } from '@replays/domain/services/shown-over-live';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
@@ -251,6 +255,18 @@ const tasksIn = (tasks: readonly { value: string }[]): number =>
 const changesOf = (candidate: ReplayedCandidateRow | null) =>
   candidate?.changes.map((change) => ({ ...change })) ?? [];
 
+const checksOf = (
+  hiding: readonly KeptFinding[],
+  observability: ObservabilityCheck | null,
+): CandidateChecksDto => ({
+  hiding: hiding.map((each) => ({ ...each })),
+  observability: observability && {
+    ...observability,
+    changes: observability.changes.map((each) => ({ ...each })),
+  },
+  needsAPerson: leftToAPerson(hiding, observability),
+});
+
 const searchedOf = (
   search: ReplayedSearchRow,
   searchReplays: readonly ReplayOutcome[],
@@ -334,6 +350,7 @@ const searchedOf = (
           },
         },
         pullRequest: pullRequestOf(each.candidateId),
+        checks: checksOf(candidate?.hiding ?? [], each.observability),
       } satisfies CandidateWithoutChartStatus,
     ];
   });

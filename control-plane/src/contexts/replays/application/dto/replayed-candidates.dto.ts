@@ -10,7 +10,9 @@ import type {
   StationChangeDto,
 } from '@replays/application/dto/replays.dto';
 import type { ChartStatus } from '@replays/application/queries/views/replayed-chart';
+import type { ObservabilityCheck } from '@replays/domain/services/observability-guard';
 import type { ShownOverLive } from '@replays/domain/services/shown-over-live';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayedPeriodName } from '@replays/domain/value-objects/replayed-period.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 
@@ -85,6 +87,12 @@ export interface ReplayedSearchDto {
   readonly seed: ReplayedSeedDto;
 }
 
+export interface CandidateChecksDto {
+  readonly hiding: readonly KeptFinding[];
+  readonly observability: ObservabilityCheck | null;
+  readonly needsAPerson: boolean;
+}
+
 export interface ReplayedCandidateDto {
   readonly candidateId: string;
   readonly name: string;
@@ -114,6 +122,7 @@ export interface ReplayedCandidateDto {
   readonly onFrontier: boolean | null;
   readonly search: ReplayedSearchDto | null;
   readonly pullRequest: CandidatePullRequestDto | null;
+  readonly checks: CandidateChecksDto;
   readonly chartStatus: ChartStatus;
   readonly shown: ReplayedShownDto;
 }

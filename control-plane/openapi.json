@@ -48947,6 +48947,7 @@
               "inconclusive",
               "pattern-not-dropped",
               "success-regressed",
+              "needs-a-person",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"
@@ -49225,6 +49226,136 @@
           "reason"
         ]
       },
+      "HidingFindingResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raised-limit",
+              "removed-pattern-tool"
+            ],
+            "description": "What the change does that can hide a failure instead of fixing it. A change that tells the agent to swallow errors, report less or skip checks is refused and never becomes a candidate"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "needs-a-person"
+            ],
+            "description": "needs-a-person keeps the candidate from being picked by itself"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "tools",
+              "skills"
+            ],
+            "description": "The station field it is in"
+          },
+          "quote": {
+            "type": "string",
+            "description": "The sentence it was found in, or the tool or skill removed"
+          }
+        },
+        "required": [
+          "kind",
+          "verdict",
+          "field",
+          "quote"
+        ]
+      },
+      "ObservedChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "measure": {
+            "type": "string",
+            "enum": [
+              "tool-errors",
+              "steps",
+              "failed-step-share"
+            ]
+          },
+          "tasks": {
+            "type": "number",
+            "description": "Tasks both the candidate and the seed ran"
+          },
+          "seed": {
+            "type": "number",
+            "description": "The seed’s count on those tasks, each task as the mean of its repeats"
+          },
+          "candidate": {
+            "type": "number",
+            "description": "The candidate’s count on the same tasks"
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "Whether the candidate's count is more than 30% below the seed's, which takes at least a few on the seed's side"
+          }
+        },
+        "required": [
+          "measure",
+          "tasks",
+          "seed",
+          "candidate",
+          "cut"
+        ]
+      },
+      "ObservabilityCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservedChangeResponseDto"
+            }
+          },
+          "outcomeUnchanged": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the candidate succeeds no more often than the seed on those tasks; null when none was judged on both sides"
+          },
+          "flagged": {
+            "type": "boolean",
+            "description": "Whether it cut a count while its outcome stayed the same, which can mean it hides failures"
+          }
+        },
+        "required": [
+          "changes",
+          "outcomeUnchanged",
+          "flagged"
+        ]
+      },
+      "CandidateChecksResponseDto": {
+        "type": "object",
+        "properties": {
+          "hiding": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HidingFindingResponseDto"
+            }
+          },
+          "observability": {
+            "nullable": true,
+            "description": "Its replays’ tool errors and journal steps against the seed’s on the same tasks; null until both have measured runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ObservabilityCheckResponseDto"
+              }
+            ]
+          },
+          "needsAPerson": {
+            "type": "boolean",
+            "description": "Whether a check flagged it, so Spotlight never picks it by itself"
+          }
+        },
+        "required": [
+          "hiding",
+          "observability",
+          "needsAPerson"
+        ]
+      },
       "ReplayedShownResponseDto": {
         "type": "object",
         "properties": {
@@ -49478,6 +49609,14 @@
               }
             ]
           },
+          "checks": {
+            "description": "Whether its change may hide the failure instead of fixing it: what its diff does, and how its tool errors and steps compare with the seed",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateChecksResponseDto"
+              }
+            ]
+          },
           "chartStatus": {
             "type": "string",
             "enum": [
@@ -49527,6 +49666,7 @@
           "onFrontier",
           "search",
           "pullRequest",
+          "checks",
           "chartStatus",
           "shown"
         ]

@@ -4,6 +4,7 @@ import type {
 } from '@replays/application/ports/lines.port';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
@@ -98,7 +99,11 @@ export class PickSearchCandidates {
         standard.minGain,
       );
       const scores = changedScoresOf(all, seed, found);
-      const constraints = await this.pickConstraintsOf(search, stationGone);
+      const constraints = await this.pickConstraintsOf(
+        search,
+        stationGone,
+        found,
+      );
       const pick = drops
         ? patternPickOf(scores, drops, standard.threshold, constraints)
         : autoPickOf(scores, search.objective, standard.threshold, constraints);
@@ -110,6 +115,7 @@ export class PickSearchCandidates {
   private async pickConstraintsOf(
     search: Search,
     stationGone: boolean,
+    found: readonly Candidate[],
   ): Promise<PickConstraints> {
     const { stationId } = search.station;
     const schedule = await this.schedules.ofStation(stationId);
@@ -124,6 +130,10 @@ export class PickSearchCandidates {
       rejected: proposed
         .filter((each) => schedule?.hasRejected(each.fingerprint) === true)
         .map((each) => each.id),
+      hiding: found.map((each) => ({
+        candidateId: each.id,
+        findings: each.search?.hiding ?? [],
+      })),
       pullRequestOpen,
       stationGone,
     };

@@ -1,5 +1,5 @@
 {
-  "id": "666c0cb5-d965-4622-8041-7229dc5637b1",
+  "id": "0ef9937c-de07-4667-bc64-8719882a9138",
   "prevId": "d47292a8-046a-4d39-85a3-a75cd965e1ff",
   "version": "7",
   "dialect": "postgresql",
@@ -11078,13 +11078,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "search_end_for_canary": {
-          "name": "search_end_for_canary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "search_refused_at": {
           "name": "search_refused_at",
           "type": "timestamp (3) with time zone",
@@ -11337,7 +11330,7 @@
         },
         "pattern_search_end_while_surfaced": {
           "name": "pattern_search_end_while_surfaced",
-          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced') and (not \"pattern\".\"search_end_for_canary\" or \"pattern\".\"search_ended_at\" is not null)"
+          "value": "(\"pattern\".\"search_ended_at\" is null) = (\"pattern\".\"search_end_reason\" is null) and (\"pattern\".\"search_ended_at\" is null or \"pattern\".\"state\" = 'surfaced')"
         },
         "pattern_search_refusal_while_surfaced": {
           "name": "pattern_search_refusal_while_surfaced",
@@ -14158,6 +14151,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "hiding": {
+          "name": "hiding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "reference_commit": {
           "name": "reference_commit",
           "type": "text",
@@ -14668,6 +14668,12 @@
         },
         "steps": {
           "name": "steps",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "errors": {
+          "name": "errors",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -15330,12 +15336,6 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
-        },
-        "aim": {
-          "name": "aim",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "split": {
           "name": "split",
@@ -24127,8 +24127,7 @@
       "schema": "public",
       "values": [
         "success",
-        "cost",
-        "pattern"
+        "cost"
       ]
     },
     "public.replay_search_reflection_result": {
@@ -24165,7 +24164,6 @@
         "seed-failed",
         "seed-unjudged",
         "replay-uncalibrated",
-        "not-replay-provable",
         "requested"
       ]
     },
