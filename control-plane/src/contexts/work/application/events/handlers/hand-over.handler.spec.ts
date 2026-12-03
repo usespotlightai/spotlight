@@ -31,6 +31,7 @@ import {
   runStopped,
 } from '@work/application/ports/runs.fake-spec';
 import type { TaskPlacementsPort } from '@work/application/ports/task-placements.port';
+import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import type { TaskDispatching } from '@work/application/services/dispatch-task.service';
 import { RunEndedFacts } from '@work/application/services/run-ending-reactions';
 import { RunRouting } from '@work/application/services/run-routing.service';
@@ -209,14 +210,17 @@ const handOver = async (
   checks: PullRequestChecksPort = pullRequestChecks(),
 ) => {
   const routing = new RunRouting(stored, dispatch, clock, checks);
+  const journals = partial<RunJournalReaderPort>({
+    attemptsOfRun: async () => [],
+  });
+  const readings = runJournalReadings({ lastWordsIn: () => lastWords });
   const handler = new HandOver(
     stored,
     lines(),
     routing,
-    partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => [],
-    }),
-    runJournalReadings({ lastWordsIn: () => lastWords }),
+    journals,
+    readings,
+    new ClaimEvidence(journals, readings),
   );
   if (ended.handsOver) {
     return routedAsItsTurn(ended, stored, routing, lastWords);
