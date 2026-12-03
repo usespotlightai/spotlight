@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -36,11 +37,8 @@ type conversation struct {
 	waitLimit    time.Duration
 	keepLost     func([]workspace.LostTask)
 	lost         []workspace.LostTask
-	failure      string
+	lease        *lease
 	log          *slog.Logger
-	leaseLost    atomic.Bool
-
-	stopped chan struct{}
 }
 
 const resumeAfterLostRunner = "The runner working on this was lost before your turn ended. Carry on where you left off."
@@ -63,10 +61,6 @@ func lostOf(items []protocol.BackgroundTask) []workspace.LostTask {
 		tasks = append(tasks, workspace.LostTask{Kind: string(item.Kind), Description: item.Description})
 	}
 	return tasks
-}
-
-type lostRun interface {
-	RunNoLongerLeased() bool
 }
 
 func (c *conversation) opening(ctx context.Context) string {
@@ -139,17 +133,26 @@ func changedToolsNote(changed *protocol.ChangedTools) string {
 	return note
 }
 
-func (c *conversation) work(ctx context.Context, prompt string) error {
-	renewing, stopRenewing := context.WithCancel(ctx)
-	defer stopRenewing()
-	go renew(renewing, c.control, c.run.ID, c.heartbeat, c.log, c.stop, func() { c.leaseLost.Store(true) })
+func (c *conversation) work(ctx context.Context) error {
+	watching, stopWatching := context.WithCancel(ctx)
+	defer stopWatching()
+	go func() {
+		select {
+		case <-c.lease.stopping():
+			_ = c.harness.Close()
+		case <-watching.Done():
+		}
+	}()
 
 	flushing, stopFlushing := context.WithCancel(ctx)
 	defer stopFlushing()
 	go stream(flushing, c.journal)
 
-	held, err := c.complete(ctx, c.converse(ctx, prompt))
-	stopRenewing()
+	ending := Ended()
+	if !c.lease.wasStopped() {
+		ending = c.converse(ctx, c.opening(ctx))
+	}
+	held, err := c.complete(ctx, ending)
 	if held != nil {
 		c.archiver.archiveHeld(ctx, held, err == nil)
 	}
@@ -157,7 +160,7 @@ func (c *conversation) work(ctx context.Context, prompt string) error {
 	return err
 }
 
-func (c *conversation) converse(ctx context.Context, prompt string) int {
+func (c *conversation) converse(ctx context.Context, prompt string) Ending {
 	steered, resent, nudged := false, false, false
 	var waitUntil time.Time
 
@@ -167,31 +170,29 @@ func (c *conversation) converse(ctx context.Context, prompt string) int {
 	})
 
 	for {
-		turn, endTurn := context.WithCancel(ctx)
-		go c.steer(turn)
-
 		if note := c.touches.pending(ctx); note != "" {
 			prompt = note + "\n\n" + prompt
 		}
 
+		steering := c.steer(ctx)
 		result, err := c.harness.Prompt(ctx, prompt)
-		endTurn()
+		steering.end()
 		c.journal.flush(ctx)
 
-		if c.stopWasRequested() {
-			return 0
+		if c.lease.wasStopped() {
+			return Ended()
 		}
 
 		if c.escalated.Load() {
 			if replays(c.run) {
 				c.log.Info("a replay asked a person for permission; it ends there")
-				return 0
+				return Ended()
 			}
 
 			message, received := c.pollMessages(ctx)
 			if !received {
 				c.log.Info("a person was asked for permission; the turn ends")
-				return 0
+				return Ended()
 			}
 			c.escalated.Store(false)
 			prompt, nudged, waitUntil = message, false, time.Time{}
@@ -200,8 +201,7 @@ func (c *conversation) converse(ctx context.Context, prompt string) int {
 
 		if err != nil {
 			c.log.Warn("the agent stopped short", "error", err)
-			c.failure = err.Error()
-			return -1
+			return AgentFailed(err.Error())
 		}
 
 		if result.Error != "" {
@@ -219,8 +219,7 @@ func (c *conversation) converse(ctx context.Context, prompt string) int {
 		steered, resent = result.End == TurnCancelled, false
 
 		if result.End == TurnFailed {
-			c.failure = result.Error
-			return 1
+			return FailedTurn(result.Error)
 		}
 
 		message, receivedMore := c.pollMessages(ctx)
@@ -230,7 +229,7 @@ func (c *conversation) converse(ctx context.Context, prompt string) int {
 		}
 
 		if nudged || result.End == TurnCancelled || !c.owesHandover() {
-			return 0
+			return Ended()
 		}
 
 		if waitUntil.IsZero() {
@@ -240,14 +239,14 @@ func (c *conversation) converse(ctx context.Context, prompt string) int {
 		switch {
 		case waited.gone:
 			c.log.Warn("the agent stopped while the run waited for its background work")
-			return -1
+			return AgentFailed("")
 		case waited.stop:
-			return 0
+			return Ended()
 		case waited.message != "":
 			prompt, nudged, waitUntil = waited.message, false, time.Time{}
 			continue
 		case !c.owesHandover():
-			return 0
+			return Ended()
 		}
 
 		c.log.Info("the turn ended without a handover; asking the agent once for one", "stillRunning", len(waited.still))
@@ -280,7 +279,7 @@ func (c *conversation) waitForBackground(ctx context.Context, until time.Time) w
 		case work.Gone:
 			c.settledBackground(started, protocol.WaitGone)
 			return waited{gone: true}
-		case c.stopWasRequested(), ctx.Err() != nil, c.escalated.Load(), c.leaseLost.Load():
+		case c.lease.wasStopped(), ctx.Err() != nil, c.escalated.Load():
 			c.settledBackground(started, protocol.WaitStopped)
 			return waited{stop: true}
 		case !c.owesHandover():
@@ -337,30 +336,23 @@ func (c *conversation) handedOver() bool {
 	return c.handover != nil
 }
 
-func (c *conversation) complete(ctx context.Context, exitCode int) (*heldArchive, error) {
+func (c *conversation) complete(ctx context.Context, ending Ending) (*heldArchive, error) {
 	if ctx.Err() != nil {
 		return nil, c.leave(ctx)
 	}
 
-	stopped := c.stopWasRequested()
+	stopped := c.lease.wasStopped()
 	if stopped {
 		c.journal.record(ctx, protocol.Event{Type: protocol.EventAgentStopped})
+		ending = Stopped(ending.exitCode)
+	}
+	if err := c.lifecycle.advance(Exited(ending)); err != nil {
+		return nil, err
 	}
 
 	c.handedOver()
 	c.leaveLostBehind()
-	failed := !stopped && exitCode != 0
-	turn := protocol.Completion{
-		ExitCode:  exitCode,
-		Failed:    failed,
-		Stopped:   stopped,
-		Handover:  c.handover,
-		SessionID: c.sessionID,
-		Heads:     c.archiver.heads(ctx),
-	}
-	if failed {
-		turn.Message = c.failure
-	}
+	report := turnReport{handover: c.handover, sessionID: c.sessionID, heads: c.archiver.heads(ctx)}
 
 	_ = c.harness.Close()
 	held := c.archiver.holdForArchive(ctx, c.sandbox)
@@ -374,9 +366,10 @@ func (c *conversation) complete(ctx context.Context, exitCode int) (*heldArchive
 		c.handOver = nil
 	}
 
-	err := c.control.Complete(ctx, c.run.ID, turn)
+	err := c.lifecycle.report(ctx, c.control, c.run.ID, report)
 	if err == nil {
-		c.log.Info("turn reported", "exitCode", exitCode, "stopped", stopped)
+		c.lease.release()
+		c.log.Info("turn reported", "state", c.lifecycle.state)
 	}
 
 	return held, err
@@ -393,14 +386,30 @@ func (c *conversation) leaveLostBehind() {
 }
 
 func (c *conversation) leave(ctx context.Context) error {
+	left, err := c.lifecycle.left(ctx)
+	if !left || err != nil {
+		return errors.Join(ctx.Err(), err)
+	}
+	if lost, ok := c.lease.lost(); ok {
+		_ = c.harness.Close()
+		c.log.Info("the run is no longer leased by this runner; it leaves the workspace to the runner that has it")
+		return lost
+	}
+
 	c.leaveLostBehind()
 	_ = c.harness.Close()
 	c.archiver.archive(ctx)
 
+	if lost, ok := c.lease.lost(); ok {
+		return lost
+	}
 	settled, cancel := settling(ctx)
 	defer cancel()
 	c.journal.drain(settled)
 
+	if lost, ok := c.lease.lost(); ok {
+		return lost
+	}
 	c.log.Info("the runner is stopping; the workspace is kept for the run's next attempt")
 	return ctx.Err()
 }
@@ -435,82 +444,64 @@ func (c *conversation) pollMessages(ctx context.Context) (string, bool) {
 	return strings.Join(bodies, "\n\n"), true
 }
 
-func (c *conversation) steer(ctx context.Context) {
-	ticker := time.NewTicker(c.heartbeat)
-	defer ticker.Stop()
+type steering struct {
+	mu     sync.Mutex
+	open   bool
+	cancel context.CancelFunc
+	done   chan struct{}
+}
 
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			messages, err := c.control.Messages(ctx, c.run.ID)
+func (c *conversation) steer(ctx context.Context) *steering {
+	turn, cancel := context.WithCancel(ctx)
+	steered := &steering{open: true, cancel: cancel, done: make(chan struct{})}
+
+	go func() {
+		defer close(steered.done)
+		ticker := time.NewTicker(c.heartbeat)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-turn.Done():
+				return
+			case <-ticker.C:
+			}
+
+			messages, err := c.control.Messages(turn, c.run.ID)
 			if err != nil {
-				if ctx.Err() == nil {
+				if turn.Err() == nil {
 					c.log.Warn("could not look for messages", "error", err)
 				}
 				continue
 			}
 			if len(messages) > 0 {
-				c.log.Info("a person sent a message mid-turn; steering")
-				if err := c.harness.Cancel(); err != nil {
-					c.log.Warn("could not cancel the turn", "error", err)
-				}
+				steered.cancelTurn(c.harness, c.log)
 				return
 			}
 		}
+	}()
+
+	return steered
+}
+
+func (s *steering) cancelTurn(harness Harness, log *slog.Logger) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.open {
+		return
+	}
+	log.Info("a person sent a message mid-turn; steering")
+	if err := harness.Cancel(); err != nil {
+		log.Warn("could not cancel the turn", "error", err)
 	}
 }
 
-func (c *conversation) stop() {
-	close(c.stopped)
-	_ = c.harness.Close()
-}
-
-func (c *conversation) stopWasRequested() bool {
-	select {
-	case <-c.stopped:
-		return true
-	default:
-		return false
-	}
-}
-
-func renew(
-	ctx context.Context,
-	lease Journal,
-	runID string,
-	every time.Duration,
-	log *slog.Logger,
-	onStop func(),
-	onLost func(),
-) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			stop, err := lease.RenewLease(ctx, runID)
-			var lost lostRun
-			if errors.As(err, &lost) && lost.RunNoLongerLeased() {
-				log.Info("the run is no longer leased by this runner", "error", err)
-				onLost()
-				return
-			}
-			if err != nil {
-				log.Warn("could not renew lease", "error", err)
-				continue
-			}
-			if stop {
-				log.Info("a person requested a stop")
-				onStop()
-				return
-			}
-		}
-	}
+func (s *steering) end() {
+	s.mu.Lock()
+	s.open = false
+	s.mu.Unlock()
+	s.cancel()
+	<-s.done
 }
 
 func stream(ctx context.Context, journal *journalWriter) {

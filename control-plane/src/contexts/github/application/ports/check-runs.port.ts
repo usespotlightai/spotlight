@@ -40,6 +40,15 @@ export interface HeadChecksDto extends HeadStateDto {
   readonly failed: readonly FailedCheckDto[];
 }
 
+/** A check run that Spotlight itself posts on a commit, complete with its verdict. */
+export interface PublishedCheckRunDto {
+  readonly name: string;
+  readonly head: string;
+  readonly conclusion: 'success' | 'failure' | 'neutral';
+  readonly title: string;
+  readonly summary: string;
+}
+
 export const CHECK_RUNS = Symbol('CHECK_RUNS');
 
 export interface CheckRunsPort {
@@ -66,4 +75,11 @@ export interface CheckRunsPort {
     repository: Repository,
     suite: number,
   ): Promise<readonly FailedCheckDto[]>;
+
+  // Posts the check run on a commit of the pull request, as the GitHub App, which needs the repository permission Checks: read and write. A later run of the same name on the same commit replaces it on GitHub.
+  publish(
+    workspaceId: WorkspaceId,
+    pullRequest: PullRequestUrl,
+    check: PublishedCheckRunDto,
+  ): Promise<void>;
 }

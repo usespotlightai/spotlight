@@ -16,12 +16,14 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { TaskProposalSetRepository } from '@work/domain/repositories/task-proposal-set.repository';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
 import { ProposalList } from '@work/domain/services/proposal-list';
-import { proposalPlacementWithin } from '@work/domain/services/proposal-placement-within';
+import {
+  proposalPlacementWithin,
+  restPlacementOn,
+} from '@work/domain/services/proposal-placement-within';
 import {
   PROPOSE_TASK,
   PULL_REQUEST,
 } from '@work/domain/value-objects/built-in-tools';
-import { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { TaskDescription } from '@work/domain/value-objects/task-description.vo';
 import type { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 
@@ -98,7 +100,7 @@ export class TaskRunProposer {
 
   /** Proposes the rest of the task, which one of its pull requests leaves for another, as a task blocked by this one. */
   async proposeRest(
-    { runId, taskId, stationId }: TaskToolContext,
+    { runId, taskId }: TaskToolContext,
     rest: { readonly title: TaskTitle; readonly pullRequest: string },
   ): Promise<number> {
     const task = await this.tasks.find(taskId);
@@ -118,10 +120,7 @@ export class TaskRunProposer {
       { workspaceId: task.workspaceId, teamId: line.teamId },
       [task.id],
     );
-    const placement = ProposalPlacement.of({
-      lineId: line.id,
-      stationId: line.stationAt(stationId) ? stationId : task.stationId,
-    });
+    const placement = restPlacementOn(line);
 
     return this.saved(task, set, async (current) => {
       const already = current.numberTitled(rest.title);

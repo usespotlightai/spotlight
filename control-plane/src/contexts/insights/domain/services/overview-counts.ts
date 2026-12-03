@@ -1,3 +1,4 @@
+import type { SourceSpendCount } from '@insights/domain/services/cost-breakdown';
 import {
   type ConfigMarker,
   type DaySpending,
@@ -15,6 +16,8 @@ export interface OverviewCounts {
   readonly previous: HeadlineCounts;
   readonly deliveries: readonly PullRequestDelivery[];
   readonly spending: ReadonlyMap<string, DaySpending>;
+  /** What this period's priced runs spent, by where the spend came from. */
+  readonly sources: readonly SourceSpendCount[];
   readonly markers: readonly ConfigMarker[];
   /** Counted over the runs that count for their station only. */
   readonly stations: TeamCounts;

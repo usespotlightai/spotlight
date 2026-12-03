@@ -12,6 +12,8 @@ interface MaintenanceSettings {
   readonly station: string | null;
   readonly maxOpen: number;
   readonly file: string;
+  // Whether a line that files by itself also files its station patterns to station searches by itself.
+  readonly search: string;
 }
 
 const BY_DEFAULT: MaintenanceSettings = {
@@ -19,14 +21,15 @@ const BY_DEFAULT: MaintenanceSettings = {
   station: null,
   maxOpen: 2,
   file: 'ask',
+  search: 'automatic',
 };
 
-const filingOf = (raw: string): MaintenanceFiling => {
+const filingOf = (raw: string, field: 'file' | 'search'): MaintenanceFiling => {
   const filing = MAINTENANCE_FILINGS.find((each) => each === raw);
 
   if (!filing) {
     throw new InvalidMaintenancePolicyError(
-      'file',
+      field,
       `must be one of ${MAINTENANCE_FILINGS.join(', ')}`,
     );
   }
@@ -52,6 +55,7 @@ export class MaintenancePolicy {
     readonly station: StationKey | null,
     readonly maxOpen: number,
     readonly file: MaintenanceFiling,
+    readonly search: MaintenanceFiling,
   ) {}
 
   static unwritten(enabled: boolean): MaintenancePolicy {
@@ -66,6 +70,7 @@ export class MaintenancePolicy {
       station: written.station ?? BY_DEFAULT.station,
       maxOpen: written.maxOpen ?? BY_DEFAULT.maxOpen,
       file: written.file ?? BY_DEFAULT.file,
+      search: written.search ?? BY_DEFAULT.search,
     });
   }
 
@@ -85,7 +90,8 @@ export class MaintenancePolicy {
       input.enabled,
       stationOf(input.station),
       input.maxOpen,
-      filingOf(input.file),
+      filingOf(input.file, 'file'),
+      filingOf(input.search, 'search'),
     );
   }
 
@@ -98,6 +104,7 @@ export class MaintenancePolicy {
       this.enabled === other.enabled &&
       this.maxOpen === other.maxOpen &&
       this.file === other.file &&
+      this.search === other.search &&
       (this.station === null
         ? other.station === null
         : other.station !== null && this.station.equals(other.station))

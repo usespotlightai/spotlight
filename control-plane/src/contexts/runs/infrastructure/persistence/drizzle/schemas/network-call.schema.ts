@@ -1,5 +1,5 @@
 import { timestamptz } from '@platform/persistence/drizzle/columns';
-import { NETWORK_CALL_STATES } from '@runs/domain/aggregates/network-call.aggregate';
+import { NETWORK_CALL_STATES } from '@runs/domain/lifecycles/network-call.lifecycle';
 import { sql } from 'drizzle-orm';
 import {
   index,

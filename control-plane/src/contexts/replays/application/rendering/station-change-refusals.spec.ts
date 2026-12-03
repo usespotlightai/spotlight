@@ -52,4 +52,44 @@ describe('stationChangeRefusalReason', () => {
       'The judge of the station does not give the same verdict twice for the same run. Please make the claims of the judge more exact.',
     );
   });
+
+  it('says how replay of the live config compared with live acceptance, when it knows', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          kind: 'replay-off-live',
+          success: 19 / 62,
+          discordance: 0.2,
+          runs: 62,
+          pairedTasks: 25,
+          minSuccess: 0.7,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toBe(
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks; Spotlight allows at most 20%. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+    );
+  });
+
+  it('says how many tasks were replayed twice, or that the set is too small, when replay is uncalibrated', () => {
+    const warning = {
+      kind: 'replay-uncalibrated' as const,
+      pairedTasks: 6,
+      minTasks: 10,
+      tasks: 30,
+    };
+
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning,
+      }),
+    ).toContain(
+      'A replay of the live config scored 6 tasks twice; Spotlight needs at least 10.',
+    );
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning: { ...warning, tasks: 8 },
+      }),
+    ).toContain('The replay set has 8 tasks;');
+  });
 });

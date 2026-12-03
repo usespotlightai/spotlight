@@ -8,6 +8,8 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export interface ReplayCheckRepository {
   find(id: ReplayCheckId): Promise<ReplayCheck | null>;
 
+  locked(id: ReplayCheckId): Promise<ReplayCheck | null>;
+
   ofChange(
     stationId: StationId,
     change: CheckedChange,

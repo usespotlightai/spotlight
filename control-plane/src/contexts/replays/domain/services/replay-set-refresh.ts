@@ -13,6 +13,7 @@ import {
   originalOutcomeOf,
 } from '@replays/domain/services/composition';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -24,6 +25,11 @@ export const REPLAY_SET_REFRESH_EVERY_MS = 7 * DAY_MS;
 export const UNFILLED_SET_REFRESH_EVERY_MS = DAY_MS;
 
 export const REPLAY_SET_PICKED_FROM = 100;
+
+// Kept runs that can never be replayed again, whatever the line becomes.
+const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
+  'asked-a-person',
+]);
 
 export interface RefreshCutoff {
   readonly before: Date;
@@ -110,10 +116,20 @@ export const refreshOf = (
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
   const repins = repinsOf(set, references, unresolved);
+  const unreplayable = new Set(
+    recent
+      .filter(
+        (run) =>
+          run.unreplayableReason !== null &&
+          RETIRING_REASONS.has(run.unreplayableReason),
+      )
+      .map((run) => run.runId.value),
+  );
   const retired = [...set.entries]
     .filter(
       (each) =>
         isTooOld(each.endedAt, at) ||
+        unreplayable.has(each.runId.value) ||
         taskCaused.has(each.taskId.value) ||
         !references.has(each.runId.value) ||
         repins.has(each.runId.value),

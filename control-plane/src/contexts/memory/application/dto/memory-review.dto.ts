@@ -1,4 +1,4 @@
-import { MEMORY_PROPOSAL_STATES } from '@memory/domain/entities/memory-proposal.entity';
+import { MEMORY_PROPOSAL_STATES } from '@memory/domain/lifecycles/memory-proposal.lifecycle';
 import { MEMORY_KINDS } from '@memory/domain/value-objects/memory-kind';
 import { MEMORY_SCOPE_LEVELS } from '@memory/domain/value-objects/memory-scope-level';
 import { MEMORY_SOURCES } from '@memory/domain/value-objects/memory-source';

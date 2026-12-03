@@ -1,0 +1,396 @@
+import {
+  claimedChecksIn,
+  type RanStep,
+  unbackedClaims,
+  unbackedNotice,
+} from '@work/domain/services/claimed-checks';
+import { describe, expect, it } from 'vitest';
+
+let next = 0;
+
+const ran = (
+  command: string,
+  output: string | null = null,
+  status = 'completed',
+): RanStep => ({
+  index: (next += 1),
+  kind: 'tool',
+  tool: 'execute',
+  status,
+  text: command,
+  input: JSON.stringify({ command }),
+  output,
+  changed: false,
+});
+
+const edited = (): RanStep => ({
+  index: (next += 1),
+  kind: 'tool',
+  tool: 'edit',
+  status: 'completed',
+  text: 'Edit api/src/routes/services.ts',
+  input: null,
+  output: null,
+  changed: true,
+});
+
+const PASSES = '`npm run typecheck` and `npm test` pass.';
+
+// The last 8 lines `npm test` showed run 698784b1: the summary of its last workspace only.
+const CUT_NPM_TEST = [
+  ' RUN  v5.1.2 /workspace/qa-tidepool/cli',
+  '',
+  '',
+  ' Test Files  24 passed (24)',
+  '      Tests  462 passed (462)',
+  '   Start at  04:20:45',
+  '   Duration  1.40s',
+  '',
+].join('\n');
+
+describe('claimedChecksIn', () => {
+  it('reads the checks a note says pass', () => {
+    expect(claimedChecksIn(`**Tested:** new tests. ${PASSES}`)).toEqual([
+      'tests',
+      'typecheck',
+    ]);
+    expect(
+      claimedChecksIn(
+        'Typecheck and the full test run pass (462 tests); the repo has no linter.',
+      ),
+    ).toEqual(['tests', 'typecheck']);
+  });
+
+  it('claims nothing where the note speaks of failing or skipping, or of no check', () => {
+    expect(
+      claimedChecksIn(
+        'Tests pass except `route-order`, which fails on main. Added tests for the sort.',
+      ),
+    ).toEqual([]);
+    expect(claimedChecksIn("The typecheck doesn't pass yet.")).toEqual([]);
+    expect(claimedChecksIn('Changed the sort order.')).toEqual([]);
+  });
+
+  it('claims nothing from words that only look like a pass, or from checks run elsewhere', () => {
+    expect(
+      claimedChecksIn(
+        'Ready for spec; the diff is clean. Refactored the types, build green. Added a pass-through for tests.',
+      ),
+    ).toEqual([]);
+    expect(claimedChecksIn('Tests pass in CI.')).toEqual([]);
+  });
+});
+
+describe('unbackedClaims', () => {
+  it('finds a pass the run’s commands back', () => {
+    expect(
+      unbackedClaims(PASSES, [
+        edited(),
+        ran('cd api && npm run typecheck && npm test', 'Tests  462 passed'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says where the run ran no such command', () => {
+    expect(unbackedClaims('Tests pass.', [edited()])).toEqual([
+      { claim: 'tests', why: 'not-run' },
+    ]);
+  });
+
+  it('does not take a command quoted in the hand-over itself', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('spotlight handover --next review --note "`npm test` passes."'),
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'not-run' }]);
+  });
+
+  it('says where files changed after the last run', () => {
+    expect(
+      unbackedClaims('Tests pass.', [ran('npx vitest run'), edited()]),
+    ).toEqual([
+      { claim: 'tests', why: 'changed-after', command: 'npx vitest run' },
+    ]);
+  });
+
+  it('says where the last run failed, by its output or its status', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test', ' Tests  2 failed | 460 passed (462)'),
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'failed', command: 'npm test' }]);
+    expect(
+      unbackedClaims('The typecheck passes.', [
+        ran('npx tsc --noEmit', null, 'failed'),
+      ]),
+    ).toEqual([
+      { claim: 'typecheck', why: 'step-failed', command: 'npx tsc --noEmit' },
+    ]);
+  });
+
+  it('blames a failed step only on the command whose status it is', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test && npm run lint', null, 'failed'),
+      ]),
+    ).toEqual([]);
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm run lint && npm test | tail -3', null, 'failed'),
+      ]),
+    ).toEqual([{ claim: 'tests', why: 'step-failed', command: 'npm test' }]);
+  });
+
+  it('recognises tests run through package runners, wrappers and an inline shell', () => {
+    for (const command of [
+      'yarn jest',
+      'pnpm vitest run',
+      'pnpm --filter api test',
+      'uv run pytest -q',
+      'timeout 300 env CI=1 npx vitest run',
+      'bash -lc "cd api && npm test"',
+      'cargo nextest run',
+      'dotnet test',
+    ]) {
+      expect(unbackedClaims('Tests pass.', [ran(command)])).toEqual([]);
+    }
+    expect(
+      unbackedClaims('Tests pass.', [ran('bash -c "npm test | tail -3"')]),
+    ).toEqual([
+      expect.objectContaining({ why: 'unseen', command: 'npm test' }),
+    ]);
+  });
+
+  it('takes only the last run, so a later pass backs the claim', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('pytest -q', 'FAILED tests/test_a.py::test_x', 'failed'),
+        edited(),
+        ran('pytest -q', '3 passed'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('says where a pipe or `|| true` hid whether the last run failed', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test 2>&1 | tail -8', CUT_NPM_TEST),
+      ]),
+    ).toEqual([
+      {
+        claim: 'tests',
+        why: 'unseen',
+        command: 'npm test',
+        hiddenBy: { by: 'pipe', command: 'tail' },
+      },
+    ]);
+    expect(
+      unbackedClaims('Tests pass.', [ran('go test ./... || true')]),
+    ).toEqual([
+      {
+        claim: 'tests',
+        why: 'unseen',
+        command: 'go test ./...',
+        hiddenBy: { by: 'or', command: '|| true' },
+      },
+    ]);
+  });
+
+  it('takes the summary a hidden status left in sight as the result (R8-23b)', () => {
+    const backed = (command: string, output: string, note = 'Tests pass.') =>
+      unbackedClaims(note, [ran(command, output)]);
+
+    expect(
+      backed(
+        'npx vitest run 2>&1 | tail -15',
+        ' Test Files  24 passed (24)\n      Tests  473 passed (473)',
+      ),
+    ).toEqual([]);
+    expect(
+      backed(
+        'npm test 2>&1 | grep -E "FAIL|Tests |Error"',
+        '      Tests  1644 passed (1644)\n      Tests  342 passed (342)',
+      ),
+    ).toEqual([]);
+    expect(
+      backed(
+        'go test -race ./... 2>&1 | grep -E "^(ok|FAIL|---)"',
+        'ok  \tprobe/internal/check\t1.2s\nok  \tprobe/internal/runner\t2.0s',
+      ),
+    ).toEqual([]);
+    expect(backed('pytest -q || true', '==== 12 passed in 0.31s ====')).toEqual(
+      [],
+    );
+    expect(
+      backed('npx tsc --noEmit | tail -20', '', 'The typecheck passes.'),
+    ).toEqual([]);
+  });
+
+  it('reads the status a run printed with PIPESTATUS (R8-23b)', () => {
+    const status = (index: string) => ['$', `{PIPESTATUS[${index}]}`].join('');
+    const command = `npm test 2>&1 | tail -8; echo rc=${status('0')}; npm run typecheck 2>&1 | tail -4; echo "tc ${status('@')}"`;
+
+    expect(
+      unbackedClaims(PASSES, [
+        ran(command, 'Tests  466 passed\nrc=0\n> tsc --noEmit\ntc 0 0'),
+      ]),
+    ).toEqual([]);
+    expect(
+      unbackedClaims(PASSES, [ran(command, 'Tests  466 passed\nrc=1\ntc 2 0')]),
+    ).toEqual([
+      { claim: 'tests', why: 'failed', command: 'npm test' },
+      { claim: 'typecheck', why: 'failed', command: 'npm run typecheck' },
+    ]);
+  });
+
+  it('accepts no output a pipe cut or counted, and no failure it can name (R8-23b)', () => {
+    const why = (command: string, output: string, note = 'Tests pass.') =>
+      unbackedClaims(note, [ran(command, output)]).map((each) => each.why);
+    const status = (index: string) => ['$', `{PIPESTATUS[${index}]}`].join('');
+
+    expect(why('npx jest | head -30', 'PASS src/a.test.ts')).toEqual([
+      'unseen',
+    ]);
+    expect(why('npx tsc --noEmit | wc -l', '0', 'Typecheck passes.')).toEqual([
+      'unseen',
+    ]);
+    expect(why('npm test 2>&1 | tail -c 300', 'Tests  5 passed')).toEqual([
+      'unseen',
+    ]);
+    expect(
+      why('npm test 2>&1 | grep -iE "fail|pass" | tail -1', 'Tests  5 passed'),
+    ).toEqual(['unseen']);
+    expect(why('npm test | grep -c failed', '0')).toEqual(['unseen']);
+    expect(
+      why(
+        'npx tsc --noEmit | tail -3',
+        "src/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.",
+        'Typecheck passes.',
+      ),
+    ).toEqual(['failed']);
+    expect(
+      why(
+        'npm run typecheck 2>&1 | grep -E "FAIL|Tests|Error" || true',
+        '',
+        'Typecheck passes.',
+      ),
+    ).toEqual(['unseen']);
+    expect(why('npx mocha | tail', '  4 passing\n  1 failing')).toEqual([
+      'failed',
+    ]);
+    expect(
+      why(
+        'cargo test || true',
+        'test result: ok. 3 passed\ntest result: FAILED. 1 passed; 1 failed',
+      ),
+    ).toEqual(['failed']);
+    expect(
+      why(
+        `npx vitest run a | tail -3; echo rc=${status('0')}; npx vitest run b | tail -3; echo rc=${status('0')}`,
+        'Tests  2 passed\nrc=0\nTests  3 passed\nrc=0',
+      ),
+    ).toEqual([]);
+    expect(
+      why(
+        `(npm test | tail -3); echo rc=${status('0')}`,
+        'Tests  2 passed\nrc=0',
+      ),
+    ).toEqual(['unseen']);
+  });
+
+  it('takes an output a `tail` did not fill as all of it (R8-23b)', () => {
+    const goOk = [
+      'ok  \tgithub.com/acme/probe\t1.7s',
+      'ok  \tgithub.com/acme/probe/internal/check\t(cached)',
+      'ok  \tgithub.com/acme/probe/internal/runner\t1.0s',
+    ].join('\n');
+
+    expect(
+      unbackedClaims('`go test -race ./...` passes.', [
+        ran('go vet ./... && go test -race ./... 2>&1 | tail', goOk),
+      ]),
+    ).toEqual([]);
+    expect(
+      unbackedClaims('`go test -race ./...` passes.', [
+        ran('go test -race ./... 2>&1 | tail -n 3', goOk),
+      ]).map((each) => each.why),
+    ).toEqual(['unseen']);
+  });
+
+  it('still says where the output in sight cannot show the result (R8-23b)', () => {
+    const unseen = (command: string, output: string, note = 'Tests pass.') =>
+      unbackedClaims(note, [ran(command, output)]).map((each) => each.why);
+
+    // A package script may run several suites; the cut shows only the last one's summary.
+    expect(unseen('npm test 2>&1 | tail -8', CUT_NPM_TEST)).toEqual(['unseen']);
+    expect(
+      unseen('go test ./... | tail -3', 'ok  \tprobe/internal/runner\t2.0s'),
+    ).toEqual(['unseen']);
+    expect(unseen('npm test 2>&1 | grep -c passed', '3')).toEqual(['unseen']);
+    expect(
+      unseen(
+        'npm run typecheck 2>&1 | tail -3',
+        '> tsc --noEmit',
+        'Typecheck passes.',
+      ),
+    ).toEqual(['unseen']);
+    expect(
+      unseen(
+        'npm test 2>&1 | grep -E "Tests|FAIL"',
+        'npm error Lifecycle script `test` failed\n      Tests  466 passed (466)',
+      ),
+    ).toEqual(['failed']);
+    expect(
+      unseen(
+        'npx tsc --noEmit | tail -1',
+        'Found 2 errors in 1 file.',
+        'Typecheck passes.',
+      ),
+    ).toEqual(['failed']);
+  });
+
+  it('trusts a pipe into a command that passes the whole output on', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('npm test 2>&1 | tee test.log', 'Tests  462 passed'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('trusts a pipe under pipefail', () => {
+    expect(
+      unbackedClaims('Tests pass.', [
+        ran('set -euo pipefail\nnpm test 2>&1 | tail -8', 'Tests  462 passed'),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('unbackedNotice', () => {
+  it('lists each claim the run’s commands do not back', () => {
+    expect(
+      unbackedNotice([
+        {
+          claim: 'tests',
+          why: 'unseen',
+          command: 'npm test',
+          hiddenBy: { by: 'pipe', command: 'tail' },
+        },
+        { claim: 'typecheck', why: 'changed-after', command: 'tsc' },
+        { claim: 'tests', why: 'not-run' },
+      ]),
+    ).toBe(
+      [
+        '**Spotlight could not confirm this note’s checks from the run’s commands.**',
+        '- It says the tests pass, but the run piped its last test command, `npm test`, into `tail`, which hides whether it failed.',
+        '- It says the typecheck passes, but the run changed files after its last typecheck command, `tsc`.',
+        '- It says the tests pass, but the run ran no test command Spotlight recognises.',
+        'Run them again before relying on the note.',
+      ].join('\n'),
+    );
+  });
+
+  it('says nothing where every claim is backed', () => {
+    expect(unbackedNotice([])).toBeNull();
+  });
+});

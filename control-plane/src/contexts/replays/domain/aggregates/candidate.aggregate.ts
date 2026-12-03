@@ -8,6 +8,7 @@ import {
 } from '@replays/domain/value-objects/candidate-kind';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
@@ -52,6 +53,7 @@ export interface CandidateSearch {
   readonly searchId: SearchId;
   readonly iteration: number;
   readonly hypothesis: Hypothesis;
+  readonly hiding: readonly KeptFinding[];
 }
 
 interface Proposal {

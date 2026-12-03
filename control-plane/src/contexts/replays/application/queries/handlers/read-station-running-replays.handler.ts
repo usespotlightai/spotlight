@@ -8,7 +8,6 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
-// The station's search while it runs, and its replay checks whose replay is queued or running.
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   ReadStationRunningReplaysQuery,
   StationRunningReplaysDto
@@ -38,7 +37,9 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
           trigger: search.trigger,
           state: search.current,
           startedAt: search.startedAt.toISOString(),
-          requested: search.requested.map((each) => each.name.value),
+          requested: [...search.requested, ...search.asks].map(
+            (each) => each.name.value,
+          ),
           spent: moneyView(search.spent),
           ceiling: moneyView(search.budget.ceiling),
         },

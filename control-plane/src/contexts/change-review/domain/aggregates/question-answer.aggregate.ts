@@ -2,12 +2,15 @@ import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.
 import { InvalidAnswerError } from '@change-review/domain/exceptions/invalid-answer.error';
 import { QuestionAlreadyAnsweredError } from '@change-review/domain/exceptions/question-already-answered.error';
 import {
+  type AnswerGrading,
+  QUESTION_ANSWER_LIFECYCLE,
+} from '@change-review/domain/lifecycles/question-answer.lifecycle';
+import {
   answersQuestion,
   sharesAnswers,
 } from '@change-review/domain/services/shown-answer';
 import { assertOneOwner } from '@change-review/domain/services/stack-owner';
 import { textOrNull } from '@change-review/domain/services/text-or-null';
-import type { AnswerGrading } from '@change-review/domain/value-objects/answer-grading.vo';
 import type { AnswerVerdict } from '@change-review/domain/value-objects/answer-verdict.vo';
 import type { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { GradingRound } from '@change-review/domain/value-objects/grading-round.vo';
@@ -63,13 +66,19 @@ interface Answered {
   readonly verdict: AnswerVerdict | null;
 }
 
+interface Reply {
+  readonly reply: string | null;
+  readonly event: 'answer' | 'miss';
+  readonly verdict: AnswerVerdict | null;
+}
+
 /** An answer in words waits for its grade; "I don't know" is missed at once. */
-const answeredWith = (raw: string | null): Answered => {
+const answeredWith = (raw: string | null): Reply => {
   const reply = replyOf(raw);
 
   return nonEmpty(reply)
-    ? { reply, grading: 'pending', verdict: null }
-    : { reply: null, grading: 'graded', verdict: 'missed' };
+    ? { reply, event: 'answer', verdict: null }
+    : { reply: null, event: 'miss', verdict: 'missed' };
 };
 
 const assertGraded = (input: Answered): void => {
@@ -125,7 +134,7 @@ export class QuestionAnswer
     reply: string | null;
     now: Date;
   }): QuestionAnswer {
-    const { reply, grading, verdict } = answeredWith(input.reply);
+    const { reply, event, verdict } = answeredWith(input.reply);
     const { stack } = input;
 
     assertOneOwner('question answer', stack);
@@ -142,7 +151,7 @@ export class QuestionAnswer
       input.question.question,
       input.question.answer,
       reply,
-      grading,
+      QUESTION_ANSWER_LIFECYCLE.transitions[event].to,
       verdict,
       null,
       ModelUsage.none(),
@@ -235,13 +244,13 @@ export class QuestionAnswer
     }
     this.refuseIfAnswered(input.question);
 
-    const { reply, grading, verdict } = answeredWith(input.reply);
+    const { reply, event, verdict } = answeredWith(input.reply);
 
     return this.with({
       asked: input.question.question,
       expected: input.question.answer,
       reply,
-      grading,
+      grading: QUESTION_ANSWER_LIFECYCLE.next(event, this.grading),
       verdict,
       feedback: null,
       job: PendingJob.fresh(),
@@ -318,12 +327,14 @@ export class QuestionAnswer
   }
 
   graded(graded: GradedReply): QuestionAnswer {
-    if (!this.hasPendingJob) {
-      throw new InvalidAnswerError('has no grade to wait for');
-    }
+    const grading = QUESTION_ANSWER_LIFECYCLE.next(
+      'grade',
+      this.grading,
+      () => new InvalidAnswerError('has no grade to wait for'),
+    );
 
     return this.with({
-      grading: 'graded',
+      grading,
       verdict: graded.grade.verdict,
       feedback: feedbackOf(graded.grade.feedback),
       usage: this.usage.with(graded.usage),
@@ -333,8 +344,11 @@ export class QuestionAnswer
 
   /** Gives up on the grade; the reviewer keeps the expected answer to compare with. */
   ungraded(): QuestionAnswer {
-    return this.hasPendingJob
-      ? this.with({ grading: 'failed', job: PendingJob.fresh() })
+    return QUESTION_ANSWER_LIFECYCLE.can('fail', this.grading)
+      ? this.with({
+          grading: QUESTION_ANSWER_LIFECYCLE.next('fail', this.grading),
+          job: PendingJob.fresh(),
+        })
       : this;
   }
 

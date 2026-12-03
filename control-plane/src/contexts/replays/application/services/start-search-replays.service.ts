@@ -34,7 +34,13 @@ export class StartSearchReplays {
       }
 
       const search = await this.searches.locked(searchId);
-      const terms = search?.isActive ? search.plannedReplay(replayId) : null;
+      const seed =
+        search && !search.seed.replay.is(replayId)
+          ? await this.replays.find(search.seed.replay.replayId)
+          : null;
+      const terms = search?.isActive
+        ? search.plannedReplay(replayId, seed?.ranOriginals ?? null)
+        : null;
 
       if (
         !search ||

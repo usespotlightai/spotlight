@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 const briefed = (
   objective: SearchObjective,
   configCauses: readonly FailureCause[] = [],
+  asks: readonly string[] = [],
 ) =>
   SearchBriefing.of({
     stationKey: 'build',
@@ -26,6 +27,7 @@ const briefed = (
     heldOutTasks: 3,
     objective,
     configCauses,
+    asks,
   });
 
 describe('SearchBriefing', () => {
@@ -34,6 +36,19 @@ describe('SearchBriefing', () => {
       'A candidate is better when it succeeds on more tasks.',
     );
     expect(briefed('success')).not.toContain('less cost');
+  });
+
+  it('rules out changes that hide a failure, with the rules maintenance briefs give, and says what is left to a person', () => {
+    const briefing = briefed('success');
+
+    expect(briefing).toContain('## Fix the cause, do not hide it');
+    expect(briefing).toContain(
+      'unless you show that the limit itself is the cause and say why in the hypothesis;',
+    );
+    expect(briefing).toContain('- catch an error and ignore it.');
+    expect(briefing).toContain(
+      'is left to a person and never picked by itself',
+    );
   });
 
   it('tells the agent to find the same success for less when the search looks for cost', () => {
@@ -63,6 +78,28 @@ describe('SearchBriefing', () => {
     expect(briefed('success')).not.toContain('looking into the stall');
     expect(briefed('success', [found])).toContain(
       '- Task `task_7`: It never ran the migration the prompt did not mention. Suggested: Tell it to run migrations first.',
+    );
+  });
+  it('gives the agent each problem it was asked to fix, and says nothing of it when none was', () => {
+    const briefing = briefed(
+      'success',
+      [],
+      [
+        'The agents keep skipping the CHANGELOG.',
+        'The agents keep writing vague PR titles.',
+      ],
+    );
+
+    expect(briefed('success')).not.toContain('asked to fix');
+    expect(briefing).toContain('## What you were asked to fix');
+    expect(briefing).toContain(
+      '### Problem 1\n\nThe agents keep skipping the CHANGELOG.',
+    );
+    expect(briefing).toContain(
+      '### Problem 2\n\nThe agents keep writing vague PR titles.',
+    );
+    expect(briefing).toContain(
+      'Spotlight rejects a candidate that runs as the live config or the block below does',
     );
   });
 });

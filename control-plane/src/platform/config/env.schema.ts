@@ -227,6 +227,17 @@ export const envSchema = databaseSchema
     SENTRY_WEB_DSN: z.string().optional(),
     SENTRY_ENVIRONMENT: z.string().optional(),
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
+    SPOTLIGHT_REPLAY_CALIBRATION: z.enum(['refuse', 'warn']).default('refuse'),
+    SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS: z.coerce
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.7),
+    SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE: z.coerce
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.2),
   })
   .refine(
     (env) =>

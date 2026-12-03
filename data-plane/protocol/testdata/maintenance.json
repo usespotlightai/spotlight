@@ -33,7 +33,8 @@
     "results": [
       { "correctionId": "corr_1", "outcome": "not-checkable", "paths": ["src/settings.ts"], "pathsOmitted": 0 },
       { "correctionId": "corr_2", "outcome": "caught", "paths": ["src/settings.ts"], "pathsOmitted": 3 }
-    ]
+    ],
+    "commits": [{ "repository": "acme/api", "commit": "cde3456" }]
   },
   "tally": { "caught": 1, "missed": 0, "tooWide": 0, "notCheckable": 1 }
 }

@@ -1,3 +1,4 @@
+import type { SandboxStatus } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 
 export const SANDBOXES = Symbol('SANDBOXES');
@@ -46,8 +47,6 @@ export interface ReadyWarmSandbox {
   readonly line: string;
   readonly fingerprint: string;
 }
-
-type SandboxStatus = 'starting' | 'ready' | 'draining' | 'gone';
 
 export interface OpenedSandbox {
   readonly id: string;

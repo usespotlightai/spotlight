@@ -88,8 +88,9 @@ func maintenanceCheck(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	commits := checker.commits()
 
-	body, err := json.Marshal(protocol.MaintenanceCheck{Command: shellLine(command), Results: results})
+	body, err := json.Marshal(protocol.MaintenanceCheck{Command: shellLine(command), Results: results, Commits: commits})
 	if err != nil {
 		return err
 	}
@@ -103,17 +104,79 @@ func maintenanceCheck(args []string, out io.Writer) error {
 	}
 
 	fmt.Fprint(out, checkSummary(task, command, results, totals))
+	fmt.Fprint(out, commitsNote(checker.used(), commits, len(overlays) > 0))
 
 	return nil
 }
 
+// commits names, for each corrected repository the check used, the commit it ran on: HEAD, when nothing in the clone was uncommitted before the check ran. A check with --overlay or with uncommitted changes ran on no commit, so it shows nothing about a pull request's head.
+func (c *maintenanceChecker) commits() []protocol.MaintenanceCommit {
+	commits := []protocol.MaintenanceCommit{}
+	if len(c.overlays) > 0 {
+		return commits
+	}
+
+	for _, repository := range c.used() {
+		if head, ok := c.committed[repository]; ok {
+			commits = append(commits, protocol.MaintenanceCommit{Repository: repository, Commit: head})
+		}
+	}
+
+	return commits
+}
+
+// noteCommitted keeps the HEAD of each clone with nothing uncommitted, read before the check command runs: files the command writes into a clone, such as a cache or a build output, are not the agent's changes.
+func (c *maintenanceChecker) noteCommitted() {
+	c.committed = map[string]string{}
+	for repository, clone := range c.clones {
+		status, err := gitOutput(clone, "status", "--porcelain", "--untracked-files=normal")
+		if err != nil || len(bytes.TrimSpace(status)) > 0 {
+			continue
+		}
+		head, err := gitText(clone, "rev-parse", "HEAD")
+		if err != nil {
+			continue
+		}
+		c.committed[repository] = head
+	}
+}
+
+func (c *maintenanceChecker) used() []string {
+	repositories := make([]string, 0, len(c.clones))
+	for repository := range c.clones {
+		repositories = append(repositories, repository)
+	}
+	slices.Sort(repositories)
+
+	return repositories
+}
+
+func commitsNote(used []string, commits []protocol.MaintenanceCommit, overlaid bool) string {
+	if len(used) == 0 {
+		return ""
+	}
+
+	var written strings.Builder
+	for _, each := range commits {
+		fmt.Fprintf(&written, "Ran on commit %s of %s: Spotlight shows this check on the pull request while that commit is its head.\n", short(each.Commit), each.Repository)
+	}
+	if overlaid {
+		written.WriteString("Ran with --overlay, so on no commit: the pull request shows no History check until you run it again without --overlay on the committed fix.\n")
+	} else if len(commits) < len(used) {
+		written.WriteString("Ran on uncommitted changes, so on no commit: commit the fix and run the check again, or the pull request shows no History check.\n")
+	}
+
+	return written.String()
+}
+
 type maintenanceChecker struct {
-	here     string
-	command  []string
-	overlays []string
-	base     string
-	setups   map[string]string
-	clones   map[string]string
+	here      string
+	command   []string
+	overlays  []string
+	base      string
+	setups    map[string]string
+	clones    map[string]string
+	committed map[string]string
 }
 
 type checkable struct {
@@ -173,6 +236,8 @@ func (c *maintenanceChecker) check(corrections []protocol.MaintenanceCorrection)
 		named[repository] = append(named[repository], corrected...)
 		pending = append(pending, at)
 	}
+
+	c.noteCommitted()
 
 	overlaid := map[string]overlay{}
 	for _, at := range pending {

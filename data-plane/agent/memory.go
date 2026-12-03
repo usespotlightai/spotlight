@@ -115,11 +115,13 @@ func remember(args []string, in io.Reader, out io.Writer) error {
 		absolute = append(absolute, resolved)
 	}
 
+	cwd, _ := os.Getwd()
 	answered, err := memoryCall(protocol.AgentAPIRememberPath, protocol.RememberRequest{
 		Kind:       strings.TrimSpace(*kind),
 		Body:       memory,
 		Scope:      strings.TrimSpace(*scope),
 		Paths:      absolute,
+		Cwd:        cwd,
 		Supersedes: strings.TrimSpace(*supersedes),
 	}, "remember")
 	if err != nil {

@@ -15,6 +15,10 @@ import {
   NOW,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -59,6 +63,23 @@ describe('ReadStationRunningReplaysHandler', () => {
       spent: { amount: 0, currency: 'USD' },
       ceiling: { amount: 100, currency: 'USD' },
     });
+  });
+
+  it('reads what a running search was asked to try after it started', async () => {
+    const search = aSearch();
+    await memory.searchRepository.add(
+      search.ask(
+        SearchAsk.of({
+          id: CandidateId.of('ask_pattern'),
+          name: CandidateName.searched('pattern-a'),
+          hypothesis: Hypothesis.of('The agents keep skipping the CHANGELOG.'),
+          requestedBy: null,
+          from: search.askIteration,
+        }),
+      ),
+    );
+
+    expect((await read()).search?.requested).toEqual(['pattern-a']);
   });
 
   it('reads a replay check while its replay is queued or running, and not once it ended', async () => {

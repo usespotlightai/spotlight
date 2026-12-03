@@ -1396,7 +1396,7 @@ func TestStopsTheSandboxAndFailsTheRunAssignedToAnotherSandbox(t *testing.T) {
 
 	eventually(t, "the run failed", func() bool {
 		done, ok := pool.runClient.completion("run-runner_2")
-		return ok && done.Failed && done.SetupFailed
+		return ok && done.Outcome == protocol.CompletionSetupFailed
 	})
 	eventually(t, "the sandbox stopped", func() bool { return engine.wasDestroyed(id) })
 }
@@ -1817,7 +1817,7 @@ func TestLooksInsideAgainWhenATagMovesAndFailsARunItsHarnessLeft(t *testing.T) {
 	})
 
 	done, _ := pool.runClient.completion("run-runner_1")
-	if !done.Failed || !done.SetupFailed || !strings.Contains(done.Message, "no longer has the claude-code harness") {
+	if done.Outcome != protocol.CompletionSetupFailed || !strings.Contains(done.Message, "no longer has the claude-code harness") {
 		t.Errorf("completed %+v", done)
 	}
 	if got := len(engine.workSandboxes()); got != 0 {
@@ -2349,7 +2349,7 @@ func TestFailsTheRunWhenItsEgressIsNeverReady(t *testing.T) {
 	pool.work <- assignment("runner_1")
 	eventually(t, "the run failed", func() bool {
 		done, ok := pool.runClient.completion("run-runner_1")
-		return ok && done.Failed && done.SetupFailed && strings.Contains(done.Message, "egress didn't start")
+		return ok && done.Outcome == protocol.CompletionSetupFailed && strings.Contains(done.Message, "egress didn't start")
 	})
 
 	if got := len(engine.workSandboxes()); got != 0 {
@@ -2368,7 +2368,7 @@ func TestFailsTheRunWhenItsAssignmentHasNoEgressCredential(t *testing.T) {
 	pool.work <- work
 	eventually(t, "the run failed", func() bool {
 		done, ok := pool.runClient.completion("run-runner_1")
-		return ok && done.Failed
+		return ok && done.Outcome.Failed()
 	})
 
 	if _, _, ok := engine.egressOf("runner_1"); ok || len(engine.workSandboxes()) != 0 {

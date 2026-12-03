@@ -32,6 +32,12 @@ export interface RunUsageChangeDto {
   readonly ms: number | null;
 }
 
+export interface ReplayProgressDto {
+  readonly runsPlanned: number;
+  readonly runsEnded: number;
+  readonly runsInFlight: number;
+}
+
 export interface CheckSideDto {
   readonly state: string | null;
   readonly entries: number;
@@ -43,6 +49,7 @@ export interface CheckSideDto {
   readonly spent: MoneyDto | null;
   readonly stoppedBecause: ReplayStopCause | null;
   readonly usage: RunUsageDto | null;
+  readonly progress: ReplayProgressDto | null;
   readonly skippedHooks: readonly SkippedHookDto[];
 }
 

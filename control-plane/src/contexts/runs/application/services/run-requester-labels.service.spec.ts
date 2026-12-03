@@ -46,4 +46,16 @@ describe('RunRequesterLabels', () => {
   it('labels nothing for an owner without a source', async () => {
     expect((await new RunRequesterLabels().labelsOf([replay])).size).toBe(0);
   });
+
+  it('tells the purpose an owner names for a run, and none where it names none', async () => {
+    const labels = new RunRequesterLabels();
+    labels.register({
+      owner: 'work',
+      labelsOf: async () =>
+        new Map([[requesterRefOf(task), { ...LABEL, purpose: 'work.task' }]]),
+    });
+
+    await expect(labels.purposeOf(task)).resolves.toBe('work.task');
+    await expect(labels.purposeOf(replay)).resolves.toBeNull();
+  });
 });

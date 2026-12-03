@@ -1,9 +1,11 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { SEARCHABLE_FIELDS } from '@replays/domain/services/searchable-changes';
 import { SEED_NAME } from '@replays/domain/value-objects/candidate-name.vo';
 import type { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
+import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 export const SEED_HYPOTHESIS =
@@ -23,6 +25,7 @@ export interface SearchBriefingFacts {
   readonly heldOutTasks: number;
   readonly objective: SearchObjective;
   readonly configCauses: readonly FailureCause[];
+  readonly asks: readonly string[];
 }
 
 const AIMS: Readonly<Record<SearchObjective, string>> = {
@@ -46,6 +49,32 @@ const foundOf = (causes: readonly FailureCause[]): string[] =>
         ].join('\n'),
       ];
 
+const askedOf = (asks: readonly string[]): string[] =>
+  asks.length === 0
+    ? []
+    : [
+        [
+          '## What you were asked to fix',
+          '',
+          `Someone asked this search to fix ${asks.length === 1 ? 'a problem' : 'these problems'} at the station. Propose candidates that address ${asks.length === 1 ? 'it' : 'them'}, each a real change to the block below, and say in each hypothesis which problem it addresses and how. Spotlight rejects a candidate that runs as the live config or the block below does, since replaying it would only measure that config again. If no change to the block can address a problem, propose nothing for it.`,
+          ...asks.flatMap((each, at) => [
+            '',
+            `### Problem ${at + 1}`,
+            '',
+            each,
+          ]),
+        ].join('\n'),
+      ];
+
+const HIDING_FIXES = [
+  '## Fix the cause, do not hide it',
+  '',
+  'A change that hides a failure is not a fix. Spotlight rejects a candidate whose prompt tells the agent to:',
+  ...hidingFixRules('in the hypothesis'),
+  '- report less, such as leaving failures out of its hand-over or forcing an exit code of 0.',
+  'Spotlight also compares the tool errors and steps of each candidate’s replays with those of the block above. A candidate with far fewer of them that succeeds no more often, or one that removes a tool or skill named in the problem this search is for, is left to a person and never picked by itself.',
+].join('\n');
+
 const money = (spend: Money): string =>
   `${spend.amount.toFixed(2)} ${spend.currency}`;
 
@@ -62,12 +91,13 @@ export const SearchBriefing = {
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
       AIMS[facts.objective],
+      ...askedOf(facts.asks),
       ...foundOf(facts.configCauses),
       `## Where the search started\n\nEvery candidate is a change to this station block, the station's live config when the search started:\n\n\`\`\`json\n${JSON.stringify(facts.seed.value, null, 2)}\n\`\`\``,
       [
         '## What you have to spend',
         '',
-        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run.`,
+        `- Propose at most ${plural(facts.perIteration, 'candidate')} in this run, the one you expect most from first. Spotlight replays them in that order, each on as many searched tasks as the money left pays for, and refuses one it cannot pay to replay on the ${MIN_PAIRED_TASKS} tasks a comparison needs.`,
         `- ${money(facts.left)} of the search's ${money(facts.ceiling)} are left, for every replay and agent run still to come.`,
         `- ${afterThis === 0 ? 'No iterations come after this one' : `${plural(afterThis, 'more iteration')} may follow this one, each starting from what the candidates so far scored`}.`,
       ].join('\n'),
@@ -77,6 +107,7 @@ export const SearchBriefing = {
         '',
         `A candidate may change only the station's ${SEARCHABLE_FIELDS.map((each) => `\`${each}\``).join(', ')}. Keep every other field exactly as the block above has it: its key, name, kind, check, judge, alerts, passesTo, ends, runners and the rest. Spotlight rejects a candidate that changes one of them.`,
       ].join('\n'),
+      HIDING_FIXES,
       [
         '## How to go about it',
         '',

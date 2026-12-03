@@ -1,4 +1,5 @@
 import type {
+  CandidateChecksResponseDto,
   ReplayedCandidatesResponseDto,
   ReplayedPeriodResponseDto,
   ReplayedStationResponseDto,
@@ -8,6 +9,12 @@ import { world } from '@/mocks/world';
 import { comparedUsage, usageOf } from '@/mocks/world/replay-usage';
 
 type Period = ReplayedPeriodResponseDto['name'];
+
+const UNFLAGGED: CandidateChecksResponseDto = {
+  hiding: [],
+  observability: null,
+  needsAPerson: false,
+};
 
 const PERIOD_DAYS: Record<Period, number> = { '7d': 7, '30d': 30, '90d': 90 };
 
@@ -190,6 +197,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -210,6 +219,7 @@ const STATIONS = (): Readonly<
                 url: 'https://github.com/acme/config/pull/58',
                 reason: null,
               },
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -311,6 +321,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -324,6 +336,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -414,6 +427,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -427,6 +442,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -517,6 +533,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(100),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.4,
                   interval: {
@@ -530,6 +548,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -674,6 +693,8 @@ const STATIONS = (): Readonly<
                 state: 'searching',
                 objective: 'success',
                 startedAt: hoursAgo(3),
+                stopReason: null,
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -687,6 +708,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -778,6 +800,8 @@ const STATIONS = (): Readonly<
                 state: 'searching',
                 objective: 'success',
                 startedAt: hoursAgo(3),
+                stopReason: null,
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -791,6 +815,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'unfinished',
               shown: {
                 basis: 'compared',
@@ -945,6 +970,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -958,6 +985,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1048,6 +1076,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1061,6 +1091,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1158,6 +1189,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(80),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -1171,6 +1204,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1338,6 +1372,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1351,6 +1387,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1437,6 +1474,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1450,6 +1489,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1536,6 +1576,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(60),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1549,6 +1591,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1692,6 +1735,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(50),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1705,6 +1750,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1795,6 +1841,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(50),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1808,6 +1856,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -1971,6 +2020,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -1991,6 +2042,7 @@ const STATIONS = (): Readonly<
                 url: 'https://github.com/acme/config/pull/66',
                 reason: null,
               },
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2081,6 +2133,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2094,6 +2148,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2184,6 +2239,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'success',
                 startedAt: hoursAgo(40),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.6,
                   interval: {
@@ -2197,6 +2254,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2356,6 +2414,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(30),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -2369,6 +2429,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',
@@ -2459,6 +2520,8 @@ const STATIONS = (): Readonly<
                 state: 'finished',
                 objective: 'cost',
                 startedAt: hoursAgo(30),
+                stopReason: 'iterations-spent',
+                verdict: null,
                 seed: {
                   successRate: 0.8,
                   interval: {
@@ -2472,6 +2535,7 @@ const STATIONS = (): Readonly<
                 },
               },
               pullRequest: null,
+              checks: UNFLAGGED,
               chartStatus: 'priced',
               shown: {
                 basis: 'compared',

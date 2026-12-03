@@ -1,4 +1,8 @@
 import { InvalidInboundDeliveryTransitionError } from '@integrations/domain/exceptions/invalid-inbound-delivery-transition.error';
+import {
+  INBOUND_DELIVERY_LIFECYCLE,
+  type InboundDeliveryState,
+} from '@integrations/domain/lifecycles/inbound-delivery.lifecycle';
 import { DELIVERING } from '@integrations/domain/services/delivery-retry';
 import type { DeliveryFailure } from '@integrations/domain/value-objects/delivery-failure.vo';
 import type { HookFiringId } from '@integrations/domain/value-objects/hook-firing-id.vo';
@@ -19,20 +23,16 @@ export type DeliveryHeaders = Readonly<
   Record<string, string | string[] | undefined>
 >;
 
-export type InboundDeliveryProgress =
-  | { readonly kind: 'pending'; readonly dueAt: Date }
-  | { readonly kind: 'working'; readonly claimedAt: Date }
-  | { readonly kind: 'done'; readonly at: Date }
-  | { readonly kind: 'failed'; readonly at: Date };
+interface ProgressIn {
+  readonly pending: { readonly dueAt: Date };
+  readonly working: { readonly claimedAt: Date };
+  readonly done: { readonly at: Date };
+  readonly failed: { readonly at: Date };
+}
 
-export type InboundDeliveryState = InboundDeliveryProgress['kind'];
-
-export const INBOUND_DELIVERY_STATES = [
-  'pending',
-  'working',
-  'done',
-  'failed',
-] as const satisfies readonly InboundDeliveryState[];
+export type InboundDeliveryProgress = {
+  readonly [K in InboundDeliveryState]: { readonly kind: K } & ProgressIn[K];
+}[InboundDeliveryState];
 
 interface Received {
   readonly integration: IntegrationKey;
@@ -177,6 +177,7 @@ export class InboundDelivery {
 
   claimed(now: Date): InboundDelivery {
     const { progress } = this.state;
+    const kind = INBOUND_DELIVERY_LIFECYCLE.next('claim', progress.kind);
 
     if (!this.isClaimableAt(now)) {
       throw new InvalidInboundDeliveryTransitionError(
@@ -186,21 +187,20 @@ export class InboundDelivery {
       );
     }
 
-    return this.with({ progress: { kind: 'working', claimedAt: now } });
+    return this.with({ progress: { kind, claimedAt: now } });
   }
 
   worked(now: Date): InboundDelivery {
-    this.guardWorking('be worked');
-
     return this.with({
-      progress: { kind: 'done', at: now },
+      progress: {
+        kind: INBOUND_DELIVERY_LIFECYCLE.next('complete', this.kind),
+        at: now,
+      },
       attempts: this.state.attempts + 1,
     });
   }
 
   failedWith(failure: DeliveryFailure, now: Date): InboundDelivery {
-    this.guardWorking('fail');
-
     const attempts = this.state.attempts + 1;
     const again = failure.transient
       ? DELIVERING.nextAttemptAt(attempts, now)
@@ -208,8 +208,11 @@ export class InboundDelivery {
 
     return this.with({
       progress: again
-        ? { kind: 'pending', dueAt: again }
-        : { kind: 'failed', at: now },
+        ? {
+            kind: INBOUND_DELIVERY_LIFECYCLE.next('retry', this.kind),
+            dueAt: again,
+          }
+        : { kind: INBOUND_DELIVERY_LIFECYCLE.next('fail', this.kind), at: now },
       attempts,
       failure: failure.reason,
     });
@@ -217,16 +220,11 @@ export class InboundDelivery {
 
   // Queues a delivery that Spotlight gave up on again, with all its attempts, once its cause is mended.
   redelivered(now: Date): InboundDelivery {
-    const { kind } = this.state.progress;
-
-    if (kind !== 'failed') {
-      throw new InvalidInboundDeliveryTransitionError(
-        `cannot be delivered again while ${kind}`,
-      );
-    }
-
     return this.with({
-      progress: { kind: 'pending', dueAt: now },
+      progress: {
+        kind: INBOUND_DELIVERY_LIFECYCLE.next('redeliver', this.kind),
+        dueAt: now,
+      },
       attempts: 0,
       failure: null,
     });
@@ -241,14 +239,8 @@ export class InboundDelivery {
     );
   }
 
-  private guardWorking(doing: string): void {
-    const { kind } = this.state.progress;
-
-    if (kind !== 'working') {
-      throw new InvalidInboundDeliveryTransitionError(
-        `cannot ${doing} while ${kind}`,
-      );
-    }
+  private get kind(): InboundDeliveryState {
+    return this.state.progress.kind;
   }
 
   private with(part: Partial<State>): InboundDelivery {

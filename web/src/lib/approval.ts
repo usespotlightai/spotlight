@@ -13,8 +13,6 @@ export type Approval = InboxApprovalResponseDto;
 
 export type ApprovalInput = InboxApprovalInputResponseDto;
 
-export type ApprovalMode = 'viewing' | 'editing' | 'dismissing';
-
 export type ApprovalAnswer = {
   readonly approve: boolean;
   readonly body: string;

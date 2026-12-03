@@ -4,6 +4,7 @@ import type {
   PatternFixRevert,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { FIX_PROOF_CHECK } from '@maintenance/domain/services/fix-proof';
 import { CHECKS_AFTER_HAND_OVER_TASK } from '@maintenance/domain/services/usage-detectors/checks-after-hand-over';
 import { FAILING_TOOL_CALL_TASK } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -15,6 +16,7 @@ import type {
   UsageExample,
   UsageFinding,
 } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { hidingFixRules } from '@shared-kernel/domain/hiding-fixes';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -180,7 +182,7 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
   return [
     '## The last fix was reverted',
     [
-      `${fixed}, and a person reverted that change in ${revert.by.value}, so the pattern is not fixed.`,
+      `${fixed}, and ${revert.by === null ? 'an apply brought back the station config from before that change' : `a person reverted that change in ${revert.by.value}`}, so the pattern is not fixed.`,
       why,
       'Do not make that change again. Find out why it was reverted, and remove the cause another way.',
     ].join('\n'),
@@ -189,12 +191,12 @@ const revertedFixSection = (revert: PatternFixRevert | null): string[] => {
 
 const HIDING_FIXES = [
   'Fix the cause. A change that hides the mistake is not a fix, and the task is not done with one. Do not:',
-  '- raise a limit or a timeout, such as a test timeout, a memory limit or a rate limit, unless you show that the limit itself is the cause and say why in your hand-over note;',
-  '- add a retry;',
-  '- skip, remove or loosen a test or a check;',
-  '- catch an error and ignore it.',
+  ...hidingFixRules('in your hand-over note'),
   'A fix of the cause makes the thing that went wrong go right: a slow test or setup becomes fast, a failing call gets what it needs, the agents stop making the mistake. If the cause is outside this repository, or you cannot fix it, make no change and say why in your hand-over note.',
 ].join('\n');
+
+/** Spotlight posts its verdict on the head of the fix's pull request. Code Review reads the same task description, so it reads the verdict before it passes the change. */
+const SHOWN_ON_THE_PULL_REQUEST = `If you review this task: Spotlight posts the check \`${FIX_PROOF_CHECK}\` on the head of the pull request, and notes on the task when its verdict changes. CI and a review show that the change works, not that it removes the cause. Do not pass a change whose check failed. When the check shows nothing either way, say in your review what shows that the fix removes the cause, or put the task to a person.`;
 
 interface UsageTask {
   readonly title: string;
@@ -267,6 +269,7 @@ export const usageMaintenanceBrief = (
     '## Done when',
     task.doneWhen.join('\n'),
     TAKES_EFFECT_WHEN_MERGED,
+    SHOWN_ON_THE_PULL_REQUEST,
     forTheAgent(finding.examples, names),
   ].join('\n\n');
 };
@@ -315,8 +318,10 @@ export const maintenanceBrief = (
       `Run \`spotlight ${MAINTENANCE_CHECK} -- <command>\` with the check you added. It replays the corrected history and reports, for each correction, whether the check caught the mistake.`,
       'The change is done when the check catches the corrections it can, flags nothing outside them, and passes on the current code.',
       'When the check reports caught 0, missed 0 and too wide 0, it could check none of the corrections, and it shows nothing about your change. Do not say that the check passed. Show in another way that your change removes the cause: for example, make the mistake happen on the code before your change, and show that it does not happen after it. In your hand-over note, say what you ran and what it showed.',
+      `Commit the fix before you run the check, and run it again after each new commit. Spotlight shows its result on the pull request, as the check \`${FIX_PROOF_CHECK}\`, only while the commit it ran on is the head. A check of uncommitted changes or with \`--overlay\` shows nothing there.`,
     ].join('\n'),
     TAKES_EFFECT_WHEN_MERGED,
+    SHOWN_ON_THE_PULL_REQUEST,
     forTheAgent(cited, names),
   ].join('\n\n');
 };

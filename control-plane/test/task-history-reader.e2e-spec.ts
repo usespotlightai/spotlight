@@ -21,6 +21,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { FiledTasksPort } from '@work/application/ports/filed-tasks.port';
+import type { TaskRunOutputsPort } from '@work/application/ports/task-run-outputs.port';
 import type { WorkTaskLookupPort } from '@work/application/ports/work-task-lookup.port';
 import { DrizzleTaskHistory } from '@work/infrastructure/persistence/drizzle/readers/task-history.reader';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -46,6 +47,7 @@ beforeAll(async () => {
     history,
     partial<WorkTaskLookupPort>({}),
     partial<FiledTasksPort>({}),
+    partial<TaskRunOutputsPort>({}),
   );
 }, 60_000);
 
@@ -312,6 +314,60 @@ describe('the history of a task', () => {
     );
     expect(await history.handoverNotes([RunId.of(randomUUID())])).toEqual([]);
     expect(await history.handoverNotes([])).toEqual([]);
+  });
+
+  it('lists the agent runs of a task in the order they were ordered (R8-22)', async () => {
+    const {
+      taskId,
+      implementation,
+      review,
+      built,
+      reviewed,
+      asking,
+      relaying,
+    } = await relayedTask();
+
+    expect(
+      (await history.agentRuns(taskId)).map((each) => [
+        each.runId.value,
+        each.stationId.value,
+      ]),
+    ).toEqual([
+      [built, implementation],
+      [reviewed, review],
+      [asking, implementation],
+      [relaying, review],
+    ]);
+    expect(await history.agentRuns(TaskId.of(randomUUID()))).toEqual([]);
+  });
+
+  it('says when each run of a task wrote its pull request’s title and description (R8-22b)', async () => {
+    const { taskId, built, reviewed } = await relayedTask();
+    const used = (
+      runId: string,
+      minute: number,
+      inputs: Record<string, string>,
+      failed = false,
+    ) =>
+      db.insert(schema.toolUse).values({
+        useId: randomUUID(),
+        runId,
+        attempt: 1,
+        tool: 'pull-request',
+        inputs,
+        output: '{}',
+        failed,
+        at: at(minute),
+      });
+
+    await used(reviewed, 5, { title: 'api: add channels' });
+    await used(reviewed, 6, { title: 'x', repository: ' acme/api ' }, true);
+    await used(built, 2, { title: 'api: channels', repository: 'acme/api' });
+
+    expect(await history.pullRequestWrites(taskId)).toEqual([
+      { runId: RunId.of(built), repository: 'acme/api', at: at(2) },
+      { runId: RunId.of(reviewed), repository: null, at: at(5) },
+    ]);
   });
 
   it('says what each run was ordered on: a hand-over, or a request such as a pull request comment', async () => {

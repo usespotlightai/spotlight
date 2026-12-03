@@ -53,6 +53,8 @@ import {
 } from '@lines/application/ports/line-resources.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import type { Provider, Type } from '@nestjs/common';
+import { ENV } from '@platform/config/config.constants';
+import type { Env } from '@platform/config/env.schema';
 import { bindCommandHandler } from '@platform/cqrs/bind-command-handler';
 import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
@@ -62,9 +64,15 @@ import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
+import { StartStationCalibrationHandler } from '@replays/application/commands/handlers/start-station-calibration.handler';
+import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
+import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
+import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
+import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import { REPLAYS_EVENT_MAPPERS } from '@replays/application/integration-events/replays.event-mappers';
 import {
   CHANGE_JUDGE_SESSIONS,
@@ -145,13 +153,17 @@ import {
   TRIALABLE_RUNS as REPLAYS_TRIALABLE_RUNS,
   type TrialableRunsPort as ReplaysTrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
+import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
+import { ReadStationCalibrationHandler } from '@replays/application/queries/handlers/read-station-calibration.handler';
 import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
+import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
+import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
 import { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
@@ -197,6 +209,7 @@ import { RecordReplayVerdict } from '@replays/application/services/record-replay
 import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import { RecordSkippedHooks } from '@replays/application/services/record-skipped-hooks.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { ReplayRunDispatch } from '@replays/application/services/replay-run-dispatch.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplaysRunLabels } from '@replays/application/services/replays-run-labels.service';
@@ -227,6 +240,7 @@ import { TestStationChange } from '@replays/application/services/test-station-ch
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { ReplaysSessionLabels } from '@replays/infrastructure/acl/assist-session-labels';
 import { ChangeReview } from '@replays/infrastructure/acl/change-review.adapter';
 import { TestStationChangeExtension } from '@replays/infrastructure/acl/chat-tool-extension.adapter';
@@ -266,6 +280,7 @@ import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { DrizzleSideBySideJudgingRepository } from '@replays/infrastructure/persistence/drizzle/repositories/side-by-side-judging.repository';
+import { DrizzleStationCalibrationRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-calibration.repository';
 import { DrizzleStationSearchScheduleRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-search-schedule.repository';
 import { replaysSubscribers } from '@replays/presentation/events/replays.subscribers';
 import { ReplayChecksController } from '@replays/presentation/http/controllers/replay-checks.controller';
@@ -273,6 +288,8 @@ import { ReplayedCandidatesController } from '@replays/presentation/http/control
 import { RunnerFailureCausesController } from '@replays/presentation/http/controllers/runner-failure-causes.controller';
 import { RunnerSearchCandidatesController } from '@replays/presentation/http/controllers/runner-search-candidates.controller';
 import { RunnerSearchViewController } from '@replays/presentation/http/controllers/runner-search-view.controller';
+import { SearchesController } from '@replays/presentation/http/controllers/searches.controller';
+import { StationCalibrationsController } from '@replays/presentation/http/controllers/station-calibrations.controller';
 import { StationRunningReplaysController } from '@replays/presentation/http/controllers/station-running-replays.controller';
 import {
   HARNESS_COMMANDS,
@@ -377,6 +394,8 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   RunnerFailureCausesController,
   RunnerSearchViewController,
   ReplayedCandidatesController,
+  SearchesController,
+  StationCalibrationsController,
   StationRunningReplaysController,
 ];
 
@@ -521,6 +540,53 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   DrizzleConfigPullRequestRepository,
   DrizzleStationSearchScheduleRepository,
   DrizzleLineSearchBudgetRepository,
+  DrizzleStationCalibrationRepository,
+  {
+    provide: ReplayCalibrations,
+    inject: [
+      DrizzleStationCalibrationRepository,
+      DrizzleReplayRepository,
+      DrizzleCandidateRepository,
+      DrizzleSearchRepository,
+      DrizzleReplaySetRepository,
+      StationConfigs,
+      LiveCandidates,
+      ENV,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      calibrations: DrizzleStationCalibrationRepository,
+      replays: DrizzleReplayRepository,
+      candidates: DrizzleCandidateRepository,
+      searches: DrizzleSearchRepository,
+      sets: DrizzleReplaySetRepository,
+      configs: StationConfigs,
+      live: LiveCandidates,
+      env: Env,
+      ids: IdGeneratorPort,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new ReplayCalibrations(
+        calibrations,
+        replays,
+        candidates,
+        searches,
+        sets,
+        configs,
+        live,
+        CalibrationStandard.of({
+          minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
+          maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
+          refuses: env.SPOTLIGHT_REPLAY_CALIBRATION === 'refuse',
+        }),
+        ids,
+        clock,
+        transaction,
+      ),
+  },
   {
     provide: CONFIG_REPOSITORY,
     inject: [REPOSITORY_CONTENTS, PULL_REQUESTS],
@@ -930,6 +996,35 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     PLANNED_HOOKS,
     RefreshReplaySets,
   ]),
+  ...bindCommandHandler(StopReplayCheckCommand, StopReplayCheckHandler, [
+    ReplaysAccess,
+    DrizzleReplayCheckRepository,
+    DrizzleReplayRepository,
+    CheckEvaluations,
+    CLOCK,
+    TRANSACTION,
+  ]),
+  ...bindQueryHandler(ListRunningSearchesQuery, ListRunningSearchesHandler, [
+    ReplaysAccess,
+    DrizzleSearchRepository,
+    DrizzleReplayRepository,
+  ]),
+  ...bindQueryHandler(
+    ReadStationCalibrationQuery,
+    ReadStationCalibrationHandler,
+    [ReplaysAccess, ReplayCalibrations],
+  ),
+  ...bindCommandHandler(
+    StartStationCalibrationCommand,
+    StartStationCalibrationHandler,
+    [ReplaysAccess, ReplayCalibrations],
+  ),
+  ...bindCommandHandler(StopSearchCommand, StopSearchHandler, [
+    ReplaysAccess,
+    DrizzleSearchRepository,
+    CLOCK,
+    TRANSACTION,
+  ]),
   ...bindQueryHandler(ReadReplayCheckQuery, ReadReplayCheckHandler, [
     ReplaysAccess,
     REPLAYS_TRIALABLE_RUNS,
@@ -959,6 +1054,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchRunDispatch,
       DrizzleSearchRepository,
       DrizzleCandidateRepository,
+      DrizzleReplayRepository,
       LiveCandidates,
       ID_GENERATOR,
       CLOCK,
@@ -1147,6 +1243,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchRepository,
       DrizzleReplayRepository,
       SetHealths,
+      ReplayCalibrations,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1155,6 +1252,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       searches: DrizzleSearchRepository,
       replays: DrizzleReplayRepository,
       healths: SetHealths,
+      calibrations: ReplayCalibrations,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1163,6 +1261,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         searches,
         replays,
         healths,
+        calibrations,
         ids,
         clock,
         transaction,
@@ -1213,6 +1312,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       SetHealths,
+      DrizzleCandidateRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1221,7 +1321,17 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       healths: SetHealths,
-    ) => new HoldOutSearch(searches, replays, ids, clock, transaction, healths),
+      candidates: DrizzleCandidateRepository,
+    ) =>
+      new HoldOutSearch(
+        searches,
+        replays,
+        ids,
+        clock,
+        transaction,
+        healths,
+        candidates,
+      ),
   },
   {
     provide: CancelSearch,
@@ -1499,11 +1609,27 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: STATION_SEARCH_REQUESTS,
-    inject: [StationChangeTests, DrizzleSearchRepository],
+    inject: [
+      StationChangeTests,
+      DrizzleSearchRepository,
+      DrizzleConfigPullRequestRepository,
+      CLOCK,
+      TRANSACTION,
+    ],
     useFactory: (
       tests: StationChangeTests,
       searches: DrizzleSearchRepository,
-    ) => new StationSearchRequests(tests, searches),
+      pullRequests: DrizzleConfigPullRequestRepository,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new StationSearchRequests(
+        tests,
+        searches,
+        pullRequests,
+        clock,
+        transaction,
+      ),
   },
   {
     provide: TestStationChange,
@@ -1588,6 +1714,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       SetHealths,
       SearchRunDispatch,
+      ReplayCalibrations,
       HASH,
       ID_GENERATOR,
       CLOCK,
@@ -1596,10 +1723,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       sets: DrizzleReplaySetRepository,
       healths: SetHealths,
       searchRuns: SearchRunDispatch,
+      calibrations: ReplayCalibrations,
       hash: HashPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
-    ) => new CheckSearchReadiness(sets, healths, searchRuns, hash, ids, clock),
+    ) =>
+      new CheckSearchReadiness(
+        sets,
+        healths,
+        searchRuns,
+        calibrations,
+        hash,
+        ids,
+        clock,
+      ),
   },
   {
     provide: SearchSchedules,
@@ -1920,14 +2057,17 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
+      DrizzleStationCalibrationRepository,
       TRANSACTION,
     ],
     useFactory: (
       sets: DrizzleReplaySetRepository,
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
+      calibrations: DrizzleStationCalibrationRepository,
       transaction: TransactionPort,
-    ) => new DeleteReplays(sets, replays, candidates, transaction),
+    ) =>
+      new DeleteReplays(sets, replays, candidates, calibrations, transaction),
   },
   {
     provide: StartWantedBaseline,
@@ -2080,6 +2220,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StartWantedBaseline,
       StartOracleReplay,
       RecordSearchProgress,
+      ReplayCalibrations,
       DispatchSearchIteration,
       HoldOutSearch,
       CancelSearch,
@@ -2125,6 +2266,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       baselines: StartWantedBaseline,
       oracles: StartOracleReplay,
       searching: RecordSearchProgress,
+      calibrating: ReplayCalibrations,
       iterating: DispatchSearchIteration,
       holdingOut: HoldOutSearch,
       cancellingSearches: CancelSearch,
@@ -2170,6 +2312,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           baselines,
           oracles,
           searching,
+          calibrating,
           iterating,
           holdingOut,
           cancellingSearches,

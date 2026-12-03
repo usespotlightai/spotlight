@@ -1,8 +1,8 @@
+import {
+  CHANGE_STACK_LIFECYCLE,
+  type ChangeStackState,
+} from '@change-review/domain/lifecycles/change-stack.lifecycle';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-
-export const CHANGE_STACK_STATES = ['generating', 'ready', 'failed'] as const;
-
-export type ChangeStackState = (typeof CHANGE_STACK_STATES)[number];
 
 export const isShownForTask = (state: ChangeStackState): boolean =>
   state !== 'failed';
@@ -66,14 +66,19 @@ export class StackProgress {
     );
   }
 
-  complete(
-    state: Exclude<ChangeStackState, 'generating'>,
-    now: Date,
-    change: { failure?: ProducedStackFailure } = {},
-  ): StackProgress {
+  ready(event: 'propose' | 'redraft', now: Date): StackProgress {
     return new StackProgress(
-      state,
-      change.failure ?? null,
+      CHANGE_STACK_LIFECYCLE.next(event, this.state),
+      null,
+      this.startedAt,
+      now,
+    );
+  }
+
+  failed(failure: ProducedStackFailure, now: Date): StackProgress {
+    return new StackProgress(
+      CHANGE_STACK_LIFECYCLE.next('fail', this.state),
+      failure,
       this.startedAt,
       now,
     );

@@ -54,7 +54,7 @@ func TestTheHarnessGetsTheSecretsOfItsSandboxEnvironment(t *testing.T) {
 	if !slices.Equal(written.sandboxEnvAsked, []int{2}) {
 		t.Errorf("fetched the sandbox environment for attempts %v, want [2]", written.sandboxEnvAsked)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }
@@ -73,7 +73,7 @@ func TestAVariableTheHarnessCommandSetsIsRefusedBeforeAnyValueIsFetched(t *testi
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed ||
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 		!strings.Contains(written.done.Message, "Secret DEV_GITHUB_APP_KEY could not be put in the sandbox: sets GITHUB_APP_PRIVATE_KEY, which the harness command sets") {
 		t.Errorf("completion %+v", written.done)
 	}
@@ -88,7 +88,7 @@ func TestAVariableSetTwiceIsRefusedBeforeAnyValueIsFetched(t *testing.T) {
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed ||
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 		!strings.Contains(written.done.Message, "Secret OTHER_APP_KEY could not be put in the sandbox: sets GITHUB_APP_PRIVATE_KEY twice") {
 		t.Errorf("completion %+v", written.done)
 	}
@@ -103,7 +103,7 @@ func TestAValueWithTooFewCharactersBesideWhitespaceIsRefusedBeforeTheAgentStarts
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed ||
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 		!strings.Contains(written.done.Message, "Secret DEV_GITHUB_APP_KEY could not be put in the sandbox: its value has fewer than 8 characters that are not whitespace") {
 		t.Errorf("completion %+v", written.done)
 	}
@@ -139,7 +139,7 @@ func TestARunFailsBeforeItsSetupWhenASecretIsDenied(t *testing.T) {
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.Failed || !written.done.SetupFailed {
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed {
 		t.Fatalf("completion %+v", written.done)
 	}
 	for _, want := range []string{
@@ -162,7 +162,7 @@ func TestAVariableTheRunnerOwnsIsRefusedBeforeAnyValueIsFetched(t *testing.T) {
 			o.wantErr = true
 		})
 
-		if written.done == nil || !written.done.SetupFailed ||
+		if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 			!strings.Contains(written.done.Message, "Secret SNEAKY could not be put in the sandbox: sets "+owned+", which the runner sets in every sandbox") {
 			t.Errorf("%s: completion %+v", owned, written.done)
 		}
@@ -179,7 +179,7 @@ func TestANameNoEnvironmentVariableCanHaveIsRefusedBeforeAnyValueIsFetched(t *te
 			o.wantErr = true
 		})
 
-		if written.done == nil || !written.done.SetupFailed ||
+		if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 			!strings.Contains(written.done.Message, "Secret DEV_GITHUB_APP_KEY could not be put in the sandbox: sets "+strconv.Quote(name)+", but environment variable names must use letters, digits and underscores") {
 			t.Errorf("%q: completion %+v", name, written.done)
 		}
@@ -195,7 +195,7 @@ func TestAValueWithANulByteIsRefusedBeforeTheAgentStarts(t *testing.T) {
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed ||
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 		!strings.Contains(written.done.Message, "Secret DEV_GITHUB_APP_KEY could not be put in the sandbox: its value holds a NUL byte, which no environment variable can hold") {
 		t.Errorf("completion %+v", written.done)
 	}
@@ -210,7 +210,7 @@ func TestAVariableSpotlightSendsNoValueForIsRefusedBeforeTheAgentStarts(t *testi
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed ||
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed ||
 		!strings.Contains(written.done.Message, "Secret DEV_GITHUB_APP_KEY could not be put in the sandbox: Spotlight sent no value for GITHUB_APP_PRIVATE_KEY") {
 		t.Errorf("completion %+v", written.done)
 	}
@@ -225,7 +225,7 @@ func TestAFetchedVariableTheRunDidNotAskForIsRefused(t *testing.T) {
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed || !strings.Contains(written.done.Message, "Spotlight sent a value for HTTP_PROXY, which the run did not ask for") {
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed || !strings.Contains(written.done.Message, "Spotlight sent a value for HTTP_PROXY, which the run did not ask for") {
 		t.Errorf("completion %+v", written.done)
 	}
 	if agentOutput(t, written) != "" {
@@ -258,7 +258,7 @@ func TestARunWhoseSandboxEnvironmentCannotBeFetchedFailsItsSetup(t *testing.T) {
 		o.wantErr = true
 	})
 
-	if written.done == nil || !written.done.SetupFailed || !strings.Contains(written.done.Message, "connection refused") {
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed || !strings.Contains(written.done.Message, "connection refused") {
 		t.Errorf("completion %+v", written.done)
 	}
 }

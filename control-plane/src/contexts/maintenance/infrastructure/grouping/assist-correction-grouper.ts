@@ -18,6 +18,7 @@ import {
   type PatternNaming,
   patternClassification,
 } from '@maintenance/domain/value-objects/correction-classification.vo';
+import { PATTERN_CONCERNS } from '@maintenance/domain/value-objects/pattern-concern';
 import { CORRECTION_PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { JsonSchema } from '@platform/json/json-schema';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -33,6 +34,8 @@ const NAMED_PATTERN = z.object({
   key: z.string(),
   summary: z.string(),
   type: z.enum(CORRECTION_PATTERN_TYPES),
+  // Optional, so that a session begun before the grouper asked for it still reads.
+  concerns: z.enum(PATTERN_CONCERNS).optional(),
 });
 
 const GROUPING_RESULT = new JsonSchema(
@@ -59,6 +62,7 @@ For each correction, decide whether it corrects a mistake the agent is likely to
 - If it does, name the pattern. Each known pattern comes with examples: corrections already counted toward it. When the correction names the same mistake as a known pattern, reuse that pattern's key exactly, even when it is worded differently, asks for a different fix, or is about another part of the code. Otherwise give a new key: lowercase words joined by hyphens, such as "missing-null-check". Sum the pattern up in one plain sentence that names the mistake, not this task.
 - A correction can name more than one mistake, such as a wrong error message and a wrong usage line in one comment. Then name a pattern for each, at most ${MAX_PATTERNS_OF_A_CORRECTION}.
 - Give "type": "codebase" when a change in the repository could prevent it (a lint rule, a test, a type, a helper); "station" when the agent's instructions or setup cause it; "process" when it is about how the team works, not code.
+- Give "concerns": "pull-request" when the mistake is in the pull request's own text, its title, description or labels, and "change" when it is in the files or commits. A known pattern keeps the "concerns" it has.
 - If it only asks for something new, answers a question, or is specific to this task, give no patterns.
 
 Then compare the known patterns with each other. When two of them name the same mistake, list them under "same_mistakes": "key" is the one to fold, "into" the one to keep. Only list two that a single fix would prevent both of; leave out two that are merely related.
@@ -67,7 +71,7 @@ For a pushed commit, you may read the diff in your working copy with \`git diff 
 
 The answer has this shape:
 
-{"corrections": [{"id": "corr_1", "patterns": [{"key": "missing-null-check", "summary": "...", "type": "codebase"}]}, {"id": "corr_2", "patterns": []}], "same_mistakes": [{"key": "vague-error-in-the-cli", "into": "vague-not-found-error"}]}
+{"corrections": [{"id": "corr_1", "patterns": [{"key": "missing-null-check", "summary": "...", "type": "codebase", "concerns": "change"}]}, {"id": "corr_2", "patterns": []}], "same_mistakes": [{"key": "vague-error-in-the-cli", "into": "vague-not-found-error"}]}
 
 When you are done, write your answer as one JSON value to a file and submit it with \`spotlight submit <file>\`. If it reports field errors, fix them and submit again. Your work ends with an accepted submission.`;
 

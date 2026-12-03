@@ -2,6 +2,7 @@ import { ConfigChangeOutcomeClosed } from '@insights/domain/events/config-change
 import { ConfigChangeOutcomeConcluded } from '@insights/domain/events/config-change-outcome-concluded.event';
 import { ConfigChangeOutcomeOpened } from '@insights/domain/events/config-change-outcome-opened.event';
 import { InvalidConfigChangeOutcomeError } from '@insights/domain/exceptions/invalid-config-change-outcome.error';
+import { CONFIG_CHANGE_OUTCOME_LIFECYCLE } from '@insights/domain/lifecycles/config-change-outcome.lifecycle';
 import {
   BASELINE_RUNS,
   baselineRunsOf,
@@ -320,7 +321,7 @@ export class ConfigChangeOutcome
   }
 
   measured(sample: OutcomeSample, at: Date): ConfigChangeOutcome {
-    if (this.parts.closing) {
+    if (CONFIG_CHANGE_OUTCOME_LIFECYCLE.isTerminal(this.window)) {
       return this;
     }
 
@@ -361,13 +362,16 @@ export class ConfigChangeOutcome
       closing: window.full
         ? {
             at,
-            window: 'closed',
+            window: CONFIG_CHANGE_OUTCOME_LIFECYCLE.next('close', this.window),
             baseline,
             measures: measureOutcomesOf(before, after, seed),
           }
         : {
             at,
-            window: 'superseded',
+            window: CONFIG_CHANGE_OUTCOME_LIFECYCLE.next(
+              'supersede',
+              this.window,
+            ),
             baseline,
             measures: partialOutcomesOf(before, after, seed),
           },

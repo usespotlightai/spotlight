@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/config"
 	"usespotlight.ai/data-plane/runner/internal/session"
@@ -98,6 +101,82 @@ func TestStopsTheAgentsProcessesBeforeTheRunIsComplete(t *testing.T) {
 	if len(order) != 2 || order[0] != "stop" || order[1] != "complete" {
 		t.Errorf("went %v", order)
 	}
+}
+
+func TestATurnIsReportedOnlyOnce(t *testing.T) {
+	var sent []protocol.Completion
+	failing := errors.New("unreachable")
+	var refuse error
+	journal := &reportedOnce{Journal: recording{sent: &sent, err: &refuse}}
+	ran := runner{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	refuse = failing
+	if err := journal.Complete(context.Background(), "run_1", protocol.Completion{Outcome: protocol.CompletionEnded}); !errors.Is(err, failing) {
+		t.Fatalf("a refused report went %v", err)
+	}
+	refuse = nil
+	if err := journal.Complete(context.Background(), "run_1", protocol.Completion{Outcome: protocol.CompletionEnded}); err != nil {
+		t.Fatalf("a report after a refused one went %v", err)
+	}
+	ran.timedOut(context.Background(), journal, "run_1")
+
+	if len(sent) != 2 || sent[1].Outcome != protocol.CompletionEnded {
+		t.Errorf("sent %+v", sent)
+	}
+}
+
+func TestARunThatRanOutOfTimeBeforeItReportedSaysSo(t *testing.T) {
+	var sent []protocol.Completion
+	var refuse error
+	journal := &reportedOnce{Journal: recording{sent: &sent, err: &refuse}}
+	runner{log: slog.New(slog.NewTextHandler(io.Discard, nil))}.timedOut(context.Background(), journal, "run_1")
+
+	if len(sent) != 1 || sent[0].Outcome != protocol.CompletionTimedOut || sent[0].Validate() != nil {
+		t.Errorf("sent %+v", sent)
+	}
+}
+
+type leaseTaken struct{}
+
+func (leaseTaken) Error() string           { return "taken" }
+func (leaseTaken) RunNoLongerLeased() bool { return true }
+
+func TestOnlyARunThatStillHoldsItsLeaseRanOutOfTime(t *testing.T) {
+	host := context.Background()
+	ended, cancel := context.WithDeadline(host, time.Now())
+	defer cancel()
+	stopped, stop := context.WithCancel(host)
+	stop()
+	hostGone, goHome := context.WithCancel(host)
+	goHome()
+
+	for _, c := range []struct {
+		name          string
+		host, running context.Context
+		err           error
+		want          bool
+	}{
+		{"past its time", host, ended, context.DeadlineExceeded, true},
+		{"past its time, then lost", host, ended, fmt.Errorf("leave: %w", leaseTaken{}), false},
+		{"past its time, failed, then lost", host, ended, errors.Join(&control.ResponseError{Status: 500}, leaseTaken{}), false},
+		{"stopped", host, stopped, context.Canceled, false},
+		{"host stopping", hostGone, ended, context.DeadlineExceeded, false},
+	} {
+		if got := ranOutOfTime(c.host, c.running, c.err); got != c.want {
+			t.Errorf("%s: ran out of time %t, want %t", c.name, got, c.want)
+		}
+	}
+}
+
+type recording struct {
+	session.Journal
+	sent *[]protocol.Completion
+	err  *error
+}
+
+func (r recording) Complete(_ context.Context, _ string, done protocol.Completion) error {
+	*r.sent = append(*r.sent, done)
+	return *r.err
 }
 
 type completing struct {

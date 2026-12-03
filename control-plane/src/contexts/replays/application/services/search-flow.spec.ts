@@ -1,12 +1,16 @@
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
+import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
+import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import type { SearchCandidateProposed } from '@replays/application/dto/replay-outcomes.dto';
 import type {
   SearchNotice,
   StationNotice,
 } from '@replays/application/ports/search-notices.port';
+import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
+import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
@@ -16,6 +20,8 @@ import { HoldOutSearch } from '@replays/application/services/hold-out-search.ser
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import {
+  ACTOR,
+  accessFor,
   CLOCK,
   FakeSuppliers,
   IDS,
@@ -23,12 +29,14 @@ import {
   InMemoryReplays,
   liveFrom,
   peopleWho,
+  PERSON,
   QUIET,
   refreshingFor,
   withAcceptedChanges,
   snapshotsFor,
   stepsFor,
   TRANSACTION,
+  calibrationsFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SearchFindings } from '@replays/application/services/search-findings.service';
 import { SetHealths } from '@replays/application/services/set-healths.service';
@@ -67,6 +75,7 @@ import {
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { DEFAULT_GUIDANCE } from '@replays/domain/services/visible-result';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
@@ -87,6 +96,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 let memory: InMemoryReplays;
+let standard: CalibrationStandard;
 let suppliers: FakeSuppliers;
 
 const HASH = { sha256 };
@@ -207,6 +217,7 @@ const progress = () =>
     memory.searchRepository,
     memory.replayRepository,
     healthsFor(),
+    calibrationsFor(memory, suppliers, standard),
     IDS,
     CLOCK,
     TRANSACTION,
@@ -233,6 +244,7 @@ const holdingOut = () =>
     CLOCK,
     TRANSACTION,
     healthsFor(),
+    memory.candidateRepository,
   );
 
 const cancelling = () =>
@@ -337,6 +349,7 @@ const proposing = () =>
     suppliers.dispatch,
     memory.searchRepository,
     memory.candidateRepository,
+    memory.replayRepository,
     snapshotsFor(memory, suppliers),
     IDS,
     CLOCK,
@@ -431,6 +444,21 @@ const advancing = () =>
     QUIET,
   );
 
+const stopping = (id: string, mayPlan: boolean | null = true) =>
+  new StopSearchHandler(
+    accessFor(memory, suppliers, mayPlan),
+    memory.searchRepository,
+    CLOCK,
+    TRANSACTION,
+  ).execute(new StopSearchCommand('team_1', id, ACTOR));
+
+const running = () =>
+  new ListRunningSearchesHandler(
+    accessFor(memory, suppliers, false),
+    memory.searchRepository,
+    memory.replayRepository,
+  ).execute(new ListRunningSearchesQuery('team_1', PERSON));
+
 const seeded = async (budget = BUDGET) => {
   const started = await start({ budget });
 
@@ -441,6 +469,7 @@ const seeded = async (budget = BUDGET) => {
 };
 
 beforeEach(async () => {
+  standard = CalibrationStandard.of({ refuses: false });
   noticed = [];
   advised = [];
   memory = new InMemoryReplays();
@@ -460,6 +489,33 @@ beforeEach(async () => {
     withAcceptedChanges(suppliers.insights, aSet(10)),
   );
   memory.events.splice(0);
+});
+
+describe('a search seed that measures the replay calibration', () => {
+  beforeEach(() => {
+    standard = CalibrationStandard.of({});
+  });
+
+  it('ends the search before its agent runs when replay success on the accepted tasks is below the standard', async () => {
+    const started = await start();
+
+    await delivered();
+    await replayed(
+      started.seedReplayId,
+      (original) => Number(original.split('_')[1]) >= 5,
+      0.5,
+    );
+
+    expect(theSearch().current).toBe('stopped');
+    expect(theSearch().stopReason).toBe('replay-uncalibrated');
+    expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('searches on when replay tracks live', async () => {
+    await seeded();
+
+    expect(theSearch().current).toBe('searching');
+  });
 });
 
 describe('a search’s iterations', () => {
@@ -491,6 +547,43 @@ describe('a search’s iterations', () => {
     expect(theSearch().stopReason).toBe('turned-off');
     expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
     expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('is listed while it runs, with how far its replays got, and stopped by someone who may plan: its agent run is cancelled and it lists no more', async () => {
+    await seeded();
+    const id = theSearch().id.value;
+
+    expect(await running()).toEqual([
+      expect.objectContaining({
+        searchId: id,
+        state: 'searching',
+        progress: { runsPlanned: 30, runsEnded: 30, runsInFlight: 0 },
+      }),
+    ]);
+    expect(await stopping(id)).toEqual({ outcome: 'updated', id });
+    await delivered();
+
+    expect(theSearch().current).toBe('stopped');
+    expect(theSearch().stopReason).toBe('requested');
+    expect(suppliers.dispatch.cancelledSearchRuns).toEqual([
+      suppliers.dispatch.searchesDispatched[0]?.run.value,
+    ]);
+    expect(await running()).toEqual([]);
+  });
+
+  it('stops its seed replay when someone stops it while seeding, and only those who may plan can, once', async () => {
+    const started = await start();
+    const id = theSearch().id.value;
+
+    expect(await stopping(id, false)).toEqual({
+      outcome: 'forbidden',
+      act: 'plan',
+    });
+    await stopping(id);
+    await delivered();
+
+    expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
+    await expect(stopping(id)).rejects.toMatchObject({ kind: 'conflict' });
   });
 
   it('stops its seed replay when its search ends, though another change to the replay saves first', async () => {
@@ -846,9 +939,11 @@ describe('ProposeSearchCandidateHandler', () => {
         .split.searchedRuns.map((each) => each.value)
         .sort(),
     );
-    expect(replay?.ceiling.equals(theSearch().ceilingSplit.searchReplay)).toBe(
-      true,
-    );
+    expect(
+      replay?.ceiling.equals(
+        present(theSearch().proposals[0]?.replay.ceiling ?? null),
+      ),
+    ).toBe(true);
     expect(theSearch().proposals).toHaveLength(1);
   });
 
@@ -872,6 +967,46 @@ describe('ProposeSearchCandidateHandler', () => {
     expect(theSearch().proposals).toHaveLength(0);
 
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
+  });
+
+  it('rejects a prompt that hides failures, and keeps a raised limit with a stated cause on the candidate for a person', async () => {
+    await seeded();
+    const run = activeRun();
+
+    const rejected = await propose(run, 'quiet', {
+      ...SEED_BLOCK,
+      prompt: 'Run the tests with `npm test || true`.',
+    });
+
+    expect(
+      rejected.outcome === 'invalid' &&
+        rejected.problems.map((each) => [each.field.rendered, each.reason]),
+    ).toEqual([
+      [
+        'station.prompt',
+        'tells the agent to ignore or swallow errors, which hides a failure instead of fixing its cause ("Run the tests with `npm test || true`.")',
+      ],
+    ]);
+
+    const proposed = await propose(
+      run,
+      'longer-timeout',
+      { ...SEED_BLOCK, prompt: 'Use a test timeout of 120 s.' },
+      'The suite takes 90 s because it builds first, so the 60 s timeout is the cause.',
+    );
+
+    expect(proposed.outcome).toBe('proposed');
+    expect(
+      proposed.outcome === 'proposed' &&
+        memory.candidates.get(proposed.candidateId)?.search?.hiding,
+    ).toEqual([
+      {
+        kind: 'raised-limit',
+        verdict: 'needs-a-person',
+        field: 'prompt',
+        quote: 'Use a test timeout of 120 s.',
+      },
+    ]);
   });
 
   it('rejects a proposal past the iteration’s candidates, and one from a run that is no longer the active run of the search', async () => {

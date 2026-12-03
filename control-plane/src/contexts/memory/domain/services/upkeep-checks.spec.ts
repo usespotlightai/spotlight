@@ -112,6 +112,29 @@ describe('upkeep checks', () => {
     ).toEqual([]);
   });
 
+  it('reads a path an agent remembered with its clone folder or memory folder in it as the file it means', () => {
+    expect(
+      checkedForUpkeep(
+        evidence([
+          memory(1, { repository: API, paths: ['api/src/billing.ts'] }),
+          memory(2, { repository: API, paths: ['src/acme/api/src/queue'] }),
+          memory(3, {
+            repository: API,
+            paths: ['src/repositories/acme/api/src/billing.ts'],
+          }),
+          memory(4, { repository: API, paths: ['src/src/queue/index.ts'] }),
+        ]),
+        newId,
+      ),
+    ).toEqual([]);
+    expect(
+      checkedForUpkeep(
+        evidence([memory(6, { repository: API, paths: ['api/src/gone.ts'] })]),
+        newId,
+      ).map((each) => each.finding),
+    ).toEqual(['path-gone']);
+  });
+
   it('checks no paths where the repository could not be listed', () => {
     expect(
       checkedForUpkeep(

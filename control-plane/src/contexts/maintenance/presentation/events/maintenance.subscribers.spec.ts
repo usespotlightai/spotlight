@@ -1,6 +1,7 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
@@ -40,6 +41,7 @@ const recordingComments = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find(
     (each) => each.name === 'maintenance.record-correction-from-review-comment',
   );
@@ -97,6 +99,7 @@ const recordingReviews = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({}),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find((each) => each.name === 'maintenance.record-correction-from-review');
 
   if (!subscriber) {
@@ -174,6 +177,7 @@ const erasingLines = () => {
     partial<PatternReactions>({}),
     partial<EraseMaintenance>({ lineDeleted }),
     partial<DigestRuns>({}),
+    partial<FixProofs>({}),
   ).find(
     (each) => each.name === 'maintenance.erase-maintenance-of-deleted-line',
   );
@@ -233,6 +237,7 @@ describe('maintenance digesting runs', () => {
       partial<PatternReactions>({}),
       partial<EraseMaintenance>({}),
       partial<DigestRuns>({ usageRecorded }),
+      partial<FixProofs>({}),
     ).find((each) => each.name === 'maintenance.digest-run-of-recorded-usage');
 
     if (!subscriber) {

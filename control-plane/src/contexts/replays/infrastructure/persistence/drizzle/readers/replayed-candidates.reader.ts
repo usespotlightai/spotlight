@@ -30,6 +30,7 @@ import {
   reasonOf,
 } from '@replays/infrastructure/persistence/drizzle/mappers/config-pull-request-reason.mapper';
 import { outcomeFrom } from '@replays/infrastructure/persistence/drizzle/mappers/replay-outcome.mapper';
+import { pickOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-pick.mapper';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import {
   configPullRequest,
@@ -263,19 +264,25 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
         searchId: replayCandidate.searchId,
         iteration: replayCandidate.iteration,
         hypothesis: replayCandidate.hypothesis,
+        hiding: replayCandidate.hiding,
       })
       .from(replayCandidate)
       .where(inArray(replayCandidate.id, distinct(candidateIds)));
 
-    return rows.map((row) => ({
-      id: CandidateId.of(row.id),
-      isLive: isLiveKind(row.kind),
-      isOracle: isOracleKind(row.kind),
-      fingerprint: StationFingerprint.of(row.fingerprint),
-      basedOn: StationFingerprint.of(row.changedFrom),
-      hypothesis: candidateSearchOf(row)?.hypothesis ?? null,
-      changes: row.changes.map((each) => ({ ...each })),
-    }));
+    return rows.map((row) => {
+      const search = candidateSearchOf(row);
+
+      return {
+        id: CandidateId.of(row.id),
+        isLive: isLiveKind(row.kind),
+        isOracle: isOracleKind(row.kind),
+        fingerprint: StationFingerprint.of(row.fingerprint),
+        basedOn: StationFingerprint.of(row.changedFrom),
+        hypothesis: search?.hypothesis ?? null,
+        hiding: search?.hiding ?? [],
+        changes: row.changes.map((each) => ({ ...each })),
+      };
+    });
   }
 
   async pullRequestsOfSearches(
@@ -356,6 +363,8 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
       startedAt: row.startedAt,
       current: row.state,
       objective: row.objective,
+      stopReason: row.stopReason,
+      pick: pickOf(row.pick),
       budget: { ceiling: { currency: row.ceilingCurrency } },
       split: HeldOutSplit.rehydrate({
         searched: splitEntriesOf(row.split.searched),

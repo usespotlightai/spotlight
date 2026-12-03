@@ -398,6 +398,79 @@ describe('PullRequestSync', () => {
     expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
   });
 
+  it('marks the pull request named by the squash commit a revert quotes reverted, though its own title differs', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(
+      FROM,
+      snapshotOf(7, { state: 'merged', closedAt: new Date('2027-05-30Z') }),
+    );
+
+    await service.revertMerged(
+      new PullRequestRevertMerged(
+        WORKSPACE,
+        urlOf(9),
+        Repository.of('acme/api'),
+        { kind: 'title', title: 'docs: glossary check (#7)' },
+        null,
+        null,
+      ),
+    );
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+  });
+
+  it('falls back to the quoted title where no pull request has the number it ends with', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(
+      FROM,
+      snapshotOf(7, {
+        state: 'merged',
+        title: 'Fix the crash (#120)',
+        closedAt: new Date('2027-05-30Z'),
+      }),
+    );
+
+    await service.revertMerged(
+      new PullRequestRevertMerged(
+        WORKSPACE,
+        urlOf(9),
+        Repository.of('acme/api'),
+        { kind: 'title', title: 'Fix the crash (#120)' },
+        null,
+        null,
+      ),
+    );
+
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+  });
+
+  it('does not take an unmerged pull request for the one a quoted title numbers', async () => {
+    const { service, pullRequests } = sync();
+    await service.updateDetails(FROM, snapshotOf(120));
+    await service.updateDetails(
+      FROM,
+      snapshotOf(7, {
+        state: 'merged',
+        title: 'Fix the flaky test (#120)',
+        closedAt: new Date('2027-05-30Z'),
+      }),
+    );
+
+    await service.revertMerged(
+      new PullRequestRevertMerged(
+        WORKSPACE,
+        urlOf(9),
+        Repository.of('acme/api'),
+        { kind: 'title', title: 'Fix the flaky test (#120)' },
+        null,
+        null,
+      ),
+    );
+
+    expect(pullRequests.rows.get(urlOf(120).value)?.revertedBy).toBeNull();
+    expect(pullRequests.rows.get(urlOf(7).value)?.revertedBy).toEqual(urlOf(9));
+  });
+
   it('purges pull requests past retention, and keeps the rest', async () => {
     const { service, pullRequests } = sync();
     await service.updateDetails(

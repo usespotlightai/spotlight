@@ -21,6 +21,8 @@ export interface SearchRepository {
 
   activeOfLine(lineId: LineId): Promise<readonly Search[]>;
 
+  activeOfTeam(teamId: TeamId): Promise<readonly Search[]>;
+
   newestAtStation(stationId: StationId): Promise<Search | null>;
 
   activeOfSet(setId: ReplaySetId): Promise<Search | null>;

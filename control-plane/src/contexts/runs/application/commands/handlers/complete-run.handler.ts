@@ -5,12 +5,11 @@ import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
-import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandedOverFile } from '@runs/domain/value-objects/handed-over-file.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
 import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
-import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
+import { RunCompletion } from '@runs/domain/value-objects/run-completion.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
@@ -38,21 +37,16 @@ export class CompleteRunHandler implements CommandHandlerPort<
       const runId = RunId.of(command.runId);
       const runnerId = RunnerId.of(command.runnerId);
 
-      if (command.timedOut) {
+      const completion = RunCompletion.of(command);
+
+      if (completion.timedOut) {
         await this.changed(runId, (run) =>
           run.timedOut(runnerId, this.clock.now()),
         );
         return;
       }
 
-      const outcome = command.stopped
-        ? RunOutcome.stopped(ExitCode.of(command.exitCode))
-        : RunOutcome.of({
-            exitCode: ExitCode.of(command.exitCode),
-            failed: command.failed,
-            setupFailed: command.setupFailed,
-            detail: command.message,
-          });
+      const outcome = completion.turnOutcome();
       const run = await this.found(runId);
       const files = outcome.handsOver
         ? await this.handedOverBy(run, command.handover?.attachments ?? [])

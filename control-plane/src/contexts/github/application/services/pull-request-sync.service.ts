@@ -13,7 +13,10 @@ import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-
 import type { GitHubConnectionRepository } from '@github/domain/repositories/github-connection.repository';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
 import { retentionCutoff } from '@github/domain/services/pull-request-retention';
-import { lastMergedOf } from '@github/domain/services/revert-convention';
+import {
+  lastMergedOf,
+  resolvedRevertTarget,
+} from '@github/domain/services/revert-convention';
 import type { GitHubInstallation } from '@github/domain/value-objects/github-installation.vo';
 import type { CheckSuiteReport } from '@github/domain/value-objects/head-check-suites.vo';
 import type { PullRequestReview } from '@github/domain/value-objects/pull-request-review.vo';
@@ -197,23 +200,31 @@ export class PullRequestSync {
   async revertMerged(event: PullRequestRevertMerged): Promise<void> {
     const revert = event.pullRequest;
     const repository = event.repository;
+    const reverts = resolvedRevertTarget(event.reverts);
 
     await this.retrying(() =>
       this.transaction.inTransaction(async () => {
         const target =
-          event.reverts.kind === 'number'
-            ? await this.pullRequests.numbered(
-                event.workspaceId,
-                repository,
-                event.reverts.number,
+          (reverts.kind === 'number'
+            ? lastMergedOf(
+                [
+                  await this.pullRequests.numbered(
+                    event.workspaceId,
+                    repository,
+                    reverts.number,
+                  ),
+                ].filter((each) => each !== null),
               )
-            : lastMergedOf(
+            : null) ??
+          (event.reverts.kind === 'title'
+            ? lastMergedOf(
                 await this.pullRequests.titled(
                   event.workspaceId,
                   repository,
                   event.reverts.title,
                 ),
-              );
+              )
+            : null);
 
         if (!target) {
           return;

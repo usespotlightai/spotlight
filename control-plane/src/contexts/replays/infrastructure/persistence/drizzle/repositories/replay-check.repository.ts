@@ -8,6 +8,7 @@ import {
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { ReplayCheckAttemptTakenError } from '@replays/domain/exceptions/replay-check-attempt-taken.error';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
+import { DISPATCHING_REPLAY_STATES } from '@replays/domain/lifecycles/replay.lifecycle';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import {
   SCORING_FIELDS,
@@ -19,7 +20,6 @@ import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
-import { DISPATCHING_REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import { SetEntriesDigest } from '@replays/domain/value-objects/set-entries-digest.vo';
@@ -130,6 +130,20 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
 
   async find(id: ReplayCheckId): Promise<ReplayCheck | null> {
     const found = firstOf(await this.where(eq(replayCheck.id, id.value)));
+
+    return found ?? null;
+  }
+
+  async locked(id: ReplayCheckId): Promise<ReplayCheck | null> {
+    const found = firstOf(
+      (
+        await this.context.db
+          .select()
+          .from(replayCheck)
+          .where(eq(replayCheck.id, id.value))
+          .for('update')
+      ).map(toCheck),
+    );
 
     return found ?? null;
   }

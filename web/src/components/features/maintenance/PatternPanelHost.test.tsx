@@ -49,8 +49,10 @@ const pattern = (
   surfacedAt: '2026-11-27T10:00:00.000Z',
   fixingSince: null,
   searchEnd: null,
+  searchRefusal: null,
   configFix: null,
   fixRevert: null,
+  fixProofs: [],
   dismissedUntil: null,
   route: null,
   filesTo: 'task',
@@ -81,6 +83,7 @@ const detailOf = (each: PatternFromCorrectionsResponseDto): PatternDetail => ({
   source: 'corrections',
   pattern: each,
   filingBlock: null,
+  configChangedAt: null,
   corrections: [],
 });
 

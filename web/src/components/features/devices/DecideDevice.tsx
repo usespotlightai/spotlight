@@ -34,6 +34,12 @@ export function DecideDevice({ userCode }: DecideDeviceProps) {
             : 'Approve'}
         </Button>
       </div>
+
+      {decide.error && (
+        <p role="alert" className="text-center text-destructive text-sm">
+          {decide.error.message}
+        </p>
+      )}
     </div>
   );
 }

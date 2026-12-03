@@ -18,6 +18,7 @@ import { unsearchableChanges } from '@replays/domain/services/searchable-changes
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
@@ -39,6 +40,7 @@ export interface SearchBeginning {
   readonly trigger: SearchTrigger;
   readonly policy: SearchPolicy;
   readonly requested: RequestedCandidate | null;
+  readonly asked?: SearchAsk | null;
 }
 
 interface RequestedCandidate {
@@ -163,7 +165,8 @@ export class StartSearch {
       await this.schedules.save(
         schedule.started({
           searchId: beginning.id,
-          request: beginning.requested?.candidate.id ?? null,
+          request:
+            beginning.requested?.candidate.id ?? beginning.asked?.id ?? null,
           candidates: candidates.map((each) => each.id),
           searched: split.searched.map((each) => each.taskId),
           inSet: set.entries.map((each) => each.taskId),
@@ -210,6 +213,7 @@ export class StartSearch {
           },
           trigger: beginning.trigger,
           requests: requested ? [requested.request] : [],
+          asks: beginning.asked ? [beginning.asked] : [],
           at,
           by: ChangeActor.spotlight(set.workspaceId),
         }),

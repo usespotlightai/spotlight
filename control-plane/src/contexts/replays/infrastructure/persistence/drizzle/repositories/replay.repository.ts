@@ -9,6 +9,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayEntry } from '@replays/domain/entities/replay-entry.entity';
 import { DispatchSlotTakenError } from '@replays/domain/exceptions/dispatch-slot-taken.error';
 import { ReplayVersionConflictError } from '@replays/domain/exceptions/replay-version-conflict.error';
+import { DISPATCHING_REPLAY_STATES } from '@replays/domain/lifecycles/replay.lifecycle';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
@@ -31,7 +32,6 @@ import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
-import { DISPATCHING_REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
@@ -138,6 +138,7 @@ const measuresOf = (row: EntryRow): EntryMeasures | null => {
   return EntryMeasures.of({
     ms: row.ms,
     steps: row.steps,
+    errors: row.errors,
     changedLines: row.changedLines,
     harnessCost: harnessCostOf(row),
     metered: meteredOf(row),
@@ -339,6 +340,7 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
   measured: entry.measures !== null,
   ms: entry.measures?.ms ?? null,
   steps: entry.measures?.steps ?? null,
+  errors: entry.measures?.errors ?? null,
   changedLines: entry.measures?.changedLines ?? null,
   harnessCostAmount: entry.measures?.harnessCost?.amount ?? null,
   harnessCostCurrency: entry.measures?.harnessCost?.currency ?? null,

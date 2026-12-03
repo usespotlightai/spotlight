@@ -1627,6 +1627,124 @@
         ]
       }
     },
+    "/teams/{teamId}/replay-checks/{checkId}/stop": {
+      "post": {
+        "description": "Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.",
+        "operationId": "stopReplayCheck",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The check after the stop, as a read returns it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayCheckResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team, station or check for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/replayed-candidates": {
       "get": {
         "description": "Candidates show when their search started in the period; pull-request checks are left out, and the live config shows only as each set’s baseline. A candidate’s success rate is its search score: its replay’s, scored by its own checks and judge on past tasks, not how live runs went. Each set’s health and baseline ignore the period. It covers the newest 500 replays of the period.",
@@ -1736,6 +1854,429 @@
           }
         ],
         "summary": "The station configs the team replayed over past tasks in the period, by station and replay set, each beside its set’s baseline, the live config replayed",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches": {
+      "get": {
+        "operationId": "listRunningSearches",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningSearchesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the team’s station searches that are still running, whoever or whatever started them, with how far their replays got",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/searches/{searchId}/stop": {
+      "post": {
+        "operationId": "stopSearch",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The search stopped; it reads as stopped, with stop reason requested"
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or search for this caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The search has already ended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stop a running station search, whether a person or a schedule started it: it proposes nothing more, its queued replay runs are dropped and its runs in flight are cancelled",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
+    "/teams/{teamId}/stations/{stationId}/calibration": {
+      "get": {
+        "description": "Every task of the replay set was accepted live. The reading compares how often replays of the live config succeed on them, and how often two repeats of a task disagree (the A/A), with the standard. It is kept per config and judge rubric, and measured again by each replay of the whole set that repeats every run.",
+        "operationId": "readStationCalibration",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read whether replays of a station’s live config track live acceptance, which searches rely on",
+        "tags": [
+          "replays"
+        ]
+      },
+      "post": {
+        "description": "A search measures it with its own replay when a station has none for its config. Start one by hand after a fix to how replays run or are judged.",
+        "operationId": "startStationCalibration",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A replay that measures it is already running; nothing more started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The calibration replay started; measuringReplayId names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationCalibrationResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The line has no replay_check, the replay set has no runs, or a search of the station is running",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Measure the calibration again: replay the whole set with the live config, each run twice, under the ceiling of the line’s replay_check",
         "tags": [
           "replays"
         ]
@@ -2461,7 +3002,7 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "What the stations’ runs and the Agent chats’ runs cost together, as on the Cost tab; none where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs cost, as on the Cost tab: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
@@ -2472,7 +3013,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -2507,7 +3048,7 @@
           },
           "costPerMerge": {
             "nullable": true,
-            "description": "Spend, Agent chats included, over merged pull requests",
+            "description": "All spend over merged pull requests",
             "type": "object",
             "allOf": [
               {
@@ -2762,7 +3303,7 @@
           },
           "spend": {
             "nullable": true,
-            "description": "What the stations’ and the Agent chats’ runs spent that day",
+            "description": "What all the team’s runs spent that day",
             "type": "object",
             "allOf": [
               {
@@ -2809,6 +3350,49 @@
           "merged",
           "mergedTaskIds",
           "changes"
+        ]
+      },
+      "PurposeSliceResponseDto": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "task-runs",
+              "agent-chats",
+              "change-review",
+              "judging",
+              "replays",
+              "searches",
+              "memory",
+              "maintenance",
+              "other"
+            ],
+            "example": "change-review",
+            "description": "What the team paid for: task-runs at stations, agent-chats, change-review aids such as change stacks, judging of runs and changes, replays, replay searches, memory upkeep, maintenance, or other runs"
+          },
+          "amount": {
+            "type": "number",
+            "example": 95.81,
+            "description": "In the spend’s currency"
+          },
+          "share": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.28,
+            "description": "Share of all spend, 0 to 1; none when the spend is zero"
+          },
+          "runs": {
+            "type": "number",
+            "example": 1316,
+            "description": "Priced runs it took"
+          }
+        },
+        "required": [
+          "purpose",
+          "amount",
+          "share",
+          "runs"
         ]
       },
       "SignalReadingResponseDto": {
@@ -3006,6 +3590,13 @@
             "example": false,
             "description": "Whether the period’s prices came in more than one currency"
           },
+          "spendByPurpose": {
+            "description": "The headline spend by what it paid for, the most first; empty where it has none",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
+          },
           "worthImproving": {
             "description": "Stations with at least three runs whose signals rose against the period before or trail the team, the most signals first. Runs that ended outside their station’s work count for none of them",
             "type": "array",
@@ -3034,6 +3625,7 @@
           "output",
           "outputCurrency",
           "outputMixedCurrencies",
+          "spendByPurpose",
           "worthImproving",
           "leftOut",
           "people"
@@ -3957,7 +4549,7 @@
             "type": "number",
             "nullable": true,
             "example": 0.39,
-            "description": "Share of the spend, 0 to 1; none when the spend is zero"
+            "description": "Share of the run spend, the stations’ and Agent chats’ runs, 0 to 1; none when it is zero"
           },
           "runs": {
             "type": "number",
@@ -4112,13 +4704,30 @@
         "properties": {
           "spend": {
             "nullable": true,
-            "description": "Spend this period, of the stations’ runs and the Agent chats’ runs; none, and every slice empty, where nothing was priced or prices came in more than one currency",
+            "description": "Everything the team’s runs spent this period: its stations’ and Agent chats’ runs, and the runs Spotlight ran for it, such as change stacks, judging, replays and searches; none, and every slice empty, where nothing was priced or prices came in more than one currency",
             "type": "object",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "runSpend": {
+            "nullable": true,
+            "description": "The part of spend the stations’ and Agent chats’ runs made, which the harness, model, station and repository slices and the flow split",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "byPurpose": {
+            "description": "Spend by what it paid for, the most first; adds up to spend",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurposeSliceResponseDto"
+            }
           },
           "meteredSpend": {
             "nullable": true,
@@ -4133,7 +4742,7 @@
           "unpriced": {
             "type": "number",
             "example": 1,
-            "description": "Runs, of stations or Agent chats, that ran with no price"
+            "description": "Runs that ran with no price"
           },
           "mixedCurrencies": {
             "type": "boolean",
@@ -4196,6 +4805,8 @@
         },
         "required": [
           "spend",
+          "runSpend",
+          "byPurpose",
           "meteredSpend",
           "unpriced",
           "mixedCurrencies",
@@ -4220,7 +4831,7 @@
           },
           "spendChange": {
             "nullable": true,
-            "description": "Spend, Agent chats too, against the period before, where both periods were priced in one currency",
+            "description": "All spend against the period before, where both periods were priced in one currency",
             "type": "object",
             "allOf": [
               {
@@ -7727,6 +8338,28 @@
           "ms"
         ]
       },
+      "ReplayProgressResponseDto": {
+        "type": "object",
+        "properties": {
+          "runsPlanned": {
+            "type": "number",
+            "description": "Replay runs planned, repeats included"
+          },
+          "runsEnded": {
+            "type": "number",
+            "description": "Planned runs that ended, ran or not, including skipped ones"
+          },
+          "runsInFlight": {
+            "type": "number",
+            "description": "Runs on a runner now"
+          }
+        },
+        "required": [
+          "runsPlanned",
+          "runsEnded",
+          "runsInFlight"
+        ]
+      },
       "SkippedHookResponseDto": {
         "type": "object",
         "properties": {
@@ -7805,10 +8438,11 @@
               "search-ended",
               "stale",
               "check-failed",
+              "requested",
               null
             ],
             "nullable": true,
-            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, or the live config moved on so it went stale"
+            "description": "Why this side’s replay stopped: superseded by a later check of the same pull request, insufficient credits for the judge model, the search that ran it ended, the live config moved on so it went stale, its check failed, or someone asked to stop it (requested)"
           },
           "usage": {
             "nullable": true,
@@ -7816,6 +8450,16 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/RunUsageResponseDto"
+              }
+            ]
+          },
+          "progress": {
+            "nullable": true,
+            "description": "How far this side’s own replay got; null when it has none of its own",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
               }
             ]
           },
@@ -7838,6 +8482,7 @@
           "spent",
           "stoppedBecause",
           "usage",
+          "progress",
           "skippedHooks"
         ]
       },
@@ -8765,6 +9410,54 @@
           "usage"
         ]
       },
+      "ReplayedSearchVerdictResponseDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "picked",
+              "declined",
+              "inconclusive"
+            ],
+            "description": "picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined"
+          },
+          "declined": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "no-candidate",
+              "no-held-out-gain",
+              "not-cheaper",
+              "over-regression-limit",
+              "likely-overfit",
+              "station-gone",
+              "pull-request-open",
+              "rejected-before",
+              "inconclusive",
+              "needs-a-person",
+              null
+            ],
+            "description": "Why the search proposed no change; null unless declined"
+          },
+          "compared": {
+            "type": "number",
+            "nullable": true,
+            "description": "The most tasks a candidate was compared with the live config on; null unless inconclusive"
+          },
+          "needed": {
+            "type": "number",
+            "nullable": true,
+            "description": "The tasks a comparison needs; null unless inconclusive"
+          }
+        },
+        "required": [
+          "outcome",
+          "declined",
+          "compared",
+          "needed"
+        ]
+      },
       "ReplayedSeedResponseDto": {
         "type": "object",
         "properties": {
@@ -8840,6 +9533,33 @@
             "type": "string",
             "example": "2026-09-30T08:00:00.000Z"
           },
+          "stopReason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "iterations-spent",
+              "ceiling-reached",
+              "stalled",
+              "turned-off",
+              "station-gone",
+              "seed-failed",
+              "seed-unjudged",
+              "replay-uncalibrated",
+              "requested",
+              null
+            ],
+            "description": "Why the search stopped searching; null while it searches"
+          },
+          "verdict": {
+            "nullable": true,
+            "description": "How the search judged its candidates; null until it has",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayedSearchVerdictResponseDto"
+              }
+            ]
+          },
           "seed": {
             "description": "The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency",
             "allOf": [
@@ -8854,6 +9574,8 @@
           "state",
           "objective",
           "startedAt",
+          "stopReason",
+          "verdict",
           "seed"
         ]
       },
@@ -8988,6 +9710,136 @@
           "closeFailure",
           "url",
           "reason"
+        ]
+      },
+      "HidingFindingResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raised-limit",
+              "removed-pattern-tool"
+            ],
+            "description": "What the change does that can hide a failure instead of fixing it. A change that tells the agent to swallow errors, report less or skip checks is refused and never becomes a candidate"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "needs-a-person"
+            ],
+            "description": "needs-a-person keeps the candidate from being picked by itself"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "prompt",
+              "tools",
+              "skills"
+            ],
+            "description": "The station field it is in"
+          },
+          "quote": {
+            "type": "string",
+            "description": "The sentence it was found in, or the tool or skill removed"
+          }
+        },
+        "required": [
+          "kind",
+          "verdict",
+          "field",
+          "quote"
+        ]
+      },
+      "ObservedChangeResponseDto": {
+        "type": "object",
+        "properties": {
+          "measure": {
+            "type": "string",
+            "enum": [
+              "tool-errors",
+              "steps",
+              "failed-step-share"
+            ]
+          },
+          "tasks": {
+            "type": "number",
+            "description": "Tasks both the candidate and the seed ran"
+          },
+          "seed": {
+            "type": "number",
+            "description": "The seed’s count on those tasks, each task as the mean of its repeats"
+          },
+          "candidate": {
+            "type": "number",
+            "description": "The candidate’s count on the same tasks"
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "Whether the candidate's count is more than 30% below the seed's, which takes at least a few on the seed's side"
+          }
+        },
+        "required": [
+          "measure",
+          "tasks",
+          "seed",
+          "candidate",
+          "cut"
+        ]
+      },
+      "ObservabilityCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObservedChangeResponseDto"
+            }
+          },
+          "outcomeUnchanged": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the candidate succeeds no more often than the seed on those tasks; null when none was judged on both sides"
+          },
+          "flagged": {
+            "type": "boolean",
+            "description": "Whether it cut a count while its outcome stayed the same, which can mean it hides failures"
+          }
+        },
+        "required": [
+          "changes",
+          "outcomeUnchanged",
+          "flagged"
+        ]
+      },
+      "CandidateChecksResponseDto": {
+        "type": "object",
+        "properties": {
+          "hiding": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HidingFindingResponseDto"
+            }
+          },
+          "observability": {
+            "nullable": true,
+            "description": "Its replays’ tool errors and journal steps against the seed’s on the same tasks; null until both have measured runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ObservabilityCheckResponseDto"
+              }
+            ]
+          },
+          "needsAPerson": {
+            "type": "boolean",
+            "description": "Whether a check flagged it, so Spotlight never picks it by itself"
+          }
+        },
+        "required": [
+          "hiding",
+          "observability",
+          "needsAPerson"
         ]
       },
       "ReplayedShownResponseDto": {
@@ -9243,6 +10095,14 @@
               }
             ]
           },
+          "checks": {
+            "description": "Whether its change may hide the failure instead of fixing it: what its diff does, and how its tool errors and steps compare with the seed",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CandidateChecksResponseDto"
+              }
+            ]
+          },
           "chartStatus": {
             "type": "string",
             "enum": [
@@ -9292,6 +10152,7 @@
           "onFrontier",
           "search",
           "pullRequest",
+          "checks",
           "chartStatus",
           "shown"
         ]
@@ -9399,6 +10260,279 @@
           "searchId": {
             "type": "string"
           },
+          "lineId": {
+            "type": "string"
+          },
+          "stationId": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "seeding",
+              "searching",
+              "holding-out"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "alert",
+              "request"
+            ],
+            "description": "What started it: a schedule, an alert, or a person’s request"
+          },
+          "objective": {
+            "type": "string",
+            "enum": [
+              "success",
+              "cost"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "example": "2026-09-30T08:00:00.000Z"
+          },
+          "progress": {
+            "description": "How far all its replays got so far",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReplayProgressResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "searchId",
+          "lineId",
+          "stationId",
+          "state",
+          "trigger",
+          "objective",
+          "startedAt",
+          "progress"
+        ]
+      },
+      "RunningSearchesResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningSearchResponseDto"
+            }
+          },
+          "replayRunsAtOnce": {
+            "type": "number",
+            "description": "How many replay runs Spotlight runs at once for the workspace, shared by every replay and search (2)"
+          }
+        },
+        "required": [
+          "items",
+          "replayRunsAtOnce"
+        ]
+      },
+      "CalibrationPassRuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "claims": {
+            "type": "number",
+            "description": "Claims the judge checks on each run"
+          },
+          "matchedRuns": {
+            "type": "number",
+            "description": "Scored runs whose change the judge found to do what the accepted change did"
+          },
+          "claimsMet": {
+            "description": "For each claim, in order, how many of the matched runs met it. A claim most of them miss is one people accepted work without",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "passThreshold": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.8,
+            "description": "The share of claims that 85% of the matched runs meet: the pass threshold replays of these accepted tasks point to. Null with fewer than 20 matched runs, or when no share is met by that many. The judge keeps the station’s own threshold until the team sets this one"
+          },
+          "succeededAtThreshold": {
+            "type": "number",
+            "nullable": true,
+            "description": "Of all scored runs, those that would succeed at it. The threshold comes from these same runs, so at least 85% of the matched ones pass by construction: the next seed scored under it is what tests it"
+          },
+          "successAtThreshold": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.86,
+            "description": "succeededAtThreshold out of runs"
+          }
+        },
+        "required": [
+          "claims",
+          "matchedRuns",
+          "claimsMet",
+          "passThreshold",
+          "succeededAtThreshold",
+          "successAtThreshold"
+        ]
+      },
+      "CalibrationReadingResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string",
+            "description": "The replay of the live config it was measured from: the whole replay set, each run at least twice"
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "The station config the replay ran"
+          },
+          "rubricVersion": {
+            "type": "string",
+            "nullable": true,
+            "description": "The version of the judge’s rubric that scored it"
+          },
+          "measuredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runs": {
+            "type": "number",
+            "description": "Replay runs scored"
+          },
+          "succeeded": {
+            "type": "number",
+            "description": "Of those, the ones that succeeded"
+          },
+          "success": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.31,
+            "description": "succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1"
+          },
+          "pairedTasks": {
+            "type": "number",
+            "description": "Tasks scored in two repeats of the same config: the A/A"
+          },
+          "discordantTasks": {
+            "type": "number",
+            "description": "Of those, the ones whose two repeats got different verdicts"
+          },
+          "discordance": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.2,
+            "description": "discordantTasks out of pairedTasks"
+          },
+          "passRule": {
+            "nullable": true,
+            "description": "What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationPassRuleResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "fingerprint",
+          "rubricVersion",
+          "measuredAt",
+          "runs",
+          "succeeded",
+          "success",
+          "pairedTasks",
+          "discordantTasks",
+          "discordance",
+          "passRule"
+        ]
+      },
+      "StationCalibrationResponseDto": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "setId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "stale",
+              "too-few",
+              "off-live",
+              "tracks-live"
+            ],
+            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores"
+          },
+          "shortfalls": {
+            "type": "array",
+            "description": "What falls short when off-live",
+            "items": {
+              "type": "string",
+              "enum": [
+                "success",
+                "discordance"
+              ]
+            }
+          },
+          "reading": {
+            "nullable": true,
+            "description": "The reading for the live config and rubric, or, when stale, the newest for another",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationReadingResponseDto"
+              }
+            ]
+          },
+          "measuringReplayId": {
+            "type": "string",
+            "nullable": true,
+            "description": "A replay of the live config still running that will measure it"
+          },
+          "refuses": {
+            "type": "boolean",
+            "description": "Whether searches wait until replay tracks live, or only report it"
+          },
+          "minSuccess": {
+            "type": "number",
+            "example": 0.7
+          },
+          "maxDiscordance": {
+            "type": "number",
+            "example": 0.2
+          },
+          "minTasks": {
+            "type": "number",
+            "example": 10
+          }
+        },
+        "required": [
+          "stationId",
+          "setId",
+          "status",
+          "shortfalls",
+          "reading",
+          "measuringReplayId",
+          "refuses",
+          "minSuccess",
+          "maxDiscordance",
+          "minTasks"
+        ]
+      },
+      "StationRunningSearchResponseDto": {
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string"
+          },
           "trigger": {
             "type": "string",
             "enum": [
@@ -9486,7 +10620,7 @@
             "type": "object",
             "allOf": [
               {
-                "$ref": "#/components/schemas/RunningSearchResponseDto"
+                "$ref": "#/components/schemas/StationRunningSearchResponseDto"
               }
             ]
           },

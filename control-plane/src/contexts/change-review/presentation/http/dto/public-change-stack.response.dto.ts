@@ -115,7 +115,7 @@ export class PublicChangeStackResponseDto {
   readonly repository: string;
 
   @ApiProperty({ enum: CHANGE_STACK_STATE_NAMES })
-  readonly state: 'generating' | 'ready' | 'failed';
+  readonly state: (typeof CHANGE_STACK_STATE_NAMES)[number];
 
   @ApiProperty({ type: DiffFileResponseDto, isArray: true })
   readonly files: readonly DiffFileResponseDto[];
@@ -133,7 +133,7 @@ export class PublicChangeStackResponseDto {
   constructor(
     id: string,
     repository: string,
-    state: 'generating' | 'ready' | 'failed',
+    state: (typeof CHANGE_STACK_STATE_NAMES)[number],
     files: readonly DiffFileResponseDto[],
     cohorts: readonly PublicStackCohortResponseDto[],
     removed: readonly RemovedLayerResponseDto[],

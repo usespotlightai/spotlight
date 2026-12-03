@@ -3,6 +3,10 @@ import type { RunnerTrust } from '@runners/domain/aggregates/runner-trust.aggreg
 import { RunnerEnded } from '@runners/domain/events/runner-ended.event';
 import { RunnerAlreadyClaimedError } from '@runners/domain/exceptions/runner-already-claimed.error';
 import { RunnerEndedError } from '@runners/domain/exceptions/runner-ended.error';
+import {
+  RUNNER_LIFECYCLE,
+  type RunnerStatus,
+} from '@runners/domain/lifecycles/runner.lifecycle';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { HostId } from '@runners/domain/value-objects/host-id.vo';
 import type { InstalledHarness } from '@runners/domain/value-objects/installed-harness.vo';
@@ -14,6 +18,7 @@ import type {
 } from '@runners/domain/value-objects/runner-work.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
@@ -263,6 +268,14 @@ export class Runner extends EventRecorder {
     return this.state.endedAt !== null;
   }
 
+  get status(): RunnerStatus {
+    if (this.hasEnded) {
+      return 'ended';
+    }
+
+    return this.state.work === null ? 'waiting' : 'working';
+  }
+
   get harnesses(): readonly HarnessId[] {
     return this.state.installed.map((each) => each.id);
   }
@@ -347,15 +360,17 @@ export class Runner extends EventRecorder {
   }
 
   claim(work: RunnerWork, at: Date): Runner {
-    if (this.state.work !== null) {
-      throw new RunnerAlreadyClaimedError(this.state.id.value);
-    }
+    RUNNER_LIFECYCLE.next('claim', this.status, () =>
+      this.state.work === null
+        ? new RunnerEndedError(this.state.id.value)
+        : new RunnerAlreadyClaimedError(this.state.id.value),
+    );
 
     if (!this.isAlive(at)) {
       throw new RunnerEndedError(this.state.id.value);
     }
 
-    return this.with({ work, claimedAt: at, lastHeartbeatAt: at });
+    return this.moved('claim', { work, claimedAt: at, lastHeartbeatAt: at });
   }
 
   ended(at: Date): Runner {
@@ -364,7 +379,7 @@ export class Runner extends EventRecorder {
     }
 
     const end = this.endAt(at);
-    const ended = this.with({ endedAt: end });
+    const ended = this.moved('end', { endedAt: end });
 
     ended.recordEnded(end, this.isAlive(at) ? 'finished' : 'lost');
 
@@ -423,9 +438,21 @@ export class Runner extends EventRecorder {
   }
 
   private assertNotEnded(): void {
-    if (this.hasEnded) {
+    if (RUNNER_LIFECYCLE.isTerminal(this.status)) {
       throw new RunnerEndedError(this.state.id.value);
     }
+  }
+
+  private moved(
+    event: EventOf<typeof RUNNER_LIFECYCLE>,
+    part: Partial<State>,
+  ): Runner {
+    const to = RUNNER_LIFECYCLE.next(event, this.status);
+    const next = this.with(part);
+
+    RUNNER_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 
   private with(part: Partial<State>): Runner {

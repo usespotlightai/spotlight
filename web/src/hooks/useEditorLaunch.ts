@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer } from 'react';
 
 import { useEditorConnection } from '@/hooks/api/useEditorConnection';
 import { useLaunchCheck } from '@/hooks/useLaunchCheck';
@@ -11,6 +11,11 @@ import {
   type SandboxTarget,
   sandboxAlias,
 } from '@/lib/editor';
+import {
+  editorLaunchMachine,
+  LAUNCH_IDLE,
+  setupOf,
+} from '@/lib/editor-launch-machine';
 
 const EDITOR_KEY = 'spotlight.editor-app';
 
@@ -23,43 +28,6 @@ export type EditorSetupState = {
   readonly app: EditorApp;
   readonly close: () => void;
 };
-
-function useConnectionWatch(target: SandboxTarget, slug: string) {
-  const [since, setSince] = useState<number | null>(null);
-  const [overdue, setOverdue] = useState(false);
-  const answer = useEditorConnection(target, slug, since).data;
-  const watching = since !== null;
-
-  useEffect(() => {
-    if (since === null) {
-      return;
-    }
-
-    const late = setTimeout(() => setOverdue(true), CONNECT_WAIT_MS);
-    const done = setTimeout(() => {
-      setSince(null);
-      setOverdue(false);
-    }, WATCH_LIMIT_MS);
-
-    return () => {
-      clearTimeout(late);
-      clearTimeout(done);
-    };
-  }, [since]);
-
-  return {
-    connected: watching && answer === true,
-    overdue: overdue && watching && answer === false,
-    start: () => {
-      setOverdue(false);
-      setSince(Date.now());
-    },
-    stop: () => {
-      setOverdue(false);
-      setSince(null);
-    },
-  };
-}
 
 type EditorLaunchResult = {
   preferred: 'vscode' | 'cursor';
@@ -74,28 +42,40 @@ export function useEditorLaunch(
   target: SandboxTarget,
 ): EditorLaunchResult {
   const [stored, store] = useStoredState(EDITOR_KEY, 'vscode');
-  const { missed, launched, dismiss } = useLaunchCheck();
-  const watch = useConnectionWatch(target, slug);
+  const [launch, dispatch] = useReducer(editorLaunchMachine, LAUNCH_IDLE);
+  const { launched } = useLaunchCheck(() => dispatch({ type: 'missed' }));
+  const since = launch.state === 'idle' ? null : launch.since;
+  const answer = useEditorConnection(target, slug, since).data;
   const preferred: EditorApp = isEditorApp(stored) ? stored : 'vscode';
-  const [tried, setTried] = useState<EditorApp | null>(null);
   const alias = sandboxAlias(target, slug);
+
+  useEffect(() => {
+    if (since === null) {
+      return;
+    }
+
+    const late = setTimeout(() => dispatch({ type: 'late' }), CONNECT_WAIT_MS);
+    const ended = setTimeout(() => dispatch({ type: 'ended' }), WATCH_LIMIT_MS);
+
+    return () => {
+      clearTimeout(late);
+      clearTimeout(ended);
+    };
+  }, [since]);
+
+  useEffect(() => {
+    if (since !== null && answer === true) {
+      dispatch({ type: 'connected' });
+    }
+  }, [since, answer]);
 
   const followed = (app: EditorApp) => {
     store(app);
-    setTried(app);
+    dispatch({ type: 'followed', app, since: Date.now() });
     launched();
-    watch.start();
   };
 
-  const setup: EditorSetupState = {
-    open: (missed && !watch.connected) || watch.overdue,
-    reason: missed ? 'not-opened' : 'not-connected',
-    app: tried ?? preferred,
-    close: () => {
-      dismiss();
-      watch.stop();
-    },
-  };
+  const shown = setupOf(launch, answer);
 
   return {
     preferred,
@@ -105,6 +85,11 @@ export function useEditorLaunch(
       window.location.assign(editorLink(app, alias));
       followed(app);
     },
-    setup,
+    setup: {
+      open: shown.open,
+      reason: shown.reason,
+      app: launch.state === 'idle' ? preferred : launch.app,
+      close: () => dispatch({ type: 'closed' }),
+    },
   };
 }

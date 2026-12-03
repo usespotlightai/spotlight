@@ -39,6 +39,10 @@ type journal struct {
 	calls                  []string
 	restores               int
 	stopAfter              int
+	lostAfter              int
+	loseOnTurn             bool
+	lost                   bool
+	renewedAfterLoss       int
 	messages               [][]protocol.Message
 	acked                  []int
 	files                  map[string]string
@@ -74,7 +78,7 @@ type remembered struct {
 func (j *journal) AppendEvents(_ context.Context, _ string, events []protocol.Event) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.done != nil && j.done.Stopped {
+	if j.done != nil && j.done.Outcome == protocol.CompletionStopped {
 		j.afterStoppedCompletion = append(j.afterStoppedCompletion, events...)
 	}
 	j.events = append(j.events, events...)
@@ -84,12 +88,27 @@ func (j *journal) AppendEvents(_ context.Context, _ string, events []protocol.Ev
 func (j *journal) RenewLease(context.Context, string) (bool, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.lost {
+		j.renewedAfterLoss++
+		return false, taken{}
+	}
 	j.renewals++
 	if j.archives != nil {
 		j.archives.renewed()
 	}
+	turned := slices.ContainsFunc(j.events, func(event protocol.Event) bool { return event.Type == protocol.EventTurnStarted })
+	if j.lostAfter > 0 && j.renewals >= j.lostAfter || j.loseOnTurn && turned {
+		j.lost = true
+		return false, taken{}
+	}
 	return j.stopAfter > 0 && j.renewals >= j.stopAfter, nil
 }
+
+type taken struct{}
+
+func (taken) Error() string { return "the run is leased by another runner" }
+
+func (taken) RunNoLongerLeased() bool { return true }
 
 func (j *journal) Complete(_ context.Context, _ string, done protocol.Completion) error {
 	j.mu.Lock()
@@ -458,6 +477,8 @@ type runOptions struct {
 	env           map[string]string
 	resume        protocol.Resume
 	stopAfter     int
+	lostAfter     int
+	loseOnTurn    bool
 	attachments   []protocol.Attachment
 	skills        []protocol.SkillFile
 	skillHomes    []string
@@ -491,6 +512,7 @@ type runOptions struct {
 	fetched       protocol.SandboxEnv
 	fetchErr      error
 	wantErr       bool
+	returned      *error
 	controlPlane  string
 	workingCopy   *session.HostWorkingCopy
 }
@@ -506,6 +528,8 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 	written := &journal{
 		messages:      settings.messages,
 		stopAfter:     settings.stopAfter,
+		lostAfter:     settings.lostAfter,
+		loseOnTurn:    settings.loseOnTurn,
 		files:         settings.files,
 		decision:      settings.decision,
 		archives:      settings.archives,
@@ -575,6 +599,9 @@ func run(t *testing.T, executable string, over ...func(*runOptions)) *journal {
 	if err != nil && settings.stopOnce == "" && settings.completeErr == nil && !settings.wantErr {
 		t.Fatalf("execute: %v", err)
 	}
+	if settings.returned != nil {
+		*settings.returned = err
+	}
 
 	return written
 }
@@ -633,7 +660,7 @@ func TestTakesARunFromNothingToAnOutcome(t *testing.T) {
 	if output := agentOutput(t, written); output != "worked" {
 		t.Errorf("output %q", output)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }
@@ -707,7 +734,7 @@ func TestEventsAreNumberedWithoutGaps(t *testing.T) {
 func TestATurnThatEndsBadlyIsReportedAsFailed(t *testing.T) {
 	written := run(t, harness(t, `output = "refused";`, "refusal"))
 
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
@@ -715,7 +742,7 @@ func TestATurnThatEndsBadlyIsReportedAsFailed(t *testing.T) {
 func TestATurnCutShortAtItsRequestLimitDoesNotFailTheRun(t *testing.T) {
 	written := run(t, harness(t, `output = "cut";`, "max_turn_requests"))
 
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
@@ -726,14 +753,111 @@ func TestARunStoppedFromTheConsoleFinishesAsStopped(t *testing.T) {
 	if written.done == nil {
 		t.Fatal("nothing was reported")
 	}
-	if written.done.Failed {
+	if written.done.Outcome.Failed() {
 		t.Errorf("a stopped run should not be a failure: %+v", written.done)
 	}
-	if !written.done.Stopped {
+	if written.done.Outcome != protocol.CompletionStopped {
 		t.Errorf("a stopped run should say so: %+v", written.done)
 	}
 	if len(written.typed(protocol.EventAgentStopped)) != 1 || slices.ContainsFunc(written.afterStoppedCompletion, stoppedAgent) {
 		t.Error("the journal should say that the agent was stopped, before the run completed")
+	}
+}
+
+func TestARunThatLosesItsLeaseMidTurnStopsAndReportsNothing(t *testing.T) {
+	written := run(t, stalling(t), func(o *runOptions) {
+		o.loseOnTurn = true
+		o.heartbeat = 10 * time.Millisecond
+		o.wantErr = true
+	})
+
+	if len(written.completions) > 0 {
+		t.Errorf("a run another runner holds was reported: %+v", written.completions)
+	}
+	if written.renewedAfterLoss > 0 {
+		t.Errorf("the lease was renewed %d times after it was lost", written.renewedAfterLoss)
+	}
+	if len(written.typed(protocol.EventTurnStarted)) == 0 {
+		t.Error("the agent never started its turn")
+	}
+}
+
+func TestARunStoppedWhilePreparingNeverStartsTheAgent(t *testing.T) {
+	written := run(t, harness(t, `output = "ready";`, "end_turn"), func(o *runOptions) {
+		o.stopAfter = 1
+		o.heartbeat = 10 * time.Millisecond
+		o.memoryTakes = 200 * time.Millisecond
+	})
+
+	if len(written.completions) != 1 || written.completions[0].Outcome != protocol.CompletionStopped {
+		t.Errorf("reported %+v, want one stopped", written.completions)
+	}
+	if len(written.typed(protocol.EventTurnStarted)) > 0 {
+		t.Error("the agent started a turn on a stopped run")
+	}
+	if len(written.typed(protocol.EventAgentStopped)) != 1 {
+		t.Error("the journal does not say the run was stopped")
+	}
+}
+
+func TestARunStoppedWhilePreparingIsReportedStoppedEvenIfPreparingThenFails(t *testing.T) {
+	written := run(t, harness(t, `output = "ready";`, "end_turn"), func(o *runOptions) {
+		o.stopAfter = 1
+		o.heartbeat = 10 * time.Millisecond
+		o.memoryTakes = 200 * time.Millisecond
+		o.setup = protocol.HarnessSetup{Files: []protocol.SetupFile{{Path: "../escapes", Text: "x"}}}
+		o.wantErr = true
+	})
+
+	if len(written.completions) != 1 || written.completions[0].Outcome != protocol.CompletionStopped {
+		t.Errorf("reported %+v, want one stopped", written.completions)
+	}
+	if len(written.typed(protocol.EventFailed)) > 0 || len(written.typed(protocol.EventAgentStopped)) != 1 {
+		t.Error("the journal does not say only that the run was stopped")
+	}
+}
+
+func TestARunThatLosesItsLeaseMidTurnDoesNotArchiveTheWorkspace(t *testing.T) {
+	written := run(t, stalling(t), func(o *runOptions) {
+		o.loseOnTurn = true
+		o.heartbeat = 10 * time.Millisecond
+		o.archives = newArchives(t)
+		o.resume = protocol.Resume{Key: resumeKey}
+		o.wantErr = true
+	})
+
+	if slices.Contains(written.calls, "archive") || len(written.completions) > 0 {
+		t.Errorf("a run another runner holds called %v and reported %+v", written.calls, written.completions)
+	}
+}
+
+func TestARunWhoseFailureReportIsRefusedAsTakenSaysItLostTheRun(t *testing.T) {
+	var err error
+	written := run(t, harness(t, `output = "ready";`, "end_turn"), func(o *runOptions) {
+		o.setup = protocol.HarnessSetup{Files: []protocol.SetupFile{{Path: "../escapes", Text: "x"}}}
+		o.completeErr = taken{}
+		o.returned = &err
+	})
+
+	var lost interface{ RunNoLongerLeased() bool }
+	if !errors.As(err, &lost) || len(written.typed(protocol.EventTurnStarted)) > 0 {
+		t.Errorf("a run taken while it reported its failure returned %v", err)
+	}
+}
+
+func TestARunThatLosesItsLeaseWhilePreparingNeverStartsTheAgent(t *testing.T) {
+	written := run(t, harness(t, `output = "ready";`, "end_turn"), func(o *runOptions) {
+		o.lostAfter = 1
+		o.heartbeat = 10 * time.Millisecond
+		o.memoryTakes = 200 * time.Millisecond
+		o.wantErr = true
+	})
+
+	if len(written.completions) > 0 {
+		t.Errorf("a run another runner holds was reported: %+v", written.completions)
+	}
+	if len(written.typed(protocol.EventTurnStarted)) > 0 {
+		t.Error("the agent started a turn on a run another runner holds")
 	}
 }
 
@@ -745,7 +869,7 @@ func TestASteeredTurnIsTakenUpNotFailed(t *testing.T) {
 			}
 		})
 
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Fatalf("a steered run should finish, not fail: %+v", written.done)
 	}
 	if len(written.acked) == 0 {
@@ -767,7 +891,7 @@ func TestARunThatCannotStartIsStillReported(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected the run to fail")
 	}
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
@@ -784,7 +908,7 @@ func TestARunWithoutItsLocalProxyFailsBeforeTheAgentStarts(t *testing.T) {
 		Unready:   errors.New("the local proxy did not open"),
 	})
 
-	if err == nil || written.done == nil || !written.done.Failed || !written.done.SetupFailed {
+	if err == nil || written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed {
 		t.Fatalf("completion %+v: %v", written.done, err)
 	}
 	if !strings.Contains(written.done.Message, "the local proxy did not open") {
@@ -792,6 +916,24 @@ func TestARunWithoutItsLocalProxyFailsBeforeTheAgentStarts(t *testing.T) {
 	}
 	if agentOutput(t, written) != "" {
 		t.Error("the agent started")
+	}
+}
+
+func TestASetupFailureReportedAfterTheRunWasTakenEndsQuietly(t *testing.T) {
+	written := &journal{completeErr: taken{}}
+	err := session.Execute(context.Background(), protocol.Run{
+		ID:   "run_1",
+		Spec: protocol.Spec{Command: protocol.Command{Executable: harness(t, `output = "went out";`, "end_turn")}},
+	}, session.Options{
+		Workspace: t.TempDir(),
+		Journal:   written,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Unready:   errors.New("the local proxy did not open"),
+	})
+
+	var lost interface{ RunNoLongerLeased() bool }
+	if !errors.As(err, &lost) || agentOutput(t, written) != "" {
+		t.Errorf("a run taken before it reported its setup failure returned %v", err)
 	}
 }
 
@@ -1055,7 +1197,7 @@ func TestARunWhoseAttachmentCannotBeFetchedFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "fetch attachment att_gone") {
 		t.Fatalf("expected the fetch to fail the run, got %v", err)
 	}
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 	if output := agentOutput(t, written); output != "" {
@@ -1100,7 +1242,7 @@ func TestMessagesAreAcknowledgedEvenWhenTheirAttachmentIsNot(t *testing.T) {
 	if len(written.acked) != 1 || written.acked[0] != 2 {
 		t.Errorf("acknowledged %v, wanted [2]", written.acked)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Errorf("completion %+v", written.done)
 	}
 }
@@ -1373,7 +1515,7 @@ func TestAMessageIsSentAgainWhereTheHarnessLetsItGoUnread(t *testing.T) {
 		}
 	})
 
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Fatalf("the run should finish: %+v", written.done)
 	}
 
@@ -1416,7 +1558,7 @@ func TestAHarnessFileOutsideTheStateDirectoryFailsTheRun(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "escapes the state directory") {
 		t.Fatalf("expected the file to fail the run, got %v", err)
 	}
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 	if output := agentOutput(t, written); output != "" {
@@ -1504,7 +1646,7 @@ func TestAPermissionIsAnsweredAsTheControlPlaneDecides(t *testing.T) {
 		if got := refusedCalls(t, written); !slices.Equal(got, expected.refused) {
 			t.Errorf("%s: journalled refusals %v, wanted %v", expected.name, got, expected.refused)
 		}
-		if written.done == nil || written.done.Failed {
+		if written.done == nil || written.done.Outcome.Failed() {
 			t.Errorf("%s: completion %+v", expected.name, written.done)
 		}
 		if expected.asked == 0 {
@@ -1555,7 +1697,7 @@ func TestAPermissionEscalatedToAPersonEndsTheTurnWhileNobodyHasAnswered(t *testi
 	if got := refusedCalls(t, written); !slices.Equal(got, []string{"toolu_1"}) {
 		t.Errorf("journalled refusals %v", got)
 	}
-	if written.done == nil || written.done.Failed || written.done.Stopped {
+	if written.done == nil || written.done.Outcome.Failed() || written.done.Outcome == protocol.CompletionStopped {
 		t.Fatalf("completion %+v", written.done)
 	}
 	if written.done.SessionID != "session_opened" {
@@ -1625,7 +1767,7 @@ func TestAFailureBeforeTheAgentIsHandedTheRunIsReportedAsSetupFailed(t *testing.
 			if err == nil {
 				t.Fatal("expected the run to fail")
 			}
-			if written.done == nil || !written.done.Failed || !written.done.SetupFailed {
+			if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed {
 				t.Fatalf("completion %+v, want it failed before the handover", written.done)
 			}
 		})
@@ -1643,7 +1785,7 @@ func TestAnAgentThatCannotStartIsNoFailureOfPreparation(t *testing.T) {
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 
-	if written.done == nil || !written.done.Failed || written.done.SetupFailed {
+	if written.done == nil || written.done.Outcome != protocol.CompletionFailed {
 		t.Fatalf("completion %+v, want a failure after the handover", written.done)
 	}
 }
@@ -1659,7 +1801,7 @@ func TestAHarnessThatCannotOpenASessionIsAFailureOfPreparation(t *testing.T) {
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 
-	if written.done == nil || !written.done.Failed || !written.done.SetupFailed {
+	if written.done == nil || written.done.Outcome != protocol.CompletionSetupFailed {
 		t.Fatalf("completion %+v, want it failed before the agent could work", written.done)
 	}
 	if !strings.HasPrefix(written.done.Message, "The runner couldn't start the agent. Error: open a session:") {
@@ -1943,7 +2085,7 @@ func TestTheRunWaitsForBackgroundWorkThatWakesTheAgent(t *testing.T) {
 func TestAFailedTurnReportsTheHarnessError(t *testing.T) {
 	written := run(t, backgrounding(t, "limited"), backgroundOptions)
 
-	if written.done == nil || !written.done.Failed || written.done.ExitCode != 1 {
+	if written.done == nil || !written.done.Outcome.Failed() || written.done.ExitCode != 1 {
 		t.Fatalf("completion %+v", written.done)
 	}
 	if written.done.Message != "You've hit your weekly limit" {
@@ -2036,7 +2178,7 @@ func TestAHarnessThatAnswersWithV1IsSpokenToInV1(t *testing.T) {
 	if len(connected) != 1 || !strings.Contains(string(connected[0].Data), `"protocol":"acp/1"`) {
 		t.Fatalf("connected %+v", connected)
 	}
-	if written.done == nil || written.done.Failed {
+	if written.done == nil || written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 }
@@ -2051,7 +2193,7 @@ func TestAnAgentThatStopsDuringTheWaitFailsTheRunAtOnce(t *testing.T) {
 	if took := time.Since(began); took > 20*time.Second {
 		t.Errorf("the run waited %s for an agent that had stopped", took)
 	}
-	if written.done == nil || !written.done.Failed {
+	if written.done == nil || !written.done.Outcome.Failed() {
 		t.Fatalf("completion %+v", written.done)
 	}
 	settled := written.typed(protocol.EventBackgroundDone)

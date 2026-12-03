@@ -130,7 +130,7 @@ const claimed = async (runId: string): Promise<string> => {
 
 const askingForReview = {
   exitCode: 0,
-  failed: false,
+  outcome: 'ended',
   handover: { next: 'review', note: 'Which queue should I drain?' },
   sessionId: 'session_1',
 };

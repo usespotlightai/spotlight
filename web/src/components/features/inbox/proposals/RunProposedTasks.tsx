@@ -1,5 +1,5 @@
 import { ListPlus } from 'lucide-react';
-import { type RefObject, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { RunProposedTasksSkeleton } from '@/components/features/inbox/proposals/RunProposedTasksSkeleton';
@@ -8,6 +8,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import { DisclosureToggle } from '@/components/shared/DisclosureToggle';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
+import { type ProposalWaits, useProposalWaits } from '@/hooks/useProposalWaits';
 import { failed, loading } from '@/lib/query';
 import {
   ofRun,
@@ -22,7 +23,7 @@ type RunProposedTasksProps = {
   teamId: string;
   taskId: string;
   runId: string;
-  awaiting?: RefObject<Set<number>>;
+  waits?: ProposalWaits;
 };
 
 export function RunProposedTasks({
@@ -30,10 +31,10 @@ export function RunProposedTasks({
   teamId,
   taskId,
   runId,
-  awaiting,
+  waits,
 }: RunProposedTasksProps) {
   const [open, setOpen] = useState(true);
-  const own = useRef(new Set<number>());
+  const own = useProposalWaits();
   const query = useTaskProposals(teamId, taskId);
   const all = query.data ?? [];
   const proposals = ofRun(all, runId);
@@ -76,7 +77,7 @@ export function RunProposedTasks({
                   entry={entry}
                   blockerTitles={waitedForIn(all, entry)}
                   replacement={replacementIn(all, entry)}
-                  awaiting={awaiting ?? own}
+                  waits={waits ?? own}
                 />
               </Dockable>
             </li>

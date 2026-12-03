@@ -1,18 +1,26 @@
 import type { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import type { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import type { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
+import type { FixProofs } from '@maintenance/application/services/fix-proofs.service';
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
+import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
 import {
   ASSIST_SESSION_SETTLED,
   type AssistSessionSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/assist-session-settled.integration-event';
+import {
+  CONFIG_PULL_REQUEST_SETTLED,
+  type ConfigPullRequestSettledIntegrationEvent,
+} from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
 import {
   LINE_CHANGED,
   type LineChangedIntegrationEvent,
@@ -21,6 +29,10 @@ import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
+import {
+  PULL_REQUEST_OPENED,
+  type PullRequestOpenedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/pull-request-opened.integration-event';
 import {
   PULL_REQUEST_PUSHED,
   type PullRequestPushedIntegrationEvent,
@@ -110,6 +122,7 @@ export const maintenanceSubscribers = (
   reactions: PatternReactions,
   erasing: EraseMaintenance,
   digesting: DigestRuns,
+  proofs: FixProofs,
 ): readonly DomainEventSubscriber[] => [
   subscribing<TaskNotedIntegrationEvent>(
     'maintenance.record-correction-from-message',
@@ -254,6 +267,29 @@ export const maintenanceSubscribers = (
       });
     },
   ),
+  subscribing<PullRequestPushedIntegrationEvent>(
+    'maintenance.judge-fix-on-pushed-head',
+    [PULL_REQUEST_PUSHED],
+    (event) =>
+      proofs.pushed({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: event.pullRequest,
+        head: event.head,
+      }),
+    { callsOut: true },
+  ),
+  subscribing<PullRequestOpenedIntegrationEvent>(
+    'maintenance.judge-fix-on-opened-pull-request',
+    [PULL_REQUEST_OPENED],
+    (event) => proofs.judgeTask(TaskId.of(event.taskId)),
+    { callsOut: true },
+  ),
+  subscribing<PatternChecked>(
+    'maintenance.judge-fix-on-history-check',
+    ['pattern.checked'],
+    (event) => proofs.judgeTask(event.fixedIn),
+    { callsOut: true },
+  ),
   subscribing<PullRequestUpdatedIntegrationEvent>(
     'maintenance.record-correction-from-revert',
     [PULL_REQUEST_UPDATED],
@@ -304,6 +340,11 @@ export const maintenanceSubscribers = (
     [SEARCH_SETTLED],
     (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
   ),
+  subscribing<ConfigPullRequestSettledIntegrationEvent>(
+    'maintenance.follow-through-on-settled-config-pull-request',
+    [CONFIG_PULL_REQUEST_SETTLED],
+    (event) => following.searchSettled(WorkspaceId.of(event.workspaceId)),
+  ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',
     [ASSIST_SESSION_SETTLED],
@@ -319,10 +360,20 @@ export const maintenanceSubscribers = (
     ['pattern.surfaced'],
     (event) => reactions.onSurfaced(event),
   ),
+  subscribing<PatternSurfaced | PatternSlotFreed>(
+    'maintenance.file-waiting-patterns-into-free-slots',
+    ['pattern.surfaced', 'pattern.slot-freed'],
+    (event) => reactions.onSlotsMayFill(event),
+  ),
   subscribing<PatternSearchEnded>(
     'maintenance.notify-ended-pattern-search',
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
+  ),
+  subscribing<PatternSearchEnded>(
+    'maintenance.withdraw-left-pattern-search',
+    ['pattern.search-ended'],
+    (event) => reactions.onSearchLeft(event),
   ),
   subscribing<PatternFixReverted>(
     'maintenance.notify-reverted-pattern-fix',
@@ -333,6 +384,17 @@ export const maintenanceSubscribers = (
     'maintenance.resolve-settled-pattern-notice',
     ['pattern.settled'],
     (event) => reactions.onSettled(event),
+  ),
+  subscribing<PatternFixJudged>(
+    'maintenance.show-fix-verdict-on-its-pull-request',
+    ['pattern.fix-judged'],
+    (event) => reactions.onFixJudged(event),
+    { callsOut: true },
+  ),
+  subscribing<PatternFixJudged>(
+    'maintenance.note-fix-verdict-on-its-task',
+    ['pattern.fix-judged'],
+    (event) => reactions.onFixVerdictChanged(event),
   ),
   subscribing<PatternReopened>(
     'maintenance.note-reopened-pattern-on-its-fix',

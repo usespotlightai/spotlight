@@ -16,10 +16,12 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchRunNotActiveError } from '@replays/domain/exceptions/search-run-not-active.error';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { searchedProposalOf } from '@replays/domain/services/searched-proposal';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
@@ -38,6 +40,7 @@ const textOf = (raw: unknown): string => (typeof raw === 'string' ? raw : '');
 interface Proposal {
   readonly name: CandidateName;
   readonly hypothesis: Hypothesis;
+  readonly hiding: readonly KeptFinding[];
   readonly validated: Extract<ValidatedCandidate, { ok: true }>;
 }
 
@@ -52,6 +55,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
     private readonly searchRuns: SearchRunDispatching,
     private readonly searches: SearchRepository,
     private readonly candidates: CandidateRepository,
+    private readonly replays: ReplayRepository,
     private readonly snapshots: LiveCandidates,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -98,8 +102,9 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       const proposal = searchedProposalOf({
         name: textOf(command.name),
         hypothesis: textOf(command.hypothesis),
-        seed: seed.block,
+        seed,
         proposed: validated,
+        askedAbout: seen.asks.map((each) => each.hypothesis.value),
       });
 
       if (!proposal.ok || !validated.ok) {
@@ -114,6 +119,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
       return await this.acceptProposal(seen, run, station, teamKey, {
         name: proposal.name,
         hypothesis: proposal.hypothesis,
+        hiding: proposal.hiding,
         validated,
       });
     } catch (error) {
@@ -196,13 +202,16 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
           }
 
           const replayId = ReplayId.of(this.ids.generate());
+          const seedRan =
+            (await this.replays.find(search.seed.replay.replayId))
+              ?.ranOriginals ?? null;
 
           await this.searches.save(
-            search.acceptProposal(run, {
-              candidateId: candidate.id,
-              name: proposal.name,
-              replayId,
-            }),
+            search.acceptProposal(
+              run,
+              { candidateId: candidate.id, name: proposal.name, replayId },
+              seedRan,
+            ),
           );
 
           return {
@@ -248,6 +257,7 @@ export class ProposeSearchCandidateHandler implements CommandHandlerPort<
         searchId: search.id,
         iteration: made.iteration,
         hypothesis: proposal.hypothesis,
+        hiding: proposal.hiding,
       },
       at: made.at,
     });

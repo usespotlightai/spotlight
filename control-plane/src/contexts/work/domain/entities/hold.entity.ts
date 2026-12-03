@@ -1,10 +1,15 @@
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { EventOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { InvalidHoldTransitionError } from '@work/domain/exceptions/invalid-hold-transition.error';
+import {
+  HOLD_LIFECYCLE,
+  type HoldStatus,
+} from '@work/domain/lifecycles/hold.lifecycle';
 import { HoldRights, type HoldViewer } from '@work/domain/services/hold-rights';
 import type { ChatId } from '@work/domain/value-objects/chat-id.vo';
 import type { HoldEnd } from '@work/domain/value-objects/hold-end';
@@ -205,8 +210,12 @@ export class Hold {
     return this.state.toHeads;
   }
 
+  get status(): HoldStatus {
+    return this.state.endedAt === null ? 'open' : 'ended';
+  }
+
   get open(): boolean {
-    return this.state.endedAt === null;
+    return this.status === 'open';
   }
 
   countsTurn(runId: RunId): boolean {
@@ -230,7 +239,7 @@ export class Hold {
   }
 
   withTurn(runId: RunId): Hold {
-    this.assertOpen('take a turn');
+    HOLD_LIFECYCLE.next('takeTurn', this.status);
 
     if (this.state.chat) {
       throw new InvalidHoldTransitionError(
@@ -246,11 +255,11 @@ export class Hold {
 
     return this.countsTurn(runId)
       ? this
-      : this.with({ turns: [...this.state.turns, runId] });
+      : this.moved('takeTurn', { turns: [...this.state.turns, runId] });
   }
 
   holdingMoveTo(to: StationId): Hold {
-    this.assertOpen('hold a move');
+    HOLD_LIFECYCLE.next('holdMove', this.status);
 
     if (to.equals(this.state.stationId)) {
       throw new InvalidHoldTransitionError(
@@ -258,7 +267,7 @@ export class Hold {
       );
     }
 
-    return this.with({ heldMove: to });
+    return this.moved('holdMove', { heldMove: to });
   }
 
   ended(input: {
@@ -267,7 +276,7 @@ export class Hold {
     turnHeads: readonly TurnHeads[];
     at: Date;
   }): Hold {
-    this.assertOpen('end');
+    HOLD_LIFECYCLE.next('end', this.status);
 
     if (input.at.getTime() < this.state.startedAt.getTime()) {
       throw new InvalidHoldTransitionError('cannot end before it started');
@@ -286,7 +295,7 @@ export class Hold {
       input.turnHeads.filter((each) => each.runId.equals(run)),
     );
 
-    return this.with({
+    return this.moved('end', {
       end: input.end,
       verdict,
       fromHeads: firstPerCheckout(inOrder.flatMap((each) => each.started)),
@@ -300,13 +309,15 @@ export class Hold {
     return this.state.id.equals(other.state.id);
   }
 
-  private assertOpen(doing: string): void {
-    if (!this.open) {
-      throw new InvalidHoldTransitionError(`that has ended cannot ${doing}`);
-    }
-  }
+  private moved(
+    event: EventOf<typeof HOLD_LIFECYCLE>,
+    part: Partial<HoldState>,
+  ): Hold {
+    const to = HOLD_LIFECYCLE.next(event, this.status);
+    const next = Hold.rehydrate({ ...this.state, ...part });
 
-  private with(part: Partial<HoldState>): Hold {
-    return Hold.rehydrate({ ...this.state, ...part });
+    HOLD_LIFECYCLE.arrived(event, to, next.status);
+
+    return next;
   }
 }

@@ -9,6 +9,11 @@ import {
   RUN_JOURNALS,
   type RunJournalsPort,
 } from '@runs/application/ports/run-journals.port';
+import {
+  RUN_USAGES,
+  type RunUsageFacts,
+  type RunUsageReaderPort,
+} from '@runs/application/ports/run-usage-reader.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -16,11 +21,27 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   RecordedTaskAttempt,
+  RunMeasures,
   TaskAttemptsPage,
   TaskRunTrailsPort,
 } from '@work/application/ports/task-run-trails.port';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+
+const measuresOf = (usage: RunUsageFacts): RunMeasures =>
+  usage.known
+    ? {
+        contextTokens: usage.contextTokens,
+        contextWindow: usage.contextWindow,
+        contextOverflowed: usage.contextOverflowed,
+        cost: usage.totalCost && { ...usage.totalCost },
+      }
+    : {
+        contextTokens: null,
+        contextWindow: null,
+        contextOverflowed: false,
+        cost: null,
+      };
 
 const TASK_RUN = and(
   eq(dispatch.kind, 'task'),
@@ -34,6 +55,7 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
   constructor(
     @Inject(DRIZZLE) private readonly db: DrizzleDatabase,
     @Inject(RUN_JOURNALS) private readonly journals: RunJournalsPort,
+    @Inject(RUN_USAGES) private readonly usages: RunUsageReaderPort,
   ) {}
 
   async recordedAttemptOf(
@@ -75,6 +97,16 @@ export class DrizzleTaskRunTrails implements TaskRunTrailsPort {
 
   recordedAttemptsOf(runIds: readonly RunId[]): Promise<RecordedAttempt[]> {
     return this.journals.recordedAttemptsOf(runIds);
+  }
+
+  async measuresOf(
+    runIds: readonly RunId[],
+  ): Promise<ReadonlyMap<string, RunMeasures>> {
+    const usages = await this.usages.forRuns(runIds);
+
+    return new Map(
+      [...usages.entries()].map(([runId, usage]) => [runId, measuresOf(usage)]),
+    );
   }
 
   async recordedTaskAttemptsSince(

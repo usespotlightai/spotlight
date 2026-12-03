@@ -15,6 +15,7 @@ import { ReplayStopRequested } from '@replays/domain/events/replay-stop-requeste
 import { ReplayStopped } from '@replays/domain/events/replay-stopped.event';
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import { ReplayEndedError } from '@replays/domain/exceptions/replay-ended.error';
+import { REPLAY_LIFECYCLE } from '@replays/domain/lifecycles/replay.lifecycle';
 import { VALID_BASELINE_STATES } from '@replays/domain/services/baseline';
 import type { Scoring } from '@replays/domain/services/entry-result';
 import type {
@@ -49,10 +50,9 @@ import {
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { ReplayStartDetail } from '@replays/domain/value-objects/replay-start-detail.vo';
-import {
-  DISPATCHING_REPLAY_STATES,
-  type ReplayEndState,
-  type ReplayState,
+import type {
+  ReplayEndState,
+  ReplayState,
 } from '@replays/domain/value-objects/replay-state';
 import {
   haltingCause,
@@ -112,6 +112,8 @@ const ENDED_EARLY = [
 ] as const satisfies readonly ReplayState[];
 
 const PAIRING_STATE = 'finished' satisfies ReplayState;
+
+const PAIRED_REPEATS = 2;
 
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
@@ -365,7 +367,7 @@ export class Replay extends EventRecorder {
   }
 
   static rehydrate(state: State): Replay {
-    const ended = !DISPATCHING_REPLAY_STATES.includes(state.state);
+    const ended = REPLAY_LIFECYCLE.isTerminal(state.state);
     const consistent =
       state.entries.length > 0 &&
       isValidRepeatCount(state.repeats) &&
@@ -687,6 +689,14 @@ export class Replay extends EventRecorder {
       .map((each) => each.original);
   }
 
+  get ranOriginals(): readonly RunId[] {
+    const ran = this.state.entries.filter((each) => each.end !== null);
+
+    return this.originals.filter((original) =>
+      ran.some((each) => each.original.equals(original)),
+    );
+  }
+
   get spent(): Money {
     return spentIn(
       spendOf(this.state.entries.map((each) => each.spent)),
@@ -731,6 +741,7 @@ export class Replay extends EventRecorder {
         reasons: each.reasons,
         measures: each.measures && {
           steps: each.measures.steps,
+          errors: each.measures.errors,
           ms: each.measures.ms,
           harnessCost: each.measures.harnessCost,
           meteredCalls: each.measures.metered.calls,
@@ -782,11 +793,13 @@ export class Replay extends EventRecorder {
       : this.spent;
   }
 
+  get measuredRuns(): number {
+    return this.state.entries.filter((each) => each.runSpent !== null).length;
+  }
+
   /** Projects each run in flight, and one more, at the mean cost so far; no bound before a run is measured. */
   private fitsAnotherRun(inFlight: number): boolean {
-    const measured = this.state.entries.filter(
-      (each) => each.runSpent !== null,
-    ).length;
+    const measured = this.measuredRuns;
     const charged = this.charged;
 
     return (
@@ -810,7 +823,7 @@ export class Replay extends EventRecorder {
   }
 
   get isDispatching(): boolean {
-    return DISPATCHING_REPLAY_STATES.includes(this.state.state);
+    return !REPLAY_LIFECYCLE.isTerminal(this.state.state);
   }
 
   get isStoppable(): boolean {
@@ -837,29 +850,61 @@ export class Replay extends EventRecorder {
       : DispatchPool.ofTeam(this.state.station.teamId);
   }
 
+  // The first two repeats of each task go out together, so a replay that its
+  // ceiling stops early still pairs the tasks it reached.
+  private get inDispatchOrder(): readonly ReplayEntry[] {
+    const order = new Map(
+      this.originals.map((each, at) => [each.value, at] as const),
+    );
+    const keyOf = (entry: ReplayEntry): readonly number[] => [
+      entry.repeat <= PAIRED_REPEATS ? 0 : entry.repeat,
+      order.get(entry.original.value) ?? 0,
+      entry.repeat,
+    ];
+
+    return [...this.state.entries].sort((one, other) => {
+      const [a, b] = [keyOf(one), keyOf(other)];
+
+      return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    });
+  }
+
   reserving(slots: readonly number[], runIds: () => RunId): Replay {
-    if (!this.isDispatching || slots.length === 0) {
+    if (
+      !REPLAY_LIFECYCLE.can('reserve', this.state.state) ||
+      slots.length === 0
+    ) {
       return this;
     }
 
     const free = [...slots];
     let occupying = this.occupying.length;
-    const entries = this.state.entries.map((each) => {
+    const picked = new Map<number, number>();
+
+    for (const each of this.inDispatchOrder) {
       const slot =
         each.isWaiting && this.fitsAnotherRun(occupying)
           ? free.shift()
           : undefined;
 
-      if (slot === undefined) {
-        return each;
+      if (slot !== undefined) {
+        occupying += 1;
+        picked.set(each.position, slot);
       }
-      occupying += 1;
-      return each.reserved(runIds(), slot);
+    }
+
+    const entries = this.state.entries.map((each) => {
+      const slot = picked.get(each.position);
+
+      return slot === undefined ? each : each.reserved(runIds(), slot);
     });
 
     return free.length === slots.length
       ? this
-      : this.with({ entries, state: 'running' });
+      : this.with({
+          entries,
+          state: REPLAY_LIFECYCLE.next('reserve', this.state.state),
+        });
   }
 
   confirm(
@@ -991,7 +1036,9 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
     const stopped = this.with({
-      state: this.isDispatching ? 'stopped' : this.state.state,
+      state: REPLAY_LIFECYCLE.can('stop', this.state.state)
+        ? REPLAY_LIFECYCLE.next('stop', this.state.state)
+        : this.state.state,
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
@@ -1148,7 +1195,7 @@ export class Replay extends EventRecorder {
         !this.fitsAnotherRun(0));
 
     if (
-      !this.isDispatching ||
+      !REPLAY_LIFECYCLE.can('reachCeiling', this.state.state) ||
       !reached ||
       this.state.entries.every((each) => each.hasEnded)
     ) {
@@ -1157,7 +1204,7 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
     const over = this.with({
-      state: 'ceiling-reached',
+      state: REPLAY_LIFECYCLE.next('reachCeiling', this.state.state),
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
@@ -1172,7 +1219,7 @@ export class Replay extends EventRecorder {
 
   private finishedAt(at: Date): Replay {
     if (
-      !this.isDispatching ||
+      !REPLAY_LIFECYCLE.can('finish', this.state.state) ||
       !this.state.entries.every(
         (each) => each.hasEnded && each.concludedFor(this.scoring),
       )
@@ -1180,7 +1227,10 @@ export class Replay extends EventRecorder {
       return this;
     }
 
-    const finished = this.with({ state: 'finished', endedAt: at });
+    const finished = this.with({
+      state: REPLAY_LIFECYCLE.next('finish', this.state.state),
+      endedAt: at,
+    });
 
     finished.record(this.endedAs('finished'));
 

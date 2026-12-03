@@ -237,7 +237,7 @@ describe('runner pools (e2e)', () => {
       http()
         .post(`/api/runs/${runId}/completion`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ exitCode: 0, failed: false }),
+        .send({ exitCode: 0, outcome: 'ended' }),
   });
 
   beforeAll(async () => {
@@ -411,6 +411,24 @@ describe('runner pools (e2e)', () => {
       await claimWith(token).expect(204);
 
       expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(E2E_LONG_POLL_MS);
+    });
+
+    it('hands a host a waiting check before a run queued earlier, so queued runs cannot starve checks', async () => {
+      const token = tokenOf('d');
+      await create({ key: 'ephemeral', token }).expect(201);
+      await heartbeat(token).expect(200);
+      const runId = await queue();
+      const stackId = await awaitingCheck(db, workspaceId, []);
+
+      const first = await claimWith(token).expect(200);
+      const second = await claimWith(token).expect(200);
+
+      expect(first.body).toMatchObject({
+        work: { kind: 'check', check: { stackId } },
+      });
+      expect(second.body).toMatchObject({
+        work: { kind: 'run', run: { id: runId } },
+      });
     });
 
     it('rotates its token in place: the pool keeps its id, the old token stops working at once, and a claimed run finishes', async () => {

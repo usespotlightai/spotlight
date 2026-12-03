@@ -8,7 +8,7 @@ import type {
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 
-export class RunningSearchResponseDto {
+export class StationRunningSearchResponseDto {
   @ApiProperty()
   readonly searchId: string;
 
@@ -82,11 +82,11 @@ export class RunningReplayCheckResponseDto {
 
 export class StationRunningReplaysResponseDto {
   @ApiProperty({
-    type: RunningSearchResponseDto,
+    type: StationRunningSearchResponseDto,
     nullable: true,
     description: 'The station’s search while it runs; none when none runs',
   })
-  readonly search: RunningSearchResponseDto | null;
+  readonly search: StationRunningSearchResponseDto | null;
 
   @ApiProperty({
     type: [RunningReplayCheckResponseDto],
@@ -97,7 +97,7 @@ export class StationRunningReplaysResponseDto {
 
   constructor(running: StationRunningReplaysDto) {
     this.search = running.search
-      ? new RunningSearchResponseDto(running.search)
+      ? new StationRunningSearchResponseDto(running.search)
       : null;
     this.checks = running.checks.map(
       (each) => new RunningReplayCheckResponseDto(each),

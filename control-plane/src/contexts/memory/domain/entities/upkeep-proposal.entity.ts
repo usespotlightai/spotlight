@@ -1,5 +1,6 @@
 import { InvalidMemoryError } from '@memory/domain/exceptions/invalid-memory.error';
 import { MemoryAlreadyDecidedError } from '@memory/domain/exceptions/memory-already-decided.error';
+import { UPKEEP_PROPOSAL_LIFECYCLE } from '@memory/domain/lifecycles/upkeep-proposal.lifecycle';
 import type { MemoryBody } from '@memory/domain/value-objects/memory-body';
 import type { MemoryDecision } from '@memory/domain/value-objects/memory-decision.vo';
 import type { MemoryId } from '@memory/domain/value-objects/memory-id.vo';
@@ -153,39 +154,45 @@ export class UpkeepProposal {
   }
 
   approve(decision: MemoryDecision): UpkeepProposal {
-    this.assertPending();
-
-    return new UpkeepProposal({ ...this.s, state: 'approved', decision });
+    return this.decided('approve', decision);
   }
 
   reject(decision: MemoryDecision): UpkeepProposal {
-    this.assertPending();
-
-    return new UpkeepProposal({ ...this.s, state: 'rejected', decision });
+    return this.decided('reject', decision);
   }
 
   applied(): UpkeepProposal {
-    return this.settledApproval('applied');
+    return this.settledApproval('apply');
   }
 
   lapse(): UpkeepProposal {
-    return this.settledApproval('lapsed');
+    return this.settledApproval('lapse');
   }
 
-  private settledApproval(state: 'applied' | 'lapsed'): UpkeepProposal {
-    if (this.s.state !== 'approved') {
-      throw new InconsistentStateError(
-        'memory upkeep proposal',
-        `is ${state} only once approved, and is ${this.s.state}`,
-      );
-    }
+  private decided(
+    event: 'approve' | 'reject',
+    decision: MemoryDecision,
+  ): UpkeepProposal {
+    const state = UPKEEP_PROPOSAL_LIFECYCLE.next(
+      event,
+      this.s.state,
+      () => new MemoryAlreadyDecidedError(this.s.id.value, this.s.state),
+    );
+
+    return new UpkeepProposal({ ...this.s, state, decision });
+  }
+
+  private settledApproval(event: 'apply' | 'lapse'): UpkeepProposal {
+    const state = UPKEEP_PROPOSAL_LIFECYCLE.next(
+      event,
+      this.s.state,
+      ({ from }) =>
+        new InconsistentStateError(
+          'memory upkeep proposal',
+          `is ${UPKEEP_PROPOSAL_LIFECYCLE.transitions[event].to} only once approved, and is ${from}`,
+        ),
+    );
 
     return new UpkeepProposal({ ...this.s, state });
-  }
-
-  private assertPending(): void {
-    if (!this.pending) {
-      throw new MemoryAlreadyDecidedError(this.s.id.value, this.s.state);
-    }
   }
 }

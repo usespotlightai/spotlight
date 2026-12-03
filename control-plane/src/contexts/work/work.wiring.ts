@@ -434,7 +434,10 @@ import {
   TASK_DRAFT_STATES,
   type TaskDraftStatesPort,
 } from '@work/application/ports/task-draft-states.port';
-import { TASK_HISTORY } from '@work/application/ports/task-history.port';
+import {
+  TASK_HISTORY,
+  type TaskHistoryPort,
+} from '@work/application/ports/task-history.port';
 import {
   TASK_LINKS,
   type TaskLinksPort,
@@ -456,6 +459,7 @@ import {
 import { TASK_PROPOSAL_READER } from '@work/application/ports/task-proposal-reader.port';
 import { TASK_PULL_REQUEST_SUMMARIES } from '@work/application/ports/task-pull-request-summaries.port';
 import { TASK_READER } from '@work/application/ports/task-reader.port';
+import { TASK_RUN_OUTPUTS } from '@work/application/ports/task-run-outputs.port';
 import { TASK_RUN_TRAILS } from '@work/application/ports/task-run-trails.port';
 import {
   TASK_VIEWS,
@@ -608,6 +612,7 @@ import { ChatTaskProposer } from '@work/application/services/chat-task-proposer'
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
 import { CiSetups } from '@work/application/services/ci-setups.service';
+import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
 import { CreateTask } from '@work/application/services/create-task';
@@ -663,6 +668,7 @@ import { StationTrials } from '@work/application/services/station-trials.service
 import { TakeTurn } from '@work/application/services/take-turn.service';
 import { TaskNotesFromHooks } from '@work/application/services/task-notes-from-hooks.service';
 import { TaskProposalDecisions } from '@work/application/services/task-proposal-decisions';
+import { TaskRunOutputs } from '@work/application/services/task-run-outputs.service';
 import { TaskRunProposer } from '@work/application/services/task-run-proposer';
 import { TaskRunStartGate } from '@work/application/services/task-run-start-gate.service';
 import { TaskViews } from '@work/application/services/task-views.service';
@@ -918,6 +924,15 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: ClaimEvidence,
+    inject: [RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new ClaimEvidence(journals, readings),
+  },
+
+  {
     provide: TakeTurn,
     inject: [
       RUN_TURNS,
@@ -933,6 +948,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       RUN_JOURNAL_READINGS,
       ResumeTaskRun,
       LineResuming,
+      ClaimEvidence,
     ],
     useFactory: (
       turns: RunTurnsPort,
@@ -948,6 +964,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       readings: RunJournalReadingsPort,
       resuming: ResumeTaskRun,
       lineResuming: LineResuming,
+      claims: ClaimEvidence,
     ) =>
       new TakeTurn(
         turns,
@@ -963,6 +980,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         readings,
         resuming,
         lineResuming,
+        claims,
       ),
   },
 
@@ -2114,6 +2132,17 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: STATION_HISTORY, useExisting: StationRunHistories },
 
   {
+    provide: TASK_RUN_OUTPUTS,
+    inject: [TASK_HISTORY, RUN_FACTS, RUN_JOURNAL_READER, RUN_JOURNAL_READINGS],
+    useFactory: (
+      history: TaskHistoryPort,
+      facts: RunFactsPort,
+      journals: RunJournalReaderPort,
+      readings: RunJournalReadingsPort,
+    ) => new TaskRunOutputs(history, facts, journals, readings),
+  },
+
+  {
     provide: TouchedFiles,
     inject: [
       RUN_JOURNAL_READER,
@@ -2255,7 +2284,14 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       projections.register(workProjections(taskSandbox));
       subscribers.register([
         ...workSubscribers({
-          handOver: new HandOver(tasks, lines, routing, journals, readings),
+          handOver: new HandOver(
+            tasks,
+            lines,
+            routing,
+            journals,
+            readings,
+            new ClaimEvidence(journals, readings),
+          ),
           answeredRuns: new TakeUpAnsweredRun(
             tasks,
             dispatches,

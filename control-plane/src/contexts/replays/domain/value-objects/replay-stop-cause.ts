@@ -7,6 +7,7 @@ export const REPLAY_STOP_CAUSES = [
   'search-ended',
   'stale',
   'check-failed',
+  'requested',
 ] as const;
 
 export type ReplayStopCause = (typeof REPLAY_STOP_CAUSES)[number];

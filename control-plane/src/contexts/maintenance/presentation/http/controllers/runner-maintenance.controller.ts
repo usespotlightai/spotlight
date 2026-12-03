@@ -1,5 +1,6 @@
 import {
   RecordHistoryCheckCommand,
+  type CheckedCommitReport,
   type ReportedCheck,
 } from '@maintenance/application/commands/record-history-check.command';
 import type { CheckCorrectionsDto } from '@maintenance/application/dto/maintenance.dto';
@@ -39,6 +40,20 @@ import { MachineOnly } from '@platform/http/decorators/machine-only.decorator';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
+
+const commitOf = (raw: unknown): CheckedCommitReport => {
+  if (
+    !isRecord(raw) ||
+    typeof raw.repository !== 'string' ||
+    typeof raw.commit !== 'string'
+  ) {
+    throw new UnprocessableEntityException(
+      'Each commit names its repository and the commit',
+    );
+  }
+
+  return { repository: raw.repository, commit: raw.commit };
+};
 
 const reportedOf = (raw: unknown): ReportedCheck => {
   const outcome = isRecord(raw)
@@ -129,6 +144,7 @@ export class RunnerMaintenanceController {
           runnerId,
           typeof body?.command === 'string' ? body.command : '',
           results,
+          Array.isArray(body?.commits) ? body.commits.map(commitOf) : [],
         ),
       ),
     );

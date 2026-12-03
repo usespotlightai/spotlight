@@ -3,6 +3,7 @@ import type {
   CorrectionRateChangeResponseDto,
   CorrectionResponseDto,
   FilePatternRequestDto,
+  FixProofResponseDto,
   GroupingSpendResponseDto,
   LineMaintenanceResponseDto,
   PatternFromCorrectionsDetailResponseDto,
@@ -476,3 +477,38 @@ export const addressedWordsOf = (
   tail: `No one has corrected the same mistake on the ${counted(addressed.tasksSince, 'task', 'tasks')} merged since.`,
   check: 'removed the cause before you file it.',
 });
+
+export type FixProofTone = FixProofResponseDto['conclusion'];
+
+export type FixProofView = {
+  readonly key: string;
+  readonly tone: FixProofTone;
+  readonly pullRequest: string;
+  readonly title: string;
+  readonly summary: string;
+};
+
+const PROOF_TONE_WORDS: Record<FixProofTone, string> = {
+  success: 'Shown to remove the cause',
+  failure: 'Not shown to remove the cause',
+  neutral: 'Not shown either way',
+};
+
+export const fixProofToneOf = (tone: FixProofTone): string =>
+  PROOF_TONE_WORDS[tone];
+
+const pullRequestNumberOf = (url: string): string => {
+  const found = /\/pull\/(\d+)/.exec(url);
+
+  return found ? `#${found[1]}` : url;
+};
+
+// Spotlight's verdict on the head of each open pull request of the fix, as GitHub shows it in the check "Spotlight: fix removes the cause".
+export const fixProofsOf = (pattern: Pattern): readonly FixProofView[] =>
+  pattern.fixProofs.map((each) => ({
+    key: each.pullRequest,
+    tone: each.conclusion,
+    pullRequest: pullRequestNumberOf(each.pullRequest),
+    title: each.title,
+    summary: each.summary,
+  }));

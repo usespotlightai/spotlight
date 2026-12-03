@@ -41,6 +41,7 @@ import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ReplayRunDecision } from '@replays/domain/aggregates/replay-run-decision.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { MAX_QUEUE_ATTEMPTS } from '@replays/domain/entities/replay-entry.entity';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
 import type { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
@@ -66,6 +67,7 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import {
@@ -480,6 +482,7 @@ const usageOf = (
     known: true,
     ms: 60_000,
     steps: 12,
+    errors: 1,
     changedLines: 4,
     harnessCost: 0.5,
     harnessCurrency: 'USD',
@@ -845,6 +848,7 @@ describe('DeleteReplays', () => {
       memory.setRepository,
       memory.replayRepository,
       memory.candidateRepository,
+      memory.calibrationRepository,
       TRANSACTION,
     );
 
@@ -880,6 +884,30 @@ describe('DeleteReplays', () => {
       'replay.ended',
     ]);
     expect(memory.replays.size).toBe(0);
+  });
+
+  it('deletes the replay calibrations of a deleted set', async () => {
+    const set = aSet(2);
+    await memory.calibrationRepository.add(
+      StationCalibration.measured({
+        station: STATION,
+        setId: set.id,
+        fingerprint: FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: figuresOf({
+          runs: 4,
+          succeeded: 4,
+          pairedTasks: 2,
+          discordantTasks: 0,
+        }),
+        at: NOW,
+      }),
+    );
+
+    await deleting().calibrationsOfSet(set.id);
+
+    expect(memory.calibrations.size).toBe(0);
   });
 });
 

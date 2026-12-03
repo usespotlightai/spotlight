@@ -1,6 +1,7 @@
 import type { SessionCharge } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import type { CorrectionClassification } from '@maintenance/domain/value-objects/correction-classification.vo';
 import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
+import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -25,6 +26,7 @@ interface KnownPattern {
   readonly key: string;
   readonly summary: string;
   readonly type: string;
+  readonly concerns: PatternConcern;
   readonly examples: readonly PatternExample[];
 }
 

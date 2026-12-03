@@ -10,6 +10,7 @@ import { AnswerQuestionCommand } from '@change-review/application/commands/answe
 import { DeleteReviewCommentCommand } from '@change-review/application/commands/delete-review-comment.command';
 import { DisputeDecisionCommand } from '@change-review/application/commands/dispute-decision.command';
 import { DraftReviewCommentCommand } from '@change-review/application/commands/draft-review-comment.command';
+import { DraftViewedChangeStacksCommand } from '@change-review/application/commands/draft-viewed-change-stacks.command';
 import { EditReviewCommentCommand } from '@change-review/application/commands/edit-review-comment.command';
 import { FailPushDiffCommand } from '@change-review/application/commands/fail-push-diff.command';
 import { GenerateRunChangeStackCommand } from '@change-review/application/commands/generate-run-change-stack.command';
@@ -17,6 +18,7 @@ import { AnswerQuestionHandler } from '@change-review/application/commands/handl
 import { DeleteReviewCommentHandler } from '@change-review/application/commands/handlers/delete-review-comment.handler';
 import { DisputeDecisionHandler } from '@change-review/application/commands/handlers/dispute-decision.handler';
 import { DraftReviewCommentHandler } from '@change-review/application/commands/handlers/draft-review-comment.handler';
+import { DraftViewedChangeStacksHandler } from '@change-review/application/commands/handlers/draft-viewed-change-stacks.handler';
 import { EditReviewCommentHandler } from '@change-review/application/commands/handlers/edit-review-comment.handler';
 import { FailPushDiffHandler } from '@change-review/application/commands/handlers/fail-push-diff.handler';
 import { GenerateRunChangeStackHandler } from '@change-review/application/commands/handlers/generate-run-change-stack.handler';
@@ -143,6 +145,7 @@ import { DecisionsForBriefing } from '@change-review/application/services/decisi
 import { DeliverReviews } from '@change-review/application/services/deliver-reviews.service';
 import { ExpireWaitingReviewWork } from '@change-review/application/services/expire-waiting-review-work.service';
 import { GenerateChangeStack } from '@change-review/application/services/generate-change-stack.service';
+import { HeldStacks } from '@change-review/application/services/held-stacks.service';
 import { PostChangeStackComment } from '@change-review/application/services/post-change-stack-comment.service';
 import { PostDecisionsComment } from '@change-review/application/services/post-decisions-comment.service';
 import { ProvisionReviewWork } from '@change-review/application/services/provision-review-work.service';
@@ -448,6 +451,12 @@ const adapters: Provider[] = [
 ];
 
 const services: Provider[] = [
+  {
+    provide: HeldStacks,
+    inject: [DrizzleChangeStackRepository, WORK],
+    useFactory: (stacks: DrizzleChangeStackRepository, work: WorkPort) =>
+      new HeldStacks(stacks, work),
+  },
   {
     provide: StackPushes,
     inject: [
@@ -945,6 +954,11 @@ const handlers: Provider[] = [
   ...bindCommandHandler(FailPushDiffCommand, FailPushDiffHandler, [
     StackPushes,
   ]),
+  ...bindCommandHandler(
+    DraftViewedChangeStacksCommand,
+    DraftViewedChangeStacksHandler,
+    [HeldStacks],
+  ),
   ...bindQueryHandler(ReadTaskReviewQuery, ReadTaskReviewHandler, [
     TeamWorkAccess,
     REVIEW_READER,
@@ -1036,6 +1050,7 @@ const published: Provider[] = [
       REVIEW_WORK_RUNNERS,
       StackPushes,
       WakeSessionWaits,
+      HeldStacks,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -1057,6 +1072,7 @@ const published: Provider[] = [
       runners: ReviewWorkRunnersPort,
       pushes: StackPushes,
       waking: WakeSessionWaits,
+      held: HeldStacks,
     ) => {
       types.register('change-review', CHANGE_REVIEW_PAYLOAD_TYPES);
       mappers.register(CHANGE_REVIEW_EVENT_MAPPERS);
@@ -1075,6 +1091,7 @@ const published: Provider[] = [
           runners,
           pushes,
           waking,
+          held,
         ),
       );
       return true;

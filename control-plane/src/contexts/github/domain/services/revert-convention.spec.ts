@@ -49,6 +49,55 @@ describe('revertTargetOf', () => {
     ).toEqual({ kind: 'title', title: 'Retry failed uploads' });
   });
 
+  it('names the pull request a description says it reverts by number alone, even mid-sentence', () => {
+    expect(
+      revertTargetOf({
+        title: 'Revert "docs: glossary check (#171)"',
+        body: 'Reverts #170. The placement check flags real entries.',
+        repository: API,
+      }),
+    ).toEqual({ kind: 'number', number: 170 });
+  });
+
+  it('names the pull request of the squash or merge commit that git revert quotes', () => {
+    const quoting = (quoted: string) =>
+      revertTargetOf({
+        title: `Revert "${quoted}"`,
+        body: 'This reverts commit 1a2b3c4.',
+        repository: API,
+      });
+
+    expect(quoting('docs: glossary check (#171)')).toEqual({
+      kind: 'number',
+      number: 171,
+    });
+    expect(quoting('Merge pull request #12 from acme/retry')).toEqual({
+      kind: 'number',
+      number: 12,
+    });
+    expect(quoting('Mention #171 in the docs')).toEqual({
+      kind: 'title',
+      title: 'Mention #171 in the docs',
+    });
+  });
+
+  it('takes a bare "Reverts #N" only from a pull request titled as a revert, and only as a whole reference', () => {
+    expect(
+      revertTargetOf({
+        title: 'Restore the old default',
+        body: 'Reverts #12 to the old default.',
+        repository: API,
+      }),
+    ).toBeNull();
+    expect(
+      revertTargetOf({
+        title: 'Revert "Retry failed uploads"',
+        body: "Reverts #12's behaviour.",
+        repository: API,
+      }),
+    ).toEqual({ kind: 'title', title: 'Retry failed uploads' });
+  });
+
   it('takes no ordinary pull request for a revert', () => {
     expect(
       revertTargetOf({
@@ -97,6 +146,12 @@ describe('revertReasonOf', () => {
     expect(
       reverting('It broke the nightly build.\r\nReverts acme/api#7', 'Undo'),
     ).toBe('It broke the nightly build.');
+  });
+
+  it('reads why after a "Reverts #N" that starts the sentence', () => {
+    expect(
+      reverting('Reverts #171. The placement check flags real entries.'),
+    ).toBe('The placement check flags real entries.');
   });
 
   it('reads no reason where the description only says what it reverts, or nothing', () => {

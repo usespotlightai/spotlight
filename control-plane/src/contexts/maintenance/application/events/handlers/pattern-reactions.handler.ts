@@ -1,17 +1,38 @@
+import type { FixChecksPort } from '@maintenance/application/ports/fix-checks.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { PatternNoticesPort } from '@maintenance/application/ports/pattern-notices.port';
+import type { RoutesPort } from '@maintenance/application/ports/routes.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
+import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import {
+  conclusionOf,
+  FIX_PROOF_CHECK,
+  fixProofReport,
+} from '@maintenance/domain/services/fix-proof';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
     ? `The agents were corrected for this again after the fix: ${event.summary}. The pattern is open again in Insights.`
     : `The runs after the fix still show this: ${event.summary}. The pattern is open again in Insights.`;
+
+const UNPERMITTED: ReadonlySet<number> = new Set([403, 404]);
+
+// GitHub refuses a check run with 403 or 404 when the App lacks Checks: read and write. A rate limit's 403 is retryable, so it is not one.
+const unpermitted = (error: unknown): boolean =>
+  error instanceof UpstreamError &&
+  !error.retryable &&
+  error.status !== null &&
+  UNPERMITTED.has(error.status);
 
 export class PatternReactions {
   constructor(
@@ -19,17 +40,25 @@ export class PatternReactions {
     private readonly filing: PatternFiling,
     private readonly work: WorkPort,
     private readonly lines: LinesPort,
+    private readonly checks: FixChecksPort,
+    private readonly patterns: PatternRepository,
+    private readonly routes: RoutesPort,
+    private readonly logger: LoggerPort,
   ) {}
 
-  async onSurfaced(event: PatternSurfaced): Promise<void> {
-    await this.notices.surfaced({
+  onSurfaced(event: PatternSurfaced): Promise<void> {
+    return this.notices.surfaced({
       patternId: event.patternId,
       workspaceId: event.workspaceId,
       teamId: event.teamId,
       summary: event.summary,
       evidence: event.evidence,
     });
-    await this.filing.fileAutomatically(event.patternId);
+  }
+
+  // A pattern that surfaced may go into a free slot, and a freed slot may take a waiting pattern.
+  onSlotsMayFill(event: PatternSurfaced | PatternSlotFreed): Promise<void> {
+    return this.filing.fillSlots(event.lineId);
   }
 
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {
@@ -45,6 +74,22 @@ export class PatternReactions {
       stationName: station?.name ?? null,
       reason: event.reason,
       at: event.at,
+    });
+  }
+
+  // A pattern no longer waits for the search at the station: the search stops once no station pattern of the workspace waits for it.
+  async onSearchLeft(event: PatternSearchEnded): Promise<void> {
+    const patterns = await this.patterns.ofWorkspace(event.workspaceId);
+
+    await this.routes.withdraw({
+      workspaceId: event.workspaceId,
+      stationId: event.stationId,
+      patternIds: patterns
+        .filter(
+          (each) =>
+            each.type === 'station' && !each.waitsForSearchAt(event.stationId),
+        )
+        .map((each) => each.id),
     });
   }
 
@@ -66,6 +111,43 @@ export class PatternReactions {
   async onReopened(event: PatternReopened): Promise<void> {
     if (event.fixedIn) {
       await this.work.note(event.fixedIn, reopenedNoteOf(event));
+    }
+  }
+
+  // A new verdict on the head of a maintenance fix: GitHub shows it as a check on the head, where people merge.
+  async onFixJudged(event: PatternFixJudged): Promise<void> {
+    const report = fixProofReport(event.proof, event.head);
+
+    try {
+      await this.checks.publish(event.workspaceId, event.pullRequest, {
+        name: FIX_PROOF_CHECK,
+        head: event.head,
+        conclusion: conclusionOf(event.proof.kind),
+        title: report.title,
+        summary: report.summary,
+      });
+    } catch (error) {
+      // Any other failure reaches the delivery, which tries again: the saved verdict raises no new event for this head.
+      if (!unpermitted(error)) {
+        throw error;
+      }
+
+      this.logger.warn(
+        { err: error, pullRequest: event.pullRequest, head: event.head },
+        'Spotlight could not post its check of a maintenance fix on GitHub: the App needs the repository permission Checks: read and write',
+      );
+    }
+  }
+
+  // The task notes a verdict that changed, so that a person and the reviewing station read it before the merge.
+  async onFixVerdictChanged(event: PatternFixJudged): Promise<void> {
+    const report = fixProofReport(event.proof, event.head);
+
+    if (event.before !== event.proof.kind) {
+      await this.work.note(
+        event.fixedIn,
+        `Does this fix remove the pattern’s cause? ${report.title} (${event.pullRequest}).\n\n${report.summary}`,
+      );
     }
   }
 }

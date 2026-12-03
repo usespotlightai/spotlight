@@ -4,6 +4,7 @@ import type {
   CheckCorrectionsDto,
   CorrectionDto,
   CorrectionThresholdDto,
+  FixProofDto,
   GroupingSpendDto,
   HistoryCheckDto,
   LineMaintenanceDto,
@@ -26,19 +27,23 @@ import type {
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
-import { PATTERN_STATES } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,
   type FilingBlock,
 } from '@maintenance/domain/services/filing-block';
+import { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
 import {
   CHECK_OUTCOMES,
   type CheckTally,
 } from '@maintenance/domain/value-objects/history-check';
-import { PATTERN_ROUTE_KINDS } from '@maintenance/domain/value-objects/pattern-route';
+import {
+  PATTERN_FILING_KINDS,
+  PATTERN_ROUTE_KINDS,
+} from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { CONFIG_FIX_PART_KINDS } from '@maintenance/domain/value-objects/run-config';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
@@ -89,6 +94,21 @@ class PatternSearchEndResponseDto {
   constructor(end: PatternSearchEndDto) {
     this.at = end.at;
     this.reason = end.reason;
+  }
+}
+
+class PatternSearchRefusalResponseDto {
+  @ApiProperty({ example: '2026-12-03T09:12:40.120Z' })
+  readonly at: string;
+
+  @ApiProperty({
+    example: 'Search is off for the station in the Terraform of the line.',
+  })
+  readonly reason: string;
+
+  constructor(refusal: PatternSearchEndDto) {
+    this.at = refusal.at;
+    this.reason = refusal.reason;
   }
 }
 
@@ -201,12 +221,59 @@ class PatternFixRevertResponseDto {
   }
 }
 
+class FixProofResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/api/pull/7' })
+  readonly pullRequest: string;
+
+  @ApiProperty({
+    example: '3f9c2a1b7d4e5f60718293a4b5c6d7e8f9012345',
+    description: 'The head commit the verdict is about',
+  })
+  readonly head: string;
+
+  @ApiProperty({
+    enum: FIX_PROOF_KINDS,
+    enumName: 'FixProofKind',
+    description:
+      'proved: a History check on the head caught a correction and missed none. missed, too-wide: it ran on the head and does not tell the mistake apart. not-checked: no History check ran on the head. nothing-checkable: it could check no correction. after-config-apply, after-settling: a usage pattern, shown by its detector after the merge',
+  })
+  readonly kind: FixProofDto['kind'];
+
+  @ApiProperty({
+    enum: ['success', 'failure', 'neutral'],
+    enumName: 'FixProofConclusion',
+    description: 'How the check on GitHub shows it',
+  })
+  readonly conclusion: FixProofDto['conclusion'];
+
+  @ApiProperty({
+    example: 'No History check ran on this commit',
+  })
+  readonly title: string;
+
+  @ApiProperty()
+  readonly summary: string;
+
+  @ApiProperty({ example: '2026-12-02T10:23:16.000Z' })
+  readonly at: string;
+
+  constructor(proof: FixProofDto) {
+    this.pullRequest = proof.pullRequest;
+    this.head = proof.head;
+    this.kind = proof.kind;
+    this.conclusion = proof.conclusion;
+    this.title = proof.title;
+    this.summary = proof.summary;
+    this.at = proof.at;
+  }
+}
+
 class PatternRouteResponseDto {
   @ApiProperty({
     enum: PATTERN_ROUTE_KINDS,
     enumName: 'PatternRouteKind',
     description:
-      'task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about',
+      'task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it',
   })
   readonly kind: PatternRouteDto['kind'];
 
@@ -224,11 +291,20 @@ class PatternRouteResponseDto {
   })
   readonly upkeepId: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'user_1',
+    description: 'The person who changed the station config by hand',
+  })
+  readonly by: string | null;
+
   constructor(route: PatternRouteDto) {
     this.kind = route.kind;
     this.taskId = route.taskId;
     this.memoryId = route.memoryId;
     this.upkeepId = route.upkeepId;
+    this.by = route.by;
   }
 }
 
@@ -433,6 +509,14 @@ class PatternBaseResponseDto {
   readonly searchEnd: PatternSearchEndResponseDto | null;
 
   @ApiProperty({
+    type: PatternSearchRefusalResponseDto,
+    nullable: true,
+    description:
+      'When and why the station refused the search Spotlight asked for by itself, on a line that searches by itself, while the pattern waits for the team. Spotlight asks again later',
+  })
+  readonly searchRefusal: PatternSearchRefusalResponseDto | null;
+
+  @ApiProperty({
     type: PatternConfigFixResponseDto,
     nullable: true,
     description:
@@ -448,6 +532,14 @@ class PatternBaseResponseDto {
   })
   readonly fixRevert: PatternFixRevertResponseDto | null;
 
+  @ApiProperty({
+    type: FixProofResponseDto,
+    isArray: true,
+    description:
+      'Spotlight’s verdict on the head of each open pull request of the fix: whether it shows that the fix removes the pattern’s cause. Spotlight posts the same verdict on the head as the check “Spotlight: fix removes the cause”',
+  })
+  readonly fixProofs: readonly FixProofResponseDto[];
+
   @ApiProperty({ type: String, nullable: true })
   readonly dismissedUntil: string | null;
 
@@ -460,8 +552,8 @@ class PatternBaseResponseDto {
   readonly route: PatternRouteResponseDto | null;
 
   @ApiProperty({
-    enum: PATTERN_ROUTE_KINDS,
-    enumName: 'PatternRouteKind',
+    enum: PATTERN_FILING_KINDS,
+    enumName: 'PatternFilingKind',
     description: 'Where filing it sends the fix',
   })
   readonly filesTo: PatternDto['filesTo'];
@@ -491,12 +583,18 @@ class PatternBaseResponseDto {
     this.searchEnd = pattern.searchEnd
       ? new PatternSearchEndResponseDto(pattern.searchEnd)
       : null;
+    this.searchRefusal = pattern.searchRefusal
+      ? new PatternSearchRefusalResponseDto(pattern.searchRefusal)
+      : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)
       : null;
     this.fixRevert = pattern.fixRevert
       ? new PatternFixRevertResponseDto(pattern.fixRevert)
       : null;
+    this.fixProofs = pattern.fixProofs.map(
+      (each) => new FixProofResponseDto(each),
+    );
     this.dismissedUntil = pattern.dismissedUntil;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
@@ -829,6 +927,14 @@ export class CorrectionResponseDto {
   }
 }
 
+const CONFIG_CHANGED_AT = {
+  type: String,
+  format: 'date-time',
+  nullable: true,
+  description:
+    "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
+};
+
 const FILING_BLOCK = {
   enum: [...FILING_BLOCKS, null],
   nullable: true,
@@ -848,12 +954,16 @@ export class PatternFromCorrectionsDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
+  @ApiProperty(CONFIG_CHANGED_AT)
+  readonly configChangedAt: string | null;
+
   @ApiProperty({ type: CorrectionResponseDto, isArray: true })
   readonly corrections: CorrectionResponseDto[];
 
   constructor(detail: PatternFromCorrectionsDetailDto) {
     this.pattern = new PatternFromCorrectionsResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
+    this.configChangedAt = detail.configChangedAt;
     this.corrections = detail.corrections.map(
       (each) => new CorrectionResponseDto(each),
     );
@@ -870,9 +980,13 @@ export class PatternFromUsageDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
+  @ApiProperty(CONFIG_CHANGED_AT)
+  readonly configChangedAt: string | null;
+
   constructor(detail: PatternFromUsageDetailDto) {
     this.pattern = new PatternFromUsageResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
+    this.configChangedAt = detail.configChangedAt;
   }
 }
 
@@ -1007,6 +1121,12 @@ export class LineMaintenanceResponseDto {
   })
   readonly automatic: boolean;
 
+  @ApiProperty({
+    description:
+      'Whether station patterns go to a station search without asking, under Spotlight as the asker',
+  })
+  readonly searches: boolean;
+
   @ApiProperty({ example: 2 })
   readonly maxOpen: number;
 
@@ -1044,6 +1164,7 @@ export class LineMaintenanceResponseDto {
     this.lineId = line.lineId;
     this.enabled = line.enabled;
     this.automatic = line.automatic;
+    this.searches = line.searches;
     this.maxOpen = line.maxOpen;
     this.open = line.open;
     this.station = line.station;

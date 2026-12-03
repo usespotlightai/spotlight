@@ -76,6 +76,7 @@ const using = (
     headState: vi.fn(),
     failedInSuite: vi.fn(),
     branchState: vi.fn(),
+    publish: vi.fn(),
   } satisfies CheckRunsPort;
   const tasks = partial<TaskLookupReaderPort>({
     find: vi.fn(async () =>

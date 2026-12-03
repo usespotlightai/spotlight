@@ -1,0 +1,17 @@
+ALTER TABLE "pattern" DROP CONSTRAINT "pattern_config_fix_while_fixing";--> statement-breakpoint
+ALTER TABLE "pattern" DROP CONSTRAINT "pattern_fix_revert_while_surfaced";--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_fix_pull_request" text;--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_fix_merged_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "pattern" ADD COLUMN "search_fix_verdict" jsonb;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD COLUMN "merged_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD COLUMN "applied_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD COLUMN "reverted_at" timestamp (3) with time zone;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD COLUMN "reverted_by" text;--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD COLUMN "revert_reason" text;--> statement-breakpoint
+UPDATE "config_pull_request" SET "merged_at" = "updated_at" WHERE "state" = 'merged';--> statement-breakpoint
+UPDATE "pattern" SET "fixing_since" = NULL WHERE "state" = 'fixing' AND "route_kind" = 'search';--> statement-breakpoint
+CREATE INDEX "config_pull_request_merged_line_idx" ON "config_pull_request" USING btree ("line_id") WHERE "config_pull_request"."state" = 'merged' and "config_pull_request"."reverted_at" is null;--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_search_fix_whole" CHECK (("pattern"."search_fix_pull_request" is null) = ("pattern"."search_fix_merged_at" is null) and ("pattern"."search_fix_verdict" is null or "pattern"."search_fix_pull_request" is not null));--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_config_fix_while_fixing" CHECK (("pattern"."config_fix_files" is null or "pattern"."config_fix_merged_at" is not null) and ("pattern"."config_fix_unapplied_parts" is null or ("pattern"."config_fix_unapplied_at" is not null and "pattern"."config_fix_files" is not null)) and ("pattern"."config_fix_unapplied_at" is null or "pattern"."config_fix_merged_at" is not null) and ("pattern"."config_fix_merged_at" is null or ("pattern"."config_fix_unapplied_at" is null and "pattern"."state" = 'fixing' and "pattern"."route_kind"::text in ('task', 'config', 'search')) or ("pattern"."config_fix_unapplied_at" is not null and "pattern"."state" = 'surfaced')));--> statement-breakpoint
+ALTER TABLE "pattern" ADD CONSTRAINT "pattern_fix_revert_while_surfaced" CHECK (("pattern"."fix_reverted_by" is null or "pattern"."fix_reverted_at" is not null) and ("pattern"."fix_reverted_at" is null or "pattern"."fix_reverted_by" is not null or "pattern"."fix_reverted_pull_request" is not null) and ("pattern"."fix_reverted_at" is not null or ("pattern"."fix_revert_reason" is null and "pattern"."fix_reverted_pull_request" is null)) and ("pattern"."fix_reverted_at" is null or "pattern"."state" = 'surfaced'));--> statement-breakpoint
+ALTER TABLE "config_pull_request" ADD CONSTRAINT "config_pull_request_merge_followed" CHECK (("config_pull_request"."state" = 'merged') = ("config_pull_request"."merged_at" is not null) and ("config_pull_request"."state" = 'merged' or ("config_pull_request"."applied_at" is null and "config_pull_request"."reverted_at" is null)) and ("config_pull_request"."reverted_at" is not null or ("config_pull_request"."reverted_by" is null and "config_pull_request"."revert_reason" is null)));

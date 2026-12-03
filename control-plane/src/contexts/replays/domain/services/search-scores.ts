@@ -3,7 +3,12 @@ import {
   type GainEstimate,
   type GainSignificance,
   gainBetween,
+  pairedTasksBetween,
 } from '@replays/domain/services/gain-estimate';
+import {
+  type ObservabilityCheck,
+  observabilityOf,
+} from '@replays/domain/services/observability-guard';
 import {
   type PairTally,
   pairTallyOf,
@@ -19,7 +24,11 @@ import {
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import type {
+  EntryOutcome,
+  ReplayOutcome,
+} from '@replays/domain/value-objects/replay-outcome.vo';
+import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 interface CandidateScores {
@@ -27,10 +36,14 @@ interface CandidateScores {
   readonly searchedGain: GainEstimate | null;
   readonly heldOutGain: GainEstimate | null;
   readonly searchedPairs: PairTally | null;
+  // The tasks it and the live config both scored, searched and held out.
+  readonly searchedTasks: number;
+  readonly heldOutTasks: number;
   readonly heldOutPairs: PairTally | null;
   readonly searchedSignificance: GainSignificance | null;
   readonly heldOutSignificance: GainSignificance | null;
   readonly regressions: SearchRegressions;
+  readonly observability: ObservabilityCheck | null;
   readonly replayId: ReplayId;
   readonly heldOutReplayId: ReplayId | null;
   readonly seed: boolean;
@@ -50,6 +63,7 @@ interface SearchedReplay {
 }
 
 export interface ScoredSearch {
+  readonly objective: SearchObjective;
   readonly budget: { readonly ceiling: { readonly currency: string } };
   readonly seed: SearchedReplay;
   readonly proposals: readonly SearchedReplay[];
@@ -107,8 +121,25 @@ export const scoredOn = (
   };
 };
 
+const entriesOn = (
+  replay: ReplayOutcome | null,
+  runs: readonly RunId[],
+): readonly EntryOutcome[] =>
+  replay?.entries.filter((each) =>
+    runs.some((run) => run.equals(each.original)),
+  ) ?? [];
+
 const finished = (replay: ReplayOutcome | null): boolean =>
   replay?.current === 'finished';
+
+const comparableSeed = (seed: ReplayOutcome | null): boolean =>
+  finished(seed) || seed?.current === 'ceiling-reached';
+
+const pairedOn = (
+  replay: ReplayOutcome | null,
+  seed: ReplayOutcome | null,
+  runSubset: readonly RunId[],
+): number => (replay && seed ? pairedTasksBetween(replay, seed, runSubset) : 0);
 
 const pairsOf = (
   replay: ReplayOutcome | null,
@@ -124,7 +155,9 @@ export const scoresOf = (
   const gains = searchGainsOf(search, replays, minGain);
   const found = (id: ReplayId): ReplayOutcome | null =>
     replays.find((each) => each.id.equals(id)) ?? null;
-  const seedReplay = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seedReplay =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
   const seedSearched = scoredOn(
     seedReplay,
     search.split.searchedRuns,
@@ -139,9 +172,12 @@ export const scoresOf = (
       heldOutGain: null,
       searchedPairs: null,
       heldOutPairs: null,
+      searchedTasks: 0,
+      heldOutTasks: 0,
       searchedSignificance: null,
       heldOutSignificance: null,
       regressions: NO_REGRESSIONS,
+      observability: null,
       replayId: search.seed.replay.replayId,
       heldOutReplayId: null,
       seed: true,
@@ -149,8 +185,8 @@ export const scoresOf = (
       searchScore: seedSearched.score,
       searchInterval: seedSearched.interval,
       searchScored: seedSearched.scored,
-      heldOutScore: finished(seedReplay) ? seedHeldOut.score : null,
-      heldOutInterval: finished(seedReplay) ? seedHeldOut.interval : null,
+      heldOutScore: comparableSeed(seedReplay) ? seedHeldOut.score : null,
+      heldOutInterval: comparableSeed(seedReplay) ? seedHeldOut.interval : null,
       costPerRun: seedSearched.costPerRun,
       spent: seedReplay?.spent ?? Money.none(currency),
     },
@@ -179,10 +215,31 @@ export const scoresOf = (
         searchedGain: gain?.searched ?? null,
         heldOutGain: gain?.heldOut ?? null,
         searchedPairs: pairsOf(searchReplay, search.split.searchedRuns),
+        searchedTasks: pairedOn(
+          searchReplay,
+          seedReplay,
+          search.split.searchedRuns,
+        ),
+        heldOutTasks: pairedOn(
+          heldOutReplay,
+          seedReplay,
+          search.split.heldOutRuns,
+        ),
         heldOutPairs: pairsOf(heldOutReplay, search.split.heldOutRuns),
         searchedSignificance: gain?.searched?.significance ?? null,
         heldOutSignificance: gain?.heldOut?.significance ?? null,
         regressions: gain?.regressions ?? NO_REGRESSIONS,
+        observability: observabilityOf({
+          candidate: [
+            ...entriesOn(searchReplay, search.split.searchedRuns),
+            ...entriesOn(heldOutReplay, search.split.heldOutRuns),
+          ],
+          seed: entriesOn(seedReplay, [
+            ...search.split.searchedRuns,
+            ...search.split.heldOutRuns,
+          ]),
+          objective: search.objective,
+        }),
         replayId: proposal.replay.replayId,
         heldOutReplayId: heldOutId,
         seed: false,
@@ -240,7 +297,9 @@ const searchGainsOf = (
 ): ReadonlyMap<string, SearchGains> => {
   const found = (id: ReplayId | null | undefined): ReplayOutcome | null =>
     (id && replays.find((each) => each.id.equals(id))) || null;
-  const seed = found(search.seed.replay.replayId);
+  const reached = found(search.seed.replay.replayId);
+  const seed =
+    reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
 
   return new Map(
     search.proposals.map((proposal) => {
@@ -250,13 +309,13 @@ const searchGainsOf = (
           each.candidateId.equals(proposal.candidateId),
         )?.replay.replayId,
       );
-      const heldOutComparable = finished(heldOutReplay) && finished(seed);
+      const heldOutComparable = finished(heldOutReplay) && comparableSeed(seed);
       const searched = compareWithSeed(
         searchReplay,
         seed,
         {
           gain: finished(searchReplay),
-          regressions: finished(searchReplay) && finished(seed),
+          regressions: finished(searchReplay) && comparableSeed(seed),
         },
         search.split.searchedRuns,
         minGain,

@@ -52,7 +52,7 @@ func live(t *testing.T, name, briefing string, wait time.Duration) *journal {
 			t.Logf("%s %s %s", kind, event.Message, event.Data)
 		}
 	}
-	t.Logf("handover %+v failed=%v", written.done.Handover, written.done.Failed)
+	t.Logf("handover %+v failed=%v", written.done.Handover, written.done.Outcome.Failed())
 	return written
 }
 

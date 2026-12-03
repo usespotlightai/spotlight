@@ -1,5 +1,7 @@
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
+import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
+import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
 import type {
@@ -39,6 +41,7 @@ import { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayBaselineRequested } from '@replays/domain/events/replay-baseline-requested.event';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
+import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import {
   aSet,
@@ -957,6 +960,101 @@ describe('StartReplayCheckHandler', () => {
       outcome: 'forbidden',
       act: 'plan',
     });
+  });
+});
+
+describe('StopReplayCheckHandler', () => {
+  const stop = (id: string, mayPlan: boolean | null = true) =>
+    new StopReplayCheckHandler(
+      accessFor(memory, suppliers, mayPlan),
+      checks,
+      memory.replayRepository,
+      evaluations(),
+      CLOCK,
+      TRANSACTION,
+    ).execute(new StopReplayCheckCommand('team_1', id, ACTOR));
+
+  const replayOf = (id: string | null) =>
+    present(memory.replays.get(present(id)));
+
+  it('stops a running check’s replay and the baseline it started, leaving it undecided because someone asked, and records who', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+    await startingBaselines();
+    const baseline = present((await read(id)).baselineReplayId);
+
+    expect(await stop(id)).toEqual({ outcome: 'updated', id });
+
+    expect(replayOf(ownReplayOf(id).value).stoppedBecause).toBe('requested');
+    expect(replayOf(baseline).stoppedBecause).toBe('requested');
+    expect(await read(id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: {
+        state: 'stopped',
+        stoppedBecause: 'requested',
+        progress: { runsPlanned: 3, runsEnded: 3, runsInFlight: 0 },
+      },
+      baseline: { state: 'stopped', stoppedBecause: 'requested' },
+    });
+
+    const requested = memory.events.filter(
+      (each) => each instanceof ReplayCheckStopRequested,
+    );
+    expect(requested).toHaveLength(1);
+    expect(requested[0]?.change.by.actor).toBe(ACTOR);
+  });
+
+  it('keeps a baseline another running check still measures against', async () => {
+    keptAtStation();
+    const one = idOf(await start());
+    suppliers.configs.validate = async (_line, _station, block) => ({
+      ok: true,
+      fingerprint: PLANNED,
+      hashes: StationHashes.of({
+        behaviour: '5'.repeat(64),
+        scoring: '6'.repeat(64),
+      }),
+      liveHashes: LIVE_HASHES,
+      scoring: CHECKED,
+      changedFrom: StationChanges.none(LIVE_FINGERPRINT),
+      ...dependingOn(block),
+      block: StationBlock.of(block),
+    });
+    const two = idOf(await start({ ...PLAN, prompt: 'Build it twice.' }));
+    await startingBaselines();
+    const baseline = present((await read(one)).baselineReplayId);
+
+    await stop(one);
+
+    expect(replayOf(baseline).current).toBe('queued');
+    expect((await read(one)).undecidedBecause).toBe('stopped');
+    expect((await read(two)).result).toBe('running');
+  });
+
+  it('stops waiting for a baseline that has not come', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+
+    await stop(id);
+
+    expect(checkOf(id).baseline).toBe('unavailable');
+    expect((await read(id)).result).toBe('undecided');
+  });
+
+  it('lets only those who may plan stop a check, and refuses one that has ended', async () => {
+    keptAtStation();
+    const id = idOf(await start());
+
+    expect(await stop(id, false)).toEqual({
+      outcome: 'forbidden',
+      act: 'plan',
+    });
+    expect(await errorOf(stop(id, null))).toBe('not-found');
+
+    await stop(id);
+
+    expect(await errorOf(stop(id))).toBe('conflict');
   });
 });
 

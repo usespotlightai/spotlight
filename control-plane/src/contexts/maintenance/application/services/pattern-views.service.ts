@@ -16,10 +16,12 @@ import {
   addressedOf,
   addressedOfEach,
 } from '@maintenance/application/services/addressed-patterns';
+import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   type CorrectionEvidence,
   type Pattern,
+  type PatternFixRevert,
   READY_AT,
   RESOLVED_AFTER_MS,
   type UsageEvidence,
@@ -27,11 +29,16 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
   filingBlockOf,
 } from '@maintenance/domain/services/filing-block';
+import {
+  conclusionOf,
+  fixProofReport,
+} from '@maintenance/domain/services/fix-proof';
 import {
   DAY_MS,
   everyRunCountsAt,
@@ -45,6 +52,22 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+// An apply that undid a config change names no revert, so the link is the change it undid.
+const revertLinkOf = (
+  revert: PatternFixRevert,
+): { pullRequest: string; number: number | null } => {
+  const link = revert.by ?? revert.fix;
+
+  if (!link) {
+    throw new InconsistentStateError(
+      'pattern',
+      'names neither the revert nor the fix',
+    );
+  }
+
+  return { pullRequest: link.value, number: link.number };
+};
 
 const findingOf = (finding: UsageFinding): UsageFindingDto => ({
   proposal: finding.proposal,
@@ -123,6 +146,7 @@ export class PatternViews {
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly work: WorkPort,
+    private readonly configs: StationConfigChecks,
     private readonly clock: ClockPort,
   ) {}
 
@@ -144,12 +168,14 @@ export class PatternViews {
     const now = this.clock.now();
     const { evidence } = pattern;
     const filingBlock = await this.filingBlockOf(pattern, now);
+    const configChangedAt = iso(await this.configChangedAt(pattern, now));
 
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
         pattern: this.fromUsageOf(pattern, evidence, now),
         filingBlock,
+        configChangedAt,
       };
     }
 
@@ -171,6 +197,7 @@ export class PatternViews {
         await addressedOf(this.work, pattern),
       ),
       filingBlock,
+      configChangedAt,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -187,6 +214,25 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
+  }
+
+  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
+  private async configChangedAt(
+    pattern: Pattern,
+    now: Date,
+  ): Promise<Date | null> {
+    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
+      return null;
+    }
+
+    const change = await this.configs.changedSince(
+      pattern,
+      pattern.lastSeenAt,
+      now,
+      CONFIG_FIX_RUNS,
+    );
+
+    return change.kind === 'changed' ? change.at : null;
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {
@@ -318,6 +364,12 @@ export class PatternViews {
             reason: pattern.searchEnd.reason,
           }
         : null,
+      searchRefusal: pattern.searchRefusal
+        ? {
+            at: pattern.searchRefusal.at.toISOString(),
+            reason: pattern.searchRefusal.reason,
+          }
+        : null,
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),
@@ -333,13 +385,20 @@ export class PatternViews {
       fixRevert: pattern.fixRevert
         ? {
             at: pattern.fixRevert.at.toISOString(),
-            pullRequest: pattern.fixRevert.by.value,
-            number: pattern.fixRevert.by.number,
+            ...revertLinkOf(pattern.fixRevert),
             reason: pattern.fixRevert.reason,
             fix: pattern.fixRevert.fix?.value ?? null,
             fixNumber: pattern.fixRevert.fix?.number ?? null,
           }
         : null,
+      fixProofs: pattern.fixProofs.map((each) => ({
+        pullRequest: each.pullRequest,
+        head: each.head,
+        kind: each.proof.kind,
+        conclusion: conclusionOf(each.proof.kind),
+        ...fixProofReport(each.proof, each.head),
+        at: each.at.toISOString(),
+      })),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       route: route
         ? {
@@ -350,6 +409,7 @@ export class PatternViews {
                 ? route.memoryId
                 : null,
             upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
+            by: route.kind === 'config' ? route.by.value : null,
           }
         : null,
       filesTo: pattern.filesTo,

@@ -1,11 +1,9 @@
+import { CHANGE_STACK_STATES } from '@change-review/domain/lifecycles/change-stack.lifecycle';
+import { ANSWER_GRADINGS } from '@change-review/domain/lifecycles/question-answer.lifecycle';
 import type { SkipCode } from '@change-review/domain/value-objects/stack-check.vo';
 import type { StackFailure } from '@change-review/domain/value-objects/stack-progress.vo';
 
-export const CHANGE_STACK_STATE_NAMES = [
-  'generating',
-  'ready',
-  'failed',
-] as const;
+export const CHANGE_STACK_STATE_NAMES = CHANGE_STACK_STATES;
 
 export const STACK_CHECK_STATUS_NAMES = [
   'waiting',
@@ -21,7 +19,7 @@ export const ANSWER_VERDICT_NAMES = [
   'missed',
 ] as const;
 
-export const ANSWER_GRADING_NAMES = ['pending', 'graded', 'failed'] as const;
+export const ANSWER_GRADING_NAMES = ANSWER_GRADINGS;
 
 export const LAYER_REVISION_STATUS_NAMES = [
   'unchanged',

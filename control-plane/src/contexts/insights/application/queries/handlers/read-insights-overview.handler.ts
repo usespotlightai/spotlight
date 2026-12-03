@@ -9,6 +9,7 @@ import type { InsightsReaderPort } from '@insights/application/ports/insights-re
 import type { PeoplePort } from '@insights/application/ports/people.port';
 import type { ReadInsightsOverviewQuery } from '@insights/application/queries/read-insights-overview.query';
 import type { TeamScopes } from '@insights/application/services/team-scopes.service';
+import { purposeSlicesFrom } from '@insights/domain/services/cost-breakdown';
 import {
   dailyOutputFrom,
   outputCurrencyOf,
@@ -72,6 +73,7 @@ export class ReadInsightsOverviewHandler implements QueryHandlerPort<
         output: output.map(dayOutputDtoOf),
         outputCurrency: currency.currency,
         outputMixedCurrencies: currency.mixedCurrencies,
+        spendByPurpose: purposeSlicesFrom(headline.spend, counts.sources),
         worthImproving: stationsWorthImprovingFrom(
           counts.stations,
           counts.failingBefore,

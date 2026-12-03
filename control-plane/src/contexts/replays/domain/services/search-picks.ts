@@ -1,3 +1,5 @@
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { leftToAPerson } from '@replays/domain/services/hiding-checks';
 import { overfitOf } from '@replays/domain/services/overfit';
 import {
   isCheaperAtParity,
@@ -6,6 +8,7 @@ import {
 import { exceedsRegressionLimit } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type {
@@ -18,12 +21,18 @@ type Scored = SearchScores['candidates'][number];
 
 export interface PickConstraints {
   readonly rejected: readonly CandidateId[];
+  // What each candidate's hiding checks kept.
+  readonly hiding: readonly {
+    readonly candidateId: CandidateId;
+    readonly findings: readonly KeptFinding[];
+  }[];
   readonly pullRequestOpen: boolean;
   readonly stationGone: boolean;
 }
 
 export const NO_CONSTRAINTS: PickConstraints = {
   rejected: [],
+  hiding: [],
   pullRequestOpen: false,
   stationGone: false,
 };
@@ -33,6 +42,7 @@ const declineOf = (
   seed: Scored,
   objective: SearchObjective,
   threshold: ReplayThreshold | null,
+  hiding: PickConstraints['hiding'],
 ): SearchPickDecline | null => {
   if (objective === 'success' && candidate.heldOutSignificance !== 'better') {
     return 'no-held-out-gain';
@@ -53,8 +63,40 @@ const declineOf = (
   if (overfitOf(candidate.searchedGain, candidate.heldOutGain) !== null) {
     return 'likely-overfit';
   }
+  const findings =
+    hiding.find((each) => each.candidateId.equals(candidate.candidateId))
+      ?.findings ?? [];
+
+  if (leftToAPerson(findings, candidate.observability)) {
+    return 'needs-a-person';
+  }
 
   return null;
+};
+
+const UNMEASURED: readonly SearchPickDecline[] = [
+  'no-candidate',
+  'no-held-out-gain',
+  'not-cheaper',
+  'likely-overfit',
+];
+
+// A candidate counts by its held-out comparison once held out, else by its searched one.
+export const comparedOn = (candidate: Scored): number =>
+  candidate.heldOutReplayId ? candidate.heldOutTasks : candidate.searchedTasks;
+
+// Not doing better says nothing when no candidate was compared on as many tasks as the gate needs.
+const declinedFor = (
+  scores: SearchScores,
+  reason: SearchPickDecline,
+): SearchPick => {
+  const compared = Math.max(0, ...scores.candidates.map(comparedOn));
+
+  return UNMEASURED.includes(reason) &&
+    scores.candidates.length > 0 &&
+    compared < MIN_PAIRED_TASKS
+    ? { outcome: 'declined', reason: 'inconclusive', compared }
+    : { outcome: 'declined', reason };
 };
 
 export const autoPickOf = (
@@ -76,11 +118,13 @@ export const autoPickOf = (
   const top = firstOf(ranked) ?? firstOf(heldOut);
 
   if (top === undefined) {
-    return { outcome: 'declined', reason: 'no-candidate' };
+    return declinedFor(scores, 'no-candidate');
   }
 
   const passing = ranked.filter(
-    (each) => declineOf(each, scores.seed, objective, threshold) === null,
+    (each) =>
+      declineOf(each, scores.seed, objective, threshold, constraints.hiding) ===
+      null,
   );
   const fresh = passing.find(
     (each) =>
@@ -96,11 +140,11 @@ export const autoPickOf = (
     return { outcome: 'picked', candidateId: fresh.candidateId };
   }
 
-  return {
-    outcome: 'declined',
-    reason:
-      passing.length > 0
-        ? 'rejected-before'
-        : (declineOf(top, scores.seed, objective, threshold) ?? 'no-candidate'),
-  };
+  return passing.length > 0
+    ? { outcome: 'declined', reason: 'rejected-before' }
+    : declinedFor(
+        scores,
+        declineOf(top, scores.seed, objective, threshold, constraints.hiding) ??
+          'no-candidate',
+      );
 };

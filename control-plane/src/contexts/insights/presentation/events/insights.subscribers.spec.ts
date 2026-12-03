@@ -1,6 +1,7 @@
 import { StationAlertStatesInMemory } from '@insights/alerts.fake-spec';
 import { chatsInMemory } from '@insights/application/ports/chats.fake-spec';
 import { deletionsInMemory } from '@insights/application/ports/deletions.fake-spec';
+import { teamRunSpendInMemory } from '@insights/application/ports/team-run-spend.fake-spec';
 import type { EndedRun } from '@insights/application/ports/work.port';
 import { AlertInbox } from '@insights/application/services/alert-inbox.service';
 import { DeleteInsights } from '@insights/application/services/delete-insights.service';
@@ -19,6 +20,7 @@ import { RecordStationPass } from '@insights/application/services/record-station
 import { RecordSupersededRun } from '@insights/application/services/record-superseded-run.service';
 import { RecordTaskAction } from '@insights/application/services/record-task-action.service';
 import { RecordTaskFailure } from '@insights/application/services/record-task-failure.service';
+import { RecordTeamRunSpend } from '@insights/application/services/record-team-run-spend.service';
 import { WatchStations } from '@insights/application/services/watch-stations.service';
 import {
   ConfigChangeOutcomeCommentsInMemory,
@@ -141,6 +143,7 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
   const taskActions = new TaskActionsInMemory();
   const failures = new TaskFailuresInMemory();
   const chats = chatsInMemory();
+  const teamRunSpend = teamRunSpendInMemory();
   const pullRequests = new PullRequestRecordsInMemory();
   const shapes = new TaskChangeShapesInMemory();
   const deletions = deletionsInMemory();
@@ -182,6 +185,7 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
         pullRequests,
         alertStates,
         chats,
+        teamRunSpend,
         outcomes: new ConfigChangeOutcomesInMemory(),
         outcomeComments: new ConfigChangeOutcomeCommentsInMemory(),
       },
@@ -217,6 +221,17 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
     ),
     chatting: new RecordChat(chats, deletions, inTransaction),
     spendingInChats: new RecordChatSpend(WORK, chats, deletions, inTransaction),
+    spendingForTeams: new RecordTeamRunSpend(
+      {
+        sourceOf: async (requester) =>
+          requester.owner === 'assist'
+            ? 'assist.change-review.change-stack'
+            : `${requester.owner}.${requester.kind}`,
+      },
+      teamRunSpend,
+      deletions,
+      inTransaction,
+    ),
     recording: new RecordPullRequests(
       pullRequests,
       new FactRecorder(deletions),
@@ -279,6 +294,7 @@ const subscribed = (alerts: readonly AlertRule[] | null = null) => {
     taskActions,
     failures,
     chats,
+    teamRunSpend,
     pullRequests,
     shapes,
     alertStates,
@@ -754,6 +770,105 @@ describe('insightsSubscribers', () => {
         spentAt: anOutboxRecord().recordedAt,
       },
     ]);
+  });
+
+  it('keeps what the runs Spotlight ran for a team cost, by where they came from, as of their latest attempt', async () => {
+    const subscriber = subscribed();
+    const measured = (harnessCost: number) => ({
+      known: true,
+      ms: 60_000,
+      steps: 3,
+      errors: 0,
+      changedLines: 0,
+      contextTokens: null,
+      contextWindow: null,
+      harnessCost,
+      harnessCurrency: 'USD',
+      spentCosts: [{ amount: harnessCost, currency: 'USD' }],
+      unpricedCalls: 0,
+      inputTokens: null,
+      outputTokens: null,
+      cacheReadTokens: null,
+      cacheWriteTokens: null,
+      servers: [],
+      skillsRead: [],
+      metered: { calls: 0, inputTokens: 0, outputTokens: 0, cost: null },
+    });
+    const usage = (
+      runId: string,
+      owner: string,
+      kind: string,
+      team: string | null,
+      attempt: number,
+      cost: number,
+    ) => ({
+      kind: RUN_USAGE_RECORDED,
+      runId,
+      workspaceId: 'ws_1',
+      requester: { owner, kind, id: `${kind}_1`, token: null, team },
+      listed: false,
+      attempt,
+      usage: measured(cost),
+    });
+
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_stack', 'assist', 'session', 'team_1', 2, 0.08),
+    );
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_stack', 'assist', 'session', 'team_1', 1, 0.05),
+    );
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_replay', 'replays', 'replay', 'team_1', 1, 0.2),
+    );
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_task', 'work', 'task', 'team_1', 1, 0.4),
+    );
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_teamless', 'replays', 'replay', null, 1, 0.1),
+    );
+
+    expect(
+      [...subscriber.teamRunSpend.spending.values()].map((each) => ({
+        runId: each.runId.value,
+        teamId: each.teamId.value,
+        source: each.source,
+        attempt: each.attempt,
+        harnessSpend: each.harnessSpend,
+      })),
+    ).toEqual([
+      {
+        runId: 'run_stack',
+        teamId: 'team_1',
+        source: 'assist.change-review.change-stack',
+        attempt: 2,
+        harnessSpend: { amount: 0.08, currency: 'USD' },
+      },
+      {
+        runId: 'run_replay',
+        teamId: 'team_1',
+        source: 'replays.replay',
+        attempt: 1,
+        harnessSpend: { amount: 0.2, currency: 'USD' },
+      },
+    ]);
+
+    await subscriber.deliver('insights.delete-team-run-spend-of-deleted-team', {
+      kind: TEAM_DELETED,
+      workspaceId: 'ws_1',
+      teamId: 'team_1',
+      key: 'core',
+    });
+    await subscriber.deliver(
+      'insights.record-team-run-spend',
+      usage('run_late', 'replays', 'search', 'team_1', 1, 0.3),
+    );
+
+    expect(subscriber.teamRunSpend.spending.size).toBe(0);
   });
 
   it('keeps the memories a run used, received before and after it ended', async () => {
