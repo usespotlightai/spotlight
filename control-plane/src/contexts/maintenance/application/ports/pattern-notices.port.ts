@@ -35,9 +35,20 @@ export interface FixRevertNotice {
   readonly at: Date;
 }
 
+// The pattern came back more often after its search's config change merged: Spotlight suggests reverting it, and never reverts it by itself.
+export interface RevertSuggestion {
+  readonly patternId: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly pullRequest: PullRequestUrl;
+  readonly before: string;
+  readonly after: string;
+}
+
 export interface PatternNoticesPort {
   surfaced(notice: PatternNotice): Promise<void>;
   searchEnded(notice: SearchEndNotice): Promise<void>;
   fixReverted(notice: FixRevertNotice): Promise<void>;
+  revertSuggested(notice: RevertSuggestion): Promise<void>;
   settled(patternId: PatternId, teamId: TeamId): Promise<void>;
 }

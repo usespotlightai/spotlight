@@ -4,6 +4,7 @@ import { StationSearchRequests } from '@replays/application/services/station-sea
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -92,6 +93,7 @@ const progressOf = (
     partial<ConfigPullRequestRepository>({
       forCandidate: async () => pullRequest,
     }),
+    partial<CanaryRepository>({ ofPullRequest: async () => [] }),
     partial<ClockPort>({}),
     partial<TransactionPort>({}),
   ).progress(ASK);
@@ -152,6 +154,7 @@ describe('where a station search request is', () => {
           pullRequest: {
             state: 'open',
             url: each?.url?.value ?? null,
+            canary: null,
           },
         });
       }
@@ -174,6 +177,7 @@ describe('where a station search request is', () => {
           path: 'teams/core/delivery.tf',
           mergedAt: later(9),
           revert: null,
+          canary: null,
         },
       });
       expect(await progressOf(picked, merged.reverted(revert))).toMatchObject({
@@ -200,12 +204,24 @@ describe('where a station search request is', () => {
           state: 'closed',
           url: URL,
           reason: `A person closed the config pull request ${URL} without merging it.`,
+          canary: null,
         },
       });
       expect(await progressOf(picked, stale)).toMatchObject({
         pullRequest: {
           state: 'closed',
           reason: `The config of the station changed while the config pull request ${URL} was open, so Spotlight closed it.`,
+        },
+      });
+      expect(
+        await progressOf(
+          picked,
+          opened().closeAfterCanary(later(9)).closed(later(10)),
+        ),
+      ).toMatchObject({
+        pullRequest: {
+          state: 'closed',
+          reason: `The canary of the config pull request ${URL} did worse than the live config on the station's own tasks, so Spotlight closed it.`,
         },
       });
       expect(await progressOf(picked, pullRequest(false))).toMatchObject({
@@ -316,6 +332,7 @@ describe('withdrawing station search requests', () => {
         },
       }),
       partial<ConfigPullRequestRepository>({}),
+      partial<CanaryRepository>({}),
       {
         now: () => new Date('2026-12-03T05:00:00.000Z'),
         sleep: async () => {},

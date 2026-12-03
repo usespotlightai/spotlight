@@ -419,6 +419,11 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
             },
           }
         : null,
+    canaryVerdict: row.canaryVerdict && {
+      ...row.canaryVerdict,
+      pullRequest: PullRequestUrl.of(row.canaryVerdict.pullRequest),
+      at: new Date(row.canaryVerdict.at),
+    },
     history: {
       filed: row.filedCount,
       merged: row.mergedCount,

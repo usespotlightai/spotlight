@@ -29,8 +29,14 @@ interface StationSearchRevert {
   readonly reason: string | null;
 }
 
+// How the newest canary of the pull request ended, once it passed or failed.
+interface StationSearchCanary {
+  readonly passed: boolean;
+  readonly at: Date;
+}
+
 // The config pull request of a search's pick: still open (or not opened yet), merged into the config's file in its repository, or closed without a merge, and why.
-export type StationSearchPullRequest =
+export type StationSearchPullRequest = (
   | { readonly state: 'open'; readonly url: string | null }
   | {
       readonly state: 'merged';
@@ -44,7 +50,8 @@ export type StationSearchPullRequest =
       readonly state: 'closed';
       readonly url: string | null;
       readonly reason: string;
-    };
+    }
+) & { readonly canary: StationSearchCanary | null };
 
 // Where the newest search that took the asked candidate is: still searching or picking, proposed a config change and where its pull request is, or ended without one, and why. Gone when no search holds the candidate.
 export type StationSearchProgress =

@@ -2,6 +2,7 @@ import type { StationConfigs } from '@replays/application/services/station-confi
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
+import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -45,6 +46,19 @@ export class SearchSchedules {
     }
 
     await this.transaction.inTransaction(async () => {
+      const schedule = await this.schedules.locked(event.stationId);
+
+      if (schedule) {
+        await this.schedules.save(
+          schedule.configRejected(event.proposing, event.basedOn, event.at),
+        );
+      }
+    });
+  }
+
+  // A merged change someone undid: the station does not take that config again against the config it went back to.
+  reverted(event: ConfigPullRequestReverted): Promise<void> {
+    return this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(event.stationId);
 
       if (schedule) {

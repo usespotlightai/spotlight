@@ -14,11 +14,27 @@ import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-ch
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
+  CANARY_PATTERNS,
+  type CanaryPatternsPort,
+} from '@replays/application/ports/canary-patterns.port';
+import {
+  CANARY_STATIONS,
+  type CanaryStationsPort,
+} from '@replays/application/ports/canary-stations.port';
+import type { RunSettlementsPort } from '@replays/application/ports/run-settlements.port';
+import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import { ReadCanaries } from '@replays/application/services/read-canaries.service';
+import { StartCanary } from '@replays/application/services/start-canary.service';
+import { StationConfigs } from '@replays/application/services/station-configs.service';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
+import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
+import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import {
   PULL_REQUEST_CLOSED,
   type PullRequestClosedIntegrationEvent,
@@ -27,7 +43,14 @@ import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
-import { CLOCK } from '@shared-kernel/application/ports/clock.port';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
+import {
+  LOGGER,
+  type LoggerPort,
+} from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -35,6 +58,7 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
+import { scheduleOf } from './support/auto-searches';
 import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
@@ -243,11 +267,20 @@ const revertedOnGitHub = (number: number, revert: number, at: Date) => {
   return delivered(updated);
 };
 
+// A rejected or reverted config cools the station's searches down; each test searches afresh.
+const cooledDown = (stationId: typeof BUILD) =>
+  db
+    .update(schema.stationSearchSchedule)
+    .set({ lastRejectedAt: null })
+    .where(eq(schema.stationSearchSchedule.stationId, stationId));
+
 const searchedAndOpened = async (
   pattern: Pattern,
   stationId: typeof BUILD,
   prompt = 'Build it, draining in order.\n',
 ) => {
+  await cooledDown(stationId);
+
   const originals = [];
 
   for (let each = 0; each < 17; each += 1) {
@@ -351,6 +384,14 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       mergedAt,
       revertedBy: `https://github.com/${CONFIG}/pull/${number + 100}`,
     });
+    // The station does not take the reverted config again against the config it went back to (C1).
+    await eventually(
+      async () =>
+        (
+          await scheduleOf({ app, db, lineId: DELIVERY, stationId: BUILD })
+        )?.rejected.includes(opened.proposing ?? '') ?? false,
+      WITHIN,
+    );
   }, 300_000);
 
   it('goes back to the team with the reason once a person closes its search’s config pull request without merging it', async () => {
@@ -378,5 +419,77 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       history: { filed: 1, merged: 0, closed: 1 },
     });
     expect(surfaced.searchesAutomatically(new Date())).toBe(false);
+  }, 300_000);
+
+  it('records a failed canary of its search’s pull request as hurt at high confidence, and goes back to the team as Spotlight closes the pull request (C1)', async () => {
+    const pattern = await aSearchedPattern(BUILD);
+    const opened = await searchedAndOpened(
+      pattern,
+      BUILD,
+      'Build it, draining in canary order.\n',
+    );
+    const started = await app
+      .get(StartCanary)
+      .start(ConfigPullRequestId.of(opened.id), {
+        by: 'person',
+        userId: team.owner,
+      });
+
+    if (started.outcome !== 'started') {
+      throw new Error(`the canary did not start: ${started.reason}`);
+    }
+
+    const runs = Array.from({ length: 80 }, (_, at) => ({
+      runId: `run_${started.canary.id.value}_${at}`,
+      taskId: `task_${at}`,
+      arm: at % 2 === 0 ? ('variant' as const) : ('live' as const),
+    }));
+    const arms = new Map(runs.map((each) => [each.runId, each.arm]));
+    const settlements: RunSettlementsPort = {
+      of: async (runIds) =>
+        new Map(
+          runIds.map((runId) => [
+            runId,
+            {
+              settled: true,
+              sentBackOrHeld: arms.get(runId) === 'variant',
+              checkFailed: false,
+              cost: null,
+            },
+          ]),
+        ),
+    };
+    const reader = new ReadCanaries(
+      app.get(DrizzleCanaryRepository),
+      app.get(DrizzleConfigPullRequestRepository),
+      app.get<CanaryStationsPort>(CANARY_STATIONS),
+      app.get(StationConfigs),
+      { of: async () => runs },
+      settlements,
+      app.get(DrizzleSearchRepository),
+      app.get<CanaryPatternsPort>(CANARY_PATTERNS),
+      app.get<ClockPort>(CLOCK),
+      app.get<LoggerPort>(LOGGER),
+    );
+
+    const read = await reader.read(started.canary);
+
+    expect(read).toMatchObject({
+      current: 'failed',
+      reading: { patternFrom: 'corrections' },
+    });
+
+    const surfaced = await eventually(async () => {
+      const found = await patternOf(pattern);
+
+      return found.state === 'surfaced' ? found : null;
+    }, WITHIN);
+
+    expect(surfaced.canaryVerdict).toMatchObject({
+      pullRequest: { value: opened.url },
+      kind: 'hurt',
+      confidence: 'high',
+    });
+    expect(surfaced.searchEnd?.reason).toContain('canary');
   }, 300_000);
 });

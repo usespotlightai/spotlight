@@ -10,6 +10,7 @@ import type {
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { searchAskProgressOf } from '@replays/domain/services/search-ask-progress';
@@ -24,9 +25,13 @@ import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 // A pick whose pull request Spotlight has not opened yet reads as open.
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 const pullRequestOf = (
   pullRequest: ConfigPullRequest | null,
-): StationSearchPullRequest => {
+): DistributiveOmit<StationSearchPullRequest, 'canary'> => {
   const url = pullRequest?.url?.value ?? null;
 
   if (!pullRequest) {
@@ -85,9 +90,28 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly tests: StationChangeTests,
     private readonly searches: SearchRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
+    private readonly canaries: CanaryRepository,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
+
+  // The pull request, and its newest canary that passed or failed.
+  private async withCanary(
+    pullRequest: ConfigPullRequest | null,
+  ): Promise<StationSearchPullRequest> {
+    const concluded = pullRequest
+      ? (await this.canaries.ofPullRequest(pullRequest.id)).find(
+          (each) => each.current === 'passed' || each.current === 'failed',
+        )
+      : undefined;
+
+    return {
+      ...pullRequestOf(pullRequest),
+      canary: concluded?.end
+        ? { passed: concluded.current === 'passed', at: concluded.end.at }
+        : null,
+    };
+  }
 
   async request(
     request: StationSearchRequest,
@@ -137,7 +161,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       case 'proposed':
         return {
           state: 'proposed',
-          pullRequest: pullRequestOf(
+          pullRequest: await this.withCanary(
             await this.pullRequests.forCandidate(
               progress.searchId,
               progress.candidateId,

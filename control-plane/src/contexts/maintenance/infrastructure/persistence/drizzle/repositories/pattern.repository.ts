@@ -134,6 +134,11 @@ const columnsOf = (written: Pattern) => {
           at: written.searchFix.verdict.at.toISOString(),
         }
       : null,
+    canaryVerdict: written.canaryVerdict && {
+      ...written.canaryVerdict,
+      pullRequest: written.canaryVerdict.pullRequest.value,
+      at: written.canaryVerdict.at.toISOString(),
+    },
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
       head: each.head,

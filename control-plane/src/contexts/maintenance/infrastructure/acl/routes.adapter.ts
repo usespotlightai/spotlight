@@ -26,9 +26,20 @@ const candidateNameOf = (route: { readonly patternId: PatternId }): string =>
     .replace(/[^a-z0-9-]/g, '-')
     .slice(0, 63);
 
-const pullRequestOf = (
+const canaryOf = (
   pullRequest: StationSearchPullRequest,
-): SearchPullRequest => {
+): Pick<SearchPullRequest, 'canary'> =>
+  pullRequest.canary && nonEmpty(pullRequest.url)
+    ? {
+        canary: {
+          pullRequest: PullRequestUrl.of(pullRequest.url),
+          passed: pullRequest.canary.passed,
+          at: pullRequest.canary.at,
+        },
+      }
+    : {};
+
+const stateOf = (pullRequest: StationSearchPullRequest): SearchPullRequest => {
   switch (pullRequest.state) {
     case 'open':
       return { state: 'open' };
@@ -52,6 +63,13 @@ const pullRequestOf = (
     }
   }
 };
+
+const pullRequestOf = (
+  pullRequest: StationSearchPullRequest,
+): SearchPullRequest => ({
+  ...stateOf(pullRequest),
+  ...canaryOf(pullRequest),
+});
 
 export class Routes implements RoutesPort {
   constructor(

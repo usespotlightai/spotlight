@@ -2,6 +2,7 @@ import type {
   FixRevertNotice,
   PatternNotice,
   PatternNoticesPort,
+  RevertSuggestion,
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -109,6 +110,30 @@ export class PatternNotices implements PatternNoticesPort {
       points: [
         notice.reason ?? 'The revert does not say why.',
         'The pattern waits for the team again. File a new task, or dismiss the pattern.',
+      ],
+      autoResolve: false,
+    });
+  }
+
+  revertSuggested(notice: RevertSuggestion): Promise<void> {
+    const url = notice.pullRequest.value;
+    const number = notice.pullRequest.number;
+
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} change worse ${url}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: this.notices.allowsExternalLink(url)
+        ? { url, label: 'Open the config change' }
+        : null,
+      headline: `The config change${number === null ? '' : ` in #${number}`} looks worse: consider reverting it`,
+      points: [
+        `The pattern came back ${notice.after} in the 28 days after the merge, against ${notice.before} before it.`,
+        'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
       ],
       autoResolve: false,
     });

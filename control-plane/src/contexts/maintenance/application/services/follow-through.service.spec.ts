@@ -1000,6 +1000,46 @@ describe('following maintenance through', () => {
       });
     });
 
+    it('records a passed canary as helped and a failed one as hurt, at high confidence, before the pull request moves the pattern on', async () => {
+      const passed = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'open',
+            canary: { pullRequest: URL, passed: true, at: MERGED_AT },
+          },
+        },
+        now: MERGED_AT,
+      });
+      const failed = following({
+        patterns: [aSearchedPattern('pattern_canary', FIXED_AT)],
+        progress: {
+          state: 'proposed',
+          pullRequest: {
+            state: 'closed',
+            reason: 'The canary did worse than the live config.',
+            canary: { pullRequest: URL, passed: false, at: MERGED_AT },
+          },
+        },
+        now: MERGED_AT,
+      });
+
+      await passed.service.searchSettled(WorkspaceId.of('ws_1'));
+      await failed.service.searchSettled(WorkspaceId.of('ws_1'));
+
+      expect(passed.saved[0]?.canaryVerdict).toEqual({
+        pullRequest: URL,
+        kind: 'helped',
+        confidence: 'high',
+        at: MERGED_AT,
+      });
+      expect(failed.saved[0]).toMatchObject({
+        state: 'surfaced',
+        canaryVerdict: { kind: 'hurt', confidence: 'high' },
+      });
+    });
+
     it('sends a pattern back to the team, with the reason, once its search’s config pull request closed without a merge, and does not search again by itself', async () => {
       const reason =
         'A person closed the config pull request https://github.com/acme/config/pull/7 without merging it.';

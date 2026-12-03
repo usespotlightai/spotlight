@@ -1,3 +1,4 @@
+import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-request-failed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
@@ -28,7 +29,8 @@ const pullRequestSettled = (
     | ConfigPullRequestMerged
     | ConfigPullRequestClosed
     | ConfigPullRequestFailed
-    | ConfigPullRequestReverted,
+    | ConfigPullRequestReverted
+    | CanaryEnded,
 ): ConfigPullRequestSettledIntegrationEvent => ({
   kind: CONFIG_PULL_REQUEST_SETTLED,
   pullRequestId: event.pullRequestId.value,
@@ -57,5 +59,11 @@ export const REPLAYS_EVENT_MAPPERS = [
   mapping<ConfigPullRequestReverted>(
     'config-pull-request.reverted',
     pullRequestSettled,
+  ),
+  // A canary that passed or failed is evidence for the pattern its search was asked for.
+  mapping<CanaryEnded>('canary.ended', (event) =>
+    event.state === 'passed' || event.state === 'failed'
+      ? pullRequestSettled(event)
+      : null,
   ),
 ];

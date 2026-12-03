@@ -61,6 +61,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   searchFixPullRequest: null,
   searchFixMergedAt: null,
   searchFixVerdict: null,
+  canaryVerdict: null,
   dismissedBy: null,
   dismissedAt: null,
   dismissedUntil: null,

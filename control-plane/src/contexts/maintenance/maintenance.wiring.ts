@@ -145,6 +145,7 @@ import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
 import { AttributeCorrections } from '@maintenance/application/services/attribute-corrections.service';
+import { CanaryPatternReadings } from '@maintenance/application/services/canary-pattern-readings.service';
 import { CatchUpRunDigests } from '@maintenance/application/services/catch-up-run-digests.service';
 import { CheckedRuns } from '@maintenance/application/services/checked-runs.service';
 import { DetectUsagePatterns } from '@maintenance/application/services/detect-usage-patterns.service';
@@ -182,6 +183,7 @@ import {
   type TaskGroupingRepository,
 } from '@maintenance/domain/repositories/task-grouping.repository';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
+import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canary-patterns.adapter';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
@@ -232,6 +234,7 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import {
   STATION_SEARCH_REQUESTS,
@@ -393,6 +396,18 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [PatternSignals, LOGGER],
     useFactory: (signals: PatternSignals, logger: LoggerPort) =>
       new PatternSignalRuns(signals, logger),
+  },
+  {
+    provide: CANARY_PATTERNS,
+    inject: [PATTERNS, CORRECTIONS, PatternSignals],
+    useFactory: (
+      patterns: PatternRepository,
+      corrections: CorrectionRepository,
+      signals: PatternSignals,
+    ) =>
+      new MaintenanceCanaryPatterns(
+        new CanaryPatternReadings(patterns, corrections, signals),
+      ),
   },
   {
     provide: FIX_CHECKS,

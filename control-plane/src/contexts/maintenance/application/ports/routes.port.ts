@@ -41,8 +41,15 @@ interface SearchChangeRevert {
   readonly reason: string | null;
 }
 
-// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why.
-export type SearchPullRequest =
+// How the newest canary of the pull request ended, once it passed or failed on the station's live tasks.
+interface SearchCanary {
+  readonly pullRequest: PullRequestUrl;
+  readonly passed: boolean;
+  readonly at: Date;
+}
+
+// The config pull request of the change a search proposed: open (or not opened yet), merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
+export type SearchPullRequest = (
   | { readonly state: 'open' }
   | {
       readonly state: 'merged';
@@ -52,7 +59,8 @@ export type SearchPullRequest =
       readonly mergedAt: Date;
       readonly revert: SearchChangeRevert | null;
     }
-  | { readonly state: 'closed'; readonly reason: string };
+  | { readonly state: 'closed'; readonly reason: string }
+) & { readonly canary?: SearchCanary };
 
 // Where the station search that a pattern asked for is. Ended means it ended without a config change; gone means Spotlight holds no search that took the ask.
 export type SearchProgress =

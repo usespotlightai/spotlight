@@ -444,9 +444,14 @@ export const SearchResultWording = {
       return `Spotlight could not open ${named}: ${end.failure}`;
     }
 
-    return end === 'stale'
-      ? `The config of the station changed while ${named} was open, so Spotlight closed it.`
-      : `A person closed ${named} without merging it.`;
+    switch (end) {
+      case 'stale':
+        return `The config of the station changed while ${named} was open, so Spotlight closed it.`;
+      case 'canary-failed':
+        return `The canary of ${named} did worse than the live config on the station's own tasks, so Spotlight closed it.`;
+      case 'by-person':
+        return `A person closed ${named} without merging it.`;
+    }
   },
 
   stalled(stationName: string | null, fixes: readonly string[]): NoticeWords {

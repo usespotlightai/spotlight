@@ -72,6 +72,13 @@ export interface ChangeVerdictColumn {
   readonly at: string;
 }
 
+export interface CanaryVerdictColumn {
+  readonly pullRequest: string;
+  readonly kind: 'helped' | 'hurt';
+  readonly confidence: 'high';
+  readonly at: string;
+}
+
 export interface FixProofColumn {
   readonly pullRequest: string;
   readonly head: string;
@@ -234,6 +241,7 @@ export const pattern = pgTable(
     searchFixPullRequest: text('search_fix_pull_request'),
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
+    canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),

@@ -5,6 +5,7 @@ import type { FixProofs } from '@maintenance/application/services/fix-proofs.ser
 import type { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
+import type { PatternChangeWorse } from '@maintenance/domain/events/pattern-change-worse.event';
 import type { PatternChecked } from '@maintenance/domain/events/pattern-checked.event';
 import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.event';
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
@@ -379,6 +380,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-reverted-pattern-fix',
     ['pattern.fix-reverted'],
     (event) => reactions.onFixReverted(event),
+  ),
+  subscribing<PatternChangeWorse>(
+    'maintenance.suggest-reverting-worse-change',
+    ['pattern.change-worse'],
+    (event) => reactions.onChangeWorse(event),
   ),
   subscribing<PatternSettled>(
     'maintenance.resolve-settled-pattern-notice',

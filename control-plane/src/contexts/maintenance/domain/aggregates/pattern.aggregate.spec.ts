@@ -956,6 +956,7 @@ const fieldsOf = (pattern: Pattern) => ({
   evidence: pattern.evidence,
   stage: pattern.stage,
   searchFix: pattern.searchFix,
+  canaryVerdict: pattern.canaryVerdict,
   history: pattern.history,
   version: pattern.version,
 });
@@ -2978,6 +2979,71 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
+  });
+
+  it('suggests reverting a change the pattern came back more often after, and only that', () => {
+    const worse = {
+      kind: 'worse',
+      confidence: 'medium',
+      before: { count: 1, runs: 100 },
+      after: { count: 9, runs: 100 },
+      pValue: 0.01,
+      at: at(31),
+    } as const;
+
+    expect(merged().changeJudged(worse).pullEvents()).toContainEqual(
+      expect.objectContaining({
+        kind: 'pattern.change-worse',
+        pullRequest: CONFIG_CHANGE,
+        before: '1 in 100 runs',
+        after: '9 in 100 runs',
+      }),
+    );
+    expect(
+      merged()
+        .changeJudged({ ...worse, kind: 'helped' })
+        .pullEvents()
+        .some((each) => each.kind === 'pattern.change-worse'),
+    ).toBe(false);
+  });
+
+  it('records a canary of its search’s pull request as helped or hurt at high confidence, once per pull request, until it goes to another search', () => {
+    const passed = searching().canaryConcluded({
+      pullRequest: CONFIG_CHANGE,
+      passed: true,
+      at: at(5),
+    });
+
+    expect(passed.canaryVerdict).toEqual({
+      pullRequest: CONFIG_CHANGE,
+      kind: 'helped',
+      confidence: 'high',
+      at: at(5),
+    });
+    expect(
+      passed.canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(6),
+      }),
+    ).toBe(passed);
+    expect(
+      searching().canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: false,
+        at: at(6),
+      }).canaryVerdict?.kind,
+    ).toBe('hurt');
+    expect(Pattern.rehydrate(fieldsOf(passed)).canaryVerdict).toEqual(
+      passed.canaryVerdict,
+    );
+    expect(
+      surfacedStation().canaryConcluded({
+        pullRequest: CONFIG_CHANGE,
+        passed: true,
+        at: at(5),
+      }).canaryVerdict,
+    ).toBeNull();
   });
 
   it('keeps one before/after verdict on its change, across a reopen and a hand fix, until it goes to another search', () => {

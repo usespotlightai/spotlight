@@ -20,6 +20,10 @@ import {
   type CanaryNoticesPort,
 } from '@replays/application/ports/canary-notices.port';
 import {
+  CANARY_PATTERNS,
+  type CanaryPatternsPort,
+} from '@replays/application/ports/canary-patterns.port';
+import {
   CANARY_RUNS,
   type CanaryRunsPort,
 } from '@replays/application/ports/canary-runs.port';
@@ -46,6 +50,7 @@ import { ReadCanaryQuery } from '@replays/application/queries/read-canary.query'
 import { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
 import { ReadCanaries } from '@replays/application/services/read-canaries.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import { StartCanary } from '@replays/application/services/start-canary.service';
 import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { CanaryNotices } from '@replays/infrastructure/acl/canary-notices.adapter';
@@ -55,6 +60,7 @@ import { InsightsRunSettlements } from '@replays/infrastructure/acl/run-settleme
 import { DrizzleCanaryRepository } from '@replays/infrastructure/persistence/drizzle/repositories/canary.repository';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleConfigPullRequestRepository } from '@replays/infrastructure/persistence/drizzle/repositories/config-pull-request.repository';
+import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { canarySubscribers } from '@replays/presentation/events/canary.subscribers';
 import { CanariesController } from '@replays/presentation/http/controllers/canaries.controller';
 import {
@@ -155,6 +161,8 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       CANARY_RUNS,
       RUN_SETTLEMENTS,
+      DrizzleSearchRepository,
+      CANARY_PATTERNS,
       CLOCK,
       LOGGER,
     ],
@@ -165,6 +173,8 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
       configs: StationConfigs,
       runs: CanaryRunsPort,
       settlements: RunSettlementsPort,
+      searches: DrizzleSearchRepository,
+      patterns: CanaryPatternsPort,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -175,6 +185,8 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
         configs,
         runs,
         settlements,
+        searches,
+        patterns,
         clock,
         logger,
       ),
@@ -217,12 +229,13 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CANARY_EVENTS,
-    inject: [EventSubscribers, ConcludeCanaries],
+    inject: [EventSubscribers, ConcludeCanaries, SearchSchedules],
     useFactory: (
       subscribers: EventSubscribers,
       concluding: ConcludeCanaries,
+      schedules: SearchSchedules,
     ) => {
-      subscribers.register(canarySubscribers(concluding));
+      subscribers.register(canarySubscribers(concluding, schedules));
       return true;
     },
   },
