@@ -1,4 +1,6 @@
 import { ReplayEntry } from '@replays/domain/entities/replay-entry.entity';
+import { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ChangeJudgingFailed } from '@replays/domain/events/change-judging-failed.event';
 import { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
@@ -41,6 +43,7 @@ import { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-jud
 import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
@@ -112,6 +115,9 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 export const REPLAYS_PAYLOAD_TYPES = [
+  CanaryStarted,
+  CanaryEnded,
+  CanaryId,
   ChangeJudgingRound,
   SideBySideJudgingRound,
   ChangeJudged,

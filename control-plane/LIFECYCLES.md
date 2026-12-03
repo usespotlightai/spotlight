@@ -268,6 +268,23 @@ stateDiagram-v2
   lapsed --> [*]
 ```
 
+## replays: canary
+
+`CANARY_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/canary.lifecycle.ts`. Terminal: `passed`, `failed`, `inconclusive`, `stopped`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> running
+  running --> passed: pass
+  running --> failed: fail
+  running --> inconclusive: runOut
+  running --> stopped: stop
+  passed --> [*]
+  failed --> [*]
+  inconclusive --> [*]
+  stopped --> [*]
+```
+
 ## replays: change judging
 
 `CHANGE_JUDGING_LIFECYCLE` in `src/contexts/replays/domain/lifecycles/change-judging.lifecycle.ts`. Terminal: `failed`.
@@ -292,6 +309,7 @@ stateDiagram-v2
   opening --> opened: open
   opening --> failed: fail
   opened --> closing: closeAsStale
+  opened --> closing: closeAfterCanary
   closing --> closed: close
   closing --> closed: giveUpClosing
   opened --> closed: closeOnHost

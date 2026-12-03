@@ -11,6 +11,7 @@ export const CONFIG_PULL_REQUEST_LIFECYCLE = lifecycle(
       open: { from: ['opening'], to: 'opened' },
       fail: { from: ['opening'], to: 'failed' },
       closeAsStale: { from: ['opened'], to: 'closing' },
+      closeAfterCanary: { from: ['opened'], to: 'closing' },
       close: { from: ['closing'], to: 'closed' },
       giveUpClosing: { from: ['closing'], to: 'closed' },
       closeOnHost: { from: ['opened', 'closing'], to: 'closed' },

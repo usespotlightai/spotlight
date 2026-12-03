@@ -33,6 +33,7 @@ import { TASK_VIEWS } from '@work/application/ports/task-views.port';
 import { TRACE_SCOPES } from '@work/application/ports/trace-scopes.port';
 import { TRIAL_START_HOOKS } from '@work/application/ports/trial-start-hooks.port';
 import { TRIALABLE_RUNS } from '@work/application/ports/trialable-runs.port';
+import { VARIANT_RUNS } from '@work/application/ports/variant-runs.port';
 import { WORK_RUN_LOOKUP } from '@work/application/ports/work-run-lookup.port';
 import { WORK_TASK_LOOKUP } from '@work/application/ports/work-task-lookup.port';
 import { WORK_STARTUP } from '@work/work.startup';
@@ -62,6 +63,7 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     MEMBER_INBOXES,
     NOTICES,
     STATION_RUNS,
+    VARIANT_RUNS,
     RUN_TOOL_USES,
     CHAT_RUNS,
     RUN_EVIDENCE,

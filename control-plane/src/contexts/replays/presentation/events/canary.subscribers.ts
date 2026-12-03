@@ -1,0 +1,64 @@
+import type { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
+import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
+import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
+import {
+  REVIEW_SUBMITTED,
+  type ReviewSubmittedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/review-submitted.integration-event';
+import {
+  TEAM_DELETED,
+  type TeamDeletedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/team-deleted.integration-event';
+import {
+  type DomainEventSubscriber,
+  subscribing,
+} from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+export const canarySubscribers = (
+  concluding: ConcludeCanaries,
+): readonly DomainEventSubscriber[] => [
+  subscribing<CanaryEnded>(
+    'replays.conclude-ended-canary',
+    ['canary.ended'],
+    (event) => concluding.ended(event),
+    { callsOut: true },
+  ),
+  subscribing<ConfigPullRequestMerged>(
+    'replays.end-canary-of-merged-config-pull-request',
+    ['config-pull-request.merged'],
+    (event) => concluding.pullRequestEnded(event.pullRequestId, true),
+  ),
+  subscribing<ConfigPullRequestClosed>(
+    'replays.end-canary-of-closed-config-pull-request',
+    ['config-pull-request.closed'],
+    (event) => concluding.pullRequestEnded(event.pullRequestId, false),
+  ),
+  subscribing<ReviewSubmittedIntegrationEvent>(
+    'replays.start-canary-of-approved-config-pull-request',
+    [REVIEW_SUBMITTED],
+    async (event) => {
+      if (event.state !== 'approved') {
+        return;
+      }
+
+      await concluding.reviewApproved({
+        workspaceId: WorkspaceId.of(event.workspaceId),
+        pullRequest: PullRequestUrl.of(event.pullRequest),
+        login: event.login,
+        byBot: event.byBot,
+        outside: event.outside,
+      });
+    },
+    { callsOut: true },
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
+    'replays.delete-canaries-of-deleted-team',
+    [TEAM_DELETED],
+    (event) => concluding.ofTeam(TeamId.of(event.teamId)),
+    { callsOut: true },
+  ),
+];

@@ -142,6 +142,7 @@ const setUp = (
         statusOf: vi.fn(),
         mergeabilityOf: vi.fn(),
         close: vi.fn(),
+        merge: vi.fn(),
         retarget: vi.fn(),
         comment: vi.fn(),
         changedOn: vi.fn(),

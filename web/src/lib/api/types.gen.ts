@@ -9880,9 +9880,9 @@ export type CandidatePullRequestResponseDto = {
    */
   state: 'opening' | 'opened' | 'closing' | 'merged' | 'closed' | 'failed';
   /**
-   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub; null unless it is closing or closed
+   * Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed
    */
-  closedBecause: 'stale' | 'by-person' | null;
+  closedBecause: 'stale' | 'by-person' | 'canary-failed' | null;
   /**
    * Why Spotlight could not close it on GitHub after the live config changed; null unless that close failed
    */
@@ -10314,6 +10314,98 @@ export type StationRunningReplaysResponseDto = {
    * The station’s replay checks whose replay is queued or running, the newest first
    */
   checks: Array<RunningReplayCheckResponseDto>;
+};
+
+export type CanaryArmResponseDto = {
+  /**
+   * Task runs ordered on the arm
+   */
+  runs: number;
+  /**
+   * Of those, the ones whose outcome is known
+   */
+  settled: number;
+  /**
+   * Of those, the ones whose cost is known
+   */
+  costed: number;
+  /**
+   * What its costed runs cost, in the currency
+   */
+  spent: number;
+};
+
+export type CanaryCountResponseDto = {
+  count: number;
+  of: number;
+};
+
+export type CanaryGuardResponseDto = {
+  guard: 'sent-back-or-held' | 'check-failed' | 'pattern';
+  live: CanaryCountResponseDto;
+  variant: CanaryCountResponseDto;
+  /**
+   * The new config’s rate minus live’s: below 0 is better
+   */
+  difference: number;
+  /**
+   * The always-valid bounds on the difference; the canary passes once every guard’s upper bound is under the margin, and fails once a lower bound is over it
+   */
+  lower: number;
+  upper: number;
+};
+
+export type CanaryResponseDto = {
+  canaryId: string;
+  lineId: string;
+  stationId: string;
+  /**
+   * The config pull request whose config it runs
+   */
+  pullRequestId: string;
+  searchId: string;
+  state: 'running' | 'passed' | 'failed' | 'inconclusive' | 'stopped';
+  /**
+   * The share of the station’s tasks it runs on
+   */
+  share: number;
+  /**
+   * How much worse than live a guard’s rate may be, fixed when it started
+   */
+  margin: number;
+  alpha: number;
+  onPass: 'suggest' | 'merge';
+  /**
+   * The most the new config may spend over what live would have on the same runs
+   */
+  ceiling: number;
+  currency: string;
+  approvedBy: string;
+  startedAt: string;
+  endsAt: string;
+  endedAt: string | null;
+  ending: 'no-worse' | 'worse' | 'costlier' | 'window-ended' | 'stopped-by-person' | 'pull-request-merged' | 'pull-request-closed' | 'live-changed' | 'canary-off' | null;
+  readAt: string | null;
+  live: CanaryArmResponseDto | null;
+  variant: CanaryArmResponseDto | null;
+  /**
+   * What the new config’s runs cost over as many live runs, estimated
+   */
+  extraCost: number | null;
+  /**
+   * The least that extra spend can be at the canary’s error rate; the canary fails on cost once it is over the ceiling
+   */
+  extraCostAtLeast: number | null;
+  guards: Array<CanaryGuardResponseDto>;
+  /**
+   * Where the pattern guard comes from: the pattern’s per-run signal, or corrections of the run; null while it has no pattern guard
+   */
+  patternFrom: 'signal' | 'corrections' | null;
+  decision: 'continue' | 'pass' | 'fail' | null;
+};
+
+export type CanariesResponseDto = {
+  items: Array<CanaryResponseDto>;
 };
 
 export type DiffHunkResponseDto = {
@@ -23278,6 +23370,196 @@ export type ReadStationRunningReplaysResponses = {
 };
 
 export type ReadStationRunningReplaysResponse = ReadStationRunningReplaysResponses[keyof ReadStationRunningReplaysResponses];
+
+export type ListCanariesData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/canaries';
+};
+
+export type ListCanariesErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team, canary or config pull request for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ListCanariesError = ListCanariesErrors[keyof ListCanariesErrors];
+
+export type ListCanariesResponses = {
+  200: CanariesResponseDto;
+};
+
+export type ListCanariesResponse = ListCanariesResponses[keyof ListCanariesResponses];
+
+export type ReadCanaryData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    canaryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/canaries/{canaryId}';
+};
+
+export type ReadCanaryErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team, canary or config pull request for this caller
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadCanaryError = ReadCanaryErrors[keyof ReadCanaryErrors];
+
+export type ReadCanaryResponses = {
+  200: CanaryResponseDto;
+};
+
+export type ReadCanaryResponse = ReadCanaryResponses[keyof ReadCanaryResponses];
+
+export type StartCanaryData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    pullRequestId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/config-pull-requests/{pullRequestId}/canary';
+};
+
+export type StartCanaryErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team, canary or config pull request for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config
+   */
+  409: ProblemResponseDto;
+};
+
+export type StartCanaryError = StartCanaryErrors[keyof StartCanaryErrors];
+
+export type StartCanaryResponses = {
+  200: CanaryResponseDto;
+};
+
+export type StartCanaryResponse = StartCanaryResponses[keyof StartCanaryResponses];
+
+export type StopCanaryData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    canaryId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/canaries/{canaryId}/stop';
+};
+
+export type StopCanaryErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team, canary or config pull request for this caller
+   */
+  404: ProblemResponseDto;
+  /**
+   * The canary has already ended
+   */
+  409: ProblemResponseDto;
+};
+
+export type StopCanaryError = StopCanaryErrors[keyof StopCanaryErrors];
+
+export type StopCanaryResponses = {
+  /**
+   * The canary stopped
+   */
+  204: void;
+};
+
+export type StopCanaryResponse = StopCanaryResponses[keyof StopCanaryResponses];
 
 export type ListRunChangeStacksData = {
   body?: never;
