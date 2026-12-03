@@ -74,3 +74,20 @@ export const keysOf = (
     keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' },
   };
 };
+
+export type BrowserNotificationState =
+  | 'desktop'
+  | 'unsupported'
+  | 'blocked'
+  | 'off'
+  | 'on-while-open'
+  | 'on';
+
+export const SHOWN_IN_TAB = {
+  desktop: true,
+  unsupported: false,
+  blocked: false,
+  off: false,
+  'on-while-open': true,
+  on: false,
+} satisfies Record<BrowserNotificationState, boolean>;

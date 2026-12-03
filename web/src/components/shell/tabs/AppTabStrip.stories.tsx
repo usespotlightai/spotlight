@@ -26,6 +26,7 @@ const meta = {
   args: {
     tabs: TABS,
     activeId: 'a',
+    splitId: null,
     canGoBack: true,
     canGoForward: false,
     onSelect: () => {},

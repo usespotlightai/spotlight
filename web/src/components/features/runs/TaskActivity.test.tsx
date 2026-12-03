@@ -25,7 +25,10 @@ vi.mock('@/hooks/api/useTaskProposals', () => ({
 }));
 
 vi.mock('@/hooks/api/useAcceptTaskProposal', () => ({
-  useAcceptTaskProposal: () => ({ mutate: () => {}, isPending: false }),
+  useAcceptTaskProposal: () => ({
+    mutateAsync: () => Promise.resolve(),
+    isPending: false,
+  }),
 }));
 
 vi.mock('@/hooks/api/useDismissTaskProposal', () => ({

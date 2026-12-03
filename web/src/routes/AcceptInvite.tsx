@@ -7,12 +7,15 @@ import { AuthTitle } from '@/components/shell/auth/AuthTitle';
 import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
 import { useInvite } from '@/hooks/api/useInvite';
 import { useSession } from '@/hooks/api/useSession';
+import type { InvitePreviewResponseDto } from '@/lib/api';
 import { inviterNamed, joiningAs } from '@/lib/members';
 import { failed, loading } from '@/lib/query';
 
 const WIDTH = 'w-80';
 
-const STATUS_TEXT: Record<string, string> = {
+type EndedStatus = Exclude<InvitePreviewResponseDto['status'], 'pending'>;
+
+const STATUS_TEXT: Record<EndedStatus, string> = {
   accepted: 'This invitation is already accepted.',
   revoked: 'This invitation is revoked.',
   expired: 'This invitation has expired. Please request a new one.',
@@ -52,8 +55,6 @@ export function AcceptInvite() {
     );
   }
 
-  const ended = invite.status !== 'pending';
-
   return (
     <AuthScreen className={WIDTH}>
       <AuthTitle
@@ -62,7 +63,7 @@ export function AcceptInvite() {
         {joiningAs(invite.role, invite.teamNames)}
       </AuthTitle>
 
-      {ended ? (
+      {invite.status !== 'pending' ? (
         <p role="alert" className="text-center text-muted-foreground text-sm">
           {STATUS_TEXT[invite.status]}
         </p>

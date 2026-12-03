@@ -2,11 +2,18 @@ import {
   HocuspocusProvider,
   HocuspocusProviderWebsocket,
 } from '@hocuspocus/provider';
+import type { WebSocketStatus } from '@hocuspocus/provider';
 import type { Provider } from '@lexical/yjs';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { Doc } from 'yjs';
 
 import { useMe } from '@/hooks/useMe';
+import {
+  DRAFT_SYNCING,
+  draftLink,
+  onlineIn,
+  syncedIn,
+} from '@/lib/draft-link-machine';
 import { nonEmpty } from '@/lib/non-empty';
 import {
   collabUrl,
@@ -35,8 +42,6 @@ export type SharedDraft = {
 };
 
 type Live = {
-  readonly online: boolean;
-  readonly synced: boolean;
   readonly generation: number;
   readonly sentText: string;
   readonly attachments: readonly SharedAttachment[];
@@ -49,9 +54,7 @@ type Connection = {
   readonly me: DraftPerson;
 };
 
-const OFFLINE: Live = {
-  online: true,
-  synced: false,
+const UNSENT: Live = {
   generation: 0,
   sentText: '',
   attachments: [],
@@ -60,7 +63,8 @@ const OFFLINE: Live = {
 export function useSharedDraft(taskId: string | undefined): SharedDraft | null {
   const me = useMe();
   const [connection, setConnection] = useState<Connection | null>(null);
-  const [live, setLive] = useState<Live>(OFFLINE);
+  const [live, setLive] = useState<Live>(UNSENT);
+  const [link, dispatch] = useReducer(draftLink, DRAFT_SYNCING);
   const id = me?.id;
   const name = me?.name;
   const image = me?.image ?? null;
@@ -84,10 +88,9 @@ export function useSharedDraft(taskId: string | undefined): SharedDraft | null {
     });
     const person: DraftPerson = { id, name, image, color: colorOf(id) };
     const { meta, attachments } = draftParts(doc);
-    const showStatus = ({ status }: { status: string }) =>
-      setLive((shown) => ({ ...shown, online: status !== 'disconnected' }));
-    const showSynced = ({ state }: { state: boolean }) =>
-      setLive((shown) => ({ ...shown, synced: state }));
+    const showStatus = ({ status }: { status: WebSocketStatus }) =>
+      dispatch({ type: 'status', status });
+    const showSynced = () => dispatch({ type: 'synced' });
     const showGeneration = () => {
       const generation = meta.get('generation');
       const sent = meta.get('sent');
@@ -123,7 +126,8 @@ export function useSharedDraft(taskId: string | undefined): SharedDraft | null {
       socket.destroy();
       doc.destroy();
       setConnection(null);
-      setLive(OFFLINE);
+      setLive(UNSENT);
+      dispatch({ type: 'closed' });
     };
   }, [taskId, id, name, image]);
 
@@ -155,7 +159,15 @@ export function useSharedDraft(taskId: string | undefined): SharedDraft | null {
 
   return useMemo(
     () =>
-      connection && actions ? { ...connection, ...live, ...actions } : null,
-    [connection, live, actions],
+      connection && actions
+        ? {
+            ...connection,
+            ...live,
+            online: onlineIn(link),
+            synced: syncedIn(link),
+            ...actions,
+          }
+        : null,
+    [connection, live, link, actions],
   );
 }

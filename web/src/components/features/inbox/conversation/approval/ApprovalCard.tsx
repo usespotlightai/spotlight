@@ -1,19 +1,20 @@
-import { use, useState } from 'react';
+import { use } from 'react';
 
 import { ApprovalAction } from '@/components/features/inbox/conversation/approval/ApprovalAction';
 import { ApprovalControls } from '@/components/features/inbox/conversation/approval/ApprovalControls';
 import { ApprovalHeader } from '@/components/features/inbox/conversation/approval/ApprovalHeader';
 import { DecisionCard } from '@/components/shared/DecisionCard';
+import { useApprovalCard } from '@/hooks/useApprovalCard';
 import { useApproveKey } from '@/hooks/useApproveKey';
 import {
   type Approval,
   type ApprovalAnswer,
-  type ApprovalMode,
   approvedOnlyBy,
   blanked,
   differs,
   statusOf,
 } from '@/lib/approval';
+import { editsOf } from '@/lib/approval-card-machine';
 import { DockedContext } from '@/lib/decision-tray';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -32,21 +33,16 @@ export function ApprovalCard({
   outdated = false,
   onDecide,
 }: ApprovalCardProps) {
-  const [mode, setMode] = useState<ApprovalMode>('viewing');
-  const [edits, setEdits] = useState<Record<string, string>>({});
-  const [reason, setReason] = useState('');
   const deciding = approval.status === 'pending' ? onDecide : undefined;
+  const [card, dispatch] = useApprovalCard(
+    approval.status,
+    deciding !== undefined,
+  );
+  const { mode } = card;
+  const edits = editsOf(card);
   const changed = differs(approval.inputs, edits);
   const onlyFor = approvedOnlyBy(approval, viewerId);
   const blank = blanked(approval.inputs, edits);
-
-  const toMode = (next: ApprovalMode) => {
-    if (next === 'viewing') {
-      setEdits({});
-      setReason('');
-    }
-    setMode(next);
-  };
 
   const approveEdited = () =>
     deciding?.({
@@ -84,10 +80,10 @@ export function ApprovalCard({
           approval={approval}
           pending={pending}
           outdated={outdated}
-          acting={!deciding || mode === 'viewing'}
+          acting={mode === 'viewing'}
           onEdit={
             deciding && !nonEmpty(onlyFor)
-              ? () => setMode('editing')
+              ? () => dispatch({ type: 'edit' })
               : undefined
           }
         />
@@ -95,12 +91,12 @@ export function ApprovalCard({
         <ApprovalAction
           approval={approval}
           editing={
-            deciding && mode === 'editing'
+            card.mode === 'editing'
               ? {
-                  edits,
+                  edits: card.edits,
                   disabled: pending,
                   onEdit: (name, value) =>
-                    setEdits((was) => ({ ...was, [name]: value })),
+                    dispatch({ type: 'changed', name, value }),
                 }
               : undefined
           }
@@ -108,14 +104,12 @@ export function ApprovalCard({
 
         <ApprovalControls
           approval={approval}
-          mode={mode}
+          card={card}
           pending={pending}
           onlyFor={onlyFor}
           blank={blank}
           keyed={keyed}
-          reason={reason}
-          onReason={setReason}
-          onMode={toMode}
+          onEvent={dispatch}
           onApproveEdited={approveEdited}
           onDecide={deciding}
         />
