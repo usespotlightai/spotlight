@@ -101,13 +101,14 @@ const RAISED: Readonly<Record<ReportedActivity, HappeningDeclaration>> = {
   }),
 };
 
-const OUTSIDE_THE_CHANGE =
-  'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.';
-
 const failedChecksOf = (event: PullRequestActivity): Happened['message'] => {
-  const body = failedChecksMessage(event.failedChecks);
+  const body = failedChecksMessage({
+    checks: event.failedChecks,
+    base: event.checkSuite?.base ?? null,
+    baseChecks: event.baseChecks,
+  });
 
-  return nonEmpty(body) ? { body: `${body}\n\n${OUTSIDE_THE_CHANGE}` } : null;
+  return nonEmpty(body) ? { body } : null;
 };
 
 const conflictOf = (conflict: ConflictedPullRequest): Happened['message'] => ({

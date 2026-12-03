@@ -1,4 +1,4 @@
-import { cut } from '@maintenance/domain/services/usage-detectors/finding-text';
+import { cut } from '@shared-kernel/domain/cut';
 
 const MAX_FAILED_TESTS = 10;
 

@@ -82,6 +82,7 @@ describe('GitHubWebhookParser', () => {
         sentByBot: false,
         checkSuite: null,
         failedChecks: [],
+        baseChecks: null,
         closedAt: null,
       });
     });
@@ -480,6 +481,7 @@ describe('GitHubWebhookParser', () => {
         pullRequest: null,
         checkSuite: null,
         failedChecks: [],
+        baseChecks: null,
         closedAt: null,
       });
     });
@@ -539,6 +541,7 @@ describe('GitHubWebhookParser', () => {
         activity: 'checks-failed',
         branch: 'feature/login',
         pullRequest: 'https://github.com/acme/api/pull/7',
+        checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
       });
     });
 

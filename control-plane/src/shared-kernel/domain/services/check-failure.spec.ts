@@ -1,4 +1,4 @@
-import { checkFailureOf } from '@maintenance/domain/services/check-failure';
+import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
