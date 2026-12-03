@@ -365,7 +365,7 @@ export class ReplayedSearchVerdictResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    enum: SEARCH_PICK_DECLINES,
+    enum: [...SEARCH_PICK_DECLINES, null],
     description: 'Why the search proposed no change; null unless declined',
   })
   readonly declined: string | null;
@@ -413,7 +413,7 @@ export class ReplayedSearchResponseDto {
   @ApiProperty({
     nullable: true,
     type: String,
-    enum: SEARCH_STOP_REASONS,
+    enum: [...SEARCH_STOP_REASONS, null],
     description: 'Why the search stopped searching; null while it searches',
   })
   readonly stopReason: string | null;

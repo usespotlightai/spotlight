@@ -9105,7 +9105,8 @@
               "station-gone",
               "pull-request-open",
               "rejected-before",
-              "inconclusive"
+              "inconclusive",
+              null
             ],
             "description": "Why the search proposed no change; null unless declined"
           },
@@ -9213,7 +9214,8 @@
               "station-gone",
               "seed-failed",
               "seed-unjudged",
-              "requested"
+              "requested",
+              null
             ],
             "description": "Why the search stopped searching; null while it searches"
           },
