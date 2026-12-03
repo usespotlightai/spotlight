@@ -2,6 +2,7 @@ import { CollaboratorRoleUnreadableError } from '@github/application/errors/coll
 import type {
   CheckRunsPort,
   FailedCheckDto,
+  HeadStateDto,
 } from '@github/application/ports/check-runs.port';
 import type {
   CollaboratorRole,
@@ -61,6 +62,7 @@ const MERGED: Extract<WebhookEvent, { kind: 'pull-request-activity' }> = {
     sentByBot: false,
     checkSuite: null,
     failedChecks: [],
+    baseChecks: null,
     closedAt: null,
   },
 };
@@ -82,6 +84,30 @@ const BUILD_FAILED: FailedCheckDto = {
   step: 'Build',
   summary: null,
   log: 'src/app.ts(3,1): error TS2322',
+  tests: [],
+  failures: ['src/app.ts(3,1): error TS2322'],
+  tested: 'merge',
+};
+
+const MAIN_RED: HeadStateDto = {
+  commit: 'def456',
+  state: 'failing',
+  checks: [
+    {
+      name: 'web / build',
+      state: 'failed',
+      status: 'completed',
+      conclusion: 'failure',
+      url: null,
+    },
+    {
+      name: 'lint',
+      state: 'passed',
+      status: 'completed',
+      conclusion: 'success',
+      url: null,
+    },
+  ],
 };
 
 const hooks = (
@@ -91,6 +117,7 @@ const hooks = (
     signs?: boolean;
     closed?: () => Promise<void>;
     failedInSuite?: () => Promise<readonly FailedCheckDto[]>;
+    branchState?: () => Promise<HeadStateDto>;
     roleOf?: () => Promise<CollaboratorRole | null>;
   } = {},
 ) => {
@@ -121,6 +148,7 @@ const hooks = (
     onHead: vi.fn(),
     headState: vi.fn(),
     failedInSuite: vi.fn(over.failedInSuite ?? (async () => [BUILD_FAILED])),
+    branchState: vi.fn(over.branchState ?? (async () => MAIN_RED)),
   } satisfies CheckRunsPort;
   const visibilities = { record: vi.fn(async () => {}) };
   const collaborators = {
@@ -231,7 +259,7 @@ describe('GitHubWebhooks', () => {
       activity: {
         ...MERGED.activity,
         activity: 'checks-failed',
-        checkSuite: { id: 42, repository: 'acme/api' },
+        checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
       },
     };
 
@@ -249,6 +277,9 @@ describe('GitHubWebhooks', () => {
           step: 'Build',
           summary: null,
           log: 'src/app.ts(3,1): error TS2322',
+          tests: [],
+          failures: ['src/app.ts(3,1): error TS2322'],
+          tested: 'merge',
         },
       ]);
       expect(checkRuns.failedInSuite).toHaveBeenCalledWith(
@@ -256,6 +287,67 @@ describe('GitHubWebhooks', () => {
         Repository.of('acme/api'),
         42,
       );
+    });
+
+    it('reads the latest checks of the base branch, so the agent knows when it is red too', async () => {
+      const { service, checkRuns } = hooks({
+        installation: '158876513',
+        events: [FAILED],
+      });
+
+      const read = firstOf(await service.activityIn(DELIVERY));
+
+      expect(read?.baseChecks).toEqual({
+        branch: 'main',
+        commit: 'def456',
+        state: 'failing',
+        failed: ['web / build'],
+      });
+      expect(checkRuns.branchState).toHaveBeenCalledWith(
+        WORKSPACE,
+        Repository.of('acme/api'),
+        'main',
+      );
+    });
+
+    it('still names the failed checks when it cannot read the base branch', async () => {
+      const { service, logger } = hooks(
+        { installation: '158876513', events: [FAILED] },
+        {
+          branchState: async () => {
+            throw new Error('Branch not found');
+          },
+        },
+      );
+
+      const read = firstOf(await service.activityIn(DELIVERY));
+
+      expect(read?.baseChecks).toBeNull();
+      expect(read?.failedChecks.map((each) => each.name)).toEqual([
+        'web / build',
+      ]);
+      expect(logger.warn).toHaveBeenCalled();
+    });
+
+    it('reads no base branch that GitHub did not name', async () => {
+      const { service, checkRuns } = hooks({
+        installation: '158876513',
+        events: [
+          {
+            kind: 'pull-request-activity',
+            activity: {
+              ...MERGED.activity,
+              activity: 'checks-failed',
+              checkSuite: { id: 42, repository: 'acme/api', base: null },
+            },
+          },
+        ],
+      });
+
+      const read = firstOf(await service.activityIn(DELIVERY));
+
+      expect(read?.baseChecks).toBeNull();
+      expect(checkRuns.branchState).not.toHaveBeenCalled();
     });
 
     it('still hands over the failure when GitHub would not name the checks', async () => {

@@ -1,5 +1,11 @@
-import type { FailedCheck } from '@github/application/dto/pull-request-activity.dto';
-import { failedChecksMessage } from '@integrations/infrastructure/webhooks/failed-checks.message';
+import type {
+  BaseChecks,
+  FailedCheck,
+} from '@github/application/dto/pull-request-activity.dto';
+import {
+  type FailedChecks,
+  failedChecksMessage,
+} from '@integrations/infrastructure/webhooks/failed-checks.message';
 import { describe, expect, it } from 'vitest';
 
 const check = (over: Partial<FailedCheck> = {}): FailedCheck => ({
@@ -7,34 +13,66 @@ const check = (over: Partial<FailedCheck> = {}): FailedCheck => ({
   step: null,
   summary: null,
   log: null,
+  tests: [],
+  failures: [],
+  tested: 'head',
+  ...over,
+});
+
+const OUTSIDE_THE_CHANGE =
+  'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.';
+
+const message = (
+  checks: readonly FailedCheck[],
+  over: Partial<Omit<FailedChecks, 'checks'>> = {},
+): string | null =>
+  failedChecksMessage({ checks, base: 'main', baseChecks: null, ...over });
+
+const details = (body: string | null): string =>
+  (body ?? '').split('\n\n').slice(0, -1).join('\n\n');
+
+const red = (over: Partial<BaseChecks> = {}): BaseChecks => ({
+  branch: 'main',
+  commit: 'def4567890',
+  state: 'failing',
+  failed: ['check'],
   ...over,
 });
 
 describe('failedChecksMessage', () => {
   it('says nothing when no check is named', () => {
-    expect(failedChecksMessage([])).toBeNull();
+    expect(message([])).toBeNull();
   });
 
   it('names only the checks when it knows nothing more', () => {
-    expect(failedChecksMessage([check(), check({ name: 'gitleaks' })])).toBe(
-      'Failed: web, gitleaks.',
+    expect(message([check(), check({ name: 'gitleaks' })])).toBe(
+      `Failed: web, gitleaks.\n\n${OUTSIDE_THE_CHANGE}`,
+    );
+  });
+
+  it('says what a check ran on next to its step', () => {
+    expect(message([check({ step: 'Test' })])).toContain(
+      '**web** failed at the step "Test". It ran on the head of this branch.',
     );
   });
 
   it('gives the failed step even without a log', () => {
-    expect(failedChecksMessage([check({ step: 'React Doctor' })])).toBe(
-      'Failed: web.\n\n**web** failed at the step "React Doctor".',
-    );
+    expect(
+      details(message([check({ step: 'React Doctor', tested: null })])),
+    ).toBe('Failed: web.\n\n**web** failed at the step "React Doctor".');
   });
 
   it('gives the summary of a check that is not an Actions job', () => {
     expect(
-      failedChecksMessage([
-        check({
-          name: 'CodeQL',
-          summary: '1 new alert\n\nUse of a weak hash.',
-        }),
-      ]),
+      details(
+        message([
+          check({
+            name: 'CodeQL',
+            summary: '1 new alert\n\nUse of a weak hash.',
+            tested: null,
+          }),
+        ]),
+      ),
     ).toBe(
       'Failed: CodeQL.\n\n**CodeQL** failed.\n\n1 new alert\n\nUse of a weak hash.',
     );
@@ -42,7 +80,7 @@ describe('failedChecksMessage', () => {
 
   it('keeps only the last 40 lines of a log', () => {
     const log = Array.from({ length: 100 }, (_, at) => `line ${at}`).join('\n');
-    const body = failedChecksMessage([check({ log })]) ?? '';
+    const body = message([check({ log })]) ?? '';
 
     expect(body).toContain('line 99');
     expect(body).toContain('line 60');
@@ -51,7 +89,7 @@ describe('failedChecksMessage', () => {
 
   it('keeps only the start of a long summary', () => {
     const summary = 'x'.repeat(5_000);
-    const body = failedChecksMessage([check({ summary })]) ?? '';
+    const body = message([check({ summary })]) ?? '';
 
     expect(body).toContain('x'.repeat(2_000));
     expect(body).not.toContain('x'.repeat(2_001));
@@ -61,7 +99,7 @@ describe('failedChecksMessage', () => {
     const checks = Array.from({ length: 7 }, (_, at) =>
       check({ name: `job ${at}`, step: 'Test' }),
     );
-    const body = failedChecksMessage(checks) ?? '';
+    const body = message(checks) ?? '';
 
     expect(body).toContain(
       'Failed: job 0, job 1, job 2, job 3, job 4, job 5, job 6.',
@@ -72,18 +110,107 @@ describe('failedChecksMessage', () => {
 
   it('details the first five checks it knows more about, wherever they are in the list', () => {
     const bare = Array.from({ length: 5 }, (_, at) =>
-      check({ name: `scan ${at}` }),
+      check({ name: `scan ${at}`, tested: null }),
     );
     const body =
-      failedChecksMessage([...bare, check({ name: 'web', step: 'Build' })]) ??
-      '';
+      message([...bare, check({ name: 'web', step: 'Build' })]) ?? '';
 
     expect(body).toContain('**web** failed at the step "Build".');
   });
 
   it('fences a log that has fences of its own', () => {
-    expect(failedChecksMessage([check({ log: '```js\nx\n```' })])).toBe(
-      'Failed: web.\n\n**web** failed. The end of its log:\n\n````text\n```js\nx\n```\n````',
+    expect(details(message([check({ log: '```js\nx\n```' })]))).toBe(
+      'Failed: web.\n\n**web** failed. It ran on the head of this branch.\n\nThe end of its log:\n\n````text\n```js\nx\n```\n````',
+    );
+  });
+
+  describe('a check whose log names the failed tests', () => {
+    const failing = check({
+      name: 'check',
+      step: 'Test',
+      tested: 'merge',
+      log: 'api: 22 passed\n##[error]Process completed with exit code 1.',
+      tests: [
+        'test/route-order.test.ts > route registration > registers the same routes in the same order',
+      ],
+      failures: [
+        'FAIL test/route-order.test.ts > route registration > registers the same routes in the same order',
+        'AssertionError: expected [ …(100) ] to deeply equal [ …(98) ]',
+        'Tests 1 failed | 1450 passed (1451)',
+      ],
+    });
+
+    it('lists the failed tests and why they failed, in place of the end of the log', () => {
+      const body = message([failing]) ?? '';
+
+      expect(body).toContain(
+        '**check** failed at the step "Test". It ran on this branch merged with `main`, not on the branch alone.',
+      );
+      expect(body).toContain(
+        'Failed tests:\n- test/route-order.test.ts > route registration > registers the same routes in the same order',
+      );
+      expect(body).toContain(
+        'Why:\n\n```text\nFAIL test/route-order.test.ts > route registration > registers the same routes in the same order\nAssertionError: expected [ …(100) ] to deeply equal [ …(98) ]\nTests 1 failed | 1450 passed (1451)\n```',
+      );
+      expect(body).toContain(
+        'The end of its log:\n\n```text\napi: 22 passed\n##[error]Process completed with exit code 1.\n```',
+      );
+    });
+
+    it('keeps only a short end of the log next to the failed tests', () => {
+      const log = Array.from({ length: 30 }, (_, at) => `line ${at}`).join(
+        '\n',
+      );
+      const body = message([{ ...failing, log }]) ?? '';
+
+      expect(body).toContain('line 20\n');
+      expect(body).not.toContain('line 19\n');
+    });
+
+    it('tells the agent to reproduce the failure on the merge with the base before calling it outside the change', () => {
+      const body = message([failing]) ?? '';
+
+      expect(body).toContain(
+        'Before you conclude, reproduce it on the merge: `git fetch origin main && git merge --no-edit origin/main` locally, then run the failed tests.',
+      );
+      expect(body).toContain('a re-run would fail the same way');
+      expect(body).not.toContain(OUTSIDE_THE_CHANGE);
+    });
+
+    it('says the base is red when its latest checks fail too', () => {
+      expect(message([failing], { baseChecks: red() })).toContain(
+        'The latest checks on `main` (def4567) fail too: check. `main` itself is red, so this failure may not come from this change.',
+      );
+    });
+
+    it('says when the base passes, is still running or ran no checks', () => {
+      expect(
+        message([failing], { baseChecks: red({ state: 'passing' }) }),
+      ).toContain('The latest checks on `main` (def4567) pass.');
+      expect(
+        message([failing], { baseChecks: red({ state: 'pending' }) }),
+      ).toContain('The latest checks on `main` (def4567) are still running.');
+      expect(
+        message([failing], { baseChecks: red({ state: 'none' }) }),
+      ).toContain('No checks ran on the latest commit of `main` (def4567).');
+      expect(
+        message([failing], { baseChecks: red({ state: 'cancelled' }) }),
+      ).toContain('The latest checks on `main` (def4567) were cancelled.');
+    });
+
+    it('asks for the merge with the base branch, unnamed, when GitHub did not name it', () => {
+      const body = message([failing], { base: null }) ?? '';
+
+      expect(body).toContain(
+        'It ran on this branch merged with its base branch, not on the branch alone.',
+      );
+      expect(body).toContain('`git merge` the latest base branch locally');
+    });
+  });
+
+  it('asks for the merge too when it cannot tell what a check ran on', () => {
+    expect(message([check({ tested: null, step: 'Test' })])).toContain(
+      'reproduce it on the merge',
     );
   });
 });

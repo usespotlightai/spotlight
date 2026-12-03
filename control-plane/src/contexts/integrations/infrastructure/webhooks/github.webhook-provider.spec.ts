@@ -22,6 +22,7 @@ const MERGED: PullRequestActivity = {
   sentByBot: false,
   checkSuite: null,
   failedChecks: [],
+  baseChecks: null,
   closedAt: null,
 };
 
@@ -43,6 +44,7 @@ const OPENED: PullRequestActivity = {
   sentByBot: false,
   checkSuite: null,
   failedChecks: [],
+  baseChecks: null,
   closedAt: null,
 };
 
@@ -252,12 +254,18 @@ describe('GitHubWebhookProvider', () => {
               step: 'React Doctor',
               summary: null,
               log: 'src/routes/AgentChat.tsx:32\n##[error]Process completed with exit code 1.',
+              tests: [],
+              failures: [],
+              tested: 'head',
             },
             {
               name: 'gitleaks / secret scan',
               step: null,
               summary: null,
               log: null,
+              tests: [],
+              failures: [],
+              tested: null,
             },
           ],
         })
@@ -265,11 +273,47 @@ describe('GitHubWebhookProvider', () => {
     ).toEqual({
       body: [
         'Failed: web / build, gitleaks / secret scan.',
-        '**web / build** failed at the step "React Doctor". The end of its log:',
+        '**web / build** failed at the step "React Doctor". It ran on the head of this branch.',
+        'The end of its log:',
         '```text\nsrc/routes/AgentChat.tsx:32\n##[error]Process completed with exit code 1.\n```',
         'If a failure is outside the change of this task, for example a flaky test, do not change code for it. Say that the failure is outside the change, name the failed test, and ask a person to re-run the checks.',
       ].join('\n\n'),
     });
+  });
+
+  it('names the failed tests of a check that ran on the merge, says the base is red, and asks to reproduce on the merge', async () => {
+    const body =
+      (
+        await readOne({
+          ...MERGED,
+          activity: 'checks-failed',
+          checkSuite: { id: 42, repository: 'acme/api', base: 'main' },
+          failedChecks: [
+            {
+              name: 'check',
+              step: 'Test',
+              summary: null,
+              log: '##[error]Process completed with exit code 1.',
+              tests: ['test/route-order.test.ts > registers routes'],
+              failures: ['AssertionError: expected 100 to be 98'],
+              tested: 'merge',
+            },
+          ],
+          baseChecks: {
+            branch: 'main',
+            commit: 'def4567890',
+            state: 'failing',
+            failed: ['check'],
+          },
+        })
+      ).message?.body ?? '';
+
+    expect(body).toContain(
+      'Failed tests:\n- test/route-order.test.ts > registers routes',
+    );
+    expect(body).toContain('AssertionError: expected 100 to be 98');
+    expect(body).toContain('`main` itself is red');
+    expect(body).toContain('git merge --no-edit origin/main');
   });
 
   it('carries the review comment, where it is, and the pull request it is on', async () => {

@@ -3,11 +3,13 @@ import type {
   FailedCheckDto,
   HeadChecksDto,
   HeadStateDto,
+  TestedCommit,
 } from '@github/application/ports/check-runs.port';
 import type { RepositoryAccessPort } from '@github/application/ports/repository-access.port';
 import { HeadChecks } from '@github/domain/services/head-checks';
 import { answered, call } from '@github/infrastructure/github/github.rest';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
+import { checkFailureOf } from '@shared-kernel/domain/services/check-failure';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -57,10 +59,32 @@ interface CheckRuns {
 }
 
 const JOB = z.object({
+  run_id: z.number().optional(),
   steps: z
     .array(z.object({ name: z.string(), conclusion: z.string().nullish() }))
     .optional(),
 });
+
+const WORKFLOW_RUN = z.object({ event: z.string() });
+
+const BRANCH = z.object({ commit: z.object({ sha: z.string() }) });
+
+// A pull_request workflow checks out GitHub's merge of the branch into its base; a push one, the pushed commit.
+const TESTED: Readonly<Record<string, TestedCommit>> = {
+  pull_request: 'merge',
+  push: 'head',
+};
+
+interface JobRead {
+  readonly step: string | null;
+  readonly run: number | null;
+}
+
+interface LogRead {
+  readonly tail: string;
+  readonly tests: readonly string[];
+  readonly failures: readonly string[];
+}
 
 const readingOf = (run: CheckRun) => ({
   status: run.status ?? null,
@@ -120,15 +144,26 @@ const throughLastError = (lines: readonly string[]): readonly string[] => {
   return fromEnd === -1 ? lines : lines.slice(0, lines.length - fromEnd);
 };
 
-const tailOf = (log: string): string =>
-  throughLastError(
-    log
-      .split('\n')
-      .map((line) => line.replace(TIMESTAMP, '').replace(TERMINAL_CODE, '')),
-  )
-    .slice(-LOG_LINES)
-    .join('\n')
-    .slice(-LOG_CHARACTERS);
+const plainLinesOf = (log: string): string[] =>
+  log
+    .split('\n')
+    .map((line) => line.replace(TIMESTAMP, '').replace(TERMINAL_CODE, ''));
+
+const tailOf = (lines: readonly string[]): string =>
+  throughLastError(lines).slice(-LOG_LINES).join('\n').slice(-LOG_CHARACTERS);
+
+// The failed tests are read from the whole kept log, since the tail ends after the last workspace's run.
+const readOf = (log: string): LogRead => {
+  const lines = plainLinesOf(log);
+  const failure = checkFailureOf(lines.join('\n'));
+
+  return failure.kind === 'shown'
+    ? { tail: tailOf(lines), tests: failure.tests, failures: failure.lines }
+    : { tail: tailOf(lines), tests: [], failures: [] };
+};
+
+const branchPath = (branch: string): string =>
+  branch.split('/').map(encodeURIComponent).join('/');
 
 export class GitHubCheckRuns implements CheckRunsPort {
   constructor(private readonly access: RepositoryAccessPort) {}
@@ -183,6 +218,33 @@ export class GitHubCheckRuns implements CheckRunsPort {
     );
 
     return { repository, token, commit: head.sha, runs };
+  }
+
+  async branchState(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<HeadStateDto> {
+    const token = await this.tokenFor(workspaceId);
+    const init = { signal: AbortSignal.timeout(SUITE_TIMEOUT_MS) };
+    const tip = BRANCH.parse(
+      await answered<unknown>(
+        await call(
+          `${this.at(repository)}/branches/${branchPath(branch)}`,
+          token,
+          init,
+        ),
+        `GitHub would not return the branch ${branch} of ${repository.value}`,
+      ),
+    ).commit.sha;
+    const runs = await this.runs(
+      `${this.at(repository)}/commits/${tip}/check-runs`,
+      token,
+      `GitHub would not list the checks of ${branch} in ${repository.value}`,
+      init,
+    );
+
+    return stateOf(tip, runs);
   }
 
   async failedInSuite(
@@ -245,29 +307,36 @@ export class GitHubCheckRuns implements CheckRunsPort {
     withLog: boolean,
     init: RequestInit = {},
   ): Promise<FailedCheckDto> {
-    const [step, log] = withLog
+    const [job, log] = withLog
       ? await Promise.all([
-          this.failedStep(repository, run.id, token, init).catch(() => null),
+          this.job(repository, run.id, token, init).catch(() => null),
           this.log(repository, run.id, token, init).catch(() => null),
         ])
       : [null, null];
+    const tested =
+      job !== null && job.run !== null
+        ? await this.tested(repository, job.run, token, init).catch(() => null)
+        : null;
 
     return {
       name: run.name,
       conclusion: run.conclusion ?? 'failure',
       url: run.html_url ?? null,
-      step,
+      step: job?.step ?? null,
       summary: summaryOf(run),
-      log,
+      log: log?.tail ?? null,
+      tests: log?.tests ?? [],
+      failures: log?.failures ?? [],
+      tested,
     };
   }
 
-  private async failedStep(
+  private async job(
     repository: Repository,
     job: number,
     token: string,
     init: RequestInit,
-  ): Promise<string | null> {
+  ): Promise<JobRead | null> {
     const response = await call(
       `${this.at(repository)}/actions/jobs/${job}`,
       token,
@@ -284,16 +353,37 @@ export class GitHubCheckRuns implements CheckRunsPort {
       return null;
     }
 
-    const { steps } = answer.data;
-
-    return (
+    const { steps, run_id } = answer.data;
+    const step =
       steps?.find((each) =>
         HeadChecks.failed({
           status: null,
           conclusion: each.conclusion ?? null,
         }),
-      )?.name ?? null
+      )?.name ?? null;
+
+    return { step, run: run_id ?? null };
+  }
+
+  private async tested(
+    repository: Repository,
+    run: number,
+    token: string,
+    init: RequestInit,
+  ): Promise<TestedCommit | null> {
+    const response = await call(
+      `${this.at(repository)}/actions/runs/${run}`,
+      token,
+      init,
     );
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const answer = WORKFLOW_RUN.safeParse(await response.json());
+
+    return answer.success ? (TESTED[answer.data.event] ?? null) : null;
   }
 
   private async log(
@@ -301,14 +391,14 @@ export class GitHubCheckRuns implements CheckRunsPort {
     job: number,
     token: string,
     init: RequestInit,
-  ): Promise<string | null> {
+  ): Promise<LogRead | null> {
     const response = await call(
       `${this.at(repository)}/actions/jobs/${job}/logs`,
       token,
       init,
     );
 
-    return response.ok ? tailOf(await lastOf(response.body)) : null;
+    return response.ok ? readOf(await lastOf(response.body)) : null;
   }
 
   private at(repository: Repository): string {

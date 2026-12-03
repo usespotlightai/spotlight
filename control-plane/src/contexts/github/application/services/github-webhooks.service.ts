@@ -1,5 +1,8 @@
 import type { GitHubDelivery } from '@github/application/dto/github-delivery.dto';
-import type { PullRequestActivity } from '@github/application/dto/pull-request-activity.dto';
+import type {
+  BaseChecks,
+  PullRequestActivity,
+} from '@github/application/dto/pull-request-activity.dto';
 import { CollaboratorRoleUnreadableError } from '@github/application/errors/collaborator-role-unreadable.error';
 import type { CheckRunsPort } from '@github/application/ports/check-runs.port';
 import type { GitHubWebhooksPort } from '@github/application/ports/github-webhooks.port';
@@ -201,11 +204,11 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
         return activity;
       }
 
-      const failed = await this.checkRuns.failedInSuite(
-        workspaceId,
-        Repository.of(suite.repository),
-        suite.id,
-      );
+      const repository = Repository.of(suite.repository);
+      const [failed, baseChecks] = await Promise.all([
+        this.checkRuns.failedInSuite(workspaceId, repository, suite.id),
+        this.baseChecks(workspaceId, repository, suite.base),
+      ]);
 
       await this.namingFailedChecks(
         delivery,
@@ -216,12 +219,18 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
 
       return {
         ...activity,
-        failedChecks: failed.map(({ name, step, summary, log }) => ({
-          name,
-          step,
-          summary,
-          log,
-        })),
+        failedChecks: failed.map(
+          ({ name, step, summary, log, tests, failures, tested }) => ({
+            name,
+            step,
+            summary,
+            log,
+            tests,
+            failures,
+            tested,
+          }),
+        ),
+        baseChecks,
       };
     } catch (error) {
       this.logger.warn(
@@ -234,6 +243,45 @@ export class GitHubWebhooks implements GitHubWebhooksPort {
       );
 
       return activity;
+    }
+  }
+
+  // Whether the base branch is red too tells the agent a failure may not come from its change.
+  private async baseChecks(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    base: string | null,
+  ): Promise<BaseChecks | null> {
+    if (!nonEmpty(base)) {
+      return null;
+    }
+
+    try {
+      const { commit, state, checks } = await this.checkRuns.branchState(
+        workspaceId,
+        repository,
+        base,
+      );
+
+      return {
+        branch: base,
+        commit,
+        state,
+        failed: checks
+          .filter((each) => each.state === 'failed')
+          .map((each) => each.name),
+      };
+    } catch (error) {
+      this.logger.warn(
+        {
+          repository: repository.value,
+          branch: base,
+          reason: error instanceof Error ? error.message : String(error),
+        },
+        'Could not read the checks of the base branch of a pull request',
+      );
+
+      return null;
     }
   }
 
