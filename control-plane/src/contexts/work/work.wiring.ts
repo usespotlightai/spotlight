@@ -62,6 +62,10 @@ import {
 } from '@identity/application/ports/workspace-reader.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletion-guard.port';
+import {
+  STATION_VARIANTS as LINES_STATION_VARIANTS,
+  type StationVariantsPort as LinesStationVariantsPort,
+} from '@lines/application/ports/station-variants.port';
 import type { Provider, Type } from '@nestjs/common';
 import { ENV } from '@platform/config/config.constants';
 import { publicUrlOf } from '@platform/config/env';
@@ -425,6 +429,10 @@ import {
 } from '@work/application/ports/station-run-reader.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
+import {
+  STATION_VARIANTS,
+  type StationVariantsPort,
+} from '@work/application/ports/station-variants.port';
 import { TASK_BLOCKING } from '@work/application/ports/task-blocking.port';
 import {
   TASK_DECISIONS,
@@ -681,6 +689,7 @@ import { TracesLoader } from '@work/application/services/traces-loader.service';
 import { TrialStartHooks } from '@work/application/services/trial-start-hooks.service';
 import { TrialableRuns } from '@work/application/services/trialable-runs.service';
 import { Turns } from '@work/application/services/turns.service';
+import { VariantLines } from '@work/application/services/variant-lines.service';
 import { WorkAccess } from '@work/application/services/work-access.service';
 import { WorkRunLabels } from '@work/application/services/work-run-labels';
 import { WorkRunLookup } from '@work/application/services/work-run-lookup.service';
@@ -711,6 +720,7 @@ import {
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
+import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
 import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task-draft-states';
 import { HocuspocusLiveTaskDrafts } from '@work/infrastructure/collab/hocuspocus-live-task-drafts';
 import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-types';
@@ -1522,6 +1532,24 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: STATION_VARIANTS,
+    inject: [LINES_STATION_VARIANTS],
+    useFactory: (variants: LinesStationVariantsPort) =>
+      new LinesStationVariants(variants),
+  },
+
+  {
+    provide: VariantLines,
+    inject: [STATION_VARIANTS, CandidateLines, CONTENT_HASH, LOGGER],
+    useFactory: (
+      variants: StationVariantsPort,
+      candidates: CandidateLines,
+      hash: ContentHashPort,
+      logger: LoggerPort,
+    ) => new VariantLines(variants, candidates, hash, logger),
+  },
+
+  {
     provide: LineLoader,
     inject: [WorkAccess, LINE_MAPS],
     useFactory: (access: WorkAccess, lines: LineMapsPort) =>
@@ -2236,6 +2264,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       INBOX_REQUESTS,
       TASK_PROPOSAL_SETS,
       HOST_OUTAGES,
+      VariantLines,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -2276,6 +2305,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       askedInInbox: InboxRequestsPort,
       proposalSets: TaskProposalSetRepository,
       hostOutages: HostOutagesPort,
+      variantLines: VariantLines,
     ) => {
       types.register('work', WORK_PAYLOAD_TYPES);
       mappers.register(WORK_EVENT_MAPPERS);
@@ -2333,6 +2363,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             dispatches,
             taskDispatch,
             clock,
+            variantLines,
           ),
           detachedRuns: new CancelDetachedRun(runsFacade),
           chatRuns: new OrderChatRun(chats, dispatches, chatDispatch, clock),

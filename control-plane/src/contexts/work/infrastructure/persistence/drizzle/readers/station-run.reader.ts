@@ -76,6 +76,7 @@ export class DrizzleStationRunReader implements StationRunReaderPort {
           taskId: dispatch.taskId,
           fingerprint: dispatch.stationFingerprint,
           config: dispatch.stationConfig,
+          variantArm: dispatch.variantArm,
           repositories: dispatch.repositories,
           orderedAt: dispatch.orderedAt,
         })

@@ -4,6 +4,7 @@ import type { BriefedMemoriesParts } from '@work/domain/value-objects/briefed-me
 import type { BriefedTaskParts } from '@work/domain/value-objects/briefed-task.vo';
 import { DISPATCH_REFUSALS } from '@work/domain/value-objects/dispatch-refusal';
 import { RUN_DRIVERS } from '@work/domain/value-objects/dispatch-subject';
+import { VARIANT_ARMS } from '@work/domain/value-objects/dispatch-variant';
 import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
 import { TRIAL_FOLLOW_UPS } from '@work/domain/value-objects/trial-follow-up';
 import { sql } from 'drizzle-orm';
@@ -38,6 +39,8 @@ export const dispatchFollowUp = pgEnum('dispatch_follow_up', TRIAL_FOLLOW_UPS);
 
 export const dispatchDriver = pgEnum('dispatch_driver', RUN_DRIVERS);
 
+export const dispatchVariantArm = pgEnum('dispatch_variant_arm', VARIANT_ARMS);
+
 export const dispatch = pgTable(
   'dispatch',
   {
@@ -64,6 +67,9 @@ export const dispatch = pgTable(
       .default({ briefed: [], omitted: [] }),
     stationConfig: jsonb('station_config').$type<StationConfigParts>(),
     stationFingerprint: text('station_fingerprint'),
+    // The station variant running when the task run was ordered, and which arm the run took.
+    variantId: text('variant_id'),
+    variantArm: dispatchVariantArm('variant_arm'),
     repositories: jsonb('repositories')
       .$type<readonly string[]>()
       .notNull()
@@ -89,6 +95,13 @@ export const dispatch = pgTable(
     index('dispatch_station_fingerprint_idx').on(table.stationFingerprint),
     index('dispatch_chat_idx').on(table.chatId),
     index('dispatch_based_on_idx').on(table.basedOnRunId),
+    index('dispatch_variant_idx')
+      .on(table.variantId)
+      .where(sql`${table.variantId} is not null`),
+    check(
+      'dispatch_variant_check',
+      sql`(${table.variantId} is null) = (${table.variantArm} is null) and (${table.variantId} is null or (${table.kind} = 'task' and ${table.stationFingerprint} is not null))`,
+    ),
     check(
       'dispatch_station_config_check',
       sql`(${table.stationConfig} is null) = (${table.stationFingerprint} is null)`,

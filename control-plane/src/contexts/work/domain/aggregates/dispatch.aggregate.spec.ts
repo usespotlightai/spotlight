@@ -183,6 +183,35 @@ describe('Dispatch', () => {
     ).toThrow(InvalidDispatchTransitionError);
   });
 
+  it('records the station variant arm only for a task’s run with a station config', () => {
+    const variant = { id: 'canary_1', arm: 'variant' as const };
+
+    expect(
+      Dispatch.ordered({
+        ...ordering(),
+        configuredAs: CONFIG,
+        variant,
+        order: runOrderOf(RUN),
+      }).variant,
+    ).toEqual(variant);
+    expect(() =>
+      Dispatch.ordered({
+        ...ordering(),
+        configuredAs: null,
+        variant,
+        order: runOrderOf(RUN),
+      }),
+    ).toThrow(InvalidDispatchTransitionError);
+    expect(() =>
+      Dispatch.ordered({
+        ...ordering(CHAT),
+        configuredAs: null,
+        variant,
+        order: runOrderOf(RUN),
+      }),
+    ).toThrow(InvalidDispatchTransitionError);
+  });
+
   it('records the tools its task’s marks enabled only for a task’s run', () => {
     const ISSUE = Tool.of('sentry.get-issue');
 
@@ -412,6 +441,7 @@ describe('Dispatch', () => {
       briefing: null,
       briefedMemories: BriefedMemories.none(),
       configuredAs: null,
+      variant: null,
       repositories: [],
       toolsOnMarks: [],
       orderedAt: NOW,

@@ -54,6 +54,7 @@ export const maintenanceRow = (
         maxOpen: policy.maxOpen,
         file: policy.file,
         search: policy.search,
+        canary: policy.canary.toPrimitives(),
       }
     : null;
 
