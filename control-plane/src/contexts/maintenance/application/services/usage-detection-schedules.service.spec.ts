@@ -89,7 +89,8 @@ class Schedules implements UsageDetectionScheduleRepository {
   }
 }
 
-const scheduling = (lines: MaintainedLine[]) => {
+const scheduling = (lines: MaintainedLine[], linesDown = false) => {
+  const reported: unknown[] = [];
   const clock = { at: NOW };
   const schedules = new Schedules();
   const looked: { lineId: string; scope: UsageDetectionScope }[] = [];
@@ -101,7 +102,13 @@ const scheduling = (lines: MaintainedLine[]) => {
       },
     }),
     partial<LinesPort>({
-      all: async () => lines,
+      all: async () => {
+        if (linesDown) {
+          throw new Error('lines are down');
+        }
+
+        return lines;
+      },
       line: async (lineId) =>
         lines.find((each) => each.id.equals(lineId)) ?? null,
     }),
@@ -131,7 +138,7 @@ const scheduling = (lines: MaintainedLine[]) => {
     { now: () => clock.at, sleep: async () => {} },
     { inTransaction: (work) => work() },
     partial<LoggerPort>({ info: () => {}, warn: () => {}, error: () => {} }),
-    { report: () => {} },
+    { report: (error) => reported.push(error) },
     telemetryInMemory(),
   );
   const ticked = async (time: Date) => {
@@ -140,7 +147,7 @@ const scheduling = (lines: MaintainedLine[]) => {
     await service.idle();
   };
 
-  return { service, schedules, looked, clock, ticked };
+  return { service, schedules, looked, clock, ticked, reported };
 };
 
 describe('when usage pattern detection looks at a line (DOP-6)', () => {
@@ -201,6 +208,22 @@ describe('when usage pattern detection looks at a line (DOP-6)', () => {
     await ticked(at(1_000));
 
     expect(asked.sweepDueAt).toEqual(NOW);
+    expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
+  });
+
+  it('still looks at the lines it has schedules for when it cannot read the lines', async () => {
+    const { schedules, looked, ticked, reported } = scheduling(
+      [lineOf('line_1')],
+      true,
+    );
+
+    schedules.stored.set(
+      'line_1',
+      UsageDetectionSchedule.first(LineId.of('line_1'), NOW),
+    );
+    await ticked(NOW);
+
+    expect(reported).toHaveLength(1);
     expect(looked).toEqual([{ lineId: 'line_1', scope: 'sweep' }]);
   });
 

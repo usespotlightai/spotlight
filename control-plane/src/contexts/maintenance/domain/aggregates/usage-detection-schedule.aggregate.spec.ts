@@ -64,6 +64,15 @@ describe('the usage detection schedule of a line', () => {
     expect(looked.hasPendingJob).toBe(false);
   });
 
+  it('keeps a run digested while a sweep runs for the next look', () => {
+    const due = sweptAt(at(-SWEEP_EVERY_MS));
+    const sweeping = due.leaseJob(NOW).digested(at(1_000));
+    const looked = sweeping.looked('sweep', NOW, at(2_000));
+
+    expect(looked.digestedAt).toEqual(at(1_000));
+    expect(looked.dueAt).toEqual(at(1_000 + DIGESTS_SETTLE_MS));
+  });
+
   it('notes no digested run when a sweep is due by the time it settled', () => {
     const near = sweptAt(at(-SWEEP_EVERY_MS + 60_000));
 

@@ -39,7 +39,7 @@ export class UsageDetectionSchedules implements PendingJobsPort {
     private readonly clock: ClockPort,
     transaction: TransactionPort,
     logger: LoggerPort,
-    reports: ErrorReportsPort,
+    private readonly reports: ErrorReportsPort,
     telemetry: TelemetryPort,
   ) {
     this.#loop = new JobLoop<UsageDetectionSchedule, LineId>(
@@ -68,7 +68,9 @@ export class UsageDetectionSchedules implements PendingJobsPort {
   }
 
   async processDue(): Promise<void> {
-    await this.linesChecked();
+    await this.linesChecked().catch((error: unknown) =>
+      this.reports.report(error, { source: this.name }),
+    );
     await this.#loop.processDue();
   }
 

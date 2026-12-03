@@ -102,10 +102,7 @@ export class UsageDetectionSchedule implements HasPendingJob<UsageDetectionSched
     const settled = new Date(now.getTime() + DIGESTS_SETTLE_MS);
     const { digestedAt, sweepDueAt } = this.s;
 
-    if (
-      (digestedAt !== null && !this.hasPendingJob) ||
-      (digestedAt === null && sweepDueAt <= settled)
-    ) {
+    if (!this.hasPendingJob && (digestedAt !== null || sweepDueAt <= settled)) {
       return this;
     }
 
