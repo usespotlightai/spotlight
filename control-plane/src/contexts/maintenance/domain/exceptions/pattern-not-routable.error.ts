@@ -4,7 +4,9 @@ export class PatternNotRoutableError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(reason: string) {
-    super(`The pattern cannot be filed: ${reason}.`);
+    super(
+      `The pattern cannot be filed: ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`,
+    );
     this.name = 'PatternNotRoutableError';
   }
 }

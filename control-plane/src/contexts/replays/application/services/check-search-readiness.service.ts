@@ -227,7 +227,8 @@ export class CheckSearchReadiness {
       searchId: id,
       entries: aim ? aim.splitOf(set.entries) : set.entries,
       hash: (text) => this.hash.sha256(text),
-      excluding: [...schedule.searchedTasks, ...gatedTasksOf(aim), ...spent],
+      excluding: [...gatedTasksOf(aim), ...spent],
+      searchedBefore: schedule.searchedTasks,
     });
   }
 

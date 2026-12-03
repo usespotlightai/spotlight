@@ -179,8 +179,8 @@ export class StartSearch {
           ? beginning.aim.splitOf(set.entries)
           : set.entries,
         hash: (text) => this.hash.sha256(text),
+        searchedBefore: schedule.searchedTasks,
         excluding: [
-          ...schedule.searchedTasks,
           ...gatedTasksOf(beginning.aim),
           ...(beginning.aim
             ? spentGateTasksOf(

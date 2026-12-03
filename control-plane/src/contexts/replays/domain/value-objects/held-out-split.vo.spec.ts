@@ -136,6 +136,28 @@ describe('HeldOutSplit', () => {
     expect(split.searchedTasks).toBe(7);
   });
 
+  it('holds out tasks earlier searches searched on, the earliest first, once too few others are left (DOP-18)', () => {
+    const split = HeldOutSplit.drawn({
+      searchId: SEARCH_ID,
+      entries: entries(tasksOf(10)),
+      hash: sha256,
+      searchedBefore: [
+        'task_3',
+        'task_0',
+        'task_1',
+        'task_2',
+        'task_4',
+        'task_5',
+        'task_6',
+        'task_7',
+        'task_8',
+      ].map((each) => TaskId.of(each)),
+      excluding: [TaskId.of('task_0')],
+    });
+
+    expect(heldOutTasks(split)).toEqual(['task_1', 'task_3', 'task_9']);
+  });
+
   it('rejects a draw with too few fresh tasks to hold out', () => {
     expect(() =>
       HeldOutSplit.drawn({
