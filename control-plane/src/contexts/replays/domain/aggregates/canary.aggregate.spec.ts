@@ -134,7 +134,7 @@ describe('a canary', () => {
     expect(unclear.confidence).toBeNull();
   });
 
-  it('aimed at a pattern, passes as improved at high confidence or likely improved at medium, and ends with no effect', () => {
+  it('aimed at a pattern, passes as improved at high confidence or likely improved at medium, and ends inconclusive when the pattern did not clearly go down', () => {
     const high = started({ aim: 'pattern' }).read(
       reading({ kind: 'pass', confidence: 'high' }),
       LATER,
@@ -144,7 +144,7 @@ describe('a canary', () => {
       ENDS,
     );
     const flat = started({ aim: 'pattern' }).read(
-      reading({ kind: 'no-effect' }),
+      reading({ kind: 'pattern-unclear' }),
       ENDS,
     );
 
@@ -159,8 +159,8 @@ describe('a canary', () => {
       'medium',
     ]);
     expect([flat.current, flat.end?.because, flat.confidence]).toEqual([
-      'no-effect',
-      'no-effect',
+      'inconclusive',
+      'pattern-unclear',
       'medium',
     ]);
     expect(() => started({ aim: 'pattern', harmMargin: 0.04 })).toThrow(

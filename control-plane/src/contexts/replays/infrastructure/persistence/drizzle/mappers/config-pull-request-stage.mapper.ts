@@ -126,7 +126,6 @@ const closedAsOf = (stored: Stored): ClosedAs => {
   switch (closedBecause) {
     case 'stale':
     case 'canary-failed':
-    case 'canary-no-effect':
       return { closedBecause, closeFailure };
     case 'by-person':
       if (closeFailure !== null) {

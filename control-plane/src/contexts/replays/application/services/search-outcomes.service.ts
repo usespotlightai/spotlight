@@ -100,7 +100,9 @@ const canaryOf = (canaries: readonly Canary[]): SearchOutcome['canary'] => {
         ? 'passed'
         : ended.current === 'failed' && end.because === 'worse'
           ? 'worse'
-          : 'other',
+          : end.because === 'pattern-unclear'
+            ? 'inconclusive'
+            : 'other',
     at: end.at,
   };
 };

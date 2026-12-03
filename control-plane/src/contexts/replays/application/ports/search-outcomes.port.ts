@@ -50,7 +50,7 @@ export interface SearchOutcome {
   readonly canary: {
     readonly id: string;
     readonly candidateId: string;
-    readonly result: 'passed' | 'worse' | 'other';
+    readonly result: 'passed' | 'worse' | 'inconclusive' | 'other';
     readonly at: Date;
   } | null;
 }

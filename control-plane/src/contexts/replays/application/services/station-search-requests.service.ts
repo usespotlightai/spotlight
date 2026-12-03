@@ -115,15 +115,15 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
 
 const canaryVerdictOf = (
   because: CanaryEnding | undefined,
-): 'helped' | 'hurt' | 'no-effect' | null => {
+): 'helped' | 'hurt' | 'inconclusive' | null => {
   switch (because) {
     case 'improved':
     case 'likely-improved':
       return 'helped';
     case 'worse':
       return 'hurt';
-    case 'no-effect':
-      return 'no-effect';
+    case 'pattern-unclear':
+      return 'inconclusive';
     case 'no-worse':
     case 'costlier':
     case 'window-ended':

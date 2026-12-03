@@ -40,10 +40,11 @@ export class StartCanaryHandler implements CommandHandlerPort<
         return forbiddenTo('plan');
       }
 
-      const started = await this.starting.start(pullRequest.id, {
-        by: 'person',
-        userId: command.actor.principal.userId,
-      });
+      const started = await this.starting.start(
+        pullRequest.id,
+        { by: 'person', userId: command.actor.principal.userId },
+        command.days,
+      );
 
       if (started.outcome === 'refused') {
         throw new CanaryRefusedError(started.reason, started.detail);

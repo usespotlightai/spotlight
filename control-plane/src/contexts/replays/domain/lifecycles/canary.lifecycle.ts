@@ -10,7 +10,6 @@ export const CANARY_LIFECYCLE = lifecycle(
     transitions: {
       pass: { from: ['running'], to: 'passed' },
       fail: { from: ['running'], to: 'failed' },
-      showNoEffect: { from: ['running'], to: 'no-effect' },
       runOut: { from: ['running'], to: 'inconclusive' },
       stop: { from: ['running'], to: 'stopped' },
     },

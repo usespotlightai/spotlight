@@ -21,6 +21,7 @@ import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-p
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 
 // The canary is judged at this error rate across all its guards.
 const CANARY_ALPHA = 0.05;
@@ -35,6 +36,7 @@ const CANARY_REFUSALS = [
   'candidate-gone',
   'no-ceiling',
   'undecidable',
+  'longer-than-window',
   'variant-refused',
 ] as const;
 
@@ -84,9 +86,11 @@ export class StartCanary {
     private readonly logger: LoggerPort,
   ) {}
 
+  // A person may ask for a longer canary than the station's volume needs, up to the line's window: after one that ended before a partial fix could show.
   async start(
     pullRequestId: ConfigPullRequestId,
     approval: CanaryApproval,
+    days: number | null = null,
   ): Promise<CanaryStart> {
     const pullRequest = await this.pullRequests.find(pullRequestId);
     const { basedOn, proposing } = pullRequest ?? {};
@@ -136,12 +140,25 @@ export class StartCanary {
       pullRequest.searchId,
     );
     const windowDays = Math.floor(settings.windowMilliseconds / DAY_MS);
+
+    if (days !== null && days > windowDays) {
+      return refused(
+        'longer-than-window',
+        `${days} days asked, the line's canary window is ${windowDays} days`,
+      );
+    }
+
+    // Another canary after one that ended before the pattern clearly went down runs the whole window unless a person asked for less.
+    const atLeastDays =
+      days ??
+      ((await this.endedPatternUnclear(pullRequestId)) ? windowDays : null);
     const horizon = canaryHorizonOf(baseline, {
       share: settings.share,
       margin: settings.margin,
       harmMargin: settings.harmMargin,
       alpha: CANARY_ALPHA,
       windowDays,
+      atLeastDays: atLeastDays ?? undefined,
     });
 
     if (!horizon.decidable) {
@@ -219,6 +236,18 @@ export class StartCanary {
     }
 
     return { outcome: 'started', canary };
+  }
+
+  private async endedPatternUnclear(
+    pullRequestId: ConfigPullRequestId,
+  ): Promise<boolean> {
+    const newest = firstOf(
+      (await this.canaries.ofPullRequest(pullRequestId))
+        .flatMap((each) => (each.end ? [each.end] : []))
+        .sort((one, other) => other.at.getTime() - one.at.getTime()),
+    );
+
+    return newest?.because === 'pattern-unclear';
   }
 
   // A person and a review approving the same pull request at once start one canary.

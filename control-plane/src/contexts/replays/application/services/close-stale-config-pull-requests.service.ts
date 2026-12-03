@@ -20,24 +20,6 @@ export const STALE_COMMENT =
 export const CANARY_FAILED_COMMENT =
   "Spotlight closed this pull request. Its config did worse, or cost more, than the station's live config on the station's own tasks: see the canary on the station in Spotlight.";
 
-export const CANARY_NO_EFFECT_COMMENT =
-  "Spotlight closed this pull request. Its canary did not show the pattern it was meant to fix going down on the station's own tasks: see the canary on the station in Spotlight.";
-
-const commentOn = (
-  closedBecause: ConfigPullRequest['closedBecause'],
-): string => {
-  switch (closedBecause) {
-    case 'canary-failed':
-      return CANARY_FAILED_COMMENT;
-    case 'canary-no-effect':
-      return CANARY_NO_EFFECT_COMMENT;
-    case 'stale':
-    case 'by-person':
-    case null:
-      return STALE_COMMENT;
-  }
-};
-
 const because = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
@@ -118,7 +100,13 @@ export class CloseStaleConfigPullRequests implements PendingJobsPort {
     await this.configs.closed(due.workspaceId, at);
     await this.settled(due, (current) => current.closed(this.clock.now()));
     await this.configs
-      .commented(due.workspaceId, at, commentOn(due.closedBecause))
+      .commented(
+        due.workspaceId,
+        at,
+        due.closedBecause === 'canary-failed'
+          ? CANARY_FAILED_COMMENT
+          : STALE_COMMENT,
+      )
       .catch((error: unknown) =>
         this.logger.warn(
           { err: error, pullRequestId: due.id.value },

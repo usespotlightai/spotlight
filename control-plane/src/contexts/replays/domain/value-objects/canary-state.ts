@@ -2,7 +2,6 @@ export const CANARY_STATES = [
   'running',
   'passed',
   'failed',
-  'no-effect',
   'inconclusive',
   'stopped',
 ] as const;
@@ -10,12 +9,12 @@ export const CANARY_STATES = [
 export type CanaryState = (typeof CANARY_STATES)[number];
 
 // Why a canary ended: it was clear either way, its window ran out, or something ended it before it was clear.
-// Improved is a pass held at high confidence, likely-improved one at medium confidence.
+// Improved is a pass held at high confidence, likely-improved one at medium confidence. Pattern-unclear: the window ended without the pattern going down significantly, which a fix that only cuts part of it often does at a station's volume.
 export const CANARY_ENDINGS = [
   'no-worse',
   'improved',
   'likely-improved',
-  'no-effect',
+  'pattern-unclear',
   'worse',
   'costlier',
   'window-ended',

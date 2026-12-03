@@ -631,6 +631,13 @@
       "when": 1796317315408,
       "tag": "20261203170155_pattern_search_retry",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796318517307,
+      "tag": "20261203172157_canary_pattern_unclear",
+      "breakpoints": true
     }
   ]
 }

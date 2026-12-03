@@ -1,6 +1,7 @@
-import { Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
+import { Body, Get, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
+  ApiBody,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
@@ -19,9 +20,11 @@ import { StopCanaryCommand } from '@replays/application/commands/stop-canary.com
 import type { CanaryDto } from '@replays/application/dto/canaries.dto';
 import { ListCanariesQuery } from '@replays/application/queries/list-canaries.query';
 import { ReadCanaryQuery } from '@replays/application/queries/read-canary.query';
+import { daysIn } from '@replays/presentation/http/controllers/requests';
 import {
   CanariesResponseDto,
   CanaryResponseDto,
+  StartCanaryRequestDto,
 } from '@replays/presentation/http/dto/canaries.response.dto';
 import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
@@ -84,13 +87,14 @@ export class CanariesController {
   @ApiOperation({
     operationId: 'startCanary',
     summary:
-      'Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings; answers the canary it already runs, if any',
+      'Approve the config of an open config pull request to run on a share of its station’s live tasks, under the line’s canary settings, for as long as the station’s volume needs or the days asked for; answers the canary it already runs, if any',
   })
   @ApiParam({ name: 'pullRequestId', type: String })
+  @ApiBody({ type: StartCanaryRequestDto, required: false })
   @ApiOkResponse({ type: CanaryResponseDto })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, or the line does not take the config',
+    'The pull request is not open, the line’s canary is off, the live config changed since the pull request opened, the station runs another canary, the station’s volume cannot decide it within the line’s window (undecidable), more days were asked for than the window allows, or the line does not take the config',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -99,12 +103,13 @@ export class CanariesController {
   async start(
     @Param('teamId') teamId: string,
     @Param('pullRequestId') pullRequestId: string,
+    @Body() body: unknown,
     @CurrentActor() actor: Actor,
   ): Promise<CanaryResponseDto> {
     return respondUpdated(
       KIND,
       await this.commandBus.execute<StartCanaryCommand, ResourceUpdated>(
-        new StartCanaryCommand(teamId, pullRequestId, actor),
+        new StartCanaryCommand(teamId, pullRequestId, actor, daysIn(body)),
       ),
       async (canaryId) =>
         new CanaryResponseDto(

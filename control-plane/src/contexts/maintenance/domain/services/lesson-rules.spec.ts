@@ -171,8 +171,8 @@ describe('the update rules of the lessons store', () => {
     );
   });
 
-  it('records a canary as helped or hurt, and nothing for a canary that ended for another reason', () => {
-    const canary = (result: 'passed' | 'worse' | 'other') =>
+  it('records a canary as helped, hurt or inconclusive, and nothing for a canary that ended for another reason', () => {
+    const canary = (result: 'passed' | 'worse' | 'inconclusive' | 'other') =>
       recordsOf({
         candidates: [{ change: changeOf('cand_pick'), stage: 'picked' }],
         canary: {
@@ -188,6 +188,9 @@ describe('the update rules of the lessons store', () => {
     ]);
     expect(canary('worse')).toEqual([
       expect.objectContaining({ source: 'canary', finding: 'hurt' }),
+    ]);
+    expect(canary('inconclusive')).toEqual([
+      expect.objectContaining({ source: 'canary', finding: 'inconclusive' }),
     ]);
     expect(canary('other')).toEqual([]);
   });

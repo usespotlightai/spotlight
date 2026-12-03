@@ -173,7 +173,7 @@ export class CanaryResponseDto {
     enum: ['high', 'medium', null],
     nullable: true,
     description:
-      'How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear',
+      'How sure its verdict is: high only on always-valid bounds and the strict margin, medium for a pass on the wider margin or at the window end and for a window that ended before the pattern clearly went down; null while running, stopped or otherwise unclear',
   })
   readonly confidence: string | null;
 
@@ -216,7 +216,7 @@ export class CanaryResponseDto {
 
   @ApiProperty({
     type: String,
-    enum: ['continue', 'pass', 'fail', 'no-effect', 'unclear', null],
+    enum: ['continue', 'pass', 'fail', 'pattern-unclear', 'unclear', null],
     nullable: true,
   })
   readonly decision: string | null;
@@ -252,6 +252,18 @@ export class CanaryResponseDto {
     this.patternFrom = canary.patternFrom;
     this.decision = canary.decision;
   }
+}
+
+export class StartCanaryRequestDto {
+  @ApiProperty({
+    required: false,
+    type: Number,
+    nullable: true,
+    minimum: 1,
+    description:
+      'How many days the canary should run, at least as many as the station’s volume needs and at most the line’s window; leave it out for as long as the volume needs, or for the whole window after a canary that ended before the pattern clearly went down. Ignored while the pull request’s canary still runs.',
+  })
+  readonly days?: number | null;
 }
 
 export class CanariesResponseDto {

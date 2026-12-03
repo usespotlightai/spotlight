@@ -132,8 +132,7 @@ const eventOf = (because: CanaryEnding): CanaryEvent => {
     case 'worse':
     case 'costlier':
       return 'fail';
-    case 'no-effect':
-      return 'showNoEffect';
+    case 'pattern-unclear':
     case 'window-ended':
       return 'runOut';
     case 'stopped-by-person':
@@ -314,8 +313,8 @@ export class Canary extends EventRecorder {
           at,
           null,
         );
-      case 'no-effect':
-        return read.ended('no-effect', at, null);
+      case 'pattern-unclear':
+        return read.ended('pattern-unclear', at, null);
       case 'unclear':
         return read.ended('window-ended', at, null);
       case 'continue':
@@ -335,7 +334,7 @@ export class Canary extends EventRecorder {
       case 'costlier':
         return 'high';
       case 'likely-improved':
-      case 'no-effect':
+      case 'pattern-unclear':
         return 'medium';
       case 'window-ended':
       case 'stopped-by-person':

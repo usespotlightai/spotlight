@@ -5,5 +5,7 @@ export class StartCanaryCommand {
     readonly teamId: string,
     readonly pullRequestId: string,
     readonly actor: Actor,
+    // Null: as long as the station's volume needs.
+    readonly days: number | null = null,
   ) {}
 }

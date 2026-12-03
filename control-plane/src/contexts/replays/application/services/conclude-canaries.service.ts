@@ -7,6 +7,7 @@ import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
 import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import { daysToShowDropOf } from '@replays/domain/services/canary-horizon';
 import type { GuardReading } from '@replays/domain/services/canary-reading';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -46,6 +47,36 @@ const pointsOf = (canary: Canary): string[] => {
         `${GUARD_WORDS[each.guard]}: ${percent(each.variant.count, each.variant.of)} on the new config, ${percent(each.live.count, each.live.of)} on live (${marginOf(canary, each.guard)}).`,
     ),
     `Extra spend on the new config: ${reading.extraCost.toFixed(2)} ${canary.plan.currency} of the ${canary.plan.ceiling} ${canary.plan.currency} ceiling.`,
+  ];
+};
+
+// What the pattern did on each arm, and how long a canary at this volume would need to show that drop.
+const patternUnclearPoints = (canary: Canary): string[] => {
+  const pattern = canary.reading?.guards.find(
+    (each) => each.guard === 'pattern',
+  );
+
+  if (!pattern) {
+    return [];
+  }
+
+  const days =
+    Math.max(
+      canary.plan.endsAt.getTime() - canary.startedAt.getTime(),
+      DAY_MS,
+    ) / DAY_MS;
+  const needed = daysToShowDropOf(pattern, {
+    share: canary.plan.share,
+    alpha: canary.plan.alpha,
+    runsPerDay: (pattern.live.of + pattern.variant.of) / days,
+  });
+
+  return [
+    `The pattern showed on ${percent(pattern.variant.count, pattern.variant.of)} of the new config's runs and ${percent(pattern.live.count, pattern.live.of)} of live's.`,
+    needed === null
+      ? 'It did not go down at all, or a canary at this volume would need over a year to show it: a longer canary will not settle it.'
+      : `A canary of about ${needed} days at this station's volume would show a drop that size. Start one with that many days if the line's window allows it (approving the pull request again runs the line's whole window), or merge or close the pull request.`,
+    'Spotlight rejects a config only on clear harm, which this canary did not show, so the station may still take it.',
   ];
 };
 
@@ -98,7 +129,7 @@ export class ConcludeCanaries {
         plan.aim === 'pattern'
           ? [
               `It passes once the pattern goes down and no quality guard is worse than live by more than ${plan.harmMargin.toFixed(2)}; it fails early on clear harm.`,
-              'If the pattern has not gone down when its window ends, Spotlight closes the pull request.',
+              'If the pattern has not clearly gone down when its window ends, the pull request stays open with how long a canary would need to tell.',
             ]
           : [
               `Without the pattern's own signal, it passes only once every guard is surely within ${plan.margin} of live.`,
@@ -168,10 +199,7 @@ export class ConcludeCanaries {
         return;
       }
       case 'failed': {
-        const closing = await this.closeAfterCanary(
-          event.pullRequestId,
-          'canary-failed',
-        );
+        const closing = await this.closeAfterCanary(event.pullRequestId);
         const why =
           event.because === 'costlier'
             ? 'the new config cost more than its ceiling allows'
@@ -189,26 +217,17 @@ export class ConcludeCanaries {
         );
         return;
       }
-      case 'no-effect': {
-        const closing = await this.closeAfterCanary(
-          event.pullRequestId,
-          'canary-no-effect',
-        );
-
-        await notify(
-          closing
-            ? 'The canary ended with no effect: the pattern did not go down, so Spotlight closes its pull request'
-            : 'The canary ended with no effect: the pattern did not go down',
-          [
-            "At this station's volume, a canary shows a pattern going away; a smaller cut can read as no effect.",
-          ],
-        );
-        return;
-      }
       case 'inconclusive':
-        await notify(
-          'The canary ended without a clear answer: the pull request is yours to merge or close',
-        );
+        await (event.because === 'pattern-unclear'
+          ? notify(
+              open
+                ? 'The canary ended before the pattern clearly went down: the pull request stays open for you to run a longer canary, merge or close'
+                : 'The canary ended before the pattern clearly went down',
+              patternUnclearPoints(canary),
+            )
+          : notify(
+              'The canary ended without a clear answer: the pull request is yours to merge or close',
+            ));
         return;
       case 'stopped':
         return;
@@ -320,19 +339,16 @@ export class ConcludeCanaries {
   }
 
   // True when Spotlight closes it now or already did; false when it was no longer open.
-  private closeAfterCanary(
-    id: ConfigPullRequestId,
-    because: 'canary-failed' | 'canary-no-effect',
-  ): Promise<boolean> {
+  private closeAfterCanary(id: ConfigPullRequestId): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
-      const closing = pullRequest?.closeAfterCanary(this.clock.now(), because);
+      const closing = pullRequest?.closeAfterCanary(this.clock.now());
 
       if (pullRequest && closing && closing !== pullRequest) {
         await this.pullRequests.save(closing);
       }
 
-      return closing?.closedBecause === because;
+      return closing?.closedBecause === 'canary-failed';
     });
   }
 }
