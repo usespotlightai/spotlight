@@ -27,6 +27,8 @@ import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { searchIterationWorkOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-iteration-work.mapper';
+import { searchStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-stage.mapper';
 import {
   replaySearch,
   replaySearchIteration,
@@ -156,25 +158,27 @@ const storedCause = (cause: FailureCause): StoredFailureCause => ({
 const toIteration = (row: IterationRow, currency: string): SearchIteration =>
   SearchIteration.rehydrate({
     number: row.number,
-    runId: row.runId === null ? null : RunId.of(row.runId),
-    kind: row.kind,
     state: row.state,
-    proposals: row.proposals.map((each) =>
-      SearchProposal.of({
-        candidateId: CandidateId.of(each.candidateId),
-        name: CandidateName.searched(each.name),
-        replay: searchReplayOf(each.replay, currency),
-        improved: each.improved,
-        requestedBy:
-          each.requestedBy === null ? null : UserId.of(each.requestedBy),
-      }),
-    ),
-    attempts: row.attempts,
+    work: searchIterationWorkOf({
+      kind: row.kind,
+      runId: row.runId === null ? null : RunId.of(row.runId),
+      proposals: row.proposals.map((each) =>
+        SearchProposal.of({
+          candidateId: CandidateId.of(each.candidateId),
+          name: CandidateName.searched(each.name),
+          replay: searchReplayOf(each.replay, currency),
+          improved: each.improved,
+          requestedBy:
+            each.requestedBy === null ? null : UserId.of(each.requestedBy),
+        }),
+      ),
+      attempts: row.attempts,
+      incumbent: nonEmpty(row.incumbent) ? CandidateId.of(row.incumbent) : null,
+      result: row.result,
+      reflectedOn: row.reflectedOn.map(reflectedTaskOf),
+      causes: row.causes.map(causeOf),
+    }),
     agentSpent: optionalModelSpentOf(row.agentSpent),
-    incumbent: nonEmpty(row.incumbent) ? CandidateId.of(row.incumbent) : null,
-    result: row.result,
-    reflectedOn: row.reflectedOn.map(reflectedTaskOf),
-    causes: row.causes.map(causeOf),
   });
 
 const requestOf = (stored: StoredSearchRequest): SearchRequest =>
@@ -246,18 +250,20 @@ const toSearch = (
       .filter((each) => each.searchId === row.id)
       .sort((one, other) => one.number - other.number)
       .map((each) => toIteration(each, row.ceilingCurrency)),
-    requests: row.requests.map(requestOf),
-    dropped: row.droppedRequests.map(requestOf),
-    heldOut: row.heldOut.map((each) => ({
-      candidateId: CandidateId.of(each.candidateId),
-      replay: searchReplayOf(each.replay, row.ceilingCurrency),
-    })),
-    state: row.state,
-    stopReason: row.stopReason,
+    stage: searchStageOf({
+      state: row.state,
+      stopReason: row.stopReason,
+      heldOut: row.heldOut.map((each) => ({
+        candidateId: CandidateId.of(each.candidateId),
+        replay: searchReplayOf(each.replay, row.ceilingCurrency),
+      })),
+      requests: row.requests.map(requestOf),
+      dropped: row.droppedRequests.map(requestOf),
+      pick: pickOf(row.pick),
+      endedAt: row.endedAt,
+    }),
     trigger: row.trigger,
-    pick: pickOf(row.pick),
     startedAt: row.startedAt,
-    endedAt: row.endedAt,
     version: row.version,
   });
 

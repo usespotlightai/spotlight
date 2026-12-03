@@ -1,0 +1,201 @@
+import type {
+  ClosedAs,
+  ConfigPullRequestSource,
+  ConfigPullRequestStage,
+  PullRequestOnHost,
+} from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { ConfigPath } from '@replays/domain/value-objects/config-path.vo';
+import type { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import type {
+  ConfigPullRequestCloseReason,
+  ConfigPullRequestState,
+} from '@replays/domain/value-objects/config-pull-request-state';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+
+export interface StoredConfigPullRequestStage {
+  readonly state: ConfigPullRequestState;
+  readonly repository: Repository | null;
+  readonly path: ConfigPath | null;
+  readonly url: PullRequestUrl | null;
+  readonly number: number | null;
+  readonly hostId: number | null;
+  readonly basedOn: StationFingerprint | null;
+  readonly proposing: StationFingerprint | null;
+  readonly checkedAt: Date | null;
+  readonly closedBecause: ConfigPullRequestCloseReason | null;
+  readonly closeFailure: ConfigPullRequestReason | null;
+  readonly reason: ConfigPullRequestReason | null;
+  readonly dueAt: Date | null;
+}
+
+type Stored = StoredConfigPullRequestStage;
+
+const HOST_FACTS =
+  'has a pull request link, number, code host id, fingerprints and check time when, and only when, it opened';
+
+const CLOSE_FAILURE = 'records a close failure only once it closed as stale';
+
+const CLOSE_REASON =
+  'says why it closed when, and only when, it closes or closed';
+
+const REASON = 'says why when, and only when, it failed';
+
+const SOURCE =
+  'knows the repository and file it opens against unless it failed';
+
+const DUE = 'is due to be tried when, and only when, it is opening or closing';
+
+const inconsistent = (problem: string): InconsistentStateError =>
+  new InconsistentStateError('config pull request', problem);
+
+const refuseIf = (fault: boolean, problem: string): void => {
+  if (fault) {
+    throw inconsistent(problem);
+  }
+};
+
+const refuseHostFacts = (stored: Stored): void =>
+  refuseIf(
+    [
+      stored.url,
+      stored.number,
+      stored.hostId,
+      stored.basedOn,
+      stored.proposing,
+      stored.checkedAt,
+    ].some((each) => each !== null),
+    HOST_FACTS,
+  );
+
+const sourceOf = (stored: Stored): ConfigPullRequestSource => {
+  const { repository, path } = stored;
+
+  if (repository === null || path === null) {
+    throw inconsistent(SOURCE);
+  }
+
+  return { repository, path };
+};
+
+const onHostOf = (stored: Stored): PullRequestOnHost => {
+  const { url, number, hostId, basedOn, proposing, checkedAt } = stored;
+
+  if (
+    url === null ||
+    number === null ||
+    hostId === null ||
+    basedOn === null ||
+    proposing === null ||
+    checkedAt === null
+  ) {
+    throw inconsistent(HOST_FACTS);
+  }
+
+  return {
+    ...sourceOf(stored),
+    url,
+    number,
+    hostId,
+    basedOn,
+    proposing,
+    checkedAt,
+  };
+};
+
+const dueAtOf = (stored: Stored): Date => {
+  if (stored.dueAt === null) {
+    throw inconsistent(DUE);
+  }
+
+  return stored.dueAt;
+};
+
+const closedAsOf = (stored: Stored): ClosedAs => {
+  const { closedBecause, closeFailure } = stored;
+
+  switch (closedBecause) {
+    case 'stale':
+      return { closedBecause, closeFailure };
+    case 'by-person':
+      if (closeFailure !== null) {
+        throw inconsistent(CLOSE_FAILURE);
+      }
+
+      return { closedBecause, closeFailure };
+    case null:
+      throw inconsistent(CLOSE_REASON);
+  }
+};
+
+const refuseOpenFacts = (stored: Stored): void => {
+  refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
+  refuseIf(stored.closedBecause !== null, CLOSE_REASON);
+  refuseIf(stored.reason !== null, REASON);
+};
+
+export const configPullRequestStageOf = (
+  stored: Stored,
+): ConfigPullRequestStage => {
+  const { state } = stored;
+
+  switch (state) {
+    case 'opening':
+      refuseHostFacts(stored);
+      refuseOpenFacts(stored);
+
+      return { kind: state, ...sourceOf(stored), dueAt: dueAtOf(stored) };
+    case 'opened':
+    case 'merged': {
+      const onHost = onHostOf(stored);
+
+      refuseOpenFacts(stored);
+      refuseIf(stored.dueAt !== null, DUE);
+
+      return { kind: state, ...onHost };
+    }
+    case 'closing': {
+      const onHost = onHostOf(stored);
+
+      refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
+      refuseIf(stored.closedBecause !== 'stale', CLOSE_REASON);
+      refuseIf(stored.reason !== null, REASON);
+
+      return { kind: state, ...onHost, dueAt: dueAtOf(stored) };
+    }
+    case 'closed': {
+      const onHost = onHostOf(stored);
+      const closedAs = closedAsOf(stored);
+
+      refuseIf(stored.reason !== null, REASON);
+      refuseIf(stored.dueAt !== null, DUE);
+
+      return { kind: state, ...onHost, ...closedAs };
+    }
+    case 'failed': {
+      const { repository, path, reason } = stored;
+
+      refuseHostFacts(stored);
+      refuseIf(stored.closeFailure !== null, CLOSE_FAILURE);
+      refuseIf(stored.closedBecause !== null, CLOSE_REASON);
+
+      if (reason === null) {
+        throw inconsistent(REASON);
+      }
+
+      refuseIf(
+        (repository === null) !== (path === null),
+        'knows both the repository and the file it opens against, or neither',
+      );
+      refuseIf(stored.dueAt !== null, DUE);
+
+      return {
+        kind: state,
+        source: repository && path ? { repository, path } : null,
+        reason,
+      };
+    }
+  }
+};

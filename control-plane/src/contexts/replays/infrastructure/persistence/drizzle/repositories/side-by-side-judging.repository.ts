@@ -4,6 +4,7 @@ import { SideBySideJudging } from '@replays/domain/aggregates/side-by-side-judgi
 import { SideBySideJudgingVersionConflictError } from '@replays/domain/exceptions/side-by-side-judging-version-conflict.error';
 import type { SideBySideJudgingRepository } from '@replays/domain/repositories/side-by-side-judging.repository';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
 import { sideBySideJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -47,15 +48,17 @@ const toSideBySideJudging = (row: Row): SideBySideJudging =>
     referenceStacks: row.referenceStacks,
     order: row.shownOrder,
     queuedAt: row.queuedAt,
-    job: row.pending
-      ? PendingJob.rehydrate({
-          attempts: row.jobAttempts,
-          nextAttemptAt: row.jobDueAt,
-          waitingSince: row.waitingSince,
-        })
-      : null,
-    judgedAt: row.judgedAt,
-    failure: failureOf(row),
+    progress: judgingProgressOf('side-by-side judging', {
+      job: row.pending
+        ? PendingJob.rehydrate({
+            attempts: row.jobAttempts,
+            nextAttemptAt: row.jobDueAt,
+            waitingSince: row.waitingSince,
+          })
+        : null,
+      judgedAt: row.judgedAt,
+      failure: failureOf(row),
+    }),
     version: row.version,
   });
 

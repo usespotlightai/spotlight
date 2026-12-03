@@ -43,7 +43,7 @@ import type {
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import {
   SearchIteration,
-  type SearchIterationKind,
+  type AgentIterationKind,
 } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import type {
@@ -66,6 +66,7 @@ import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo'
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -122,6 +123,31 @@ interface AcceptedProposal {
   readonly replayId: ReplayId;
 }
 
+interface StillSearching {
+  readonly requests: readonly SearchRequest[];
+}
+
+interface SearchStopped {
+  readonly stopReason: SearchStopReason;
+  readonly heldOut: readonly HeldOutReplay[];
+  readonly dropped: readonly SearchRequest[];
+}
+
+interface SearchEnd extends SearchStopped {
+  readonly endedAt: Date;
+}
+
+export type SearchStage = StateOf<
+  SearchState,
+  {
+    seeding: StillSearching;
+    searching: StillSearching;
+    'holding-out': SearchStopped;
+    finished: SearchEnd & { readonly pick: SearchPick | null };
+    stopped: SearchEnd;
+  }
+>;
+
 interface State {
   readonly id: SearchId;
   readonly station: ReplayedStation;
@@ -133,17 +159,17 @@ interface State {
   readonly calibrates: boolean;
   readonly seed: SearchSeed;
   readonly iterations: readonly SearchIteration[];
-  readonly requests: readonly SearchRequest[];
-  readonly dropped: readonly SearchRequest[];
-  readonly heldOut: readonly HeldOutReplay[];
-  readonly state: SearchState;
-  readonly stopReason: SearchStopReason | null;
+  readonly stage: SearchStage;
   readonly trigger: SearchTrigger;
-  readonly pick: SearchPick | null;
   readonly startedAt: Date;
-  readonly endedAt: Date | null;
   readonly version: number;
 }
+
+const requestsOf = (stage: SearchStage): readonly SearchRequest[] =>
+  stage.kind === 'seeding' || stage.kind === 'searching' ? stage.requests : [];
+
+const droppedOf = (stage: SearchStage): readonly SearchRequest[] =>
+  stage.kind === 'seeding' || stage.kind === 'searching' ? [] : stage.dropped;
 
 const agentFits = (state: {
   readonly agent: SearchAgent | null;
@@ -222,15 +248,9 @@ export class Search extends EventRecorder {
         replay: SearchReplay.planned(seed.replayId),
       },
       iterations: [],
-      requests: [...input.requests],
-      dropped: [],
-      heldOut: [],
-      state: 'seeding',
-      stopReason: null,
+      stage: { kind: 'seeding', requests: [...input.requests] },
       trigger: input.trigger,
-      pick: null,
       startedAt: input.at,
-      endedAt: null,
       version: 0,
     });
 
@@ -260,31 +280,10 @@ export class Search extends EventRecorder {
   }
 
   static rehydrate(state: State): Search {
-    const ended = SEARCH_LIFECYCLE.isTerminal(state.state);
-
-    if (ended !== (state.endedAt !== null)) {
-      throw new InconsistentStateError(
-        'search',
-        'has an end time when, and only when, it has ended',
-      );
-    }
-    if (isStillSearching(state.state) !== (state.stopReason === null)) {
-      throw new InconsistentStateError(
-        'search',
-        'says why it stopped searching when, and only when, it has',
-      );
-    }
-
     if (state.iterations.some((each, place) => each.number !== place + 1)) {
       throw new InconsistentStateError(
         'search',
         'numbers its iterations one after another from 1',
-      );
-    }
-    if (isStillSearching(state.state) && state.heldOut.length > 0) {
-      throw new InconsistentStateError(
-        'search',
-        'held out candidates before it stopped searching',
       );
     }
 
@@ -294,21 +293,9 @@ export class Search extends EventRecorder {
         'runs without a search agent only to replay one requested iteration',
       );
     }
-    if (state.requests.length > 0 && !isStillSearching(state.state)) {
-      throw new InconsistentStateError(
-        'search',
-        'keeps requested candidates waiting only while it searches',
-      );
-    }
-    if (state.dropped.length > 0 && isStillSearching(state.state)) {
-      throw new InconsistentStateError(
-        'search',
-        'drops requested candidates only once it stopped searching',
-      );
-    }
     if (
       state.trigger === 'request' &&
-      state.requests.length + state.dropped.length === 0 &&
+      requestsOf(state.stage).length + droppedOf(state.stage).length === 0 &&
       !state.iterations.some((each) =>
         each.proposals.some((proposal) => proposal.requestedBy !== null),
       )
@@ -319,20 +306,7 @@ export class Search extends EventRecorder {
       );
     }
 
-    if (state.pick !== null && state.state !== 'finished') {
-      throw new InconsistentStateError(
-        'search',
-        'picks a candidate only once it has finished',
-      );
-    }
-
-    return new Search({
-      ...state,
-      iterations: [...state.iterations],
-      requests: [...state.requests],
-      dropped: [...state.dropped],
-      heldOut: [...state.heldOut],
-    });
+    return new Search({ ...state, iterations: [...state.iterations] });
   }
 
   get id(): SearchId {
@@ -403,11 +377,11 @@ export class Search extends EventRecorder {
   }
 
   get requests(): readonly SearchRequest[] {
-    return this.state.requests;
+    return requestsOf(this.state.stage);
   }
 
   get dropped(): readonly SearchRequest[] {
-    return this.state.dropped;
+    return droppedOf(this.state.stage);
   }
 
   get requesters(): readonly UserId[] {
@@ -443,8 +417,8 @@ export class Search extends EventRecorder {
             ]
           : [],
       ),
-      ...this.state.requests,
-      ...this.state.dropped,
+      ...this.requests,
+      ...this.dropped,
     ];
   }
 
@@ -468,23 +442,27 @@ export class Search extends EventRecorder {
 
   get takesRequests(): boolean {
     return (
-      isStillSearching(this.state.state) &&
+      isStillSearching(this.state.stage.kind) &&
       this.requestIteration <= this.state.budget.iterations &&
-      this.state.requests.length < this.state.budget.perIteration &&
+      this.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
   }
 
   get heldOut(): readonly HeldOutReplay[] {
-    return this.state.heldOut;
+    return this.stopped?.heldOut ?? [];
+  }
+
+  get stage(): SearchStage {
+    return this.state.stage;
   }
 
   get current(): SearchState {
-    return this.state.state;
+    return this.state.stage.kind;
   }
 
   get stopReason(): SearchStopReason | null {
-    return this.state.stopReason;
+    return this.stopped?.stopReason ?? null;
   }
 
   get trigger(): SearchTrigger {
@@ -492,17 +470,21 @@ export class Search extends EventRecorder {
   }
 
   get pick(): SearchPick | null {
-    return this.state.pick;
+    const { stage } = this.state;
+
+    return stage.kind === 'finished' ? stage.pick : null;
   }
 
   get awaitsPick(): boolean {
-    return this.state.state === 'finished' && this.state.pick === null;
+    const { stage } = this.state;
+
+    return stage.kind === 'finished' && stage.pick === null;
   }
 
   get pickedCandidate(): CandidateId | null {
-    return this.state.pick?.outcome === 'picked'
-      ? this.state.pick.candidateId
-      : null;
+    const { pick } = this;
+
+    return pick?.outcome === 'picked' ? pick.candidateId : null;
   }
 
   get startedAt(): Date {
@@ -510,7 +492,11 @@ export class Search extends EventRecorder {
   }
 
   get endedAt(): Date | null {
-    return this.state.endedAt;
+    const { stage } = this.state;
+
+    return stage.kind === 'finished' || stage.kind === 'stopped'
+      ? stage.endedAt
+      : null;
   }
 
   get version(): number {
@@ -518,7 +504,7 @@ export class Search extends EventRecorder {
   }
 
   get isActive(): boolean {
-    return !SEARCH_LIFECYCLE.isTerminal(this.state.state);
+    return !SEARCH_LIFECYCLE.isTerminal(this.state.stage.kind);
   }
 
   get activeRun(): RunId | null {
@@ -562,7 +548,7 @@ export class Search extends EventRecorder {
     return [
       this.state.seed.replay,
       ...this.proposals.map((each) => each.replay),
-      ...this.state.heldOut.map((each) => each.replay),
+      ...this.heldOut.map((each) => each.replay),
     ];
   }
 
@@ -603,9 +589,9 @@ export class Search extends EventRecorder {
   }
 
   get wantsHoldingOut(): boolean {
-    return (
-      this.state.state === 'holding-out' && this.state.heldOut.length === 0
-    );
+    const { stage } = this.state;
+
+    return stage.kind === 'holding-out' && stage.heldOut.length === 0;
   }
 
   get awaitingAgentSpend(): readonly SearchIteration[] {
@@ -647,7 +633,7 @@ export class Search extends EventRecorder {
     }
 
     const searched = this.proposals.find((each) => each.replay.is(replayId));
-    const heldOut = this.state.heldOut.find((each) => each.replay.is(replayId));
+    const heldOut = this.heldOut.find((each) => each.replay.is(replayId));
     const compared = searched ?? heldOut;
 
     return compared
@@ -670,7 +656,7 @@ export class Search extends EventRecorder {
 
     if (
       this.proposals.some((each) => each.isNamed(proposal.name)) ||
-      this.state.requests.some((each) => each.isNamed(proposal.name))
+      this.requests.some((each) => each.isNamed(proposal.name))
     ) {
       throw new SearchCandidateNameTakenError(proposal.name.value);
     }
@@ -689,17 +675,24 @@ export class Search extends EventRecorder {
   }
 
   request(request: SearchRequest): Search {
-    if (!this.takesRequests) {
+    const { stage } = this.state;
+
+    if (
+      !this.takesRequests ||
+      (stage.kind !== 'seeding' && stage.kind !== 'searching')
+    ) {
       throw new SearchTakesNoRequestsError(this.id.value);
     }
     if (
       this.proposals.some((each) => each.isNamed(request.name)) ||
-      this.state.requests.some((each) => each.isNamed(request.name))
+      this.requests.some((each) => each.isNamed(request.name))
     ) {
       throw new SearchCandidateNameTakenError(request.name.value);
     }
 
-    return this.with({ requests: [...this.state.requests, request] });
+    return this.with({
+      stage: { ...stage, requests: [...stage.requests, request] },
+    });
   }
 
   requestsTaken(
@@ -715,7 +708,7 @@ export class Search extends EventRecorder {
       );
     }
 
-    const proposals = this.state.requests.map((each) =>
+    const proposals = this.requests.map((each) =>
       SearchProposal.of({
         candidateId: each.candidateId,
         name: each.name,
@@ -730,7 +723,7 @@ export class Search extends EventRecorder {
       iterations: this.state.iterations.map((each) =>
         each === last ? taken : each,
       ),
-      requests: [],
+      stage: this.stageRequesting([]),
     })
       .planning(proposals.map((each) => each.replay.replayId))
       .advancedAt(at, runIds);
@@ -781,7 +774,7 @@ export class Search extends EventRecorder {
   recordCause(run: RunId, input: CauseInput, at: Date): Search {
     const iteration = this.iterationOf(run);
 
-    if (this.state.state !== 'searching' || !iteration?.ownsActiveRun) {
+    if (this.state.stage.kind !== 'searching' || !iteration?.ownsActiveRun) {
       throw new SearchIterationClosedError(run.value);
     }
     if (!iteration.reflects) {
@@ -825,7 +818,7 @@ export class Search extends EventRecorder {
         seed: { ...seed, replay: seed.replay.endedAs(end, charge) },
       });
 
-      if (!SEARCH_LIFECYCLE.can('search', this.state.state)) {
+      if (!SEARCH_LIFECYCLE.can('search', this.state.stage.kind)) {
         return noted;
       }
       if (end === 'finished' && judgedNone) {
@@ -840,12 +833,14 @@ export class Search extends EventRecorder {
         : noted.cutShort('seed-failed', at);
     }
 
-    if (this.state.heldOut.some((each) => each.replay.is(replayId))) {
+    if (this.heldOut.some((each) => each.replay.is(replayId))) {
       return this.with({
-        heldOut: this.state.heldOut.map((each) =>
-          each.replay.is(replayId)
-            ? { ...each, replay: each.replay.endedAs(end, charge) }
-            : each,
+        stage: this.stageHolding(
+          this.heldOut.map((each) =>
+            each.replay.is(replayId)
+              ? { ...each, replay: each.replay.endedAs(end, charge) }
+              : each,
+          ),
         ),
       }).heldOutAt(at);
     }
@@ -864,7 +859,7 @@ export class Search extends EventRecorder {
   replaySpent(replayId: ReplayId, charge: ReplayCharge): Search {
     const { seed } = this.state;
     const seedReplay = seed.replay.spentAs(charge);
-    const heldOut = this.state.heldOut.map((each) => {
+    const heldOut = this.heldOut.map((each) => {
       const replay = each.replay.is(replayId)
         ? each.replay.spentAs(charge)
         : each.replay;
@@ -876,7 +871,7 @@ export class Search extends EventRecorder {
     );
     const changed =
       (seed.replay.is(replayId) && seedReplay !== seed.replay) ||
-      heldOut.some((each, place) => each !== this.state.heldOut[place]) ||
+      heldOut.some((each, place) => each !== this.heldOut[place]) ||
       iterations.some((each, place) => each !== this.state.iterations[place]);
 
     return changed
@@ -884,7 +879,7 @@ export class Search extends EventRecorder {
           seed: seed.replay.is(replayId)
             ? { ...seed, replay: seedReplay }
             : seed,
-          heldOut,
+          stage: this.stageHolding(heldOut),
           iterations,
         })
       : this;
@@ -895,7 +890,7 @@ export class Search extends EventRecorder {
     const seedReplay = seed.replay.is(replayId)
       ? seed.replay.asStarted()
       : seed.replay;
-    const heldOut = this.state.heldOut.map((each) => {
+    const heldOut = this.heldOut.map((each) => {
       const replay = each.replay.is(replayId)
         ? each.replay.asStarted()
         : each.replay;
@@ -907,13 +902,13 @@ export class Search extends EventRecorder {
     );
     const changed =
       seedReplay !== seed.replay ||
-      heldOut.some((each, place) => each !== this.state.heldOut[place]) ||
+      heldOut.some((each, place) => each !== this.heldOut[place]) ||
       iterations.some((each, place) => each !== this.state.iterations[place]);
 
     return changed
       ? this.with({
           seed: { ...seed, replay: seedReplay },
-          heldOut,
+          stage: this.stageHolding(heldOut),
           iterations,
         })
       : this;
@@ -924,7 +919,9 @@ export class Search extends EventRecorder {
     replayIds: () => ReplayId,
     at: Date,
   ): Search {
-    if (this.state.state !== 'holding-out' || this.state.heldOut.length > 0) {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'holding-out' || stage.heldOut.length > 0) {
       throw new InvalidSearchError(
         'can hold out its candidates only once, after searching stops',
       );
@@ -959,7 +956,7 @@ export class Search extends EventRecorder {
       replay: SearchReplay.planned(replayIds()),
     }));
 
-    return this.with({ heldOut })
+    return this.with({ stage: { ...stage, heldOut } })
       .planning(heldOut.map((each) => each.replay.replayId))
       .heldOutAt(at);
   }
@@ -969,7 +966,9 @@ export class Search extends EventRecorder {
   }
 
   picked(pick: SearchPick): Search {
-    if (this.state.state !== 'finished' || this.state.pick !== null) {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'finished' || stage.pick !== null) {
       throw new InvalidSearchError(
         'picks a candidate once, after it has finished',
       );
@@ -981,7 +980,7 @@ export class Search extends EventRecorder {
       throw new InvalidSearchError('picks only a candidate it proposed');
     }
 
-    const recorded = this.with({ pick });
+    const recorded = this.with({ stage: { ...stage, pick } });
 
     recorded.record(
       pick.outcome === 'picked'
@@ -993,11 +992,15 @@ export class Search extends EventRecorder {
   }
 
   pickWithdrawn(reason: SearchPickDecline): Search {
-    if (this.state.pick?.outcome !== 'picked') {
+    const { stage } = this.state;
+
+    if (stage.kind !== 'finished' || stage.pick?.outcome !== 'picked') {
       throw new InvalidSearchError('withdraws only a pick it made');
     }
 
-    const withdrawn = this.with({ pick: { outcome: 'declined', reason } });
+    const withdrawn = this.with({
+      stage: { ...stage, pick: { outcome: 'declined', reason } },
+    });
 
     withdrawn.record(new SearchPickDeclined(this.id, this.workspaceId, reason));
 
@@ -1035,7 +1038,7 @@ export class Search extends EventRecorder {
     const iteration = this.iterationOf(run);
 
     if (
-      this.state.state !== 'searching' ||
+      this.state.stage.kind !== 'searching' ||
       !iteration ||
       !iteration.ownsActiveRun
     ) {
@@ -1070,7 +1073,10 @@ export class Search extends EventRecorder {
 
   private get searching(): Search {
     return this.with({
-      state: SEARCH_LIFECYCLE.next('search', this.state.state),
+      stage: {
+        kind: SEARCH_LIFECYCLE.next('search', this.state.stage.kind),
+        requests: this.requests,
+      },
     });
   }
 
@@ -1093,7 +1099,7 @@ export class Search extends EventRecorder {
   private advancedAt(at: Date, runIds: () => RunId): Search {
     const last = this.lastIteration;
 
-    if (this.state.state !== 'searching' || !last?.isClosed) {
+    if (this.state.stage.kind !== 'searching' || !last?.isClosed) {
       return this;
     }
     if (last.reflects) {
@@ -1118,7 +1124,7 @@ export class Search extends EventRecorder {
   }
 
   private get hasRequests(): boolean {
-    return this.state.requests.length > 0;
+    return this.requests.length > 0;
   }
 
   private get roomToReflect(): boolean {
@@ -1167,7 +1173,7 @@ export class Search extends EventRecorder {
               : this.ranItsCourse('ceiling-reached', at);
     const outcome =
       stalledAs ??
-      (next.state.state === 'searching' ? 'continued' : 'ceiling-reached');
+      (next.state.stage.kind === 'searching' ? 'continued' : 'ceiling-reached');
     return next.with({
       iterations: next.state.iterations.map((each) =>
         each.number === reflection.number ? each.concluded(outcome) : each,
@@ -1177,11 +1183,11 @@ export class Search extends EventRecorder {
 
   private wantingIteration(
     runIds: () => RunId,
-    kind: SearchIterationKind,
+    kind: AgentIterationKind,
   ): Search {
     const number = this.state.iterations.length + 1;
     const iteration =
-      kind === 'propose' && this.state.requests.length > 0
+      kind === 'propose' && this.requests.length > 0
         ? SearchIteration.requested(number)
         : SearchIteration.wanted(number, runIds(), kind);
     const wanting = this.with({
@@ -1206,9 +1212,12 @@ export class Search extends EventRecorder {
     }
 
     const holdingOut = this.with({
-      state: SEARCH_LIFECYCLE.next('holdOut', this.state.state),
-      stopReason,
-      ...this.droppedRequests,
+      stage: {
+        kind: SEARCH_LIFECYCLE.next('holdOut', this.state.stage.kind),
+        stopReason,
+        heldOut: this.heldOut,
+        dropped: this.droppedRequests,
+      },
     });
 
     holdingOut.record(new SearchHoldingOutRequested(this.id, this.workspaceId));
@@ -1217,12 +1226,11 @@ export class Search extends EventRecorder {
   }
 
   private heldOutAt(at: Date): Search {
-    const stopReason = this.state.stopReason;
+    const { stage } = this.state;
 
-    return this.state.state === 'holding-out' &&
-      stopReason !== null &&
-      this.state.heldOut.every((each) => each.replay.hasEnded)
-      ? this.endedAs('finish', stopReason, at)
+    return stage.kind === 'holding-out' &&
+      stage.heldOut.every((each) => each.replay.hasEnded)
+      ? this.endedAs('finish', stage.stopReason, at)
       : this;
   }
 
@@ -1235,27 +1243,32 @@ export class Search extends EventRecorder {
     stopReason: SearchStopReason,
     at: Date,
   ): Search {
-    const state = SEARCH_LIFECYCLE.next(event, this.state.state);
+    const { kind } = this.state.stage;
+    const end = {
+      stopReason,
+      heldOut: this.heldOut,
+      dropped: this.droppedRequests,
+      endedAt: at,
+    };
+    const stage: SearchStage =
+      event === 'finish'
+        ? { ...end, kind: SEARCH_LIFECYCLE.next(event, kind), pick: null }
+        : { ...end, kind: SEARCH_LIFECYCLE.next(event, kind) };
     const runToCancel = this.activeRun;
     const stopping = [
       this.state.seed.replay,
       ...this.proposals.map((each) => each.replay),
-      ...this.state.heldOut.map((each) => each.replay),
+      ...this.heldOut.map((each) => each.replay),
     ]
       .filter((each) => !each.hasEnded)
       .map((each) => each.replayId);
-    const ended = this.with({
-      state,
-      stopReason,
-      endedAt: at,
-      ...this.droppedRequests,
-    });
+    const ended = this.with({ stage });
 
     ended.record(
       new SearchEnded(
         this.id,
         this.workspaceId,
-        state,
+        stage.kind,
         stopReason,
         runToCancel,
         stopping,
@@ -1275,11 +1288,32 @@ export class Search extends EventRecorder {
     return this;
   }
 
-  private get droppedRequests(): Pick<State, 'requests' | 'dropped'> {
-    return {
-      requests: [],
-      dropped: [...this.state.dropped, ...this.state.requests],
-    };
+  private get stopped(): SearchStopped | null {
+    const { stage } = this.state;
+
+    return stage.kind === 'seeding' || stage.kind === 'searching'
+      ? null
+      : stage;
+  }
+
+  private stageHolding(heldOut: readonly HeldOutReplay[]): SearchStage {
+    const { stage } = this.state;
+
+    return stage.kind === 'seeding' || stage.kind === 'searching'
+      ? stage
+      : { ...stage, heldOut };
+  }
+
+  private stageRequesting(requests: readonly SearchRequest[]): SearchStage {
+    const { stage } = this.state;
+
+    return stage.kind === 'seeding' || stage.kind === 'searching'
+      ? { ...stage, requests }
+      : stage;
+  }
+
+  private get droppedRequests(): readonly SearchRequest[] {
+    return [...this.dropped, ...this.requests];
   }
 
   private with(part: Partial<State>): Search {

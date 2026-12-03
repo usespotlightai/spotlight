@@ -70,11 +70,41 @@ import type { UnreplayableReason } from '@replays/domain/value-objects/unreplaya
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { itemAt } from '@shared-kernel/domain/item-at';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+
+interface ReplayStop {
+  readonly at: Date;
+  readonly because: ReplayStopCause;
+}
+
+interface ReplayEnd {
+  readonly endedAt: Date;
+  readonly stop: ReplayStop | null;
+}
+
+export type ReplayStage = StateOf<
+  ReplayState,
+  {
+    queued: Record<never, never>;
+    running: Record<never, never>;
+    finished: ReplayEnd;
+    stopped: ReplayEnd & { readonly stop: ReplayStop };
+    'ceiling-reached': ReplayEnd;
+  }
+>;
+
+type DispatchingStage = Extract<
+  ReplayStage,
+  { readonly kind: 'queued' | 'running' }
+>;
+
+const isDispatchingStage = (stage: ReplayStage): stage is DispatchingStage =>
+  stage.kind === 'queued' || stage.kind === 'running';
 
 interface State {
   readonly id: ReplayId;
@@ -95,12 +125,9 @@ interface State {
   readonly referenceReplayId: ReplayId | null;
   readonly pairwiseReferenceId: ReplayId | null;
   readonly searchId: SearchId | null;
-  readonly state: ReplayState;
+  readonly stage: ReplayStage;
   readonly entries: readonly ReplayEntry[];
   readonly startedAt: Date;
-  readonly endedAt: Date | null;
-  readonly stoppedAt: Date | null;
-  readonly stoppedBecause: ReplayStopCause | null;
   readonly version: number;
 }
 
@@ -285,7 +312,7 @@ export class Replay extends EventRecorder {
       referenceReplayId,
       pairwiseReferenceId,
       searchId: input.searchId ?? null,
-      state: 'queued',
+      stage: { kind: 'queued' },
       entries: repeatsOf(
         set.entries.filter(
           (each) =>
@@ -294,9 +321,6 @@ export class Replay extends EventRecorder {
         repeats,
       ),
       startedAt: input.at,
-      endedAt: null,
-      stoppedAt: null,
-      stoppedBecause: null,
       version: 0,
     });
 
@@ -365,13 +389,9 @@ export class Replay extends EventRecorder {
   }
 
   static rehydrate(state: State): Replay {
-    const ended = REPLAY_LIFECYCLE.isTerminal(state.state);
     const consistent =
       state.entries.length > 0 &&
       isValidRepeatCount(state.repeats) &&
-      ended === (state.endedAt !== null) &&
-      (state.stoppedAt === null || state.endedAt !== null) &&
-      (state.stoppedBecause === null || state.stoppedAt !== null) &&
       (state.answers === null) === (state.referenceReplayId === null) &&
       (state.answers === null || state.runSubset !== null) &&
       (!state.baseline || state.runSubset === null) &&
@@ -424,7 +444,7 @@ export class Replay extends EventRecorder {
     return (
       this.state.baseline &&
       (VALID_BASELINE_STATES as readonly ReplayState[]).includes(
-        this.state.state,
+        this.state.stage.kind,
       )
     );
   }
@@ -437,7 +457,7 @@ export class Replay extends EventRecorder {
       outsideSearch &&
       (this.isOracle ||
         (this.state.liveCandidate &&
-          this.state.state === 'finished' &&
+          this.state.stage.kind === 'finished' &&
           this.state.runSubset === null))
     );
   }
@@ -453,7 +473,7 @@ export class Replay extends EventRecorder {
   }
 
   get sampledAt(): Date {
-    return this.state.endedAt ?? this.state.startedAt;
+    return this.endedAt ?? this.state.startedAt;
   }
 
   get asPairingReference(): PairingReference {
@@ -474,7 +494,7 @@ export class Replay extends EventRecorder {
       repeats: this.state.repeats,
       ceiling: this.state.ceiling,
       wholeSetOutsideSearch: this.isOracleReference,
-      finished: this.state.state === 'finished',
+      finished: this.state.stage.kind === 'finished',
     });
   }
 
@@ -503,7 +523,7 @@ export class Replay extends EventRecorder {
   }
 
   get takesPairings(): boolean {
-    return this.state.state === PAIRING_STATE;
+    return this.state.stage.kind === PAIRING_STATE;
   }
 
   pairAgainst(
@@ -586,7 +606,11 @@ export class Replay extends EventRecorder {
   }
 
   get current(): ReplayState {
-    return this.state.state;
+    return this.state.stage.kind;
+  }
+
+  get stage(): ReplayStage {
+    return this.state.stage;
   }
 
   get runSubset(): readonly RunId[] | null {
@@ -609,7 +633,9 @@ export class Replay extends EventRecorder {
   }
 
   get endedEarly(): boolean {
-    return (ENDED_EARLY as readonly ReplayState[]).includes(this.state.state);
+    return (ENDED_EARLY as readonly ReplayState[]).includes(
+      this.state.stage.kind,
+    );
   }
 
   get isOracle(): boolean {
@@ -645,7 +671,7 @@ export class Replay extends EventRecorder {
 
   get endedWithNothingToCompare(): boolean {
     return (
-      this.state.state === 'finished' &&
+      this.state.stage.kind === 'finished' &&
       this.state.entries.every(
         (each) =>
           each.end === null ||
@@ -662,19 +688,25 @@ export class Replay extends EventRecorder {
   }
 
   get endedAt(): Date | null {
-    return this.state.endedAt;
+    return this.end?.endedAt ?? null;
   }
 
   get stoppedAt(): Date | null {
-    return this.state.stoppedAt;
+    return this.end?.stop?.at ?? null;
   }
 
   get wasStopped(): boolean {
-    return this.state.stoppedAt !== null;
+    return this.stoppedAt !== null;
   }
 
   get stoppedBecause(): ReplayStopCause | null {
-    return this.state.stoppedBecause;
+    return this.end?.stop?.because ?? null;
+  }
+
+  private get end(): ReplayEnd | null {
+    const { stage } = this.state;
+
+    return isDispatchingStage(stage) ? null : stage;
   }
 
   get version(): number {
@@ -704,9 +736,9 @@ export class Replay extends EventRecorder {
       setId: this.state.setId,
       candidateId: this.state.candidateId,
       searchId: this.state.searchId,
-      current: this.state.state,
+      current: this.state.stage.kind,
       startedAt: this.state.startedAt,
-      endedAt: this.state.endedAt,
+      endedAt: this.endedAt,
       repeats: this.state.repeats,
       calibration: this.state.calibration,
       servesAsBaseline: this.servesAsBaseline,
@@ -810,11 +842,11 @@ export class Replay extends EventRecorder {
   }
 
   get isDispatching(): boolean {
-    return !REPLAY_LIFECYCLE.isTerminal(this.state.state);
+    return isDispatchingStage(this.state.stage);
   }
 
   get isStoppable(): boolean {
-    return this.isDispatching && this.state.stoppedAt === null;
+    return this.isDispatching;
   }
 
   get isInProgress(): boolean {
@@ -839,7 +871,7 @@ export class Replay extends EventRecorder {
 
   reserving(slots: readonly number[], runIds: () => RunId): Replay {
     if (
-      !REPLAY_LIFECYCLE.can('reserve', this.state.state) ||
+      !REPLAY_LIFECYCLE.can('reserve', this.state.stage.kind) ||
       slots.length === 0
     ) {
       return this;
@@ -864,7 +896,9 @@ export class Replay extends EventRecorder {
       ? this
       : this.with({
           entries,
-          state: REPLAY_LIFECYCLE.next('reserve', this.state.state),
+          stage: {
+            kind: REPLAY_LIFECYCLE.next('reserve', this.state.stage.kind),
+          },
         });
   }
 
@@ -991,21 +1025,20 @@ export class Replay extends EventRecorder {
   }
 
   stop(at: Date, by: ChangeActor, because: ReplayStopCause): Replay {
-    if (this.state.stoppedAt || !this.isInProgress) {
+    if (this.wasStopped || !this.isInProgress) {
       throw new ReplayEndedError(this.id.value);
     }
 
+    const { stage } = this.state;
+    const stop: ReplayStop = { at, because };
     const toCancel = this.runsInFlight;
     const stopped = this.with({
-      state: REPLAY_LIFECYCLE.can('stop', this.state.state)
-        ? REPLAY_LIFECYCLE.next('stop', this.state.state)
-        : this.state.state,
+      stage: isDispatchingStage(stage)
+        ? { kind: REPLAY_LIFECYCLE.next('stop', stage.kind), endedAt: at, stop }
+        : { ...stage, stop },
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
-      endedAt: this.state.endedAt ?? at,
-      stoppedAt: at,
-      stoppedBecause: because,
     });
 
     stopped.record(
@@ -1027,7 +1060,7 @@ export class Replay extends EventRecorder {
 
   delete(): Replay {
     const toCancel =
-      this.isInProgress && !this.state.stoppedAt ? this.runsInFlight : [];
+      this.isInProgress && !this.wasStopped ? this.runsInFlight : [];
     const deleted = new Replay(this.state, true);
 
     deleted.inheritEvents(this);
@@ -1156,7 +1189,7 @@ export class Replay extends EventRecorder {
         !this.fitsAnotherRun(0));
 
     if (
-      !REPLAY_LIFECYCLE.can('reachCeiling', this.state.state) ||
+      !REPLAY_LIFECYCLE.can('reachCeiling', this.state.stage.kind) ||
       !reached ||
       this.state.entries.every((each) => each.hasEnded)
     ) {
@@ -1165,11 +1198,14 @@ export class Replay extends EventRecorder {
 
     const toCancel = this.runsInFlight;
     const over = this.with({
-      state: REPLAY_LIFECYCLE.next('reachCeiling', this.state.state),
+      stage: {
+        kind: REPLAY_LIFECYCLE.next('reachCeiling', this.state.stage.kind),
+        endedAt: at,
+        stop: null,
+      },
       entries: this.state.entries.map((each) =>
         each.skipped().scored(this.scoring),
       ),
-      endedAt: at,
     });
 
     over.record(new ReplayCeilingReached(this.id, this.workspaceId, toCancel));
@@ -1180,7 +1216,7 @@ export class Replay extends EventRecorder {
 
   private finishedAt(at: Date): Replay {
     if (
-      !REPLAY_LIFECYCLE.can('finish', this.state.state) ||
+      !REPLAY_LIFECYCLE.can('finish', this.state.stage.kind) ||
       !this.state.entries.every(
         (each) => each.hasEnded && each.concludedFor(this.scoring),
       )
@@ -1189,8 +1225,11 @@ export class Replay extends EventRecorder {
     }
 
     const finished = this.with({
-      state: REPLAY_LIFECYCLE.next('finish', this.state.state),
-      endedAt: at,
+      stage: {
+        kind: REPLAY_LIFECYCLE.next('finish', this.state.stage.kind),
+        endedAt: at,
+        stop: null,
+      },
     });
 
     finished.record(this.endedAs('finished'));
