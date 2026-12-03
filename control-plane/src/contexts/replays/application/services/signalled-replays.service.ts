@@ -62,8 +62,8 @@ export class SignalledReplays {
 
   /**
    * How far each candidate cut the pattern against the seed on the pattern's
-   * tasks both replayed: on its held-out replay once it has one, else on its
-   * searched replay. Null when the runs could not be scored now.
+   * tasks both replayed: on its held-out replay once that holds a pattern
+   * task, else on its searched replay. Null when the runs could not be scored now.
    */
   async dropsOf(
     search: Search,
@@ -91,15 +91,20 @@ export class SignalledReplays {
       const heldOut = search.heldOut.find((each) =>
         each.candidateId.equals(proposal.candidateId),
       );
-      const runs = await signalledOf(
-        heldOut ? heldOut.replay.replayId : proposal.replay.replayId,
-      );
+      const searched = await signalledOf(proposal.replay.replayId);
+      const held = heldOut ? await signalledOf(heldOut.replay.replayId) : [];
 
-      if (runs === null) {
+      if (searched === null || held === null) {
         return null;
       }
 
-      drops.set(proposal.candidateId.value, patternDropOf(aim, seed, runs));
+      const heldDrop = patternDropOf(aim, seed, held);
+
+      // Held-out tasks decide once they hold a pattern task; the split may leave them none.
+      drops.set(
+        proposal.candidateId.value,
+        heldDrop.tasks > 0 ? heldDrop : patternDropOf(aim, seed, searched),
+      );
     }
 
     return drops;

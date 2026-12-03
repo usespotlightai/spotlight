@@ -85,7 +85,8 @@ const requests = (): StationSearchRequestsPort =>
   app.get<StationSearchRequestsPort>(STATION_SEARCH_REQUESTS);
 
 const asked = (name: string): StationSearchRequest => {
-  const patternTasks = tenTasks.slice(0, 3);
+  // Every task, so both the searched and the held-out split hold some.
+  const patternTasks = tenTasks;
 
   return {
     workspaceId: team.workspaceId.value,
@@ -144,7 +145,7 @@ describe('a station search asked to fix a pattern', () => {
     const row = await searchRow(started.id);
 
     expect(row?.stopReason).toBe('not-replay-provable');
-    expect(row?.aim?.reproduction).toMatchObject({ tasks: 3, shown: 0 });
+    expect(row?.aim?.reproduction).toMatchObject({ tasks: 10, shown: 0 });
     expect(
       await requests().progress({
         workspaceId: team.workspaceId.value,
@@ -155,7 +156,7 @@ describe('a station search asked to fix a pattern', () => {
   }, 180_000);
 
   it('briefs the agent on the pattern once the seed reproduces it, and picks the candidate whose replays show it on fewer of its tasks', async () => {
-    const tasks = tenTasks.slice(0, 3).map((each) => each.taskId);
+    const tasks = tenTasks.map((each) => each.taskId);
     const started = await startedFor(`pattern-${randomUUID()}`, tasks);
 
     await drained(() => ({ score: 3, cost: 0.1 }));
@@ -199,7 +200,7 @@ describe('a station search asked to fix a pattern', () => {
       await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
     ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
     expect((await searchRow(started.id))?.aim?.reproduction).toMatchObject({
-      tasks: 3,
+      tasks: 10,
     });
   }, 300_000);
 });

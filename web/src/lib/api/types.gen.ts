@@ -9791,7 +9791,7 @@ export type ReplayedSearchVerdictResponseDto = {
   /**
    * Why the search proposed no change; null unless declined
    */
-  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | null;
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive' | 'pattern-not-dropped' | 'success-regressed' | null;
   /**
    * The most tasks a candidate was compared with the live config on; null unless inconclusive
    */
@@ -9836,7 +9836,7 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */

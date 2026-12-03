@@ -48945,6 +48945,8 @@
               "pull-request-open",
               "rejected-before",
               "inconclusive",
+              "pattern-not-dropped",
+              "success-regressed",
               null
             ],
             "description": "Why the search proposed no change; null unless declined"
@@ -49055,6 +49057,7 @@
               "seed-failed",
               "seed-unjudged",
               "replay-uncalibrated",
+              "not-replay-provable",
               "requested",
               null
             ],
