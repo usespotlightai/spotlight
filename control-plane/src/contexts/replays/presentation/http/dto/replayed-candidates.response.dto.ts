@@ -7,6 +7,7 @@ import type {
   ReplayedLiveDto,
   ReplayedPeriodDto,
   ReplayedSearchDto,
+  ReplayedSearchVerdictDto,
   ReplayedSeedDto,
   ReplayedSetDto,
   ReplayedShownDto,
@@ -20,7 +21,9 @@ import {
 import { REPLAY_STATES } from '@replays/domain/value-objects/replay-state';
 import { REPLAYED_PERIODS } from '@replays/domain/value-objects/replayed-period.vo';
 import { SEARCH_OBJECTIVES } from '@replays/domain/value-objects/search-objective';
+import { SEARCH_PICK_DECLINES } from '@replays/domain/value-objects/search-pick';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
+import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
 import { CandidatePullRequestResponseDto } from '@replays/presentation/http/dto/config-pull-requests.response.dto';
 import {
   RunUsageChangeResponseDto,
@@ -351,6 +354,45 @@ export class ReplayedShownResponseDto {
   }
 }
 
+export class ReplayedSearchVerdictResponseDto {
+  @ApiProperty({
+    enum: ['picked', 'declined', 'inconclusive'],
+    description:
+      'picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined',
+  })
+  readonly outcome: 'picked' | 'declined' | 'inconclusive';
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: [...SEARCH_PICK_DECLINES, null],
+    description: 'Why the search proposed no change; null unless declined',
+  })
+  readonly declined: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description:
+      'The most tasks a candidate was compared with the live config on; null unless inconclusive',
+  })
+  readonly compared: number | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'The tasks a comparison needs; null unless inconclusive',
+  })
+  readonly needed: number | null;
+
+  constructor(verdict: ReplayedSearchVerdictDto) {
+    this.outcome = verdict.outcome;
+    this.declined = verdict.declined;
+    this.compared = verdict.compared;
+    this.needed = verdict.needed;
+  }
+}
+
 export class ReplayedSearchResponseDto {
   @ApiProperty()
   readonly searchId: string;
@@ -369,6 +411,21 @@ export class ReplayedSearchResponseDto {
   readonly startedAt: string;
 
   @ApiProperty({
+    nullable: true,
+    type: String,
+    enum: [...SEARCH_STOP_REASONS, null],
+    description: 'Why the search stopped searching; null while it searches',
+  })
+  readonly stopReason: string | null;
+
+  @ApiProperty({
+    nullable: true,
+    type: ReplayedSearchVerdictResponseDto,
+    description: 'How the search judged its candidates; null until it has',
+  })
+  readonly verdict: ReplayedSearchVerdictResponseDto | null;
+
+  @ApiProperty({
     type: ReplayedSeedResponseDto,
     description:
       'The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency',
@@ -380,6 +437,10 @@ export class ReplayedSearchResponseDto {
     this.state = search.state;
     this.objective = search.objective;
     this.startedAt = search.startedAt;
+    this.stopReason = search.stopReason;
+    this.verdict = search.verdict
+      ? new ReplayedSearchVerdictResponseDto(search.verdict)
+      : null;
     this.seed = new ReplayedSeedResponseDto(search.seed);
   }
 }

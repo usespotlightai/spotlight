@@ -58,6 +58,9 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   fixRevertedBy: null,
   fixRevertReason: null,
   fixRevertedPullRequest: null,
+  searchFixPullRequest: null,
+  searchFixMergedAt: null,
+  searchFixVerdict: null,
   dismissedBy: null,
   dismissedAt: null,
   dismissedUntil: null,
@@ -150,11 +153,41 @@ describe('toPattern', () => {
     );
   });
 
-  it('rejects a checked config fix while a pattern is fixed by a search', () => {
+  it('reads a pattern its search fixes once the config change merged, and none before', () => {
+    const merged = toPattern(
+      aRow({
+        type: 'station',
+        routeKind: 'search',
+        routeTaskId: null,
+        configFixMergedAt: FIXING,
+        searchFixPullRequest: 'https://github.com/acme/config/pull/7',
+        searchFixMergedAt: FIXING,
+      }),
+      [MEMBER],
+    );
+    const waiting = toPattern(
+      aRow({
+        type: 'station',
+        routeKind: 'search',
+        routeTaskId: null,
+        fixingSince: null,
+      }),
+      [MEMBER],
+    );
+
+    expect(merged.fixingSince).toEqual(FIXING);
+    expect(merged.configFix?.mergedAt).toEqual(FIXING);
+    expect(merged.searchFix?.mergedAt).toEqual(FIXING);
+    expect(waiting.awaitsConfigChange).toBe(true);
+    expect(waiting.fixingSince).toBeNull();
+  });
+
+  it('rejects a checked config fix while a pattern waits for the config change of its search', () => {
     expect(
       read({
         routeKind: 'search',
         routeTaskId: null,
+        fixingSince: null,
         configFixMergedAt: FIXING,
       }),
     ).toThrow(

@@ -16,6 +16,7 @@ import {
   type PatternState,
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
+import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
@@ -141,12 +142,26 @@ type UnappliedConfigFix = {
 
 export type PatternConfigFix = CheckedConfigFix | UnappliedConfigFix;
 
-// A person reverted the merged fix of the task the pattern was filed to: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. Kept while the pattern waits for the team.
+// A person reverted the merged fix of the task the pattern was filed to, or of the config change its search proposed: when, by which pull request, and why when the revert says, and the pull request of the fix when it is known. By is null when an apply brought back the station config from before the fix, which is then known. Kept while the pattern waits for the team.
 export interface PatternFixRevert {
   readonly at: Date;
-  readonly by: PullRequestUrl;
+  readonly by: PullRequestUrl | null;
   readonly reason: string | null;
   readonly fix: PullRequestUrl | null;
+}
+
+// The config change a station search proposed for it merged: by which pull request, when, and Spotlight's before/after verdict once the window after the merge passed. Kept until the pattern goes to another search or the change is undone, so the verdict outlives a reopen and a fix by other means.
+export interface PatternSearchFix {
+  readonly pullRequest: PullRequestUrl;
+  readonly mergedAt: Date;
+  readonly verdict: ChangeVerdict | null;
+}
+
+// A config pull request of its search that merged: which, into which files of the line's station config (null when Spotlight cannot tell, so it checks the whole config), and when.
+export interface MergedConfigChange {
+  readonly pullRequest: PullRequestUrl;
+  readonly files: readonly string[] | null;
+  readonly mergedAt: Date;
 }
 
 // Spotlight's verdict on the head of an open pull request of the pattern's fix: whether it shows that the fix removes the cause. Kept while the fix is filed or fixing.
@@ -222,6 +237,7 @@ interface WaitingForTheTeam {
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
 type ConfigRoute = Extract<PatternRoute, { kind: 'config' }>;
+type SearchRoute = Extract<PatternRoute, { kind: 'search' }>;
 
 interface Fixed {
   readonly surfacedAt: Date;
@@ -232,11 +248,21 @@ interface Fixed {
 type FixingRoute =
   | {
       route: TaskRoute;
+      fixingSince: Date;
       configFix: CheckedConfigFix | null;
       fixProofs: readonly PatternFixProof[];
     }
-  | { route: ConfigRoute; configFix: CheckedConfigFix | null }
-  | { route: Exclude<PatternRoute, TaskRoute | ConfigRoute>; configFix: null };
+  | {
+      route: ConfigRoute | SearchRoute;
+      fixingSince: Date;
+      configFix: CheckedConfigFix | null;
+    }
+  | { route: SearchRoute; fixingSince: null; configFix: null }
+  | {
+      route: Exclude<PatternRoute, TaskRoute | ConfigRoute | SearchRoute>;
+      fixingSince: Date;
+      configFix: null;
+    };
 
 export type PatternStage = StateOf<
   PatternState,
@@ -248,7 +274,7 @@ export type PatternStage = StateOf<
       route: TaskRoute;
       fixProofs: readonly PatternFixProof[];
     };
-    fixing: Fixed & FixingRoute;
+    fixing: { surfacedAt: Date } & FixingRoute;
     resolved: Fixed;
     dismissed: { surfacedAt: Date | null; dismissal: PatternDismissal };
   }
@@ -279,6 +305,7 @@ interface PatternFields {
   readonly type: PatternType;
   readonly evidence: PatternEvidence;
   readonly stage: PatternStage;
+  readonly searchFix: PatternSearchFix | null;
   readonly history: PatternHistory;
   readonly version: number;
 }
@@ -343,6 +370,12 @@ const routeFits = (route: PatternRoute, filesTo: PatternFilingKind): boolean =>
     (kind) => (route.kind === kind) === (filesTo === kind),
   ) &&
   (route.kind !== 'config' || FIXED_IN_CONFIG.has(filesTo));
+
+// Filed to a station search whose config change has not merged: nothing has changed the station yet, so it is fixing since no time.
+const awaitsChangeIn = (stage: PatternStage): boolean =>
+  stage.kind === 'fixing' &&
+  stage.route.kind === 'search' &&
+  stage.fixingSince === null;
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -554,6 +587,7 @@ export class Pattern extends EventRecorder {
       lineId: place.lineId,
       ...about,
       stage: { kind: 'watching' },
+      searchFix: null,
       history: NO_HISTORY,
       version: 0,
     });
@@ -618,10 +652,36 @@ export class Pattern extends EventRecorder {
     if (
       stage.kind === 'surfaced' &&
       stage.fixRevert !== null &&
-      routeKindOf(fields.type, fields.evidence) !== 'task'
+      (!['task', 'search'].includes(
+        routeKindOf(fields.type, fields.evidence),
+      ) ||
+        (stage.fixRevert.by === null && stage.fixRevert.fix === null))
     ) {
       throw inconsistent(
-        'keeps how its fix was reverted while it does not wait for the team, or does not go to a task',
+        'keeps how its fix was reverted while it does not wait for the team, or does not go to a task or a search, or names neither the revert nor the fix',
+      );
+    }
+
+    const searchFix = fields.searchFix;
+
+    if (
+      searchFix !== null &&
+      (fields.type !== 'station' ||
+        (searchFix.verdict !== null &&
+          searchFix.verdict.at.getTime() < searchFix.mergedAt.getTime()))
+    ) {
+      throw inconsistent(
+        'keeps a merged config change of its search while it is not about a station config, or judged it before it merged',
+      );
+    }
+
+    if (
+      stage.kind === 'fixing' &&
+      stage.route.kind === 'search' &&
+      (searchFix === null) !== (stage.fixingSince === null)
+    ) {
+      throw inconsistent(
+        'is fixed since a time when, and only when, the config change of its search merged',
       );
     }
 
@@ -751,6 +811,15 @@ export class Pattern extends EventRecorder {
       : null;
   }
 
+  get searchFix(): PatternSearchFix | null {
+    return this.s.searchFix;
+  }
+
+  // It went to a station search whose config change has not merged yet.
+  get awaitsConfigChange(): boolean {
+    return awaitsChangeIn(this.s.stage);
+  }
+
   get fixProofs(): readonly PatternFixProof[] {
     const { stage } = this.s;
 
@@ -783,17 +852,15 @@ export class Pattern extends EventRecorder {
       this.s.type === 'station' &&
       this.state === 'surfaced' &&
       this.searchEnd === null &&
+      this.fixRevert === null &&
       (refusal === null ||
         now.getTime() - refusal.at.getTime() >= SEARCH_RETRIED_AFTER_MS)
     );
   }
 
-  // It waits for a station search it went to, or for one it is being filed to.
+  // It waits for a station search it went to, until its change merges, or for one it is being filed to.
   waitsForSearch(now: Date): boolean {
-    return (
-      (this.state === 'fixing' && this.route?.kind === 'search') ||
-      this.filingBlock(now) === 'search-asked'
-    );
+    return this.awaitsConfigChange || this.filingBlock(now) === 'search-asked';
   }
 
   get searchRefusal(): PatternSearchRefusal | null {
@@ -856,6 +923,7 @@ export class Pattern extends EventRecorder {
     return (
       stage.kind === 'fixing' &&
       stage.route.kind === 'config' &&
+      stage.fixingSince !== null &&
       stage.configFix?.mergedAt.getTime() === stage.fixingSince.getTime() &&
       now.getTime() <
         stage.fixingSince.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS
@@ -1335,6 +1403,7 @@ export class Pattern extends EventRecorder {
       : null;
   }
 
+  // A search fixes nothing until its config change merges, so the pattern is fixing since then. Only a new search replaces the merged change of the last one, whose verdict is still due.
   private settledFiled(
     waiting: SurfacedStage,
     route: PatternRoute,
@@ -1351,22 +1420,31 @@ export class Pattern extends EventRecorder {
               route,
               fixProofs: [],
             }
-          : route.kind === 'config'
+          : route.kind === 'search'
             ? {
                 kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
                 surfacedAt,
                 route,
-                fixingSince: now,
+                fixingSince: null,
                 configFix: null,
               }
-            : {
-                kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
-                surfacedAt,
-                route,
-                fixingSince: now,
-                configFix: null,
-              },
+            : route.kind === 'config'
+              ? {
+                  kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+                  surfacedAt,
+                  route,
+                  fixingSince: now,
+                  configFix: null,
+                }
+              : {
+                  kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+                  surfacedAt,
+                  route,
+                  fixingSince: now,
+                  configFix: null,
+                },
       history,
+      searchFix: route.kind === 'search' ? null : this.s.searchFix,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
@@ -1411,10 +1489,7 @@ export class Pattern extends EventRecorder {
 
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.
   searchEnded(reason: string, now: Date): Pattern {
-    if (
-      !PATTERN_LIFECYCLE.can('endSearch', this.state) ||
-      this.route?.kind !== 'search'
-    ) {
+    if (!this.awaitsConfigChange) {
       return this;
     }
 
@@ -1439,6 +1514,67 @@ export class Pattern extends EventRecorder {
       ),
     );
     return waiting;
+  }
+
+  // The config pull request of its search merged: the pattern is fixing from the merge, so its recurrence watch and settling count only runs and corrections after it, and Spotlight checks that the station's runs took the config.
+  configChangeMerged(change: MergedConfigChange): Pattern {
+    const { evidence, history, stage } = this.s;
+
+    if (
+      stage.kind !== 'fixing' ||
+      stage.route.kind !== 'search' ||
+      stage.fixingSince !== null
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        ...stage,
+        route: stage.route,
+        fixingSince: change.mergedAt,
+        configFix: {
+          mergedAt: change.mergedAt,
+          files: change.files,
+          unappliedAt: null,
+          unappliedParts: null,
+        },
+      },
+      searchFix: {
+        pullRequest: change.pullRequest,
+        mergedAt: change.mergedAt,
+        verdict: null,
+      },
+      history: { ...history, merged: history.merged + 1 },
+      evidence:
+        evidence.source === 'usage'
+          ? { ...evidence, settling: null }
+          : evidence,
+    });
+  }
+
+  // Spotlight's before/after verdict on the merged config change of its search, recorded once.
+  changeJudged(verdict: ChangeVerdict): Pattern {
+    const fix = this.s.searchFix;
+
+    if (!fix || fix.verdict !== null) {
+      return this;
+    }
+
+    return this.with({ searchFix: { ...fix, verdict } });
+  }
+
+  // How often it was seen in a window, when Spotlight can count it back: its corrections. Null for a pattern found in usage, whose detectors do not count per run yet.
+  recurrencesBetween(from: Date, until: Date): number | null {
+    if (this.s.evidence.source === 'usage') {
+      return null;
+    }
+
+    return this.s.evidence.members.filter(
+      (each) =>
+        each.at.getTime() >= from.getTime() &&
+        each.at.getTime() < until.getTime(),
+    ).length;
   }
 
   // Spotlight's verdict on the head of an open pull request of the filed fix. A new verdict, or one on a new head, is recorded, so that GitHub and the task show it before the pull request merges.
@@ -1552,20 +1688,34 @@ export class Pattern extends EventRecorder {
     }
   }
 
-  // A person reverted the merged fix of the task the pattern was filed to, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged.
+  // A person reverted the merged fix of the task the pattern was filed to, or the merged config change of its search, so the fix failed: the pattern waits for the team again, and the filing counts as closed, not merged.
   fixReverted(
     revert: {
-      by: PullRequestUrl;
+      by: PullRequestUrl | null;
       reason: string | null;
       fix?: PullRequestUrl | null;
     },
     now: Date,
   ): Pattern {
-    const { history } = this.s;
+    const { history, searchFix } = this.s;
     const { state, route } = this;
+    const ofTask =
+      route?.kind === 'task' && PATTERN_LIFECYCLE.can('revert', state);
+    const ofSearch =
+      route?.kind === 'search' &&
+      searchFix !== null &&
+      (state === 'fixing' || state === 'resolved');
 
-    if (route?.kind !== 'task' || !PATTERN_LIFECYCLE.can('revert', state)) {
+    if (!ofTask && !ofSearch) {
       return this;
+    }
+
+    const fix = revert.fix ?? (ofSearch ? searchFix.pullRequest : null);
+
+    if (revert.by === null && fix === null) {
+      throw new InvalidPatternError(
+        'is undone only by a revert it names, or for a fix it names',
+      );
     }
 
     const told = revert.reason?.trim();
@@ -1578,9 +1728,11 @@ export class Pattern extends EventRecorder {
             merged: history.merged - 1,
             closed: history.closed + 1,
           };
-    const waiting = this.with({ history: counted }).surfaced('revert', now, {
-      fixRevert: { at: now, by: revert.by, reason, fix: revert.fix ?? null },
-    });
+    const waiting = this.with({ history: counted, searchFix: null }).surfaced(
+      'revert',
+      now,
+      { fixRevert: { at: now, by: revert.by, reason, fix } },
+    );
     waiting.record(
       new PatternFixReverted(
         this.s.id,
@@ -1666,24 +1818,22 @@ export class Pattern extends EventRecorder {
     return withdrawn;
   }
 
-  // Whether it waits for a station search at this station: one it went to, or one it is being filed to.
+  // Whether it waits for a station search at this station: one it went to whose change has not merged, or one it is being filed to.
   waitsForSearchAt(stationId: StationId): boolean {
     const { stage } = this.s;
-    const searching =
-      (stage.kind === 'fixing' && stage.route.kind === 'search') ||
-      this.searchClaimedAt !== null;
+    const searching = this.awaitsConfigChange || this.searchClaimedAt !== null;
 
     return searching && this.searchedStation.equals(stationId);
   }
 
-  // Being filed, or a filed task or config fix follows its station: its members stay where they are until then.
+  // Being filed, or a filed task or merged config fix follows its station: its members stay where they are until then.
   get keepsMembers(): boolean {
     const { stage } = this.s;
 
     return (
       this.searchClaimedAt !== null ||
       stage.kind === 'filed' ||
-      (stage.kind === 'fixing' && stage.route.kind !== 'search')
+      (stage.kind === 'fixing' && !this.awaitsConfigChange)
     );
   }
 
@@ -1715,9 +1865,7 @@ export class Pattern extends EventRecorder {
     const searched = this.searchedStation;
     const searchedNow = this.with(moved).searchedStation;
 
-    return this.state === 'fixing' &&
-      this.route?.kind === 'search' &&
-      !searchedNow.equals(searched)
+    return this.awaitsConfigChange && !searchedNow.equals(searched)
       ? this.searchEnded(
           `Its corrections are about work done at ${stationName(searchedNow)}, not at ${stationName(searched)}, where it was searched.`,
           now,
@@ -1784,6 +1932,7 @@ export class Pattern extends EventRecorder {
       this.s.evidence.source !== 'corrections' ||
       stage.kind !== 'fixing' ||
       stage.configFix !== null ||
+      stage.fixingSince === null ||
       now.getTime() - stage.fixingSince.getTime() < RESOLVED_AFTER_MS
     ) {
       return this;
@@ -1793,6 +1942,12 @@ export class Pattern extends EventRecorder {
   }
 
   private resolved(fixing: Extract<PatternStage, { kind: 'fixing' }>): Pattern {
+    if (fixing.fixingSince === null) {
+      throw new InvalidPatternError(
+        'resolves only once something fixed it, and the config change of its search has not merged',
+      );
+    }
+
     return this.with({
       stage: {
         kind: PATTERN_LIFECYCLE.next('resolve', fixing.kind),
@@ -1893,7 +2048,8 @@ export class Pattern extends EventRecorder {
       this.route === null &&
       this.searchClaimedAt === null &&
       this.searchEnd === null &&
-      this.fixRevert === null;
+      this.fixRevert === null &&
+      this.s.searchFix === null;
 
     return unrouted ? usagePatternTypeOf(finding) : this.s.type;
   }
@@ -1917,10 +2073,14 @@ export class Pattern extends EventRecorder {
     );
   }
 
+  // Before its search's change merged, nothing fixed it, so a correction is evidence and not a recurrence.
   private correctsAfterFix(member: PatternMember): boolean {
     const since = this.fixingSince;
 
-    return since === null || member.at.getTime() > since.getTime();
+    return (
+      !this.awaitsConfigChange &&
+      (since === null || member.at.getTime() > since.getTime())
+    );
   }
 
   private dismissedAt(

@@ -190,10 +190,12 @@ const stageOf = (row: Row): PatternStage => {
       ? { at: row.searchRefusedAt, reason: row.searchRefusalReason }
       : null;
   const fixRevert =
-    row.fixRevertedAt !== null && nonEmpty(row.fixRevertedBy)
+    row.fixRevertedAt !== null
       ? {
           at: row.fixRevertedAt,
-          by: PullRequestUrl.of(row.fixRevertedBy),
+          by: nonEmpty(row.fixRevertedBy)
+            ? PullRequestUrl.of(row.fixRevertedBy)
+            : null,
           reason: row.fixRevertReason,
           fix: nonEmpty(row.fixRevertedPullRequest)
             ? PullRequestUrl.of(row.fixRevertedPullRequest)
@@ -332,6 +334,20 @@ const stageOf = (row: Row): PatternStage => {
         fixRevert,
       };
     case 'fixing': {
+      if (route?.kind === 'search' && fixingSince === null) {
+        if (mergedAt !== null) {
+          throw inconsistent(CONFIG_FIX_OUT_OF_PLACE);
+        }
+
+        return {
+          kind: row.state,
+          surfacedAt: surfacedAtOf(),
+          route,
+          fixingSince,
+          configFix: null,
+        };
+      }
+
       const fixed = fixedOf();
       const { route: fixedBy } = fixed;
 
@@ -350,7 +366,7 @@ const stageOf = (row: Row): PatternStage => {
         };
       }
 
-      if (fixedBy.kind === 'config') {
+      if (fixedBy.kind === 'config' || fixedBy.kind === 'search') {
         return { kind: row.state, ...fixed, route: fixedBy, configFix };
       }
 
@@ -392,6 +408,17 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
     type: row.type,
     evidence: evidenceOf(row, members),
     stage: stageOf(row),
+    searchFix:
+      nonEmpty(row.searchFixPullRequest) && row.searchFixMergedAt !== null
+        ? {
+            pullRequest: PullRequestUrl.of(row.searchFixPullRequest),
+            mergedAt: row.searchFixMergedAt,
+            verdict: row.searchFixVerdict && {
+              ...row.searchFixVerdict,
+              at: new Date(row.searchFixVerdict.at),
+            },
+          }
+        : null,
     history: {
       filed: row.filedCount,
       merged: row.mergedCount,

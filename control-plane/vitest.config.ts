@@ -26,6 +26,8 @@ const E2E_ENV = {
   SPOTLIGHT_OUTBOUND_ALLOW_LOOPBACK: 'true',
   S3_BUCKET: 'files',
   SPOTLIGHT_LONG_POLL_MS: String(E2E_LONG_POLL_MS),
+  // Flows that do not test calibration run whatever replays score.
+  SPOTLIGHT_REPLAY_CALIBRATION: 'warn',
 };
 
 const shared = {

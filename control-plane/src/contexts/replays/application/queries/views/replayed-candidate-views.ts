@@ -3,6 +3,7 @@ import type {
   ReplayedCandidateDto,
   ReplayedCandidatesDto,
   ReplayedSearchDto,
+  ReplayedSearchVerdictDto,
   ReplayedSeedDto,
   ReplayedSetDto,
   ReplayedStationDto,
@@ -29,7 +30,10 @@ import {
 } from '@replays/application/queries/views/replayed-chart';
 import { servingBaselineOf } from '@replays/domain/services/baseline';
 import { frontierOf } from '@replays/domain/services/frontier';
-import { gainBetween } from '@replays/domain/services/gain-estimate';
+import {
+  gainBetween,
+  MIN_PAIRED_TASKS,
+} from '@replays/domain/services/gain-estimate';
 import {
   taskComparisons,
   usageChangeOf,
@@ -44,6 +48,7 @@ import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo'
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayedPeriod } from '@replays/domain/value-objects/replayed-period.vo';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -84,6 +89,31 @@ interface Placed {
 }
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null;
+
+const verdictView = (
+  pick: SearchPick | null,
+): ReplayedSearchVerdictDto | null => {
+  if (!pick) {
+    return null;
+  }
+  if (pick.outcome === 'picked') {
+    return { outcome: 'picked', declined: null, compared: null, needed: null };
+  }
+
+  return pick.reason === 'inconclusive'
+    ? {
+        outcome: 'inconclusive',
+        declined: null,
+        compared: pick.compared ?? 0,
+        needed: MIN_PAIRED_TASKS,
+      }
+    : {
+        outcome: 'declined',
+        declined: pick.reason,
+        compared: null,
+        needed: null,
+      };
+};
 
 const timeOf = (at: string | null): number =>
   nonEmpty(at) ? new Date(at).getTime() : Number.NEGATIVE_INFINITY;
@@ -294,6 +324,8 @@ const searchedOf = (
           state: search.current,
           objective: search.objective,
           startedAt: search.startedAt.toISOString(),
+          stopReason: search.stopReason,
+          verdict: verdictView(search.pick),
           seed: {
             successRate: scores.seed.searchScore,
             interval: intervalView(scores.seed.searchInterval),

@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import * as schema from './support/schema';
+import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
 
@@ -82,6 +83,8 @@ const clock = new ShiftedClock();
 
 const searches: SearchRoute[] = [];
 
+const progresses = new SearchProgresses();
+
 const routes: RoutesPort = {
   search: async (route) => {
     searches.push(route);
@@ -89,7 +92,7 @@ const routes: RoutesPort = {
   },
   remember: async () => randomUUID(),
   retire: async () => ({ outcome: 'proposed', upkeepId: 'upkeep_1' }),
-  progress: async () => ({ state: 'searching' }),
+  progress: async () => progresses.progress(),
   withdraw: async () => undefined,
 };
 
@@ -310,9 +313,15 @@ describe('maintenance from context pressure', () => {
     await detection.sweep();
     expect(await versionOf(surfaced.id)).toBe(version);
 
-    const filed = await filedNow(surfaced.id);
-    const fixedAt = Date.parse(filed.pattern.fixingSince ?? '');
-    expect(filed.pattern).toMatchObject({
+    expect((await filedNow(surfaced.id)).pattern).toMatchObject({
+      state: 'fixing',
+      fixingSince: null,
+      settling: null,
+    });
+    await progresses.merged(app, team.workspaceId, clock.now());
+    const filed = await usagePattern();
+    const fixedAt = Date.parse(filed.fixingSince ?? '');
+    expect(filed).toMatchObject({
       state: 'fixing',
       route: { kind: 'search' },
       settling: { runs: 0, needs: 10, waitingFor: 'runs-on-new-config' },

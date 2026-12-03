@@ -25,7 +25,19 @@ import type { SearchWords } from '@shared-kernel/domain/value-objects/search-wor
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, desc, eq, inArray, ne, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 type Row = typeof pattern.$inferSelect;
 
@@ -108,11 +120,19 @@ const columnsOf = (written: Pattern) => {
       : null,
     configFixUnappliedAt: written.configFix?.unappliedAt ?? null,
     fixRevertedAt: written.fixRevert?.at ?? null,
-    fixRevertedBy: written.fixRevert?.by.value ?? null,
+    fixRevertedBy: written.fixRevert?.by?.value ?? null,
     fixRevertReason: written.fixRevert?.reason ?? null,
     fixRevertedPullRequest: written.fixRevert?.fix?.value ?? null,
     configFixUnappliedParts: written.configFix?.unappliedParts
       ? [...written.configFix.unappliedParts]
+      : null,
+    searchFixPullRequest: written.searchFix?.pullRequest.value ?? null,
+    searchFixMergedAt: written.searchFix?.mergedAt ?? null,
+    searchFixVerdict: written.searchFix?.verdict
+      ? {
+          ...written.searchFix.verdict,
+          at: written.searchFix.verdict.at.toISOString(),
+        }
       : null,
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
@@ -223,12 +243,40 @@ export class DrizzlePatternRepository implements PatternRepository {
     );
   }
 
-  fixingBySearch(workspaceId: WorkspaceId): Promise<Pattern[]> {
+  followingSearches(
+    mergedSince: Date,
+    workspaceId: WorkspaceId,
+  ): Promise<Pattern[]> {
     return this.where(
       and(
         eq(pattern.workspaceId, workspaceId.value),
-        eq(pattern.state, 'fixing'),
         eq(pattern.routeKind, 'search'),
+        or(
+          eq(pattern.state, 'fixing'),
+          and(
+            eq(pattern.state, 'resolved'),
+            gte(pattern.searchFixMergedAt, mergedSince),
+          ),
+        ),
+      ),
+    );
+  }
+
+  resolvedBySearch(mergedSince: Date): Promise<Pattern[]> {
+    return this.where(
+      and(
+        eq(pattern.state, 'resolved'),
+        eq(pattern.routeKind, 'search'),
+        gte(pattern.searchFixMergedAt, mergedSince),
+      ),
+    );
+  }
+
+  awaitingChangeVerdict(): Promise<Pattern[]> {
+    return this.where(
+      and(
+        isNotNull(pattern.searchFixPullRequest),
+        isNull(pattern.searchFixVerdict),
       ),
     );
   }

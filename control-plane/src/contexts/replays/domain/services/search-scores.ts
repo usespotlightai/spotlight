@@ -3,6 +3,7 @@ import {
   type GainEstimate,
   type GainSignificance,
   gainBetween,
+  pairedTasksBetween,
 } from '@replays/domain/services/gain-estimate';
 import {
   type PairTally,
@@ -27,6 +28,9 @@ interface CandidateScores {
   readonly searchedGain: GainEstimate | null;
   readonly heldOutGain: GainEstimate | null;
   readonly searchedPairs: PairTally | null;
+  // The tasks it and the live config both scored, searched and held out.
+  readonly searchedTasks: number;
+  readonly heldOutTasks: number;
   readonly heldOutPairs: PairTally | null;
   readonly searchedSignificance: GainSignificance | null;
   readonly heldOutSignificance: GainSignificance | null;
@@ -113,6 +117,12 @@ const finished = (replay: ReplayOutcome | null): boolean =>
 const comparableSeed = (seed: ReplayOutcome | null): boolean =>
   finished(seed) || seed?.current === 'ceiling-reached';
 
+const pairedOn = (
+  replay: ReplayOutcome | null,
+  seed: ReplayOutcome | null,
+  runSubset: readonly RunId[],
+): number => (replay && seed ? pairedTasksBetween(replay, seed, runSubset) : 0);
+
 const pairsOf = (
   replay: ReplayOutcome | null,
   runSubset: readonly RunId[],
@@ -144,6 +154,8 @@ export const scoresOf = (
       heldOutGain: null,
       searchedPairs: null,
       heldOutPairs: null,
+      searchedTasks: 0,
+      heldOutTasks: 0,
       searchedSignificance: null,
       heldOutSignificance: null,
       regressions: NO_REGRESSIONS,
@@ -184,6 +196,16 @@ export const scoresOf = (
         searchedGain: gain?.searched ?? null,
         heldOutGain: gain?.heldOut ?? null,
         searchedPairs: pairsOf(searchReplay, search.split.searchedRuns),
+        searchedTasks: pairedOn(
+          searchReplay,
+          seedReplay,
+          search.split.searchedRuns,
+        ),
+        heldOutTasks: pairedOn(
+          heldOutReplay,
+          seedReplay,
+          search.split.heldOutRuns,
+        ),
         heldOutPairs: pairsOf(heldOutReplay, search.split.heldOutRuns),
         searchedSignificance: gain?.searched?.significance ?? null,
         heldOutSignificance: gain?.heldOut?.significance ?? null,

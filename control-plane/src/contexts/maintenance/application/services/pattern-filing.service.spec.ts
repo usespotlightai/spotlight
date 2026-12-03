@@ -859,10 +859,18 @@ const searchFiling = (input: {
         ? { outcome: 'requested' }
         : { outcome: 'refused', reason: input.refusal };
     },
-    progress: async (): Promise<SearchProgress> =>
-      input.progress === 'ended'
-        ? { state: 'ended', reason: 'nothing better' }
-        : { state: input.progress ?? 'searching' },
+    progress: async (): Promise<SearchProgress> => {
+      switch (input.progress) {
+        case 'ended':
+          return { state: 'ended', reason: 'nothing better' };
+        case 'proposed':
+          return { state: 'proposed', pullRequest: { state: 'open' } };
+        case 'gone':
+        case 'searching':
+        case undefined:
+          return { state: input.progress ?? 'searching' };
+      }
+    },
   });
 
   return {

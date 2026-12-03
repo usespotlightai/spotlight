@@ -79,6 +79,20 @@ export class StationConfigChecks {
     }
   }
 
+  // The files of the line's station config that a config change to one file of a repository changed, or null when Spotlight cannot tell, so it checks the whole config.
+  async filesOfChange(
+    pattern: Pattern,
+    repository: string,
+    path: string,
+  ): Promise<readonly string[] | null> {
+    const line = await this.lines.line(pattern.lineId);
+    const files = stationConfigFilesOf(line?.source ?? null, [
+      { repository, path },
+    ]);
+
+    return files.length > 0 ? files : null;
+  }
+
   // When a commit of the line's config was first applied to the pattern's station within the time its task was open: a fix made by hand rather than by a pull request.
   appliedBetween(
     pattern: Pattern,

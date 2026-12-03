@@ -66,6 +66,8 @@ describe('replayedPoints', () => {
             state: 'finished',
             objective: 'success',
             startedAt: '2026-09-28T10:00:00.000Z',
+            stopReason: 'iterations-spent',
+            verdict: null,
             seed: {
               successRate: 0.5,
               interval: null,

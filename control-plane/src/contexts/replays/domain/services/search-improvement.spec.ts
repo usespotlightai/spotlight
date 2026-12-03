@@ -42,11 +42,15 @@ const proposedIn = (
   const run = RunId.of(`search_run_${number}`);
 
   return search
-    .acceptProposal(run, {
-      candidateId: CandidateId.of(`candidate_${name}`),
-      name: CandidateName.searched(name),
-      replayId: ReplayId.of(`replay_${name}`),
-    })
+    .acceptProposal(
+      run,
+      {
+        candidateId: CandidateId.of(`candidate_${name}`),
+        name: CandidateName.searched(name),
+        replayId: ReplayId.of(`replay_${name}`),
+      },
+      null,
+    )
     .recordRunEnd(run, { failed: false, started: true }, later(number), ids)
     .recordAgentSpend(run, NONE, later(number), ids);
 };

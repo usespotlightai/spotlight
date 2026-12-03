@@ -77,6 +77,19 @@ export const gainEstimateOf = (
   );
 };
 
+// The tasks both replays scored, on which they can be compared.
+export const pairedTasksBetween = (
+  candidate: ReplayOutcome,
+  baseline: ReplayOutcome,
+  runSubset: readonly RunId[] | null,
+): number => {
+  const theirs = taskSuccessesOf(baseline, runSubset);
+
+  return [...taskSuccessesOf(candidate, runSubset).keys()].filter((original) =>
+    theirs.has(original),
+  ).length;
+};
+
 export const gainBetween = (
   candidate: ReplayOutcome,
   baseline: ReplayOutcome,
