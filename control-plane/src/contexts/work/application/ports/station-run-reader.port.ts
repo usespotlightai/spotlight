@@ -1,6 +1,7 @@
 import type { RunJournal } from '@runs/application/contracts/run-journal.contract';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { VariantArm } from '@work/domain/value-objects/dispatch-variant';
 import type { Progress } from '@work/domain/value-objects/progress';
 import type { StationConfigParts } from '@work/domain/value-objects/station-config.vo';
 import type { TaskRunState } from '@work/domain/value-objects/task-run-state';
@@ -15,6 +16,7 @@ export interface EndedRunRow {
   readonly stationId: string;
   readonly taskId: string;
   readonly fingerprint: string | null;
+  readonly variantArm: VariantArm | null;
   readonly earlier: readonly TaskRunState[];
   readonly harness: string;
   readonly config: StationConfigParts | null;

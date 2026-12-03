@@ -74,7 +74,17 @@ import {
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { workStation } from '@work/infrastructure/persistence/drizzle/schemas/work-station.schema';
-import { and, desc, eq, isNotNull, lt, ne, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 const ranAt = alias(workStation, 'ran_at');
@@ -608,6 +618,7 @@ export class DrizzleRunReader implements RunReaderPort {
             eq(dispatch.kind, 'task'),
             lt(dispatch.orderedAt, found.orderedAt),
             isNotNull(dispatch.stationFingerprint),
+            or(isNull(dispatch.variantArm), eq(dispatch.variantArm, 'live')),
           ),
         )
         .orderBy(desc(dispatch.orderedAt))

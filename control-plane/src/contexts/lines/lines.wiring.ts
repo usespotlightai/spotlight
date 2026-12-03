@@ -45,7 +45,7 @@ import {
   LINE_RESOURCES,
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
-import { LINES } from '@lines/application/ports/lines.port';
+import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import {
   PUBLISHED_LINE_VIEWS,
   type PublishedLineViewsPort,
@@ -59,6 +59,7 @@ import {
   STATION_DELETION_GUARD,
   type StationDeletionGuardPort,
 } from '@lines/application/ports/station-deletion-guard.port';
+import { STATION_VARIANTS } from '@lines/application/ports/station-variants.port';
 import { ImportLineHandler } from '@lines/application/queries/handlers/import-line.handler';
 import { ListLineResourcesHandler } from '@lines/application/queries/handlers/list-line-resources.handler';
 import { ListLinesHandler } from '@lines/application/queries/handlers/list-lines.handler';
@@ -71,6 +72,7 @@ import { ApplyLines } from '@lines/application/services/apply-lines.service';
 import { CatalogDenials } from '@lines/application/services/catalog-denials.service';
 import { LineViews } from '@lines/application/services/line-views.service';
 import { PublishedLines } from '@lines/application/services/published-lines.service';
+import { StationVariants } from '@lines/application/services/station-variants.service';
 import { LINES_PAYLOAD_TYPES } from '@lines/infrastructure/events/lines-payload-types';
 import { LineDefinitionRendering } from '@lines/infrastructure/lines/line-definition-rendering';
 import { LineCompiler } from '@lines/infrastructure/lines/line.compile';
@@ -82,6 +84,7 @@ import { DrizzleLineResources } from '@lines/infrastructure/persistence/drizzle/
 import { DrizzleLineReader } from '@lines/infrastructure/persistence/drizzle/readers/line.reader';
 import { DrizzlePublishedLineViews } from '@lines/infrastructure/persistence/drizzle/readers/published-line-views.reader';
 import { DrizzleLineRepository } from '@lines/infrastructure/persistence/drizzle/repositories/line.repository';
+import { DrizzleStationVariantRepository } from '@lines/infrastructure/persistence/drizzle/repositories/station-variant.repository';
 import { linesProjections } from '@lines/presentation/events/lines.projections';
 import { linesSubscribers } from '@lines/presentation/events/lines.subscribers';
 import { LineResourceController } from '@lines/presentation/http/controllers/line-resource.controller';
@@ -216,6 +219,16 @@ export const LINES_PROVIDERS: readonly Provider[] = [
       ),
   },
   { provide: LINES_CONTENT_HASH, useClass: Sha256ContentHash },
+  DrizzleStationVariantRepository,
+  {
+    provide: STATION_VARIANTS,
+    inject: [DrizzleStationVariantRepository, LINES, CLOCK],
+    useFactory: (
+      variants: DrizzleStationVariantRepository,
+      lines: LinesPort,
+      clock: ClockPort,
+    ) => new StationVariants(variants, lines, clock),
+  },
 
   {
     provide: LINES_EVENTS,

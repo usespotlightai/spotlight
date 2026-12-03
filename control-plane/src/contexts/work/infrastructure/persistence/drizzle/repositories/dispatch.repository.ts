@@ -162,6 +162,10 @@ const toDispatch = (row: Row): Dispatch =>
     briefing: row.briefing,
     briefedMemories: BriefedMemories.of(row.briefedMemories),
     configuredAs: configOf(row),
+    variant:
+      row.variantId !== null && row.variantArm !== null
+        ? { id: row.variantId, arm: row.variantArm }
+        : null,
     repositories: row.repositories.map((each) => Repository.of(each)),
     toolsOnMarks: row.toolsOnMarks.map((each) => Tool.of(each)),
     orderedAt: row.orderedAt,
@@ -203,6 +207,8 @@ export class DrizzleDispatchRepository implements DispatchRepository {
           briefedMemories: added.briefedMemories.value,
           stationConfig: added.configuredAs?.parts ?? null,
           stationFingerprint: added.configuredAs?.fingerprint ?? null,
+          variantId: added.variant?.id ?? null,
+          variantArm: added.variant?.arm ?? null,
           repositories: added.repositories.map((each) => each.value),
           orderedAt: added.orderedAt,
           version: added.version,
