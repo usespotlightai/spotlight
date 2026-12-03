@@ -72,13 +72,16 @@ const RANK: Readonly<Record<LessonConfidence, number>> = {
 export const confidenceRank = (confidence: LessonConfidence): number =>
   RANK[confidence];
 
-// Only a canary gives high; nothing that leaves the question open gives more than low.
+// Only a canary gives high, at its own confidence; a canary that ended unclear is medium, other evidence that leaves the question open low.
 const weightOf = (evidence: LessonEvidence): LessonConfidence | null => {
   if (evidence.finding === null) {
     return null;
   }
   if (evidence.source === 'canary') {
-    return evidence.confidence ?? 'high';
+    return (
+      evidence.confidence ??
+      (evidence.finding === 'inconclusive' ? 'medium' : 'high')
+    );
   }
 
   return evidence.finding === 'inconclusive' ? 'low' : 'medium';

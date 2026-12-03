@@ -161,6 +161,18 @@ describe('a lesson', () => {
         evidenceOf({ ref: 'search_2', confidence: 'high' }),
       ),
     ).toThrow(InvalidLessonError);
+    // A canary recorded before canaries had a confidence: unclear reads medium, any other end high.
+    expect(
+      aLesson({
+        evidence: [
+          evidenceOf({
+            source: 'canary',
+            ref: 'canary_old',
+            finding: 'inconclusive',
+          }),
+        ],
+      }),
+    ).toMatchObject({ verdict: 'inconclusive', confidence: 'medium' });
   });
 
   it('never shows proposers the gate’s results or its pick', () => {
