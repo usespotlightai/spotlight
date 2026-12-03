@@ -6,7 +6,7 @@ const MAX_PATH = 500;
 const NOISE = new Set(['repositories', 'workspace']);
 
 const underOrAt = (folder: string, path: string): boolean =>
-  folder === '' || path === folder || path.startsWith(`${folder}/`);
+  path === folder || path.startsWith(`${folder}/`);
 
 export class MemoryPath {
   private readonly kind = 'memory-path';
@@ -37,7 +37,7 @@ export class MemoryPath {
   /**
    * What an agent may have meant by this path in the repository, the path itself first: without a leading workspace,
    * repositories/<owner>/<name> or clone folder, without <owner>/<name> spliced in after its working directory, and
-   * without a doubled leading folder. An empty reading is the whole repository.
+   * without a doubled leading folder. A reading of no path at all is left out.
    */
   readingsIn(repository: Repository): readonly string[] {
     const parts = this.value.split('/');
@@ -49,8 +49,8 @@ export class MemoryPath {
     const lead = lower.findIndex(
       (each) => each !== owner && each !== name && !NOISE.has(each),
     );
-    if (lead !== 0) {
-      readings.push(lead < 0 ? '' : parts.slice(lead).join('/'));
+    if (lead > 0) {
+      readings.push(parts.slice(lead).join('/'));
     }
 
     for (let at = 1; at + 1 < lower.length; at += 1) {
@@ -67,7 +67,7 @@ export class MemoryPath {
       }
     }
 
-    return [...new Set(readings)];
+    return [...new Set(readings)].filter((each) => each !== '');
   }
 
   coversIn(repository: Repository, other: MemoryPath): boolean {

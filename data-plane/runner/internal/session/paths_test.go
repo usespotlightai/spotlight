@@ -137,3 +137,24 @@ func TestReadsAPathWithoutTheNoiseAnAgentAddsToIt(t *testing.T) {
 		t.Errorf("read %v", got)
 	}
 }
+
+func TestNeverReadsAPathOutsideTheWorkspaceOrInAnotherCheckout(t *testing.T) {
+	dir, checkouts := tidepool(t)
+	checkouts = append(checkouts, protocol.Checkout{Remote: "https://github.com/usespotlightai/web.git", Path: "web"})
+	if err := os.MkdirAll(filepath.Join(dir, "web", "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "qa-tidepool")
+
+	for _, each := range []string{
+		"/x/qa-tidepool/../../../etc/passwd",
+		filepath.Join(root, "web", "src", "gone.ts"),
+	} {
+		within, err := rememberedPaths(dir, root, checkouts, []string{each})
+
+		var rejected *agentapi.Error
+		if !errors.As(err, &rejected) {
+			t.Errorf("%s: remembered %v, %v", each, within, err)
+		}
+	}
+}

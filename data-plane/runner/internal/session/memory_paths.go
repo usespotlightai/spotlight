@@ -83,28 +83,40 @@ func rememberedPaths(dir, cwd string, checkouts []protocol.Checkout, requested [
 		if !filepath.IsAbs(raw) {
 			raw = filepath.Join(cmp.Or(cwd, dir), raw)
 		}
+		raw = filepath.Clean(raw)
 
 		candidates := []string{}
 		readIn := func(checkout protocol.Checkout, path string) {
 			owner, name := ownerAndName(checkout)
 			for _, each := range pathReadings(path, owner, name) {
+				if slices.Contains(strings.Split(each, "/"), "..") {
+					continue
+				}
 				candidates = append(candidates, joinedPath(filepath.ToSlash(filepath.Clean(checkout.Path)), each))
 			}
 		}
 
-		if checkout, rest, ok := checkoutHolding(roots, checkouts, raw); ok {
+		checkout, rest, inside := checkoutHolding(roots, checkouts, raw)
+		if inside {
 			readIn(checkout, rest)
 		}
 		if cwd != "" {
 			if checkout, _, ok := checkoutHolding(roots, checkouts, cwd); ok {
-				if given, err := filepath.Rel(cwd, raw); err == nil && !strings.HasPrefix(given, "..") {
+				if given, err := filepath.Rel(cwd, raw); err == nil && given != ".." && !strings.HasPrefix(given, ".."+string(filepath.Separator)) {
 					readIn(checkout, given)
 				}
 			}
 		}
+		scanned := raw
+		if below, err := filepath.Rel(roots[0], raw); err == nil && !strings.HasPrefix(below, "..") {
+			scanned = below
+		}
 		for _, checkout := range checkouts {
+			if inside {
+				break
+			}
 			_, name := ownerAndName(checkout)
-			parts := strings.Split(filepath.ToSlash(raw), "/")
+			parts := strings.Split(filepath.ToSlash(scanned), "/")
 			for at := len(parts) - 1; at >= 0; at-- {
 				if strings.EqualFold(parts[at], name) {
 					readIn(checkout, strings.Join(parts[at+1:], "/"))
@@ -154,7 +166,9 @@ func existingPaths(dir, folder, owner, name string, paths []string) []string {
 	read := make([]string, 0, len(paths))
 	for _, each := range paths {
 		readings := pathReadings(each, owner, name)
-		at := slices.IndexFunc(readings, func(reading string) bool { return existsIn(dir, joinedPath(folder, reading)) })
+		at := slices.IndexFunc(readings, func(reading string) bool {
+			return reading != "" && !slices.Contains(strings.Split(reading, "/"), "..") && existsIn(dir, joinedPath(folder, reading))
+		})
 		if at < 0 {
 			at = 0
 		}

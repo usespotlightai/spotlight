@@ -43,6 +43,9 @@ describe('MemoryScope', () => {
     expect(
       aboutPaths(['src/uploads']).matches(touchedContext(['uploads/retry.ts'])),
     ).toBe(false);
+    expect(
+      aboutPaths(['api']).matches(touchedContext(['src/uploads/retry.ts'])),
+    ).toBe(false);
   });
 
   it('matches a run context through a folder that contains a touched file', () => {

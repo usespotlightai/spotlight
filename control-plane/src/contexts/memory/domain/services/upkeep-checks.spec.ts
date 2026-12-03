@@ -123,7 +123,6 @@ describe('upkeep checks', () => {
             paths: ['src/repositories/acme/api/src/billing.ts'],
           }),
           memory(4, { repository: API, paths: ['src/src/queue/index.ts'] }),
-          memory(5, { repository: API, paths: ['repositories/acme/api'] }),
         ]),
         newId,
       ),

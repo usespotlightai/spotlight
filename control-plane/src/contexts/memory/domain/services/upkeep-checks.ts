@@ -58,7 +58,7 @@ const findingOf = (
           .filter((each) =>
             each
               .readingsIn(repository)
-              .every((reading) => reading !== '' && !exists(tree, reading)),
+              .every((reading) => !exists(tree, reading)),
           )
           .map((each) => each.value)
       : [];
