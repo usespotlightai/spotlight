@@ -584,6 +584,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       StationConfigChecks,
       CLOCK,
       TRANSACTION,
+      LOGGER,
     ],
     useFactory: (
       patterns: PatternRepository,
@@ -594,6 +595,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       configs: StationConfigChecks,
       clock: ClockPort,
       transaction: TransactionPort,
+      logger: LoggerPort,
     ) =>
       new FollowThrough(
         patterns,
@@ -604,6 +606,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         configs,
         clock,
         transaction,
+        logger,
       ),
   },
   {
