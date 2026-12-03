@@ -8,14 +8,12 @@ import {
 
 type PatternFailedFixProps = {
   pattern: Pattern;
-  // A notice beside the pattern says why its search ended or its fix was reverted, so then only an unapplied config fix shows.
-  linked: boolean;
 };
 
 // Why a waiting pattern waits again: its last station search ended without a change, a person reverted its fix, or its merged fix did not reach the runs.
-export function PatternFailedFix({ pattern, linked }: PatternFailedFixProps) {
-  const searchEnded = linked ? null : searchEndedOf(pattern);
-  const reverted = linked ? null : fixRevertedOf(pattern);
+export function PatternFailedFix({ pattern }: PatternFailedFixProps) {
+  const searchEnded = searchEndedOf(pattern);
+  const reverted = fixRevertedOf(pattern);
   const unapplied = configFixUnappliedOf(pattern);
 
   if (searchEnded !== null) {

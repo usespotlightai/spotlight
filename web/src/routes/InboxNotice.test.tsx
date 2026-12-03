@@ -167,6 +167,8 @@ describe('InboxNotice', () => {
     renderNotice();
 
     expect(screen.getByTestId('pattern-review')).toHaveTextContent('pattern_1');
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the station' })).toBeNull();
   });
 
   it('offers no pattern review on a notice about the whole workspace, since a pattern belongs to a team', () => {

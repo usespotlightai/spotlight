@@ -269,10 +269,7 @@ const copyOf = (grants: RunGrants, version: number): RunGrants =>
   RunGrants.rehydrate({
     lease: grants.lease,
     workspaceId: grants.workspaceId,
-    grants: grants.grants,
-    fetcher: grants.fetcher,
-    leaseLost: grants.isLeaseLost,
-    endedAt: grants.endedAt,
+    stage: grants.stage,
     version,
   });
 

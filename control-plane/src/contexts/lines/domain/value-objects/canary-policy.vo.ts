@@ -1,0 +1,118 @@
+import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
+import { InvalidSearchIntervalError } from '@lines/domain/exceptions/invalid-search-interval.error';
+import { SearchInterval } from '@lines/domain/value-objects/search-interval.vo';
+
+const CANARY_PASSES = ['suggest', 'merge'] as const;
+
+export type CanaryPass = (typeof CANARY_PASSES)[number];
+
+export const CANARY_SHARE = { least: 0.2, most: 0.5 } as const;
+
+const MOST_MARGIN = 0.25;
+
+export interface CanarySettings {
+  readonly enabled: boolean;
+  readonly share: number;
+  readonly window: string;
+  readonly margin: number;
+  readonly onPass: string;
+}
+
+const BY_DEFAULT: CanarySettings = {
+  enabled: true,
+  share: 0.3,
+  window: '14d',
+  margin: 0.05,
+  onPass: 'suggest',
+};
+
+const invalid = (field: string, reason: string) =>
+  new InvalidMaintenancePolicyError('canary', `${field} ${reason}`);
+
+const windowOf = (raw: string): SearchInterval => {
+  try {
+    return SearchInterval.of(raw);
+  } catch (error) {
+    if (error instanceof InvalidSearchIntervalError) {
+      throw invalid('window', error.because);
+    }
+    throw error;
+  }
+};
+
+// How a line tries an approved station config on a share of its live tasks before the config merges.
+export class CanaryPolicy {
+  private constructor(
+    readonly enabled: boolean,
+    readonly share: number,
+    readonly window: SearchInterval,
+    readonly margin: number,
+    readonly onPass: CanaryPass,
+  ) {}
+
+  static readonly DEFAULT = CanaryPolicy.withDefaults({});
+
+  static withDefaults(written: Partial<CanarySettings>): CanaryPolicy {
+    return CanaryPolicy.of({
+      enabled: written.enabled ?? BY_DEFAULT.enabled,
+      share: written.share ?? BY_DEFAULT.share,
+      window: written.window ?? BY_DEFAULT.window,
+      margin: written.margin ?? BY_DEFAULT.margin,
+      onPass: written.onPass ?? BY_DEFAULT.onPass,
+    });
+  }
+
+  static of(input: CanarySettings): CanaryPolicy {
+    if (
+      !Number.isFinite(input.share) ||
+      input.share < CANARY_SHARE.least ||
+      input.share > CANARY_SHARE.most
+    ) {
+      throw invalid(
+        'share',
+        `must be from ${CANARY_SHARE.least} to ${CANARY_SHARE.most}`,
+      );
+    }
+    if (
+      !Number.isFinite(input.margin) ||
+      input.margin <= 0 ||
+      input.margin > MOST_MARGIN
+    ) {
+      throw invalid('margin', `must be above 0 and at most ${MOST_MARGIN}`);
+    }
+
+    const onPass = CANARY_PASSES.find((each) => each === input.onPass);
+
+    if (!onPass) {
+      throw invalid('onPass', `must be one of ${CANARY_PASSES.join(', ')}`);
+    }
+
+    return new CanaryPolicy(
+      input.enabled,
+      input.share,
+      windowOf(input.window),
+      input.margin,
+      onPass,
+    );
+  }
+
+  toPrimitives(): CanarySettings {
+    return {
+      enabled: this.enabled,
+      share: this.share,
+      window: this.window.text,
+      margin: this.margin,
+      onPass: this.onPass,
+    };
+  }
+
+  equals(other: CanaryPolicy): boolean {
+    return (
+      this.enabled === other.enabled &&
+      this.share === other.share &&
+      this.window.equals(other.window) &&
+      this.margin === other.margin &&
+      this.onPass === other.onPass
+    );
+  }
+}

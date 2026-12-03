@@ -5,6 +5,7 @@ import { ENABLED_AT_STATIONS } from '@lines/application/ports/enabled-at-station
 import { LINE_IMAGES } from '@lines/application/ports/line-images.port';
 import { LINE_RESOURCES } from '@lines/application/ports/line-resources.port';
 import { LINES } from '@lines/application/ports/lines.port';
+import { STATION_VARIANTS } from '@lines/application/ports/station-variants.port';
 import { LINES_CONTROLLERS, LINES_PROVIDERS } from '@lines/lines.wiring';
 import { Module } from '@nestjs/common';
 
@@ -18,6 +19,7 @@ import { Module } from '@nestjs/common';
     LINE_IMAGES,
     ENABLED_AT_STATIONS,
     APPLIED_COMMITS,
+    STATION_VARIANTS,
   ],
 })
 export class LinesModule {}

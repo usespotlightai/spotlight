@@ -36,6 +36,7 @@ const row = (change: Partial<EndedRunRow> = {}): EndedRunRow => ({
   stationId: 'station_1',
   taskId: 'task_1',
   fingerprint: null,
+  variantArm: null,
   earlier: ['completed'],
   harness: 'claude-code',
   config: null,
@@ -104,6 +105,27 @@ describe('StationRuns.ended', () => {
     expect(StationConfig.agentFingerprintOf(unjudged, HASH.sha256)).toBe(
       StationConfig.of(unjudged, HASH.sha256).fingerprint,
     );
+  });
+
+  it('gives no fingerprint to a run on its station’s variant, which does not speak for the station’s config', async () => {
+    const ended = (variantArm: 'live' | 'variant') =>
+      new StationRuns(
+        readingOnly(
+          row({
+            fingerprint: 'a'.repeat(64),
+            config: JUDGED_CONFIG,
+            variantArm,
+          }),
+        ),
+        NO_DISPATCHES,
+        HASH,
+      ).ended('run_1');
+
+    expect(await ended('variant')).toMatchObject({
+      fingerprint: null,
+      agentFingerprint: null,
+    });
+    expect((await ended('live'))?.fingerprint).toBe('a'.repeat(64));
   });
 
   it('gives no agent fingerprint to a run without a config', async () => {

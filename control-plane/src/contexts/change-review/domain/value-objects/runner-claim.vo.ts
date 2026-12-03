@@ -33,6 +33,10 @@ export class RunnerClaim implements RunnerLease {
     return new RunnerClaim(null, 0, null, null);
   }
 
+  static releasedAfter(attempts: number): RunnerClaim {
+    return new RunnerClaim(null, attempts, null, null);
+  }
+
   static rehydrate(input: {
     claimedBy: RunnerId | null;
     attempts: number;

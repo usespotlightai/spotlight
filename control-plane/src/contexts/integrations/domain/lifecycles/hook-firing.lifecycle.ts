@@ -14,10 +14,7 @@ export type HookFiringState = (typeof HOOK_FIRING_STATES)[number];
 
 const REFUSED_TO = {
   claim: 'be claimed',
-  takeStep: 'take a step',
   wait: 'take a step',
-  match: 'be matched',
-  stopForLoop: 'be stopped',
   retry: 'fail',
   complete: 'be worked',
   fail: 'fail',
@@ -41,10 +38,7 @@ export const HOOK_FIRING_LIFECYCLE = lifecycle(
     initial: ['pending'],
     transitions: {
       claim: { from: ['pending', 'working'], to: 'working' },
-      takeStep: { from: ['working'], to: 'working' },
       wait: { from: ['working'], to: 'pending' },
-      match: { from: ['working'], to: 'working' },
-      stopForLoop: { from: ['working'], to: 'working' },
       retry: { from: ['working'], to: 'pending' },
       complete: { from: ['working'], to: 'done' },
       fail: { from: ['working'], to: 'failed' },

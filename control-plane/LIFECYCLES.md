@@ -17,44 +17,18 @@ stateDiagram-v2
   failed --> [*]
 ```
 
-## change-review: change stack redraft
-
-`CHANGE_STACK_REDRAFT_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack-redraft.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> idle
-  idle --> redrafting: request
-  redrafting --> idle: finish
-  redrafting --> idle: stop
-```
-
 ## change-review: change stack
 
-`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`.
+`CHANGE_STACK_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/change-stack.lifecycle.ts`. Terminal: `ready`, `failed`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> generating
   generating --> ready: propose
   generating --> failed: fail
-  generating --> ready: redraft
   ready --> ready: redraft
-  failed --> ready: redraft
   ready --> [*]
-```
-
-## change-review: decision set
-
-`DECISION_SET_LIFECYCLE` in `src/contexts/change-review/domain/lifecycles/decision-set.lifecycle.ts`. Terminal: `merged`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> proposed
-  proposed --> proposed: record
-  proposed --> merged: merge
-  merged --> merged: merge
-  merged --> [*]
+  failed --> [*]
 ```
 
 ## change-review: push diff
@@ -159,21 +133,6 @@ stateDiagram-v2
   merged --> [*]
 ```
 
-## identity: user email
-
-`USER_EMAIL_LIFECYCLE` in `src/contexts/identity/domain/lifecycles/user-email.lifecycle.ts`. Terminal: `verified`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> pending
-  pending --> expired: expire
-  pending --> pending: resend
-  expired --> pending: resend
-  pending --> verified: verify
-  verified --> verified: verify
-  verified --> [*]
-```
-
 ## identity: workspace invite
 
 `WORKSPACE_INVITE_LIFECYCLE` in `src/contexts/identity/domain/lifecycles/workspace-invite.lifecycle.ts`. Terminal: `accepted`, `revoked`.
@@ -181,13 +140,9 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> pending
-  pending --> expired: expire
   pending --> pending: resend
-  expired --> pending: resend
   pending --> accepted: accept
   pending --> revoked: revoke
-  expired --> revoked: revoke
-  revoked --> revoked: revoke
   accepted --> [*]
   revoked --> [*]
 ```
@@ -214,10 +169,7 @@ stateDiagram-v2
   [*] --> pending
   pending --> working: claim
   working --> working: claim
-  working --> working: takeStep
   working --> pending: wait
-  working --> working: match
-  working --> working: stopForLoop
   working --> pending: retry
   working --> done: complete
   working --> failed: fail
@@ -263,7 +215,6 @@ stateDiagram-v2
   surfaced --> fixing: fileToFix
   filed --> fixing: merge
   filed --> dismissed: abandon
-  fixing --> fixing: settle
   fixing --> surfaced: endSearch
   fixing --> surfaced: findUnapplied
   fixing --> resolved: resolve
@@ -281,7 +232,6 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> pending
-  pending --> pending: ask
   pending --> compared: compare
   pending --> failed: fail
   compared --> [*]
@@ -300,20 +250,6 @@ stateDiagram-v2
   approved --> lapsed: lapse
   rejected --> proposed: restore
   lapsed --> [*]
-```
-
-## memory: memory
-
-`MEMORY_LIFECYCLE` in `src/contexts/memory/domain/lifecycles/memory.lifecycle.ts`. Terminal: `superseded`.
-
-```mermaid
-stateDiagram-v2
-  [*] --> active
-  active --> active: correct
-  active --> retired: retire
-  active --> superseded: supersede
-  retired --> active: restore
-  superseded --> [*]
 ```
 
 ## memory: memory upkeep proposal
@@ -449,7 +385,6 @@ stateDiagram-v2
   waiting --> working: claim
   waiting --> ended: end
   working --> ended: end
-  ended --> ended: end
   ended --> [*]
 ```
 
@@ -460,9 +395,6 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> open
-  open --> open: place
-  open --> open: hold
-  open --> open: retire
   open --> draining: drain
   open --> gone: lose
   draining --> gone: lose
@@ -520,11 +452,8 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> granted
   granted --> completed: complete
-  completed --> completed: complete
-  removed --> removed: completeAfterRemoval
   granted --> removed: remove
   completed --> removed: remove
-  removed --> removed: remove
   removed --> [*]
 ```
 
@@ -542,8 +471,20 @@ stateDiagram-v2
   lease_lost --> lease_lost: loseLease
   active --> ended: end
   lease_lost --> ended: end
-  ended --> ended: end
   ended --> [*]
+```
+
+## work: approval
+
+`APPROVAL_LIFECYCLE` in `src/contexts/work/domain/lifecycles/approval.lifecycle.ts`. Terminal: `approved`, `dismissed`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> approved: approve
+  pending --> dismissed: dismiss
+  approved --> [*]
+  dismissed --> [*]
 ```
 
 ## work: dispatch
@@ -555,9 +496,7 @@ stateDiagram-v2
   [*] --> ordered
   [*] --> refused
   ordered --> enqueued: enqueue
-  enqueued --> enqueued: enqueue
   ordered --> refused: refuse
-  refused --> refused: refuse
   enqueued --> [*]
   refused --> [*]
 ```
@@ -569,32 +508,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
   [*] --> open
-  open --> open: takeTurn
-  open --> open: holdMove
   open --> ended: end
   ended --> [*]
-```
-
-## work: inbox request
-
-`INBOX_REQUEST_LIFECYCLE` in `src/contexts/work/domain/lifecycles/inbox-request.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> open
-  open --> resolved: resolve
-  resolved --> open: reopen
-```
-
-## work: notice
-
-`NOTICE_LIFECYCLE` in `src/contexts/work/domain/lifecycles/notice.lifecycle.ts`. Terminal: none.
-
-```mermaid
-stateDiagram-v2
-  [*] --> open
-  open --> resolved: resolve
-  resolved --> open: reopen
 ```
 
 ## work: task proposal

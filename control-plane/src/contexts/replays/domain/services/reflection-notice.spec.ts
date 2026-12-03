@@ -26,24 +26,26 @@ const reflection = (
 
   return SearchIteration.rehydrate({
     number: 3,
-    runId: RunId.of('search_run_3'),
-    kind: 'reflect',
     state: 'ended',
-    proposals: [],
-    attempts: 0,
+    work: {
+      kind: 'reflect',
+      runId: RunId.of('search_run_3'),
+      looked: {
+        incumbent: CandidateId.of('candidate_live'),
+        reflectedOn: tasks,
+        causes: causes.map((cause, at) =>
+          FailureCause.of({
+            task: tasks[at],
+            cause,
+            evidence: 'It shows.',
+            suggestion: null,
+            at: new Date('2026-10-01T09:00:00.000Z'),
+          }),
+        ),
+      },
+      result,
+    },
     agentSpent: null,
-    incumbent: CandidateId.of('candidate_live'),
-    result,
-    reflectedOn: tasks,
-    causes: causes.map((cause, at) =>
-      FailureCause.of({
-        task: tasks[at],
-        cause,
-        evidence: 'It shows.',
-        suggestion: null,
-        at: new Date('2026-10-01T09:00:00.000Z'),
-      }),
-    ),
   });
 };
 

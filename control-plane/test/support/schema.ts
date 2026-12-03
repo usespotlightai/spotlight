@@ -20,6 +20,7 @@ export * from '@integrations/infrastructure/persistence/drizzle/schemas/hook.sch
 export * from '@integrations/infrastructure/persistence/drizzle/schemas/integration.schema';
 export * from '@lines/infrastructure/persistence/drizzle/schemas/applied-commit.schema';
 export * from '@lines/infrastructure/persistence/drizzle/schemas/line.schema';
+export * from '@lines/infrastructure/persistence/drizzle/schemas/station-variant.schema';
 export * from '@maintenance/infrastructure/persistence/drizzle/schemas/maintenance.schema';
 export * from '@memory/infrastructure/persistence/drizzle/schemas/memory.schema';
 export * from '@notifications/infrastructure/persistence/drizzle/schemas/arrival-ledger.schema';

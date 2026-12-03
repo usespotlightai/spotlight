@@ -13,6 +13,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -26,19 +27,41 @@ export type SearchIterationKind = (typeof SEARCH_ITERATION_KINDS)[number];
 
 export const ATTEMPTS_PER_PROPOSAL = 3;
 
-interface IterationState {
-  readonly number: number;
-  readonly runId: RunId | null;
-  readonly kind: SearchIterationKind;
-  readonly state: SearchIterationState;
-  readonly proposals: readonly SearchProposal[];
-  readonly attempts: number;
-  readonly agentSpent: ModelSpent | null;
-  readonly incumbent: CandidateId | null;
+interface Looked {
+  readonly incumbent: CandidateId;
   readonly reflectedOn: readonly ReflectedTask[];
   readonly causes: readonly FailureCause[];
-  readonly result: ReflectionResult | null;
 }
+
+interface Proposing {
+  readonly proposals: readonly SearchProposal[];
+  readonly attempts: number;
+}
+
+export type SearchIterationWork = StateOf<
+  SearchIterationKind,
+  {
+    propose: Proposing & { readonly runId: RunId };
+    request: Proposing;
+    reflect: {
+      readonly runId: RunId;
+      readonly looked: Looked | null;
+      readonly result: ReflectionResult | null;
+    };
+  }
+>;
+
+export type AgentIterationKind = Exclude<SearchIterationKind, 'request'>;
+
+interface IterationState {
+  readonly number: number;
+  readonly state: SearchIterationState;
+  readonly work: SearchIterationWork;
+  readonly agentSpent: ModelSpent | null;
+}
+
+const cannot = (what: string): InconsistentStateError =>
+  new InconsistentStateError('search iteration', `cannot ${what}`);
 
 export class SearchIteration {
   private constructor(private readonly state: IterationState) {}
@@ -46,36 +69,25 @@ export class SearchIteration {
   static wanted(
     number: number,
     runId: RunId,
-    kind: SearchIterationKind,
+    kind: AgentIterationKind,
   ): SearchIteration {
     return new SearchIteration({
       number,
-      runId,
-      kind,
       state: 'wanted',
-      proposals: [],
-      attempts: 0,
+      work:
+        kind === 'reflect'
+          ? { kind, runId, looked: null, result: null }
+          : { kind, runId, proposals: [], attempts: 0 },
       agentSpent: null,
-      incumbent: null,
-      reflectedOn: [],
-      causes: [],
-      result: null,
     });
   }
 
   static requested(number: number): SearchIteration {
     return new SearchIteration({
       number,
-      runId: null,
-      kind: 'request',
       state: 'wanted',
-      proposals: [],
-      attempts: 0,
+      work: { kind: 'request', proposals: [], attempts: 0 },
       agentSpent: null,
-      incumbent: null,
-      reflectedOn: [],
-      causes: [],
-      result: null,
     });
   }
 
@@ -86,96 +98,58 @@ export class SearchIteration {
         `is numbered ${state.number}, not from 1 up`,
       );
     }
-    if ((state.kind === 'request') !== (state.runId === null)) {
-      throw new InconsistentStateError(
-        'search iteration',
-        'has an agent run when, and only when, an agent proposes in it',
-      );
-    }
-    if (state.attempts < state.proposals.length) {
-      throw new InconsistentStateError(
-        'search iteration',
-        'holds more proposals than attempts',
-      );
-    }
-    if (
-      state.kind === 'reflect'
-        ? state.attempts > 0
-        : state.incumbent !== null ||
-          state.result !== null ||
-          state.reflectedOn.length > 0 ||
-          state.causes.length > 0
-    ) {
-      throw new InconsistentStateError(
-        'search iteration',
-        'either proposes candidates or looks into failing tasks, not both',
-      );
-    }
-    if (state.incumbent === null && state.reflectedOn.length > 0) {
-      throw new InconsistentStateError(
-        'search iteration',
-        'looks into failing tasks without knowing whose failures they are',
-      );
-    }
-    if (
-      state.causes.some(
-        (each, at) =>
-          !state.reflectedOn.some((task) => task.isAbout(each.taskId)) ||
-          state.causes.findIndex((other) => other.isAbout(each.taskId)) !== at,
-      )
-    ) {
-      throw new InconsistentStateError(
-        'search iteration',
-        'has one cause for each task it looked into, and none for others',
-      );
-    }
 
-    return new SearchIteration({
-      ...state,
-      proposals: [...state.proposals],
-      reflectedOn: [...state.reflectedOn],
-      causes: [...state.causes],
-    });
+    return new SearchIteration(state);
   }
 
   get number(): number {
     return this.state.number;
   }
 
+  get work(): SearchIterationWork {
+    return this.state.work;
+  }
+
   get runId(): RunId | null {
-    return this.state.runId;
+    const { work } = this.state;
+
+    return work.kind === 'request' ? null : work.runId;
   }
 
   get kind(): SearchIterationKind {
-    return this.state.kind;
+    return this.state.work.kind;
   }
 
   get reflects(): boolean {
-    return this.state.kind === 'reflect';
+    return this.state.work.kind === 'reflect';
   }
 
   get incumbent(): CandidateId | null {
-    return this.state.incumbent;
+    return this.looked?.incumbent ?? null;
   }
 
   get result(): ReflectionResult | null {
-    return this.state.result;
+    const { work } = this.state;
+
+    return work.kind === 'reflect' ? work.result : null;
   }
 
   get endedSearch(): boolean {
-    return this.state.result !== null && this.state.result !== 'continued';
+    const { result } = this;
+
+    return result !== null && result !== 'continued';
   }
 
   get reflectedOn(): readonly ReflectedTask[] {
-    return this.state.reflectedOn;
+    return this.looked?.reflectedOn ?? [];
   }
 
   get causes(): readonly FailureCause[] {
-    return this.state.causes;
+    return this.looked?.causes ?? [];
   }
 
   get foundConfigCause(): boolean {
-    return this.state.causes.some((each) => each.configCanFix);
+    return this.causes.some((each) => each.configCanFix);
   }
 
   get current(): SearchIterationState {
@@ -183,11 +157,15 @@ export class SearchIteration {
   }
 
   get proposals(): readonly SearchProposal[] {
-    return this.state.proposals;
+    const { work } = this.state;
+
+    return work.kind === 'reflect' ? [] : work.proposals;
   }
 
   get attempts(): number {
-    return this.state.attempts;
+    const { work } = this.state;
+
+    return work.kind === 'reflect' ? 0 : work.attempts;
   }
 
   get agentSpent(): ModelSpent | null {
@@ -196,26 +174,26 @@ export class SearchIteration {
 
   get ownsActiveRun(): boolean {
     return (
-      this.state.runId !== null &&
+      this.runId !== null &&
       !SEARCH_ITERATION_LIFECYCLE.isTerminal(this.state.state)
     );
   }
 
   get awaitsRequests(): boolean {
-    return this.state.kind === 'request' && this.state.state === 'wanted';
+    return this.state.work.kind === 'request' && this.state.state === 'wanted';
   }
 
   get isClosed(): boolean {
     return (
       !this.ownsActiveRun &&
       this.state.agentSpent !== null &&
-      this.state.proposals.every((each) => each.replay.hasEnded)
+      this.proposals.every((each) => each.replay.hasEnded)
     );
   }
 
   get awaitsAgentSpend(): boolean {
     return (
-      this.state.runId !== null &&
+      this.runId !== null &&
       !this.ownsActiveRun &&
       this.state.agentSpent === null
     );
@@ -233,21 +211,20 @@ export class SearchIteration {
 
   get cameToNothing(): boolean {
     return (
-      !this.reflects &&
-      !this.state.proposals.some((each) => each.improved === true)
+      !this.reflects && !this.proposals.some((each) => each.improved === true)
     );
   }
 
   ran(run: RunId): boolean {
-    return this.state.runId?.equals(run) ?? false;
+    return this.runId?.equals(run) ?? false;
   }
 
   mayPropose(max: number): boolean {
     return (
       !this.reflects &&
       this.ownsActiveRun &&
-      this.state.proposals.length < max &&
-      this.state.attempts < max * ATTEMPTS_PER_PROPOSAL
+      this.proposals.length < max &&
+      this.attempts < max * ATTEMPTS_PER_PROPOSAL
     );
   }
 
@@ -274,21 +251,31 @@ export class SearchIteration {
   }
 
   acceptProposal(proposal: SearchProposal): SearchIteration {
+    const { work } = this.state;
+
+    if (work.kind === 'reflect') {
+      throw cannot('accept a proposal while it looks into failing tasks');
+    }
+
     return this.with({
-      proposals: [...this.state.proposals, proposal],
-      attempts: this.state.attempts + 1,
+      work: {
+        ...work,
+        proposals: [...work.proposals, proposal],
+        attempts: work.attempts + 1,
+      },
     });
   }
 
   taken(proposals: readonly SearchProposal[]): SearchIteration {
-    if (!this.awaitsRequests) {
+    const { work } = this.state;
+
+    if (!this.awaitsRequests || work.kind !== 'request') {
       return this;
     }
 
     return this.with({
       state: SEARCH_ITERATION_LIFECYCLE.next('take', this.state.state),
-      proposals: [...proposals],
-      attempts: proposals.length,
+      work: { ...work, proposals: [...proposals], attempts: proposals.length },
       agentSpent: ModelSpent.none(),
     });
   }
@@ -297,46 +284,80 @@ export class SearchIteration {
     incumbent: CandidateId,
     tasks: readonly ReflectedTask[],
   ): SearchIteration {
+    const { work } = this.state;
+
     if (
-      !this.reflects ||
+      work.kind !== 'reflect' ||
       !SEARCH_ITERATION_LIFECYCLE.can('findNoFailures', this.state.state) ||
-      this.state.incumbent !== null
+      work.looked !== null
     ) {
       return this;
     }
 
     return tasks.length > 0
-      ? this.with({ incumbent, reflectedOn: [...tasks] })
+      ? this.with({
+          work: {
+            ...work,
+            looked: { incumbent, reflectedOn: [...tasks], causes: [] },
+          },
+        })
       : this.with({
-          incumbent,
           state: SEARCH_ITERATION_LIFECYCLE.next(
             'findNoFailures',
             this.state.state,
           ),
+          work: {
+            ...work,
+            looked: { incumbent, reflectedOn: [], causes: [] },
+            result: 'no-failures',
+          },
           agentSpent: ModelSpent.none(),
-          result: 'no-failures',
         });
   }
 
   concluded(result: ReflectionResult): SearchIteration {
-    return this.state.result ? this : this.with({ result });
+    const { work } = this.state;
+
+    if (work.kind !== 'reflect') {
+      throw cannot('conclude a reflection while it proposes candidates');
+    }
+
+    return work.result ? this : this.with({ work: { ...work, result } });
   }
 
   taskReflectedOn(taskId: TaskId): ReflectedTask | null {
-    return this.state.reflectedOn.find((each) => each.isAbout(taskId)) ?? null;
+    return this.reflectedOn.find((each) => each.isAbout(taskId)) ?? null;
   }
 
   causeRecorded(cause: FailureCause): SearchIteration {
+    const { work } = this.state;
+
+    if (work.kind !== 'reflect' || work.looked === null) {
+      throw cannot('record a cause for a task it never looked into');
+    }
+
     return this.with({
-      causes: [
-        ...this.state.causes.filter((each) => !each.isAbout(cause.taskId)),
-        cause,
-      ],
+      work: {
+        ...work,
+        looked: {
+          ...work.looked,
+          causes: [
+            ...work.looked.causes.filter((each) => !each.isAbout(cause.taskId)),
+            cause,
+          ],
+        },
+      },
     });
   }
 
   rejected(): SearchIteration {
-    return this.with({ attempts: this.state.attempts + 1 });
+    const { work } = this.state;
+
+    if (work.kind === 'reflect') {
+      throw cannot('reject a proposal while it looks into failing tasks');
+    }
+
+    return this.with({ work: { ...work, attempts: work.attempts + 1 } });
   }
 
   spentByAgent(spent: ModelSpent): SearchIteration {
@@ -349,33 +370,39 @@ export class SearchIteration {
     charge: ReplayCharge,
     improved: boolean,
   ): SearchIteration {
-    const proposals = this.state.proposals.map((each) =>
+    return this.withProposals((each) =>
       each.replayEnded(replayId, end, charge, improved),
     );
-
-    return proposals.every((each, at) => each === this.state.proposals[at])
-      ? this
-      : this.with({ proposals });
   }
 
   replaySpent(replayId: ReplayId, charge: ReplayCharge): SearchIteration {
-    const proposals = this.state.proposals.map((each) =>
-      each.replaySpent(replayId, charge),
-    );
-
-    return proposals.every((each, at) => each === this.state.proposals[at])
-      ? this
-      : this.with({ proposals });
+    return this.withProposals((each) => each.replaySpent(replayId, charge));
   }
 
   replayStarted(replayId: ReplayId): SearchIteration {
-    const proposals = this.state.proposals.map((each) =>
-      each.replayStarted(replayId),
-    );
+    return this.withProposals((each) => each.replayStarted(replayId));
+  }
 
-    return proposals.every((each, at) => each === this.state.proposals[at])
+  private get looked(): Looked | null {
+    const { work } = this.state;
+
+    return work.kind === 'reflect' ? work.looked : null;
+  }
+
+  private withProposals(
+    change: (proposal: SearchProposal) => SearchProposal,
+  ): SearchIteration {
+    const { work } = this.state;
+
+    if (work.kind === 'reflect') {
+      return this;
+    }
+
+    const proposals = work.proposals.map(change);
+
+    return proposals.every((each, at) => each === work.proposals[at])
       ? this
-      : this.with({ proposals });
+      : this.with({ work: { ...work, proposals } });
   }
 
   private with(part: Partial<IterationState>): SearchIteration {

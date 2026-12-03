@@ -214,6 +214,12 @@ export class DrizzlePullRequestRecordRepository implements PullRequestRecordRepo
         .returning({ pullRequest: pullRequestRecord.pullRequest });
 
       if (gone.length === 0) {
+        if (
+          (await this.at(removed.workspaceId, removed.pullRequest)) === null
+        ) {
+          return;
+        }
+
         throw new PullRequestRecordVersionConflictError(
           removed.pullRequest.value,
         );

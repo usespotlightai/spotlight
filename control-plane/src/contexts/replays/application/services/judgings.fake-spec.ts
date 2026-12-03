@@ -120,9 +120,7 @@ export class InMemoryChangeJudgings implements ChangeJudgingRepository {
         reference: judging.reference,
         referenceStacks: judging.referenceStacks,
         queuedAt: judging.queuedAt,
-        job: judging.job,
-        judgedAt: judging.judgedAt,
-        failure: judging.failure,
+        progress: judging.progress,
         version: judging.version + 1,
       }),
     );
@@ -198,9 +196,7 @@ export class InMemorySideBySideJudgings implements SideBySideJudgingRepository {
         referenceStacks: judging.referenceStacks,
         order: judging.order,
         queuedAt: judging.queuedAt,
-        job: judging.job,
-        judgedAt: judging.judgedAt,
-        failure: judging.failure,
+        progress: judging.progress,
         version: judging.version + 1,
       }),
     );

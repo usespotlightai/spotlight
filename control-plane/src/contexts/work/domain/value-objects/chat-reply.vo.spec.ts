@@ -11,8 +11,8 @@ const proposal = (
   position: number,
   title: string,
   state: 'open' | 'dismissed' = 'open',
-) =>
-  TaskProposal.rehydrate({
+) => {
+  const opened = TaskProposal.open({
     position: ProposalPosition.of(position),
     placement: ProposalPlacement.of({
       lineId: LineId.of('line_1'),
@@ -21,10 +21,12 @@ const proposal = (
     title: TaskTitle.of(title),
     description: null,
     base: null,
-    state,
-    taskId: null,
-    decidedAt: null,
   });
+
+  return state === 'dismissed'
+    ? opened.dismiss(new Date('2026-11-16T09:00:00.000Z'))
+    : opened;
+};
 
 const RETRIES = { number: 1, proposal: proposal(2, 'Back off exponentially') };
 const LOGS = { number: 2, proposal: proposal(4, 'Log each retry') };

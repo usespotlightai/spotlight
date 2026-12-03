@@ -148,9 +148,7 @@ describe('DrizzleWorkspaceInviteRepository (e2e)', () => {
     );
 
     expect(
-      (
-        await invites.latestTo(ACME, EmailAddress.of('ada@example.com'))
-      )?.hasEndedAt(NOW),
+      (await invites.latestTo(ACME, EmailAddress.of('ada@example.com')))?.ended,
     ).toBe(true);
   });
 

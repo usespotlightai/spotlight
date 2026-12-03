@@ -1,4 +1,12 @@
-import type { RunTurnState } from '@runs/domain/value-objects/run-turn.vo';
+import type { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
+import type {
+  KeptTurn,
+  PendingTurn,
+} from '@runs/domain/value-objects/run-turn.vo';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
+import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import type { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
 
 export const RUN_STATES = [
   'queued',
@@ -29,43 +37,91 @@ export const OPEN_RUN_STATES = RUN_STATES.filter(
     !(TERMINAL_RUN_STATES as readonly RunState[]).includes(state),
 );
 
-export const isStopping = (state: RunState, stopRequested: boolean): boolean =>
-  stopRequested &&
-  !(TERMINAL_RUN_STATES as readonly RunState[]).includes(state);
+export interface StartedIn {
+  readonly ranIn: RunnerImage;
+  readonly at: Date;
+}
+
+export interface RunSoFar {
+  readonly started: StartedIn | null;
+  readonly stopRequestedAt: Date | null;
+}
+
+interface RunEnd extends RunSoFar {
+  readonly outcome: RunOutcome;
+  readonly endedAt: Date;
+  readonly by: RunnerId | null;
+}
+
+export type RunStage = StateOf<
+  RunState,
+  {
+    queued: { readonly reservation: RunnerReservation | null };
+    claimed: RunSoFar & {
+      readonly by: RunnerId;
+      readonly leaseExpiresAt: Date;
+    };
+    suspended: Omit<RunSoFar, 'stopRequestedAt'> & {
+      readonly outcome: RunOutcome;
+    } & (
+        | {
+            readonly turn: PendingTurn;
+            readonly stopRequestedAt: Date | null;
+          }
+        | { readonly turn: KeptTurn; readonly stopRequestedAt: null }
+      );
+    completed: RunEnd;
+    failed: RunEnd;
+    cancelled: RunEnd;
+  }
+>;
+
+export const NOTHING_SO_FAR: RunSoFar = {
+  started: null,
+  stopRequestedAt: null,
+};
+
+export const soFarIn = (stage: RunStage): RunSoFar =>
+  stage.kind === 'queued'
+    ? NOTHING_SO_FAR
+    : {
+        started: stage.started,
+        stopRequestedAt: stage.stopRequestedAt,
+      };
 
 export const isActive = (state: RunState): boolean =>
   state === 'queued' || isLeasedState(state);
 
-export const isWorking = (state: RunState, stopRequested: boolean): boolean =>
-  isActive(state) && !stopRequested;
+const stopRequestedIn = (stage: RunStage): boolean =>
+  soFarIn(stage).stopRequestedAt !== null;
 
-export const resumable = (
-  state: RunState,
-  stopRequested: boolean,
-  turn: RunTurnState | null = null,
-): boolean => state === 'suspended' && !stopRequested && turn !== 'pending';
+export const isStopping = (stage: RunStage): boolean =>
+  (stage.kind === 'claimed' || stage.kind === 'suspended') &&
+  stage.stopRequestedAt !== null;
+
+export const isWorking = (stage: RunStage): boolean =>
+  isActive(stage.kind) && !stopRequestedIn(stage);
+
+export const resumable = (stage: RunStage): boolean =>
+  stage.kind === 'suspended' &&
+  stage.stopRequestedAt === null &&
+  !stage.turn.pending;
 
 const PROGRESSES = ['queued', 'in-progress', 'stopping'] as const;
 
 export type Progress = (typeof PROGRESSES)[number];
 
-interface Working {
-  readonly state: RunState;
-  readonly stopRequested: boolean;
-  readonly turn?: RunTurnState | null;
-}
-
-export const progressOf = (run: Working): Progress | null => {
-  if (isStopping(run.state, run.stopRequested)) {
+export const progressOf = (stage: RunStage): Progress | null => {
+  if (isStopping(stage)) {
     return 'stopping';
   }
 
-  if (run.state === 'queued') {
+  if (stage.kind === 'queued') {
     return 'queued';
   }
 
-  return run.state === 'claimed' ||
-    (run.state === 'suspended' && run.turn === 'pending')
+  return stage.kind === 'claimed' ||
+    (stage.kind === 'suspended' && stage.turn.pending)
     ? 'in-progress'
     : null;
 };

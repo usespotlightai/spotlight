@@ -20,8 +20,8 @@ import type { SessionFailure } from '@change-review/domain/value-objects/session
 import type { LayerQuestion } from '@change-review/domain/value-objects/stack-cohort.vo';
 import type { QuestionId } from '@change-review/domain/value-objects/stack-ids';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
-import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import {
   type ModelCall,
@@ -60,40 +60,44 @@ const replyOf = (raw: string | null): string | null => {
 const feedbackOf = (raw: string): string | null =>
   raw.trim().slice(0, MAX_FEEDBACK).trimEnd() || null;
 
-interface Answered {
-  readonly reply: string | null;
-  readonly grading: AnswerGrading;
-  readonly verdict: AnswerVerdict | null;
-}
-
-interface Reply {
-  readonly reply: string | null;
-  readonly event: 'answer' | 'miss';
-  readonly verdict: AnswerVerdict | null;
-}
+export type AnswerStage = StateOf<
+  AnswerGrading,
+  {
+    pending: { reply: string };
+    graded: {
+      reply: string | null;
+      verdict: AnswerVerdict;
+      feedback: string | null;
+    };
+    failed: { reply: string };
+  }
+>;
 
 /** An answer in words waits for its grade; "I don't know" is missed at once. */
-const answeredWith = (raw: string | null): Reply => {
+const answeredWith = (
+  raw: string | null,
+  from: AnswerGrading | null,
+): AnswerStage => {
   const reply = replyOf(raw);
+  const { answer, miss } = QUESTION_ANSWER_LIFECYCLE.transitions;
 
   return nonEmpty(reply)
-    ? { reply, event: 'answer', verdict: null }
-    : { reply: null, event: 'miss', verdict: 'missed' };
-};
-
-const assertGraded = (input: Answered): void => {
-  if (input.reply === null && input.verdict !== 'missed') {
-    throw new InconsistentStateError(
-      'question answer',
-      'has no words, yet is not missed',
-    );
-  }
-  if ((input.grading === 'graded') !== (input.verdict !== null)) {
-    throw new InconsistentStateError(
-      'question answer',
-      'has a verdict that does not match its grading',
-    );
-  }
+    ? {
+        kind:
+          from === null
+            ? answer.to
+            : QUESTION_ANSWER_LIFECYCLE.next('answer', from),
+        reply,
+      }
+    : {
+        kind:
+          from === null
+            ? miss.to
+            : QUESTION_ANSWER_LIFECYCLE.next('miss', from),
+        reply: null,
+        verdict: 'missed',
+        feedback: null,
+      };
 };
 
 export class QuestionAnswer
@@ -111,10 +115,7 @@ export class QuestionAnswer
     readonly personId: UserId,
     readonly asked: string,
     readonly expected: string,
-    readonly reply: string | null,
-    readonly grading: AnswerGrading,
-    readonly verdict: AnswerVerdict | null,
-    readonly feedback: string | null,
+    readonly stage: AnswerStage,
     readonly usage: ModelUsage,
     readonly job: PendingJob,
     readonly answeredAt: Date,
@@ -134,7 +135,7 @@ export class QuestionAnswer
     reply: string | null;
     now: Date;
   }): QuestionAnswer {
-    const { reply, event, verdict } = answeredWith(input.reply);
+    const stage = answeredWith(input.reply, null);
     const { stack } = input;
 
     assertOneOwner('question answer', stack);
@@ -150,10 +151,7 @@ export class QuestionAnswer
       input.personId,
       input.question.question,
       input.question.answer,
-      reply,
-      QUESTION_ANSWER_LIFECYCLE.transitions[event].to,
-      verdict,
-      null,
+      stage,
       ModelUsage.none(),
       PendingJob.fresh(),
       input.now,
@@ -172,17 +170,13 @@ export class QuestionAnswer
     personId: UserId;
     asked: string;
     expected: string;
-    reply: string | null;
-    grading: AnswerGrading;
-    verdict: AnswerVerdict | null;
-    feedback: string | null;
+    stage: AnswerStage;
     usage: ModelUsage;
     job: PendingJob;
     answeredAt: Date;
     version: number;
   }): QuestionAnswer {
     assertOneOwner('question answer', input);
-    assertGraded(input);
 
     return new QuestionAnswer(
       input.id,
@@ -195,15 +189,28 @@ export class QuestionAnswer
       input.personId,
       input.asked,
       input.expected,
-      input.reply,
-      input.grading,
-      input.verdict,
-      input.feedback,
+      input.stage,
       input.usage,
       input.job,
       input.answeredAt,
       input.version,
     );
+  }
+
+  get grading(): AnswerGrading {
+    return this.stage.kind;
+  }
+
+  get reply(): string | null {
+    return this.stage.reply;
+  }
+
+  get verdict(): AnswerVerdict | null {
+    return this.stage.kind === 'graded' ? this.stage.verdict : null;
+  }
+
+  get feedback(): string | null {
+    return this.stage.kind === 'graded' ? this.stage.feedback : null;
   }
 
   static refuseIfAnsweredIn(
@@ -244,15 +251,10 @@ export class QuestionAnswer
     }
     this.refuseIfAnswered(input.question);
 
-    const { reply, event, verdict } = answeredWith(input.reply);
-
     return this.with({
       asked: input.question.question,
       expected: input.question.answer,
-      reply,
-      grading: QUESTION_ANSWER_LIFECYCLE.next(event, this.grading),
-      verdict,
-      feedback: null,
+      stage: answeredWith(input.reply, this.grading),
       job: PendingJob.fresh(),
       answeredAt: input.now,
     });
@@ -327,16 +329,17 @@ export class QuestionAnswer
   }
 
   graded(graded: GradedReply): QuestionAnswer {
-    const grading = QUESTION_ANSWER_LIFECYCLE.next(
-      'grade',
-      this.grading,
-      () => new InvalidAnswerError('has no grade to wait for'),
-    );
-
     return this.with({
-      grading,
-      verdict: graded.grade.verdict,
-      feedback: feedbackOf(graded.grade.feedback),
+      stage: {
+        kind: QUESTION_ANSWER_LIFECYCLE.next(
+          'grade',
+          this.grading,
+          () => new InvalidAnswerError('has no grade to wait for'),
+        ),
+        reply: this.reply,
+        verdict: graded.grade.verdict,
+        feedback: feedbackOf(graded.grade.feedback),
+      },
       usage: this.usage.with(graded.usage),
       job: PendingJob.fresh(),
     });
@@ -344,9 +347,14 @@ export class QuestionAnswer
 
   /** Gives up on the grade; the reviewer keeps the expected answer to compare with. */
   ungraded(): QuestionAnswer {
-    return QUESTION_ANSWER_LIFECYCLE.can('fail', this.grading)
+    const { stage } = this;
+
+    return stage.kind === 'pending'
       ? this.with({
-          grading: QUESTION_ANSWER_LIFECYCLE.next('fail', this.grading),
+          stage: {
+            kind: QUESTION_ANSWER_LIFECYCLE.next('fail', stage.kind),
+            reply: stage.reply,
+          },
           job: PendingJob.fresh(),
         })
       : this;
@@ -355,10 +363,7 @@ export class QuestionAnswer
   private with(change: {
     asked?: string;
     expected?: string;
-    reply?: string | null;
-    grading?: AnswerGrading;
-    verdict?: AnswerVerdict | null;
-    feedback?: string | null;
+    stage?: AnswerStage;
     usage?: ModelUsage;
     job?: PendingJob;
     answeredAt?: Date;
@@ -374,10 +379,7 @@ export class QuestionAnswer
       this.personId,
       change.asked ?? this.asked,
       change.expected ?? this.expected,
-      change.reply === undefined ? this.reply : change.reply,
-      change.grading ?? this.grading,
-      change.verdict === undefined ? this.verdict : change.verdict,
-      change.feedback === undefined ? this.feedback : change.feedback,
+      change.stage ?? this.stage,
       change.usage ?? this.usage,
       change.job ?? this.job,
       change.answeredAt ?? this.answeredAt,

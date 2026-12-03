@@ -8,6 +8,7 @@ import {
   type JudgingAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
+import { judgingProgressOf } from '@replays/infrastructure/persistence/drizzle/mappers/judging-progress.mapper';
 import { changeJudging } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import {
   DOMAIN_EVENT_DISPATCHER,
@@ -61,15 +62,17 @@ const toChangeJudging = (row: Row): ChangeJudging =>
     reference: RunId.of(row.referenceRunId),
     referenceStacks: row.referenceStacks,
     queuedAt: row.queuedAt,
-    job: row.pending
-      ? PendingJob.rehydrate({
-          attempts: row.jobAttempts,
-          nextAttemptAt: row.jobDueAt,
-          waitingSince: row.waitingSince,
-        })
-      : null,
-    judgedAt: row.judgedAt,
-    failure: failureOf(row),
+    progress: judgingProgressOf('change judging', {
+      job: row.pending
+        ? PendingJob.rehydrate({
+            attempts: row.jobAttempts,
+            nextAttemptAt: row.jobDueAt,
+            waitingSince: row.waitingSince,
+          })
+        : null,
+      judgedAt: row.judgedAt,
+      failure: failureOf(row),
+    }),
     version: row.version,
   });
 

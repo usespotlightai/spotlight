@@ -8,7 +8,8 @@ import { PullRequestThread } from '@github/domain/value-objects/pull-request-thr
 import {
   headChecksOf,
   storedHeadChecksOf,
-} from '@github/infrastructure/persistence/drizzle/head-checks.mapping';
+} from '@github/infrastructure/persistence/drizzle/mappers/head-checks.mapper';
+import { pullRequestStageOf } from '@github/infrastructure/persistence/drizzle/mappers/pull-request-stage.mapper';
 import {
   githubPullRequest,
   type StoredBotComment,
@@ -59,8 +60,7 @@ const toPullRequest = (row: PullRequestRow): PullRequest =>
         to: nonEmpty(each.to) ? new Date(each.to) : null,
       }),
     ),
-    state: row.state,
-    closedAt: row.closedAt,
+    stage: pullRequestStageOf(row),
     updatedAt: row.updatedAt,
     reverts: row.reverts,
     revertReason: row.revertReason,

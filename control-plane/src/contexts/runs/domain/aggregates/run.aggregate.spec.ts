@@ -36,6 +36,7 @@ import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunPriority } from '@runs/domain/value-objects/run-priority.vo';
 import type { RunSpecParts } from '@runs/domain/value-objects/run-spec.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import type { RunStage } from '@runs/domain/value-objects/run-state';
 import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { TimeSpent } from '@runs/domain/value-objects/time-spent.vo';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
@@ -89,7 +90,7 @@ const claimed = (by = runner(), when = noon) =>
 
 const lostAndRequeued = (run: Run) => run.expireLease(leaseEndOf(run));
 
-const onAttempt = (attempt: number, leaseUntil: Date) =>
+const storedIn = (stage: RunStage, attempt = 1) =>
   Run.rehydrate({
     id: RunId.of('run_1'),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -97,18 +98,26 @@ const onAttempt = (attempt: number, leaseUntil: Date) =>
     priority: RunPriority.normal,
     ...orderedFor.spec(),
     spec: aSpec(),
-    state: 'claimed',
-    claimedBy: RunnerId.of('runner_1'),
-    leaseExpiresAt: leaseUntil,
-    outcome: null,
+    stage,
     attempt,
-    reservation: null,
     provisioning: Provisioning.none(),
     version: 0,
     queuedAt: noon,
     createdAt: noon,
     spent: TimeSpent.none(),
   });
+
+const onAttempt = (attempt: number, leaseUntil: Date) =>
+  storedIn(
+    {
+      kind: 'claimed',
+      by: RunnerId.of('runner_1'),
+      leaseExpiresAt: leaseUntil,
+      started: null,
+      stopRequestedAt: null,
+    },
+    attempt,
+  );
 
 const endedIn = (event: unknown): RunEnded => {
   if (!(event instanceof RunEnded)) {
@@ -160,6 +169,31 @@ describe('Run', () => {
         RunAttempt.of(RunId.of('run_1'), 1),
       ),
     ]);
+  });
+
+  it('reads back an ended run only with an outcome that ends it in its state', () => {
+    const ended = (
+      kind: 'completed' | 'failed',
+      outcome: RunOutcome,
+    ): RunStage => ({
+      kind,
+      outcome,
+      endedAt: noon,
+      by: null,
+      started: null,
+      stopRequestedAt: null,
+    });
+    const failed = RunOutcome.of({ exitCode: ExitCode.of(1), failed: true });
+    const clean = RunOutcome.of({ exitCode: ExitCode.clean(), failed: false });
+
+    expect(storedIn(ended('completed', clean)).state).toBe('completed');
+    expect(storedIn(ended('failed', failed)).state).toBe('failed');
+    expect(() => storedIn(ended('completed', failed))).toThrow(
+      'is completed without an outcome that ends it so',
+    );
+    expect(() => storedIn(ended('failed', clean))).toThrow(
+      'is failed without an outcome that ends it so',
+    );
   });
 
   it('starts queued, unclaimed and on its first attempt', () => {

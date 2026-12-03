@@ -836,6 +836,8 @@ describe('replayed candidates beside live runs', () => {
         state: 'stopped',
         takesPairings: false,
         startedAt,
+        stoppedAt: startedAt,
+        stoppedBecause: 'superseded',
         version: 0,
       });
       await db.insert(schema.replayOutcome).values({

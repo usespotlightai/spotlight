@@ -16,26 +16,26 @@ import type { NetworkResponse } from '@runs/domain/value-objects/network-respons
 import { distinct } from '@shared-kernel/domain/distinct';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export type NetworkCallProgress =
-  | { readonly kind: 'waiting' }
-  | { readonly kind: 'claimed'; readonly by: CallingHost; readonly at: Date }
-  | {
-      readonly kind: 'answered';
-      readonly by: CallingHost;
-      readonly claimedAt: Date;
-      readonly at: Date;
-      readonly response: NetworkResponse;
-    }
-  | { readonly kind: 'expired'; readonly at: Date; readonly claimed: boolean }
-  | {
-      readonly kind: 'cancelled';
-      readonly at: Date;
-      readonly claimed: boolean;
+export type NetworkCallProgress = StateOf<
+  NetworkCallState,
+  {
+    waiting: object;
+    claimed: { by: CallingHost; at: Date };
+    answered: {
+      by: CallingHost;
+      claimedAt: Date;
+      at: Date;
+      response: NetworkResponse;
     };
+    expired: { at: Date; claimed: boolean };
+    cancelled: { at: Date; claimed: boolean };
+  }
+>;
 
 interface State {
   readonly id: NetworkCallId;

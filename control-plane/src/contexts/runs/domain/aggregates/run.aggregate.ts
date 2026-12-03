@@ -57,8 +57,10 @@ import {
 } from '@runs/domain/value-objects/run-spec.vo';
 import {
   isActive,
-  LEASED_RUN_STATES,
+  NOTHING_SO_FAR,
+  type RunStage,
   type RunState,
+  soFarIn,
   TERMINAL_RUN_STATES,
 } from '@runs/domain/value-objects/run-state';
 import { RunTags } from '@runs/domain/value-objects/run-tags.vo';
@@ -107,8 +109,9 @@ const LOST = RunFailure.of('runner-lost').retry;
 const endingIn = (outcome: RunOutcome): RunState =>
   RUN_LIFECYCLE.transitions[endEventOf(outcome)].to;
 
-const isLeased = (state: RunState): boolean =>
-  (LEASED_RUN_STATES as readonly RunState[]).includes(state);
+type ClaimedStage = Extract<RunStage, { readonly kind: 'claimed' }>;
+
+type SuspendedStage = Extract<RunStage, { readonly kind: 'suspended' }>;
 
 export interface RunClaimer {
   readonly runner: RunnerId;
@@ -187,30 +190,21 @@ export class Run extends EventRecorder {
     readonly ordered: RunOrdered,
     readonly spec: RunSpec,
     readonly placement: RunnerPlacement,
-    readonly state: RunState,
-    readonly claimedBy: RunnerId | null,
-    readonly leaseExpiresAt: Date | null,
-    readonly outcome: RunOutcome | null,
+    readonly stage: RunStage,
     readonly attempt: RunAttempt,
-    readonly stopRequestedAt: Date | null,
-    readonly reservation: RunnerReservation | null,
     readonly provisioning: Provisioning,
-    readonly ranIn: RunnerImage | null,
     readonly requeueCount: RequeueCount,
-    readonly suspendedAttempts: readonly RunAttempt[] = [],
-    readonly startedAt: Date | null = null,
-    readonly startedFrom: StartingPoint | null = null,
-    readonly askedAPerson: boolean = false,
-    readonly version: number = 0,
-    readonly orderFingerprint: string | null = null,
-    readonly turn: RunTurn | null = null,
-    readonly endedAt: Date | null = null,
+    readonly suspendedAttempts: readonly RunAttempt[],
+    readonly startedFrom: StartingPoint | null,
+    readonly askedAPerson: boolean,
+    readonly version: number,
+    readonly orderFingerprint: string | null,
     readonly queuedAt: Date,
     readonly createdAt: Date,
     readonly endHeads: readonly CheckoutHead[],
     readonly spent: TimeSpent,
     // The pool or trust of the runner that claimed the run last.
-    readonly ranOn: RunnerSource | null = null,
+    readonly ranOn: RunnerSource | null,
   ) {
     super();
   }
@@ -257,28 +251,20 @@ export class Run extends EventRecorder {
       ordered,
       input.spec,
       placement,
-      'queued',
-      null,
-      null,
-      null,
+      { kind: 'queued', reservation: null },
       RunAttempt.first(input.id),
-      null,
-      null,
       Provisioning.none(),
-      null,
       RequeueCount.none(),
       [],
-      null,
       null,
       false,
       0,
       input.orderFingerprint ?? null,
-      null,
-      null,
       input.now,
       input.now,
       [],
       TimeSpent.none(),
+      null,
     );
 
     return input.refusal
@@ -346,24 +332,15 @@ export class Run extends EventRecorder {
     apiGrant?: RunApiGrant | null;
     spec: RunSpec;
     placement?: RunnerPlacement;
-    state: RunState;
-    claimedBy: RunnerId | null;
-    leaseExpiresAt: Date | null;
-    outcome: RunOutcome | null;
+    stage: RunStage;
     attempt: number;
-    stopRequestedAt?: Date | null;
-    reservation: RunnerReservation | null;
     provisioning: Provisioning;
-    ranIn?: RunnerImage | null;
     requeueCount?: RequeueCount;
     suspendedAttempts?: readonly number[];
-    startedAt?: Date | null;
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     version: number;
     orderFingerprint?: string | null;
-    turn?: RunTurn | null;
-    endedAt?: Date | null;
     queuedAt: Date;
     createdAt: Date;
     endHeads?: readonly CheckoutHead[];
@@ -373,7 +350,7 @@ export class Run extends EventRecorder {
     const ordered = Run.orderedFrom(input);
 
     Run.guardReconstituted({ ...input, ordered });
-    Run.guardSpent(input.startedAt ?? null, input.spent);
+    Run.guardSpent(soFarIn(input.stage).started?.at ?? null, input.spent);
 
     return new Run(
       input.id,
@@ -383,26 +360,17 @@ export class Run extends EventRecorder {
       ordered,
       input.spec,
       input.placement ?? RunnerPlacement.anywhere(),
-      input.state,
-      input.claimedBy,
-      input.leaseExpiresAt,
-      input.outcome,
+      input.stage,
       RunAttempt.of(input.id, input.attempt),
-      input.stopRequestedAt ?? null,
-      input.reservation,
       input.provisioning,
-      input.ranIn ?? null,
       input.requeueCount ?? RequeueCount.none(),
       (input.suspendedAttempts ?? []).map((each) =>
         RunAttempt.of(input.id, each),
       ),
-      input.startedAt ?? null,
       input.startedFrom ?? null,
       input.askedAPerson ?? false,
       input.version,
       input.orderFingerprint ?? null,
-      input.turn ?? null,
-      input.endedAt ?? null,
       input.queuedAt,
       input.createdAt,
       input.endHeads ?? [],
@@ -426,53 +394,37 @@ export class Run extends EventRecorder {
   }
 
   private static guardReconstituted(input: {
-    state: RunState;
-    claimedBy: RunnerId | null;
-    leaseExpiresAt: Date | null;
+    stage: RunStage;
     attempt: number;
     ordered: RunOrdered;
     spec: RunSpec;
-    outcome: RunOutcome | null;
-    reservation: RunnerReservation | null;
-    stopRequestedAt?: Date | null;
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
-    turn?: RunTurn | null;
     endHeads?: readonly CheckoutHead[];
-    endedAt?: Date | null;
     version: number;
   }): void {
+    const { stage } = input;
+
     if (!Number.isInteger(input.attempt) || input.attempt < 1) {
       throw new InconsistentStateError('run', 'has no attempt to its name');
     }
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError('run', `has version ${input.version}`);
     }
-    const ended = (TERMINAL_RUN_STATES as readonly RunState[]).includes(
-      input.state,
-    );
-
-    if (ended !== Boolean(input.endedAt)) {
+    if (
+      (stage.kind === 'completed' ||
+        stage.kind === 'failed' ||
+        stage.kind === 'cancelled') &&
+      endingIn(stage.outcome) !== stage.kind
+    ) {
       throw new InconsistentStateError(
         'run',
-        'has an end time exactly when it has ended',
-      );
-    }
-    if (ended && (!input.outcome || endingIn(input.outcome) !== input.state)) {
-      throw new InconsistentStateError(
-        'run',
-        `is ${input.state} without an outcome that ends it so`,
-      );
-    }
-    if (isActive(input.state) && input.outcome) {
-      throw new InconsistentStateError(
-        'run',
-        `is ${input.state} yet has an outcome`,
+        `is ${stage.kind} without an outcome that ends it so`,
       );
     }
     if (
-      input.state === 'suspended' &&
-      (!input.outcome?.handsOver || !input.ordered.policy.holdsTurn)
+      stage.kind === 'suspended' &&
+      (!stage.outcome.handsOver || !input.ordered.policy.holdsTurn)
     ) {
       throw new InconsistentStateError(
         'run',
@@ -481,31 +433,12 @@ export class Run extends EventRecorder {
     }
     if (
       (input.endHeads?.length ?? 0) > 0 &&
-      !ended &&
-      input.state !== 'suspended' &&
+      (stage.kind === 'queued' || stage.kind === 'claimed') &&
       input.attempt === 1
     ) {
       throw new InconsistentStateError(
         'run',
-        `is ${input.state} on its first attempt yet has the heads its workspace ended at`,
-      );
-    }
-    if (input.reservation && input.state !== 'queued') {
-      throw new InconsistentStateError(
-        'run',
-        `is ${input.state} yet still reserved for a runner`,
-      );
-    }
-    if (input.turn && !input.turn.pending && input.stopRequestedAt) {
-      throw new InconsistentStateError(
-        'run',
-        'keeps its turn though a person asked it to stop',
-      );
-    }
-    if ((input.state === 'suspended') !== Boolean(input.turn)) {
-      throw new InconsistentStateError(
-        'run',
-        'holds a turn only while it is suspended, and always then',
+        `is ${stage.kind} on its first attempt yet has the heads its workspace ended at`,
       );
     }
     const problem = orderProblem(input.ordered, input.spec);
@@ -531,24 +464,60 @@ export class Run extends EventRecorder {
         'started from somewhere on an attempt it has not made yet',
       );
     }
-    if (isLeased(input.state) && !input.claimedBy) {
-      throw new InconsistentStateError('run', `is ${input.state} by nobody`);
-    }
-    if (isLeased(input.state) && !input.leaseExpiresAt) {
-      throw new InconsistentStateError(
-        'run',
-        `is ${input.state} with no lease`,
-      );
-    }
-    if (
-      (input.state === 'queued' || input.state === 'suspended') &&
-      (input.claimedBy || input.leaseExpiresAt)
-    ) {
-      throw new InconsistentStateError(
-        'run',
-        `is ${input.state} yet still leased by a runner`,
-      );
-    }
+  }
+
+  get state(): RunState {
+    return this.stage.kind;
+  }
+
+  get claimedBy(): RunnerId | null {
+    const { stage } = this;
+
+    return stage.kind === 'queued' || stage.kind === 'suspended'
+      ? null
+      : stage.by;
+  }
+
+  get leaseExpiresAt(): Date | null {
+    return this.stage.kind === 'claimed' ? this.stage.leaseExpiresAt : null;
+  }
+
+  get outcome(): RunOutcome | null {
+    const { stage } = this;
+
+    return stage.kind === 'queued' || stage.kind === 'claimed'
+      ? null
+      : stage.outcome;
+  }
+
+  get endedAt(): Date | null {
+    const { stage } = this;
+
+    return stage.kind === 'completed' ||
+      stage.kind === 'failed' ||
+      stage.kind === 'cancelled'
+      ? stage.endedAt
+      : null;
+  }
+
+  get reservation(): RunnerReservation | null {
+    return this.stage.kind === 'queued' ? this.stage.reservation : null;
+  }
+
+  get turn(): RunTurn | null {
+    return this.stage.kind === 'suspended' ? this.stage.turn : null;
+  }
+
+  get ranIn(): RunnerImage | null {
+    return soFarIn(this.stage).started?.ranIn ?? null;
+  }
+
+  get startedAt(): Date | null {
+    return soFarIn(this.stage).started?.at ?? null;
+  }
+
+  get stopRequestedAt(): Date | null {
+    return soFarIn(this.stage).stopRequestedAt;
   }
 
   get requester(): RunRequester {
@@ -673,13 +642,14 @@ export class Run extends EventRecorder {
 
   claim(claimer: RunClaimer, now: Date): Run {
     const by = claimer.runner;
+    const { stage } = this;
 
     if (!claimer.workspaceId.equals(this.workspaceId)) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is queued in another workspace than its claimant's.`,
       );
     }
-    if (this.state !== 'queued') {
+    if (stage.kind !== 'queued') {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is ${this.state}. It cannot be claimed.`,
       );
@@ -689,23 +659,25 @@ export class Run extends EventRecorder {
         `Run ${this.id.value} waits before a runner can claim it again.`,
       );
     }
-    if (this.isReservedAt(now) && !this.reservation?.isFor(by)) {
+    if (this.isReservedAt(now) && !stage.reservation?.isFor(by)) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is waiting for the runner provisioned for it.`,
       );
     }
 
     const claimed = this.with({
-      state: RUN_LIFECYCLE.next('claim', this.state),
-      claimedBy: by,
-      leaseExpiresAt: this.leaseFrom(now),
-      reservation: null,
+      stage: {
+        kind: RUN_LIFECYCLE.next('claim', stage.kind),
+        by,
+        leaseExpiresAt: this.leaseFrom(now),
+        ...NOTHING_SO_FAR,
+      },
       // A runner whose pool or trust is gone does not erase where the run ran before.
       ranOn: claimer.source ?? this.ranOn,
     });
 
-    if (this.reservation && !this.reservation.isFor(by)) {
-      claimed.recordReservationDropped(this.reservation.runner);
+    if (stage.reservation && !stage.reservation.isFor(by)) {
+      claimed.recordReservationDropped(stage.reservation.runner);
     }
 
     claimed.record(new RunClaimed(this.id, this.workspaceId, by));
@@ -760,20 +732,25 @@ export class Run extends EventRecorder {
     now: Date,
     withEgress = false,
   ): Run {
+    const { stage } = this;
+
     if (this.injectsSecrets && !withEgress) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} carries secrets or a Spotlight token. Only a sandbox with egress can run it: a host, or a push pool that names an egress.`,
       );
     }
 
-    if (!this.provisionableAt(now, withEgress)) {
+    if (stage.kind !== 'queued' || !this.provisionableAt(now, withEgress)) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is ${this.state}${this.reservation ? ' and reserved' : ''}. It cannot be reserved for a new runner.`,
       );
     }
 
     const reserved = this.with({
-      reservation: RunnerReservation.from(runner, pool, now),
+      stage: {
+        ...stage,
+        reservation: RunnerReservation.from(runner, pool, now),
+      },
     });
 
     reserved.record(new RunReserved(this.id, this.workspaceId, runner, pool));
@@ -782,18 +759,22 @@ export class Run extends EventRecorder {
   }
 
   unreservedFor(runner: RunnerId): Run {
-    if (this.state !== 'queued' || !this.reservation?.isFor(runner)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'queued' || !stage.reservation?.isFor(runner)) {
       return this;
     }
 
-    const unreserved = this.with({ reservation: null });
+    const unreserved = this.with({ stage: { ...stage, reservation: null } });
     unreserved.recordReservationDropped(runner);
 
     return unreserved;
   }
 
   provisionFailed(runner: RunnerId, failure: ProvisionFailure, now: Date): Run {
-    if (this.state !== 'queued' || !this.reservation?.isFor(runner)) {
+    const { stage } = this;
+
+    if (stage.kind !== 'queued' || !stage.reservation?.isFor(runner)) {
       return this;
     }
 
@@ -808,7 +789,10 @@ export class Run extends EventRecorder {
     );
 
     if (!provisioning.exhausted) {
-      const retried = this.with({ reservation: null, provisioning });
+      const retried = this.with({
+        stage: { ...stage, reservation: null },
+        provisioning,
+      });
       retried.record(failed);
       retried.recordReservationDropped(runner);
 
@@ -817,11 +801,8 @@ export class Run extends EventRecorder {
 
     const outcome = RunOutcome.unprovisioned(failure, provisioning.attempts);
     const ended = this.with({
-      state: this.endedIn(outcome),
-      reservation: null,
+      stage: this.endedWith(outcome, now, null),
       provisioning,
-      outcome,
-      endedAt: now,
       spent: this.spentUntil(now),
     });
 
@@ -860,7 +841,7 @@ export class Run extends EventRecorder {
   }
 
   timedOut(by: RunnerId, now: Date): Run {
-    this.requireLeasedBy(by, 'time out');
+    this.leasedTo(by, 'time out');
 
     return this.lostTo(now, RunOutcome.timedOut);
   }
@@ -893,11 +874,7 @@ export class Run extends EventRecorder {
 
   private exhaust(outcome: RunOutcome, now: Date): Run {
     const exhausted = this.with({
-      state: this.endedIn(outcome),
-      claimedBy: null,
-      leaseExpiresAt: null,
-      outcome,
-      endedAt: now,
+      stage: this.endedWith(outcome, now, null),
       spent: this.spentUntil(now),
     });
 
@@ -921,24 +898,18 @@ export class Run extends EventRecorder {
   private backOnTheQueue(event: 'requeue' | 'resume', now: Date): Run {
     return this.with({
       spent: this.spentUntil(now),
-      state: RUN_LIFECYCLE.next(event, this.state),
+      stage: { kind: RUN_LIFECYCLE.next(event, this.state), reservation: null },
       queuedAt: now,
-      outcome: null,
-      claimedBy: null,
-      leaseExpiresAt: null,
       attempt: this.attempt.next(),
-      reservation: null,
       provisioning: Provisioning.none(),
-      ranIn: null,
-      startedAt: null,
       requeueCount: RequeueCount.none(),
     });
   }
 
   unclaimedBy(by: RunnerId, now: Date): Run {
-    this.requireClaimedBy(by, 'unclaim');
+    const stage = this.leasedTo(by, 'unclaim');
 
-    if (this.ranIn) {
+    if (stage.started) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} has started. It cannot be unclaimed.`,
       );
@@ -950,11 +921,11 @@ export class Run extends EventRecorder {
 
     const unclaimed = this.with({
       spent: this.spentUntil(now),
-      state: RUN_LIFECYCLE.next('requeue', this.state),
+      stage: {
+        kind: RUN_LIFECYCLE.next('requeue', stage.kind),
+        reservation: null,
+      },
       queuedAt: now,
-      claimedBy: null,
-      leaseExpiresAt: null,
-      startedAt: null,
     });
 
     unclaimed.record(new RunUnclaimed(this.id, this.workspaceId, by));
@@ -963,7 +934,7 @@ export class Run extends EventRecorder {
   }
 
   startedIn(by: RunnerId, image: RunnerImage, now: Date): Run {
-    this.requireClaimedBy(by, 'start');
+    const stage = this.leasedTo(by, 'start');
 
     if (!image.isPinned) {
       throw new InvalidRunTransitionError(
@@ -979,14 +950,16 @@ export class Run extends EventRecorder {
       );
     }
 
-    if (this.ranIn?.equals(image)) {
+    if (stage.started?.ranIn.equals(image)) {
       return this;
     }
 
     const started = this.with({
-      ranIn: image,
-      startedAt: this.startedAt ?? now,
-      spent: this.startedAt
+      stage: {
+        ...stage,
+        started: { ranIn: image, at: stage.started?.at ?? now },
+      },
+      spent: stage.started
         ? this.spent
         : this.spent.startedAfter(this.queuedAt, now),
     });
@@ -1003,7 +976,7 @@ export class Run extends EventRecorder {
     now: Date,
   ): Run {
     this.assertStillOn(attempt, by);
-    this.requireClaimedBy(by, 'record the start of');
+    this.leasedTo(by, 'record the start of');
 
     if (!this.spec.reportsStartingPoint) {
       throw new InvalidRunTransitionError(
@@ -1065,9 +1038,11 @@ export class Run extends EventRecorder {
   }
 
   renewLease(by: RunnerId, now: Date): Run {
-    this.requireLeasedBy(by, 'renew the lease on');
+    const stage = this.leasedTo(by, 'renew the lease on');
 
-    return this.with({ leaseExpiresAt: this.leaseFrom(now) });
+    return this.with({
+      stage: { ...stage, leaseExpiresAt: this.leaseFrom(now) },
+    });
   }
 
   complete(
@@ -1076,13 +1051,10 @@ export class Run extends EventRecorder {
     report: HandoverReport,
     now: Date,
   ): Run {
-    this.requireLeasedBy(by, 'complete');
+    const stage = this.leasedTo(by, 'complete');
 
     const ended = this.with({
-      state: this.endedIn(outcome),
-      outcome,
-      leaseExpiresAt: null,
-      endedAt: now,
+      stage: this.endedWith(outcome, now, stage.by),
       spent: this.spentUntil(now),
       ...this.headsIn(report),
     });
@@ -1115,7 +1087,7 @@ export class Run extends EventRecorder {
   }
 
   askedAPersonBy(by: RunnerId): Run {
-    this.requireClaimedBy(by, 'ask a person on');
+    this.leasedTo(by, 'ask a person on');
 
     if (this.policy.asks !== 'recorded') {
       throw new InvalidRunTransitionError(
@@ -1144,16 +1116,18 @@ export class Run extends EventRecorder {
       return this.complete(by, outcome, report, now);
     }
 
-    this.requireLeasedBy(by, 'hand over');
+    const stage = this.leasedTo(by, 'hand over');
 
     const suspended = this.with({
-      state: RUN_LIFECYCLE.next('suspend', this.state),
-      claimedBy: null,
-      leaseExpiresAt: null,
+      stage: {
+        kind: RUN_LIFECYCLE.next('suspend', stage.kind),
+        outcome,
+        turn: RunTurn.pending(report, by, now),
+        started: stage.started,
+        stopRequestedAt: stage.stopRequestedAt,
+      },
       spec: this.spec.resumingIn(report.session),
-      outcome,
       suspendedAttempts: [...this.suspendedAttempts, this.attempt],
-      turn: RunTurn.pending(report, by, now),
       spent: this.spentUntil(now),
       ...this.headsIn(report),
     });
@@ -1179,19 +1153,25 @@ export class Run extends EventRecorder {
   }
 
   turnAt(attempt: RunAttempt): RunTurn | null {
-    return this.state === 'suspended' && this.attempt.equals(attempt)
-      ? this.turn
+    return this.suspendedOn(attempt)?.turn ?? null;
+  }
+
+  private suspendedOn(attempt: RunAttempt): SuspendedStage | null {
+    const { stage } = this;
+
+    return stage.kind === 'suspended' && this.attempt.equals(attempt)
+      ? stage
       : null;
   }
 
   keep(attempt: RunAttempt, now: Date): Run {
-    const turn = this.turnAt(attempt);
+    const stage = this.suspendedOn(attempt);
 
-    if (!turn?.pending) {
+    if (!stage?.turn.pending) {
       return this;
     }
 
-    if (this.stopRequested) {
+    if (stage.stopRequestedAt) {
       return this.endedUnstarted(
         RunOutcome.stopped(ExitCode.notRun()),
         now,
@@ -1199,9 +1179,17 @@ export class Run extends EventRecorder {
       );
     }
 
-    const kept = this.with({ turn: turn.kept() });
+    const kept = this.with({
+      stage: {
+        kind: stage.kind,
+        outcome: stage.outcome,
+        started: stage.started,
+        turn: stage.turn.kept(),
+        stopRequestedAt: null,
+      },
+    });
 
-    kept.record(this.paused(turn.suspendedAt, false));
+    kept.record(this.paused(stage.turn.suspendedAt, false));
 
     return kept;
   }
@@ -1236,10 +1224,7 @@ export class Run extends EventRecorder {
       .withToolChange(
         this.ordered.policy.actsBeyondItself ? tools : NO_TOOL_CHANGE,
       );
-    const resumed = this.with({
-      spec,
-      turn: null,
-    }).backOnTheQueue('resume', now);
+    const resumed = this.with({ spec }).backOnTheQueue('resume', now);
 
     resumed.record(new RunResumed(this.id, this.workspaceId));
 
@@ -1253,16 +1238,15 @@ export class Run extends EventRecorder {
   }
 
   finished(attempt: RunAttempt): Run {
-    const turn = this.turnAt(attempt);
+    const stage = this.suspendedOn(attempt);
 
-    if (!turn || !this.outcome) {
+    if (!stage) {
       return this;
     }
 
+    const { outcome, turn } = stage;
     const ended = this.with({
-      state: this.endedIn(this.outcome),
-      turn: null,
-      endedAt: turn.suspendedAt,
+      stage: this.endedWith(outcome, turn.suspendedAt, null),
     });
 
     ended.record(
@@ -1270,7 +1254,7 @@ export class Run extends EventRecorder {
         this.id,
         this.workspaceId,
         this.requester,
-        this.outcome,
+        outcome,
         turn.reportedBy,
         null,
         null,
@@ -1313,10 +1297,7 @@ export class Run extends EventRecorder {
       by ? ExitCode.clean() : ExitCode.notRun(),
     );
     const ended = this.with({
-      state: this.endedIn(outcome),
-      leaseExpiresAt: null,
-      outcome,
-      endedAt: now,
+      stage: this.endedWith(outcome, now, this.claimedBy),
       spent: this.spentUntil(now),
     });
 
@@ -1370,7 +1351,7 @@ export class Run extends EventRecorder {
   }
 
   requeue(by: RunnerId, now: Date, because: string): Run {
-    this.requireClaimedBy(by, 'requeue');
+    const stage = this.leasedTo(by, 'requeue');
 
     if (this.stopRequested) {
       return this.endedUnstarted(
@@ -1392,13 +1373,11 @@ export class Run extends EventRecorder {
 
     const requeued = this.with({
       spent: this.spentUntil(now),
-      state: RUN_LIFECYCLE.next('requeue', this.state),
+      stage: {
+        kind: RUN_LIFECYCLE.next('requeue', stage.kind),
+        reservation: null,
+      },
       queuedAt: now,
-      claimedBy: null,
-      leaseExpiresAt: null,
-      reservation: null,
-      ranIn: null,
-      startedAt: null,
       requeueCount,
     });
 
@@ -1413,12 +1392,7 @@ export class Run extends EventRecorder {
     endedBy: RunEnding,
   ): Run {
     const ended = this.with({
-      state: this.endedIn(outcome),
-      claimedBy: null,
-      leaseExpiresAt: null,
-      outcome,
-      turn: null,
-      endedAt: now,
+      stage: this.endedWith(outcome, now, null),
       spent: this.spentUntil(now),
     });
 
@@ -1451,7 +1425,7 @@ export class Run extends EventRecorder {
     },
     now: Date,
   ): Run {
-    this.requireClaimedBy(by, 'brief');
+    this.leasedTo(by, 'brief');
 
     const spec = this.spec.withHookBriefing(
       this.attempt.number,
@@ -1507,7 +1481,7 @@ export class Run extends EventRecorder {
   }
 
   deniedStart(by: RunnerId, reason: string, now: Date): Run {
-    this.requireClaimedBy(by, 'deny the start of');
+    this.leasedTo(by, 'deny the start of');
 
     return this.endedUnstarted(
       RunOutcome.refused([{ description: reason }]),
@@ -1518,14 +1492,15 @@ export class Run extends EventRecorder {
 
   cancel(reason: string, now: Date): CancelledRun {
     const started = this.hasStarted;
+    const { stage } = this;
 
-    switch (this.state) {
+    switch (stage.kind) {
       case 'queued':
         return { run: this.cancelQueued(reason, now), was: 'queued', started };
       case 'claimed':
         return { run: this.requestStop(now), was: 'claimed', started };
       case 'suspended':
-        return { run: this.endedAsItPaused(now), was: 'suspended', started };
+        return { run: this.endedAsItPaused(stage), was: 'suspended', started };
       case 'cancelled':
       case 'completed':
       case 'failed':
@@ -1549,17 +1524,11 @@ export class Run extends EventRecorder {
     };
   }
 
-  private endedAsItPaused(now: Date): Run {
-    const outcome =
-      this.outcome ??
-      RunOutcome.of({ exitCode: ExitCode.clean(), failed: false });
-    const endedAt = this.turn?.suspendedAt ?? now;
+  private endedAsItPaused(stage: SuspendedStage): Run {
+    const { outcome, turn } = stage;
+    const endedAt = turn.suspendedAt;
     const ended = this.with({
-      state: this.endedIn(outcome),
-      leaseExpiresAt: null,
-      outcome,
-      turn: null,
-      endedAt,
+      stage: this.endedWith(outcome, endedAt, null),
       spent: this.spentUntil(endedAt),
     });
 
@@ -1569,7 +1538,7 @@ export class Run extends EventRecorder {
         this.workspaceId,
         this.requester,
         outcome,
-        this.turn?.reportedBy ?? this.claimedBy,
+        turn.reportedBy,
         null,
         null,
         this.attempt,
@@ -1605,10 +1574,7 @@ export class Run extends EventRecorder {
 
   private endedQueued(outcome: RunOutcome, now: Date): Run {
     const ended = this.with({
-      state: this.endedIn(outcome),
-      outcome,
-      reservation: null,
-      endedAt: now,
+      stage: this.endedWith(outcome, now, null),
       spent: this.spentUntil(now),
     });
 
@@ -1620,33 +1586,43 @@ export class Run extends EventRecorder {
   }
 
   requestStop(now: Date): Run {
-    if (this.state === 'suspended' && this.turn?.pending) {
-      return this.stopRequested ? this : this.stoppingAt(now);
+    const { stage } = this;
+
+    if (stage.kind === 'suspended') {
+      const { turn } = stage;
+
+      if (turn.state === 'kept') {
+        return this.endedUnstarted(
+          RunOutcome.stopped(ExitCode.notRun()),
+          now,
+          'stop',
+        );
+      }
+
+      return stage.stopRequestedAt
+        ? this
+        : this.stoppingAt({
+            kind: stage.kind,
+            outcome: stage.outcome,
+            started: stage.started,
+            turn,
+            stopRequestedAt: now,
+          });
     }
 
-    if (this.state === 'suspended') {
-      return this.endedUnstarted(
-        RunOutcome.stopped(ExitCode.notRun()),
-        now,
-        'stop',
-      );
-    }
-
-    if (!isLeased(this.state)) {
+    if (stage.kind !== 'claimed') {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is ${this.state}. It cannot be stopped.`,
       );
     }
 
-    if (this.stopRequested) {
-      return this;
-    }
-
-    return this.stoppingAt(now);
+    return stage.stopRequestedAt
+      ? this
+      : this.stoppingAt({ ...stage, stopRequestedAt: now });
   }
 
-  private stoppingAt(now: Date): Run {
-    const stopping = this.with({ stopRequestedAt: now });
+  private stoppingAt(stage: ClaimedStage | SuspendedStage): Run {
+    const stopping = this.with({ stage });
 
     stopping.record(new RunStopRequested(this.id, this.workspaceId));
 
@@ -1670,17 +1646,17 @@ export class Run extends EventRecorder {
   }
 
   assertLeasedBy(by: RunnerId): void {
-    this.requireLeasedBy(by, 'act on');
+    this.leasedTo(by, 'act on');
   }
 
   journalFor(by: RunnerId): RunAttempt {
-    this.requireLeasedBy(by, 'journal');
+    this.leasedTo(by, 'journal');
 
     return this.attempt;
   }
 
   attemptInTurn(attempt: number): RunAttempt | null {
-    return isLeased(this.state) && this.attempt.number === attempt
+    return this.isLeased && this.attempt.number === attempt
       ? this.attempt
       : null;
   }
@@ -1690,7 +1666,7 @@ export class Run extends EventRecorder {
 
     if (
       reported?.equals(this.attempt) &&
-      (isLeased(this.state) || this.state === 'queued')
+      (this.isLeased || this.state === 'queued')
     ) {
       throw new InvalidRunTransitionError(
         `Run ${this.id.value} is ${this.state}. Attempt ${attempt} has not reported its turn.`,
@@ -1723,7 +1699,11 @@ export class Run extends EventRecorder {
   }
 
   isLeasedBy(runner: RunnerId): boolean {
-    return isLeased(this.state) && this.wasClaimedBy(runner);
+    return this.isLeased && this.wasClaimedBy(runner);
+  }
+
+  private get isLeased(): boolean {
+    return this.stage.kind === 'claimed';
   }
 
   attemptClaimedBy(runner: RunnerId): RunAttempt | null {
@@ -1756,31 +1736,23 @@ export class Run extends EventRecorder {
   }
 
   leaseExpired(now: Date): boolean {
+    const { stage } = this;
+
     return (
-      isLeased(this.state) &&
-      this.leaseExpiresAt !== null &&
-      this.leaseExpiresAt.getTime() <= now.getTime()
+      stage.kind === 'claimed' &&
+      stage.leaseExpiresAt.getTime() <= now.getTime()
     );
   }
 
   private with(part: {
-    state?: RunState;
-    claimedBy?: RunnerId | null;
-    leaseExpiresAt?: Date | null;
-    outcome?: RunOutcome | null;
+    stage?: RunStage;
     attempt?: RunAttempt;
-    stopRequestedAt?: Date | null;
-    reservation?: RunnerReservation | null;
     provisioning?: Provisioning;
-    ranIn?: RunnerImage | null;
     requeueCount?: RequeueCount;
     spec?: RunSpec;
     suspendedAttempts?: readonly RunAttempt[];
-    startedAt?: Date | null;
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
-    turn?: RunTurn | null;
-    endedAt?: Date | null;
     queuedAt?: Date;
     endHeads?: readonly CheckoutHead[];
     spent?: TimeSpent;
@@ -1794,28 +1766,15 @@ export class Run extends EventRecorder {
       this.ordered,
       part.spec ?? this.spec,
       this.placement,
-      part.state ?? this.state,
-      part.claimedBy !== undefined ? part.claimedBy : this.claimedBy,
-      part.leaseExpiresAt !== undefined
-        ? part.leaseExpiresAt
-        : this.leaseExpiresAt,
-      part.outcome !== undefined ? part.outcome : this.outcome,
+      part.stage ?? this.stage,
       part.attempt ?? this.attempt,
-      part.stopRequestedAt !== undefined
-        ? part.stopRequestedAt
-        : this.stopRequestedAt,
-      part.reservation !== undefined ? part.reservation : this.reservation,
       part.provisioning ?? this.provisioning,
-      part.ranIn !== undefined ? part.ranIn : this.ranIn,
       part.requeueCount ?? this.requeueCount,
       part.suspendedAttempts ?? this.suspendedAttempts,
-      part.startedAt !== undefined ? part.startedAt : this.startedAt,
       part.startedFrom !== undefined ? part.startedFrom : this.startedFrom,
       part.askedAPerson ?? this.askedAPerson,
       this.version,
       this.orderFingerprint,
-      part.turn !== undefined ? part.turn : this.turn,
-      part.endedAt !== undefined ? part.endedAt : this.endedAt,
       part.queuedAt ?? this.queuedAt,
       this.createdAt,
       part.endHeads ?? this.endHeads,
@@ -1846,30 +1805,34 @@ export class Run extends EventRecorder {
     return new Date(now.getTime() + LEASE_DURATION_MS);
   }
 
-  private endedIn(outcome: RunOutcome): RunState {
-    return RUN_LIFECYCLE.next(endEventOf(outcome), this.state);
+  private endedWith(
+    outcome: RunOutcome,
+    endedAt: Date,
+    by: RunnerId | null,
+  ): RunStage {
+    return {
+      kind: RUN_LIFECYCLE.next(endEventOf(outcome), this.state),
+      outcome,
+      endedAt,
+      by,
+      ...soFarIn(this.stage),
+    };
   }
 
-  private requireClaimedBy(by: RunnerId, action: string): void {
-    if (this.state !== 'claimed') {
+  private leasedTo(by: RunnerId, action: string): ClaimedStage {
+    const { stage } = this;
+
+    if (stage.kind !== 'claimed') {
       throw new InvalidRunTransitionError(
         `Cannot ${action} run ${this.id.value} while it is ${this.state}.`,
       );
     }
-
-    this.requireLeasedBy(by, action);
-  }
-
-  private requireLeasedBy(by: RunnerId, action: string): void {
-    if (!isLeased(this.state)) {
+    if (!stage.by.equals(by)) {
       throw new InvalidRunTransitionError(
-        `Cannot ${action} run ${this.id.value} while it is ${this.state}.`,
+        `Run ${this.id.value} is claimed by runner ${stage.by.value}.`,
       );
     }
-    if (!this.claimedBy?.equals(by)) {
-      throw new InvalidRunTransitionError(
-        `Run ${this.id.value} is claimed by runner ${this.claimedBy?.value ?? 'none'}.`,
-      );
-    }
+
+    return stage;
   }
 }

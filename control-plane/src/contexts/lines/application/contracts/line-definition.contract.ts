@@ -132,12 +132,21 @@ export type LineDefinitionSearch = {
   readonly requestsPerDay?: number;
 };
 
+type LineDefinitionCanary = {
+  readonly enabled?: boolean;
+  readonly share?: number;
+  readonly window?: string;
+  readonly margin?: number;
+  readonly onPass?: string;
+};
+
 export type LineDefinitionMaintenance = {
   readonly enabled: boolean;
   readonly station?: string;
   readonly maxOpen: number;
   readonly file: string;
   readonly search: string;
+  readonly canary?: LineDefinitionCanary;
 };
 
 export type LineDefinitionSource = {

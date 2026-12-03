@@ -193,8 +193,7 @@ export class ConfigChangeOutcomesInMemory implements ConfigChangeOutcomeReposito
         change: outcome.change,
         link: outcome.link,
         collected: outcome.collected,
-        closing: outcome.closing,
-        remeasureAt: outcome.remeasureAt,
+        stage: outcome.stage,
         version: outcome.version + 1,
       }),
     );

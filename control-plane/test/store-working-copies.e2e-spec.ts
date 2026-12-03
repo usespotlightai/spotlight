@@ -129,7 +129,12 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
   const finished = async (runId: string) => {
     await db
       .update(schema.run)
-      .set({ state: 'completed', claimedBy: null, endedAt: new Date() })
+      .set({
+        state: 'completed',
+        claimedBy: null,
+        leaseExpiresAt: null,
+        endedAt: new Date(),
+      })
       .where(eq(schema.run.id, runId));
     await noteEndedRunsOf(db, [runId]);
   };

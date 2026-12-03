@@ -332,6 +332,19 @@ describe('purging expired tombstones', () => {
     expect(await repositories.pullRequests.at(WORKSPACE, PULL)).not.toBeNull();
   });
 
+  it('purges a tombstone that another purge deletes at the same time', async () => {
+    const repositories = repositoriesInMemory();
+    const now = () => new Date(SEEN_AT.getTime() + 211 * DAY_MS);
+    await purged(repositories);
+
+    await Promise.all([
+      purgingAt(repositories, now).processDue(),
+      purgingAt(repositories, now).processDue(),
+    ]);
+
+    expect(await repositories.pullRequests.at(WORKSPACE, PULL)).toBeNull();
+  });
+
   it('keeps a recent tombstone', async () => {
     const repositories = repositoriesInMemory();
     await purged(repositories);

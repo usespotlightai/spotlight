@@ -19,5 +19,3 @@ export const STACK_CHECK_LIFECYCLE = lifecycle(
   ({ event, from }) =>
     new InvalidStackCheckError(`cannot ${event} while it is ${from}`),
 );
-
-export type StackCheckEvent = keyof typeof STACK_CHECK_LIFECYCLE.transitions;

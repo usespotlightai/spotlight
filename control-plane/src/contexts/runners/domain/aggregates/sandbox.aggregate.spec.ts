@@ -69,16 +69,10 @@ const withLeases = (leases: SandboxLease[], idleSince: Date | null) => {
     id: sandbox.id,
     workspaceId: sandbox.workspaceId,
     key: sandbox.key,
-    hostId: sandbox.hostId,
-    source: sandbox.source,
-    tokenHash: sandbox.tokenHash,
-    state: sandbox.current,
+    stage: sandbox.stage,
     leases,
     idleSince,
     startedAt: sandbox.startedAt,
-    goneAt: null,
-    warm: null,
-    retiring: false,
     version: 0,
   });
 };
@@ -367,19 +361,13 @@ describe('Sandbox', () => {
         id: sandbox.id,
         workspaceId: sandbox.workspaceId,
         key: sandbox.key,
-        hostId: sandbox.hostId,
-        source: sandbox.source,
-        tokenHash: sandbox.tokenHash,
-        state: sandbox.current,
+        stage: sandbox.stage,
         leases: [...(changes.leases ?? sandbox.leases)],
         idleSince:
           changes.idleSince === undefined
             ? sandbox.idleSince
             : changes.idleSince,
         startedAt: sandbox.startedAt,
-        goneAt: sandbox.goneAt,
-        warm: sandbox.warm,
-        retiring: sandbox.isRetiring,
         version: sandbox.version,
       });
     const lostHeld = () =>
@@ -540,22 +528,21 @@ describe('Sandbox', () => {
       expect(gone.retire(later(2_000))).toBe(gone);
     });
 
-    it('cannot retire while it drains, is gone or has no key', () => {
+    it('cannot retire with no key', () => {
       const sandbox = idle();
       const state = {
         id: sandbox.id,
         workspaceId: sandbox.workspaceId,
         key: sandbox.key,
-        hostId: sandbox.hostId,
-        source: sandbox.source,
-        tokenHash: sandbox.tokenHash,
-        state: sandbox.current,
+        stage: {
+          kind: 'open' as const,
+          warm: null,
+          retiring: true,
+          placement: sandbox.placement,
+        },
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
         startedAt: sandbox.startedAt,
-        goneAt: null,
-        warm: null,
-        retiring: true,
         version: 0,
       };
 
@@ -563,12 +550,6 @@ describe('Sandbox', () => {
       expect(() => Sandbox.rehydrate({ ...state, key: null })).toThrow(
         InconsistentStateError,
       );
-      expect(() => Sandbox.rehydrate({ ...state, state: 'draining' })).toThrow(
-        InconsistentStateError,
-      );
-      expect(() =>
-        Sandbox.rehydrate({ ...state, state: 'gone', goneAt: later(2_000) }),
-      ).toThrow(InconsistentStateError);
     });
   });
 
@@ -655,47 +636,6 @@ describe('Sandbox', () => {
       expect(() => requested().holdRun(RunId.of('run_1'), later(1))).toThrow(
         InconsistentStateError,
       );
-    });
-
-    it('cannot have a host without a token or a pool', () => {
-      const sandbox = started();
-
-      expect(() =>
-        Sandbox.rehydrate({
-          id: sandbox.id,
-          workspaceId: sandbox.workspaceId,
-          key: sandbox.key,
-          hostId: sandbox.hostId,
-          source: null,
-          tokenHash: sandbox.tokenHash,
-          state: sandbox.current,
-          leases: sandbox.leases,
-          idleSince: sandbox.idleSince,
-          startedAt: sandbox.startedAt,
-          goneAt: null,
-          warm: null,
-          retiring: false,
-          version: 0,
-        }),
-      ).toThrow(InconsistentStateError);
-      expect(() =>
-        Sandbox.rehydrate({
-          id: sandbox.id,
-          workspaceId: sandbox.workspaceId,
-          key: sandbox.key,
-          hostId: sandbox.hostId,
-          source: sandbox.source,
-          tokenHash: null,
-          state: sandbox.current,
-          leases: sandbox.leases,
-          idleSince: sandbox.idleSince,
-          startedAt: sandbox.startedAt,
-          goneAt: null,
-          warm: null,
-          retiring: false,
-          version: 0,
-        }),
-      ).toThrow(InconsistentStateError);
     });
   });
 
@@ -800,16 +740,10 @@ describe('Sandbox', () => {
           id: requested.id,
           workspaceId: requested.workspaceId,
           key: requested.key,
-          hostId: null,
-          source: null,
-          tokenHash: null,
-          state: 'open',
+          stage: requested.stage,
           leases: requested.leases,
           idleSince: requested.idleSince,
           startedAt: requested.startedAt,
-          goneAt: null,
-          warm: null,
-          retiring: false,
           version: 0,
         }).holdsEditor(editor('conn_1')),
       ).toBe(true);
@@ -1177,22 +1111,16 @@ describe('Sandbox', () => {
       ).toBe(false);
     });
 
-    it('cannot be warm with a key, a lease or while it drains', () => {
+    it('cannot be warm with a key or a lease', () => {
       const sandbox = placed();
       const state = {
         id: sandbox.id,
         workspaceId: sandbox.workspaceId,
         key: null,
-        hostId: sandbox.hostId,
-        source: sandbox.source,
-        tokenHash: sandbox.tokenHash,
-        state: sandbox.current,
+        stage: sandbox.stage,
         leases: sandbox.leases,
         idleSince: sandbox.idleSince,
         startedAt: sandbox.startedAt,
-        goneAt: null,
-        warm: warmPart,
-        retiring: false,
         version: 0,
       };
 
@@ -1200,9 +1128,16 @@ describe('Sandbox', () => {
       expect(() =>
         Sandbox.rehydrate({ ...state, key: SandboxKey.of('work/task-task_1') }),
       ).toThrow(InconsistentStateError);
-      expect(() => Sandbox.rehydrate({ ...state, state: 'draining' })).toThrow(
-        InconsistentStateError,
-      );
+      expect(() =>
+        Sandbox.rehydrate({ ...state, stage: sandbox.lost(NOW).stage }),
+      ).not.toThrow();
+      expect(() =>
+        Sandbox.rehydrate({
+          ...state,
+          key: SandboxKey.of('work/task-task_1'),
+          stage: sandbox.lost(NOW).stage,
+        }),
+      ).toThrow(InconsistentStateError);
       expect(() =>
         Sandbox.rehydrate({
           ...state,

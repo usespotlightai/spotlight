@@ -1,6 +1,7 @@
 import {
   type PlannedCheck,
   StackCheck,
+  type StackCheckStage,
 } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
@@ -11,7 +12,10 @@ import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack
 import { ChangeStackId } from '@change-review/domain/value-objects/change-stack-id.vo';
 import { CheckRequest } from '@change-review/domain/value-objects/check-request.vo';
 import { RepositoryStack } from '@change-review/domain/value-objects/repository-stack.vo';
-import { WAITING_LIMIT_MS } from '@change-review/domain/value-objects/runner-assignment.vo';
+import {
+  RunnerAssignment,
+  WAITING_LIMIT_MS,
+} from '@change-review/domain/value-objects/runner-assignment.vo';
 import {
   MAX_ATTEMPTS,
   MAX_LEASE_MS,
@@ -417,6 +421,30 @@ const hasEnded = (check: StackCheck): boolean =>
 const changed = ({ before, after, accepted }: Visit): boolean =>
   accepted && before !== after;
 
+const storedStage = (check: StackCheck): StackCheckStage => {
+  const { stage } = check;
+  const provisioning = Provisioning.rehydrate(
+    check.provisioning.attempts,
+    check.provisioning.nextAttemptAt,
+  );
+
+  return stage.kind === 'waiting'
+    ? {
+        ...stage,
+        assignment: RunnerAssignment.of({
+          claim: RunnerClaim.rehydrate({
+            claimedBy: check.claim.claimedBy,
+            attempts: check.claim.attempts,
+            leaseExpiresAt: check.claim.leaseExpiresAt,
+            claimedAt: check.claim.claimedAt,
+          }),
+          reservation: check.reservation,
+          provisioning,
+        }),
+      }
+    : { ...stage, history: { attempts: check.claim.attempts, provisioning } };
+};
+
 const stored = (check: StackCheck): StackCheck =>
   StackCheck.rehydrate({
     id: check.id,
@@ -427,22 +455,10 @@ const stored = (check: StackCheck): StackCheck =>
     workspaceId: check.workspaceId,
     request: check.request,
     stack: check.stack,
-    status: check.status,
+    stage: storedStage(check),
     entries: check.entries,
     redraftCount: check.redraftCount,
-    outcome: check.outcome,
-    claim: RunnerClaim.rehydrate({
-      claimedBy: check.claim.claimedBy,
-      attempts: check.claim.attempts,
-      leaseExpiresAt: check.claim.leaseExpiresAt,
-      claimedAt: check.claim.claimedAt,
-    }),
     waitingSince: check.waitingSince,
-    reservation: check.reservation,
-    provisioning: Provisioning.rehydrate(
-      check.provisioning.attempts,
-      check.provisioning.nextAttemptAt,
-    ),
     version: check.version,
   });
 

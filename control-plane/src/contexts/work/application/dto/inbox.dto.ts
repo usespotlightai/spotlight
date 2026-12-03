@@ -8,6 +8,7 @@ import {
   TASK_NOTE_FORMS,
   TASK_NOTE_KINDS,
 } from '@work/domain/entities/task-note.entity';
+import { APPROVAL_STATUSES } from '@work/domain/lifecycles/approval.lifecycle';
 import {
   CONVERSATION_STANDINGS,
   type ConversationStanding,
@@ -22,7 +23,6 @@ import {
   APPROVAL_SUBJECT_KINDS,
   type ApprovalSubjectKind,
 } from '@work/domain/value-objects/approval-subject.vo';
-import { APPROVAL_STATUSES } from '@work/domain/value-objects/approval.vo';
 import { HOLD_ENDS } from '@work/domain/value-objects/hold-end';
 import { INBOX_REQUEST_FORMS } from '@work/domain/value-objects/inbox-request-form';
 import type { MoveMaker } from '@work/domain/value-objects/note-move.vo';
