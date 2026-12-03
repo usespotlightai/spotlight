@@ -261,6 +261,20 @@ describe('unbackedClaims', () => {
       why('npm test 2>&1 | grep -iE "fail|pass" | tail -1', 'Tests  5 passed'),
     ).toEqual(['unseen']);
     expect(why('npm test | grep -c failed', '0')).toEqual(['unseen']);
+    expect(
+      why(
+        'npx tsc --noEmit | tail -3',
+        "src/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.",
+        'Typecheck passes.',
+      ),
+    ).toEqual(['failed']);
+    expect(
+      why(
+        'npm run typecheck 2>&1 | grep -E "FAIL|Tests|Error" || true',
+        '',
+        'Typecheck passes.',
+      ),
+    ).toEqual(['unseen']);
     expect(why('npx mocha | tail', '  4 passing\n  1 failing')).toEqual([
       'failed',
     ]);

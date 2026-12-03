@@ -507,11 +507,6 @@ const runnerOf = (program: readonly string[]): string => {
     : name;
 };
 
-/**
- * Whether the output a hidden status left still shows the check's result: no failure in it, and either everything
- * that names a failure reached it, or a runner that ends with one summary showed that summary. A package script such
- * as `npm test` may run several suites, so a cut of its output shows no result for all of them.
- */
 const DEFAULT_WINDOW = 10;
 
 /** How many last lines a `tail` keeps; null where it is no plain line `tail`. */
@@ -547,7 +542,8 @@ const windowOf = (words: readonly string[]): number | null => {
   return lines;
 };
 
-// A harness may trim the blank lines that end a command's output, so a window counts as unfilled only with room to spare.
+// Claude Code trims the blank lines that end a command's output (run 698784b1's `tail -8` journalled 7 lines), so a
+// window counts as unfilled only with room to spare.
 const TRIMMED_LINES = 2;
 
 const linesIn = (output: string): number =>
@@ -583,9 +579,16 @@ const summaryReached = (check: RanCheck): boolean => {
   );
 };
 
+/**
+ * Whether the output a hidden status left still shows the check's result: no failure in it, and either everything
+ * that names a failure reached it, or a runner that ends with one summary showed that summary. A package script such
+ * as `npm test` may run several suites, so a cut of its output shows no result for all of them.
+ */
 const shownAnyway = (claim: ClaimedCheck, check: RanCheck): boolean => {
-  // A typecheck that finds nothing says nothing.
-  const passed = claim === 'typecheck' || passShownIn(check.step.output ?? '');
+  // A typechecker that finds nothing says nothing; a script or filter around one says nothing either way.
+  const passed =
+    (claim === 'typecheck' && SUMMING_RUNNERS.has(runnerOf(check.program))) ||
+    passShownIn(check.step.output ?? '');
 
   return passed && (summaryReached(check) || wholeOutputOf(check));
 };
