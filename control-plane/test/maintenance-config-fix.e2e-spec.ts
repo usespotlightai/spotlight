@@ -43,7 +43,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
-import { aDispatch, outcomeOf, requestedByTask } from './support/runs';
+import { aDispatch, outcomeOf, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
 import { type CreatedTeam, createTeam } from './support/team';
@@ -200,6 +200,7 @@ const kept = async (): Promise<void> => {
       ...outcomeOf('completed'),
       spec: SPEC,
       createdAt: new Date(),
+      ranIn: RAN_IN,
       startedAt: new Date(),
       firstStartedAt: new Date(),
       queuedMs: 0,

@@ -73,7 +73,7 @@ import { insertRuns } from './support/ended-runs';
 import { eventually } from './support/eventually';
 import { endingFor } from './support/run-ended';
 import { measuredUsageRow } from './support/run-usages';
-import { aDispatch, requestedByTask } from './support/runs';
+import { aDispatch, RAN_IN, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { createTeam } from './support/team';
 
@@ -164,6 +164,7 @@ beforeAll(async () => {
       state: 'completed',
       spec: SPEC,
       createdAt: ago(300),
+      ranIn: RAN_IN,
       startedAt: ago(298),
       firstStartedAt: ago(298),
       queuedMs: 2 * MINUTE,
@@ -1164,6 +1165,7 @@ describe('the team’s Tools tab and its drill-downs (e2e)', () => {
         state: seed.outcome,
         spec: SPEC,
         createdAt: ago(100),
+        ranIn: RAN_IN,
         startedAt: ago(99),
         firstStartedAt: ago(99),
         queuedMs: MINUTE,
