@@ -75,6 +75,7 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
 
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
+  requested: 'Someone stopped the search before it ended.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
   'seed-unjudged':

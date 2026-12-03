@@ -7,8 +7,10 @@ import { SearchIterationRequested } from '@replays/domain/events/search-iteratio
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { SearchStarted } from '@replays/domain/events/search-started.event';
+import { SearchStopRequested } from '@replays/domain/events/search-stop-requested.event';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
+import { SearchEndedError } from '@replays/domain/exceptions/search-ended.error';
 import { SearchIterationClosedError } from '@replays/domain/exceptions/search-iteration-closed.error';
 import { SearchNotReflectingError } from '@replays/domain/exceptions/search-not-reflecting.error';
 import { SearchProposalsExhaustedError } from '@replays/domain/exceptions/search-proposals-exhausted.error';
@@ -980,6 +982,24 @@ export class Search extends EventRecorder {
 
   turnOff(at: Date): Search {
     return this.isActive ? this.cutShort('turned-off', at) : this;
+  }
+
+  stop(at: Date, by: ChangeActor): Search {
+    if (!this.isActive) {
+      throw new SearchEndedError(this.id.value);
+    }
+
+    const stopped = this.cutShort('requested', at);
+
+    stopped.record(
+      new SearchStopRequested(
+        this.id,
+        this.teamId,
+        ConfigurationChange.updated(this.whatChanged, by),
+      ),
+    );
+
+    return stopped;
   }
 
   picked(pick: SearchPick): Search {

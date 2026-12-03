@@ -61,9 +61,6 @@ const undecidedBecause = (
   entries: number,
   compared: number,
 ): UndecidedBecause | null => {
-  if (replay.current === 'stopped') {
-    return 'stopped';
-  }
   if (replay.current === 'ceiling-reached') {
     return 'over-ceiling';
   }
@@ -125,6 +122,14 @@ export const evaluationOf = (
       result: 'failed',
       because: null,
       failedBecause: 'too-many-regressions',
+    };
+  }
+  if (replay.current === 'stopped') {
+    return {
+      ...evaluation,
+      result: 'undecided',
+      because: 'stopped',
+      failedBecause: null,
     };
   }
   if (

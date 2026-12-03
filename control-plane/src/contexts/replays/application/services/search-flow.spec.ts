@@ -1,12 +1,16 @@
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
+import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
+import { StopSearchCommand } from '@replays/application/commands/stop-search.command';
 import type { SearchCandidateProposed } from '@replays/application/dto/replay-outcomes.dto';
 import type {
   SearchNotice,
   StationNotice,
 } from '@replays/application/ports/search-notices.port';
+import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
+import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { SearchVisibilities } from '@replays/application/queries/search-visibilities';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CancelSearch } from '@replays/application/services/cancel-search.service';
@@ -16,6 +20,8 @@ import { HoldOutSearch } from '@replays/application/services/hold-out-search.ser
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import { RecordSearchProgress } from '@replays/application/services/record-search-progress.service';
 import {
+  ACTOR,
+  accessFor,
   CLOCK,
   FakeSuppliers,
   IDS,
@@ -23,6 +29,7 @@ import {
   InMemoryReplays,
   liveFrom,
   peopleWho,
+  PERSON,
   QUIET,
   refreshingFor,
   withAcceptedChanges,
@@ -431,6 +438,21 @@ const advancing = () =>
     QUIET,
   );
 
+const stopping = (id: string, mayPlan: boolean | null = true) =>
+  new StopSearchHandler(
+    accessFor(memory, suppliers, mayPlan),
+    memory.searchRepository,
+    CLOCK,
+    TRANSACTION,
+  ).execute(new StopSearchCommand('team_1', id, ACTOR));
+
+const running = () =>
+  new ListRunningSearchesHandler(
+    accessFor(memory, suppliers, false),
+    memory.searchRepository,
+    memory.replayRepository,
+  ).execute(new ListRunningSearchesQuery('team_1', PERSON));
+
 const seeded = async (budget = BUDGET) => {
   const started = await start({ budget });
 
@@ -491,6 +513,43 @@ describe('a search’s iterations', () => {
     expect(theSearch().stopReason).toBe('turned-off');
     expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
     expect(suppliers.dispatch.searchesDispatched).toHaveLength(0);
+  });
+
+  it('is listed while it runs, with how far its replays got, and stopped by someone who may plan: its agent run is cancelled and it lists no more', async () => {
+    await seeded();
+    const id = theSearch().id.value;
+
+    expect(await running()).toEqual([
+      expect.objectContaining({
+        searchId: id,
+        state: 'searching',
+        progress: { runsPlanned: 30, runsEnded: 30, runsInFlight: 0 },
+      }),
+    ]);
+    expect(await stopping(id)).toEqual({ outcome: 'updated', id });
+    await delivered();
+
+    expect(theSearch().current).toBe('stopped');
+    expect(theSearch().stopReason).toBe('requested');
+    expect(suppliers.dispatch.cancelledSearchRuns).toEqual([
+      suppliers.dispatch.searchesDispatched[0]?.run.value,
+    ]);
+    expect(await running()).toEqual([]);
+  });
+
+  it('stops its seed replay when someone stops it while seeding, and only those who may plan can, once', async () => {
+    const started = await start();
+    const id = theSearch().id.value;
+
+    expect(await stopping(id, false)).toEqual({
+      outcome: 'forbidden',
+      act: 'plan',
+    });
+    await stopping(id);
+    await delivered();
+
+    expect(memory.replays.get(started.seedReplayId)?.current).toBe('stopped');
+    await expect(stopping(id)).rejects.toMatchObject({ kind: 'conflict' });
   });
 
   it('stops its seed replay when its search ends, though another change to the replay saves first', async () => {
