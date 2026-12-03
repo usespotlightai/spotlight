@@ -209,7 +209,6 @@ const accepted = (
 
 const WHOLE_CHANGE = 'The whole change';
 
-/** The change as it is, in one layer, with no draft to arrange it. */
 const whole = (input: Proposal): StackCohort[] => {
   const hunks = placedHunks(input.facts).map((hunk) => ({ hunk }));
   const change: ProposedCohort[] =
