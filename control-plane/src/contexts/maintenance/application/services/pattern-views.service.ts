@@ -28,6 +28,7 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
@@ -211,6 +212,7 @@ export class PatternViews {
       pattern,
       pattern.lastSeenAt,
       now,
+      CONFIG_FIX_RUNS,
     );
 
     return change.kind === 'changed' ? change.at : null;

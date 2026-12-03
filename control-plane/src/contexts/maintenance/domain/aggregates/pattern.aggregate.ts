@@ -810,21 +810,20 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // The runs date a hand fix earlier than when the person marked it, or cannot date it (null): the check then compares from that change, or is not made.
+  // The runs date a hand fix earlier than when the person marked it: the check then compares from that change.
   handFixRedated(appliedAt: Date | null, now: Date): Pattern {
     const fix = this.s.configFix;
 
     if (
       !this.redatesHandFix(now) ||
       !fix ||
-      (appliedAt !== null && appliedAt.getTime() >= fix.mergedAt.getTime())
+      appliedAt === null ||
+      appliedAt.getTime() >= fix.mergedAt.getTime()
     ) {
       return this;
     }
 
-    return this.with({
-      configFix: appliedAt ? { ...fix, mergedAt: appliedAt } : null,
-    });
+    return this.with({ configFix: { ...fix, mergedAt: appliedAt } });
   }
 
   get filesTo(): PatternFilingKind {

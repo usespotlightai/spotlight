@@ -93,10 +93,12 @@ export class StationConfigChecks {
   }
 
   // Whether the pattern's station got another config after `since`: the first apply of a commit of the line's config, or else what the runs show against the run before `since`.
+  // runs: how many of the latest runs since then to read at most.
   async changedSince(
     pattern: Pattern,
     since: Date,
     now: Date,
+    runs = CONFIG_CHANGE_RUNS,
   ): Promise<ConfigChange> {
     const applied = await this.applies.firstAppliedAt(
       pattern.searchedStation,
@@ -120,9 +122,9 @@ export class StationConfigChecks {
         count: 1,
       }),
     );
-    const { runs, full } = await this.runsSince(place, since, now);
+    const after = await this.runsSince(place, since, now, runs);
 
-    return configChangeOf(before ?? null, runs, full);
+    return configChangeOf(before ?? null, after.runs, after.full);
   }
 
   // When a hand fix to the pattern's station config was applied, or null when the runs cannot tell. markedAt: when the person marked it, which bounds the evidence read as its first sign.
@@ -146,16 +148,17 @@ export class StationConfigChecks {
     );
   }
 
-  // The runs of the station since `since`, newest first, page by page up to CONFIG_CHANGE_RUNS; full when there may be earlier ones.
+  // The runs of the station since `since`, newest first, page by page up to `most`; full when there may be earlier ones.
   private async runsSince(
     place: UsageRunsPlace,
     since: Date,
     now: Date,
+    most: number,
   ): Promise<{ runs: readonly StationRun[]; full: boolean }> {
     const read = new Map<string, StationRun>();
     let until = now;
 
-    while (read.size < CONFIG_CHANGE_RUNS) {
+    while (read.size < most) {
       const page = await this.runs.between(place, {
         after: since,
         until,

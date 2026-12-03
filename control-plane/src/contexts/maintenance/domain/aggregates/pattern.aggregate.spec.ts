@@ -2610,16 +2610,15 @@ describe('a pattern a person fixed in the station config by hand', () => {
       false,
     );
     expect(marked.handFixRedated(at(4), at(4))).toBe(marked);
-    expect(marked.handFixRedated(null, at(4)).configFix).toBeNull();
-    expect(marked.handFixRedated(null, at(4)).state).toBe('fixing');
-    expect(marked.handFixRedated(null, due)).toBe(marked);
+    expect(marked.handFixRedated(null, at(4))).toBe(marked);
+    expect(marked.handFixRedated(at(2), due)).toBe(marked);
     expect(dated.handFixRedated(at(1), at(4))).toBe(dated);
     expect(
       surfaced()
         .filed(TASK_ROUTE, NOW)
         .merged(NOW, ['a.md'])
-        .handFixRedated(null, at(1)).configFix,
-    ).not.toBeNull();
+        .handFixRedated(at(-1), at(1)).configFix?.mergedAt,
+    ).toEqual(NOW);
   });
 
   it('lets a watched pattern be fixed at once, and a code pattern too', () => {
