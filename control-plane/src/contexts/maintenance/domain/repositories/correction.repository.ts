@@ -21,7 +21,10 @@ export interface CorrectionRepository {
   ofTeam(teamId: TeamId): Promise<Correction[]>;
   ofWorkspace(workspaceId: WorkspaceId): Promise<Correction[]>;
   remove(correction: Correction): Promise<void>;
-  // Corrections recorded before they went to the run that wrote what they are about, the oldest first.
-  unattributed(limit: number): Promise<Correction[]>;
+  // Corrections recorded before they went to the run that wrote what they are about, the oldest first, from after the given one.
+  unattributed(
+    limit: number,
+    after: Pick<Correction, 'at' | 'id'> | null,
+  ): Promise<Correction[]>;
   attributed(ids: readonly CorrectionId[]): Promise<void>;
 }
