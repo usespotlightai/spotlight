@@ -16,6 +16,7 @@ describe('the name a pattern asks a search under', () => {
 
   it('finds no pattern in a name a person asked for, or one it cannot name back', () => {
     expect(patternAskingAs('in-order')).toBeNull();
+    expect(patternAskingAs('pattern-')).toBeNull();
     expect(patternAskingAs('pattern-Upper_Case')).toBeNull();
   });
 });

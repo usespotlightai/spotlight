@@ -12,11 +12,13 @@ export const searchAskNameOf = (patternId: PatternId): string =>
     .slice(0, LONGEST);
 
 export const patternAskingAs = (name: string): PatternId | null => {
-  if (!name.startsWith(PREFIX)) {
+  const rest = name.startsWith(PREFIX) ? name.slice(PREFIX.length) : '';
+
+  if (rest.trim() === '') {
     return null;
   }
 
-  const id = PatternId.of(name.slice(PREFIX.length));
+  const id = PatternId.of(rest);
 
   return searchAskNameOf(id) === name ? id : null;
 };
