@@ -1,3 +1,4 @@
+import type { ReplayedSearchRow } from '@replays/application/ports/replayed-candidates-reader.port';
 import type { RunSummary } from '@replays/application/ports/trialable-runs.port';
 import {
   type ReplayedCandidatesSeen,
@@ -137,11 +138,25 @@ describe('replayedCandidatesView', () => {
   });
 
   it('says how the search judged its candidates, telling an inconclusive search from a decline', () => {
-    const judged = (pick: SearchPick) =>
-      Object.defineProperties(Object.create(world.search), {
-        stopReason: { value: 'ceiling-reached' },
-        pick: { value: pick },
-      }) as typeof world.search;
+    const judged = (pick: SearchPick): ReplayedSearchRow => {
+      const { search } = world;
+
+      return {
+        id: search.id,
+        station: search.station,
+        setId: search.setId,
+        startedAt: search.startedAt,
+        current: search.current,
+        objective: search.objective,
+        stopReason: 'ceiling-reached',
+        pick,
+        proposals: search.proposals,
+        split: search.split,
+        budget: search.budget,
+        seed: search.seed,
+        heldOut: search.heldOut,
+      };
+    };
 
     expect(candidateNamed('terse').search).toMatchObject({
       stopReason: world.search.stopReason,

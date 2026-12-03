@@ -898,10 +898,11 @@ export class Search extends EventRecorder {
       : this.state.agent !== null && this.affordsIteration;
   }
 
+  // A person's test runs on what is left even below a comparison's minimum, and its result says when it was inconclusive.
   private get leavesRoomForRequests(): boolean {
     return !this.committed
       .plus(this.oracleReserve)
-      .plus(this.heldOutReserve)
+      .plus(this.ceilingSplit.heldOutReserve)
       .meets(this.state.budget.ceiling);
   }
 
@@ -913,7 +914,7 @@ export class Search extends EventRecorder {
     ).length;
     const left = this.committed
       .plus(this.oracleReserve)
-      .plus(this.heldOutReserve)
+      .plus(ceilings.heldOutReserve)
       .leftUnder(this.state.budget.ceiling)
       .scaled(1, Math.max(1, waiting));
 

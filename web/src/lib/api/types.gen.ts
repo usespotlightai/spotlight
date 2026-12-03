@@ -9762,6 +9762,25 @@ export type ReplayedLiveResponseDto = {
   usage: RunUsageResponseDto | null;
 };
 
+export type ReplayedSearchVerdictResponseDto = {
+  /**
+   * picked when the search proposed a config change; inconclusive when no candidate was compared with the live config on as many tasks as the gate needs, so not doing better says nothing; else declined
+   */
+  outcome: 'picked' | 'declined' | 'inconclusive';
+  /**
+   * Why the search proposed no change; null unless declined
+   */
+  declined: 'no-candidate' | 'no-held-out-gain' | 'not-cheaper' | 'over-regression-limit' | 'likely-overfit' | 'station-gone' | 'pull-request-open' | 'rejected-before' | 'inconclusive';
+  /**
+   * The most tasks a candidate was compared with the live config on; null unless inconclusive
+   */
+  compared: number | null;
+  /**
+   * The tasks a comparison needs; null unless inconclusive
+   */
+  needed: number | null;
+};
+
 export type ReplayedSeedResponseDto = {
   /**
    * The live config’s success rate on the searched runs, 0 to 1: the search score of the seed
@@ -9793,6 +9812,14 @@ export type ReplayedSearchResponseDto = {
    */
   objective: 'success' | 'cost';
   startedAt: string;
+  /**
+   * Why the search stopped searching; null while it searches
+   */
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'requested';
+  /**
+   * How the search judged its candidates; null until it has
+   */
+  verdict: ReplayedSearchVerdictResponseDto | null;
   /**
    * The live config the search started from, scored on the same searched runs as its candidates, in the candidate’s currency
    */
