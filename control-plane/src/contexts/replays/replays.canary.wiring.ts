@@ -295,9 +295,11 @@ export const CANARY_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ListCanariesQuery, ListCanariesHandler, [
     ReplaysAccess,
     DrizzleCanaryRepository,
+    DrizzleConfigPullRequestRepository,
   ]),
   ...bindQueryHandler(ReadCanaryQuery, ReadCanaryHandler, [
     ReplaysAccess,
     DrizzleCanaryRepository,
+    DrizzleConfigPullRequestRepository,
   ]),
 ];

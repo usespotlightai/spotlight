@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   Bird,
   CircleCheck,
   CircleDashed,
@@ -19,6 +20,7 @@ import {
 import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { TONE_INK } from '@/components/shared/outcome-tones';
+import { SECTION_LINK } from '@/components/shared/section-link';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
 import { Button } from '@/components/ui/button';
@@ -83,9 +85,26 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
   }
 
   const latest = latestCanaryOf(canaries.data ?? [], stationId);
+  const pullRequest = latest?.pullRequest ?? null;
 
   return (
-    <TabSection title={CANARY_TITLE} description={CANARY_NOTE}>
+    <TabSection
+      title={CANARY_TITLE}
+      description={CANARY_NOTE}
+      action={
+        pullRequest && (
+          <a
+            href={pullRequest.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={SECTION_LINK}
+          >
+            Pull request #{pullRequest.number}
+            <ArrowUpRight aria-hidden className="size-3 shrink-0" />
+          </a>
+        )
+      }
+    >
       {failed(canaries) ? (
         <div className="flex justify-center py-10">
           <MembersOnlyOrCouldNotLoad

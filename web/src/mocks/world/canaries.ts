@@ -13,6 +13,10 @@ const RUNNING: CanaryResponseDto = {
   lineId: DELIVERY_ID,
   stationId: 'station_implementation',
   pullRequestId: 'pull_request_config_42',
+  pullRequest: {
+    url: 'https://github.com/acme/spotlight-config/pull/42',
+    number: 42,
+  },
   searchId: 'search_implementation',
   state: 'running',
   aim: 'no-worse',

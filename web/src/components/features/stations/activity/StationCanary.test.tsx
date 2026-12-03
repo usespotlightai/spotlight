@@ -44,6 +44,7 @@ vi.mock('@/hooks/api/useStopCanary', () => ({
 const CANARY = partial<CanaryResponseDto>({
   canaryId: 'canary_1',
   stationId: 'station_1',
+  pullRequest: { url: 'https://github.com/acme/config/pull/42', number: 42 },
   state: 'running',
   aim: 'no-worse',
   onPass: 'suggest',
@@ -115,6 +116,24 @@ describe('StationCanary', () => {
         /To pass, every guard must be no worse than live\. On a pass, Spotlight suggests merging the pull request\. Approved by octocat on GitHub\./,
       ),
     ).toBeTruthy();
+  });
+
+  it('links the config pull request it runs, once Spotlight has opened it', () => {
+    canaries.mockReturnValue(loaded([CANARY]));
+
+    const { unmount } = render(
+      <StationCanary teamId="team_1" stationId="station_1" />,
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Pull request #42' }),
+    ).toHaveProperty('href', 'https://github.com/acme/config/pull/42');
+
+    unmount();
+    canaries.mockReturnValue(loaded([{ ...CANARY, pullRequest: null }]));
+    render(<StationCanary teamId="team_1" stationId="station_1" />);
+
+    expect(screen.queryByRole('link', { name: /Pull request/ })).toBeNull();
   });
 
   it('stops only once a person confirms', async () => {

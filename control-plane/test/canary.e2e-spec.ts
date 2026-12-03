@@ -113,6 +113,10 @@ interface CanaryRead {
   readonly ending: string | null;
   readonly confidence: string | null;
   readonly approvedBy: string;
+  readonly pullRequest: {
+    readonly url: string;
+    readonly number: number;
+  } | null;
   readonly share: number;
   readonly aim: string;
   readonly harmMargin: number;
@@ -528,6 +532,13 @@ describe('a canary', () => {
     const kept = await canaries.find(CanaryId.of(running?.canaryId ?? ''));
 
     expect(running?.approvedBy).toBe('review:octocat');
+    expect(running?.pullRequest).toEqual({
+      url: `https://github.com/${CONFIG}/pull/${pullRequest.number}`,
+      number: pullRequest.number,
+    });
+    expect(
+      (await canaryRead(running?.canaryId ?? '')).pullRequest?.number,
+    ).toBe(pullRequest.number);
     if (!kept) {
       throw new Error('the approved canary is not kept');
     }
