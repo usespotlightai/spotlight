@@ -240,6 +240,7 @@ const holdingOut = () =>
     CLOCK,
     TRANSACTION,
     healthsFor(),
+    memory.candidateRepository,
   );
 
 const cancelling = () =>

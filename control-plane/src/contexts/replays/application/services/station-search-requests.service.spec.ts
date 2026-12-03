@@ -51,6 +51,7 @@ const aSearch = (shape: Shape): Search => {
     stopReason: shape.stopReason ?? null,
     requested: requests,
     dropped: shape.dropped ? requests : [],
+    asks: [],
   });
 };
 

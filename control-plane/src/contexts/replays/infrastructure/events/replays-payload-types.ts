@@ -90,6 +90,7 @@ import { ReplaysRequester } from '@replays/domain/value-objects/replays-requeste
 import { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import { RunEnd } from '@replays/domain/value-objects/run-end.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
@@ -157,6 +158,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   SearchIteration,
   SearchProposal,
   SearchReplay,
+  SearchAsk,
   SearchRequest,
   SearchStartDetail,
   OracleReference,

@@ -33,6 +33,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayEndState } from '@replays/domain/value-objects/replay-state';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
+import type { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type {
   SearchBudget,
   SearchCeilingSplit,
@@ -66,6 +67,7 @@ import type { SetSnapshot } from '@replays/domain/value-objects/set-snapshot.vo'
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -135,6 +137,7 @@ interface State {
   readonly iterations: readonly SearchIteration[];
   readonly requests: readonly SearchRequest[];
   readonly dropped: readonly SearchRequest[];
+  readonly asks: readonly SearchAsk[];
   readonly heldOut: readonly HeldOutReplay[];
   readonly state: SearchState;
   readonly stopReason: SearchStopReason | null;
@@ -176,16 +179,26 @@ export class Search extends EventRecorder {
     seed: { candidate: SeedCandidate; replayId: ReplayId };
     trigger: SearchTrigger;
     requests: readonly SearchRequest[];
+    asks?: readonly SearchAsk[];
     at: Date;
     by: ChangeActor;
   }): Search {
     const { set, seed } = input;
+    const asks = input.asks ?? [];
 
     set.stillAtItsStation();
 
-    if ((input.trigger === 'request') !== input.requests.length > 0) {
+    if (
+      (input.trigger === 'request') !==
+      input.requests.length + asks.length > 0
+    ) {
       throw new InvalidSearchError(
-        'starts with a requested candidate when, and only when, a person asked for it',
+        'starts with a requested candidate or ask when, and only when, a person asked for it',
+      );
+    }
+    if (asks.length > 0 && input.agent === null) {
+      throw new InvalidSearchError(
+        'takes an ask only with a search agent to answer it',
       );
     }
     if (!agentFits(input)) {
@@ -227,6 +240,7 @@ export class Search extends EventRecorder {
       iterations: [],
       requests: [...input.requests],
       dropped: [],
+      asks: [...asks],
       heldOut: [],
       state: 'seeding',
       stopReason: null,
@@ -322,9 +336,15 @@ export class Search extends EventRecorder {
         'drops requested candidates only once it stopped searching',
       );
     }
+    if (state.asks.length > 0 && state.agent === null) {
+      throw new InconsistentStateError(
+        'search',
+        'takes an ask only with a search agent to answer it',
+      );
+    }
     if (
       state.trigger === 'request' &&
-      state.requests.length + state.dropped.length === 0 &&
+      state.requests.length + state.dropped.length + state.asks.length === 0 &&
       !state.iterations.some((each) =>
         each.proposals.some((proposal) => proposal.requestedBy !== null),
       )
@@ -347,6 +367,7 @@ export class Search extends EventRecorder {
       iterations: [...state.iterations],
       requests: [...state.requests],
       dropped: [...state.dropped],
+      asks: [...state.asks],
       heldOut: [...state.heldOut],
     });
   }
@@ -426,6 +447,25 @@ export class Search extends EventRecorder {
     return this.state.dropped;
   }
 
+  get asks(): readonly SearchAsk[] {
+    return this.state.asks;
+  }
+
+  askedAs(requester: UserId, name: CandidateName): SearchAsk | null {
+    return (
+      this.state.asks.find(
+        (each) => each.requestedBy.equals(requester) && each.isNamed(name),
+      ) ?? null
+    );
+  }
+
+  // Whether the search agent proposed a candidate in an iteration that the ask briefed.
+  answered(ask: SearchAsk): boolean {
+    return this.state.iterations.some(
+      (each) => each.number >= ask.from && each.proposals.length > 0,
+    );
+  }
+
   get requesters(): readonly UserId[] {
     return this.requested
       .map((each) => each.requestedBy)
@@ -465,12 +505,17 @@ export class Search extends EventRecorder {
   }
 
   holdsRequest(candidateId: CandidateId): boolean {
-    return this.requested.some((each) => each.candidateId.equals(candidateId));
+    return (
+      this.requested.some((each) => each.candidateId.equals(candidateId)) ||
+      this.state.asks.some((each) => each.id.equals(candidateId))
+    );
   }
 
   get openingRequest(): CandidateId | null {
     return this.state.trigger === 'request'
-      ? (this.requested[0]?.candidateId ?? null)
+      ? (firstOf(this.requested)?.candidateId ??
+          firstOf(this.state.asks)?.id ??
+          null)
       : null;
   }
 
@@ -489,6 +534,21 @@ export class Search extends EventRecorder {
       this.state.requests.length < this.state.budget.perIteration &&
       (this.hasRequests || this.affordsIteration)
     );
+  }
+
+  // An ask joins only while a proposal iteration it can brief is still to come.
+  get takesAsks(): boolean {
+    return (
+      (this.state.state === 'seeding' || this.state.state === 'searching') &&
+      this.state.agent !== null &&
+      this.state.iterations.length < this.state.budget.iterations &&
+      this.affordsIteration
+    );
+  }
+
+  /** The first iteration an ask made now would brief. */
+  get askIteration(): number {
+    return this.state.iterations.length + 1;
   }
 
   get heldOut(): readonly HeldOutReplay[] {
@@ -745,10 +805,7 @@ export class Search extends EventRecorder {
   acceptProposal(run: RunId, proposal: AcceptedProposal): Search {
     const iteration = this.proposingIn(run);
 
-    if (
-      this.proposals.some((each) => each.isNamed(proposal.name)) ||
-      this.state.requests.some((each) => each.isNamed(proposal.name))
-    ) {
+    if (this.names(proposal.name)) {
       throw new SearchCandidateNameTakenError(proposal.name.value);
     }
 
@@ -769,14 +826,30 @@ export class Search extends EventRecorder {
     if (!this.takesRequests) {
       throw new SearchTakesNoRequestsError(this.id.value);
     }
-    if (
-      this.proposals.some((each) => each.isNamed(request.name)) ||
-      this.state.requests.some((each) => each.isNamed(request.name))
-    ) {
+    if (this.names(request.name)) {
       throw new SearchCandidateNameTakenError(request.name.value);
     }
 
     return this.with({ requests: [...this.state.requests, request] });
+  }
+
+  ask(ask: SearchAsk): Search {
+    if (!this.takesAsks || ask.from !== this.askIteration) {
+      throw new SearchTakesNoRequestsError(this.id.value);
+    }
+    if (this.names(ask.name)) {
+      throw new SearchCandidateNameTakenError(ask.name.value);
+    }
+
+    return this.with({ asks: [...this.state.asks, ask] });
+  }
+
+  private names(name: CandidateName): boolean {
+    return (
+      this.proposals.some((each) => each.isNamed(name)) ||
+      this.state.requests.some((each) => each.isNamed(name)) ||
+      this.state.asks.some((each) => each.isNamed(name))
+    );
   }
 
   requestsTaken(

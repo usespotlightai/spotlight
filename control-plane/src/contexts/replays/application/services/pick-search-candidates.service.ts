@@ -18,6 +18,7 @@ import {
   type PickConstraints,
 } from '@replays/domain/services/search-picks';
 import { scoresOf } from '@replays/domain/services/search-scores';
+import { changedScoresOf } from '@replays/domain/services/unchanged-candidates';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -51,6 +52,11 @@ export class PickSearchCandidates {
     }
 
     const standard = await this.healths.standardAt(seen.station);
+    const found = await this.candidates.findMany([
+      seen.seed.candidateId,
+      ...seen.proposals.map((each) => each.candidateId),
+    ]);
+    const seed = found.find((each) => each.id.equals(seen.seed.candidateId));
     const stationGone =
       (await this.lines.station(
         seen.station.lineId,
@@ -64,11 +70,12 @@ export class PickSearchCandidates {
         return;
       }
 
-      const scores = scoresOf(
+      const all = scoresOf(
         search,
         (await this.replays.ofSearch(search.id)).map((each) => each.outcome()),
         standard.minGain,
       );
+      const scores = seed ? changedScoresOf(all, seed, found) : all;
 
       const pick = autoPickOf(
         scores,

@@ -45,17 +45,20 @@ import {
   requestRefusalOf,
 } from '@replays/domain/services/search-schedule';
 import {
+  changesNothing,
   nameProblem,
+  type SearchSeedConfig,
+  searchedAskOf,
   searchedProposalOf,
 } from '@replays/domain/services/searched-proposal';
 import { isBlock } from '@replays/domain/value-objects/block-shape';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
-import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -76,8 +79,16 @@ interface Proposal {
   readonly requester: UserId;
 }
 
+// A search request that changes nothing: its hypothesis goes to the search agent as a problem to fix.
+interface Ask {
+  readonly name: CandidateName;
+  readonly hypothesis: Hypothesis;
+  readonly requester: UserId;
+}
+
 type Checked =
   | { readonly ok: true; readonly proposal: Proposal }
+  | { readonly ok: true; readonly ask: Ask }
   | { readonly ok: false; readonly outcome: StationChangeTestOutcome };
 
 const invalid = (
@@ -146,11 +157,15 @@ export class StationChangeTests {
       return this.joinedOrEarlier(active, request, station, live.search);
     }
 
-    const checked = await this.checked(request, live.block, station);
+    const checked = await this.checked(request, live, station);
 
-    return checked.ok
-      ? this.started(request, live, station, checked.proposal)
-      : checked.outcome;
+    if (!checked.ok) {
+      return checked.outcome;
+    }
+
+    return 'ask' in checked
+      ? this.started(request, live, station, { ask: checked.ask })
+      : this.started(request, live, station, { proposal: checked.proposal });
   }
 
   private async joinedOrEarlier(
@@ -167,10 +182,16 @@ export class StationChangeTests {
       return this.refused('station-gone');
     }
 
-    const checked = await this.checked(request, seed.block, station);
+    const checked = await this.checked(request, seed, station);
 
     if (!checked.ok) {
       return checked.outcome;
+    }
+    if ('ask' in checked) {
+      return (
+        this.earlierAsk(active, checked.ask) ??
+        this.asked(active, request, checked.ask, policy)
+      );
     }
 
     return (
@@ -183,7 +204,7 @@ export class StationChangeTests {
     request: StationChangeTestRequest,
     live: LiveConfig,
     station: StationView,
-    proposal: Proposal,
+    opening: { readonly proposal: Proposal } | { readonly ask: Ask },
   ): Promise<StationChangeTestOutcome> {
     const stationId = request.stationId;
     const schedule = await this.schedules.ofStation(stationId);
@@ -234,12 +255,10 @@ export class StationChangeTests {
       return this.refused(ready.reason, ready);
     }
 
-    const candidate = this.candidateOf(
-      ready.id,
-      ready.set.station,
-      proposal,
-      1,
-    );
+    const candidate =
+      'proposal' in opening
+        ? this.candidateOf(ready.id, ready.set.station, opening.proposal, 1)
+        : null;
 
     try {
       const split = await this.starting.begin({
@@ -251,10 +270,14 @@ export class StationChangeTests {
         objective: ready.objective,
         trigger: 'request',
         policy,
-        requested: {
-          candidate,
-          request: this.requestOf(candidate, proposal),
-        },
+        requested:
+          candidate && 'proposal' in opening
+            ? {
+                candidate,
+                request: this.requestOf(candidate, opening.proposal),
+              }
+            : null,
+        asked: 'ask' in opening ? this.searchAskOf(opening.ask, 1) : null,
       });
 
       return {
@@ -376,6 +399,88 @@ export class StationChangeTests {
     }
   }
 
+  private async asked(
+    seen: Search,
+    request: StationChangeTestRequest,
+    ask: Ask,
+    policy: SearchPolicy,
+  ): Promise<StationChangeTestOutcome> {
+    if (!seen.takesAsks) {
+      return this.refused('search-running');
+    }
+
+    const stationId = request.stationId;
+    const asking = this.searchAskOf(ask, seen.askIteration);
+    const step = {
+      kind: 'join' as const,
+      searchId: seen.id,
+      request: asking.id,
+    };
+    const refused = await this.requestCounted(
+      stationId,
+      seen.id,
+      asking.id,
+      this.clock.now(),
+      policy.requestsPerDay,
+    );
+
+    if (refused) {
+      return refused;
+    }
+
+    try {
+      const outcome = await this.transaction.inTransaction(async () => {
+        const search = await this.searches.locked(seen.id);
+
+        if (!search?.takesAsks || search.askIteration !== asking.from) {
+          return this.refused('search-running');
+        }
+
+        await this.searches.save(search.ask(asking));
+
+        return {
+          outcome: 'joined' as const,
+          ...scopeOf(search),
+          mode: request.mode,
+          iteration: asking.from,
+        };
+      });
+
+      if (outcome.outcome === 'joined') {
+        await this.steps.confirmed(stationId, step);
+      } else {
+        await this.steps.abandoned(stationId, step, []);
+      }
+
+      return outcome;
+    } catch (error) {
+      await this.steps.abandoned(stationId, step, []);
+
+      if (error instanceof SearchCandidateNameTakenError) {
+        return invalid([nameProblem(NAME_TAKEN)]);
+      }
+      if (error instanceof SearchTakesNoRequestsError) {
+        return this.refused('search-running');
+      }
+      throw error;
+    }
+  }
+
+  private earlierAsk(
+    search: Search,
+    ask: Ask,
+  ): StationChangeTestOutcome | null {
+    const earlier = search.askedAs(ask.requester, ask.name);
+
+    if (!earlier) {
+      return null;
+    }
+
+    return search.openingRequest?.equals(earlier.id)
+      ? { outcome: 'started', ...scopeOf(search) }
+      : { outcome: 'joined', ...scopeOf(search), iteration: earlier.from };
+  }
+
   private requestCounted(
     stationId: StationId,
     searchId: SearchId,
@@ -430,7 +535,7 @@ export class StationChangeTests {
 
   private async checked(
     request: StationChangeTestRequest,
-    seed: StationBlock,
+    seed: SearchSeedConfig,
     station: StationView,
   ): Promise<Checked> {
     const teamKey = await this.people.teamKey(request.teamId);
@@ -438,7 +543,7 @@ export class StationChangeTests {
       request.lineId,
       request.stationId,
       isBlock(request.fields)
-        ? seed.overlaidWith(request.fields)
+        ? seed.block.overlaidWith(request.fields)
         : request.fields,
     );
     const address = nonEmpty(teamKey)
@@ -456,6 +561,13 @@ export class StationChangeTests {
       proposed: validated,
     });
 
+    if (
+      request.mode === 'search' &&
+      validated.ok &&
+      changesNothing(validated, seed)
+    ) {
+      return this.askOf(request);
+    }
     if (!proposal.ok) {
       return { ok: false, outcome: invalid(proposal.problems) };
     }
@@ -473,6 +585,31 @@ export class StationChangeTests {
         requester: request.requester,
       },
     };
+  }
+
+  private askOf(request: StationChangeTestRequest): Checked {
+    const named = searchedAskOf(request);
+
+    return named.ok
+      ? {
+          ok: true,
+          ask: {
+            name: named.name,
+            hypothesis: named.hypothesis,
+            requester: request.requester,
+          },
+        }
+      : { ok: false, outcome: invalid(named.problems) };
+  }
+
+  private searchAskOf(ask: Ask, from: number): SearchAsk {
+    return SearchAsk.of({
+      id: CandidateId.of(this.ids.generate()),
+      name: ask.name,
+      hypothesis: ask.hypothesis,
+      requestedBy: ask.requester,
+      from,
+    });
   }
 
   private candidateOf(

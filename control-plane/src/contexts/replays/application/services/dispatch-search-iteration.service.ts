@@ -184,6 +184,7 @@ export class DispatchSearchIteration {
       configCauses: (reflection?.causes ?? []).filter(
         (each) => each.configCanFix,
       ),
+      asks: search.asks.map((each) => each.hypothesis.value),
     });
   }
 

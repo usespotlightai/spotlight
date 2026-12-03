@@ -1231,6 +1231,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       SetHealths,
+      DrizzleCandidateRepository,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -1239,7 +1240,17 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       healths: SetHealths,
-    ) => new HoldOutSearch(searches, replays, ids, clock, transaction, healths),
+      candidates: DrizzleCandidateRepository,
+    ) =>
+      new HoldOutSearch(
+        searches,
+        replays,
+        ids,
+        clock,
+        transaction,
+        healths,
+        candidates,
+      ),
   },
   {
     provide: CancelSearch,
