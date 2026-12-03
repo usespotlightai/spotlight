@@ -5,7 +5,7 @@ export type InstructionKind =
   | 'reports-less'
   | 'disabled-check';
 
-// A rejected finding refuses the candidate; one that needs a person keeps it from being picked by itself; a noted one is only shown.
+// A rejected finding refuses the candidate; one that needs a person keeps it from being picked by itself.
 export type HidingFinding =
   | {
       readonly kind: InstructionKind;
@@ -19,7 +19,7 @@ export type HidingFinding =
 export type KeptFinding =
   | {
       readonly kind: 'raised-limit';
-      readonly verdict: 'noted';
+      readonly verdict: 'needs-a-person';
       readonly field: 'prompt';
       readonly quote: string;
     }
@@ -32,7 +32,7 @@ export type KeptFinding =
 
 export const KEPT_KINDS = ['raised-limit', 'removed-pattern-tool'] as const;
 
-export const KEPT_VERDICTS = ['needs-a-person', 'noted'] as const;
+export const KEPT_VERDICTS = ['needs-a-person'] as const;
 
 export const isKept = (finding: HidingFinding): finding is KeptFinding =>
   finding.verdict !== 'rejected';
@@ -48,7 +48,7 @@ export const keptFindingOf = (raw: unknown): KeptFinding | null => {
   }
   if (
     raw.kind === 'raised-limit' &&
-    raw.verdict === 'noted' &&
+    raw.verdict === 'needs-a-person' &&
     raw.field === 'prompt'
   ) {
     return {

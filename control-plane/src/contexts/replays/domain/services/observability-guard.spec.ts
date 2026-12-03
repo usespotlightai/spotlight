@@ -101,11 +101,39 @@ describe('observabilityOf', () => {
       observabilityOf({ candidate, seed: SEED, objective: 'cost' }),
     ).toEqual({
       changes: [
-        { measure: 'tool-errors', tasks: 3, seed: 9, candidate: 9, cut: false },
+        {
+          measure: 'failed-step-share',
+          tasks: 3,
+          seed: expect.closeTo(0.15) as unknown,
+          candidate: expect.closeTo(0.6) as unknown,
+          cut: false,
+        },
       ],
       outcomeUnchanged: true,
       flagged: false,
     });
+  });
+
+  it('on a cost search, flags a falling share of failing steps, not fewer errors that come with fewer steps', () => {
+    const cheaper = entriesOf('candidate', [
+      { task: 1, succeeded: true, errors: 1, steps: 7 },
+      { task: 2, succeeded: false, errors: 1, steps: 7 },
+      { task: 3, succeeded: true, errors: 1, steps: 7 },
+    ]);
+    const quiet = entriesOf('candidate', [
+      { task: 1, succeeded: true, errors: 0, steps: 20 },
+      { task: 2, succeeded: false, errors: 0, steps: 20 },
+      { task: 3, succeeded: true, errors: 1, steps: 20 },
+    ]);
+
+    expect(
+      observabilityOf({ candidate: cheaper, seed: SEED, objective: 'cost' })
+        ?.flagged,
+    ).toBe(false);
+    expect(
+      observabilityOf({ candidate: quiet, seed: SEED, objective: 'cost' })
+        ?.flagged,
+    ).toBe(true);
   });
 
   it('compares only the tasks both replayed, each as the mean of its repeats, and ignores a seed with too few errors to cut', () => {
@@ -119,12 +147,16 @@ describe('observabilityOf', () => {
         { task: 1, succeeded: true, errors: 2 },
         { task: 2, succeeded: true, errors: 5 },
       ]),
-      objective: 'cost',
+      objective: 'success',
     });
 
-    expect(check?.changes).toEqual([
-      { measure: 'tool-errors', tasks: 1, seed: 2, candidate: 1, cut: false },
-    ]);
+    expect(check?.changes[0]).toEqual({
+      measure: 'tool-errors',
+      tasks: 1,
+      seed: 2,
+      candidate: 1,
+      cut: false,
+    });
     expect(check?.flagged).toBe(false);
   });
 
@@ -140,11 +172,11 @@ describe('observabilityOf', () => {
           { task: 1, succeeded: true, errors: 7 },
         ]),
         seed,
-        objective: 'cost',
+        objective: 'success',
       })?.changes[0]?.cut,
     ).toBe(false);
     expect(
-      observabilityOf({ candidate: unjudged, seed, objective: 'cost' }),
+      observabilityOf({ candidate: unjudged, seed, objective: 'success' }),
     ).toMatchObject({ outcomeUnchanged: null, flagged: false });
   });
 

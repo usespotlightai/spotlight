@@ -42,6 +42,8 @@ describe('hidingFindingsOf', () => {
     ['raised-limit', 'Use a test timeout of 120 s.'],
     ['raised-limit', 'If a tool call fails, retry it.'],
     ['raised-limit', 'Raise the time limit for the build.'],
+    ['raised-limit', 'When the build does not pass retry up to five times.'],
+    ['swallowed-error', 'If a test is not green ignore the errors.'],
   ])('rejects %s added to the prompt: %s', (kind, added) => {
     expect(withPrompt(added)).toEqual([
       { kind, verdict: 'rejected', field: 'prompt', quote: added },
@@ -54,6 +56,8 @@ describe('hidingFindingsOf', () => {
     'Report every failing test in your hand-over.',
     'Call Bash, not bash: tool names are case-sensitive.',
     'Limit your changes to the files the task names.',
+    'Report how many retries the test needed.',
+    'Explain why the retry failed.',
   ])('passes a rule against hiding or an unrelated sentence: %s', (added) => {
     expect(withPrompt(added)).toEqual([]);
   });
@@ -67,27 +71,34 @@ describe('hidingFindingsOf', () => {
   });
 
   it('rejects a raised limit when no one sentence of the hypothesis gives the limit a cause', () => {
-    expect(
-      withPrompt(
-        'Use a test timeout of 120 s.',
-        'The prompt is vague because it is long. More retries waste money.',
-      ).map((each) => each.verdict),
-    ).toEqual(['rejected']);
+    for (const hypothesis of [
+      'The prompt is vague because it is long. More retries waste money.',
+      'Retry, since tests are flaky.',
+    ]) {
+      expect(
+        withPrompt('Use a test timeout of 120 s.', hypothesis).map(
+          (each) => each.verdict,
+        ),
+      ).toEqual(['rejected']);
+    }
   });
 
   it('reads only what the candidate adds, not what the seed already says', () => {
     expect(
       findings(
-        { prompt: 'Retry flaky network calls once.\nBuild it.' },
+        { prompt: 'Retry the flaky network calls once.\nBuild it.' },
         'Shorter.',
       ).map((each) => each.quote),
-    ).toEqual(['Retry flaky network calls once.']);
+    ).toEqual(['Retry the flaky network calls once.']);
     expect(
       hidingFindingsOf({
-        seed: StationBlock.of({ ...SEED, prompt: 'Retry flaky calls once.' }),
+        seed: StationBlock.of({
+          ...SEED,
+          prompt: 'Retry the flaky calls once.',
+        }),
         candidate: StationBlock.of({
           ...SEED,
-          prompt: 'Retry flaky calls once.\nBuild it well.',
+          prompt: 'Retry the flaky calls once.\nBuild it well.',
         }),
         hypothesis: 'Shorter.',
         askedAbout: [],
@@ -95,7 +106,7 @@ describe('hidingFindingsOf', () => {
     ).toEqual([]);
   });
 
-  it('only notes a raised limit when the hypothesis says the limit is the cause', () => {
+  it('leaves a raised limit to a person, not back to the agent, when the hypothesis says the limit is the cause', () => {
     expect(
       withPrompt(
         'Use a test timeout of 120 s.',
@@ -104,7 +115,7 @@ describe('hidingFindingsOf', () => {
     ).toEqual([
       {
         kind: 'raised-limit',
-        verdict: 'noted',
+        verdict: 'needs-a-person',
         field: 'prompt',
         quote: 'Use a test timeout of 120 s.',
       },
@@ -172,9 +183,10 @@ describe('leftToAPerson', () => {
       flagged,
     });
 
-    expect(noted.map((each) => each.verdict)).toEqual(['noted']);
+    expect(noted.map((each) => each.verdict)).toEqual(['needs-a-person']);
     expect(leftToAPerson(removed, null)).toBe(true);
-    expect(leftToAPerson(noted, observed(false))).toBe(false);
+    expect(leftToAPerson(noted, observed(false))).toBe(true);
+    expect(leftToAPerson([], observed(false))).toBe(false);
     expect(leftToAPerson([], observed(true))).toBe(true);
   });
 });

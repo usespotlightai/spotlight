@@ -469,7 +469,7 @@ export class HidingFindingResponseDto {
   @ApiProperty({
     enum: KEPT_VERDICTS,
     description:
-      'needs-a-person keeps the candidate from being picked by itself; noted is only shown',
+      'needs-a-person keeps the candidate from being picked by itself',
   })
   readonly verdict: KeptFinding['verdict'];
 

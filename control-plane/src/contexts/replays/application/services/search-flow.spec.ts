@@ -969,7 +969,7 @@ describe('ProposeSearchCandidateHandler', () => {
     expect((await propose(run, 'seed')).outcome).toBe('invalid');
   });
 
-  it('rejects a prompt that hides failures, and keeps what the hiding checks only noted on the candidate', async () => {
+  it('rejects a prompt that hides failures, and keeps a raised limit with a stated cause on the candidate for a person', async () => {
     await seeded();
     const run = activeRun();
 
@@ -1002,7 +1002,7 @@ describe('ProposeSearchCandidateHandler', () => {
     ).toEqual([
       {
         kind: 'raised-limit',
-        verdict: 'noted',
+        verdict: 'needs-a-person',
         field: 'prompt',
         quote: 'Use a test timeout of 120 s.',
       },

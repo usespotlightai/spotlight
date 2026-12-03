@@ -509,7 +509,7 @@ describe('ConfigPullRequestBody', () => {
     expect(body).toContain('## Checks against hiding the failure');
     expect(body).toContain('swallows no error, reports nothing less');
     expect(body).toContain(
-      'Its replays show 5 tool errors against 6 for the live config, on the same 4 tasks, and it succeeds more often.',
+      'Its replays show 5 tool errors against 6 tool errors for the live config, on the same 4 tasks, and it succeeds more often.',
     );
     expect(body).not.toContain('before you merge it');
   });
@@ -521,7 +521,7 @@ describe('ConfigPullRequestBody', () => {
         hiding: [
           {
             kind: 'raised-limit',
-            verdict: 'noted',
+            verdict: 'needs-a-person',
             field: 'prompt',
             quote: 'Use a test timeout of 120 s.',
           },
@@ -552,7 +552,7 @@ describe('ConfigPullRequestBody', () => {
     expect(body).toContain('raises a limit, a timeout or the number of tries');
     expect(body).toContain('which the pattern it was asked to fix names');
     expect(body).toContain(
-      '1.5 tool errors against 9 for the live config, and 80 journal steps against 90 for the live config, on the same 3 tasks, while it succeeds no more often',
+      '1.5 tool errors against 9 tool errors for the live config, and 80 journal steps against 90 journal steps for the live config, on the same 3 tasks, while it succeeds no more often',
     );
     expect(body).toContain('before you merge it');
     expect(body).not.toContain('swallows no error');

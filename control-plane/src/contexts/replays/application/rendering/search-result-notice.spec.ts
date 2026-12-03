@@ -220,7 +220,7 @@ describe('SearchResultWording', () => {
     });
   });
 
-  it('adds what the checks noted to an opened config pull request', () => {
+  it('adds what the checks found to an opened config pull request', () => {
     expect(
       SearchResultWording.opened({ ...PICKED, flags: ['It raises a limit.'] })
         .points,

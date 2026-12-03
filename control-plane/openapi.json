@@ -49227,10 +49227,9 @@
           "verdict": {
             "type": "string",
             "enum": [
-              "needs-a-person",
-              "noted"
+              "needs-a-person"
             ],
-            "description": "needs-a-person keeps the candidate from being picked by itself; noted is only shown"
+            "description": "needs-a-person keeps the candidate from being picked by itself"
           },
           "field": {
             "type": "string",
@@ -49260,7 +49259,8 @@
             "type": "string",
             "enum": [
               "tool-errors",
-              "steps"
+              "steps",
+              "failed-step-share"
             ]
           },
           "tasks": {

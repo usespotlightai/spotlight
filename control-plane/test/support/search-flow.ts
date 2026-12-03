@@ -647,9 +647,9 @@ export const judged = async (): Promise<void> => {
   await app.get(WorkChangeJudgings).idle();
 };
 
-const failedCalls = (count: number) =>
+const toolCalls = (count: number, status: string, from = 0) =>
   Array.from({ length: count }, (_, at) =>
-    toolChanged({ id: `call_${at}`, title: 'Bash', status: 'failed' }),
+    toolChanged({ id: `call_${from + at}`, title: 'Bash', status }),
   );
 
 export const finished = async (
@@ -657,12 +657,14 @@ export const finished = async (
   score: number,
   cost: number,
   errors = 0,
+  calls = 0,
 ): Promise<void> => {
   await bearing(token)
     .post(`/api/runs/${runId}/events`, {
       events: posted(
         said(`Drained it: score(${score}).`),
-        ...failedCalls(errors),
+        ...toolCalls(errors, 'failed'),
+        ...toolCalls(calls, 'completed', errors),
         spent(cost),
       ),
     })
@@ -690,7 +692,7 @@ export const entryOf = async (
 type Plan = (
   replayId: string,
   repeat: number,
-) => { score: number; cost: number; errors?: number };
+) => { score: number; cost: number; errors?: number; calls?: number };
 
 const SETTLE_PAUSE_MS = 200;
 
@@ -839,6 +841,7 @@ export const drained = async (plan: Plan): Promise<void> => {
       (await isOracle(entry.replayId)) ? ORACLE_SCORE : planned.score,
       planned.cost,
       planned.errors,
+      planned.calls,
     );
     await judged();
   }

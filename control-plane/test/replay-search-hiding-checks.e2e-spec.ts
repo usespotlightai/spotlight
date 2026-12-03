@@ -62,7 +62,7 @@ const shownCandidates = async (): Promise<ShownChecks[]> =>
   );
 
 describe('a search checking its candidates for changes that hide the failure', () => {
-  it('rejects a prompt that swallows errors, and leaves to a person a cheaper candidate whose replays show far fewer tool errors while they succeed no more often', async () => {
+  it('rejects a prompt that swallows errors, and leaves to a person a cheaper candidate whose replays show a far smaller share of failing steps while they succeed no more often', async () => {
     const setId = await createSet(tenTasks);
     const live = await startedReplay(app, setId, {
       candidate: 'live',
@@ -78,7 +78,7 @@ describe('a search checking its candidates for changes that hide the failure', (
 
     expect((await searchRow(started.id))?.objective).toBe('cost');
 
-    await drained(() => ({ score: 5, cost: 0.2, errors: 3 }));
+    await drained(() => ({ score: 5, cost: 0.2, errors: 3, calls: 7 }));
     expect(await replayEnded(started.seedReplayId)).toBe('finished');
 
     const errorsOf = async (replayId: string) =>
@@ -118,8 +118,8 @@ describe('a search checking its candidates for changes that hide the failure', (
 
     const plan = (replayId: string) =>
       replayId === started.seedReplayId
-        ? { score: 5, cost: 0.2, errors: 3 }
-        : { score: 5, cost: 0.05, errors: 0 };
+        ? { score: 5, cost: 0.2, errors: 3, calls: 7 }
+        : { score: 5, cost: 0.05, errors: 0, calls: 10 };
 
     await drained(plan);
     expect(await replayEnded(quiet.replayId)).toBe('finished');
@@ -146,7 +146,7 @@ describe('a search checking its candidates for changes that hide the failure', (
       observability: {
         changes: [
           expect.objectContaining({
-            measure: 'tool-errors',
+            measure: 'failed-step-share',
             candidate: 0,
             cut: true,
           }),
@@ -171,7 +171,7 @@ describe('a search checking its candidates for changes that hide the failure', (
         'A candidate for the Build station needs a person before it becomes a config change',
       points: [
         expect.stringMatching(
-          /^Candidate quiet: Its replays show 0 tool errors against \d+ for the live config, on the same \d+ tasks, while it succeeds no more often\./,
+          /^Candidate quiet: Its replays show 0% of steps failing against \d+% of steps failing for the live config, on the same \d+ tasks, while it succeeds no more often\./,
         ),
         expect.stringContaining(
           'make the change to the station config yourself',

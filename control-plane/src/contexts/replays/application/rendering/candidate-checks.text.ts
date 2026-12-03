@@ -12,19 +12,26 @@ export interface CheckedCandidate {
 
 const foundOf = (finding: KeptFinding): string =>
   finding.kind === 'raised-limit'
-    ? `It raises a limit, a timeout or the number of tries ("${finding.quote}"), and its hypothesis says why.`
+    ? `It raises a limit, a timeout or the number of tries ("${finding.quote}"). Its hypothesis gives a cause, and a person should check that the limit itself is it.`
     : `It removes the ${finding.field === 'skills' ? 'skill' : 'tool'} \`${finding.quote}\`, which the pattern it was asked to fix names. Removing it can hide the failure instead of fixing its cause.`;
 
 const shown = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
 
-const NAMES: Readonly<Record<ObservedChange['measure'], string>> = {
-  'tool-errors': 'tool errors',
-  steps: 'journal steps',
+const CHANGES: Readonly<
+  Record<ObservedChange['measure'], (value: number) => string>
+> = {
+  'tool-errors': (value) => `${shown(value)} tool errors`,
+  steps: (value) => `${shown(value)} journal steps`,
+  'failed-step-share': (value) =>
+    `${Math.round(value * 100)}% of steps failing`,
 };
 
-const changeOf = (change: ObservedChange): string =>
-  `${shown(change.candidate)} ${NAMES[change.measure]} against ${shown(change.seed)} for the live config`;
+const changeOf = (change: ObservedChange): string => {
+  const said = CHANGES[change.measure];
+
+  return `${said(change.candidate)} against ${said(change.seed)} for the live config`;
+};
 
 const tasksOf = (changes: readonly ObservedChange[]): number =>
   Math.max(...changes.map((each) => each.tasks));

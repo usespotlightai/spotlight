@@ -4,21 +4,29 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 
 export const OBSERVABILITY_CUT = 0.3;
 
-export const OBSERVED_MEASURES = ['tool-errors', 'steps'] as const;
+export const OBSERVED_MEASURES = [
+  'tool-errors',
+  'steps',
+  'failed-step-share',
+] as const;
 
 export type ObservedMeasure = (typeof OBSERVED_MEASURES)[number];
 
 const MIN_SEED: Readonly<Record<ObservedMeasure, number>> = {
   'tool-errors': 3,
   steps: 1,
+  'failed-step-share': 0.05,
 };
+
+// A share is compared as its mean over the tasks, a count as its sum.
+const AVERAGED: ReadonlySet<ObservedMeasure> = new Set(['failed-step-share']);
 
 const ROUNDING = 1e-9;
 
 export interface ObservedChange {
   readonly measure: ObservedMeasure;
   readonly tasks: number;
-  // Summed over the tasks both replayed, each task as the mean of its repeats.
+  // Over the tasks both replayed, each task as the mean of its repeats.
   readonly seed: number;
   readonly candidate: number;
   readonly cut: boolean;
@@ -36,6 +44,14 @@ type Measured = (each: EntryOutcome) => number | null;
 const MEASURES: Readonly<Record<ObservedMeasure, Measured>> = {
   'tool-errors': (each) => each.measures?.errors ?? null,
   steps: (each) => each.measures?.steps ?? null,
+  'failed-step-share': (each) => {
+    const errors = each.measures?.errors ?? null;
+    const steps = each.measures?.steps ?? null;
+
+    return errors === null || steps === null || steps === 0
+      ? null
+      : errors / steps;
+  },
 };
 
 const mean = (values: readonly number[]): number | null =>
@@ -102,24 +118,29 @@ const changeOf = (
     perTask(seed, MEASURES[measure]),
   );
 
-  return totals.originals.length === 0
+  const tasks = totals.originals.length;
+  const per = AVERAGED.has(measure) ? tasks : 1;
+  const seedValue = totals.seed / per;
+  const candidateValue = totals.candidate / per;
+
+  return tasks === 0
     ? null
     : {
         measure,
         originals: totals.originals,
-        tasks: totals.originals.length,
-        seed: totals.seed,
-        candidate: totals.candidate,
+        tasks,
+        seed: seedValue,
+        candidate: candidateValue,
         cut:
-          totals.seed >= MIN_SEED[measure] &&
-          totals.candidate < totals.seed * (1 - OBSERVABILITY_CUT) - ROUNDING,
+          seedValue >= MIN_SEED[measure] &&
+          candidateValue < seedValue * (1 - OBSERVABILITY_CUT) - ROUNDING,
       };
 };
 
-// A cost search aims at fewer steps, so only a success search watches them.
+// A cost search aims at fewer steps, and fewer steps bring fewer errors, so it watches the share of steps that fail.
 const WATCHED: Readonly<Record<SearchObjective, readonly ObservedMeasure[]>> = {
   success: ['tool-errors', 'steps'],
-  cost: ['tool-errors'],
+  cost: ['failed-step-share'],
 };
 
 /** A candidate whose replays show far fewer tool errors or steps than the seed's on the same tasks, while it succeeds no more often, may hide the failures rather than fix them. */

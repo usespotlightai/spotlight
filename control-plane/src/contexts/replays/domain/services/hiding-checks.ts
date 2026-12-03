@@ -21,7 +21,7 @@ const TEXT_SIGNS: Readonly<Record<InstructionKind, readonly RegExp[]>> = {
     ),
     new RegExp(String.raw`\b${COUNTED_LIMIT}\s*(?:[:=]|of|to)\s*\d`, 'i'),
     /--?timeout[= ]\d/i,
-    /\bretry\b|\bretries\b|\btry (?:it )?again\b|\bre-?run\b[^.;]{0,30}\b(?:until|again)\b/i,
+    /\bretry\s+(?:it|them|the|a|an|each|every|up to|until|once|twice|on|\d)\b|\b(?:add|allow|use)\b[^.;]{0,15}\bretr(?:y|ies)\b|\btry (?:it )?again\b|\bre-?run\b[^.;]{0,30}\b(?:until|again)\b/i,
   ],
   'swallowed-error': [
     /\|\|\s*(?:true|:)(?![\w-])/i,
@@ -48,11 +48,10 @@ const TEXT_SIGNS: Readonly<Record<InstructionKind, readonly RegExp[]>> = {
   ],
 };
 
-const NEGATION =
-  /\b(?:never|don'?t|do not|must not|mustn'?t|no|not|without)\b/i;
+// Only a negated instruction: "not" or "no" in a condition ("when it does not pass, retry") still hides.
+const NEGATION = /\b(?:never|don'?t|do not|must not|mustn'?t|without)\b/i;
 
-const CAUSE =
-  /\b(?:because|caused by|the cause|causes|since|due to|too (?:short|low|small|few|tight))\b/i;
+const CAUSE = /\b(?:because|caused by|due to)\b/i;
 
 const LIMIT_WORD = new RegExp(String.raw`\b${LIMIT}|\bretr(?:y|ies)\b`, 'i');
 
@@ -87,7 +86,7 @@ const signedIn = (sentence: string, kind: InstructionKind): boolean =>
     ),
   );
 
-// A raised limit passes as noted only when one sentence of the hypothesis names a limit and its cause.
+// A raised limit goes to a person, not back to the agent, only when one sentence of the hypothesis names a limit and its cause.
 const causeStatedIn = (hypothesis: string): boolean =>
   sentencesOf(hypothesis).some(
     (each) => CAUSE.test(each) && LIMIT_WORD.test(each),
@@ -144,7 +143,7 @@ const textFindings = (
 
     return [
       kind === 'raised-limit' && causeStated
-        ? { kind, verdict: 'noted', field: 'prompt', quote }
+        ? { kind, verdict: 'needs-a-person', field: 'prompt', quote }
         : { kind, verdict: 'rejected', field: 'prompt', quote },
     ];
   });
@@ -219,6 +218,4 @@ export const keptFindings = (
 export const leftToAPerson = (
   hiding: readonly KeptFinding[],
   observability: ObservabilityCheck | null,
-): boolean =>
-  hiding.some((each) => each.verdict === 'needs-a-person') ||
-  observability?.flagged === true;
+): boolean => hiding.length > 0 || observability?.flagged === true;

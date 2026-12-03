@@ -9893,9 +9893,9 @@ export type HidingFindingResponseDto = {
    */
   kind: 'raised-limit' | 'removed-pattern-tool';
   /**
-   * needs-a-person keeps the candidate from being picked by itself; noted is only shown
+   * needs-a-person keeps the candidate from being picked by itself
    */
-  verdict: 'needs-a-person' | 'noted';
+  verdict: 'needs-a-person';
   /**
    * The station field it is in
    */
@@ -9907,7 +9907,7 @@ export type HidingFindingResponseDto = {
 };
 
 export type ObservedChangeResponseDto = {
-  measure: 'tool-errors' | 'steps';
+  measure: 'tool-errors' | 'steps' | 'failed-step-share';
   /**
    * Tasks both the candidate and the seed ran
    */
