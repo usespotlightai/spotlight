@@ -23,6 +23,7 @@ import {
   searchAskProgressOf,
   waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
+import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -110,6 +111,30 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
     })),
   });
 
+const canaryVerdictOf = (
+  because: CanaryEnding | undefined,
+): 'helped' | 'hurt' | 'no-effect' | null => {
+  switch (because) {
+    case 'improved':
+    case 'likely-improved':
+      return 'helped';
+    case 'worse':
+      return 'hurt';
+    case 'no-effect':
+      return 'no-effect';
+    case 'no-worse':
+    case 'costlier':
+    case 'window-ended':
+    case 'stopped-by-person':
+    case 'pull-request-merged':
+    case 'pull-request-closed':
+    case 'live-changed':
+    case 'canary-off':
+    case undefined:
+      return null;
+  }
+};
+
 const reasonOf = (end: SearchEndWithoutChange): string => {
   if (end.kind === 'stopped' && end.aim !== null) {
     if (end.reason === 'not-replay-provable') {
@@ -151,36 +176,27 @@ export class StationSearchRequests implements StationSearchRequestsPort {
     private readonly transaction: TransactionPort,
   ) {}
 
-  // The pull request, and its newest canary that passed or failed.
+  // The pull request, and the verdict of its newest canary that said something of the pattern.
   private async withCanary(
     pullRequest: ConfigPullRequest | null,
   ): Promise<StationSearchPullRequest> {
-    // The canary that ended last on the quality guards; a cost failure says nothing about the pattern.
+    // A pass on no worse says nothing of the pattern, nor does a cost failure.
     const concluded = pullRequest
       ? firstOf(
           (await this.canaries.ofPullRequest(pullRequest.id))
-            .filter(
-              (each) =>
-                each.end?.because === 'no-worse' ||
-                each.end?.because === 'worse',
-            )
-            .sort(
-              (one, other) =>
-                (other.end?.at.getTime() ?? 0) - (one.end?.at.getTime() ?? 0),
-            ),
+            .flatMap((each) => {
+              const verdict = canaryVerdictOf(each.end?.because);
+              const { confidence, end } = each;
+
+              return verdict && confidence && end
+                ? [{ verdict, confidence, at: end.at }]
+                : [];
+            })
+            .sort((one, other) => other.at.getTime() - one.at.getTime()),
         )
       : undefined;
 
-    return {
-      ...pullRequestOf(pullRequest),
-      canary: concluded?.end
-        ? {
-            passed: concluded.current === 'passed',
-            patternFrom: concluded.reading?.patternFrom ?? null,
-            at: concluded.end.at,
-          }
-        : null,
-    };
+    return { ...pullRequestOf(pullRequest), canary: concluded ?? null };
   }
 
   async request(

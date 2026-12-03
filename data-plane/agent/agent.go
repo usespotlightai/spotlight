@@ -216,16 +216,26 @@ func reply(args []string, in io.Reader, out io.Writer) error {
 		return fmt.Errorf("encode the reply: %w", err)
 	}
 
-	if _, err := post(
+	answer, err := post(
 		strings.TrimSuffix(endpoint, "/")+protocol.AgentAPIReviewCommentReplyPath, token, encoded,
-	); err != nil {
+	)
+	if err != nil {
 		return err
 	}
 
-	if *resolve {
-		fmt.Fprintf(out, "Replied to %s, and resolved it.\n", *to)
-	} else {
+	// An older runner answers with no body: it resolved what it was asked to.
+	var replied protocol.ReviewCommentReplied
+	if answer != "" {
+		_ = json.Unmarshal([]byte(answer), &replied)
+	}
+
+	switch {
+	case !*resolve:
 		fmt.Fprintf(out, "Replied to %s.\n", *to)
+	case replied.Unresolved != "":
+		fmt.Fprintf(out, "Replied to %s. Warning: did not resolve it: %s.\n", *to, replied.Unresolved)
+	default:
+		fmt.Fprintf(out, "Replied to %s, and resolved it.\n", *to)
 	}
 
 	return nil

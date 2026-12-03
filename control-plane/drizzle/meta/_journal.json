@@ -607,8 +607,15 @@
     {
       "idx": 86,
       "version": "7",
-      "when": 1796313336589,
-      "tag": "20261203155536_pattern_search_retry",
+      "when": 1796312545810,
+      "tag": "20261203154225_canary_horizon",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796314685022,
+      "tag": "20261203161805_pattern_search_retry",
       "breakpoints": true
     }
   ]

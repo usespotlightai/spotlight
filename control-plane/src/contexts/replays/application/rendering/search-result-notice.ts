@@ -459,6 +459,8 @@ export const SearchResultWording = {
         return `The config of the station changed while ${named} was open, so Spotlight closed it.`;
       case 'canary-failed':
         return `The canary of ${named} did worse than the live config on the station's own tasks, so Spotlight closed it.`;
+      case 'canary-no-effect':
+        return `The canary of ${named} did not show the pattern going down on the station's own tasks, so Spotlight closed it.`;
       case 'by-person':
         return `A person closed ${named} without merging it.`;
     }

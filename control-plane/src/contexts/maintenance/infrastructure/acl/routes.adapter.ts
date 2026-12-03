@@ -31,8 +31,8 @@ const canaryOf = (
     ? {
         canary: {
           pullRequest: PullRequestUrl.of(pullRequest.url),
-          passed: pullRequest.canary.passed,
-          patternSignalRead: pullRequest.canary.patternFrom === 'signal',
+          verdict: pullRequest.canary.verdict,
+          confidence: pullRequest.canary.confidence,
           at: pullRequest.canary.at,
         },
       }

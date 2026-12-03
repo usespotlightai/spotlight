@@ -26,6 +26,7 @@ export class LinesCanaryStations implements CanaryStationsPort {
           share: canary.share,
           windowMilliseconds: canary.windowMilliseconds,
           margin: canary.margin,
+          harmMargin: canary.harmMargin,
           onPass: canary.onPass,
         }
       : null;

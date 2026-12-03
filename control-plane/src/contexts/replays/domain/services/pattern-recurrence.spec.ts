@@ -39,6 +39,7 @@ describe('how often replays show a pattern', () => {
     expect(
       patternTasksReplayed(AIM, [entry('a', 1, true), entry('b', 2, false)]),
     ).toBe(false);
+    expect(patternTasksReplayed(AIM, [entry('x', 1, true)])).toBe(false);
   });
 
   it('counts the seed’s replays of the pattern’s tasks apart from the other tasks', () => {

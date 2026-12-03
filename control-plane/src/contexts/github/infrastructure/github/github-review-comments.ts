@@ -3,21 +3,26 @@ import {
   type RepositoryAccessPort,
 } from '@github/application/ports/repository-access.port';
 import type {
+  ReviewCommentReplied,
   ReviewCommentReply,
   ReviewCommentsPort,
 } from '@github/application/ports/review-comments.port';
 import { Inject, Injectable } from '@nestjs/common';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { z } from 'zod';
 
 const API = 'https://api.github.com';
 
+const MAX_THREAD_PAGES = 20;
+
 const THREADS = `
-query($owner: String!, $name: String!, $number: Int!) {
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) {
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           id
           isResolved
@@ -57,7 +62,15 @@ const THREADS_ANSWER = z
         pullRequest: z
           .object({
             reviewThreads: z
-              .object({ nodes: z.array(THREAD).optional() })
+              .object({
+                pageInfo: z
+                  .object({
+                    hasNextPage: z.boolean(),
+                    endCursor: z.string().nullish(),
+                  })
+                  .optional(),
+                nodes: z.array(THREAD).optional(),
+              })
               .optional(),
           })
           .nullish(),
@@ -88,19 +101,14 @@ export class GitHubReviewComments implements ReviewCommentsPort {
     private readonly access: RepositoryAccessPort,
   ) {}
 
-  async reply(reply: ReviewCommentReply): Promise<void> {
+  async reply(reply: ReviewCommentReply): Promise<ReviewCommentReplied> {
     const { password: token } = await this.access.credential(reply.workspaceId);
     const thread = await this.threadContaining(reply, token);
 
     if (!thread) {
-      if (reply.resolve) {
-        throw new UpstreamError(
-          'resolving a review comment',
-          'it is not on a line, so it is in no thread',
-        );
-      }
+      await this.comment(reply, token);
 
-      return this.comment(reply, token);
+      return 'on-pull-request';
     }
 
     const already = thread.comments.nodes.some(
@@ -114,29 +122,53 @@ export class GitHubReviewComments implements ReviewCommentsPort {
     if (reply.resolve && !thread.isResolved) {
       await this.graphql(RESOLVE, { thread: thread.id }, token);
     }
+
+    return 'in-thread';
   }
 
+  // Reads every page of threads: one not found would be answered on the pull request instead.
   private async threadContaining(
     reply: ReviewCommentReply,
     token: string,
   ): Promise<Thread | null> {
-    const read = await this.graphql(
-      THREADS,
-      {
-        owner: reply.repository.owner,
-        name: reply.repository.name,
-        number: numbered(reply.pullRequest.value),
-      },
-      token,
-    );
+    let after: string | null = null;
 
-    const threads =
-      THREADS_ANSWER.parse(read)?.repository?.pullRequest?.reviewThreads?.nodes;
+    for (let page = 0; page < MAX_THREAD_PAGES; page += 1) {
+      const read = await this.graphql(
+        THREADS,
+        {
+          owner: reply.repository.owner,
+          name: reply.repository.name,
+          number: numbered(reply.pullRequest.value),
+          after,
+        },
+        token,
+      );
 
-    return (
-      threads?.find((each) =>
+      const threads =
+        THREADS_ANSWER.parse(read)?.repository?.pullRequest?.reviewThreads;
+      const found = threads?.nodes?.find((each) =>
         each.comments.nodes.some((one) => one.id === reply.reviewComment),
-      ) ?? null
+      );
+
+      if (found) {
+        return found;
+      }
+
+      const next = threads?.pageInfo?.hasNextPage
+        ? threads.pageInfo.endCursor
+        : null;
+
+      if (!nonEmpty(next)) {
+        return null;
+      }
+
+      after = next;
+    }
+
+    throw new UpstreamError(
+      'replying to a review comment',
+      `the pull request has more than ${MAX_THREAD_PAGES * 100} review threads, and the comment is not in them`,
     );
   }
 

@@ -1,4 +1,7 @@
-import { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import {
+  Canary,
+  CANARY_SETTLE_ALLOWANCE_MS,
+} from '@replays/domain/aggregates/canary.aggregate';
 import { CanaryEndedError } from '@replays/domain/exceptions/canary-ended.error';
 import type { CanaryReading } from '@replays/domain/services/canary-reading';
 import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
@@ -18,7 +21,14 @@ const NOW = new Date('2026-12-03T09:00:00.000Z');
 const LATER = new Date('2026-12-04T09:00:00.000Z');
 const ENDS = new Date('2026-12-17T09:00:00.000Z');
 
-const started = (over: { basedOn?: string; share?: number } = {}) =>
+const started = (
+  over: {
+    basedOn?: string;
+    share?: number;
+    aim?: 'pattern' | 'no-worse';
+    harmMargin?: number;
+  } = {},
+) =>
   Canary.start({
     id: CanaryId.of('canary_1'),
     station: {
@@ -34,9 +44,12 @@ const started = (over: { basedOn?: string; share?: number } = {}) =>
     proposing: StationFingerprint.of('b'.repeat(64)),
     commit: 'commit_1',
     plan: {
+      aim: over.aim ?? 'no-worse',
       share: over.share ?? 0.3,
       margin: 0.05,
+      harmMargin: over.harmMargin ?? (over.aim === 'pattern' ? 0.1 : 0.05),
       alpha: 0.05,
+      decidableBy: ENDS,
       endsAt: ENDS,
       onPass: 'suggest',
       ceiling: 10,
@@ -80,7 +93,10 @@ describe('a canary', () => {
   });
 
   it('passes on a clear reading, and fails on a worse or costlier one', () => {
-    const passed = started().read(reading({ kind: 'pass' }), LATER);
+    const passed = started().read(
+      reading({ kind: 'pass', confidence: 'high' }),
+      LATER,
+    );
     const worse = started().read(
       reading({ kind: 'fail', on: 'sent-back-or-held' }),
       LATER,
@@ -102,13 +118,55 @@ describe('a canary', () => {
     expect(endedKinds(passed)).toEqual(['canary.started', 'canary.ended']);
   });
 
-  it('ends inconclusive once its window ran out without a clear reading', () => {
-    const read = started().read(reading({ kind: 'continue' }), ENDS);
+  it('waits for its last runs to settle after its window, then ends inconclusive without a clear reading', () => {
+    const settling = started().read(reading({ kind: 'continue' }), ENDS);
+    const late = new Date(ENDS.getTime() + CANARY_SETTLE_ALLOWANCE_MS);
+    const read = started().read(reading({ kind: 'continue' }), late);
+    const unclear = started().read(reading({ kind: 'unclear' }), ENDS);
 
+    expect(settling.windowEndedBy(ENDS)).toBe(true);
+    expect(settling.current).toBe('running');
     expect([read.current, read.end?.because]).toEqual([
       'inconclusive',
       'window-ended',
     ]);
+    expect(unclear.current).toBe('inconclusive');
+    expect(unclear.confidence).toBeNull();
+  });
+
+  it('aimed at a pattern, passes as improved at high confidence or likely improved at medium, and ends with no effect', () => {
+    const high = started({ aim: 'pattern' }).read(
+      reading({ kind: 'pass', confidence: 'high' }),
+      LATER,
+    );
+    const medium = started({ aim: 'pattern' }).read(
+      reading({ kind: 'pass', confidence: 'medium' }),
+      ENDS,
+    );
+    const flat = started({ aim: 'pattern' }).read(
+      reading({ kind: 'no-effect' }),
+      ENDS,
+    );
+
+    expect([high.current, high.end?.because, high.confidence]).toEqual([
+      'passed',
+      'improved',
+      'high',
+    ]);
+    expect([medium.current, medium.end?.because, medium.confidence]).toEqual([
+      'passed',
+      'likely-improved',
+      'medium',
+    ]);
+    expect([flat.current, flat.end?.because, flat.confidence]).toEqual([
+      'no-effect',
+      'no-effect',
+      'medium',
+    ]);
+    expect(() => started({ aim: 'pattern', harmMargin: 0.04 })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() => started({ harmMargin: 0.1 })).toThrow(InconsistentStateError);
   });
 
   it('stops for a person, once, and reads nothing after it ended', () => {
@@ -122,6 +180,8 @@ describe('a canary', () => {
       by,
     });
     expect(() => stopped.stop('canary-off', LATER)).toThrow(CanaryEndedError);
-    expect(stopped.read(reading({ kind: 'pass' }), LATER)).toBe(stopped);
+    expect(
+      stopped.read(reading({ kind: 'pass', confidence: 'high' }), LATER),
+    ).toBe(stopped);
   });
 });

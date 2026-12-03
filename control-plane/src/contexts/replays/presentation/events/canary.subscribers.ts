@@ -1,6 +1,7 @@
 import type { ConcludeCanaries } from '@replays/application/services/conclude-canaries.service';
 import type { SearchSchedules } from '@replays/application/services/search-schedules.service';
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { ConfigPullRequestClosed } from '@replays/domain/events/config-pull-request-closed.event';
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
@@ -28,6 +29,11 @@ export const canarySubscribers = (
     'replays.remember-reverted-config-rejected',
     ['config-pull-request.reverted'],
     (event) => schedules.reverted(event),
+  ),
+  subscribing<CanaryStarted>(
+    'replays.announce-started-canary',
+    ['canary.started'],
+    (event) => concluding.started(event),
   ),
   subscribing<CanaryEnded>(
     'replays.conclude-ended-canary',

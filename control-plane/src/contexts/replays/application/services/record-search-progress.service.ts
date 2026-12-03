@@ -109,8 +109,13 @@ export class RecordSearchProgress {
   async entryConcluded(event: ReplayEntryConcluded): Promise<void> {
     const replay = await this.replays.find(event.replayId);
     const searchId = replay?.searchId;
+    const search = searchId ? await this.searches.find(searchId) : null;
 
-    if (searchId) {
+    if (
+      searchId &&
+      search?.wantsReproduction === true &&
+      search.seed.replay.is(event.replayId)
+    ) {
       await this.changing(searchId, async (search) => search, {
         seed: true,
         drops: false,
@@ -231,10 +236,12 @@ export class RecordSearchProgress {
     );
     const seed = outcomes.find((each) => seen.seed.replay.is(each.id)) ?? null;
 
-    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended.
+    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended. A conditional signal is weighed against the other tasks, so it waits for the whole seed.
     const known =
       seed !== null &&
-      (seed.endedAt !== null || patternTasksReplayed(seen.aim, seed.entries));
+      (seed.endedAt !== null ||
+        (seen.aim.gate !== 'conditional' &&
+          patternTasksReplayed(seen.aim, seed.entries)));
 
     return {
       seedRuns:
@@ -274,7 +281,11 @@ export class RecordSearchProgress {
         return;
       }
 
-      const changed = this.reproducing(await change(search, read), read);
+      // Before the change too: a seed that ends at its ceiling may end the search, and its pattern needs a verdict first.
+      const changed = this.reproducing(
+        await change(this.reproducing(search, read), read),
+        read,
+      );
 
       if (changed !== search) {
         await this.searches.save(changed);

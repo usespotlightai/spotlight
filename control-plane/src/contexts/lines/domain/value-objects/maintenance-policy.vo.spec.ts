@@ -38,7 +38,7 @@ describe('the maintenance policy of a line', () => {
 });
 
 describe('the canary of a line', () => {
-  it('tries an approved config on 30% of tasks for 14 days at a 0.05 margin, and suggests the merge, unless the line says otherwise', () => {
+  it('tries an approved config on 30% of tasks for 14 days at a 0.05 margin and at most 0.10 of harm, and suggests the merge, unless the line says otherwise', () => {
     const canary = MaintenancePolicy.withDefaults({}).canary;
 
     expect(canary.toPrimitives()).toEqual({
@@ -46,8 +46,13 @@ describe('the canary of a line', () => {
       share: 0.3,
       window: '14d',
       margin: 0.05,
+      harmMargin: 0.1,
       onPass: 'suggest',
     });
+    expect(
+      MaintenancePolicy.withDefaults({ canary: { margin: 0.15 } }).canary
+        .harmMargin,
+    ).toBe(0.15);
     expect(
       MaintenancePolicy.withDefaults({
         canary: { enabled: false, share: 0.5, onPass: 'merge' },
@@ -55,12 +60,14 @@ describe('the canary of a line', () => {
     ).toMatchObject({ enabled: false, share: 0.5, onPass: 'merge' });
   });
 
-  it('refuses a share outside 20% to 50%, a margin outside (0, 0.25], a window it cannot read and an unknown pass', () => {
+  it('refuses a share outside 20% to 50%, a margin outside (0, 0.25], a harm margin under the margin or over 0.25, a window it cannot read and an unknown pass', () => {
     for (const canary of [
       { share: 0.1 },
       { share: 0.6 },
       { margin: 0 },
       { margin: 0.3 },
+      { harmMargin: 0.04 },
+      { harmMargin: 0.3 },
       { window: 'a fortnight' },
       { onPass: 'deploy' },
     ]) {

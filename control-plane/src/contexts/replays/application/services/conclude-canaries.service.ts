@@ -4,6 +4,7 @@ import type { ConfigRepositoryPort } from '@replays/application/ports/config-rep
 import type { StartCanary } from '@replays/application/services/start-canary.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { CanaryEnded } from '@replays/domain/events/canary-ended.event';
+import type { CanaryStarted } from '@replays/domain/events/canary-started.event';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { GuardReading } from '@replays/domain/services/canary-reading';
@@ -24,6 +25,13 @@ const GUARD_WORDS: Readonly<Record<GuardReading['guard'], string>> = {
 const percent = (count: number, of: number): string =>
   of === 0 ? 'none' : `${Math.round((100 * count) / of)}% of ${of}`;
 
+const DAY_MS = 24 * 60 * 60_000;
+
+const marginOf = (canary: Canary, guard: GuardReading['guard']): string =>
+  canary.plan.aim === 'pattern' && guard !== 'pattern'
+    ? `margin ${canary.plan.margin}, ${canary.plan.harmMargin.toFixed(2)} at medium confidence`
+    : `margin ${canary.plan.margin}`;
+
 const pointsOf = (canary: Canary): string[] => {
   const reading = canary.reading;
 
@@ -35,7 +43,7 @@ const pointsOf = (canary: Canary): string[] => {
     `Runs settled: ${reading.variant.settled} on the new config, ${reading.live.settled} on live.`,
     ...reading.guards.map(
       (each) =>
-        `${GUARD_WORDS[each.guard]}: ${percent(each.variant.count, each.variant.of)} on the new config, ${percent(each.live.count, each.live.of)} on live (margin ${canary.plan.margin}).`,
+        `${GUARD_WORDS[each.guard]}: ${percent(each.variant.count, each.variant.of)} on the new config, ${percent(each.live.count, each.live.of)} on live (${marginOf(canary, each.guard)}).`,
     ),
     `Extra spend on the new config: ${reading.extraCost.toFixed(2)} ${canary.plan.currency} of the ${canary.plan.ceiling} ${canary.plan.currency} ceiling.`,
   ];
@@ -64,6 +72,41 @@ export class ConcludeCanaries {
     private readonly logger: LoggerPort,
   ) {}
 
+  // Says when the station's volume should let it decide.
+  async started(event: CanaryStarted): Promise<void> {
+    const canary = await this.canaries.find(event.canaryId);
+    const pullRequest = await this.pullRequests.find(event.pullRequestId);
+
+    if (!canary?.isRunning) {
+      return;
+    }
+
+    const { plan } = canary;
+    const days = Math.round(
+      (plan.decidableBy.getTime() - canary.startedAt.getTime()) / DAY_MS,
+    );
+
+    await this.notices.notify({
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      lineId: event.lineId,
+      stationId: event.stationId,
+      canaryId: event.canaryId,
+      on: 'start',
+      headline: `A canary runs the new config on ${Math.round(plan.share * 100)}% of the station's tasks: decidable in about ${days} days at this station's volume`,
+      points:
+        plan.aim === 'pattern'
+          ? [
+              `It passes once the pattern goes down and no quality guard is worse than live by more than ${plan.harmMargin.toFixed(2)}; it fails early on clear harm.`,
+              'If the pattern has not gone down when its window ends, Spotlight closes the pull request.',
+            ]
+          : [
+              `Without the pattern's own signal, it passes only once every guard is surely within ${plan.margin} of live.`,
+            ],
+      pullRequest: pullRequest?.url?.value ?? null,
+    });
+  }
+
   async ended(event: CanaryEnded): Promise<void> {
     await this.stations.close(event.stationId, event.canaryId);
 
@@ -83,6 +126,7 @@ export class ConcludeCanaries {
         lineId: event.lineId,
         stationId: event.stationId,
         canaryId: event.canaryId,
+        on: 'end',
         headline,
         points: [...pointsOf(canary), ...more],
         pullRequest: url,
@@ -90,6 +134,18 @@ export class ConcludeCanaries {
 
     switch (event.state) {
       case 'passed': {
+        if (canary.confidence === 'medium') {
+          await notify(
+            open
+              ? 'The canary passed at medium confidence: the pattern went down, so consider merging the config pull request'
+              : 'The canary passed at medium confidence',
+            [
+              `Its quality guards were bounded within ${canary.plan.harmMargin.toFixed(2)} of live, not the strict ${canary.plan.margin}, so Spotlight does not merge it by itself.`,
+            ],
+          );
+          return;
+        }
+
         const merge = await this.merged(canary);
 
         if (merge === 'refused') {
@@ -112,7 +168,10 @@ export class ConcludeCanaries {
         return;
       }
       case 'failed': {
-        const closing = await this.closeAfterCanary(event.pullRequestId);
+        const closing = await this.closeAfterCanary(
+          event.pullRequestId,
+          'canary-failed',
+        );
         const why =
           event.because === 'costlier'
             ? 'the new config cost more than its ceiling allows'
@@ -127,6 +186,22 @@ export class ConcludeCanaries {
                 'The station will not try this config again against the same live config.',
               ]
             : [],
+        );
+        return;
+      }
+      case 'no-effect': {
+        const closing = await this.closeAfterCanary(
+          event.pullRequestId,
+          'canary-no-effect',
+        );
+
+        await notify(
+          closing
+            ? 'The canary ended with no effect: the pattern did not go down, so Spotlight closes its pull request'
+            : 'The canary ended with no effect: the pattern did not go down',
+          [
+            "At this station's volume, a canary shows a pattern going away; a smaller cut can read as no effect.",
+          ],
         );
         return;
       }
@@ -245,16 +320,19 @@ export class ConcludeCanaries {
   }
 
   // True when Spotlight closes it now or already did; false when it was no longer open.
-  private closeAfterCanary(id: ConfigPullRequestId): Promise<boolean> {
+  private closeAfterCanary(
+    id: ConfigPullRequestId,
+    because: 'canary-failed' | 'canary-no-effect',
+  ): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
       const pullRequest = await this.pullRequests.find(id);
-      const closing = pullRequest?.closeAfterCanary(this.clock.now());
+      const closing = pullRequest?.closeAfterCanary(this.clock.now(), because);
 
       if (pullRequest && closing && closing !== pullRequest) {
         await this.pullRequests.save(closing);
       }
 
-      return closing?.closedBecause === 'canary-failed';
+      return closing?.closedBecause === because;
     });
   }
 }

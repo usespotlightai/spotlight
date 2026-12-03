@@ -10090,10 +10090,11 @@
               "stale",
               "by-person",
               "canary-failed",
+              "canary-no-effect",
               null
             ],
             "example": null,
-            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks; null unless it is closing or closed"
+            "description": "Why it closes or closed: stale when the live config of the station changed after it opened, by-person when it was closed on GitHub, canary-failed when its config ran worse than live on the station’s own tasks, canary-no-effect when its canary did not show the pattern going down; null unless it is closing or closed"
           },
           "closeFailure": {
             "nullable": true,
@@ -11126,6 +11127,10 @@
           },
           "upper": {
             "type": "number"
+          },
+          "upperAtEnd": {
+            "type": "number",
+            "description": "The one-sided upper bound at the fixed horizon, which a pattern canary reads once, when its window ends"
           }
         },
         "required": [
@@ -11134,7 +11139,8 @@
           "variant",
           "difference",
           "lower",
-          "upper"
+          "upper",
+          "upperAtEnd"
         ]
       },
       "CanaryResponseDto": {
@@ -11162,9 +11168,18 @@
               "running",
               "passed",
               "failed",
+              "no-effect",
               "inconclusive",
               "stopped"
             ]
+          },
+          "aim": {
+            "type": "string",
+            "enum": [
+              "pattern",
+              "no-worse"
+            ],
+            "description": "What it must show to pass: the pattern its search was asked for going down on the pattern’s own signal, or, without that signal, no worse than live"
           },
           "share": {
             "type": "number",
@@ -11174,8 +11189,16 @@
             "type": "number",
             "description": "How much worse than live a guard’s rate may be, fixed when it started"
           },
+          "harmMargin": {
+            "type": "number",
+            "description": "How much worse than live a quality guard may be for a pattern canary to pass at medium confidence, sized to the station’s volume when it started"
+          },
           "alpha": {
             "type": "number"
+          },
+          "decidableBy": {
+            "type": "string",
+            "description": "When the station’s volume should let it decide, estimated when it started"
           },
           "onPass": {
             "type": "string",
@@ -11209,6 +11232,9 @@
             "type": "string",
             "enum": [
               "no-worse",
+              "improved",
+              "likely-improved",
+              "no-effect",
               "worse",
               "costlier",
               "window-ended",
@@ -11220,6 +11246,16 @@
               null
             ],
             "nullable": true
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              null
+            ],
+            "nullable": true,
+            "description": "How sure its verdict is: high only on always-valid bounds and the strict margin; null while running or when stopped or unclear"
           },
           "readAt": {
             "type": "string",
@@ -11275,6 +11311,8 @@
               "continue",
               "pass",
               "fail",
+              "no-effect",
+              "unclear",
               null
             ],
             "nullable": true
@@ -11287,9 +11325,12 @@
           "pullRequestId",
           "searchId",
           "state",
+          "aim",
           "share",
           "margin",
+          "harmMargin",
           "alpha",
+          "decidableBy",
           "onPass",
           "ceiling",
           "currency",
@@ -11298,6 +11339,7 @@
           "endsAt",
           "endedAt",
           "ending",
+          "confidence",
           "readAt",
           "live",
           "variant",

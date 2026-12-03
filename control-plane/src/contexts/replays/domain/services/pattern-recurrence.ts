@@ -15,13 +15,15 @@ export const patternTasksReplayed = (
     readonly repeat: number;
     readonly hasEnded: boolean;
   }[],
-): boolean =>
-  entries
-    .filter(
-      (each) =>
-        aim.isPatternTask(each.taskId) && each.repeat <= REPRODUCED_ON_REPEATS,
-    )
-    .every((each) => each.hasEnded);
+): boolean => {
+  const pairs = entries.filter(
+    (each) =>
+      aim.isPatternTask(each.taskId) && each.repeat <= REPRODUCED_ON_REPEATS,
+  );
+
+  // A seed without the pattern's tasks tells only once it ended.
+  return pairs.length > 0 && pairs.every((each) => each.hasEnded);
+};
 
 // A replay run scored on the pattern's signal; one that left nothing to tell is left out.
 export interface SignalledRun {

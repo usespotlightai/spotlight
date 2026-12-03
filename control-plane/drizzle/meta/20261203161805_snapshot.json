@@ -1,6 +1,6 @@
 {
-  "id": "ccf8cd9e-5ed7-4bdb-9ed1-aad4a7ec3daa",
-  "prevId": "13c30554-0596-4ee5-a71f-a7be5052c719",
+  "id": "5af4322f-e978-403c-adae-88a138bbc2c6",
+  "prevId": "82b574e8-ebab-4292-8470-ee8394cb4a9d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -13379,6 +13379,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "aim": {
+          "name": "aim",
+          "type": "canary_aim",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
         "share": {
           "name": "share",
           "type": "double precision",
@@ -13391,9 +13398,21 @@
           "primaryKey": false,
           "notNull": true
         },
+        "harm_margin": {
+          "name": "harm_margin",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
         "alpha": {
           "name": "alpha",
           "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decidable_by": {
+          "name": "decidable_by",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": true
         },
@@ -24613,11 +24632,22 @@
         "delivered"
       ]
     },
+    "public.canary_aim": {
+      "name": "canary_aim",
+      "schema": "public",
+      "values": [
+        "pattern",
+        "no-worse"
+      ]
+    },
     "public.canary_ending": {
       "name": "canary_ending",
       "schema": "public",
       "values": [
         "no-worse",
+        "improved",
+        "likely-improved",
+        "no-effect",
         "worse",
         "costlier",
         "window-ended",
@@ -24643,6 +24673,7 @@
         "running",
         "passed",
         "failed",
+        "no-effect",
         "inconclusive",
         "stopped"
       ]
@@ -24653,7 +24684,8 @@
       "values": [
         "stale",
         "by-person",
-        "canary-failed"
+        "canary-failed",
+        "canary-no-effect"
       ]
     },
     "public.config_pull_request_error": {

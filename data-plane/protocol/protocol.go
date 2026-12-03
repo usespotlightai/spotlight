@@ -372,6 +372,11 @@ type ReviewCommentReply struct {
 	Resolve bool   `json:"resolve,omitempty"`
 }
 
+// Unresolved says why the thread was not resolved although the reply asked to.
+type ReviewCommentReplied struct {
+	Unresolved string `json:"unresolved,omitempty"`
+}
+
 type Handover struct {
 	Next        string       `json:"next"`
 	Note        string       `json:"note,omitempty"`

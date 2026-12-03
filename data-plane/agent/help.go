@@ -37,7 +37,7 @@ var replyHelp = help.Command{
 	Flags: []help.Flag{
 		{Name: "to", Value: "<handle>", Usage: "The comment's handle, as c12. The briefing lists them. Required."},
 		{Name: "body", Value: "<text>", Usage: "The reply. Without it, the reply is read from standard input."},
-		{Name: "resolve", Usage: "Resolve the thread too."},
+		{Name: "resolve", Usage: "Resolve the thread too. A comment on the pull request, not on a line, has no thread: the reply is posted all the same, with a warning."},
 	},
 	Examples: []help.Example{
 		{Command: `spotlight reply --to c12 --body "Renamed, thanks." --resolve`},

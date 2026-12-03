@@ -15,6 +15,8 @@ export interface CanarySettings {
   readonly share: number;
   readonly window: string;
   readonly margin: number;
+  // The widest margin a canary aimed at a pattern may bound its quality guards to; Spotlight sizes it to the station's volume.
+  readonly harmMargin: number;
   readonly onPass: string;
 }
 
@@ -23,6 +25,7 @@ const BY_DEFAULT: CanarySettings = {
   share: 0.3,
   window: '14d',
   margin: 0.05,
+  harmMargin: 0.1,
   onPass: 'suggest',
 };
 
@@ -47,6 +50,7 @@ export class CanaryPolicy {
     readonly share: number,
     readonly window: SearchInterval,
     readonly margin: number,
+    readonly harmMargin: number,
     readonly onPass: CanaryPass,
   ) {}
 
@@ -58,6 +62,9 @@ export class CanaryPolicy {
       share: written.share ?? BY_DEFAULT.share,
       window: written.window ?? BY_DEFAULT.window,
       margin: written.margin ?? BY_DEFAULT.margin,
+      harmMargin:
+        written.harmMargin ??
+        Math.max(BY_DEFAULT.harmMargin, written.margin ?? BY_DEFAULT.margin),
       onPass: written.onPass ?? BY_DEFAULT.onPass,
     });
   }
@@ -80,6 +87,16 @@ export class CanaryPolicy {
     ) {
       throw invalid('margin', `must be above 0 and at most ${MOST_MARGIN}`);
     }
+    if (
+      !Number.isFinite(input.harmMargin) ||
+      input.harmMargin < input.margin ||
+      input.harmMargin > MOST_MARGIN
+    ) {
+      throw invalid(
+        'harmMargin',
+        `must be at least the margin and at most ${MOST_MARGIN}`,
+      );
+    }
 
     const onPass = CANARY_PASSES.find((each) => each === input.onPass);
 
@@ -92,6 +109,7 @@ export class CanaryPolicy {
       input.share,
       windowOf(input.window),
       input.margin,
+      input.harmMargin,
       onPass,
     );
   }
@@ -102,6 +120,7 @@ export class CanaryPolicy {
       share: this.share,
       window: this.window.text,
       margin: this.margin,
+      harmMargin: this.harmMargin,
       onPass: this.onPass,
     };
   }
@@ -112,6 +131,7 @@ export class CanaryPolicy {
       this.share === other.share &&
       this.window.equals(other.window) &&
       this.margin === other.margin &&
+      this.harmMargin === other.harmMargin &&
       this.onPass === other.onPass
     );
   }

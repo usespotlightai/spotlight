@@ -1,7 +1,17 @@
+import { normalQuantile } from '@replays/domain/services/normal-quantile';
+import type {
+  CanaryAim,
+  CanaryConfidence,
+} from '@replays/domain/value-objects/canary-state';
+
 // The live comparison of a canary: a station's live config against the approved config it runs on a task-hash share of its tasks.
-// Each guard is a per-run rate, worse when higher. The variant must not be worse than live by the pre-registered margin.
-// The test is an always-valid confidence sequence (Waudby-Smith et al., time-uniform central limit theory) on the
-// difference of the arms' rates, so the canary may be read after every run and stop as soon as it is clear.
+// Each guard is a per-run rate, worse when higher. Every read uses an always-valid confidence sequence (Waudby-Smith et al.,
+// time-uniform central limit theory) on the difference of the arms' rates, so it may stop as soon as it is clear: it fails once
+// a guard is worse by more than the margin, and passes on the strict margin at high confidence.
+// A canary aimed at a pattern also passes once the pattern went down and no quality guard is worse by more than the harm
+// margin, at medium confidence. Its window end is one more look at a fixed horizon, with half the error rate.
+// A pass needs every one of its tests, so a false pass errs at most alpha / tests + alpha / 2; a false fail needs any one, so
+// the fail tests split alpha between them.
 
 const CANARY_ARMS = ['live', 'variant'] as const;
 
@@ -14,6 +24,12 @@ export const CANARY_GUARDS = [
 ] as const;
 
 type CanaryGuard = (typeof CANARY_GUARDS)[number];
+
+// The guards a change must not make worse, whatever it is for.
+const QUALITY_GUARDS = [
+  'sent-back-or-held',
+  'check-failed',
+] as const satisfies readonly CanaryGuard[];
 
 export type PatternSource = 'signal' | 'corrections';
 
@@ -29,10 +45,15 @@ export interface CanaryRun {
 }
 
 export interface CanaryTerms {
+  readonly aim: CanaryAim;
+  // The strict margin, and the wider one a pattern canary's quality guards may pass on at medium confidence.
   readonly margin: number;
+  readonly harmMargin: number;
   readonly alpha: number;
   // Extra spend of the variant arm over what live would have cost for its runs.
   readonly ceiling: number;
+  // The window ended: the look at the fixed horizon.
+  readonly final: boolean;
 }
 
 interface ArmTally {
@@ -51,12 +72,17 @@ export interface GuardReading {
   readonly difference: number;
   readonly lower: number;
   readonly upper: number;
+  // The one-sided upper bound at the fixed horizon, valid only for the look at the window end.
+  readonly upperAtEnd: number;
 }
 
+// Unclear: the window ended, and the pattern went down but a quality guard could not be bounded, or nothing could be read.
 export type CanaryDecision =
   | { readonly kind: 'continue' }
-  | { readonly kind: 'pass' }
-  | { readonly kind: 'fail'; readonly on: CanaryGuard | 'cost' };
+  | { readonly kind: 'pass'; readonly confidence: CanaryConfidence }
+  | { readonly kind: 'fail'; readonly on: CanaryGuard | 'cost' }
+  | { readonly kind: 'no-effect' }
+  | { readonly kind: 'unclear' };
 
 export interface CanaryReading {
   readonly live: ArmTally;
@@ -121,12 +147,34 @@ export const halfWidthOf = (
 };
 
 // A rate that has seen no event, or only events, is not known to be 0 or 1: add one of each before taking its spread.
-const smoothed = (count: number, of: number): number => (count + 1) / (of + 2);
+export const smoothed = (count: number, of: number): number =>
+  (count + 1) / (of + 2);
+
+// The spread of the difference of two rates, per run read, with this share of the runs on the variant.
+export const differenceVarianceOf = (
+  live: { readonly count: number; readonly of: number },
+  variant: { readonly count: number; readonly of: number },
+  share: number,
+): number => {
+  const variantRate = smoothed(variant.count, variant.of);
+  const liveRate = smoothed(live.count, live.of);
+
+  return (
+    (variantRate * (1 - variantRate)) / share +
+    (liveRate * (1 - liveRate)) / (1 - share)
+  );
+};
+
+// The window end's share of the error rate, and its one-sided z.
+export const endAlphaOf = (alpha: number): number => alpha / 2;
+
+const endZOf = (alpha: number): number => normalQuantile(1 - endAlphaOf(alpha));
 
 const guardReadingOf = (
   runs: readonly CanaryRun[],
   guard: CanaryGuard,
   alpha: number,
+  endZ: number,
 ): GuardReading | null => {
   const read = runs.flatMap((run) => {
     const value = run.settled ? guarded(run, guard) : null;
@@ -147,13 +195,8 @@ const guardReadingOf = (
 
   // Each run's inverse-propensity term, with the arms' share of the runs read, averages to the variant rate minus the live rate.
   const t = live.of + variant.of;
-  const share = variant.of / t;
   const difference = variant.count / variant.of - live.count / live.of;
-  const variantRate = smoothed(variant.count, variant.of);
-  const liveRate = smoothed(live.count, live.of);
-  const variance =
-    (variantRate * (1 - variantRate)) / share +
-    (liveRate * (1 - liveRate)) / (1 - share);
+  const variance = differenceVarianceOf(live, variant, variant.of / t);
   const halfWidth = halfWidthOf(variance, t, alpha);
 
   return {
@@ -163,6 +206,7 @@ const guardReadingOf = (
     difference,
     lower: difference - halfWidth,
     upper: difference + halfWidth,
+    upperAtEnd: difference + endZ * Math.sqrt(variance / t),
   };
 };
 
@@ -211,37 +255,102 @@ const extraCostOf = (
   };
 };
 
-const decisionOf = (
-  live: ArmTally,
-  variant: ArmTally,
-  guards: readonly GuardReading[],
-  wanted: readonly CanaryGuard[],
-  extraCostAtLeast: number,
+interface Read {
+  readonly patternFrom: PatternSource | null;
+  readonly live: ArmTally;
+  readonly variant: ArmTally;
+  readonly guards: readonly GuardReading[];
+  readonly extraCost: number;
+  readonly extraCostAtLeast: number;
+}
+
+const patternDecisionOf = (
+  { guards, extraCost, patternFrom }: Read,
   terms: CanaryTerms,
 ): CanaryDecision => {
-  const unsettled = [live, variant].some(
+  // Corrections come late, so only the pattern's own signal can show it went down.
+  const pattern =
+    patternFrom === 'signal'
+      ? guards.find((each) => each.guard === 'pattern')
+      : undefined;
+  const quality = guards.filter((each) =>
+    QUALITY_GUARDS.some((guard) => guard === each.guard),
+  );
+  const cheap = extraCost <= terms.ceiling;
+  const allRead =
+    pattern !== undefined && quality.length === QUALITY_GUARDS.length;
+
+  if (
+    allRead &&
+    cheap &&
+    pattern.upper < 0 &&
+    quality.every((each) => each.upper < terms.harmMargin)
+  ) {
+    return {
+      kind: 'pass',
+      confidence: quality.every((each) => each.upper < terms.margin)
+        ? 'high'
+        : 'medium',
+    };
+  }
+  if (!terms.final) {
+    return { kind: 'continue' };
+  }
+  if (!allRead) {
+    return { kind: 'unclear' };
+  }
+  if (!(pattern.upperAtEnd < 0)) {
+    return { kind: 'no-effect' };
+  }
+
+  return cheap && quality.every((each) => each.upperAtEnd < terms.harmMargin)
+    ? { kind: 'pass', confidence: 'medium' }
+    : { kind: 'unclear' };
+};
+
+const noWorseDecisionOf = (
+  { guards, extraCost }: Read,
+  terms: CanaryTerms,
+): CanaryDecision => {
+  const allRead = QUALITY_GUARDS.every((guard) =>
+    guards.some((each) => each.guard === guard),
+  );
+
+  if (
+    allRead &&
+    extraCost <= terms.ceiling &&
+    guards.every((each) => each.upper < terms.margin)
+  ) {
+    return { kind: 'pass', confidence: 'high' };
+  }
+
+  return terms.final ? { kind: 'unclear' } : { kind: 'continue' };
+};
+
+const decisionOf = (read: Read, terms: CanaryTerms): CanaryDecision => {
+  const unsettled = [read.live, read.variant].some(
     (arm) =>
       arm.settled < CANARY_LEAST_SETTLED ||
       arm.settled < LEAST_SETTLED_SHARE * arm.runs,
   );
 
+  // Before the end look too: the window end is looked at once, on the first read with its runs settled.
   if (unsettled) {
     return { kind: 'continue' };
   }
-  if (extraCostAtLeast > terms.ceiling) {
+  if (read.extraCostAtLeast > terms.ceiling) {
     return { kind: 'fail', on: 'cost' };
   }
 
-  const worse = guards.find((each) => each.lower > terms.margin);
+  const worse = read.guards.find((each) => each.lower > terms.margin);
 
   if (worse) {
     return { kind: 'fail', on: worse.guard };
   }
 
-  return wanted.every((guard) => guards.some((each) => each.guard === guard)) &&
-    guards.every((each) => each.upper < terms.margin)
-    ? { kind: 'pass' }
-    : { kind: 'continue' };
+  return terms.aim === 'pattern'
+    ? patternDecisionOf(read, terms)
+    : noWorseDecisionOf(read, terms);
 };
 
 export const canaryReadingOf = (
@@ -256,8 +365,9 @@ export const canaryReadingOf = (
   );
   // Bonferroni over the guards read and the cost ceiling, so the canary as a whole errs at most alpha.
   const tests = read.length + 1;
+  const endZ = endZOf(terms.alpha);
   const guards = read.flatMap((guard) => {
-    const reading = guardReadingOf(runs, guard, terms.alpha / tests);
+    const reading = guardReadingOf(runs, guard, terms.alpha / tests, endZ);
 
     return reading ? [reading] : [];
   });
@@ -275,13 +385,8 @@ export const canaryReadingOf = (
     patternFrom: guards.some((each) => each.guard === 'pattern')
       ? patternFrom
       : null,
-    // The pattern guard decides only once both arms have runs it could read; the other guards always do.
     decision: decisionOf(
-      live,
-      variant,
-      guards,
-      read.filter((guard) => guard !== 'pattern'),
-      extraCostAtLeast,
+      { patternFrom, live, variant, guards, extraCost, extraCostAtLeast },
       terms,
     ),
   };
