@@ -554,6 +554,19 @@ describe('a pattern from corrections', () => {
     expect(resolved.fixReverted(REVERT, at(40)).state).toBe('surfaced');
   });
 
+  it('keeps why a person dismissed it, trimmed, and nothing for a blank reason', () => {
+    const by = UserId.of('user_1');
+
+    expect(
+      surfaced().dismissed(by, NOW, '  Seeded by the test  ').dismissal,
+    ).toMatchObject({ by, at: NOW, reason: 'Seeded by the test' });
+    expect(surfaced().dismissed(by, NOW, '   ').dismissal?.reason).toBeNull();
+    expect(surfaced().dismissed(by, NOW).dismissal?.reason).toBeNull();
+    expect(() => surfaced().dismissed(by, NOW, 'x'.repeat(501))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
   it('hears a revert only while a task fixes it', () => {
     const waiting = surfaced();
     const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
@@ -2459,13 +2472,13 @@ describe('a pattern about a memory', () => {
   });
 
   it('stays dismissed at least until the review holds its memory, and counts no second dismissal', () => {
-    const early = found(memoryFinding()).dismissed(PERSON, NOW);
+    const early = found(memoryFinding()).dismissed(PERSON, NOW, 'Noise');
     const later = { ...KEPT, until: at(DISMISSED_FOR_MS / DAY_MS + 10) };
     const extended = early.heldBy(later, at(1));
 
     expect(extended).toMatchObject({
       state: 'dismissed',
-      dismissal: { by: PERSON, until: later.until },
+      dismissal: { by: PERSON, until: later.until, reason: 'Noise' },
       history: { dismissed: 1 },
     });
     expect(extended.heldBy(KEPT, at(2))).toBe(extended);

@@ -139,6 +139,7 @@ interface PatternBaseDto {
   readonly handBack: PatternHandBackDto | null;
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
+  readonly dismissedReason: string | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];

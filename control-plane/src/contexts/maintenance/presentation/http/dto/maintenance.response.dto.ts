@@ -600,6 +600,14 @@ class PatternBaseResponseDto {
   readonly dismissedUntil: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'An artefact of the test task mix',
+    description: 'Why the person dismissed the pattern, when they said',
+  })
+  readonly dismissedReason: string | null;
+
+  @ApiProperty({
     type: PatternRouteResponseDto,
     nullable: true,
     description:
@@ -664,6 +672,7 @@ class PatternBaseResponseDto {
       (each) => new FixProofResponseDto(each),
     );
     this.dismissedUntil = pattern.dismissedUntil;
+    this.dismissedReason = pattern.dismissedReason;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
       : null;

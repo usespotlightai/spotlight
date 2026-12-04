@@ -732,3 +732,54 @@ describe('the date of a hand fix (R8-26b)', () => {
     expect((await listed(pattern.id.value)).state).toBe('fixing');
   }, 120_000);
 });
+
+describe('dismissing a pattern with a reason', () => {
+  const dismiss = (patternId: string, body?: object) =>
+    served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${patternId}/dismiss`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send(body);
+
+  interface Dismissed {
+    readonly pattern: PatternBody & {
+      readonly dismissedUntil: string | null;
+      readonly dismissedReason: string | null;
+    };
+  }
+
+  it('keeps why the person dismissed it, and shows it with the pattern', async () => {
+    const { pattern } = await surfacedAtStation();
+
+    await patterns.add(pattern);
+
+    const dismissed = bodyOf<Dismissed>(
+      await dismiss(pattern.id.value, {
+        reason: '  An artefact of the test task mix ',
+      }).expect(200),
+    );
+
+    expect(dismissed.pattern).toMatchObject({
+      state: 'dismissed',
+      dismissedReason: 'An artefact of the test task mix',
+    });
+    expect(dismissed.pattern.dismissedUntil).not.toBeNull();
+    expect(await detail(pattern.id.value)).toMatchObject({
+      pattern: { dismissedReason: 'An artefact of the test task mix' },
+    });
+  });
+
+  it('dismisses without a reason, and refuses one that is not text or too long', async () => {
+    const { pattern } = await surfacedAtStation();
+
+    await patterns.add(pattern);
+
+    await dismiss(pattern.id.value, { reason: 42 }).expect(400);
+    await dismiss(pattern.id.value, { reason: 'x'.repeat(501) }).expect(422);
+
+    expect(
+      bodyOf<Dismissed>(await dismiss(pattern.id.value).expect(200)).pattern,
+    ).toMatchObject({ state: 'dismissed', dismissedReason: null });
+  });
+});

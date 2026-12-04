@@ -94,6 +94,8 @@ export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
 
+export const MAX_DISMISSAL_REASON = 500;
+
 export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
@@ -121,6 +123,8 @@ export interface PatternDismissal {
   readonly by: UserId | null;
   readonly at: Date;
   readonly until: Date;
+  /** Why the person dismissed it, when they said. */
+  readonly reason: string | null;
 }
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
@@ -1275,7 +1279,12 @@ export class Pattern extends EventRecorder {
           ? this.with({
               stage: {
                 ...stage,
-                dismissal: { by: hold.by, at: now, until: hold.until },
+                dismissal: {
+                  by: hold.by,
+                  at: now,
+                  until: hold.until,
+                  reason: stage.dismissal.reason,
+                },
               },
             })
           : this;
@@ -2172,7 +2181,16 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  dismissed(by: UserId, now: Date): Pattern {
+  dismissed(by: UserId, now: Date, reason: string | null = null): Pattern {
+    const trimmed = reason?.trim() ?? '';
+    const said = trimmed.length > 0 ? trimmed : null;
+
+    if (said !== null && said.length > MAX_DISMISSAL_REASON) {
+      throw new InvalidPatternError(
+        `keeps a dismissal reason of at most ${MAX_DISMISSAL_REASON} characters`,
+      );
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
@@ -2182,7 +2200,7 @@ export class Pattern extends EventRecorder {
         ),
     );
 
-    return this.dismissedAt('dismiss', by, now);
+    return this.dismissedAt('dismiss', by, now, undefined, said);
   }
 
   // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
@@ -2393,6 +2411,7 @@ export class Pattern extends EventRecorder {
     by: UserId | null,
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
+    reason: string | null = null,
   ): Pattern {
     const history =
       by === null
@@ -2403,7 +2422,7 @@ export class Pattern extends EventRecorder {
       stage: {
         kind: PATTERN_LIFECYCLE.next(event, this.state),
         surfacedAt: this.surfacedAt,
-        dismissal: { by, at: now, until },
+        dismissal: { by, at: now, until, reason },
       },
     });
     dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));
