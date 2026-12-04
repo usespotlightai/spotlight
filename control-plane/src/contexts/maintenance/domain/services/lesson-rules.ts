@@ -1,6 +1,7 @@
 import type { LessonPlace } from '@maintenance/domain/aggregates/lesson.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
+import { defaultScopeOf } from '@maintenance/domain/services/lesson-scope';
 import { cueOf } from '@maintenance/domain/services/lesson-text';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -25,26 +26,30 @@ export const failureModeOf = (pattern: Pattern): string =>
     ? pattern.evidence.finding.detector
     : CORRECTION_FAILURE_MODE;
 
-// What the station searched for, at the station the search changed.
+// What the station searched for, learned at the station the search changed, and applying as far as its kind and text allow.
 export const lessonPlaceOf = (
   pattern: Pattern,
   stationId: StationId,
+  change: LessonChange | null,
 ): LessonPlace => {
   const signal = patternSignalOf(pattern);
+  const kind = pattern.evidence.source === 'usage' ? 'procedure' : 'domain';
+  const failureMode = failureModeOf(pattern);
+  const cue = cueOf(
+    signal.observable && signal.gate !== 'judge-stable'
+      ? signal.shows
+      : pattern.summary,
+  );
 
   return {
     workspaceId: pattern.workspaceId,
     teamId: pattern.teamId,
     lineId: pattern.lineId,
     stationId,
-    scope: 'station',
-    kind: pattern.evidence.source === 'usage' ? 'procedure' : 'domain',
-    failureMode: failureModeOf(pattern),
-    cue: cueOf(
-      signal.observable && signal.gate !== 'judge-stable'
-        ? signal.shows
-        : pattern.summary,
-    ),
+    scope: defaultScopeOf({ kind, failureMode, cue, change }),
+    kind,
+    failureMode,
+    cue,
     patternId: pattern.id,
   };
 };

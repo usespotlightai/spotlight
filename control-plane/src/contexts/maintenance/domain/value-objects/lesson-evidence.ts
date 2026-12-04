@@ -2,7 +2,7 @@ export const LESSON_SCOPES = ['workspace', 'team', 'line', 'station'] as const;
 
 export type LessonScope = (typeof LESSON_SCOPES)[number];
 
-// Procedure and tools apply workspace-wide; domain and conventions to a team or line.
+// Procedure and tools apply team-wide at first; domain and conventions to a line. Either widens on evidence from elsewhere.
 export const LESSON_KINDS = ['procedure', 'domain'] as const;
 
 export type LessonKind = (typeof LESSON_KINDS)[number];

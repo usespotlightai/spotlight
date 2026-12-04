@@ -1,6 +1,7 @@
 import { InvalidLessonError } from '@maintenance/domain/exceptions/invalid-lesson.error';
 import { lessonTextOf } from '@maintenance/domain/services/lesson-text';
 import {
+  LESSON_SCOPES,
   type LessonComponent,
   type LessonConfidence,
   type LessonEvidence,
@@ -14,13 +15,14 @@ import {
 import type { LessonId } from '@maintenance/domain/value-objects/lesson-id.vo';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { LessonChange } from '@maintenance/domain/value-objects/search-outcome';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// Where a lesson was learned and where it applies: the whole workspace, a team, a line or one station.
+// Where a lesson was learned and where it applies: the whole workspace, a team, a line or one station. A wider lesson keeps the station it was learned at, when it had one.
 export interface LessonPlace {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
@@ -34,12 +36,22 @@ export interface LessonPlace {
   readonly patternId: PatternId | null;
 }
 
+// One step wider, and why: lessons of other places that taught the same independently.
+export interface LessonWidening {
+  readonly from: LessonScope;
+  readonly to: LessonScope;
+  readonly at: Date;
+  readonly confirmedBy: readonly LessonId[];
+  readonly note: string;
+}
+
 interface LessonFields extends LessonPlace {
   readonly id: LessonId;
   readonly component: LessonComponent | null;
   readonly change: LessonChange | null;
   readonly evidence: readonly LessonEvidence[];
   readonly supersededBy: LessonId | null;
+  readonly widenings: readonly LessonWidening[];
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -75,9 +87,20 @@ const validated = (fields: LessonFields): LessonFields => {
       'needs a failure mode, a cue and at least one piece of evidence',
     );
   }
-  if ((fields.scope === 'station') !== (fields.stationId !== null)) {
+  if (fields.scope === 'station' && fields.stationId === null) {
+    throw new InvalidLessonError('names the station it is scoped to');
+  }
+  if (
+    fields.widenings.some(
+      (each, at) =>
+        each.confirmedBy.length === 0 ||
+        LESSON_SCOPES.indexOf(each.to) !==
+          LESSON_SCOPES.indexOf(each.from) - 1 ||
+        each.to !== (itemAt(fields.widenings, at + 1)?.from ?? fields.scope),
+    )
+  ) {
     throw new InvalidLessonError(
-      'names a station exactly when it is scoped to one',
+      'widens one step at a time on lessons that confirm it, up to the scope it has',
     );
   }
   if (
@@ -122,6 +145,7 @@ export class Lesson {
         change: input.change,
         evidence: [input.evidence],
         supersededBy: null,
+        widenings: [],
         createdAt: input.now,
         version: 0,
       }),
@@ -202,6 +226,10 @@ export class Lesson {
 
   get supersededBy(): LessonId | null {
     return this.s.supersededBy;
+  }
+
+  get widenings(): readonly LessonWidening[] {
+    return this.s.widenings;
   }
 
   get createdAt(): Date {
@@ -297,6 +325,16 @@ export class Lesson {
     return same ? this : new Lesson(validated({ ...this.s, supersededBy: by }));
   }
 
+  widened(widening: LessonWidening): Lesson {
+    return new Lesson(
+      validated({
+        ...this.s,
+        scope: widening.to,
+        widenings: [...this.s.widenings, widening],
+      }),
+    );
+  }
+
   // Null when a proposer may see none of its evidence.
   get visible(): VisibleLesson | null {
     const evidence = this.s.evidence.filter((each) => each.proposerVisible);
@@ -313,7 +351,10 @@ export class Lesson {
       text: lessonTextOf(this.s.change, this.s.component, verdict),
       verdict,
       confidence,
-      notes: evidence.map((each) => each.note),
+      notes: [
+        ...evidence.map((each) => each.note),
+        ...this.s.widenings.map((each) => each.note),
+      ],
       lastEvidenceAt: latestOf(evidence),
     };
   }
