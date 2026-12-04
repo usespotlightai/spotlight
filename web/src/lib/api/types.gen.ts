@@ -2736,6 +2736,10 @@ export type ListeningPortRequestDto = {
    * The working directory of the process
    */
   cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, at most 120 characters
+   */
+  title?: string | null;
 };
 
 export type SandboxPortsRequestDto = {
@@ -2743,6 +2747,82 @@ export type SandboxPortsRequestDto = {
    * Every port that a process of the agent user listens on now, in full: a port left out is closed
    */
   ports: Array<ListeningPortRequestDto>;
+};
+
+export type KeptServerResponseDto = {
+  /**
+   * The TCP port it listened on
+   */
+  port: number;
+  /**
+   * The address it listened on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, or null
+   */
+  title: string | null;
+  /**
+   * What the agent called the server, or null
+   */
+  label: string | null;
+};
+
+export type SandboxServersResponseDto = {
+  /**
+   * Every server that a sandbox of the same task or chat kept, the most recently kept first
+   */
+  servers: Array<KeptServerResponseDto>;
+};
+
+export type KeptServerRequestDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, at most 120 characters
+   */
+  title?: string | null;
+  /**
+   * What the agent called the server, at most 60 characters
+   */
+  label?: string | null;
+};
+
+export type SandboxServersRequestDto = {
+  /**
+   * Every server the sandbox keeps, the most recently kept first. A server of this sandbox that is left out stays kept. A server that another sandbox of the same task or chat kept goes.
+   */
+  servers: Array<KeptServerRequestDto>;
 };
 
 export type RunAttachmentResponseDto = {
@@ -4546,6 +4626,18 @@ export type TaskServerResponseDto = {
    * The working directory of the process
    */
   cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, or null
+   */
+  title: string | null;
+  /**
+   * What the agent called the server, or null
+   */
+  label: string | null;
+  /**
+   * running while it listens; stopped when the sandbox kept it but it does not listen now
+   */
+  state: 'running' | 'stopped';
 };
 
 export type TaskRunResponseDto = {
@@ -5032,6 +5124,24 @@ export type ServerForwardResponseDto = {
    * The port of the server
    */
   port: number;
+};
+
+export type StartServerRequestDto = {
+  /**
+   * The task whose sandbox kept the server
+   */
+  task: string;
+  /**
+   * The port the kept server listened on
+   */
+  port: number;
+};
+
+export type ServerStartResponseDto = {
+  /**
+   * started when the sandbox ran the server’s command again; running when it already listened; opening when the task’s sandbox is still opening, so ask again in a few seconds
+   */
+  outcome: 'started' | 'running' | 'opening';
 };
 
 export type SetupStepResponseDto = {
@@ -18345,6 +18455,62 @@ export type ReportSandboxPortsResponses = {
 
 export type ReportSandboxPortsResponse = ReportSandboxPortsResponses[keyof ReportSandboxPortsResponses];
 
+export type ListSandboxKeptServersData = {
+  body?: never;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/servers';
+};
+
+export type ListSandboxKeptServersErrors = {
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+};
+
+export type ListSandboxKeptServersResponses = {
+  200: SandboxServersResponseDto;
+};
+
+export type ListSandboxKeptServersResponse = ListSandboxKeptServersResponses[keyof ListSandboxKeptServersResponses];
+
+export type KeepSandboxServersData = {
+  body: SandboxServersRequestDto;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/servers';
+};
+
+export type KeepSandboxServersErrors = {
+  /**
+   * The list of servers is malformed
+   */
+  400: unknown;
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+  /**
+   * The sandbox works for no task or chat, so it keeps no servers
+   */
+  409: unknown;
+  /**
+   * A port is outside 1 to 65535, a label is too long, or the list is too long
+   */
+  422: unknown;
+};
+
+export type KeepSandboxServersResponses = {
+  204: void;
+};
+
+export type KeepSandboxServersResponse = KeepSandboxServersResponses[keyof KeepSandboxServersResponses];
+
 export type PendingMessagesData = {
   body?: never;
   path: {
@@ -20602,6 +20768,42 @@ export type ForwardServerResponses = {
 };
 
 export type ForwardServerResponse = ForwardServerResponses[keyof ForwardServerResponses];
+
+export type StartServerData = {
+  body: StartServerRequestDto;
+  path?: never;
+  query?: never;
+  url: '/server-starts';
+};
+
+export type StartServerErrors = {
+  /**
+   * No task, or the port is not a whole number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task that the caller may start a server of, or its sandbox kept no server on the port
+   */
+  404: unknown;
+  /**
+   * The sandbox of the task is not running, or the server did not start
+   */
+  409: unknown;
+};
+
+export type StartServerResponses = {
+  201: ServerStartResponseDto;
+};
+
+export type StartServerResponse = StartServerResponses[keyof StartServerResponses];
 
 export type ReadOnboardingData = {
   body?: never;

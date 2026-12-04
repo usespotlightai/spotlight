@@ -289,8 +289,24 @@ var toolsCallHelp = help.Command{
 	Docs: docs + "#spotlight-tools-call",
 }
 
+var showHelp = help.Command{
+	Path:    "show",
+	Summary: "Show a server you started on the task, so that a person can open it.",
+	Usage:   []string{"spotlight show <port> [label]"},
+	Notes: []string{
+		"Start the server first and leave it running. It stays up after your turn ends.",
+		"Servers that still listen when your turn ends show on the task without this command. Use it to give a server a label, or to show it while you still work.",
+		"A person can start a server again from the task when it stops. Spotlight runs the same command in the same folder, without the run's secrets.",
+	},
+	Examples: []help.Example{
+		{Command: `spotlight show 5173 "Web app"`},
+		{Command: "spotlight show 8000"},
+	},
+	Docs: docs + "#spotlight-show",
+}
+
 var Commands = []help.Command{
-	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, hookHelp,
+	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, showHelp, hookHelp,
 	candidateHelp, causeHelp, decideHelp, submitHelp, toolsHelp, toolsSearchHelp, toolsDescribeHelp, toolsCallHelp,
 	maintenanceHelp, maintenanceCheckHelp,
 }

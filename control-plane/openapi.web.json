@@ -4797,6 +4797,53 @@
         ]
       }
     },
+    "/server-starts": {
+      "post": {
+        "operationId": "startServer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartServerRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStartResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No task, or the port is not a whole number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task that the caller may start a server of, or its sandbox kept no server on the port"
+          },
+          "409": {
+            "description": "The sandbox of the task is not running, or the server did not start"
+          }
+        },
+        "summary": "Start a server that the sandbox of a task kept, with the same command in the same folder, without the run’s secrets",
+        "tags": [
+          "server-starts"
+        ]
+      }
+    },
     "/teams/{teamId}/configuration/onboarding": {
       "get": {
         "operationId": "readOnboarding",
@@ -14086,6 +14133,27 @@
             "type": "string",
             "example": "/workspace/app",
             "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, or null"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, or null"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped"
+            ],
+            "example": "running",
+            "description": "running while it listens; stopped when the sandbox kept it but it does not listen now"
           }
         },
         "required": [
@@ -14093,7 +14161,10 @@
           "address",
           "process",
           "command",
-          "cwd"
+          "cwd",
+          "title",
+          "label",
+          "state"
         ]
       },
       "TaskRunResponseDto": {
@@ -15306,6 +15377,43 @@
           "sandboxId",
           "holder",
           "port"
+        ]
+      },
+      "StartServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "example": "4f1d2b9e-7c3a-4e8b-a6d5-0b9c8e7f6a51",
+            "description": "The task whose sandbox kept the server"
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port the kept server listened on"
+          }
+        },
+        "required": [
+          "task",
+          "port"
+        ]
+      },
+      "ServerStartResponseDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "started",
+              "running",
+              "opening"
+            ],
+            "example": "started",
+            "description": "started when the sandbox ran the server’s command again; running when it already listened; opening when the task’s sandbox is still opening, so ask again in a few seconds"
+          }
+        },
+        "required": [
+          "outcome"
         ]
       },
       "SetupStepResponseDto": {

@@ -96,12 +96,28 @@ type Options struct {
 	SettleQuiet    time.Duration
 	Sandbox        ArchivingSandbox
 	WorkingCopy    *HostWorkingCopy
+	Servers        ServerShower
+}
+
+type ServerShower interface {
+	Show(ctx context.Context, asked protocol.ShowRequest) (protocol.KeptServer, error)
+	Kept(ctx context.Context) []KeptServer
+}
+
+type KeptServer struct {
+	protocol.KeptServer
+	Listening bool
 }
 
 type Sandbox struct {
-	space *workspace.Workspace
-	kept  *kept
-	setUp setUps
+	space        *workspace.Workspace
+	kept         *kept
+	setUp        setUps
+	runVariables []string
+}
+
+func (s *Sandbox) RunVariables() []string {
+	return s.runVariables
 }
 
 func Execute(ctx context.Context, run protocol.Run, opts Options) error {
@@ -133,6 +149,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 
 	secrets, err := opts.sandboxEnv(ctx, run)
+	s.runVariables = slices.Sorted(maps.Keys(secrets.values))
 	if RunLost(err) {
 		log.Info("the run is no longer leased by this runner, so it does not start", "error", err)
 		return errors.Join(err, lifecycle.advance(LostLease(err)))
@@ -327,6 +344,16 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 		channel.Attachments(attaching(opts.Journal, opts.Transport, run.ID))
 	}
 
+	if opts.Servers != nil && !replays(run) && !searches(run) && !assists(run) {
+		channel.Servers(func(ctx context.Context, asked protocol.ShowRequest) (json.RawMessage, error) {
+			shown, err := opts.Servers.Show(ctx, asked)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(shown)
+		})
+	}
+
 	channel.Traces(func(ctx context.Context, taskID string) (json.RawMessage, error) {
 		return opts.Journal.Trace(ctx, run.ID, taskID)
 	})
@@ -490,6 +517,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	env := secrets.overlay(granted(protocol.WithoutShadowedHarnessKeys(run.Spec.Command.Env, os.Getenv), channel, state, telemetry.URL, usesAPI(run.Spec, opts.ControlPlane)))
 	maps.Copy(env, opts.ProxyEnv)
+	s.runVariables = runVariables(env, os.Getenv)
 
 	harness, err := startHarness(ctx, run.Spec.Command.Protocol, acp.Options{
 		Executable:  run.Spec.Command.Executable,
@@ -565,8 +593,9 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 				log.Warn("could not keep the list of background tasks that stopped", "error", err)
 			}
 		},
-		lost: space.TakeLostBackground(),
-		log:  log,
+		lost:    space.TakeLostBackground(),
+		servers: keptFor(ctx, run, opts.Servers),
+		log:     log,
 	}
 	journal.record(ctx, protocol.HarnessEvent(protocol.EventHarnessConnected, protocol.HarnessConnected{
 		Protocol: harness.Protocol(),
@@ -1446,6 +1475,17 @@ func usesAPI(spec protocol.Spec, controlPlane string) map[string]string {
 	}
 
 	return map[string]string{APIURLVar: controlPlane, APITokenVar: protocol.SpotlightAPIStandIn}
+}
+
+func runVariables(env map[string]string, inherited func(string) string) []string {
+	var names []string
+	for name, value := range env {
+		if inherited(name) != value {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func granted(

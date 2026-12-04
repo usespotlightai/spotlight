@@ -32,4 +32,7 @@ const scriptOf = (command: readonly string[]): string | null => {
 export const serverLabel = (server: {
   readonly process: string;
   readonly command: readonly string[];
-}): string => scriptOf(server.command) ?? server.process;
+  readonly title?: string | null;
+  readonly label?: string | null;
+}): string =>
+  server.title ?? server.label ?? scriptOf(server.command) ?? server.process;

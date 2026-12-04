@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,18 +16,22 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/ports"
 )
 
-const scanTimeout = 10 * time.Second
+const asAgentTimeout = 10 * time.Second
+
+func agentScanner() ports.Scanner {
+	return ports.Scanner{
+		Root:     "/proc",
+		UID:      uint32(os.Getuid()),
+		Excluded: []netip.AddrPort{netip.MustParseAddrPort(localproxy.Listen)},
+	}
+}
 
 func servePorts(args []string) error {
 	if len(args) != 0 {
 		return fmt.Errorf("usage: spotlight runner ports")
 	}
 
-	found, err := ports.Scanner{
-		Root:     "/proc",
-		UID:      uint32(os.Getuid()),
-		Excluded: []netip.AddrPort{netip.MustParseAddrPort(localproxy.Listen)},
-	}.Scan()
+	found, err := agentScanner().Scan()
 	if err != nil {
 		return err
 	}
@@ -34,29 +39,37 @@ func servePorts(args []string) error {
 	return json.NewEncoder(os.Stdout).Encode(found)
 }
 
-// scanAs reads the listening ports as the agent: the runner has no CAP_SYS_PTRACE,
-// so the kernel hides another user's /proc/<pid>/fd and cwd from it, even as root.
+func runAsAgent(ctx context.Context, user *account.User, in []byte, into any, subcommand string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	running, cancel := context.WithTimeout(ctx, asAgentTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(running, self, "runner", subcommand)
+	cmd.SysProcAttr = user.SysProcAttr()
+	cmd.Dir = "/"
+	if in != nil {
+		cmd.Stdin = bytes.NewReader(in)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("run %s as %s: %w", subcommand, user.Name, err)
+	}
+
+	if err := json.Unmarshal(out, into); err != nil {
+		return fmt.Errorf("read what %s found: %w", subcommand, err)
+	}
+	return nil
+}
+
 func scanAs(ctx context.Context, user *account.User) func() ([]protocol.SandboxPort, error) {
 	return func() ([]protocol.SandboxPort, error) {
-		self, err := os.Executable()
-		if err != nil {
-			return nil, err
-		}
-
-		scanning, cancel := context.WithTimeout(ctx, scanTimeout)
-		defer cancel()
-
-		cmd := exec.CommandContext(scanning, self, "runner", "ports")
-		cmd.SysProcAttr = user.SysProcAttr()
-		cmd.Dir = "/"
-		out, err := cmd.Output()
-		if err != nil {
-			return nil, fmt.Errorf("scan the listening ports as %s: %w", user.Name, err)
-		}
-
 		var found []protocol.SandboxPort
-		if err := json.Unmarshal(out, &found); err != nil {
-			return nil, fmt.Errorf("read the listening ports: %w", err)
+		if err := runAsAgent(ctx, user, nil, &found, "ports"); err != nil {
+			return nil, err
 		}
 		return found, nil
 	}

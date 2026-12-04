@@ -4,6 +4,8 @@ const MAX_TEXT = 512;
 
 const MAX_ARGUMENTS = 64;
 
+const MAX_TITLE = 120;
+
 const bounded = (field: string, value: string): string => {
   const trimmed = value.trim();
 
@@ -24,6 +26,7 @@ export class ListeningPort {
     readonly process: string,
     readonly command: readonly string[],
     readonly cwd: string,
+    readonly title: string | null,
   ) {}
 
   static isNumber(port: number): boolean {
@@ -47,6 +50,7 @@ export class ListeningPort {
     process: string;
     command: readonly string[];
     cwd: string;
+    title?: string | null;
   }): ListeningPort {
     ListeningPort.numberOf(input.port);
 
@@ -63,12 +67,23 @@ export class ListeningPort {
       throw new InvalidListeningPortError('address', 'is empty');
     }
 
+    const trimmed = input.title?.trim() ?? '';
+    const title = trimmed.length > 0 ? trimmed : null;
+
+    if (title !== null && Array.from(title).length > MAX_TITLE) {
+      throw new InvalidListeningPortError(
+        'title',
+        `is longer than ${MAX_TITLE} characters`,
+      );
+    }
+
     return new ListeningPort(
       input.port,
       address,
       bounded('process', input.process),
       input.command.map((each) => bounded('command', each)),
       bounded('cwd', input.cwd),
+      title,
     );
   }
 
@@ -78,6 +93,7 @@ export class ListeningPort {
       this.address === other.address &&
       this.process === other.process &&
       this.cwd === other.cwd &&
+      this.title === other.title &&
       this.command.length === other.command.length &&
       this.command.every((each, at) => each === other.command[at])
     );

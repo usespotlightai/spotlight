@@ -16,6 +16,7 @@ import {
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
+import { trustSystemCertificates } from './certificates';
 import { type Command, tabMenu } from './commands';
 import { withContextMenu } from './context-menu';
 import { saveDownloadsToDownloads } from './downloads';
@@ -70,6 +71,8 @@ let pendingPage: string | null = null;
 const browserSignIn = new BrowserSignIn();
 
 const APP_ID = 'ai.usespotlight.desktop';
+
+trustSystemCertificates();
 
 app.setPath('userData', join(app.getPath('appData'), APP_ID));
 

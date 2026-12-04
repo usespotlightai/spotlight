@@ -25,6 +25,16 @@ export class ListeningPortRequestDto {
     description: 'The working directory of the process',
   })
   readonly cwd!: string;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    example: 'Vite App',
+    description:
+      'The <title> of the HTML page the server serves at /, at most 120 characters',
+  })
+  readonly title?: string | null;
 }
 
 export class SandboxPortsRequestDto {
@@ -34,4 +44,24 @@ export class SandboxPortsRequestDto {
       'Every port that a process of the agent user listens on now, in full: a port left out is closed',
   })
   readonly ports!: ListeningPortRequestDto[];
+}
+
+export class KeptServerRequestDto extends ListeningPortRequestDto {
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    type: String,
+    example: 'Web app',
+    description: 'What the agent called the server, at most 60 characters',
+  })
+  readonly label?: string | null;
+}
+
+export class SandboxServersRequestDto {
+  @ApiProperty({
+    type: [KeptServerRequestDto],
+    description:
+      'Every server the sandbox keeps, the most recently kept first. A server of this sandbox that is left out stays kept. A server that another sandbox of the same task or chat kept goes.',
+  })
+  readonly servers!: KeptServerRequestDto[];
 }

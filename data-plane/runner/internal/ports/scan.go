@@ -33,12 +33,31 @@ type socket struct {
 }
 
 type process struct {
+	pid     int
 	name    string
 	command []string
 	cwd     string
 }
 
+type Listener struct {
+	Port protocol.SandboxPort
+	PID  int
+}
+
 func (s Scanner) Scan() ([]protocol.SandboxPort, error) {
+	listeners, err := s.Listeners()
+	if err != nil {
+		return nil, err
+	}
+
+	found := make([]protocol.SandboxPort, 0, len(listeners))
+	for _, each := range listeners {
+		found = append(found, each.Port)
+	}
+	return found, nil
+}
+
+func (s Scanner) Listeners() ([]Listener, error) {
 	var sockets []socket
 	for _, table := range []struct {
 		name string
@@ -51,7 +70,7 @@ func (s Scanner) Scan() ([]protocol.SandboxPort, error) {
 		sockets = append(sockets, found...)
 	}
 	if len(sockets) == 0 {
-		return []protocol.SandboxPort{}, nil
+		return []Listener{}, nil
 	}
 
 	owners, err := s.owners()
@@ -59,7 +78,7 @@ func (s Scanner) Scan() ([]protocol.SandboxPort, error) {
 		return nil, err
 	}
 
-	byPort := map[int]protocol.SandboxPort{}
+	byPort := map[int]Listener{}
 	fromV4 := map[int]bool{}
 	for _, each := range sockets {
 		owner, ok := owners[each.inode]
@@ -69,21 +88,24 @@ func (s Scanner) Scan() ([]protocol.SandboxPort, error) {
 		if _, seen := byPort[each.port]; seen && (fromV4[each.port] || !each.v4) {
 			continue
 		}
-		byPort[each.port] = protocol.SandboxPort{
-			Port:    each.port,
-			Address: each.addr.String(),
-			Process: owner.name,
-			Command: owner.command,
-			Cwd:     owner.cwd,
+		byPort[each.port] = Listener{
+			Port: protocol.SandboxPort{
+				Port:    each.port,
+				Address: each.addr.String(),
+				Process: owner.name,
+				Command: owner.command,
+				Cwd:     owner.cwd,
+			},
+			PID: owner.pid,
 		}
 		fromV4[each.port] = each.v4
 	}
 
-	found := make([]protocol.SandboxPort, 0, len(byPort))
+	found := make([]Listener, 0, len(byPort))
 	for _, each := range byPort {
 		found = append(found, each)
 	}
-	slices.SortFunc(found, func(a, b protocol.SandboxPort) int { return a.Port - b.Port })
+	slices.SortFunc(found, func(a, b Listener) int { return a.Port.Port - b.Port.Port })
 	return found, nil
 }
 
@@ -165,7 +187,8 @@ func (s Scanner) owners() (map[string]process, error) {
 
 	owners := map[string]process{}
 	for _, entry := range entries {
-		if _, err := strconv.Atoi(entry.Name()); err != nil || !entry.IsDir() {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil || !entry.IsDir() {
 			continue
 		}
 		dir := filepath.Join(s.Root, entry.Name())
@@ -178,6 +201,7 @@ func (s Scanner) owners() (map[string]process, error) {
 			continue
 		}
 		owner := describe(dir)
+		owner.pid = pid
 		for _, inode := range inodes {
 			if _, taken := owners[inode]; !taken {
 				owners[inode] = owner

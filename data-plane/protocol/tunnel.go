@@ -8,6 +8,7 @@ type TunnelStream struct {
 	Stream    string `json:"stream"`
 	SandboxID string `json:"sandboxId"`
 	Port      int    `json:"port,omitempty"`
+	Start     bool   `json:"start,omitempty"`
 }
 
 const MaxPort = 65535

@@ -123,12 +123,19 @@ func dialCommand(port int) []string {
 	return []string{"spotlight", "runner", "dial", strconv.Itoa(port)}
 }
 
+func startCommand(port int) []string {
+	return []string{"spotlight", "runner", "start", strconv.Itoa(port)}
+}
+
 func sandboxCommand(asked protocol.TunnelStream) ([]string, error) {
 	if !asked.Forwards() {
 		return sshCommand, nil
 	}
 	if asked.Port < 1 || asked.Port > protocol.MaxPort {
 		return nil, fmt.Errorf("%w: %d", ErrBadPort, asked.Port)
+	}
+	if asked.Start {
+		return startCommand(asked.Port), nil
 	}
 	return dialCommand(asked.Port), nil
 }

@@ -34,12 +34,12 @@ export class ListTaskServersHandler implements QueryHandlerPort<
         return null;
       }
 
-      const listening = await this.servers.listeningIn(
+      const servers = await this.servers.serversIn(
         team.workspaceId.value,
         WorkRequesters.taskWorkingCopyKey(taskId),
       );
 
-      return listening.map((each) => ({ ...each }));
+      return servers.map((each) => ({ ...each }));
     } catch (error) {
       rethrowAsApplicationError(error);
     }

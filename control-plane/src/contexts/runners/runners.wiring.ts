@@ -48,6 +48,7 @@ import { DeleteRunnerTrustHandler } from '@runners/application/commands/handlers
 import { DeleteWorkspaceRunnersHandler } from '@runners/application/commands/handlers/delete-workspace-runners.handler';
 import { DeregisterHostHandler } from '@runners/application/commands/handlers/deregister-host.handler';
 import { HostHeartbeatHandler } from '@runners/application/commands/handlers/host-heartbeat.handler';
+import { KeepSandboxServersHandler } from '@runners/application/commands/handlers/keep-sandbox-servers.handler';
 import { OpenSandboxHandler } from '@runners/application/commands/handlers/open-sandbox.handler';
 import { RegisterRunnerHandler } from '@runners/application/commands/handlers/register-runner.handler';
 import { ReportSandboxPortsHandler } from '@runners/application/commands/handlers/report-sandbox-ports.handler';
@@ -79,6 +80,7 @@ import {
 } from '@runners/application/commands/runner-resource.commands';
 import {
   OpenSandboxCommand,
+  KeepSandboxServersCommand,
   ReportSandboxPortsCommand,
 } from '@runners/application/commands/sandbox.commands';
 import { RUNNERS_EVENT_MAPPERS } from '@runners/application/integration-events/runners.event-mappers';
@@ -153,6 +155,7 @@ import { ListEgressResourcesHandler } from '@runners/application/queries/handler
 import { ListRunnerPoolResourcesHandler } from '@runners/application/queries/handlers/list-runner-pool-resources.handler';
 import { ListRunnerTrustResourcesHandler } from '@runners/application/queries/handlers/list-runner-trust-resources.handler';
 import { ListRunnersHandler } from '@runners/application/queries/handlers/list-runners.handler';
+import { ListSandboxKeptServersHandler } from '@runners/application/queries/handlers/list-sandbox-kept-servers.handler';
 import { ListWorkspaceRunnersResourcesHandler } from '@runners/application/queries/handlers/list-workspace-runners-resources.handler';
 import { ReadEgressHandler } from '@runners/application/queries/handlers/read-egress.handler';
 import { ReadRunnerPoolHandler } from '@runners/application/queries/handlers/read-runner-pool.handler';
@@ -173,6 +176,7 @@ import {
   ReadRunnerTrustQuery,
   ReadWorkspaceRunnersQuery,
 } from '@runners/application/queries/runner-resource.queries';
+import { ListSandboxKeptServersQuery } from '@runners/application/queries/sandbox-servers.queries';
 import { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/delete-runners-of-deleted-workspace.service';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import { HostOutageLookup } from '@runners/application/services/host-outages.service';
@@ -191,12 +195,14 @@ import { RunnerTokens } from '@runners/application/services/runner-tokens.servic
 import { Runners } from '@runners/application/services/runners.service';
 import { SandboxEditors } from '@runners/application/services/sandbox-editors.service';
 import { SandboxForwards } from '@runners/application/services/sandbox-forwards.service';
+import { SandboxRetirement } from '@runners/application/services/sandbox-retirement.service';
 import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import { WarmSandboxes } from '@runners/application/services/warm-sandboxes.service';
 import { WatchHostOutages } from '@runners/application/services/watch-host-outages.service';
 import { WorkingCopyStores } from '@runners/application/services/working-copy-stores.service';
 import { WorkspaceEgressRunners } from '@runners/application/services/workspace-egress-runners.service';
+import type { KeptServersRepository } from '@runners/domain/repositories/kept-servers.repository';
 import type { SandboxPortsRepository } from '@runners/domain/repositories/sandbox-ports.repository';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
 import { EgressReference } from '@runners/domain/value-objects/egress-reference.vo';
@@ -214,6 +220,7 @@ import { DrizzleRunnerReader } from '@runners/infrastructure/persistence/drizzle
 import { DrizzleSandboxPlacements } from '@runners/infrastructure/persistence/drizzle/readers/sandbox-placements.reader';
 import { DrizzleEgressRepository } from '@runners/infrastructure/persistence/drizzle/repositories/egress.repository';
 import { DrizzleHostOutageRepository } from '@runners/infrastructure/persistence/drizzle/repositories/host-outage.repository';
+import { DrizzleKeptServersRepository } from '@runners/infrastructure/persistence/drizzle/repositories/kept-servers.repository';
 import { DrizzleRunnerHostRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-host.repository';
 import { DrizzleRunnerPoolRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-pool.repository';
 import { DrizzleRunnerTrustRepository } from '@runners/infrastructure/persistence/drizzle/repositories/runner-trust.repository';
@@ -238,6 +245,7 @@ import { RunnerPoolResourceController } from '@runners/presentation/http/control
 import { RunnerRegistrationController } from '@runners/presentation/http/controllers/runner-registration.controller';
 import { RunnerTrustResourceController } from '@runners/presentation/http/controllers/runner-trust-resource.controller';
 import { SandboxPortsController } from '@runners/presentation/http/controllers/sandbox-ports.controller';
+import { SandboxServersController } from '@runners/presentation/http/controllers/sandbox-servers.controller';
 import { WorkspaceRunnersResourceController } from '@runners/presentation/http/controllers/workspace-runners-resource.controller';
 import { RunnerGuard } from '@runners/presentation/http/guards/runner.guard';
 import { RUNNERS_CHANGE_NOTICES } from '@runners/presentation/live/runners.change-notices';
@@ -326,6 +334,7 @@ export const RUNNERS_CONTROLLERS: readonly Type[] = [
   WorkspaceRunnersResourceController,
   AdminPlatformPoolController,
   SandboxPortsController,
+  SandboxServersController,
 ];
 
 export const RUNNERS_PROVIDERS: readonly Provider[] = [
@@ -611,7 +620,12 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   { provide: SANDBOXES, useExisting: Sandboxes },
   { provide: ATTACHED_SANDBOXES, useExisting: Sandboxes },
   { provide: SANDBOX_UPKEEP, useExisting: Sandboxes },
-  { provide: SANDBOX_RETIREMENT, useExisting: Sandboxes },
+  {
+    provide: SANDBOX_RETIREMENT,
+    inject: [Sandboxes, SandboxServers],
+    useFactory: (sandboxes: Sandboxes, servers: SandboxServers) =>
+      new SandboxRetirement(sandboxes, servers),
+  },
   {
     provide: WARM_SANDBOXES,
     inject: [DrizzleSandboxRepository, ID_GENERATOR, LOGGER],
@@ -690,12 +704,29 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       SANDBOXES,
       DrizzleSandboxRepository,
       DrizzleSandboxPortsRepository,
+      DrizzleKeptServersRepository,
+      ATTACHED_SANDBOXES,
+      SANDBOX_TUNNELS,
+      CLOCK,
     ],
     useFactory: (
       authenticated: SandboxesPort,
       sandboxes: SandboxRepository,
       reports: SandboxPortsRepository,
-    ) => new SandboxServers(authenticated, sandboxes, reports),
+      kept: KeptServersRepository,
+      attached: AttachedSandboxesPort,
+      tunnels: SandboxTunnelsPort,
+      clock: ClockPort,
+    ) =>
+      new SandboxServers(
+        authenticated,
+        sandboxes,
+        reports,
+        kept,
+        attached,
+        tunnels,
+        clock,
+      ),
   },
   { provide: SANDBOX_SERVERS, useExisting: SandboxServers },
   {
@@ -940,6 +971,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   DrizzleHostOutageRepository,
   DrizzleSandboxRepository,
   DrizzleSandboxPortsRepository,
+  DrizzleKeptServersRepository,
   DrizzleSandboxPlacements,
 
   {
@@ -1016,6 +1048,14 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(ReportSandboxPortsCommand, ReportSandboxPortsHandler, [
     SandboxServers,
   ]),
+  ...bindCommandHandler(KeepSandboxServersCommand, KeepSandboxServersHandler, [
+    SandboxServers,
+  ]),
+  ...bindQueryHandler(
+    ListSandboxKeptServersQuery,
+    ListSandboxKeptServersHandler,
+    [SandboxServers],
+  ),
   ...bindCommandHandler(DeregisterHostCommand, DeregisterHostHandler, [
     RUNNER_AUTHENTICATOR,
     DrizzleRunnerHostRepository,

@@ -377,6 +377,7 @@ export interface ListeningPortRecord {
   readonly process: string;
   readonly command: readonly string[];
   readonly cwd: string;
+  readonly title?: string | null;
 }
 
 export const sandboxPorts = pgTable('sandbox_ports', {
@@ -385,3 +386,24 @@ export const sandboxPorts = pgTable('sandbox_ports', {
   ports: jsonb('ports').$type<ListeningPortRecord[]>().notNull(),
   version: integer('version').notNull().default(0),
 });
+
+export interface KeptServerRecord extends ListeningPortRecord {
+  readonly label: string | null;
+  readonly sandboxId: string;
+}
+
+export const keptServers = pgTable(
+  'kept_servers',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    sandboxKey: text('sandbox_key').notNull(),
+    servers: jsonb('servers').$type<KeptServerRecord[]>().notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({
+      name: 'kept_servers_pkey',
+      columns: [table.workspaceId, table.sandboxKey],
+    }),
+  ],
+);

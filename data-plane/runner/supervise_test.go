@@ -21,6 +21,7 @@ import (
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
 	"usespotlight.ai/data-plane/runner/internal/config"
+	"usespotlight.ai/data-plane/runner/internal/keptservers"
 	"usespotlight.ai/data-plane/runner/internal/session"
 )
 
@@ -91,7 +92,7 @@ func TestStopsTheAgentsProcessesBeforeTheRunIsComplete(t *testing.T) {
 	var order []string
 	journal := stoppingFirst{
 		Journal: completing{done: func() { order = append(order, "complete") }},
-		stop:    func() { order = append(order, "stop") },
+		stop:    func(context.Context) { order = append(order, "stop") },
 	}
 
 	if err := journal.Complete(context.Background(), "run_1", protocol.Completion{}); err != nil {
@@ -194,6 +195,7 @@ type sandboxPlane struct {
 	server   *httptest.Server
 	calls    []string
 	uploaded []byte
+	kept     []protocol.KeptServer
 }
 
 func (p *sandboxPlane) serve(w http.ResponseWriter, r *http.Request) {
@@ -202,8 +204,14 @@ func (p *sandboxPlane) serve(w http.ResponseWriter, r *http.Request) {
 	p.calls = append(p.calls, r.Method+" "+r.URL.Path)
 
 	switch {
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/servers"):
+		_ = json.NewEncoder(w).Encode(protocol.KeptServers{Servers: p.kept})
 	case r.Method == http.MethodGet:
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/servers"):
+		var kept protocol.KeptServers
+		_ = json.NewDecoder(r.Body).Decode(&kept)
+		p.kept = kept.Servers
 	case r.Method == http.MethodPut:
 		p.uploaded, _ = io.ReadAll(r.Body)
 	case strings.HasSuffix(r.URL.Path, "/complete"):
@@ -259,5 +267,32 @@ func TestASandboxWithNoRunRestoresWaitsAndArchivesItsEditsWhenItDrains(t *testin
 	}
 	if got := plane.called(); !slices.Equal(got, want) {
 		t.Errorf("called %v, want %v", got, want)
+	}
+}
+
+func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
+	vite := protocol.KeptServer{
+		SandboxPort: protocol.SandboxPort{Port: 5173, Address: "127.0.0.1", Process: "node", Command: []string{"node", "vite"}, Cwd: "/workspace"},
+		Label:       "Web app",
+	}
+	plane := &sandboxPlane{kept: []protocol.KeptServer{vite}}
+	plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+	t.Cleanup(plane.server.Close)
+
+	store := &keptservers.Store{Path: filepath.Join(t.TempDir(), "kept-servers.json")}
+	r := runner{
+		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+		log:     quiet,
+		sandbox: new(session.Sandbox),
+		servers: store,
+	}
+	r.openSandbox(context.Background(), protocol.Assignment{SandboxID: "sandbox_a", SandboxToken: "sandbox-token"}, quiet)
+
+	found, ok, err := store.Find(5173)
+	if err != nil || !ok || found.Label != "Web app" || !slices.Equal(found.Command, vite.Command) {
+		t.Fatalf("kept %+v %v %v", found, ok, err)
+	}
+	if !slices.Contains(plane.called(), "PUT /api/sandboxes/sandbox_a/servers") {
+		t.Errorf("did not record the kept servers: %v", plane.called())
 	}
 }

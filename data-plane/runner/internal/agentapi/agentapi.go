@@ -31,6 +31,8 @@ type Historian func(ctx context.Context, request protocol.HistoryRequest) (json.
 
 type Recaller func(ctx context.Context, request protocol.RecallRequest) (json.RawMessage, error)
 
+type Shower func(ctx context.Context, asked protocol.ShowRequest) (json.RawMessage, error)
+
 type Rememberer func(ctx context.Context, remembered protocol.RememberRequest) (json.RawMessage, error)
 
 type Forgetter func(ctx context.Context, forgotten protocol.ForgetRequest) (json.RawMessage, error)
@@ -81,6 +83,7 @@ type Server struct {
 	history   Historian
 	recall    Recaller
 	remember  Rememberer
+	show      Shower
 	forget    Forgetter
 	touched   Toucher
 	propose   Proposer
@@ -159,6 +162,10 @@ func (s *Server) Histories(history Historian) {
 func (s *Server) Memories(recall Recaller, remember Rememberer) {
 	s.recall = recall
 	s.remember = remember
+}
+
+func (s *Server) Servers(show Shower) {
+	s.show = show
 }
 
 func (s *Server) Forgetting(forget Forgetter) {
@@ -295,6 +302,11 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	if path.Clean(request.URL.Path) == protocol.AgentAPIForgetPath {
 		s.forgotten(writer, request)
+		return
+	}
+
+	if path.Clean(request.URL.Path) == protocol.AgentAPIShowPath {
+		s.shown(writer, request)
 		return
 	}
 
@@ -608,6 +620,31 @@ func (s *Server) remembered(writer http.ResponseWriter, request *http.Request) {
 	}
 
 	s.answered(writer, func() (json.RawMessage, error) { return s.remember(request.Context(), remembered) })
+}
+
+func (s *Server) shown(writer http.ResponseWriter, request *http.Request) {
+	if s.show == nil {
+		fail(writer, http.StatusNotImplemented, "this run cannot show a server")
+		return
+	}
+
+	var asked protocol.ShowRequest
+	if err := json.NewDecoder(io.LimitReader(request.Body, maxInput)).Decode(&asked); err != nil {
+		fail(writer, http.StatusBadRequest, "unreadable server")
+		return
+	}
+
+	asked.Label = strings.TrimSpace(asked.Label)
+	switch {
+	case asked.Port < 1 || asked.Port > protocol.MaxPort:
+		fail(writer, http.StatusUnprocessableEntity, "name a port between 1 and 65535")
+		return
+	case len([]rune(asked.Label)) > protocol.MaxServerLabel:
+		fail(writer, http.StatusUnprocessableEntity, fmt.Sprintf("give a label of at most %d characters", protocol.MaxServerLabel))
+		return
+	}
+
+	s.answered(writer, func() (json.RawMessage, error) { return s.show(request.Context(), asked) })
 }
 
 func (s *Server) corrections(writer http.ResponseWriter, request *http.Request) {

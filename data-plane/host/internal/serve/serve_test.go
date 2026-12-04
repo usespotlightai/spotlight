@@ -1437,6 +1437,24 @@ func TestOpensADialToTheAskedPortInALiveSandboxForAForward(t *testing.T) {
 	}
 }
 
+func TestStartsAKeptServerOfTheAskedPortInALiveSandbox(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	opts := options(t)
+	tunnel := fakeTunnel{open: make(chan func(context.Context, protocol.TunnelStream) (io.ReadWriteCloser, error), 1)}
+	opts.Tunnel = tunnel
+	id := liveSandbox(t, engine, pool, opts)
+	open := <-tunnel.open
+
+	stream, err := open(context.Background(), protocol.TunnelStream{SandboxID: "sandbox_a", Port: 5173, Start: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Close()
+	if execs := engine.execsIn(id); len(execs) != 1 || !slices.Equal(execs[0], []string{"spotlight", "runner", "start", "5173"}) {
+		t.Errorf("ran %v", execs)
+	}
+}
+
 func TestOpensSSHInALiveSandboxForTheTunnelAndKeepsEditorServersOnAVolumeOfItsWorkspace(t *testing.T) {
 	engine, pool := harnessed(), newPool()
 	opts := options(t)

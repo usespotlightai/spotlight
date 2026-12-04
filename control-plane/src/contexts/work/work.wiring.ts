@@ -249,6 +249,7 @@ import { SendChatMessageHandler } from '@work/application/commands/handlers/send
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
+import { StartServerHandler } from '@work/application/commands/handlers/start-server.handler';
 import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
@@ -268,6 +269,7 @@ import { ResolveNoticeCommand } from '@work/application/commands/resolve-notice.
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import { StartServerCommand } from '@work/application/commands/start-server.command';
 import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
@@ -798,6 +800,7 @@ import { InboxController } from '@work/presentation/http/controllers/inbox.contr
 import { OnboardingController } from '@work/presentation/http/controllers/onboarding.controller';
 import { RunWorkController } from '@work/presentation/http/controllers/run-work.controller';
 import { ServerForwardController } from '@work/presentation/http/controllers/server-forward.controller';
+import { ServerStartController } from '@work/presentation/http/controllers/server-start.controller';
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
@@ -818,6 +821,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   ChatController,
   EditorConnectionController,
   ServerForwardController,
+  ServerStartController,
   OnboardingController,
 ];
 
@@ -2712,6 +2716,11 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(ForwardServerCommand, ForwardServerHandler, [
     WorkingCopyTargets,
     SANDBOX_FORWARDS,
+  ]),
+
+  ...bindCommandHandler(StartServerCommand, StartServerHandler, [
+    WorkingCopyTargets,
+    SANDBOX_SERVERS,
   ]),
 
   ...bindCommandHandler(ConnectEditorCommand, ConnectEditorHandler, [

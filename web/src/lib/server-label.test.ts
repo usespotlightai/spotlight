@@ -3,6 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { serverLabel } from '@/lib/server-label';
 
 describe('serverLabel', () => {
+  it('names the server by the title of its page first', () => {
+    expect(
+      serverLabel({
+        process: 'node',
+        command: ['node', 'vite'],
+        title: 'Widgets',
+        label: 'Web app',
+      }),
+    ).toBe('Widgets');
+  });
+
+  it('names the server by the label the agent gave it when its page has no title', () => {
+    expect(
+      serverLabel({
+        process: 'node',
+        command: ['node', 'vite'],
+        title: null,
+        label: 'Web app',
+      }),
+    ).toBe('Web app');
+  });
+
   it('names the script that an interpreter runs', () => {
     expect(
       serverLabel({
