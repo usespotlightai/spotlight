@@ -16,9 +16,15 @@ const setup = (
   }),
 ) => {
   let missed: MissedDelivery[] = [REVIEW];
+  let answered: MissedDelivery[] = [];
+  const held = new Set<string>();
   const deliveries = {
     integration: 'github',
     missed: () => missed,
+    answered: () => answered,
+    confirmed: vi.fn((each: MissedDelivery) => {
+      answered = answered.filter((other) => other.id !== each.id);
+    }),
     read: vi.fn(async (each: MissedDelivery) => ({
       headers: { 'x-github-delivery': each.id },
       body: { action: 'submitted' },
@@ -26,6 +32,7 @@ const setup = (
     })),
     recovered: vi.fn((each: MissedDelivery) => {
       missed = missed.filter((other) => other.id !== each.id);
+      answered = answered.filter((other) => other.id !== each.id);
     }),
   } satisfies MissedDeliveriesPort;
   const accepting = {
@@ -42,7 +49,22 @@ const setup = (
   } satisfies LoggerPort;
 
   return {
-    recovering: new RecoverMissedDeliveries(deliveries, accepting, logger),
+    recovering: new RecoverMissedDeliveries(
+      deliveries,
+      {
+        receivedAmong: vi.fn(
+          async (_integration, ids: readonly string[]) =>
+            new Set(ids.filter((id) => held.has(id))),
+        ),
+      },
+      accepting,
+      logger,
+    ),
+    answer: (...each: MissedDelivery[]) => {
+      missed = [];
+      answered = each;
+    },
+    hold: (id: string) => held.add(id),
     deliveries,
     accepting,
     logger,
@@ -102,5 +124,32 @@ describe('RecoverMissedDeliveries', () => {
       expect.objectContaining({ receipt: 'refused' }),
       'A missed delivery read from the provider log was not accepted',
     );
+  });
+  it('takes a delivery GitHub logged as answered that never arrived here, and confirms one that did', async () => {
+    const { recovering, deliveries, accepting, logger, answer, hold } = setup();
+    const merged = { id: 'closed-370', attempt: '9' };
+    const opened = { id: 'opened-373', attempt: '8' };
+    answer(opened, merged);
+    hold('opened-373');
+
+    await recovering.recover();
+    await recovering.recover();
+
+    expect(deliveries.confirmed).toHaveBeenCalledExactlyOnceWith(opened);
+    expect(accepting.execute).toHaveBeenCalledOnce();
+    expect(deliveries.read).toHaveBeenCalledExactlyOnceWith(merged);
+    expect(deliveries.recovered).toHaveBeenCalledExactlyOnceWith(merged);
+    expect(logger.warn).toHaveBeenCalledOnce();
+  });
+
+  it('counts a delivery the receiver answers itself, such as a ping, as taken', async () => {
+    const { recovering, deliveries } = setup(async () => ({
+      kind: 'answered',
+      body: 'pong',
+    }));
+
+    await recovering.recover();
+
+    expect(deliveries.recovered).toHaveBeenCalledExactlyOnceWith(REVIEW);
   });
 });

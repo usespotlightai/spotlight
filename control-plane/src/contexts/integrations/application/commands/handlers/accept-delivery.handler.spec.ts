@@ -59,6 +59,7 @@ const accepting = (
       taken.push(delivery);
       return first;
     }),
+    receivedAmong: vi.fn(async () => new Set<string>()),
     claimCandidates: vi.fn(async () => []),
     current: vi.fn(async () => null),
     addressedTo: vi.fn(async () => []),

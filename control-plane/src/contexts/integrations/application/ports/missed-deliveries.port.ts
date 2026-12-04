@@ -12,6 +12,11 @@ export interface MissedDeliveriesPort {
 
   missed(): readonly MissedDelivery[];
 
+  // The deliveries the provider logged as answered, which may have reached another server at the same address.
+  answered(): readonly MissedDelivery[];
+
+  confirmed(missed: MissedDelivery): void;
+
   read(missed: MissedDelivery): Promise<Delivered>;
 
   recovered(missed: MissedDelivery): void;

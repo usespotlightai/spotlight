@@ -26,6 +26,9 @@ const OVERLAP_MS = 10 * 60_000;
 
 const HOUR_MS = 60 * 60_000;
 
+// An answered delivery is checked against the receiver this long after GitHub logged it.
+const ANSWERED_WITHIN_MS = HOUR_MS;
+
 const REDELIVERIES_METRIC = 'spotlight.github.hook_redeliveries';
 
 const OUTCOME = 'spotlight.github.redelivery.outcome';
@@ -57,6 +60,7 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
   readonly #seen = new Map<string, Date>();
   readonly #undelivered = new Map<string, HookDelivery>();
   readonly #recovered = new Map<string, Date>();
+  readonly #answered = new Map<string, MissedHookDelivery & { at: Date }>();
   #failures: Date[] = [];
 
   constructor(
@@ -101,16 +105,29 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
       .map((each) => ({ guid: each.guid, attemptId: each.latestAttemptId }));
   }
 
+  answered(): readonly MissedHookDelivery[] {
+    return [...this.#answered.values()]
+      .sort((one, other) => one.at.getTime() - other.at.getTime())
+      .map(({ guid, attemptId }) => ({ guid, attemptId }));
+  }
+
+  confirmed(guid: string): void {
+    this.#answered.delete(guid);
+  }
+
   requestOf(missed: MissedHookDelivery): Promise<HookDeliveryRequest> {
     return this.deliveries.requestOf(missed.attemptId);
   }
 
   recovered(guid: string): void {
     const delivery = this.#undelivered.get(guid);
+    const answered = this.#answered.get(guid);
+    const firstAt = delivery?.firstAt ?? answered?.at;
 
-    if (delivery) {
-      this.#recovered.set(guid, delivery.firstAt);
+    if (firstAt) {
+      this.#recovered.set(guid, firstAt);
       this.#undelivered.delete(guid);
+      this.#answered.delete(guid);
     }
   }
 
@@ -174,6 +191,18 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
 
       if (outcome === 'delivered') {
         this.#undelivered.delete(attempt.guid);
+
+        if (
+          attempt.deliveredAt.getTime() >=
+          now.getTime() - ANSWERED_WITHIN_MS
+        ) {
+          this.#answered.set(attempt.guid, {
+            guid: attempt.guid,
+            attemptId: attempt.id,
+            at: attempt.deliveredAt,
+          });
+        }
+
         continue;
       }
 
@@ -206,6 +235,12 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
     for (const [guid, each] of this.#undelivered) {
       if (each.isGone(now)) {
         this.#undelivered.delete(guid);
+      }
+    }
+
+    for (const [guid, each] of this.#answered) {
+      if (each.at.getTime() < now.getTime() - ANSWERED_WITHIN_MS) {
+        this.#answered.delete(guid);
       }
     }
 

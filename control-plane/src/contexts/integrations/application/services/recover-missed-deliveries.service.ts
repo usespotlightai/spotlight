@@ -4,6 +4,8 @@ import type {
   MissedDeliveriesPort,
   MissedDelivery,
 } from '@integrations/application/ports/missed-deliveries.port';
+import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
+import { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
@@ -21,6 +23,7 @@ export class RecoverMissedDeliveries {
 
   constructor(
     private readonly deliveries: MissedDeliveriesPort,
+    private readonly received: Pick<InboundDeliveryRepository, 'receivedAmong'>,
     private readonly accepting: CommandHandlerPort<
       AcceptDeliveryCommand,
       DeliveryReceipt
@@ -29,7 +32,7 @@ export class RecoverMissedDeliveries {
   ) {}
 
   async recover(): Promise<void> {
-    const missed = this.deliveries.missed();
+    const missed = [...this.deliveries.missed(), ...(await this.lost())];
 
     this.forgetAllBut(missed);
 
@@ -58,7 +61,7 @@ export class RecoverMissedDeliveries {
         ),
       );
 
-      if (receipt.kind === 'accepted') {
+      if (receipt.kind === 'accepted' || receipt.kind === 'answered') {
         this.deliveries.recovered(missed);
         this.#failures.delete(missed.id);
         this.logger.info(ids, 'Took a missed delivery from the provider log');
@@ -73,6 +76,39 @@ export class RecoverMissedDeliveries {
     } catch (error) {
       this.failed(missed, ids, because(error));
     }
+  }
+
+  // GitHub counts a delivery another server answered as delivered, so only the deliveries held here tell it apart.
+  private async lost(): Promise<readonly MissedDelivery[]> {
+    const answered = this.deliveries.answered();
+
+    if (answered.length === 0) {
+      return [];
+    }
+
+    const held = await this.received.receivedAmong(
+      IntegrationKey.of(this.deliveries.integration),
+      answered.map((each) => each.id),
+    );
+    const lost = answered.filter((each) => {
+      if (held.has(each.id)) {
+        this.deliveries.confirmed(each);
+      }
+
+      return !held.has(each.id);
+    });
+
+    if (lost.length > 0) {
+      this.logger.warn(
+        {
+          integration: this.deliveries.integration,
+          deliveryIds: lost.map((each) => each.id),
+        },
+        'The provider logged deliveries as answered that never arrived here',
+      );
+    }
+
+    return lost;
   }
 
   private failed(
