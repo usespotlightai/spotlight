@@ -1402,6 +1402,26 @@ tools:
     ).toEqual(['actions.comment.request.body.variables.body']);
   });
 
+  it('checks what tells one call of a tool from another against the tool’s inputs', () => {
+    const keyed = (expression: string) =>
+      read(
+        PROVIDING.replace(
+          `    output: '\${{ capture.url }}'`,
+          `    output: '\${{ capture.url }}'\n    idempotency: '\${{ ${expression} }}'`,
+        ),
+      );
+    const kept = keyed('inputs.issue');
+    const misspelt = keyed('inputs.isue');
+
+    expect(kept.ok && kept.warnings).toEqual([]);
+    expect(
+      kept.ok && kept.readable.tools.get('comment')?.idempotency,
+    ).not.toBeNull();
+    expect(
+      misspelt.ok && misspelt.warnings.map((each) => dottedOf(each.field)),
+    ).toEqual(['tools.comment.idempotency']);
+  });
+
   it('rejects a tool whose action is not defined', () => {
     expect(
       complaining(

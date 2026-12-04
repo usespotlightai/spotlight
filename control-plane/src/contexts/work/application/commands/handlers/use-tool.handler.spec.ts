@@ -7,6 +7,7 @@ import type {
   RunRequesterContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -311,7 +312,9 @@ const using = (
     task?: Task;
     approval?: ApprovalNeeded | null;
     readOnly?: boolean;
-    failing?: boolean;
+    failing?: boolean | 'without-an-answer';
+    effectKey?: string;
+    effects?: InMemoryEffects;
     changedWhileCalling?: boolean;
     movedOnWhileCalling?: boolean;
     decision?: HookDecision;
@@ -447,16 +450,18 @@ const using = (
             personRule: over.personRule ?? null,
             defaultFor: (input) =>
               input.name === 'issue' ? 'ENG-12' : undefined,
+            effectKey: () => over.effectKey ?? null,
             call: async (inputs) => {
               if (over.movedOnWhileCalling) {
                 throw new LeaseLostError('run_1', 1);
               }
               called.push({ tool: tool.value, context, inputs });
-              if (over.failing) {
+              if (over.failing !== undefined && over.failing !== false) {
                 return {
                   outcome: 'failed',
                   failure: {
                     blocked: false,
+                    mayHaveTakenEffect: over.failing === 'without-an-answer',
                     reason: 'using linear.comment: down',
                   },
                 };
@@ -530,6 +535,7 @@ const using = (
             ]
           : []),
   );
+  const effects = over.effects ?? new InMemoryEffects();
   const handler = new UseToolHandler(
     runWorksOver(
       runLeasesOver(
@@ -559,6 +565,7 @@ const using = (
       purgeBefore: async () => 0,
     },
     { now: () => NOW, sleep: async () => {} },
+    effects,
   );
 
   const delivered = async () => {
@@ -589,6 +596,7 @@ const using = (
     hooked,
     recorded,
     delivered,
+    effects,
   };
 };
 
@@ -1376,6 +1384,116 @@ describe('UseToolHandler', () => {
         }),
       ).description,
     ).toContain('Needs a person’s approval');
+  });
+
+  describe('an effect on another service', () => {
+    const COMMENTED = {
+      output: 'https://linear.app/acme/issue/ENG-12#comment-1',
+      actingAs: null,
+    };
+
+    it('happens once in a run: the same call again answers what the first one did', async () => {
+      const { useTool, called } = using(claimed(['linear.comment']));
+
+      await useTool('linear.comment', { body: 'Fixed.' });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed.' }),
+      ).resolves.toEqual(COMMENTED);
+      expect(called).toHaveLength(1);
+    });
+
+    it('happens once across the attempts of a run', async () => {
+      const first = using(claimed(['linear.comment']));
+      await first.useTool('linear.comment', { body: 'Fixed.' });
+
+      const retried = using(claimed(['linear.comment']), {
+        effects: first.effects,
+      });
+
+      await expect(
+        retried.useTool('linear.comment', { body: 'Fixed.' }),
+      ).resolves.toEqual(COMMENTED);
+      expect(retried.called).toEqual([]);
+    });
+
+    it('happens again for other inputs, where the inputs tell one effect from another', async () => {
+      const { useTool, called } = using(claimed(['linear.comment']));
+
+      await useTool('linear.comment', { body: 'Fixed.' });
+      await useTool('linear.comment', { body: 'Fixed, and tested.' });
+
+      expect(called).toHaveLength(2);
+    });
+
+    it('refuses other inputs under a key the tool already used, and tells what it answered', async () => {
+      const { useTool, called } = using(claimed(['linear.comment']), {
+        effectKey: 'ENG-12',
+      });
+
+      await useTool('linear.comment', { body: 'Fixed.' });
+
+      await expect(
+        useTool('linear.comment', { body: 'Fixed, and tested.' }),
+      ).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining(
+          'https://linear.app/acme/issue/ENG-12#comment-1',
+        ) as unknown,
+      });
+      expect(called).toHaveLength(1);
+    });
+
+    it('may happen again after the service answered with an error', async () => {
+      const failing = using(claimed(['linear.comment']), { failing: true });
+      await expect(
+        failing.useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toThrow('down');
+
+      const retried = using(claimed(['linear.comment']), {
+        effects: failing.effects,
+      });
+
+      await expect(
+        retried.useTool('linear.comment', { body: 'Fixed.' }),
+      ).resolves.toEqual(COMMENTED);
+      expect(retried.called).toHaveLength(1);
+    });
+
+    it('never happens again after a call that got no answer, and says it may already have', async () => {
+      const failing = using(claimed(['linear.comment']), {
+        failing: 'without-an-answer',
+      });
+      await expect(
+        failing.useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toThrow('down');
+
+      const retried = using(claimed(['linear.comment']), {
+        effects: failing.effects,
+      });
+
+      await expect(
+        retried.useTool('linear.comment', { body: 'Fixed.' }),
+      ).rejects.toMatchObject({
+        kind: 'conflict',
+        message: expect.stringContaining(
+          'may already have taken effect',
+        ) as unknown,
+      });
+      expect(retried.called).toEqual([]);
+    });
+
+    it('is not kept for a tool that only reads', async () => {
+      const { useTool, called, effects } = using(claimed(['linear.comment']), {
+        readOnly: true,
+      });
+
+      await useTool('linear.comment', { body: 'Fixed.' });
+      await useTool('linear.comment', { body: 'Fixed.' });
+
+      expect(called).toHaveLength(2);
+      expect(effects.rows.size).toBe(0);
+    });
   });
 
   describe('hooks', () => {

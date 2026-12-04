@@ -14,6 +14,11 @@ export function SignInToContinue({ callbackURL }: SignInToContinueProps) {
         onClick={() => signIn.mutate()}
         disabled={signIn.isPending}
       />
+      {signIn.data === 'browser' && (
+        <p className="text-center text-muted-foreground text-sm">
+          Finish logging in in your browser. The app then opens again.
+        </p>
+      )}
     </div>
   );
 }

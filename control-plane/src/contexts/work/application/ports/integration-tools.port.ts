@@ -43,5 +43,6 @@ export interface ResolvedTool {
   readonly missing: ConnectionMissingDto | null;
   readonly personRule: PersonRule | null;
   defaultFor(input: ToolInput): unknown;
+  effectKey(inputs: ToolInputs): string | null;
   call(inputs: ToolInputs): Promise<ToolCallResultDto>;
 }

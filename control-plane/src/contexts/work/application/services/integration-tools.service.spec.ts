@@ -53,6 +53,7 @@ const resolving = (options: { movedOn?: boolean } = {}) => {
       missing: null,
       personRule: null,
       defaultFor: () => undefined,
+      effectKey: () => null,
       call: async () => {
         steps.push('called with its secrets injected');
         return { outcome: 'answered', output: 'commented' };

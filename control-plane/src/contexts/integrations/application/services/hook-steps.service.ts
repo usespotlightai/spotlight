@@ -13,9 +13,10 @@ import type {
   StepResult,
   WrittenStep,
 } from '@integrations/application/ports/hook-runtime.port';
-import type {
-  CallAttempt,
-  IntegrationRuntimePort,
+import {
+  type CallAttempt,
+  type IntegrationRuntimePort,
+  isToolOutput,
 } from '@integrations/application/ports/integration-runtime.port';
 import type {
   MeteredCallsPort,
@@ -28,7 +29,10 @@ import { hookStepTool } from '@integrations/application/services/hook-step-tools
 import { replayDenialOf } from '@integrations/application/services/replay-denials';
 import type { UnmeteredCalls } from '@integrations/application/services/unmetered-calls.service';
 import { InvalidToolInputsError } from '@integrations/domain/exceptions/invalid-tool-inputs.error';
-import { HookFailure } from '@integrations/domain/value-objects/hook-failure.vo';
+import {
+  HookFailure,
+  mayHaveTakenEffect,
+} from '@integrations/domain/value-objects/hook-failure.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
 import {
   type WaitingHookStep,
@@ -39,7 +43,12 @@ import type { IntegrationKey } from '@integrations/domain/value-objects/integrat
 import type { MeteredUsage } from '@integrations/domain/value-objects/metered-usage.vo';
 import { ToolInputs } from '@integrations/domain/value-objects/tool-inputs.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import {
+  performOnce,
+  type Settling,
+} from '@shared-kernel/application/services/perform-once';
 
 type CallStep = Extract<WrittenStep, { kind: 'call' }>;
 
@@ -75,6 +84,19 @@ const failureOf = (attempt: CallAttempt, hook: Hook): HookFailure | null => {
     : HookFailure.callFailed(attempt.fact);
 };
 
+const settlingOf = (attempt: CallAttempt): Settling => {
+  switch (attempt.kind) {
+    case 'answered':
+      return { kind: 'settles', stored: attempt.output };
+    case 'timed-out':
+      return { kind: 'stays-started' };
+    case 'failed':
+      return mayHaveTakenEffect(attempt.fact)
+        ? { kind: 'stays-started' }
+        : { kind: 'releases' };
+  }
+};
+
 const AFTER_USAGE_NOTE =
   'Its model cost is not in the run’s spend. The run’s usage was recorded before this step.';
 
@@ -91,6 +113,7 @@ export class HookSteps {
     private readonly unmetered: UnmeteredCalls,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
+    private readonly effects: EffectsPort,
   ) {}
 
   async take(request: StepRequest): Promise<StepResult> {
@@ -380,15 +403,55 @@ export class HookSteps {
     }
 
     const callAuth = await this.callAuth.of(task.teamId, resolved.integration);
-
-    return {
-      inputs: inputs.values,
-      integration: resolved.integration.key,
-      attempt: await resolved.attempt(
+    const attempting = () =>
+      resolved.attempt(
         inputs.values,
         callAuth,
         request.deadline.getTime() - this.clock.now().getTime(),
-      ),
-    };
+      );
+    const firing = request.instance.firing;
+
+    if (!firing || resolved.provided.readOnly) {
+      return {
+        inputs: inputs.values,
+        integration: resolved.integration.key,
+        attempt: await attempting(),
+      };
+    }
+
+    const performed = await performOnce(
+      this.effects,
+      {
+        scope: `hook-firing:${firing.value}`,
+        key: `step:${step.name.value}`,
+        request: inputs.values,
+      },
+      attempting,
+      settlingOf,
+    );
+
+    switch (performed.kind) {
+      case 'performed':
+        return {
+          inputs: inputs.values,
+          integration: resolved.integration.key,
+          attempt: performed.result,
+        };
+      case 'replayed':
+        return {
+          inputs: inputs.values,
+          integration: resolved.integration.key,
+          attempt: {
+            kind: 'answered',
+            output: isToolOutput(performed.stored) ? performed.stored : null,
+            usage: null,
+          },
+        };
+      case 'may-have-taken-effect':
+        return {
+          inputs: inputs.values,
+          failure: HookFailure.notCalledAgain(),
+        };
+    }
   }
 }

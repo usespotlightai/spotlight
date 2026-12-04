@@ -74,6 +74,10 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/insights/infrastructure/persistence/drizzle/ledgers/deletions.ledger.ts',
     ],
   },
+  effect: {
+    why: 'platform ledger of outside effects, so each happens at most once',
+    writers: ['platform/effects/drizzle-effects.ts'],
+  },
   event_delivery: {
     why: 'platform outbox bookkeeping of each delivery to a subscriber',
     writers: [

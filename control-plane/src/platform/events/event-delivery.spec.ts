@@ -1,3 +1,4 @@
+import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
 import {
   EventDelivery,
@@ -147,6 +148,8 @@ class FakeContext {
   }
 }
 
+const effectScope = new AsyncLocalEffectScope();
+
 const delivering = (
   handle: (event: unknown, record?: unknown) => Promise<void>,
   attempts = 0,
@@ -191,12 +194,25 @@ const delivering = (
     new CauseCarrier(),
     reports,
     partial<TelemetryPort>(telemetry),
+    effectScope,
   );
 
   return { delivery, context, logger, reports, telemetry };
 };
 
 describe('EventDelivery', () => {
+  it('runs a subscriber in the effect scope of its delivery, so an effect it has happens once however often the delivery runs', async () => {
+    const scopes: (string | null)[] = [];
+    const { delivery } = delivering(async () => {
+      scopes.push(effectScope.current());
+    });
+
+    await delivery.processDue('contexts');
+
+    expect(scopes).toEqual(['event:event_1:test.door']);
+    expect(effectScope.current()).toBeNull();
+  });
+
   it('records a delivery in the transaction that claimed it, after the subscriber handled it in a savepoint', async () => {
     const { delivery, context } = delivering(async () => undefined);
 
