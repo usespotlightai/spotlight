@@ -43,13 +43,13 @@ describe('RequestChangeJudging', () => {
     expect(stored?.referenceStacks).toEqual(['cs_1']);
   });
 
-  it('asks for each mark of a search’s pattern claim once, on the claim alone and against the same reference, with no guidance', async () => {
+  it('asks with the judging for each mark of a search’s pattern claim once, on the claim alone and against the same reference, with no guidance', async () => {
     const judgings = new InMemoryChangeJudgings();
     const requests = changeJudgingRequestsFor(judgings);
-    const { criteria: _criteria, ...asked } = requestOf('candidate_1');
+    const asked = { ...requestOf('candidate_1'), claim: 'It skips no step.' };
 
-    await requests.requestClaim({ ...asked, claim: 'It skips no step.' });
-    await requests.requestClaim({ ...asked, claim: 'It skips no step.' });
+    await requests.request(asked);
+    await requests.request(asked);
 
     const marks = await Promise.all(
       ([3, 4] as const).map((attempt) =>
@@ -68,7 +68,9 @@ describe('RequestChangeJudging', () => {
       [3, ['It skips no step.'], RunId.of('accepted_1'), false],
       [4, ['It skips no step.'], RunId.of('accepted_1'), false],
     ]);
-    expect(await judgings.of(RunId.of('candidate_1'), 1)).toBeNull();
+    expect(
+      (await judgings.of(RunId.of('candidate_1'), 1))?.criteria.claims,
+    ).toEqual(['It drains.']);
   });
 
   it('stores the pinned reference on a side-by-side judging', async () => {

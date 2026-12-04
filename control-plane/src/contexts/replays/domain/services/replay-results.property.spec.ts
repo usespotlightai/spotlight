@@ -120,6 +120,7 @@ const entriesOf = (
       secondJudging: null,
       judgeAgreed: null,
       claimShown: null,
+      claimMarking: false,
       checks: null,
       recheck: null,
       checksFlipped: null,

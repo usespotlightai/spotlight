@@ -389,6 +389,7 @@ export interface StoredOutcomeEntry {
   readonly judgeAgreed: boolean | null;
   // Absent in outcomes stored before a search could aim at a judged claim.
   readonly claimShown?: boolean | null;
+  readonly claimMarking?: boolean;
   readonly checks: StoredOutcomeChecks | null;
   readonly recheck: StoredOutcomeChecks | null;
   readonly checksFlipped: boolean | null;

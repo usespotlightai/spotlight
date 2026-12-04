@@ -39,6 +39,7 @@ const entriesOf = (replay: string, runs: readonly Ran[]): EntryOutcome[] =>
     secondJudging: null,
     judgeAgreed: null,
     claimShown: null,
+    claimMarking: false,
     checks: null,
     recheck: null,
     checksFlipped: null,

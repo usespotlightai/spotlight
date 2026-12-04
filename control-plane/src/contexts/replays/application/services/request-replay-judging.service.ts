@@ -26,6 +26,7 @@ export class RequestReplayJudging {
       await this.candidates.find(event.candidateId),
       set?.referenceOf(event.original),
     );
+    const claim = replay?.patternClaim ?? null;
     const ordered = judging.judged
       ? await this.judgings.request({
           run: event.run,
@@ -33,21 +34,11 @@ export class RequestReplayJudging {
           teamId: judging.teamId,
           criteria: judging.criteria,
           reference: judging.reference,
+          claim: nonEmpty(claim) ? claim : null,
         })
       : judging.failure;
 
-    const claim = replay?.patternClaim ?? null;
-
     if (ordered === 'requested') {
-      if (judging.judged && nonEmpty(claim)) {
-        await this.judgings.requestClaim({
-          run: event.run,
-          workspaceId: event.workspaceId,
-          teamId: judging.teamId,
-          reference: judging.reference,
-          claim,
-        });
-      }
       return;
     }
 

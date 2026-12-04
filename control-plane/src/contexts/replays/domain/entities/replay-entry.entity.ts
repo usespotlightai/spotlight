@@ -358,7 +358,7 @@ export class ReplayEntry {
     return met.some(Boolean) ? null : true;
   }
 
-  private get claimPending(): boolean {
+  get claimMarking(): boolean {
     return this.state.claimJudgings.some((each) => each.pending);
   }
 
@@ -458,7 +458,7 @@ export class ReplayEntry {
 
   // A run whose pattern claim is still being marked has not concluded: the search reads it only once it has.
   concludedFor(scoring: Scoring): boolean {
-    return resultOf(this.state, scoring).concluded && !this.claimPending;
+    return resultOf(this.state, scoring).concluded && !this.claimMarking;
   }
 
   get wantsJudging(): boolean {

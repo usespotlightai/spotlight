@@ -66,6 +66,8 @@ export interface EntryOutcome {
   readonly judgeAgreed: boolean | null;
   // Whether the judge failed the search's pattern claim in every mark; null when it was not asked, or the marks are due, failed or disagree.
   readonly claimShown: boolean | null;
+  // A mark of the claim is still due.
+  readonly claimMarking: boolean;
   readonly checks: OutcomeChecks | null;
   readonly recheck: OutcomeChecks | null;
   readonly checksFlipped: boolean | null;

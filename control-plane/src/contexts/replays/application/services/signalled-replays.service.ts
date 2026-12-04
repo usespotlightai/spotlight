@@ -34,6 +34,7 @@ export class SignalledReplays {
     if (aim === null || ran.length === 0) {
       return [];
     }
+    // A run whose marks are still due tells nothing yet, as a run the judge has not judged.
     if (aim.judgedClaim !== null) {
       return (replay?.entries ?? []).flatMap((each) =>
         each.hasEnded && each.claimShown !== null

@@ -7,14 +7,17 @@ import {
 } from '@replays/application/services/replays.fake-spec';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { SignalledReplays } from '@replays/application/services/signalled-replays.service';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import type { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it } from 'vitest';
@@ -67,5 +70,71 @@ describe('recording a pattern search’s replay that ended', () => {
         }),
       ),
     ).rejects.toThrow(PatternSignalsUnreadError);
+  });
+
+  it('tells whether the seed reproduces a judged claim only once the judge marked every run that ended, even after the seed stopped at its ceiling', async () => {
+    const seedId = ReplayId.of('replay_seed');
+    const search: Search = partial<Search>({
+      id: SearchId.of('search_1'),
+      wantsReproduction: true,
+      reproduced: (): Search => search,
+      seed: partial<Search['seed']>({
+        replay: partial<Search['seed']['replay']>({
+          is: (other: ReplayId) => other.equals(seedId),
+        }),
+      }),
+      aim: partial<NonNullable<Search['aim']>>({
+        reproduction: null,
+        provesOnCanary: false,
+        gate: 'conditional',
+        judgedClaim: 'The run does the work without the mistake.',
+      }),
+    });
+    const marking = { current: true };
+    const seed = partial<Replay>({
+      id: seedId,
+      searchId: search.id,
+      outcome: () =>
+        partial<ReplayOutcome>({
+          id: seedId,
+          endedAt: new Date(),
+          entries: [
+            partial<ReplayOutcome['entries'][number]>({
+              hasEnded: true,
+              claimMarking: marking.current,
+            }),
+          ],
+        }),
+    });
+    const read: string[] = [];
+    const progress = new RecordSearchProgress(
+      partial<SearchRepository>({
+        find: async () => search,
+        locked: async () => search,
+      }),
+      partial<ReplayRepository>({
+        find: async () => seed,
+        ofSearch: async () => [seed],
+      }),
+      partial<SetHealths>({}),
+      partial<ReplayCalibrations>({}),
+      partial<SignalledReplays>({
+        of: async () => {
+          read.push('seed');
+          return [];
+        },
+      }),
+      IDS,
+      CLOCK,
+      TRANSACTION,
+    );
+    const concluded = partial<ReplayEntryConcluded>({ replayId: seedId });
+
+    await progress.entryConcluded(concluded);
+    expect(read).toEqual([]);
+
+    marking.current = false;
+    await progress.entryConcluded(concluded);
+    expect(read).toEqual(['seed']);
   });
 });

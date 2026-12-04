@@ -818,6 +818,7 @@ export class Replay extends EventRecorder {
         },
         judgeAgreed: each.judgeAgreed,
         claimShown: each.claimShown,
+        claimMarking: each.claimMarking,
         checks: checksOf(each.checks),
         recheck: checksOf(each.recheck),
         checksFlipped: each.checksFlipped,

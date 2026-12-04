@@ -28,44 +28,36 @@ export class RequestChangeJudging {
     private readonly clock: ClockPort,
   ) {}
 
-  async request(request: ChangeJudgingRequest): Promise<ChangeJudgingAnswer> {
-    await this.transaction.inTransaction(async () => {
-      if (await this.judgings.of(request.run, 1)) {
-        return;
-      }
-
-      await this.judgings.add(
-        ChangeJudging.requested({
-          runId: request.run,
-          workspaceId: request.workspaceId,
-          teamId: request.teamId,
-          criteria: request.criteria,
-          reference: request.reference.run,
-          referenceStacks: request.reference.stacks,
-          now: this.clock.now(),
-        }),
-      );
-    });
-
-    return 'requested';
-  }
-
-  // Each mark of a search's pattern claim on the run, judged on its own.
-  async requestClaim(
-    request: Omit<ChangeJudgingRequest, 'criteria'> & {
-      readonly claim: string;
-    },
+  // With a claim, each mark of a search's pattern claim on the run too, judged on its own against the same reference.
+  async request(
+    request: ChangeJudgingRequest & { readonly claim?: string | null },
   ): Promise<ChangeJudgingAnswer> {
     await this.transaction.inTransaction(async () => {
-      for (const attempt of CLAIM_ATTEMPTS) {
-        if (!(await this.judgings.of(request.run, attempt))) {
+      if (!(await this.judgings.of(request.run, 1))) {
+        await this.judgings.add(
+          ChangeJudging.requested({
+            runId: request.run,
+            workspaceId: request.workspaceId,
+            teamId: request.teamId,
+            criteria: request.criteria,
+            reference: request.reference.run,
+            referenceStacks: request.reference.stacks,
+            now: this.clock.now(),
+          }),
+        );
+      }
+
+      const claim = request.claim ?? null;
+
+      for (const attempt of claim === null ? [] : CLAIM_ATTEMPTS) {
+        if (claim !== null && !(await this.judgings.of(request.run, attempt))) {
           await this.judgings.add(
             ChangeJudging.claimMarking({
               runId: request.run,
               attempt,
               workspaceId: request.workspaceId,
               teamId: request.teamId,
-              claim: request.claim,
+              claim,
               reference: request.reference.run,
               referenceStacks: request.reference.stacks,
               now: this.clock.now(),
