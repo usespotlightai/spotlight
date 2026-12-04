@@ -1,18 +1,24 @@
 import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 
 import { authClient } from '@/lib/authClient';
+import { desktopApp } from '@/lib/desktop';
 
-type SignInData = NonNullable<
-  Awaited<ReturnType<typeof authClient.signIn.social>>['data']
->;
+type SignedInWhere = 'browser' | 'here';
 
 export function useSignIn(
   callbackURL = '/',
-): UseMutationResult<SignInData, Error, void> {
+): UseMutationResult<SignedInWhere, Error, void> {
   return useMutation({
     mutationKey: ['auth', 'sign-in', callbackURL],
-    mutationFn: async () => {
-      const { data, error } = await authClient.signIn.social({
+    mutationFn: async (): Promise<SignedInWhere> => {
+      const desktop = desktopApp();
+
+      if (desktop?.signIn !== undefined) {
+        desktop.signIn(callbackURL);
+        return 'browser';
+      }
+
+      const { error } = await authClient.signIn.social({
         provider: 'github',
         callbackURL,
       });
@@ -23,7 +29,7 @@ export function useSignIn(
         );
       }
 
-      return data;
+      return 'here';
     },
   });
 }

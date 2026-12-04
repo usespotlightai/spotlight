@@ -60,6 +60,24 @@ describe('useSignIn', () => {
     });
   });
 
+  it('lets the desktop app log in from the browser, where passkeys work', async () => {
+    const desktopSignIn = vi.fn();
+    vi.stubGlobal('spotlightDesktop', {
+      platform: 'darwin',
+      signIn: desktopSignIn,
+    });
+
+    const { result } = renderHook(() => useSignIn('/invites/tok-123'), {
+      wrapper,
+    });
+    result.current.mutate();
+
+    await waitFor(() => expect(result.current.data).toBe('browser'));
+    expect(desktopSignIn).toHaveBeenCalledWith('/invites/tok-123');
+    expect(signInSocial).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('turns an auth error into a rejected mutation', async () => {
     signInSocial.mockResolvedValue({
       data: null,

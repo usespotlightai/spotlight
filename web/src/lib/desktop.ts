@@ -4,6 +4,7 @@ export interface DesktopApp {
   setBadge(count: number): void;
   show(): void;
   authorize(url: string): void;
+  signIn?(callbackURL: string): void;
   openWindow?(path: string): void;
   setTheme?(theme: 'light' | 'dark' | 'system'): void;
   close?(): void;
