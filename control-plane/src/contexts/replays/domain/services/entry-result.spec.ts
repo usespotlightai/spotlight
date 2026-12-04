@@ -159,10 +159,12 @@ describe('whether a replayed task succeeded', () => {
     expect(judged(false)).toEqual(['Same plan.', 'No last line.']);
   });
 
-  it('names no reason of a met answer for a failure whose failing answers gave none', () => {
+  it('names the failed claim itself, never the reason of a met answer, for a failure whose failing answers gave no reason', () => {
     expect(
       resultOf(completed({ judging: verdict([true, false]) }), CHECKED).reasons,
-    ).toEqual([{ code: 'judge-failed', detail: null, steps: [], hunks: [] }]);
+    ).toEqual([
+      { code: 'judge-failed', detail: 'Claim 1.', steps: [], hunks: [] },
+    ]);
   });
 
   it('rests on the judge alone when the candidate checks nothing', () => {

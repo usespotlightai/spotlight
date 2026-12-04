@@ -163,7 +163,7 @@ const inputOf = (step: JournalStep): string | null => {
 };
 
 const textOf = (step: JournalStep): string =>
-  step.kind === 'tool'
+  step.kind === 'tool' && step.tool === COMMAND_TOOL
     ? keepingEnds(step.text, MAX_NOTE, COMMAND_HEAD_CHARS)
     : clipped(step.text, MAX_TEXT);
 

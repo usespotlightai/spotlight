@@ -393,8 +393,8 @@ describe('RunEvidences', () => {
     expect(step.input).toBeNull();
   });
 
-  it('keeps both ends of a command past what any note needs, the input of a tool whose text is not its command, and what else a command’s input names', async () => {
-    const [command, titled, inCwd, viewed] =
+  it('keeps both ends of a command past what any note needs, the input of a tool whose text is not its command, what else a command’s input names, and the usual length for the text of other tools', async () => {
+    const [command, titled, inCwd, edited, viewed] =
       (
         await evidences([
           {
@@ -420,6 +420,11 @@ describe('RunEvidences', () => {
               stepOf({
                 kind: 'tool',
                 tool: 'edit',
+                text: `edit ${'y'.repeat(5_000)}`,
+              }),
+              stepOf({
+                kind: 'tool',
+                tool: 'edit',
                 text: 'view',
                 input: JSON.stringify({ command: 'view', path: 'a.ts' }),
               }),
@@ -432,6 +437,7 @@ describe('RunEvidences', () => {
     expect(command.text.length).toBeLessThan(12_100);
     expect(titled.input).toBe('{\n  "command": "npm test"\n}');
     expect(inCwd.input).toBe('{\n  "cwd": "web"\n}');
+    expect(edited.text.length).toBeLessThan(4_100);
     expect(viewed.input).toBe('{"command":"view","path":"a.ts"}');
   });
 });
