@@ -4,9 +4,11 @@ import { SESSION_READER } from '@identity/application/ports/session-reader.port'
 import type { AppAuth } from '@identity/infrastructure/auth/auth';
 import { AUTH } from '@identity/infrastructure/auth/auth.constants';
 import { BetterAuthSessionReader } from '@identity/infrastructure/auth/better-auth.session-reader';
+import { verification } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as z from 'zod';
 
@@ -114,6 +116,23 @@ describe('signing in to the desktop app from the browser (e2e)', () => {
       .send({ code, verifier })
       .expect(403);
     await redeem(code, verifier).expect(200);
+  });
+
+  it('does not sign in with a code that has expired', async () => {
+    const { verifier, challenge } = pkce();
+    const code = await codeFor(challenge);
+    await app
+      .get<DrizzleDatabase>(DRIZZLE)
+      .update(verification)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(
+        eq(
+          verification.identifier,
+          `desktop-sign-in:${createHash('sha256').update(code).digest('base64url')}`,
+        ),
+      );
+
+    await redeem(code, verifier).expect(400);
   });
 
   it('signs in only once with a code', async () => {

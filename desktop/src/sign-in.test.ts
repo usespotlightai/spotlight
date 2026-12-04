@@ -22,7 +22,7 @@ describe('BrowserSignIn', () => {
       signIn.start(ORIGIN, '/invites/tok'),
     ).searchParams.get('challenge');
 
-    const signedIn = signIn.finish('spotlight://signed-in?code=abc');
+    const signedIn = signIn.waiting('spotlight://signed-in?code=abc');
 
     expect(signedIn).toMatchObject({
       code: 'abc',
@@ -37,17 +37,43 @@ describe('BrowserSignIn', () => {
 
   it('gives back nothing when the app did not start a sign-in', () => {
     expect(
-      new BrowserSignIn().finish('spotlight://signed-in?code=abc'),
+      new BrowserSignIn().waiting('spotlight://signed-in?code=abc'),
     ).toBeNull();
   });
 
-  it('finishes a sign-in only once', () => {
+  it('stops waiting once the app is logged in', () => {
     const signIn = new BrowserSignIn();
     signIn.start(ORIGIN, '/');
 
-    signIn.finish('spotlight://signed-in?code=abc');
+    signIn.finished();
 
-    expect(signIn.finish('spotlight://signed-in?code=abc')).toBeNull();
+    expect(signIn.waiting('spotlight://signed-in?code=abc')).toBeNull();
+  });
+
+  it('keeps waiting after a link with a code that did not log in', () => {
+    const signIn = new BrowserSignIn();
+    signIn.start(ORIGIN, '/');
+
+    signIn.waiting('spotlight://signed-in?code=stray');
+
+    expect(signIn.waiting('spotlight://signed-in?code=abc')).toMatchObject({
+      code: 'abc',
+    });
+  });
+
+  it.each([
+    'https://evil.example.com',
+    '//evil.example.com',
+    '/\\evil.example.com',
+    'invites/tok',
+    `/${'x'.repeat(2048)}`,
+  ])('goes back to the start instead of %s', (callbackURL) => {
+    const signIn = new BrowserSignIn();
+    signIn.start(ORIGIN, callbackURL);
+
+    expect(signIn.waiting('spotlight://signed-in?code=abc')?.callbackURL).toBe(
+      '/',
+    );
   });
 
   it('stops waiting for the browser after a while', () => {
@@ -57,7 +83,7 @@ describe('BrowserSignIn', () => {
 
     now = 16 * 60 * 1000;
 
-    expect(signIn.finish('spotlight://signed-in?code=abc')).toBeNull();
+    expect(signIn.waiting('spotlight://signed-in?code=abc')).toBeNull();
   });
 
   it.each([
@@ -70,7 +96,7 @@ describe('BrowserSignIn', () => {
     signIn.start(ORIGIN, '/');
 
     expect(signIn.takes(link)).toBe(false);
-    expect(signIn.finish(link)).toBeNull();
+    expect(signIn.waiting(link)).toBeNull();
   });
 });
 

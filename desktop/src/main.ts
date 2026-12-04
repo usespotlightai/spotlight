@@ -161,20 +161,22 @@ const redeemed = ({ code, verifier }: SignedIn, at: string) =>
   });
 
 const finishSignIn = async (link: string) => {
-  const signedIn = browserSignIn.finish(link);
+  const signedIn = browserSignIn.waiting(link);
 
-  if (!signedIn) {
+  if (signedIn === null) {
     return;
   }
 
   await app.whenReady();
   const at = origin;
 
-  openPage(
-    (await redeemed(signedIn, at))
-      ? pageAfterSignIn(signedIn.callbackURL, at)
-      : signInFailedPage(signedIn.callbackURL, at),
-  );
+  if (await redeemed(signedIn, at)) {
+    browserSignIn.finished();
+    openPage(pageAfterSignIn(signedIn.callbackURL, at));
+    return;
+  }
+
+  openPage(signInFailedPage(signedIn.callbackURL, at));
 };
 
 const followLink = (link: string) => {

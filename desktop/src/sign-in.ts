@@ -4,6 +4,8 @@ import { SCHEME } from './links';
 
 const WAITS_FOR_MS = 15 * 60 * 1000;
 
+const LONGEST_CALLBACK_URL = 2048;
+
 const SIGN_IN_PATH = '/desktop/sign-in';
 const SIGN_IN_FAILED_PATH = '/desktop/sign-in-failed';
 export const REDEEM_PATH = '/api/auth/desktop/session';
@@ -31,6 +33,14 @@ const codeIn = (link: string): string | null => {
     return null;
   }
 };
+
+const callbackPath = (callbackURL: string): string =>
+  callbackURL.startsWith('/') &&
+  !callbackURL.startsWith('//') &&
+  !callbackURL.includes('\\') &&
+  callbackURL.length <= LONGEST_CALLBACK_URL
+    ? callbackURL
+    : '/';
 
 export const pageAfterSignIn = (
   callbackURL: string,
@@ -70,7 +80,7 @@ export class BrowserSignIn {
 
     this.pending = {
       verifier,
-      callbackURL,
+      callbackURL: callbackPath(callbackURL),
       until: this.now() + WAITS_FOR_MS,
     };
 
@@ -84,7 +94,7 @@ export class BrowserSignIn {
     return codeIn(link) !== null;
   }
 
-  finish(link: string): SignedIn | null {
+  waiting(link: string): SignedIn | null {
     const code = codeIn(link);
     const pending = this.pending;
 
@@ -92,12 +102,14 @@ export class BrowserSignIn {
       return null;
     }
 
-    this.pending = null;
-
     return {
       code,
       verifier: pending.verifier,
       callbackURL: pending.callbackURL,
     };
+  }
+
+  finished(): void {
+    this.pending = null;
   }
 }
