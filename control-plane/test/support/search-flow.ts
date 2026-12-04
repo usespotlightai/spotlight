@@ -598,7 +598,7 @@ export const deliveredTo = async (
 export const searchOf = (id: string): Promise<SearchRead> =>
   searchReadOf(app, id);
 
-const replaysSettled = async (searchId: string): Promise<boolean> =>
+export const replaysSettled = async (searchId: string): Promise<boolean> =>
   (
     await app.get(DrizzleReplayRepository).ofSearch(SearchId.of(searchId))
   ).every((each) => !each.isInProgress);
@@ -613,7 +613,6 @@ export const turnedOff = async (id: string): Promise<void> => {
     }
   });
   await eventually(() => searchRunsSettled(db, id));
-  await eventually(() => replaysSettled(id), WITHIN);
 };
 
 export const searchRow = async (

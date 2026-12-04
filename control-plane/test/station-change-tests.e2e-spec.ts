@@ -52,6 +52,7 @@ import {
   POLISH,
   PROMPT_FILE,
   replayEnded,
+  replaysSettled,
   searchedAt,
   searchOf,
   searchRow,
@@ -587,6 +588,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
 
@@ -644,6 +646,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
     await searchingByItself();
