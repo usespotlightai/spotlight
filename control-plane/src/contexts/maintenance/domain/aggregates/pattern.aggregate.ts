@@ -31,6 +31,7 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
   usagePatternTypesOf,
@@ -1133,9 +1134,7 @@ export class Pattern extends EventRecorder {
         return joined;
       case 'fixing':
       case 'resolved':
-        return this.correctsAfterFix(member)
-          ? joined.reopened(member.at)
-          : joined;
+        return this.reopensOn(member) ? joined.reopened(member.at) : joined;
       case 'dismissed':
         return joined.comebackWhenDue(member.at, surfaces);
     }
@@ -1184,7 +1183,7 @@ export class Pattern extends EventRecorder {
         return joined;
       case 'fixing':
       case 'resolved':
-        return added.some((each) => this.correctsAfterFix(each))
+        return added.some((each) => this.reopensOn(each))
           ? joined.reopened(now)
           : joined;
       case 'dismissed':
@@ -1334,7 +1333,9 @@ export class Pattern extends EventRecorder {
           );
         }
 
-        return this.foundAgain(settling.finding).reopened(now);
+        return this.holdsForVerdict
+          ? this
+          : this.foundAgain(settling.finding).reopened(now);
     }
   }
 
@@ -1685,6 +1686,7 @@ export class Pattern extends EventRecorder {
   }
 
   // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one suggests reverting the change; Spotlight never reverts it by itself.
+  // A fixing or resolved pattern opens again on a worse or no-effect verdict, or on any other but helped once a correction came after the fix; a held usage pattern's settling reopens it after that.
   changeJudged(verdict: ChangeVerdict): Pattern {
     const fix = this.s.searchFix;
 
@@ -1703,11 +1705,24 @@ export class Pattern extends EventRecorder {
       ),
     );
 
+    // A station's corrections after an unused skill's removal say nothing of the pattern itself.
+    const recurred =
+      verdict.counts === undefined &&
+      (verdict.kind === 'worse' ||
+        verdict.kind === 'no-effect' ||
+        (verdict.kind !== 'helped' &&
+          this.s.evidence.source === 'corrections' &&
+          this.s.evidence.members.some((each) => this.correctsAfterFix(each))));
+    const next =
+      recurred && (this.state === 'fixing' || this.state === 'resolved')
+        ? judged.reopened(verdict.at)
+        : judged;
+
     if (verdict.kind === 'worse') {
       const rate = (seen: ChangeVerdict['before']) =>
         seen ? `${seen.count} in ${seen.runs} runs` : 'not counted';
 
-      judged.record(
+      next.record(
         new PatternChangeWorse(
           this.s.id,
           this.s.workspaceId,
@@ -1722,7 +1737,7 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return judged;
+    return next;
   }
 
   // The window before its search's change merged, read again for a usage pattern's verdict: kept when it tells more runs than the one kept.
@@ -2313,6 +2328,20 @@ export class Pattern extends EventRecorder {
   }
 
   // Before its search's change merged, nothing fixed it, so a correction is evidence and not a recurrence.
+  // A recurrence after its fix waits for the before/after verdict on its search's change, when that verdict can count it, rather than reopen on one.
+  private get holdsForVerdict(): boolean {
+    return (
+      this.s.searchFix !== null &&
+      this.s.searchFix.verdict === null &&
+      !this.fixRemovedUnusedSkills &&
+      patternSignalOf(this).observable
+    );
+  }
+
+  private reopensOn(member: PatternMember): boolean {
+    return this.correctsAfterFix(member) && !this.holdsForVerdict;
+  }
+
   private correctsAfterFix(member: PatternMember): boolean {
     const since = this.fixingSince;
 
