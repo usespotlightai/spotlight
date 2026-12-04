@@ -67,7 +67,7 @@ beforeAll(async () => {
     new DrizzleSandboxPlacements(context),
     SandboxDrainPolicy.of({
       graceMs: 10 * 60_000,
-      editorLimitMs: 12 * 60 * 60_000,
+      attachedLimitMs: 12 * 60 * 60_000,
       warmAgeMs: 24 * 60 * 60_000,
     }),
     new CryptoIdGenerator(),
@@ -123,7 +123,7 @@ const startedOverTask = async () => {
       at: NOW,
     })
       .releaseRun(earlierRun, NOW)
-      .holdEditor(LeaseHolder.editor(`conn_${tag}`), NOW),
+      .holdAttached(LeaseHolder.editor(`conn_${tag}`), NOW),
   );
 
   const freshRun = {

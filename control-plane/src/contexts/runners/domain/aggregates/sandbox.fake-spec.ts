@@ -46,7 +46,7 @@ export const WARM_AGE_MS = 24 * 60 * 60_000;
 
 export const DRAIN_POLICY = SandboxDrainPolicy.of({
   graceMs: GRACE_MS,
-  editorLimitMs: EDITOR_LIMIT_MS,
+  attachedLimitMs: EDITOR_LIMIT_MS,
   warmAgeMs: WARM_AGE_MS,
 });
 

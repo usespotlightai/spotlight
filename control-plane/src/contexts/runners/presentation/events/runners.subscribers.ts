@@ -2,9 +2,12 @@ import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkee
 import type { DeleteRunnersOfDeletedWorkspace } from '@runners/application/services/delete-runners-of-deleted-workspace.service';
 import type { PlatformPools } from '@runners/application/services/platform-pools.service';
 import type { PurgeStaleHosts } from '@runners/application/services/purge-stale-hosts.service';
+import type { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import type { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
 import type { RunnerPoolDeleted } from '@runners/domain/events/runner-pool-deleted.event';
 import type { RunnerTrustDeleted } from '@runners/domain/events/runner-trust-deleted.event';
+import type { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
+import type { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
 import {
   WORKSPACE_CREATED,
   type WorkspaceCreatedIntegrationEvent,
@@ -24,7 +27,13 @@ export const runnersSubscribers = (reactions: {
   hosts: PurgeStaleHosts;
   sandboxes: SandboxUpkeepPort;
   platformPools: PlatformPools;
+  servers: SandboxServers;
 }): readonly DomainEventSubscriber[] => [
+  subscribing<SandboxDrained | SandboxLost>(
+    'runners.forget-ports-of-ended-sandbox',
+    ['sandbox.drained', 'sandbox.lost'],
+    (event) => reactions.servers.forget(event.sandboxId),
+  ),
   subscribing<WorkspaceCreatedIntegrationEvent>(
     'runners.add-platform-pool-to-created-workspace',
     [WORKSPACE_CREATED],

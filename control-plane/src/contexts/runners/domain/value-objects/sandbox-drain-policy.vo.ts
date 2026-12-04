@@ -3,18 +3,18 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 export class SandboxDrainPolicy {
   private constructor(
     readonly graceMs: number,
-    readonly editorLimitMs: number,
+    readonly attachedLimitMs: number,
     readonly warmAgeMs: number,
   ) {}
 
   static of(input: {
     graceMs: number;
-    editorLimitMs: number;
+    attachedLimitMs: number;
     warmAgeMs: number;
   }): SandboxDrainPolicy {
     if (
       !(input.graceMs > 0) ||
-      !(input.editorLimitMs > 0) ||
+      !(input.attachedLimitMs > 0) ||
       !(input.warmAgeMs > 0)
     ) {
       throw new InconsistentStateError(
@@ -25,12 +25,12 @@ export class SandboxDrainPolicy {
 
     return new SandboxDrainPolicy(
       input.graceMs,
-      input.editorLimitMs,
+      input.attachedLimitMs,
       input.warmAgeMs,
     );
   }
 
   get shortestMs(): number {
-    return Math.min(this.graceMs, this.editorLimitMs, this.warmAgeMs);
+    return Math.min(this.graceMs, this.attachedLimitMs, this.warmAgeMs);
   }
 }

@@ -1,0 +1,162 @@
+import { connect, createServer, type Server } from 'node:net';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { type Forward, forwardPathOf, LocalForwards } from './forwards';
+
+class FakeSocket extends EventTarget {
+  binaryType = 'blob';
+  readonly sent: string[] = [];
+
+  open(): void {
+    this.dispatchEvent(new Event('open'));
+  }
+
+  reply(text: string): void {
+    const event = new MessageEvent('message', {
+      data: new TextEncoder().encode(text).buffer,
+    });
+    this.dispatchEvent(event);
+  }
+
+  send(data: Uint8Array): void {
+    this.sent.push(new TextDecoder().decode(data));
+  }
+
+  close(): void {
+    this.dispatchEvent(new Event('close'));
+  }
+}
+
+const freePort = (): Promise<number> =>
+  new Promise((done) => {
+    const server = createServer();
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() =>
+        done(typeof address === 'object' && address ? address.port : 0),
+      );
+    });
+  });
+
+const FORWARD: Forward = { sandboxId: 'sandbox_1', holder: 'fwd_1', port: 0 };
+
+const opened: LocalForwards[] = [];
+const taken: Server[] = [];
+
+afterEach(async () => {
+  for (const each of opened.splice(0)) {
+    await each.closeAll();
+  }
+  for (const each of taken.splice(0)) {
+    each.close();
+  }
+});
+
+const forwardsWith = (sockets: FakeSocket[], forward: Forward | null) => {
+  const link = {
+    grant: vi.fn(async () => forward),
+    dial: vi.fn(async () => {
+      const next = sockets.shift();
+      if (!next) {
+        throw new Error('no socket left');
+      }
+      return next as unknown as WebSocket;
+    }),
+  };
+  const forwards = new LocalForwards(link);
+  opened.push(forwards);
+  return { forwards, link };
+};
+
+const until = async (check: () => boolean) => {
+  for (let tries = 0; tries < 100 && !check(); tries++) {
+    await new Promise((done) => setTimeout(done, 10));
+  }
+  expect(check()).toBe(true);
+};
+
+describe('forwardPathOf', () => {
+  it('names the sandbox, the holder and the port', () => {
+    expect(forwardPathOf({ ...FORWARD, port: 5173 })).toBe(
+      '/api/sandboxes/forward?sandbox=sandbox_1&holder=fwd_1&port=5173',
+    );
+  });
+});
+
+describe('LocalForwards', () => {
+  it('listens on the server’s own port and pipes each connection through its own socket', async () => {
+    const port = await freePort();
+    const socket = new FakeSocket();
+    const { forwards, link } = forwardsWith([socket], { ...FORWARD, port });
+
+    expect(await forwards.forward('task_1', port)).toBe(
+      `http://localhost:${port}`,
+    );
+    expect(link.grant).toHaveBeenCalledWith('task_1', port);
+
+    const client = connect(port, '127.0.0.1');
+    const received: string[] = [];
+    client.on('data', (data) => received.push(data.toString()));
+    client.write('GET / HTTP/1.1\r\n\r\n');
+
+    await until(() => link.dial.mock.calls.length === 1);
+    expect(socket.sent).toEqual([]);
+    socket.open();
+    await until(() => socket.sent.join('') === 'GET / HTTP/1.1\r\n\r\n');
+
+    socket.reply('HTTP/1.1 200 OK\r\n\r\n');
+    await until(() => received.join('') === 'HTTP/1.1 200 OK\r\n\r\n');
+    client.destroy();
+  });
+
+  it('keeps one forward for a task and a port', async () => {
+    const port = await freePort();
+    const { forwards, link } = forwardsWith([], { ...FORWARD, port });
+
+    const first = await forwards.forward('task_1', port);
+
+    expect(await forwards.forward('task_1', port)).toBe(first);
+    expect(link.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('listens on another port when the server’s own port is taken', async () => {
+    const port = await freePort();
+    const busy = createServer();
+    taken.push(busy);
+    await new Promise<void>((done) => busy.listen(port, '127.0.0.1', done));
+    const { forwards } = forwardsWith([], { ...FORWARD, port });
+
+    const url = await forwards.forward('task_1', port);
+
+    expect(url).toMatch(/^http:\/\/localhost:\d+$/);
+    expect(url).not.toBe(`http://localhost:${port}`);
+  });
+
+  it('dials again once when a socket closes before it opens', async () => {
+    const port = await freePort();
+    const refused = new FakeSocket();
+    const second = new FakeSocket();
+    const { forwards, link } = forwardsWith([refused, second], {
+      ...FORWARD,
+      port,
+    });
+    await forwards.forward('task_1', port);
+
+    const client = connect(port, '127.0.0.1');
+    client.write('hello');
+    await until(() => link.dial.mock.calls.length === 1);
+    refused.close();
+    await until(() => link.dial.mock.calls.length === 2);
+    second.open();
+
+    await until(() => second.sent.join('') === 'hello');
+    client.destroy();
+  });
+
+  it('forwards nothing when the grant is refused', async () => {
+    const { forwards } = forwardsWith([], null);
+
+    expect(await forwards.forward('task_1', 5173)).toBeNull();
+  });
+});

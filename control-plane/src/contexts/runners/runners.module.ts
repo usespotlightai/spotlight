@@ -13,7 +13,9 @@ import { RUNNER_POOLS } from '@runners/application/ports/runner-pools.port';
 import { RUNNER_READER } from '@runners/application/ports/runner-reader.port';
 import { RUNNER_READINESS } from '@runners/application/ports/runner-readiness.port';
 import { RUNNERS } from '@runners/application/ports/runners.port';
+import { SANDBOX_FORWARDS } from '@runners/application/ports/sandbox-forwards.port';
 import { SANDBOX_RETIREMENT } from '@runners/application/ports/sandbox-retirement.port';
+import { SANDBOX_SERVERS } from '@runners/application/ports/sandbox-servers.port';
 import { SANDBOXES } from '@runners/application/ports/sandboxes.port';
 import { WARM_SANDBOXES } from '@runners/application/ports/warm-sandboxes.port';
 import { WARM_SLOTS } from '@runners/application/ports/warm-slots.port';
@@ -45,6 +47,8 @@ import { SecretsModule } from '@secrets/secrets.module';
     WARM_SANDBOXES,
     WARM_SLOTS,
     EDITOR_LEASES,
+    SANDBOX_SERVERS,
+    SANDBOX_FORWARDS,
     RUNNER_AUTHENTICATOR,
     RUNNER_EGRESS,
     HOST_OUTAGES,

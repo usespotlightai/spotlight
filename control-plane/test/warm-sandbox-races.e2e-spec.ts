@@ -52,7 +52,7 @@ const WARM = WarmPart.of({
 
 const POLICY = SandboxDrainPolicy.of({
   graceMs: 10 * 60_000,
-  editorLimitMs: 12 * 60 * 60_000,
+  attachedLimitMs: 12 * 60 * 60_000,
   warmAgeMs: 24 * 60 * 60_000,
 });
 

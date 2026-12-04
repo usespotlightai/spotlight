@@ -38,6 +38,7 @@ const TOKEN = 'sandbox-token';
 
 const setUp = (
   sandbox: AuthenticatedSandbox = {
+    open: true,
     id: 'sandbox_1',
     workspaceId: 'ws_1',
     key: 'requester/subject-task_1',
@@ -138,6 +139,7 @@ describe('archiving a sandbox’s working copy with its own token', () => {
   it('rejects a sandbox of no task or chat', async () => {
     for (const key of [null, 'replays/replay-run_9']) {
       const { grant, archives } = setUp({
+        open: true,
         id: 'sandbox_1',
         workspaceId: 'ws_1',
         key,

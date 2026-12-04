@@ -6,6 +6,7 @@ import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.clie
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { OpenSandboxCommand } from '@runners/application/commands/sandbox.commands';
 import type { OpenedSandbox } from '@runners/application/ports/sandboxes.port';
+import { SandboxServers } from '@runners/application/services/sandbox-servers.service';
 import { Sandboxes } from '@runners/application/services/sandboxes.service';
 import {
   WARM_LINES,
@@ -786,6 +787,115 @@ describe('sandboxes (e2e)', () => {
     });
   });
 
+  describe('the sandbox’s listening ports', () => {
+    const vite = {
+      port: 5173,
+      address: '127.0.0.1',
+      process: 'node',
+      command: ['node', 'node_modules/.bin/vite'],
+      cwd: '/workspace/web',
+    };
+
+    const report = (sandboxId: string, sandboxToken: string, body: unknown) =>
+      http()
+        .put(`/api/sandboxes/${sandboxId}/ports`)
+        .set('Authorization', `Bearer ${sandboxToken}`)
+        .send(body as object);
+
+    const listening = (key: string) =>
+      app.get(SandboxServers).listeningIn(workspaceId, key);
+
+    const reportRow = async (sandboxId: string) =>
+      firstOf(
+        await db
+          .select()
+          .from(schema.sandboxPorts)
+          .where(eq(schema.sandboxPorts.sandboxId, sandboxId)),
+      );
+
+    it('keeps the last full list the sandbox reports, under its key', async () => {
+      const key = 'work/task-task_ports_1';
+      await queue({ key });
+      const claimed = bodyOf<Claimed>(await claim().expect(200));
+
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [{ ...vite, port: 6006 }, vite],
+      }).expect(204);
+
+      await expect(listening(key)).resolves.toEqual([
+        vite,
+        { ...vite, port: 6006 },
+      ]);
+
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [vite],
+      }).expect(204);
+
+      await expect(listening(key)).resolves.toEqual([vite]);
+    });
+
+    it('leaves the stored report as it was when a report repeats the list', async () => {
+      const key = 'work/task-task_ports_2';
+      await queue({ key });
+      const claimed = bodyOf<Claimed>(await claim().expect(200));
+
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [vite],
+      }).expect(204);
+      const before = await reportRow(claimed.sandboxId);
+
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [vite],
+      }).expect(204);
+
+      expect(await reportRow(claimed.sandboxId)).toEqual(before);
+    });
+
+    it('answers a wrong token or another sandbox with not found, a malformed list with bad request, and a port out of range as unprocessable', async () => {
+      await queue({ key: 'work/task-task_ports_3' });
+      const claimed = bodyOf<Claimed>(await claim().expect(200));
+
+      await report(claimed.sandboxId, 'stolen', { ports: [] }).expect(404);
+      await report(claimed.sandboxId, claimed.token, { ports: [] }).expect(404);
+      await report('sandbox-other', claimed.sandboxToken, {
+        ports: [],
+      }).expect(404);
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [{ port: 'x' }],
+      }).expect(400);
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [{ ...vite, port: 70_000 }],
+      }).expect(422);
+    });
+
+    it('lists nothing once the sandbox drains, forgets its report, and ignores later reports', async () => {
+      const key = 'work/task-task_ports_4';
+      await queue({ key });
+      const claimed = bodyOf<Claimed>(await claim().expect(200));
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [vite],
+      }).expect(204);
+
+      const longAgo = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+      await db
+        .update(schema.sandbox)
+        .set({ leases: [], idleSince: longAgo })
+        .where(eq(schema.sandbox.id, claimed.sandboxId));
+
+      await app.get(Sandboxes).drainIdle(new Date());
+
+      await expect(listening(key)).resolves.toEqual([]);
+      await eventually(async () =>
+        (await reportRow(claimed.sandboxId)) === undefined ? true : null,
+      );
+
+      await report(claimed.sandboxId, claimed.sandboxToken, {
+        ports: [vite],
+      }).expect(204);
+      expect(await reportRow(claimed.sandboxId)).toBeUndefined();
+    });
+  });
+
   describe('a warm sandbox', () => {
     let lineId: string;
 
@@ -927,6 +1037,32 @@ describe('sandboxes (e2e)', () => {
           },
         ],
       });
+    });
+
+    it('lists the ports it reported while warm for the task that it is claimed into', async () => {
+      const { started, sandboxId } = await startedWarm();
+      const server = {
+        port: 5173,
+        address: '127.0.0.1',
+        process: 'node',
+        command: ['node', 'vite'],
+        cwd: '/workspace/widgets',
+      };
+      await http()
+        .put(`/api/sandboxes/${sandboxId}/ports`)
+        .set('Authorization', `Bearer ${bodyOf<Claimed>(started).sandboxToken}`)
+        .send({ ports: [server] })
+        .expect(204);
+
+      await queue({ key: 'work/task-warm_ports', line: lineId });
+      await claim().expect(204);
+      await claim(sandboxId).expect(200);
+
+      await expect(
+        app
+          .get(SandboxServers)
+          .listeningIn(workspaceId, 'work/task-warm_ports'),
+      ).resolves.toEqual([server]);
     });
 
     it('takes no later run of a task, nor a run of another line, and a host starts those afresh', async () => {

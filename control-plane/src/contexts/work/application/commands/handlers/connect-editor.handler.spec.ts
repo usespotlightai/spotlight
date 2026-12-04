@@ -8,9 +8,9 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import { ConnectEditorCommand } from '@work/application/commands/connect-editor.command';
 import { ConnectEditorHandler } from '@work/application/commands/handlers/connect-editor.handler';
 import type { EditorTarget } from '@work/application/dto/editor-connection.dto';
-import { EditorTargets } from '@work/application/services/editor-targets.service';
 import { workAccessSeeing } from '@work/application/services/work-access.fake-spec';
 import type { WorkAccess } from '@work/application/services/work-access.service';
+import { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { TeamMembershipRequiredError } from '@work/domain/exceptions/team-membership-required.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
@@ -85,7 +85,7 @@ const setUp = () => {
       (await workspaces.inWorkspace(slug, viewer))?.workspaceId ?? null,
   });
   const handler = new ConnectEditorHandler(
-    new EditorTargets(tasks, chats, access),
+    new WorkingCopyTargets(tasks, chats, access),
     partial<EditorLeasesPort>(leases),
   );
 

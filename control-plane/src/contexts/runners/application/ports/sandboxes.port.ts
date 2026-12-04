@@ -62,6 +62,7 @@ export interface AuthenticatedSandbox {
   readonly id: string;
   readonly workspaceId: string;
   readonly key: string | null;
+  readonly open: boolean;
 }
 
 export interface SandboxesPort {

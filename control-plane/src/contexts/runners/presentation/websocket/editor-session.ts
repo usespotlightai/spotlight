@@ -190,7 +190,9 @@ export class EditorSession {
         return;
       }
 
-      const sandbox = await this.editors.renew(this.connection);
+      const sandbox =
+        (this.held ? await this.editors.renew(this.connection) : null) ??
+        (await this.editors.reattach(this.connection));
       this.held = sandbox !== null;
 
       if (this.hasClosed()) {

@@ -74,7 +74,7 @@ export class HostSandboxTunnels
         browser: 'Only hosts open a tunnel.',
         unadmitted:
           'Pool token is missing, rotated or unknown, no trust accepts this workload, or the host sent no heartbeat.',
-        unknownStream: 'No editor waits for this stream.',
+        unknownStream: 'No connection waits for this stream.',
         replaced: 'Another tunnel of this host replaced this one.',
         stopping: 'The control plane stops.',
       },
@@ -92,5 +92,13 @@ export class HostSandboxTunnels
 
   open(hostId: string, sandboxId: string): Promise<Duplex | null> {
     return this.tunnels.open(hostId, { sandboxId });
+  }
+
+  openPort(
+    hostId: string,
+    sandboxId: string,
+    port: number,
+  ): Promise<Duplex | null> {
+    return this.tunnels.open(hostId, { sandboxId, port });
   }
 }

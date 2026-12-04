@@ -364,9 +364,9 @@ const applied = (
     case 'release-archive':
       return sandbox.releaseArchiveOf(RunId.of(each.run), each.attempt, now);
     case 'editor':
-      return sandbox.holdEditor(LeaseHolder.editor(each.connection), now);
+      return sandbox.holdAttached(LeaseHolder.editor(each.connection), now);
     case 'release-editor':
-      return sandbox.releaseEditor(LeaseHolder.editor(each.connection), now);
+      return sandbox.releaseAttached(LeaseHolder.editor(each.connection), now);
     case 'dropped':
       return sandbox.droppedBy(each.own ? HOST : OTHER_HOST, now);
     case 'stranded':

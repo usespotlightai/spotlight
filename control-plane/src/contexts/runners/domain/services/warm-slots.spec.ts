@@ -127,7 +127,7 @@ describe('WarmSlots', () => {
   });
 
   it('drains a warm sandbox before an idle one, and never one an editor holds', () => {
-    const edited = idleSince('sandbox_i1', earlier(900)).holdEditor(
+    const edited = idleSince('sandbox_i1', earlier(900)).holdAttached(
       LeaseHolder.editor('conn_1'),
       NOW,
     );

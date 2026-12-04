@@ -54,6 +54,12 @@ const columnsOf = (saved: Sandbox) => ({
   leases: saved.leases.map((each): SandboxLeaseRecord => ({
     kind: each.holder.kind,
     holder: each.holder.id,
+    ...(each.holder.forwarded === null
+      ? {}
+      : {
+          person: each.holder.forwarded.person,
+          port: each.holder.forwarded.port,
+        }),
     renewedAt: each.renewedAt.toISOString(),
     ...(each.attempt === null ? {} : { attempt: each.attempt }),
   })),

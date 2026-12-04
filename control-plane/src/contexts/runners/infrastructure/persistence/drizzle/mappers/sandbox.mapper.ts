@@ -43,7 +43,13 @@ const stateOf = (row: SandboxRow) => {
 
 const leaseOf = (record: SandboxLeaseRecord): SandboxLease =>
   SandboxLease.of(
-    LeaseHolder.of(record.kind, record.holder),
+    LeaseHolder.of(
+      record.kind,
+      record.holder,
+      record.person !== undefined && record.port !== undefined
+        ? { person: record.person, port: record.port }
+        : null,
+    ),
     new Date(record.renewedAt),
     record.attempt ?? null,
   );

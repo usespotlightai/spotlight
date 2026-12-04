@@ -12,6 +12,7 @@ import { taskMoveKeys } from '@/hooks/api/useTaskMoves';
 import { taskProposalKeys } from '@/hooks/api/useTaskProposals';
 import { taskRunKeys } from '@/hooks/api/useTaskRuns';
 import { taskKeys } from '@/hooks/api/useTasks';
+import { taskServerKeys } from '@/hooks/api/useTaskServers';
 import { taskTraceKeys } from '@/hooks/api/useTaskTrace';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
 import {
@@ -86,6 +87,8 @@ export const queriesTouchedBy = (change: LiveChange): QueryKey[] => {
       ];
     case 'inbox':
       return [inboxKeys.all];
+    case 'sandbox':
+      return [taskServerKeys.all];
     case 'workspaces':
       return [];
   }

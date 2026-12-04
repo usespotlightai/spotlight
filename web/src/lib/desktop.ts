@@ -6,6 +6,7 @@ export interface DesktopApp {
   authorize(url: string): void;
   signIn?(callbackURL: string): void;
   openWindow?(path: string): void;
+  forward?(task: string, port: number): Promise<string | null>;
   setTheme?(theme: 'light' | 'dark' | 'system'): void;
   close?(): void;
   openNotificationSettings?(): void;

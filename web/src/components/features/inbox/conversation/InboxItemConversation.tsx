@@ -11,6 +11,7 @@ import { InboxTaskParts } from '@/components/features/inbox/parts/InboxTaskParts
 import { useDockedTaskProposals } from '@/components/features/inbox/proposals/useDockedTaskProposals';
 import { RunActivity } from '@/components/features/runs/RunActivity';
 import { RunSidePanel } from '@/components/features/runs/RunSidePanel';
+import { SandboxServerPills } from '@/components/features/sandbox/SandboxServerPills';
 import { Dockable } from '@/components/shared/decision-tray/Dockable';
 import {
   type BreadcrumbSegment,
@@ -19,6 +20,7 @@ import {
 import { PageHeader } from '@/components/shell/layout/PageHeader';
 import { useAnswerInboxItem } from '@/hooks/api/useAnswerInboxItem';
 import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
+import { useTaskServers } from '@/hooks/api/useTaskServers';
 import { useClosableTask } from '@/hooks/useClosableTask';
 import { useRunProgress } from '@/hooks/useRunProgress';
 import {
@@ -72,6 +74,7 @@ export function InboxItemConversation({
     item.teamId,
     item.taskId,
   );
+  const { data: servers = [] } = useTaskServers(item.teamId, item.taskId);
   const closing =
     suggestsClosing(conversation) && closable
       ? {
@@ -149,8 +152,11 @@ export function InboxItemConversation({
             ...memories,
           ]}
           pills={
-            pullRequests.length > 0 && (
-              <TaskPullRequestPills pullRequests={pullRequests} />
+            (pullRequests.length > 0 || servers.length > 0) && (
+              <>
+                <TaskPullRequestPills pullRequests={pullRequests} />
+                <SandboxServerPills taskId={item.taskId} servers={servers} />
+              </>
             )
           }
           suggestion={

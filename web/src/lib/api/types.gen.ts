@@ -2715,6 +2715,36 @@ export type WorkspacePlatformPoolResponseDto = {
   allowsReviewWork: boolean;
 };
 
+export type ListeningPortRequestDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+};
+
+export type SandboxPortsRequestDto = {
+  /**
+   * Every port that a process of the agent user listens on now, in full: a port left out is closed
+   */
+  ports: Array<ListeningPortRequestDto>;
+};
+
 export type RunAttachmentResponseDto = {
   id: string;
   /**
@@ -4495,6 +4525,29 @@ export type TaskPullRequestResponseDto = {
   checks: TaskPullRequestChecksResponseDto | null;
 };
 
+export type TaskServerResponseDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+};
+
 export type TaskRunResponseDto = {
   id: string;
   state: 'queued' | 'claimed' | 'suspended' | 'completed' | 'failed' | 'cancelled' | 'superseded';
@@ -4953,6 +5006,32 @@ export type EditorConnectionResponseDto = {
    * The editor lease to name when the socket opens; it expires two minutes after it is held unless a socket renews it
    */
   holder: string;
+};
+
+export type ForwardServerRequestDto = {
+  /**
+   * The task whose sandbox runs the server
+   */
+  task: string;
+  /**
+   * The port the server listens on in the sandbox
+   */
+  port: number;
+};
+
+export type ServerForwardResponseDto = {
+  /**
+   * The sandbox that runs the server
+   */
+  sandboxId: string;
+  /**
+   * The forward lease. Open /api/sandboxes/forward?sandbox=&holder=&port= once for each TCP connection.
+   */
+  holder: string;
+  /**
+   * The port of the server
+   */
+  port: number;
 };
 
 export type SetupStepResponseDto = {
@@ -18236,6 +18315,36 @@ export type SetWorkspacePlatformPoolResponses = {
 
 export type SetWorkspacePlatformPoolResponse = SetWorkspacePlatformPoolResponses[keyof SetWorkspacePlatformPoolResponses];
 
+export type ReportSandboxPortsData = {
+  body: SandboxPortsRequestDto;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/ports';
+};
+
+export type ReportSandboxPortsErrors = {
+  /**
+   * The list of ports is malformed
+   */
+  400: unknown;
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+  /**
+   * A port is outside 1 to 65535, named twice, or the list is too long
+   */
+  422: unknown;
+};
+
+export type ReportSandboxPortsResponses = {
+  204: void;
+};
+
+export type ReportSandboxPortsResponse = ReportSandboxPortsResponses[keyof ReportSandboxPortsResponses];
+
 export type PendingMessagesData = {
   body?: never;
   path: {
@@ -19472,6 +19581,33 @@ export type ListTaskPullRequestsResponses = {
 
 export type ListTaskPullRequestsResponse = ListTaskPullRequestsResponses[keyof ListTaskPullRequestsResponses];
 
+export type ListTaskServersData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/servers';
+};
+
+export type ListTaskServersErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+};
+
+export type ListTaskServersResponses = {
+  200: Array<TaskServerResponseDto>;
+};
+
+export type ListTaskServersResponse = ListTaskServersResponses[keyof ListTaskServersResponses];
+
 export type ListTaskRunsData = {
   body?: never;
   path: {
@@ -20434,6 +20570,38 @@ export type ConnectEditorResponses = {
 };
 
 export type ConnectEditorResponse = ConnectEditorResponses[keyof ConnectEditorResponses];
+
+export type ForwardServerData = {
+  body: ForwardServerRequestDto;
+  path?: never;
+  query?: never;
+  url: '/server-forwards';
+};
+
+export type ForwardServerErrors = {
+  /**
+   * No task, or the port is not a whole number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task that the caller may forward from, or no server of its live sandbox listens on the port
+   */
+  404: unknown;
+};
+
+export type ForwardServerResponses = {
+  201: ServerForwardResponseDto;
+};
+
+export type ForwardServerResponse = ForwardServerResponses[keyof ForwardServerResponses];
 
 export type ReadOnboardingData = {
   body?: never;

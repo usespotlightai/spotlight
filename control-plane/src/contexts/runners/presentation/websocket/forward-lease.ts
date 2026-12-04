@@ -1,0 +1,76 @@
+import type {
+  ForwardSessionsPort,
+  ForwardTicket,
+} from '@runners/application/ports/forward-sessions.port';
+import type { ForwardStream } from '@runners/presentation/websocket/forward-stream';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+
+const FORWARD_ENDED = 4410;
+
+const ENDED =
+  'The forward ended, or the sandbox stopped. Please forward the server again.';
+
+export class ForwardLease {
+  private readonly streams = new Set<ForwardStream>();
+  private readonly renewing: NodeJS.Timeout;
+  private ended = false;
+
+  constructor(
+    private readonly forward: ForwardTicket,
+    private readonly forwards: ForwardSessionsPort,
+    private readonly logger: LoggerPort,
+    private readonly emptied: () => void,
+  ) {
+    this.renewing = setInterval(() => void this.renew(), forwards.renewEvery());
+    void this.renew();
+  }
+
+  add(stream: ForwardStream): void {
+    if (this.ended) {
+      stream.close(FORWARD_ENDED, ENDED);
+      return;
+    }
+
+    this.streams.add(stream);
+  }
+
+  remove(stream: ForwardStream): void {
+    this.streams.delete(stream);
+
+    if (this.streams.size === 0) {
+      this.end();
+    }
+  }
+
+  close(code: number, reason: string): void {
+    this.end();
+    for (const stream of this.streams) {
+      stream.close(code, reason);
+    }
+  }
+
+  private end(): void {
+    if (this.ended) {
+      return;
+    }
+
+    this.ended = true;
+    clearInterval(this.renewing);
+    this.emptied();
+  }
+
+  private async renew(): Promise<void> {
+    try {
+      const sandbox = await this.forwards.renew(this.forward);
+
+      if (!sandbox?.open) {
+        this.close(FORWARD_ENDED, ENDED);
+      }
+    } catch (error) {
+      this.logger.warn(
+        { sandboxId: this.forward.sandboxId, error },
+        'Could not renew a forward lease',
+      );
+    }
+  }
+}

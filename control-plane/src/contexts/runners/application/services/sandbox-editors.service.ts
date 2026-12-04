@@ -2,9 +2,10 @@ import type { Duplex } from 'node:stream';
 
 import type { EditorConnectionDto } from '@runners/application/dto/sandbox-editor.dto';
 import type {
-  EditorSandbox,
-  EditorSandboxesPort,
-} from '@runners/application/ports/editor-sandboxes.port';
+  Attachment,
+  AttachedSandbox,
+  AttachedSandboxesPort,
+} from '@runners/application/ports/attached-sandboxes.port';
 import type { EditorSessionsPort } from '@runners/application/ports/editor-sessions.port';
 import type { SandboxTunnelsPort } from '@runners/application/ports/sandbox-tunnels.port';
 import { SandboxDrainedError } from '@runners/domain/exceptions/sandbox-drained.error';
@@ -14,9 +15,11 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const ATTEMPTS = 3;
 
+const editor = (holder: string): Attachment => ({ kind: 'editor', holder });
+
 export class SandboxEditors implements EditorSessionsPort {
   constructor(
-    private readonly sandboxes: EditorSandboxesPort,
+    private readonly sandboxes: AttachedSandboxesPort,
     private readonly tunnels: SandboxTunnelsPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -29,7 +32,7 @@ export class SandboxEditors implements EditorSessionsPort {
       const at = this.clock.now();
       const opened = await this.sandboxes.open(workspaceId, key, at);
 
-      if (await this.sandboxes.holdForEditor(opened.id, holder, at)) {
+      if (await this.sandboxes.holdAttached(opened.id, editor(holder), at)) {
         return { sandboxId: opened.id, holder };
       }
     }
@@ -42,30 +45,38 @@ export class SandboxEditors implements EditorSessionsPort {
   }
 
   admits(connection: EditorConnectionDto): Promise<boolean> {
-    return this.sandboxes.heldByEditor(
+    return this.sandboxes.heldBy(
       connection.sandboxId,
-      connection.holder,
+      editor(connection.holder),
       this.clock.now(),
     );
   }
 
-  renew(connection: EditorConnectionDto): Promise<EditorSandbox | null> {
-    return this.sandboxes.holdForEditor(
+  renew(connection: EditorConnectionDto): Promise<AttachedSandbox | null> {
+    return this.sandboxes.renewAttached(
       connection.sandboxId,
-      connection.holder,
+      editor(connection.holder),
+      this.clock.now(),
+    );
+  }
+
+  reattach(connection: EditorConnectionDto): Promise<AttachedSandbox | null> {
+    return this.sandboxes.holdAttached(
+      connection.sandboxId,
+      editor(connection.holder),
       this.clock.now(),
     );
   }
 
   release(connection: EditorConnectionDto): Promise<void> {
-    return this.sandboxes.releaseEditor(
+    return this.sandboxes.releaseAttached(
       connection.sandboxId,
-      connection.holder,
+      editor(connection.holder),
       this.clock.now(),
     );
   }
 
-  stateOf(connection: EditorConnectionDto): Promise<EditorSandbox | null> {
+  stateOf(connection: EditorConnectionDto): Promise<AttachedSandbox | null> {
     return this.sandboxes.stateOf(connection.sandboxId);
   }
 

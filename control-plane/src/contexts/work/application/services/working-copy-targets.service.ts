@@ -9,12 +9,12 @@ import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
 
-export interface EditorWorkingCopy {
+export interface TargetWorkingCopy {
   readonly workspaceId: WorkspaceId;
   readonly key: string;
 }
 
-export class EditorTargets {
+export class WorkingCopyTargets {
   constructor(
     private readonly tasks: TaskWorkspacesPort,
     private readonly chats: ChatRepository,
@@ -25,7 +25,7 @@ export class EditorTargets {
     viewer: UserId,
     target: EditorTarget,
     workspaceSlug: string | null,
-  ): Promise<EditorWorkingCopy | null> {
+  ): Promise<TargetWorkingCopy | null> {
     const found =
       target.kind === 'task'
         ? await this.ofTask(viewer, target.id)
@@ -55,7 +55,7 @@ export class EditorTargets {
   private async ofTask(
     viewer: UserId,
     taskId: string,
-  ): Promise<EditorWorkingCopy | null> {
+  ): Promise<TargetWorkingCopy | null> {
     const id = TaskId.of(taskId);
     const [workspaceId, teamId] = await Promise.all([
       this.tasks.workspaceOf(id),
@@ -76,7 +76,7 @@ export class EditorTargets {
   private async ofChat(
     viewer: UserId,
     chatId: string,
-  ): Promise<EditorWorkingCopy | null> {
+  ): Promise<TargetWorkingCopy | null> {
     const chat = await this.chats.find(ChatId.of(chatId));
 
     return chat && (await this.access.opensChat(chat, viewer))

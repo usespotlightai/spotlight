@@ -1402,18 +1402,45 @@ func TestStopsTheSandboxAndFailsTheRunAssignedToAnotherSandbox(t *testing.T) {
 }
 
 type fakeTunnel struct {
-	open chan func(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error)
+	open chan func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error)
 }
 
-func (f fakeTunnel) Serve(ctx context.Context, open func(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error)) {
+func (f fakeTunnel) Serve(ctx context.Context, open func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error)) {
 	f.open <- open
 	<-ctx.Done()
+}
+
+func TestOpensADialToTheAskedPortInALiveSandboxForAForward(t *testing.T) {
+	engine, pool := harnessed(), newPool()
+	opts := options(t)
+	tunnel := fakeTunnel{open: make(chan func(context.Context, protocol.TunnelStream) (io.ReadWriteCloser, error), 1)}
+	opts.Tunnel = tunnel
+	id := liveSandbox(t, engine, pool, opts)
+	open := <-tunnel.open
+
+	stream, err := open(context.Background(), protocol.TunnelStream{SandboxID: "sandbox_a", Port: 5173})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Close()
+	if execs := engine.execsIn(id); len(execs) != 1 || !slices.Equal(execs[0], []string{"spotlight", "runner", "dial", "5173"}) {
+		t.Errorf("ran %v", execs)
+	}
+
+	for _, port := range []int{-1, 65536} {
+		if _, err := open(context.Background(), protocol.TunnelStream{SandboxID: "sandbox_a", Port: port}); !errors.Is(err, serve.ErrBadPort) {
+			t.Errorf("port %d opened: %v", port, err)
+		}
+	}
+	if execs := engine.execsIn(id); len(execs) != 1 {
+		t.Errorf("ran %v", execs)
+	}
 }
 
 func TestOpensSSHInALiveSandboxForTheTunnelAndKeepsEditorServersOnAVolumeOfItsWorkspace(t *testing.T) {
 	engine, pool := harnessed(), newPool()
 	opts := options(t)
-	tunnel := fakeTunnel{open: make(chan func(context.Context, string) (io.ReadWriteCloser, error), 1)}
+	tunnel := fakeTunnel{open: make(chan func(context.Context, protocol.TunnelStream) (io.ReadWriteCloser, error), 1)}
 	opts.Tunnel = tunnel
 	id := liveSandbox(t, engine, pool, opts)
 	open := <-tunnel.open
@@ -1425,7 +1452,7 @@ func TestOpensSSHInALiveSandboxForTheTunnelAndKeepsEditorServersOnAVolumeOfItsWo
 		t.Errorf("mounted %+v", started.Mounts)
 	}
 
-	stream, err := open(context.Background(), "sandbox_a")
+	stream, err := open(context.Background(), protocol.TunnelStream{SandboxID: "sandbox_a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1434,7 +1461,7 @@ func TestOpensSSHInALiveSandboxForTheTunnelAndKeepsEditorServersOnAVolumeOfItsWo
 		t.Errorf("ran %v", execs)
 	}
 
-	if _, err := open(context.Background(), "sandbox_other"); !errors.Is(err, serve.ErrNoSandbox) {
+	if _, err := open(context.Background(), protocol.TunnelStream{SandboxID: "sandbox_other"}); !errors.Is(err, serve.ErrNoSandbox) {
 		t.Errorf("opened a sandbox of another host: %v", err)
 	}
 }
