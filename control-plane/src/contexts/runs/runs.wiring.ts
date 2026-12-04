@@ -52,7 +52,10 @@ import {
 } from '@runners/application/ports/warm-sandboxes.port';
 import { WARM_SLOTS } from '@runners/application/ports/warm-slots.port';
 import { WORKING_COPY_IMAGES } from '@runners/application/ports/working-copy-images.port';
-import { WORKING_COPY_STORES } from '@runners/application/ports/working-copy-stores.port';
+import {
+  WORKING_COPY_STORES,
+  type WorkingCopyStoresPort,
+} from '@runners/application/ports/working-copy-stores.port';
 import {
   FetchRunSecretsCommand,
   FetchSharedRunSecretsCommand,
@@ -230,6 +233,10 @@ import {
   type WorkingCopyArchiveStorePort,
 } from '@runs/application/ports/working-copy-archive-store.port';
 import {
+  WORKING_COPY_STORE_SOURCES,
+  type WorkingCopyStoreSourcesPort,
+} from '@runs/application/ports/working-copy-store-sources.port';
+import {
   ActiveRunsQuery,
   AuthorizeRunnerQuery,
 } from '@runs/application/queries/egress.queries';
@@ -282,6 +289,7 @@ import { ProvisionFailureMarks } from '@runs/application/services/provision-fail
 import { ProvisionFailures } from '@runs/application/services/provision-failures.service';
 import { ProvisionWork } from '@runs/application/services/provision-work.service';
 import { PurgeRunConnections } from '@runs/application/services/purge-run-connections.service';
+import { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RecordMissingRunUsage } from '@runs/application/services/record-missing-run-usage.service';
 import { RemoveReleasedArchives } from '@runs/application/services/remove-released-archives.service';
 import { RestoredArchives } from '@runs/application/services/restored-archives.service';
@@ -320,6 +328,7 @@ import {
   type WorkingCopyArchiveRepository,
 } from '@runs/domain/repositories/working-copy-archive.repository';
 import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapter';
+import { LinesWorkingCopyStoreSources } from '@runs/infrastructure/acl/lines-working-copy-store-sources.adapter';
 import { RunnersWarmSandboxKeeping } from '@runs/infrastructure/acl/runners-warm-sandboxes.adapter';
 import { RunsQueuedWork } from '@runs/infrastructure/acl/runs-queued-work.adapter';
 import { RUNS_PAYLOAD_TYPES } from '@runs/infrastructure/events/runs-payload-types';
@@ -469,19 +478,41 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RUNS,
-    inject: [RUN_REPOSITORY, CONTENT_HASH, CLOCK, HeldHarnessKeys],
+    inject: [
+      RUN_REPOSITORY,
+      CONTENT_HASH,
+      CLOCK,
+      HeldHarnessKeys,
+      QueuedRunStores,
+    ],
     useFactory: (
       runs: RunRepository,
       hash: ContentHashPort,
       clock: ClockPort,
       harnessKeys: HeldHarnessKeys,
-    ) => new Runs(runs, hash, clock, harnessKeys),
+      stores: QueuedRunStores,
+    ) => new Runs(runs, hash, clock, harnessKeys, stores),
+  },
+
+  {
+    provide: WORKING_COPY_STORE_SOURCES,
+    inject: [LINES, WORKING_COPY_STORES],
+    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
+      new LinesWorkingCopyStoreSources(lines, stores),
+  },
+
+  {
+    provide: QueuedRunStores,
+    inject: [RUN_REPOSITORY, WORKING_COPY_STORE_SOURCES],
+    useFactory: (runs: RunRepository, sources: WorkingCopyStoreSourcesPort) =>
+      new QueuedRunStores(runs, sources),
   },
 
   {
     provide: WARM_LINES,
-    inject: [LINES],
-    useFactory: (lines: LinesPort) => new LinesWarmLines(lines),
+    inject: [LINES, WORKING_COPY_STORES],
+    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
+      new LinesWarmLines(lines, stores),
   },
 
   {
@@ -772,6 +803,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       SandboxLeases,
       RUN_JOURNAL,
       RUN_STREAM,
+      QueuedRunStores,
     ],
     useFactory: (
       types: PayloadTypes,
@@ -789,6 +821,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       sandboxes: SandboxLeases,
       journal: RunJournalPort,
       stream: RunStreamPort,
+      queuedRunStores: QueuedRunStores,
     ) => {
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
@@ -804,6 +837,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
           briefingMarks: new BriefingMarks(journal, stream),
           provisionFailures: new ProvisionFailureMarks(journal, stream),
           usages,
+          queuedRunStores,
         }),
       );
       return true;

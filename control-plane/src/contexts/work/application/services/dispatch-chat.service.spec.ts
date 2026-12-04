@@ -64,7 +64,9 @@ const line = (key: string, repositories: Repository[], runners: string[]) =>
     key: LineKey.of(key),
     name: LineName.of(key),
     repositories: repositories.map((each) => repositoryOf(each)),
-    placement: RunnerPlacement.of(runners),
+    placement: RunnerPlacement.of(runners).keeping(
+      WorkingCopyRequirement.spotlight(),
+    ),
     stations: [ends(key, 'backlog', 0), ends(key, 'completed', 1)],
   });
 
@@ -121,7 +123,7 @@ const dispatching = (
       ],
     }),
     partial<WorkingCopyStoresPort>({
-      forWorkOnNoLine: async () =>
+      ofWorkspace: async () =>
         over.onNoLine ?? WorkingCopyRequirement.spotlight(),
     }),
     { now: () => NOW, sleep: async () => {} },
@@ -243,6 +245,7 @@ describe('DispatchChat', () => {
       true,
     );
     expect(placementOf(run).matches(RunnerOffer.of(['gpu']))).toBe(false);
+    expect(run.placement.storeFollows).toBeNull();
   });
 
   it('places a chat run on no line, such as a setup chat, on any runner that keeps the working copies of work on no line where the workspace says', async () => {
@@ -262,6 +265,7 @@ describe('DispatchChat', () => {
       labelGroups: [],
       image: null,
       workingCopies: { kind: 'store', store: 'pando-eu' },
+      storeFollows: 'workspace',
     });
   });
 

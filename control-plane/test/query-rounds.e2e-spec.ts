@@ -313,14 +313,14 @@ describe('database round trips a hot route makes, one after another', () => {
     );
   });
 
-  it('lists the tasks of a team in four', async () => {
+  it('lists the tasks of a team in five', async () => {
     withinBudget(
       await queryRoundsOf(app, (probe) =>
         probe(
           asOwner(http().get(`/api/teams/${team.teamId.value}/tasks`)),
         ).expect(200),
       ),
-      4,
+      5,
     );
   });
 
@@ -335,14 +335,14 @@ describe('database round trips a hot route makes, one after another', () => {
     );
   });
 
-  it('gives a runner its messages in seven', async () => {
+  it('gives a runner its messages in eight', async () => {
     withinBudget(
       await queryRoundsOf(app, (probe) =>
         probe(
           asRunner(http().get(`/api/runs/${leased.runId}/messages`)),
         ).expect(200),
       ),
-      7,
+      8,
     );
   });
 

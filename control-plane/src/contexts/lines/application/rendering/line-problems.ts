@@ -39,6 +39,15 @@ export const LineProblems = {
     return ConfigurationProblem.of({ path: lineAt(key), at, reason: because });
   },
 
+  noPoolKeepsStore(key: string, store: string): ConfigurationProblem {
+    return ConfigurationProblem.of({
+      path: lineAt(key),
+      at: FieldPath.of(['workingCopies', 'store']),
+      reason: `names ${store}. No runner pool or trust in this workspace keeps working copies in ${store}, so the line's station runs wait until one does`,
+      severity: 'warning',
+    });
+  },
+
   unapplied(key: string, at: FieldPath, error: Error): ConfigurationProblem {
     return ConfigurationProblem.of({
       path: lineAt(key),

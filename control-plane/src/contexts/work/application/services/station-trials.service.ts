@@ -308,6 +308,7 @@ export class StationTrials implements StationTrialsPort {
           labelGroups: placement.labelGroups,
           image: placement.image?.value ?? null,
           workingCopies: placement.workingCopies.toParts(),
+          storeFollows: null,
         },
         spec: {
           ...this.ordering.laid(laidOut, {

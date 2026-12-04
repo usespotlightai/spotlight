@@ -39,7 +39,7 @@ export interface LineMapInput {
   readonly reactions?: readonly Reaction[];
   readonly repositories?: LineRepositories;
   readonly reviews?: ReviewIntake | null;
-  readonly placement?: RunnerPlacement;
+  readonly placement: RunnerPlacement;
   readonly defaultAssignee?: string | null;
   readonly welcomesTeams?: boolean;
   readonly source?: LineSource | null;
@@ -86,7 +86,11 @@ export class LineMap {
     const stations = [...input.stations].sort(
       (a, b) => a.position - b.position,
     );
-    const problem = topologyProblemOf(stations);
+    const problem =
+      topologyProblemOf(stations) ??
+      (input.placement.workingCopies.isAny
+        ? 'keeps its working copies in no store the workspace resolved'
+        : null);
 
     if (nonEmpty(problem)) {
       throw new InconsistentStateError('line', problem);
@@ -103,7 +107,7 @@ export class LineMap {
       [...(input.reactions ?? [])],
       input.repositories ?? LineRepositories.none(),
       input.reviews ?? null,
-      RunnerPlacement.forLine(input.placement ?? null),
+      input.placement,
       input.defaultAssignee ?? null,
       input.welcomesTeams ?? false,
       input.source ?? null,

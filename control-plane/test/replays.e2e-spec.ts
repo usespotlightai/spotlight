@@ -968,6 +968,7 @@ describe('an order under a run id Runs already knows', () => {
         labelGroups: [],
         image: null,
         workingCopies: { kind: 'spotlight' },
+        storeFollows: null,
       },
       spec: {
         command: { executable: 'claude-agent-acp', args: [] },

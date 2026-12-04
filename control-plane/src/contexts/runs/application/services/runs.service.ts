@@ -14,6 +14,7 @@ import type {
 } from '@runs/application/ports/runs.port';
 import { canonicalOrder } from '@runs/application/services/canonical-order';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
 import { InvalidRunSpecError } from '@runs/domain/exceptions/invalid-run-spec.error';
@@ -56,14 +57,16 @@ export class Runs implements RunsPort {
     private readonly hash: ContentHashPort,
     private readonly clock: ClockPort,
     private readonly harnessKeys: HeldHarnessKeys,
+    private readonly stores: QueuedRunStores,
   ) {}
 
   async enqueue(order: RunOrderContract): Promise<RunEnqueueing> {
     const fingerprint = this.hash.sha256(canonicalOrder(order));
     const id = RunId.of(order.runId);
+    const known = await this.orderedBefore(id, fingerprint);
 
-    if (await this.alreadyOrdered(id, fingerprint)) {
-      return ENQUEUED;
+    if (known) {
+      return this.storeChecked(known);
     }
 
     const queued = this.queued(
@@ -82,13 +85,23 @@ export class Runs implements RunsPort {
     try {
       await this.runs.add(queued);
     } catch (error) {
-      if (
-        !(error instanceof RunAlreadyExistsError) ||
-        !(await this.alreadyOrdered(id, fingerprint))
-      ) {
+      const added =
+        error instanceof RunAlreadyExistsError
+          ? await this.orderedBefore(id, fingerprint)
+          : null;
+
+      if (!added) {
         throw error;
       }
+
+      return this.storeChecked(added);
     }
+
+    return this.storeChecked(queued);
+  }
+
+  private async storeChecked(run: Run): Promise<RunEnqueueing> {
+    await this.stores.enqueued(run);
 
     return ENQUEUED;
   }
@@ -125,6 +138,7 @@ export class Runs implements RunsPort {
         tags: RunTags.of(order.tags),
         line: order.line === null ? null : LineId.of(order.line),
         apiGrant: order.apiGrant ? RunApiGrant.of(order.apiGrant) : null,
+        storeFollows: order.placement.storeFollows,
         placement: RunnerPlacement.ofLabelGroups(
           order.placement.labelGroups,
           nonEmpty(order.placement.image)
@@ -152,13 +166,13 @@ export class Runs implements RunsPort {
     }
   }
 
-  private async alreadyOrdered(
+  private async orderedBefore(
     id: RunId,
     fingerprint: string,
-  ): Promise<boolean> {
+  ): Promise<Run | null> {
     const known = await this.runs.findById(id);
 
-    return known?.reordered(fingerprint) !== undefined;
+    return known ? known.reordered(fingerprint) : null;
   }
 
   async requestStop(runId: RunId): Promise<StopRequest> {

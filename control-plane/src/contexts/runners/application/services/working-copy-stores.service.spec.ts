@@ -29,6 +29,8 @@ const stores = (input: {
   pool?: Partial<RunnerPool>;
   trust?: Partial<RunnerTrust>;
   declared?: WorkspaceRunners;
+  owned?: readonly Partial<RunnerPool>[];
+  trusted?: readonly Partial<RunnerTrust>[];
 }) =>
   new WorkingCopyStores(
     partial<RunnerRepository>({
@@ -42,12 +44,20 @@ const stores = (input: {
           : partial<Sandbox>({ source: input.sandbox }),
     }),
     partial<RunnerPoolRepository>({
+      ownedIn: async () =>
+        (input.owned ?? []).map((each) =>
+          partial<RunnerPool>({ isDeleted: false, ...each }),
+        ),
       find: async () =>
         input.pool
           ? partial<RunnerPool>({ isDeleted: false, ...input.pool })
           : null,
     }),
     partial<RunnerTrustRepository>({
+      inWorkspace: async () =>
+        (input.trusted ?? []).map((each) =>
+          partial<RunnerTrust>({ isDeleted: false, ...each }),
+        ),
       find: async () =>
         input.trust
           ? partial<RunnerTrust>({ isDeleted: false, ...input.trust })
@@ -110,7 +120,7 @@ describe('WorkingCopyStores', () => {
       });
     const forWork = async (declared?: WorkspaceRunners) =>
       (
-        await stores({ declared }).forWorkOnNoLine(WorkspaceId.of('ws_1'))
+        await stores({ declared }).ofWorkspace(WorkspaceId.of('ws_1'))
       ).toParts();
 
     expect(await forWork(declaring('pando-eu'))).toEqual({
@@ -119,5 +129,17 @@ describe('WorkingCopyStores', () => {
     });
     expect(await forWork(declaring(null))).toEqual({ kind: 'spotlight' });
     expect(await forWork()).toEqual({ kind: 'spotlight' });
+  });
+
+  it('names each store that a pool the workspace owns or a trust of the workspace keeps, once', async () => {
+    const keeping = (store: string | null) => ({
+      keeps: store === null ? null : WorkingCopyStoreName.of(store),
+    });
+    const kept = await stores({
+      owned: [keeping('pando-eu'), keeping(null)],
+      trusted: [keeping('pando-eu'), keeping('pando-us')],
+    }).keptIn(WorkspaceId.of('ws_1'));
+
+    expect(kept.map((each) => each.value)).toEqual(['pando-eu', 'pando-us']);
   });
 });

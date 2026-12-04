@@ -4,7 +4,7 @@ export const WORKING_COPIES_SCHEMA = {
   nullable: true,
   required: ['store'],
   description:
-    'Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh',
+    'Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none',
   properties: {
     store: {
       type: 'string' as const,

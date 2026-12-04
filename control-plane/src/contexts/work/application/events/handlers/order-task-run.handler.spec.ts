@@ -85,6 +85,7 @@ const ORDERED: OrderedRun = {
       labelGroups: [],
       image: null,
       workingCopies: { kind: 'spotlight' },
+      storeFollows: null,
     },
     spec: {
       command: { executable: 'sh', args: [] },

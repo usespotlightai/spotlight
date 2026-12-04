@@ -7,6 +7,7 @@ import {
   type LineChangedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/line-changed.integration-event';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { lineMapOf } from '@work/infrastructure/acl/line-map.translation';
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -76,7 +77,9 @@ export const insertStations = async (
 };
 
 export const mapOf = (line: Line): LineMap =>
-  lineMapOf(LineViewMapper.of(line, new Sha256ContentHash()));
+  lineMapOf(LineViewMapper.of(line, new Sha256ContentHash()), () =>
+    WorkingCopyRequirement.spotlight(),
+  );
 
 export const lineChangedOf = async (
   db: DrizzleDatabase,

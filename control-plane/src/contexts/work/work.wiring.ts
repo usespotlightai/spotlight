@@ -60,6 +60,7 @@ import {
   WORKSPACE_READER,
   type WorkspaceReaderPort,
 } from '@identity/application/ports/workspace-reader.port';
+import { KEPT_WORKING_COPY_STORES } from '@lines/application/ports/kept-working-copy-stores.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletion-guard.port';
 import {
@@ -424,6 +425,7 @@ import {
 } from '@work/application/ports/savepoint.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
+import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.port';
 import {
   STATION_PROFILES,
   type StationProfilesPort,
@@ -675,6 +677,7 @@ import { SetupPullRequestToolUse } from '@work/application/services/setup-pull-r
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
+import { StationPlacements } from '@work/application/services/station-placements.service';
 import { StationRunHistories } from '@work/application/services/station-run-histories.service';
 import { StationRuns } from '@work/application/services/station-runs.service';
 import { StationSkills } from '@work/application/services/station-skills.service';
@@ -725,6 +728,7 @@ import {
   type TaskRepository,
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
+import { RunnersKeptWorkingCopyStores } from '@work/infrastructure/acl/runners-kept-working-copy-stores.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
 import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
 import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task-draft-states';
@@ -1537,6 +1541,19 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: STATION_DELETION_GUARD, useClass: DrizzleStationDeletionGuard },
 
   {
+    provide: KEPT_WORKING_COPY_STORES,
+    inject: [WORKING_COPY_STORES],
+    useFactory: (stores: WorkingCopyStoresPort) =>
+      new RunnersKeptWorkingCopyStores(stores),
+  },
+
+  {
+    provide: STATION_PLACEMENTS,
+    inject: [LINE_MAPS],
+    useFactory: (lines: LineMapsPort) => new StationPlacements(lines),
+  },
+
+  {
     provide: WORK_STATION_EVENTS,
     inject: [EventSubscribers, WORK_STATIONS],
     useFactory: (subscribers: EventSubscribers, stations: WorkStationsPort) => {
@@ -1549,8 +1566,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LINE_MAPS,
-    inject: [LINES],
-    useFactory: (lines: LinesPort) => new LinesLineMaps(lines),
+    inject: [LINES, WORKING_COPY_STORES],
+    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
+      new LinesLineMaps(lines, stores),
   },
 
   {

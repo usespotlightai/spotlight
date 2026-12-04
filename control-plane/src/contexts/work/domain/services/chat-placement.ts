@@ -33,6 +33,11 @@ export const chatPlacementConflict = (
     : 'working-copies';
 };
 
+export const chatWorksOnNoLine = (
+  repositories: readonly Repository[],
+  lines: readonly LineMap[],
+): boolean => workingLines(repositories, lines).length === 0;
+
 export const chatPlacement = (
   repositories: readonly Repository[],
   lines: readonly LineMap[],

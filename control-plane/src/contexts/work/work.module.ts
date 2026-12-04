@@ -1,6 +1,7 @@
 import { CatalogModule } from '@catalog/catalog.module';
 import { GitHubModule } from '@github/github.module';
 import { IdentityModule } from '@identity/identity.module';
+import { KEPT_WORKING_COPY_STORES } from '@lines/application/ports/kept-working-copy-stores.port';
 import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletion-guard.port';
 import { LinesModule } from '@lines/lines.module';
 import { Module } from '@nestjs/common';
@@ -21,6 +22,7 @@ import { RUN_EVIDENCE } from '@work/application/ports/run-evidence.port';
 import { RUN_TOOL_USES } from '@work/application/ports/run-tool-uses.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
+import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.port';
 import { STATION_RUNS } from '@work/application/ports/station-runs.port';
 import { STATION_TRIALS } from '@work/application/ports/station-trials.port';
 import { TASK_HISTORY } from '@work/application/ports/task-history.port';
@@ -39,7 +41,10 @@ import { WORK_TASK_LOOKUP } from '@work/application/ports/work-task-lookup.port'
 import { WORK_STARTUP } from '@work/work.startup';
 import { WORK_CONTROLLERS, WORK_PROVIDERS } from '@work/work.wiring';
 
-const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
+const BINDINGS = contextBindings([
+  STATION_DELETION_GUARD,
+  KEPT_WORKING_COPY_STORES,
+]);
 
 @Module({
   imports: [
@@ -70,6 +75,7 @@ const BINDINGS = contextBindings([STATION_DELETION_GUARD]);
     TRIALABLE_RUNS,
     STATION_CONFIG_CANDIDATES,
     STATION_TRIALS,
+    STATION_PLACEMENTS,
     TRIAL_START_HOOKS,
     STATION_HISTORY,
     TRACE_SCOPES,

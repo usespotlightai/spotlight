@@ -38,6 +38,35 @@ describe('WorkingCopyRequirement', () => {
     ).toBe(true);
   });
 
+  it('asks for any store when a line names none, and for the one it names', () => {
+    expect(WorkingCopyRequirement.namedBy(null).isAny).toBe(true);
+    expect(
+      WorkingCopyRequirement.namedBy(pandoEu).equals(
+        WorkingCopyRequirement.in(pandoEu),
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps the working copies of a line that names no store where the workspace keeps them, and asks the workspace only then', () => {
+    const workspace = WorkingCopyRequirement.in(pandoUs);
+    let asked = 0;
+    const ofWorkspace = () => {
+      asked += 1;
+
+      return workspace;
+    };
+
+    expect(
+      WorkingCopyRequirement.ofLine(null, ofWorkspace).equals(workspace),
+    ).toBe(true);
+    expect(
+      WorkingCopyRequirement.ofLine(pandoEu, ofWorkspace).equals(
+        WorkingCopyRequirement.in(pandoEu),
+      ),
+    ).toBe(true);
+    expect(asked).toBe(1);
+  });
+
   it('agrees on the one place every requirement names, anywhere when none names one, and on none when two differ', () => {
     const eu = WorkingCopyRequirement.in(pandoEu);
     const any = WorkingCopyRequirement.any();

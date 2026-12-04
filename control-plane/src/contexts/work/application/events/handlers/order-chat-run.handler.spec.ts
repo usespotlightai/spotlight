@@ -43,6 +43,7 @@ const order = (resume: RunOrderContract['spec']['resume']) =>
       labelGroups: [],
       image: null,
       workingCopies: { kind: 'spotlight' },
+      storeFollows: null,
     },
     spec: {
       command: { executable: 'claude-agent-acp', args: [] },

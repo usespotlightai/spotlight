@@ -45,6 +45,7 @@ const TRIAL = new WorkTrialRun(
       labelGroups: [],
       image: null,
       workingCopies: { kind: 'spotlight' },
+      storeFollows: null,
     },
     spec: {
       command: { executable: 'claude', args: [] },

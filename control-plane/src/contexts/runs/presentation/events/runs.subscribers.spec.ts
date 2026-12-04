@@ -1,4 +1,5 @@
 import type { RunTokensPort } from '@identity/application/ports/run-tokens.port';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
@@ -10,14 +11,83 @@ import { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { runsSubscribers } from '@runs/presentation/events/runs.subscribers';
 import type { RunGrantsPort } from '@secrets/application/ports/run-grants.port';
+import {
+  LINE_CHANGED,
+  type LineChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  WORKSPACE_RUNNERS_CHANGED,
+  type WorkspaceRunnersChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/workspace-runners-changed.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 describe('runsSubscribers', () => {
+  const lineChanged = (deleted: boolean): LineChangedIntegrationEvent => ({
+    kind: LINE_CHANGED,
+    lineId: 'line_1',
+    workspaceId: 'ws_1',
+    teamId: 'team_1',
+    version: 2,
+    lineKey: 'review',
+    lineName: 'Review',
+    deleted,
+    stations: [],
+    stationIds: [],
+    sourceCommit: null,
+  });
+
+  const following = () => {
+    const queuedRunStores = partial<QueuedRunStores>({
+      lineChanged: vi.fn(async () => {}),
+      workspaceChanged: vi.fn(async () => {}),
+    });
+    const subscribers = runsSubscribers(
+      partial<Parameters<typeof runsSubscribers>[0]>({ queuedRunStores }),
+    );
+    const named = (name: string) =>
+      subscribers.find((each) => each.name === name);
+
+    return { queuedRunStores, named };
+  };
+
+  it('moves queued runs to the store their line names once the line changes, but not once it is deleted', async () => {
+    const { queuedRunStores, named } = following();
+    const moving = named('runs.move-queued-runs-to-their-line-store');
+
+    await moving?.handle(lineChanged(false), anOutboxRecord());
+    await moving?.handle(lineChanged(true), anOutboxRecord());
+
+    expect(queuedRunStores.lineChanged).toHaveBeenCalledTimes(1);
+    expect(queuedRunStores.lineChanged).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+      LineId.of('line_1'),
+    );
+  });
+
+  it('moves queued runs to the store the workspace names once its runners change', async () => {
+    const { queuedRunStores, named } = following();
+
+    const changed: WorkspaceRunnersChangedIntegrationEvent = {
+      kind: WORKSPACE_RUNNERS_CHANGED,
+      workspaceId: 'ws_1',
+    };
+
+    await named('runs.move-queued-runs-to-their-workspace-store')?.handle(
+      changed,
+      anOutboxRecord(),
+    );
+
+    expect(queuedRunStores.workspaceChanged).toHaveBeenCalledWith(
+      WorkspaceId.of('ws_1'),
+    );
+  });
+
   it('tells Secrets to end what a run was granted once the run ends', async () => {
     const endedFor = vi.fn(async () => {});
     const ending = runsSubscribers(

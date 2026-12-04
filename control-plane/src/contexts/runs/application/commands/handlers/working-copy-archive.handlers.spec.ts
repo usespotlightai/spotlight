@@ -56,7 +56,8 @@ const setUpWith = (input: {
   const stores: WorkingCopyStoresPort = {
     ofRunner: async () => keptStore,
     ofSandbox: async () => keptStore,
-    forWorkOnNoLine: async () => WorkingCopyRequirement.spotlight(),
+    ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
+    keptIn: async () => [],
   };
 
   return {

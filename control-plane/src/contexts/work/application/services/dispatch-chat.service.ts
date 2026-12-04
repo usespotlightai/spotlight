@@ -35,6 +35,7 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import {
   chatPlacement,
   chatSetupOf,
+  chatWorksOnNoLine,
 } from '@work/domain/services/chat-placement';
 import { BriefedMemories } from '@work/domain/value-objects/briefed-memories.vo';
 import { builtInToolsForChat } from '@work/domain/value-objects/built-in-tools';
@@ -95,7 +96,7 @@ export class DispatchChat implements ChatDispatching {
     const placement = chatPlacement(
       chat.repositories,
       lines,
-      await this.stores.forWorkOnNoLine(chat.workspaceId),
+      await this.stores.ofWorkspace(chat.workspaceId),
     );
 
     if (!placement) {
@@ -150,6 +151,9 @@ export class DispatchChat implements ChatDispatching {
       tags: {},
       line: null,
       placement,
+      storeFollows: chatWorksOnNoLine(chat.repositories, lines)
+        ? 'workspace'
+        : null,
       refusals: [],
       spec: {
         checkouts: chat.repositories.map((repository) => {

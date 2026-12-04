@@ -1,5 +1,6 @@
 import type { LineView } from '@lines/application/contracts/line-view.contract';
 import type { LinesPort } from '@lines/application/ports/lines.port';
+import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
 import { REMOTE_VIA_GIT_PROXY } from '@runs/application/contracts/run-spec.contract';
 import type {
@@ -7,6 +8,7 @@ import type {
   HarnessLaunchPort,
 } from '@runs/application/ports/harness-launch.port';
 import { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { Runs } from '@runs/application/services/runs.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
 import { claimer } from '@runs/domain/aggregates/run.fake-spec';
@@ -25,7 +27,8 @@ import { LinesWarmLines } from '@runs/infrastructure/acl/lines-warm-lines.adapte
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
-import { describe, expect, it } from 'vitest';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
+import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-11-07T09:00:00.000Z');
 
@@ -38,6 +41,7 @@ const ORDER: RunOrderContract = {
     labelGroups: [],
     image: null,
     workingCopies: { kind: 'spotlight' },
+    storeFollows: null,
   },
   spec: {
     command: { executable: 'claude-agent-acp', args: [] },
@@ -109,6 +113,7 @@ const lineViewOf = (over: Partial<LineView>): LineView =>
     image: null,
     warmSandboxes: 1,
     repositories: [],
+    workingCopies: null,
     ...over,
   });
 
@@ -140,6 +145,7 @@ const storedRun = (stored: ReadonlyMap<string, Run>, id: string): Run => {
 
 const inMemory = (held: readonly string[] = []) => {
   const stored = new Map<string, Run>();
+  const enqueued = vi.fn(async (_: Run) => {});
   const runs = partial<RunRepository>({
     findById: async (id: RunId) => stored.get(id.value) ?? null,
     add: async (run: Run) => {
@@ -155,16 +161,30 @@ const inMemory = (held: readonly string[] = []) => {
 
   return {
     stored,
+    enqueued,
     runs: new Runs(
       runs,
       { sha256: (text) => `sha:${text.length}:${text}` },
       { now: () => NOW, sleep: async () => {} },
       harnessKeys(held),
+      partial<QueuedRunStores>({ enqueued }),
     ),
   };
 };
 
 describe('Runs, the facade other parts of Work order and stop runs through', () => {
+  it('checks the store of a run it queued once more, also when the same order comes again after a failure, so a store change that came between is not missed', async () => {
+    const { runs, enqueued } = inMemory();
+
+    await runs.enqueue(ORDER);
+    await runs.enqueue(ORDER);
+
+    expect(enqueued.mock.calls.map(([run]) => run.id.value)).toEqual([
+      'run_1',
+      'run_1',
+    ]);
+  });
+
   it('keeps the store its order names in the run’s placement', async () => {
     const { runs, stored } = inMemory();
 
@@ -200,6 +220,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       labelGroups: [['gpu']],
       image: null,
       workingCopies: { kind: 'spotlight' as const },
+      storeFollows: null,
     };
     const spec = {
       ...ORDER.spec,
@@ -219,6 +240,9 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
             ],
           }),
         ],
+      }),
+      partial<WorkingCopyStoresPort>({
+        ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
       }),
     ).keepingWarmSandboxes();
 
@@ -342,6 +366,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
         image: null,
         labelGroups: [],
         workingCopies: { kind: 'spotlight' },
+        storeFollows: null,
       },
     });
 
@@ -476,6 +501,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       { sha256: (text) => text },
       { now: () => NOW, sleep: async () => {} },
       harnessKeys(),
+      partial<QueuedRunStores>({}),
     );
 
     expect(await racing.cancel(RunId.of('run_1'), 'Moved on.')).toEqual({
@@ -501,6 +527,7 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
       { sha256: (text) => text },
       { now: () => NOW, sleep: async () => {} },
       harnessKeys(),
+      partial<QueuedRunStores>({}),
     );
 
     expect(await racing.cancelIfQueued(RunId.of('run_1'), 'Stopped.')).toEqual({
