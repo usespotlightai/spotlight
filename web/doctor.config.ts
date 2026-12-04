@@ -13,7 +13,10 @@ export default defineConfig({
     ],
     overrides: [
       {
-        files: ['src/hooks/api/useSignIn.ts'],
+        files: [
+          'src/hooks/api/useSignIn.ts',
+          'src/hooks/api/useDesktopSignInCode.ts',
+        ],
         rules: ['react-doctor/query-mutation-missing-invalidation'],
       },
     ],

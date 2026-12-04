@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { useDesktopSignInCode } from '@/hooks/api/useDesktopSignIn';
+import { useDesktopSignInCode } from '@/hooks/api/useDesktopSignInCode';
 import { openInDesktop } from '@/lib/desktop';
 import { desktopSignedInLink } from '@/lib/desktop-sign-in';
 

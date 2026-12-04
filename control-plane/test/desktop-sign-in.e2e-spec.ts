@@ -8,6 +8,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as z from 'zod';
 
 import { openApp, served } from './support/app';
 import { seatTeam } from './support/team';
@@ -35,22 +36,22 @@ describe('signing in to the desktop app from the browser (e2e)', () => {
   const codeFor = async (challenge: string) => {
     const session = await browserSessionOf(owner);
 
-    return (
-      (
-        await served(app)
-          .post('/api/auth/desktop/code')
-          .set('Authorization', `Bearer ${session}`)
-          .send({ challenge })
-          .expect(200)
-      ).body as { readonly code: string }
-    ).code;
+    const response = await served(app)
+      .post('/api/auth/desktop/code')
+      .set('Authorization', `Bearer ${session}`)
+      .send({ challenge })
+      .expect(200);
+
+    return z.object({ code: z.string() }).parse(response.body).code;
   };
 
   const redeem = (code: string, verifier: string) =>
     served(app).post('/api/auth/desktop/session').send({ code, verifier });
 
   const cookiesOf = (response: { headers: Record<string, unknown> }) =>
-    ([response.headers['set-cookie']].flat() as string[])
+    z
+      .array(z.string())
+      .parse([response.headers['set-cookie']].flat())
       .map((each) => each.split(';')[0])
       .join('; ');
 
@@ -77,14 +78,12 @@ describe('signing in to the desktop app from the browser (e2e)', () => {
 
     const redeemed = await redeem(code, verifier).expect(200);
 
-    const body = (
-      await served(app)
-        .get('/api/auth/get-session')
-        .set('Cookie', cookiesOf(redeemed))
-        .expect(200)
-    ).body as { readonly user: { readonly id: string } };
+    const session = await served(app)
+      .get('/api/auth/get-session')
+      .set('Cookie', cookiesOf(redeemed))
+      .expect(200);
 
-    expect(body.user.id).toBe(owner);
+    expect(session.body).toMatchObject({ user: { id: owner } });
   });
 
   it('hands out a code only to a signed-in person', async () => {

@@ -21,7 +21,15 @@ const crossSite = (request: Request): boolean =>
 
 const grantSchema = z.object({ userId: z.string(), challenge: z.string() });
 
-export const desktopSignIn = () =>
+const grantIn = (value: string): z.infer<typeof grantSchema> | undefined => {
+  try {
+    return grantSchema.safeParse(JSON.parse(value)).data;
+  } catch {
+    return undefined;
+  }
+};
+
+const desktopSignInPlugin = () =>
   ({
     id: 'desktop-sign-in',
     endpoints: {
@@ -69,15 +77,19 @@ export const desktopSignIn = () =>
             );
           const grant =
             stored && stored.expiresAt > new Date()
-              ? grantSchema.safeParse(JSON.parse(stored.value)).data
+              ? grantIn(stored.value)
               : undefined;
 
-          if (
-            !grant ||
-            !constantTimeEqual(sha256(ctx.body.verifier), grant.challenge)
-          ) {
+          if (!grant) {
             throw ctx.error('BAD_REQUEST', {
               message: 'The sign-in code has expired. Please log in again.',
+            });
+          }
+
+          if (!constantTimeEqual(sha256(ctx.body.verifier), grant.challenge)) {
+            throw ctx.error('BAD_REQUEST', {
+              message:
+                'The sign-in code was made for another app. Please log in again from the Spotlight app.',
             });
           }
 
@@ -87,7 +99,7 @@ export const desktopSignIn = () =>
 
           if (!user) {
             throw ctx.error('BAD_REQUEST', {
-              message: 'The sign-in code has expired. Please log in again.',
+              message: 'The person of this sign-in code no longer exists.',
             });
           }
 
@@ -101,3 +113,5 @@ export const desktopSignIn = () =>
       ),
     },
   }) satisfies BetterAuthPlugin;
+
+export const desktopSignIn: typeof desktopSignInPlugin = desktopSignInPlugin;
