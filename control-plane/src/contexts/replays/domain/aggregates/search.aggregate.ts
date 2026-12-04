@@ -24,6 +24,7 @@ import {
   SEARCH_LIFECYCLE,
   type SearchEndEvent,
 } from '@replays/domain/lifecycles/search.lifecycle';
+import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
@@ -825,10 +826,7 @@ export class Search extends EventRecorder {
   // The part of what it spent that the replays of a gate reopened after it ended spent: they run on money of their own, beyond the ceiling.
   get spentBeyondCeiling(): Money {
     const { gate, budget } = this.state;
-    const own =
-      gate?.isReopened && gate.seed
-        ? [gate.seed, ...gate.replays.map((each) => each.replay)]
-        : [];
+    const own = gate?.isReopened ? gate.ownReplays : [];
 
     return own.reduce(
       (sum, each) => sum.plus(this.priced(each)),
@@ -1208,7 +1206,21 @@ export class Search extends EventRecorder {
   private gateTermsOf(replayId: ReplayId): SearchReplayTerms | null {
     const { gate } = this.state;
     const seed = gate?.seed;
+    const probe = gate?.probe;
 
+    if (probe?.replay.is(replayId) && !seed?.is(replayId)) {
+      return {
+        replayId,
+        candidateId: this.state.seed.candidateId,
+        baseline: false,
+        calibration: false,
+        ceiling: probe.replay.ceiling ?? this.ceilingSplit.heldOutReplay,
+        unpricedRate: this.ceilingSplit.perRun,
+        repeats: GATE_REPEATS,
+        runSubset: probe.tasks.map((each) => each.runId),
+        pairwiseReferenceId: null,
+      };
+    }
     if (!gate || !seed || !gate.holds(replayId)) {
       return null;
     }
@@ -1650,6 +1662,61 @@ export class Search extends EventRecorder {
     return found === gate ? this : this.with({ gate: found });
   }
 
+  // The first gate tasks to replay the seed on while the rest come, when as few as the smaller bar of gate (a) could decide it; null once probed, or when no fewer could.
+  get gateProbeTasks(): readonly GateTask[] | null {
+    const { gate } = this.state;
+
+    if (
+      !this.waitsForGateTasks ||
+      !gate?.collects ||
+      gate.probe !== null ||
+      gate.hasEnough
+    ) {
+      return null;
+    }
+
+    const bar = everyRepeatBarOf({
+      needed: gate.signNeeded,
+      repeats: GATE_REPEATS,
+      atMost: gate.isReopened ? gate.keep.length : this.heldOut.length,
+    });
+
+    return bar !== null && gate.tasks.length >= bar
+      ? gate.tasks.slice(0, bar)
+      : null;
+  }
+
+  // tasks: the probed gate tasks the replay set holds now, with its run of each.
+  gateProbed(tasks: readonly GateTask[], replayId: ReplayId): Search {
+    const { gate, budget } = this.state;
+
+    if (!this.waitsForGateTasks || !gate) {
+      throw new InvalidSearchError(
+        'probes its gate tasks only while it waits for them',
+      );
+    }
+
+    const replay = SearchReplay.planned(
+      replayId,
+      budget.repeatedCost(this.perRunCost, tasks.length, GATE_REPEATS),
+    );
+
+    return this.with({ gate: gate.probed(tasks, replay) }).planning([replayId]);
+  }
+
+  // Whether the seed showed the pattern on every repeat of the probed tasks: if so, gate (a) needs only them.
+  gateProbeRead(everyRepeat: boolean): Search {
+    const { gate } = this.state;
+
+    if (!this.waitsForGateTasks || !gate) {
+      throw new InvalidSearchError(
+        'reads its gate probe only while it waits for tasks',
+      );
+    }
+
+    return this.with({ gate: gate.probeRead(everyRepeat) });
+  }
+
   // tasks: the gate tasks the replay set holds now, with its run of each. The best candidates the money left holds out on them, and always the best one; a reopened gate replays the candidates it kept, on money of its own.
   gatedOn(
     tasks: readonly GateTask[],
@@ -1669,8 +1736,18 @@ export class Search extends EventRecorder {
       );
     }
 
-    // As many as it kept money for, the first found.
-    const replayed = tasks.slice(0, gate.needed);
+    // As many as it kept money for, the first found; on the smaller bar, the probed ones against the probe, while the set still holds their runs.
+    const { probe } = gate;
+    const onProbe =
+      probe !== null &&
+      gate.onEveryRepeat &&
+      probe.tasks.every((each) =>
+        tasks.some(
+          (task) =>
+            task.taskId.equals(each.taskId) && task.runId.equals(each.runId),
+        ),
+      );
+    const replayed = onProbe ? probe.tasks : tasks.slice(0, gate.needed);
 
     const left = this.committed
       .plus(this.oracleReserve)
@@ -1680,16 +1757,19 @@ export class Search extends EventRecorder {
       replayed.length,
       GATE_REPEATS,
     );
+    const seeds = onProbe ? 0 : 1;
     const fits =
       cost.amount > 0
-        ? Math.floor(left.amount / cost.amount) - 1
+        ? Math.floor(left.amount / cost.amount) - seeds
         : this.heldOut.length;
     const gated = gate.isReopened
       ? gate.keep.map((candidateId) => ({ candidateId }))
       : this.heldOut.slice(0, Math.max(1, Math.min(fits, this.heldOut.length)));
-    const share = left.scaled(1, gated.length + 1);
+    const share = left.scaled(1, gated.length + seeds);
     const ceiling = gate.isReopened || cost.isWithin(share) ? cost : share;
-    const seed = SearchReplay.planned(replayIds(), ceiling);
+    const seed = onProbe
+      ? probe.replay
+      : SearchReplay.planned(replayIds(), ceiling);
     const replays = gated.map((each) => ({
       candidateId: each.candidateId,
       replay: SearchReplay.planned(replayIds(), ceiling),
@@ -1705,7 +1785,7 @@ export class Search extends EventRecorder {
           }
         : {}),
     }).planning([
-      seed.replayId,
+      ...(onProbe ? [] : [seed.replayId]),
       ...replays.map((each) => each.replay.replayId),
     ]);
 

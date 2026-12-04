@@ -1,6 +1,8 @@
+import { everyRepeatTestOf } from '@replays/domain/services/every-repeat-bar';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
 import { signTestOf } from '@replays/domain/services/sign-test';
 import type {
+  GateBar,
   PatternGate,
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
@@ -99,7 +101,9 @@ export const signalDropOf = (
 /**
  * Gate (a), by an exact sign test at the search's Bonferroni share of alpha:
  * on the prospective gate tasks against the seed's replays of them when the
- * search gated on new tasks, else on the held-out pattern tasks.
+ * search gated on new tasks, else on the held-out pattern tasks. On new tasks
+ * the live config showed the pattern on every repeat of, the smaller bar's
+ * exact test instead.
  */
 export const patternGateOf = (input: {
   readonly aim: PatternAim;
@@ -110,6 +114,7 @@ export const patternGateOf = (input: {
   readonly gate?: {
     readonly tasks: TallyTasks;
     readonly seed: readonly SignalledRun[];
+    readonly bar?: GateBar;
   } | null;
 }): PatternGate => {
   const { aim, seed } = input;
@@ -118,12 +123,22 @@ export const patternGateOf = (input: {
   const gateSeed = gated?.seed ?? seed;
   const searchedDrop = signalDropOf(aim, seed, input.searched);
   const heldOutDrop = signalDropOf(gateTasks, gateSeed, input.heldOut);
+  const bar = gated?.bar;
 
   return {
-    ...signTestOf(
-      gateTallyOf(gateTasks, gateSeed, input.heldOut),
-      input.candidates,
-    ),
+    ...(bar?.kind === 'every-repeat'
+      ? everyRepeatTestOf({
+          ...bar,
+          aim: gateTasks,
+          seed: gateSeed,
+          candidate: input.heldOut,
+          candidates: input.candidates,
+        })
+      : signTestOf(
+          gateTallyOf(gateTasks, gateSeed, input.heldOut),
+          input.candidates,
+        )),
+    ...(bar ? { bar } : {}),
     searchedDrop,
     heldOutDrop,
     fitted:
@@ -187,11 +202,17 @@ export const provenAimOf = (
     ? aim.forCanary()
     : aim;
 
-// Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet.
+// Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet. On the smaller bar, a task the candidate showed the pattern on decides.
 export const gateDecides = (
-  gate: SignTally & { readonly candidates: number },
+  gate: SignTally & {
+    readonly candidates: number;
+    readonly passes?: boolean;
+    readonly bar?: GateBar;
+  },
 ): boolean =>
-  signTestOf(
-    { wins: gate.wins + gate.losses, losses: 0, ties: gate.ties },
-    gate.candidates,
-  ).passes;
+  gate.bar?.kind === 'every-repeat'
+    ? gate.passes === true || gate.losses > 0
+    : signTestOf(
+        { wins: gate.wins + gate.losses, losses: 0, ties: gate.ties },
+        gate.candidates,
+      ).passes;

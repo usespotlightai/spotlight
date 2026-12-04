@@ -159,6 +159,7 @@ export class SignalledReplays {
       ? {
           tasks: { isPatternTask: (task: TaskId) => gate.isGateTask(task) },
           seed: gateSeed,
+          bar: gate.bar,
         }
       : null;
     const gatedReplays = gating ? (gate?.replays ?? []) : search.heldOut;

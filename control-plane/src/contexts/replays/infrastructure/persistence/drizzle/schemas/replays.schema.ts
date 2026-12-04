@@ -7,6 +7,7 @@ import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-itera
 import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
+import type { GateBar } from '@replays/domain/value-objects/candidate-proof';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
 import type { WantedValue } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import {
@@ -111,6 +112,7 @@ interface StoredPatternGate {
   readonly searchedDrop: number | null;
   readonly heldOutDrop: number | null;
   readonly fitted: boolean;
+  readonly bar?: GateBar;
 }
 
 interface StoredCatastropheBound {
@@ -318,20 +320,27 @@ export interface StoredPatternAim {
   } | null;
 }
 
+export interface StoredGateTask {
+  readonly taskId: string;
+  readonly runId: string;
+  readonly at: string;
+}
+
 export interface StoredSearchGate {
   readonly needed: number;
   readonly waitDays: number;
   readonly from: string | null;
-  readonly tasks: readonly {
-    readonly taskId: string;
-    readonly runId: string;
-    readonly at: string;
-  }[];
+  readonly tasks: readonly StoredGateTask[];
   readonly seed: StoredSearchReplay | null;
   readonly replays: readonly StoredHeldOutReplay[];
   readonly closed?: boolean;
   readonly keep?: readonly string[];
   readonly earlier?: StoredSearchGate | null;
+  readonly probe?: {
+    readonly tasks: readonly StoredGateTask[];
+    readonly replay: StoredSearchReplay;
+    readonly everyRepeat: boolean | null;
+  } | null;
 }
 
 export interface StoredReflectedTask {

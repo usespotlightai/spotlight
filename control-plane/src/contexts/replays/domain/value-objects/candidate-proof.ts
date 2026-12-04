@@ -15,7 +15,23 @@ export interface SignTest extends SignTally {
   readonly passes: boolean;
 }
 
+// The bar gate (a) held candidates to on new tasks: the sign test on `tasks`, or fewer when the live config showed the pattern on every repeat of the first ones (`probed` of them, when it did not).
+export type GateBar =
+  | {
+      readonly kind: 'sign';
+      readonly tasks: number;
+      readonly probed: number | null;
+    }
+  | {
+      readonly kind: 'every-repeat';
+      readonly tasks: number;
+      readonly instead: number;
+      readonly repeats: number;
+    };
+
 export interface PatternGate extends SignTest {
+  // Absent when gate (a) decided on the held-out tasks.
+  readonly bar?: GateBar;
   readonly searchedDrop: number | null;
   readonly heldOutDrop: number | null;
   // The held-out drop is less than half the searched one: it fits the tasks its proposer saw.

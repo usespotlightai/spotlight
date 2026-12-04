@@ -378,6 +378,18 @@ const pickedForCanary = async (
   return started;
 };
 
+// Looks for gate tasks until the seed's replay of the first ones ended and was read.
+const probeRead = (searchId: string) =>
+  eventually(async () => {
+    await app.get(CollectGateTasks).lookNow();
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await judged();
+    await app.get(CollectGateTasks).lookNow();
+    const row = await searchRow(searchId);
+
+    return (row?.gate?.probe?.everyRepeat ?? null) === null ? null : row;
+  }, WITHIN);
+
 describe('a station search asked to fix a pattern', () => {
   it('replays the pattern’s tasks first when they join an existing set, and stops before the rest of its seed once they do not show it (DOP-10)', async () => {
     await createSet(tenTasks.slice(0, 7));
@@ -757,7 +769,7 @@ describe('a station search asked to fix a pattern', () => {
     expect(shown?.search?.proof?.pattern.wins).toBe(6);
   }, 300_000);
 
-  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, also for a search that declined it before (DOP-13)', async () => {
+  it('keeps a candidate its gate tasks could not decide, waits again for new failing tasks, and picks it on them, on 2 when the live config fails every repeat, also for a search that declined it before (DOP-13, DOP-24)', async () => {
     // The pull request of the pick before is open; a person closes it.
     await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
@@ -825,7 +837,26 @@ describe('a station search asked to fix a pattern', () => {
 
       return made;
     };
-    await newTasks(6, 3);
+    // The first two come alone: the live config's replays of them show the pattern on only one, so the gate keeps waiting for six.
+    await newTasks(2, 1);
+    const probed = await probeRead(started.id);
+
+    expect(probed.gate?.probe).toMatchObject({ everyRepeat: false });
+    expect(probed.gate?.probe?.tasks).toHaveLength(2);
+    expect(
+      await requests().progress({
+        workspaceId: team.workspaceId.value,
+        stationId: BUILD,
+        name,
+      }),
+    ).toMatchObject({
+      state: 'waiting',
+      reason: expect.stringContaining(
+        'Waiting for 4 more failing runs',
+      ) as unknown,
+    });
+
+    await newTasks(4, 2);
     await app.get(CollectGateTasks).lookNow();
 
     const reopened = await eventually(async () => {
@@ -852,9 +883,10 @@ describe('a station search asked to fix a pattern', () => {
       ) as unknown,
     });
 
-    await newTasks(6, 6);
-    await app.get(CollectGateTasks).lookNow();
+    // Two new tasks the live config fails on every repeat: the gate replays the candidate on them alone, against that probe.
+    await newTasks(2, 2);
     await eventually(async () => {
+      await app.get(CollectGateTasks).lookNow();
       await drained(() => ({ score: 3, cost: 0.1 }));
       await judged();
       return (await searchOf(started.id)).pick ?? null;
@@ -864,9 +896,22 @@ describe('a station search asked to fix a pattern', () => {
       outcome: 'picked',
       name: 'call-bash',
     });
-    expect(
-      firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
-    ).toMatchObject({ wins: 6, passes: true });
+
+    const gated = await searchRow(started.id);
+
+    expect(gated?.gate?.probe?.everyRepeat).toBe(true);
+    expect(gated?.gate?.seed?.replayId).toBe(
+      gated?.gate?.probe?.replay.replayId,
+    );
+    expect(gated?.gate?.tasks).toHaveLength(2);
+    expect(firstOf(gated?.pick?.proofs ?? [])?.pattern).toMatchObject({
+      wins: 2,
+      losses: 0,
+      ties: 0,
+      pValue: 1 / 256 + 1 / 32,
+      passes: true,
+      bar: { kind: 'every-repeat', tasks: 2, instead: 6, repeats: 2 },
+    });
 
     // A search that declined its candidate as not proven before this rule: its pick is taken back and its gate reopened.
     // As search a81d7bb9: one win and one tie on its held-out pattern tasks.

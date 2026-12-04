@@ -1,5 +1,6 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { GateBar } from '@replays/domain/value-objects/candidate-proof';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -22,6 +23,14 @@ export interface GateTask {
   readonly at: Date;
 }
 
+// The seed replayed on the first gate tasks while the rest come: when it shows the pattern on every repeat of them, gate (a) needs only these.
+export interface GateProbe {
+  readonly tasks: readonly GateTask[];
+  readonly replay: SearchReplay;
+  // Null until its runs are read.
+  readonly everyRepeat: boolean | null;
+}
+
 export interface GateReplay {
   readonly candidateId: CandidateId;
   readonly replay: SearchReplay;
@@ -40,10 +49,19 @@ interface GateState {
   readonly keep?: readonly CandidateId[];
   // The gate it replaced when it reopened, whose replays and tasks stay spent.
   readonly earlier?: SearchGate | null;
+  readonly probe?: GateProbe | null;
 }
 
 const counted = (value: number, least: number): boolean =>
   Number.isInteger(value) && value >= least;
+
+// Fewer tasks than the sign test needs, read only once it ended, and the gate's seed only on the smaller bar.
+const probeHolds = ({ probe, seed, needed }: GateState): boolean =>
+  !probe ||
+  (probe.tasks.length > 0 &&
+    probe.tasks.length < needed &&
+    (probe.everyRepeat === null || probe.replay.hasEnded) &&
+    (!seed?.is(probe.replay.replayId) || probe.everyRepeat === true));
 
 /**
  * Gate (a) of a pattern search on prospective tasks: once a candidate passed
@@ -111,7 +129,8 @@ export class SearchGate {
       !counted(state.waitDays, 1) ||
       tasks.size !== state.tasks.length ||
       (state.from === null && state.tasks.length > 0) ||
-      (state.seed === null) !== (state.replays.length === 0)
+      (state.seed === null) !== (state.replays.length === 0) ||
+      !probeHolds(state)
     ) {
       throw new InconsistentStateError(
         'search gate',
@@ -126,8 +145,54 @@ export class SearchGate {
     });
   }
 
+  // The tasks gate (a) waits for: fewer once the probe showed the pattern on every repeat.
   get needed(): number {
+    const { probe } = this.state;
+
+    return probe?.everyRepeat ? probe.tasks.length : this.state.needed;
+  }
+
+  // The tasks the sign test needs, as the line set them.
+  get signNeeded(): number {
     return this.state.needed;
+  }
+
+  // The bar gate (a) holds its candidates to, and why.
+  get bar(): GateBar {
+    const { probe } = this.state;
+
+    return probe?.everyRepeat
+      ? {
+          kind: 'every-repeat',
+          tasks: probe.tasks.length,
+          instead: this.state.needed,
+          repeats: GATE_REPEATS,
+        }
+      : {
+          kind: 'sign',
+          tasks: this.state.needed,
+          probed: probe?.everyRepeat === false ? probe.tasks.length : null,
+        };
+  }
+
+  get probe(): GateProbe | null {
+    return this.state.probe ?? null;
+  }
+
+  get onEveryRepeat(): boolean {
+    return this.state.probe?.everyRepeat === true;
+  }
+
+  // Its probe ended, and its runs are still to be read.
+  get probeUnread(): boolean {
+    const { probe } = this.state;
+
+    return (
+      probe !== null &&
+      probe !== undefined &&
+      probe.replay.hasEnded &&
+      probe.everyRepeat === null
+    );
   }
 
   get waitDays(): number {
@@ -157,10 +222,19 @@ export class SearchGate {
   }
 
   get allReplays(): readonly SearchReplay[] {
-    const { seed } = this.state;
+    return [...(this.earlier?.allReplays ?? []), ...this.ownReplays];
+  }
+
+  // Its own replays, not those of the gate it replaced; a probe it gated on is its seed.
+  get ownReplays(): readonly SearchReplay[] {
+    const { seed, probe } = this.state;
+    const probed =
+      probe && !(seed?.is(probe.replay.replayId) ?? false)
+        ? [probe.replay]
+        : [];
 
     return [
-      ...(this.earlier?.allReplays ?? []),
+      ...probed,
       ...(seed ? [seed, ...this.state.replays.map((each) => each.replay)] : []),
     ];
   }
@@ -204,7 +278,7 @@ export class SearchGate {
   }
 
   get missing(): number {
-    return Math.max(0, this.state.needed - this.state.tasks.length);
+    return Math.max(0, this.needed - this.state.tasks.length);
   }
 
   get hasEnough(): boolean {
@@ -222,9 +296,15 @@ export class SearchGate {
     return (
       this.collects &&
       !this.hasEnough &&
+      !this.probing &&
       until !== null &&
       at.getTime() >= until.getTime()
     );
+  }
+
+  // Its probe still runs: the wait ends only once it is known how many tasks it needs.
+  get probing(): boolean {
+    return this.state.probe?.replay.hasEnded === false;
   }
 
   isGateTask(taskId: TaskId): boolean {
@@ -254,6 +334,35 @@ export class SearchGate {
       : this.with({ tasks: [...this.state.tasks, ...fresh] });
   }
 
+  // Replays the seed on its first tasks, with the run of each that the replay set holds, before the rest come.
+  probed(tasks: readonly GateTask[], replay: SearchReplay): SearchGate {
+    if (
+      !this.collects ||
+      this.state.probe ||
+      tasks.length === 0 ||
+      tasks.length >= this.state.needed ||
+      !tasks.every((each) => this.isGateTask(each.taskId))
+    ) {
+      throw new InvalidSearchError(
+        'probes fewer of its gate tasks than the sign test needs, once',
+      );
+    }
+
+    return this.with({
+      probe: { tasks: [...tasks], replay, everyRepeat: null },
+    });
+  }
+
+  probeRead(everyRepeat: boolean): SearchGate {
+    const { probe } = this.state;
+
+    if (!probe || !this.probeUnread) {
+      throw new InvalidSearchError('reads its probe once, after it ended');
+    }
+
+    return this.with({ probe: { ...probe, everyRepeat } });
+  }
+
   // The tasks it replays on, with the run of each that the replay set holds; the others are dropped.
   replaying(
     tasks: readonly GateTask[],
@@ -273,8 +382,12 @@ export class SearchGate {
     replayId: ReplayId,
     change: (replay: SearchReplay) => SearchReplay,
   ): SearchGate {
-    const { seed } = this.state;
+    const { seed, probe } = this.state;
     const nextSeed = seed?.is(replayId) ? change(seed) : seed;
+    const nextProbe =
+      probe && probe.replay.is(replayId)
+        ? { ...probe, replay: change(probe.replay) }
+        : probe;
     const replays = this.state.replays.map((each) => {
       const replay = each.replay.is(replayId)
         ? change(each.replay)
@@ -286,10 +399,11 @@ export class SearchGate {
     const earlier = this.earlier?.replayChanged(replayId, change) ?? null;
 
     return nextSeed === seed &&
+      nextProbe === probe &&
       earlier === this.earlier &&
       replays.every((each, at) => each === this.state.replays[at])
       ? this
-      : this.with({ seed: nextSeed, replays, earlier });
+      : this.with({ seed: nextSeed, probe: nextProbe, replays, earlier });
   }
 
   holds(replayId: ReplayId): boolean {
