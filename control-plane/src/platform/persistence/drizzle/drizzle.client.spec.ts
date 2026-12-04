@@ -52,20 +52,6 @@ describe('database pools', () => {
     });
   });
 
-  it('leaves the session settings alone without the dev clock', () => {
-    expect(optionsOf(createPool(env, logger))).not.toHaveProperty('options');
-  });
-
-  it('marks every connection for app_now() with the dev clock', () => {
-    const dev = { ...env, SPOTLIGHT_DEV_CLOCK: true };
-    const main = createPool(dev, logger);
-
-    expect(optionsOf(main).options).toBe('-c spotlight.dev_clock=on');
-    expect(optionsOf(createReadPool(dev, main, logger)).options).toBe(
-      '-c spotlight.dev_clock=on',
-    );
-  });
-
   it.each([
     ['main', () => createPool(env, logger)],
     ['read', () => createReadPool(env, createPool(env, logger), logger)],

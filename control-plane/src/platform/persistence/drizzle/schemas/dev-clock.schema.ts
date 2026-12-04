@@ -2,7 +2,7 @@ import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import { bigint, check, pgTable, smallint } from 'drizzle-orm/pg-core';
 
-// How far the dev clock runs ahead. app_now() reads it only on connections of a control plane with SPOTLIGHT_DEV_CLOCK.
+// How far the dev clock runs ahead, which app_now() adds. Only a control plane with SPOTLIGHT_DEV_CLOCK writes it.
 export const devClock = pgTable(
   'dev_clock',
   {

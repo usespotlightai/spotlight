@@ -6,15 +6,11 @@ CREATE TABLE "dev_clock" (
 	CONSTRAINT "dev_clock_ahead" CHECK ("dev_clock"."ahead_ms" >= 0)
 );
 --> statement-breakpoint
--- now(), unless this connection is a dev-clock control plane's: then now() plus how far the dev clock runs ahead.
+-- now(), plus how far the dev clock runs ahead. Only a control plane with SPOTLIGHT_DEV_CLOCK writes dev_clock, so elsewhere it is now().
 CREATE FUNCTION app_now() RETURNS timestamptz
 LANGUAGE sql STABLE PARALLEL SAFE
 AS $$
-  SELECT CASE
-    WHEN current_setting('spotlight.dev_clock', true) = 'on'
-      THEN now() + coalesce((SELECT ahead_ms FROM dev_clock WHERE id = 1), 0) * interval '1 millisecond'
-    ELSE now()
-  END
+  SELECT now() + coalesce((SELECT ahead_ms FROM dev_clock WHERE id = 1), 0) * interval '1 millisecond'
 $$;
 --> statement-breakpoint
 ALTER TABLE "event_delivery" ALTER COLUMN "due_at" SET DEFAULT app_now();--> statement-breakpoint

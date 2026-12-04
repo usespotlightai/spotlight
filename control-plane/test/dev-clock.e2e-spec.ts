@@ -65,7 +65,6 @@ describe('dev clock', () => {
     });
     plain = await openApp(undefined, {
       env: { SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN },
-      sharingDatabaseOf: app,
     });
   });
 
@@ -84,7 +83,7 @@ describe('dev clock', () => {
     }
   });
 
-  it('moves the control plane, its database and their windows 8 days forward, and never back by a step', async () => {
+  it('moves the control plane, its database and their windows 8 days forward, and never back by a step, while a control plane without it keeps real time', async () => {
     const create = {
       by: `dev-clock-${randomUUID()}`,
       key: IdempotencyKey.of(randomUUID()),
@@ -96,6 +95,8 @@ describe('dev clock', () => {
     expect(
       await creates.reserve({ ...create, request: { name: 'other' } }),
     ).toEqual({ kind: 'key-reused' });
+
+    expect(Math.abs(aheadOf(await databaseNow(app)))).toBeLessThan(SLACK_MS);
 
     const before = await admin(app).get();
     expect(before.status).toBe(200);
@@ -114,7 +115,6 @@ describe('dev clock', () => {
     expect(aheadOf(await databaseNow(app))).toBeGreaterThan(
       8 * DAY_MS - SLACK_MS,
     );
-    expect(Math.abs(aheadOf(await databaseNow(plain)))).toBeLessThan(SLACK_MS);
     expect(Math.abs(aheadOf(plain.get<ClockPort>(CLOCK).now()))).toBeLessThan(
       SLACK_MS,
     );

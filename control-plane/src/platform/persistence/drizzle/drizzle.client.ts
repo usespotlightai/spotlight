@@ -10,19 +10,14 @@ import { Pool, type PoolConfig } from 'pg';
 
 export type DrizzleDatabase = NodePgDatabase;
 
-// app_now() runs ahead only on the connections of a control plane with the dev clock.
-const DEV_CLOCK_OPTIONS = '-c spotlight.dev_clock=on';
-
 const poolOptions = (
   env: DatabaseEnv,
   connectionString: string,
-  devClock: boolean,
 ): PoolConfig => ({
   connectionString,
   max: env.DATABASE_POOL_MAX,
   connectionTimeoutMillis: env.DATABASE_CONNECTION_TIMEOUT_MS,
   idleTimeoutMillis: env.DATABASE_IDLE_TIMEOUT_MS,
-  ...(devClock ? { options: DEV_CLOCK_OPTIONS } : {}),
 });
 
 export const logPoolErrorToStderr: PoolErrorHandler = (error, dropped) => {
@@ -40,20 +35,11 @@ export const openPool = (
   env: DatabaseEnv,
   connectionString: string,
   onError: PoolErrorHandler,
-  devClock = false,
 ): Pool =>
-  guardConnections(
-    new Pool(poolOptions(env, connectionString, devClock)),
-    onError,
-  );
+  guardConnections(new Pool(poolOptions(env, connectionString)), onError);
 
 export const createPool = (env: Env, logger: LoggerPort): Pool =>
-  openPool(
-    env,
-    env.DATABASE_URL,
-    logPoolError(logger),
-    env.SPOTLIGHT_DEV_CLOCK,
-  );
+  openPool(env, env.DATABASE_URL, logPoolError(logger));
 
 export const createReadPool = (
   env: Env,
@@ -61,12 +47,7 @@ export const createReadPool = (
   logger: LoggerPort,
 ): Pool =>
   nonEmpty(env.DATABASE_READ_URL)
-    ? openPool(
-        env,
-        env.DATABASE_READ_URL,
-        logPoolError(logger),
-        env.SPOTLIGHT_DEV_CLOCK,
-      )
+    ? openPool(env, env.DATABASE_READ_URL, logPoolError(logger))
     : pool;
 
 export const createDatabase = (pool: Pool): DrizzleDatabase =>

@@ -40,7 +40,7 @@ export class DevClock implements ClockPort {
     this.#aheadMs = await this.store.aheadMs();
     this.logger.warn(
       { aheadMs: this.#aheadMs, now: this.now().toISOString() },
-      'Dev clock is on: Spotlight runs on a clock QA can move forward. Never use it in production',
+      'Dev clock is on: Spotlight runs on a clock QA can move forward. Never use it in production, and reset it before turning it off, since the database keeps running ahead',
     );
     return this;
   }
