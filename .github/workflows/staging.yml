@@ -2,8 +2,7 @@ name: staging
 
 # Each push to develop goes to staging. Once CI passes on the commit, this
 # starts Build Images, which builds the images and then deploys them to
-# staging. A newer push replaces a push that still
-# waits for CI.
+# staging. A newer push replaces a push that still waits for CI.
 #
 # When desktop/ changed since the last canary app, this also builds, signs and
 # notarizes the macOS app and puts it on the canary prerelease, next to the

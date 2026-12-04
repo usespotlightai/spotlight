@@ -3,8 +3,9 @@ name: release
 # release-please keeps a release pull request open on develop. Merging it tags
 # the release and creates it as a draft. Once CI passes on that commit, this
 # starts Build Images, which builds the images with the tag as their version,
-# uploads the spotlight binaries to the draft and publishes it. Before that starts, this builds, signs and notarizes the
-# macOS app and uploads it, with the update feed the app reads, to the draft.
+# uploads the spotlight binaries to the draft and publishes it. Before that
+# starts, this builds, signs and notarizes the macOS app and uploads it, with
+# the update feed the app reads, to the draft.
 
 on:
   push:

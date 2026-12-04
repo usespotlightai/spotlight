@@ -245,6 +245,8 @@ jobs:
         run: docker buildx imagetools create --tag "${IMAGE}:${CHANNEL}" "${IMAGE}@${{ steps.image.outputs.digest }}"
 
       - name: Publish the job summary
+        env:
+          REF: ${{ inputs.ref }}
         run: |
           {
             echo "### ${{ matrix.image }}"
@@ -258,7 +260,7 @@ jobs:
               echo "Build user runner images for staging with \`--build-arg BASE=${IMAGE}:canary\`."
             fi
             echo
-            echo "Built from \`${{ inputs.ref }}\` (${{ needs.version.outputs.commit }})."
+            echo "Built from \`${REF}\` (${{ needs.version.outputs.commit }})."
             if [ "${{ needs.version.outputs.release }}" = "true" ]; then
               echo "Release build."
             else
