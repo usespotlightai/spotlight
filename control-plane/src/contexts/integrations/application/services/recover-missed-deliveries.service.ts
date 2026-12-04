@@ -20,6 +20,7 @@ const because = (error: unknown): string =>
 
 export class RecoverMissedDeliveries {
   readonly #failures = new Map<string, number>();
+  readonly #reported = new Set<string>();
 
   constructor(
     private readonly deliveries: MissedDeliveriesPort,
@@ -98,11 +99,16 @@ export class RecoverMissedDeliveries {
       return !held.has(each.id);
     });
 
-    if (lost.length > 0) {
+    const unreported = lost.filter((each) => !this.#reported.has(each.id));
+
+    this.#reported.clear();
+    lost.forEach((each) => this.#reported.add(each.id));
+
+    if (unreported.length > 0) {
       this.logger.warn(
         {
           integration: this.deliveries.integration,
-          deliveryIds: lost.map((each) => each.id),
+          deliveryIds: unreported.map((each) => each.id),
         },
         'The provider logged deliveries as answered that never arrived here',
       );

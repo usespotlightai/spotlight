@@ -374,4 +374,17 @@ describe('HookRedeliveries', () => {
     expect(redeliveries.answered()).toEqual([]);
     expect(redeliveries.missed()).toEqual([]);
   });
+  it('checks a failed delivery that a later attempt answered, instead of redelivering it', async () => {
+    const { redeliveries, github, ago } = setup();
+    github.attempt('review-189', 500, ago(5 * MINUTE_MS));
+    const answered = github.attempt('review-189', 204, ago(4 * MINUTE_MS));
+
+    await redeliveries.redeliver();
+
+    expect(redeliveries.missed()).toEqual([]);
+    expect(redeliveries.answered()).toEqual([
+      { guid: 'review-189', attemptId: answered.id },
+    ]);
+    expect(github.port.redeliver).not.toHaveBeenCalled();
+  });
 });

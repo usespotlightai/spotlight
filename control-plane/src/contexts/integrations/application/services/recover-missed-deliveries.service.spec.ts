@@ -152,4 +152,23 @@ describe('RecoverMissedDeliveries', () => {
 
     expect(deliveries.recovered).toHaveBeenCalledExactlyOnceWith(REVIEW);
   });
+  it('says once that an answered delivery never arrived, and gives up on it after three refusals', async () => {
+    const { recovering, accepting, logger, answer } = setup(async () => ({
+      kind: 'refused',
+    }));
+    answer({ id: 'closed-372', attempt: '10' });
+
+    for (let round = 0; round < 5; round += 1) {
+      await recovering.recover();
+    }
+
+    expect(accepting.execute).toHaveBeenCalledTimes(3);
+    expect(
+      logger.warn.mock.calls.filter(
+        ([, message]) =>
+          message ===
+          'The provider logged deliveries as answered that never arrived here',
+      ),
+    ).toHaveLength(1);
+  });
 });

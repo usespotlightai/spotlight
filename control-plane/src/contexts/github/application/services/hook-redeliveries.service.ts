@@ -179,6 +179,7 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
 
   private track(attempts: readonly HookDeliveryAttempt[], now: Date): void {
     const hourAgo = now.getTime() - HOUR_MS;
+    const answeredSince = now.getTime() - ANSWERED_WITHIN_MS;
 
     for (const attempt of [...attempts].sort(oldestFirst)) {
       this.#seen.set(attempt.id, attempt.deliveredAt);
@@ -192,10 +193,7 @@ export class HookRedeliveries implements MissedHookDeliveriesPort {
       if (outcome === 'delivered') {
         this.#undelivered.delete(attempt.guid);
 
-        if (
-          attempt.deliveredAt.getTime() >=
-          now.getTime() - ANSWERED_WITHIN_MS
-        ) {
+        if (attempt.deliveredAt.getTime() >= answeredSince) {
           this.#answered.set(attempt.guid, {
             guid: attempt.guid,
             attemptId: attempt.id,
