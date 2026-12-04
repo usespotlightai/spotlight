@@ -15,6 +15,8 @@ export interface ChangeJudgingRequest {
   readonly teamId: TeamId;
   readonly criteria: JudgeCriteria;
   readonly reference: AcceptedReference;
+  // The claim of the pattern the run's search aims at, which the judge marks on its own as well.
+  readonly claim?: string | null;
 }
 
 export type ChangeJudgingAnswer = 'requested';
@@ -28,10 +30,8 @@ export class RequestChangeJudging {
     private readonly clock: ClockPort,
   ) {}
 
-  // With a claim, each mark of a search's pattern claim on the run too, judged on its own against the same reference.
-  async request(
-    request: ChangeJudgingRequest & { readonly claim?: string | null },
-  ): Promise<ChangeJudgingAnswer> {
+  // With a claim, each mark of it on the run too, judged on its own against the same reference.
+  async request(request: ChangeJudgingRequest): Promise<ChangeJudgingAnswer> {
     await this.transaction.inTransaction(async () => {
       if (!(await this.judgings.of(request.run, 1))) {
         await this.judgings.add(
@@ -49,8 +49,11 @@ export class RequestChangeJudging {
 
       const claim = request.claim ?? null;
 
-      for (const attempt of claim === null ? [] : CLAIM_ATTEMPTS) {
-        if (claim !== null && !(await this.judgings.of(request.run, attempt))) {
+      if (claim === null) {
+        return;
+      }
+      for (const attempt of CLAIM_ATTEMPTS) {
+        if (!(await this.judgings.of(request.run, attempt))) {
           await this.judgings.add(
             ChangeJudging.claimMarking({
               runId: request.run,

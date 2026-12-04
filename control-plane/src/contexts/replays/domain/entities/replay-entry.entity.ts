@@ -12,6 +12,7 @@ import {
 } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
@@ -28,7 +29,7 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 export const MAX_QUEUE_ATTEMPTS = 10;
 
 // A judge marks a search's pattern claim on a run this many times; the run counts on it only where all marks agree.
-const CLAIM_MARKS = 2;
+const CLAIM_MARKS = CLAIM_ATTEMPTS.length;
 
 // Met where the judge found the claim does not apply to the task: the run did not make the mistake.
 const claimMet = (verdict: JudgeVerdict): boolean =>
