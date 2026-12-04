@@ -641,7 +641,6 @@ describe('the improve-station chat testing its change', () => {
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
-      // A slot the last test freed may fill it first, in the background.
       const settled = await eventually(async () => {
         const row = firstOf(
           await db

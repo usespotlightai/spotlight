@@ -153,7 +153,6 @@ describe('a station people keep correcting for the same mistake', () => {
         .where(eq(schema.line.id, DELIVERY));
     const patternTasks = twenty.slice(0, 4);
 
-    // Grouped one task at a time, the pattern surfaces at three corrections; filed then, its search would aim at three tasks.
     await filing('ask');
     await corrected(patternTasks);
     await filing('automatic');

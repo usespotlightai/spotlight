@@ -598,6 +598,11 @@ export const deliveredTo = async (
 export const searchOf = (id: string): Promise<SearchRead> =>
   searchReadOf(app, id);
 
+const replaysSettled = async (searchId: string): Promise<boolean> =>
+  (
+    await app.get(DrizzleReplayRepository).ofSearch(SearchId.of(searchId))
+  ).every((each) => !each.isInProgress);
+
 export const turnedOff = async (id: string): Promise<void> => {
   await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
     const searches = app.get(DrizzleSearchRepository);
@@ -608,14 +613,7 @@ export const turnedOff = async (id: string): Promise<void> => {
     }
   });
   await eventually(() => searchRunsSettled(db, id));
-  // Its replays hold the set until the runs they dispatched are cancelled, and a set in use takes no pattern's tasks in.
-  await eventually(
-    async () =>
-      (await app.get(DrizzleReplayRepository).ofSearch(SearchId.of(id))).every(
-        (each) => !each.isInProgress,
-      ),
-    WITHIN,
-  );
+  await eventually(() => replaysSettled(id), WITHIN);
 };
 
 export const searchRow = async (

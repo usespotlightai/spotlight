@@ -528,7 +528,6 @@ describe('what GitHub said, stored in order and purged in time (e2e)', () => {
     const dismissed = await pullRequestOf(92);
 
     expect(dismissed?.dismissedReviews).toEqual([review]);
-    // Insights may first see the review submitted; it waits for the dismissal.
     expect(
       (
         await drained(async () => {
