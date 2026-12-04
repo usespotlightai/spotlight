@@ -556,6 +556,22 @@ export class Search extends EventRecorder {
     return this.state.split;
   }
 
+  // The order its replays take tasks in, so a seed its ceiling stops early has paired the runs candidates are compared on: the pattern's tasks, the other searched ones, then the held-out ones.
+  get replayOrder(): readonly TaskId[] {
+    const { aim, split } = this.state;
+    const tasks = [...split.searched, ...split.heldOut].map(
+      (each) => each.taskId,
+    );
+    const ordered = [
+      ...tasks.filter((each) => aim?.isPatternTask(each)),
+      ...tasks,
+    ];
+
+    return ordered.filter(
+      (each, at) => ordered.findIndex((other) => other.equals(each)) === at,
+    );
+  }
+
   get visibleOriginals(): readonly RunId[] {
     return this.state.split.searchedRuns;
   }

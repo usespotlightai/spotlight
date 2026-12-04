@@ -326,6 +326,38 @@ describe('Search', () => {
       ).toMatchObject({ calibration: true, repeats: 3, runSubset: null });
     });
 
+    it('replays the searched tasks before the held-out ones, though it holds out the oldest (DOP-48)', () => {
+      const set = aSet(10);
+      const tasks = set.entries.map((each) => each.taskId);
+      const search = Search.start({
+        id: SEARCH_ID,
+        calibrates: true,
+        set: set.snapshot,
+        agent: AGENT,
+        budget: aBudget(),
+        objective: 'success',
+        split: HeldOutSplit.drawn({
+          searchId: SEARCH_ID,
+          entries: set.entries,
+          hash: sha256,
+          searchedBefore: tasks.slice(3),
+        }),
+        seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+        trigger: 'schedule',
+        requests: [],
+        at: NOW,
+        by: BY,
+      });
+
+      expect(search.split.heldOut.map((each) => each.taskId)).toEqual(
+        tasks.slice(0, 3),
+      );
+      expect(search.replayOrder).toEqual([
+        ...tasks.slice(3),
+        ...tasks.slice(0, 3),
+      ]);
+    });
+
     it('wants its first iteration once its seed replay finished', () => {
       const runIds = searchRunIds();
       const seeded = aSearch().recordReplayEndState(
@@ -2415,6 +2447,22 @@ describe('a search that aims at a pattern', () => {
     scored,
     otherShown: 1,
     otherScored: 14,
+  });
+
+  it('replays the pattern’s tasks first, held out or not, then the other searched tasks, then the held-out ones (DOP-48)', () => {
+    const search = startedFor();
+    const searched = search.split.searched.map((each) => each.taskId);
+    const heldOut = search.split.heldOut.map((each) => each.taskId);
+    const pattern = (task: TaskId) => aim.isPatternTask(task);
+    const other = (task: TaskId) => !aim.isPatternTask(task);
+
+    expect(heldOut.filter(pattern)).not.toEqual([]);
+    expect(search.replayOrder).toEqual([
+      ...searched.filter(pattern),
+      ...heldOut.filter(pattern),
+      ...searched.filter(other),
+      ...heldOut.filter(other),
+    ]);
   });
 
   it('compares on the pattern when, and only when, it aims at one', () => {

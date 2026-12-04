@@ -147,15 +147,18 @@ const PAIRING_STATE = 'finished' satisfies ReplayState;
 
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
-// The entries of the given tasks first, each group in the set's order.
+// The entries of the given tasks first, in the order given, then the others in the set's order.
 const firstOf = (
   entries: readonly ReplaySetEntry[],
   tasks: readonly TaskId[],
 ): readonly ReplaySetEntry[] => {
-  const first = (entry: ReplaySetEntry): boolean =>
-    tasks.some((task) => task.equals(entry.taskId));
+  const rankOf = (entry: ReplaySetEntry): number => {
+    const at = tasks.findIndex((task) => task.equals(entry.taskId));
 
-  return [...entries.filter(first), ...entries.filter((each) => !first(each))];
+    return at === -1 ? tasks.length : at;
+  };
+
+  return [...entries].sort((one, other) => rankOf(one) - rankOf(other));
 };
 
 const repeatsOf = (
@@ -210,7 +213,7 @@ export class Replay extends EventRecorder {
     pairwiseReferenceId?: ReplayId | null;
     searchId?: SearchId;
     unpricedRate?: Money;
-    // Tasks to replay before the others, as a pattern search's own tasks are.
+    // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
   }): Replay {
