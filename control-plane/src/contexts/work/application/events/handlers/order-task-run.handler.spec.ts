@@ -81,7 +81,11 @@ const ORDERED: OrderedRun = {
     workspaceId: WORKSPACE.value,
     harness: 'dev',
     priority: 0,
-    placement: { labelGroups: [], image: null },
+    placement: {
+      labelGroups: [],
+      image: null,
+      workingCopies: { kind: 'spotlight' },
+    },
     spec: {
       command: { executable: 'sh', args: [] },
       briefing: 'Drain the queue.',

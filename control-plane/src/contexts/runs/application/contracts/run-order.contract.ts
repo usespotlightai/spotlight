@@ -1,9 +1,11 @@
 import type { RunSpecShape } from '@runs/application/contracts/run-spec.contract';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
+import type { WorkingCopyRequirementParts } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 export interface RunPlacementContract {
   readonly labelGroups: readonly (readonly string[])[];
   readonly image: string | null;
+  readonly workingCopies: WorkingCopyRequirementParts;
 }
 
 export interface RunRefusalContract {

@@ -102,6 +102,10 @@ import {
   type SandboxRetirementPort,
 } from '@runners/application/ports/sandbox-retirement.port';
 import {
+  WORKING_COPY_STORES,
+  type WorkingCopyStoresPort,
+} from '@runners/application/ports/working-copy-stores.port';
+import {
   ARCHIVE_HOLDERS,
   type ArchiveHoldersPort,
 } from '@runs/application/ports/archive-holders.port';
@@ -1813,6 +1817,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRACE_PARENT,
       TEAM_DIRECTORY,
       LINE_MAPS,
+      WORKING_COPY_STORES,
       CLOCK,
       TEAM_MEMORIES,
       LOGGER,
@@ -1827,6 +1832,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tracing: TraceParentPort,
       teams: TeamDirectoryPort,
       lines: LineMapsPort,
+      stores: WorkingCopyStoresPort,
       clock: ClockPort,
       memories: TeamMemoriesPort,
       logger: LoggerPort,
@@ -1841,6 +1847,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         tracing,
         teams,
         lines,
+        stores,
         clock,
         memories,
         logger,

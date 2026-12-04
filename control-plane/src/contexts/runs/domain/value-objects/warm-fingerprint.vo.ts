@@ -36,6 +36,7 @@ export class WarmFingerprint {
           .map((group) => [...group].sort(byText))
           .sort((a, b) => byText(a.join(','), b.join(','))),
         image: placement.image?.value ?? null,
+        workingCopies: placement.workingCopies.toParts(),
       }),
     );
   }

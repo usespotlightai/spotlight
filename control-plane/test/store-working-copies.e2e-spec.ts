@@ -77,6 +77,8 @@ describe('working copies kept by the hosts of a pool in a store of their hook (e
       harness: 'dev',
       state: 'queued',
       placement: [['linux']],
+      workingCopies: 'store',
+      workingCopyStore: STORE,
       spec: {
         command: { executable: 'sh', args: [] },
         briefing: 'do the thing',

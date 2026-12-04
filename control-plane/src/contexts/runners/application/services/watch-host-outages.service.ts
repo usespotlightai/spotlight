@@ -18,12 +18,13 @@ import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 // What the sweep needs of a pull pool or a trust. Null once it is gone.
 interface Source {
   readonly key: string;
-  readonly labels: readonly string[];
+  readonly offer: RunnerOffer;
 }
 
 // Raises an outage once the hosts of a pull pool or a trust all stop reporting in, and ends it once one of them reports in again or the source is gone. A worker calls it every minute.
@@ -110,7 +111,7 @@ export class WatchHostOutages {
         (waiting ??= await this.queued.waitingIn(
           workspaceId,
           now,
-        )).couldBeTakenWith(source.labels);
+        )).couldBeTakenWith(source.offer);
 
       if (HostOutages.tellsAPerson(outage, { workWaits, now })) {
         await this.raised(workspaceId, outage, source, now);
@@ -151,7 +152,7 @@ export class WatchHostOutages {
         : null;
 
     return found && !found.isDeleted
-      ? { key: found.key.value, labels: found.labels.values }
+      ? { key: found.key.value, offer: found.offer }
       : null;
   }
 

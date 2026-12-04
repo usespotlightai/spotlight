@@ -84,8 +84,8 @@ const watching = (...known: RunnerHost[]) => {
         waitingIn: async () => {
           reads += 1;
           return {
-            couldBeTakenWith: (labels) => {
-              asked.push(labels);
+            couldBeTakenWith: (offer) => {
+              asked.push(offer.values);
               return state.workWaits;
             },
           };

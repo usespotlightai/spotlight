@@ -227,7 +227,7 @@ export class LinePlan {
       input.role ?? null,
       repositories,
       input.reviews ?? null,
-      input.placement ?? RunnerPlacement.anywhere(),
+      RunnerPlacement.forLine(input.placement ?? null),
       input.warmSandboxes ?? WarmSandboxCount.NONE,
       input.defaultAssignee ?? null,
       input.replayCheck ?? null,

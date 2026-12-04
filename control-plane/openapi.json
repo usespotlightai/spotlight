@@ -11739,6 +11739,20 @@
                     "example": [
                       "ephemeral"
                     ]
+                  },
+                  "workingCopies": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "properties": {
+                      "store": {
+                        "type": "string",
+                        "example": "pando-eu"
+                      }
+                    },
+                    "required": [
+                      "store"
+                    ]
                   }
                 }
               }
@@ -12122,6 +12136,20 @@
                     },
                     "example": [
                       "ephemeral"
+                    ]
+                  },
+                  "workingCopies": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "properties": {
+                      "store": {
+                        "type": "string",
+                        "example": "pando-eu"
+                      }
+                    },
+                    "required": [
+                      "store"
                     ]
                   }
                 }
@@ -32202,6 +32230,19 @@
           "items"
         ]
       },
+      "WorkspaceWorkingCopiesResponseDto": {
+        "type": "object",
+        "properties": {
+          "store": {
+            "type": "string",
+            "example": "pando-eu",
+            "description": "The store, as a pool or trust names it, that the working copies of work on no line live in"
+          }
+        },
+        "required": [
+          "store"
+        ]
+      },
       "WorkspaceRunnersResourceResponseDto": {
         "type": "object",
         "properties": {
@@ -32251,6 +32292,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "workingCopies": {
+            "nullable": true,
+            "description": "Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceWorkingCopiesResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -32260,7 +32311,8 @@
           "warnings",
           "workspaceId",
           "trusts",
-          "pools"
+          "pools",
+          "workingCopies"
         ]
       },
       "WorkspaceRunnersResourceListResponseDto": {
@@ -33569,10 +33621,11 @@
               "hosts-offline",
               "no-pool-has-room",
               "platform-pool-not-allowed",
+              "no-pool-keeps-its-working-copies",
               "no-pool-matches"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)"
           },
           "since": {
             "type": "string",

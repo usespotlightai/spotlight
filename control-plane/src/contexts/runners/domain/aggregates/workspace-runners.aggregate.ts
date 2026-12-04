@@ -10,11 +10,14 @@ import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 interface Declaration {
   readonly trusts: readonly TrustKey[];
   readonly pools: readonly PoolKey[];
+  readonly workingCopies: WorkingCopyStoreName | null;
 }
 
 const rejectRepeated = <K extends { readonly value: string }>(
@@ -43,6 +46,7 @@ export class WorkspaceRunners extends EventRecorder {
     readonly workspaceId: WorkspaceId,
     readonly trusts: readonly TrustKey[],
     readonly pools: readonly PoolKey[],
+    readonly workingCopies: WorkingCopyStoreName | null,
     readonly version: number,
     readonly isDeleted: boolean,
   ) {
@@ -63,6 +67,7 @@ export class WorkspaceRunners extends EventRecorder {
       input.workspaceId,
       input.trusts,
       input.pools,
+      input.workingCopies,
       0,
       false,
     );
@@ -97,9 +102,14 @@ export class WorkspaceRunners extends EventRecorder {
       input.workspaceId,
       input.trusts,
       input.pools,
+      input.workingCopies,
       input.version,
       false,
     );
+  }
+
+  get workOnNoLine(): WorkingCopyRequirement {
+    return WorkingCopyRequirement.keptIn(this.workingCopies);
   }
 
   assertVersion(version: number): void {
@@ -115,6 +125,7 @@ export class WorkspaceRunners extends EventRecorder {
     const updated = this.with({
       trusts: declaration.trusts,
       pools: declaration.pools,
+      workingCopies: declaration.workingCopies,
     });
 
     updated.record(
@@ -164,6 +175,7 @@ export class WorkspaceRunners extends EventRecorder {
   private with(part: {
     trusts?: readonly TrustKey[];
     pools?: readonly PoolKey[];
+    workingCopies?: WorkingCopyStoreName | null;
     deleted?: boolean;
   }): WorkspaceRunners {
     const next = new WorkspaceRunners(
@@ -171,6 +183,9 @@ export class WorkspaceRunners extends EventRecorder {
       this.workspaceId,
       part.trusts ?? this.trusts,
       part.pools ?? this.pools,
+      part.workingCopies === undefined
+        ? this.workingCopies
+        : part.workingCopies,
       this.version,
       part.deleted ?? this.isDeleted,
     );

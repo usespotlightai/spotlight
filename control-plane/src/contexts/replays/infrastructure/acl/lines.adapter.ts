@@ -28,6 +28,7 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const RUNS_AN_AGENT: Readonly<Record<StationKindView, boolean>> = {
@@ -215,7 +216,11 @@ export class Lines implements LinesPort {
       runsAnAgent: RUNS_AN_AGENT[station.kind],
       placement: RunnerPlacement.forStation(
         RunnerPlacement.of(station.runners),
-        RunnerPlacement.of(line.runners),
+        RunnerPlacement.of(line.runners).keeping(
+          WorkingCopyRequirement.keptInStoreNamed(
+            line.workingCopies?.store ?? null,
+          ),
+        ),
         nonEmpty(line.image) ? RunnerImage.of(line.image) : null,
       ),
     };

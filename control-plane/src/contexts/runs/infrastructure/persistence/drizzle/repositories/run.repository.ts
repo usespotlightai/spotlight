@@ -45,6 +45,7 @@ import {
 import { RunRequesterPersistence } from '@runs/infrastructure/persistence/drizzle/run-requester.persistence';
 import {
   placementFrom,
+  workingCopiesOf,
   stageFrom,
   stageRowOf,
   storedAs,
@@ -139,6 +140,7 @@ export class DrizzleRunRepository implements RunRepository {
           injectsSecrets: added.injectsSecrets,
           placement: added.placement.labelGroups,
           placementImage: added.placement.image?.value ?? null,
+          ...workingCopiesOf(added.placement),
           askedAPerson: added.askedAPerson,
           queuedAt: added.queuedAt,
           createdAt: added.createdAt,
@@ -185,7 +187,15 @@ export class DrizzleRunRepository implements RunRepository {
                 lte(run.reservedUntil, now),
               ),
           or(isNull(run.claimableFrom), lte(run.claimableFrom, now)),
-          placementMatches(run.placement, run.placementImage, by.offer),
+          placementMatches(
+            {
+              labelGroups: run.placement,
+              image: run.placementImage,
+              workingCopies: run.workingCopies,
+              workingCopyStore: run.workingCopyStore,
+            },
+            by.offer,
+          ),
           routedBy(by.sandbox),
           page.after ? claimedAfter(page.after) : undefined,
         ),

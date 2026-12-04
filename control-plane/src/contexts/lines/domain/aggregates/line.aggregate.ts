@@ -268,7 +268,7 @@ export class Line extends EventRecorder {
       layout.role ?? null,
       LineRepositories.of(layout.repositories ?? []),
       layout.reviews ?? null,
-      layout.placement ?? RunnerPlacement.anywhere(),
+      RunnerPlacement.forLine(layout.placement ?? null),
       layout.warmSandboxes ?? WarmSandboxCount.NONE,
       layout.defaultAssignee ?? null,
       layout.replayCheck ?? null,
@@ -423,7 +423,7 @@ export class Line extends EventRecorder {
         role: part.role !== undefined ? part.role : this.role,
         repositories: part.repositories ?? this.repositories.entries,
         reviews: part.reviews !== undefined ? part.reviews : this.reviews,
-        placement: part.placement ?? this.placement,
+        placement: RunnerPlacement.forLine(part.placement ?? this.placement),
         warmSandboxes: part.warmSandboxes ?? this.warmSandboxes,
         defaultAssignee:
           part.defaultAssignee !== undefined

@@ -2,6 +2,7 @@ import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { RUNNER_WORK_KINDS } from '@runners/domain/value-objects/runner-work.vo';
 import { TOKEN_HOLDER_KINDS } from '@runners/domain/value-objects/token-holder.vo';
+import type { WorkingCopyRequirementParts } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -68,6 +69,7 @@ export const workspaceRunners = pgTable(
     workspaceId: text('workspace_id').notNull(),
     trusts: jsonb('trusts').$type<string[]>().notNull().default([]),
     pools: jsonb('pools').$type<string[]>().notNull().default([]),
+    workingCopyStore: text('working_copy_store'),
     version: integer('version').notNull().default(0),
   },
   (table) => [
@@ -297,6 +299,7 @@ export interface SandboxWarmRecord {
   readonly lineId: string;
   readonly labelGroups: readonly (readonly string[])[];
   readonly image: string | null;
+  readonly workingCopies?: WorkingCopyRequirementParts;
   readonly checkouts: readonly {
     readonly path: string;
     readonly setup: string | null;

@@ -43,6 +43,7 @@ import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const SAVE_ATTEMPTS = 3;
@@ -129,6 +130,8 @@ export class Runs implements RunsPort {
           nonEmpty(order.placement.image)
             ? RunnerImage.of(order.placement.image)
             : null,
+        ).keeping(
+          WorkingCopyRequirement.fromParts(order.placement.workingCopies),
         ),
         spec: RunSpecMapper.received(order.spec).wearingHarnessKeys(
           harnessKeys,

@@ -11,6 +11,7 @@ import {
 } from '@runs/domain/value-objects/run-waiting';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 export interface PoolOnOffer extends Offer {
   readonly pool: PoolId;
@@ -102,7 +103,7 @@ export const poolChoiceFor = <Pool extends PoolOnOffer>(
   return chosen.filter((offered) => room.hasRoomIn(offered.pool));
 };
 
-// Why no pool takes the work now: hosts pull it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, or no pool or host could take it at all.
+// Why no pool takes the work now: hosts pull it, hosts would pull it but none of them reports in and no pool of the workspace's own fits it, the pools that fit it are full, a pool could take it once the operator allows it, a pool or host could take it if it kept the work's working copies, or no pool or host could take it at all.
 export const waitReasonFor = (
   placement: RunnerPlacement,
   pools: readonly PoolOnOffer[],
@@ -125,9 +126,17 @@ export const waitReasonFor = (
     return WaitCauses.of('no-pool-has-room');
   }
 
+  if (pools.some((offer) => offerCouldServe(placement, offer, needs))) {
+    return WaitCauses.of('platform-pool-not-allowed');
+  }
+
+  const anyStore = placement.keeping(WorkingCopyRequirement.any());
+
   return WaitCauses.of(
-    pools.some((offer) => offerCouldServe(placement, offer, needs))
-      ? 'platform-pool-not-allowed'
+    [...pools, ...hostOffers].some((offer) =>
+      offerCouldServe(anyStore, offer, needs),
+    )
+      ? 'no-pool-keeps-its-working-copies'
       : 'no-pool-matches',
   );
 };

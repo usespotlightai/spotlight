@@ -45,6 +45,7 @@ const declared = WorkspaceRunners.rehydrate({
   workspaceId: WORKSPACE,
   trusts: [TrustKey.of('production')],
   pools: [],
+  workingCopies: null,
   version: 0,
 });
 

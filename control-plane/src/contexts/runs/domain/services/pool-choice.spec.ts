@@ -9,6 +9,8 @@ import type { WorkNeeds } from '@runs/domain/services/pool-fit';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { describe, expect, it } from 'vitest';
 
 const BURST = PoolId.of('burst');
@@ -353,6 +355,43 @@ describe('waitReasonFor', () => {
     ).toEqual({ reason: 'no-pool-matches', quiet: null });
     expect(
       waitReasonFor(RunnerPlacement.anywhere(), [aPool(BURST)], [], SECRET_RUN),
+    ).toEqual({ reason: 'no-pool-matches', quiet: null });
+  });
+
+  it('says no pool keeps its working copies when a pool or host could take the work but keeps them elsewhere', () => {
+    const PANDO = WorkingCopyStoreName.of('pando-eu');
+    const inPando = RunnerPlacement.of(['gpu']).keeping(
+      WorkingCopyRequirement.in(PANDO),
+    );
+
+    expect(
+      waitReasonFor(
+        inPando,
+        [aPool(BURST, ['gpu'])],
+        [hostsServing(['gpu'])],
+        RUN,
+      ),
+    ).toEqual({ reason: 'no-pool-keeps-its-working-copies', quiet: null });
+    expect(
+      waitReasonFor(
+        inPando,
+        [],
+        [
+          {
+            ...hostsServing(['gpu']),
+            labels: RunnerOffer.of(['gpu']).keeping(PANDO),
+          },
+        ],
+        RUN,
+      ),
+    ).toEqual({ reason: 'hosts-pull', quiet: null });
+    expect(
+      waitReasonFor(
+        RunnerPlacement.of(['arm']).keeping(WorkingCopyRequirement.in(PANDO)),
+        [aPool(BURST, ['gpu'])],
+        [],
+        RUN,
+      ),
     ).toEqual({ reason: 'no-pool-matches', quiet: null });
   });
 });

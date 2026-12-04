@@ -62,8 +62,20 @@ describe('a run ordered with a raw spec (e2e)', () => {
         workingCopyKey: 'workspace/nightly',
         workingCopyRejoinable: false,
         exclusive: false,
+        workingCopies: 'spotlight',
       });
     }
+  });
+
+  it('sends a run that keeps no working copy to any runner, whatever store it keeps', async () => {
+    const queued = (await ordered({}).expect(201)) as Answer<{
+      readonly id: string;
+    }>;
+
+    expect(await runRow(queued.body.id)).toMatchObject({
+      workingCopyKey: null,
+      workingCopies: 'any',
+    });
   });
 
   it('refuses a key another owner carries on in', async () => {

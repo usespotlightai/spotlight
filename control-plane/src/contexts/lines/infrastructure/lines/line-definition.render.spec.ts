@@ -284,6 +284,13 @@ describe('renderLine', () => {
     expect(Object.keys(rendered())).not.toContain('runners');
   });
 
+  it('renders the store a line keeps its working copies in, and leaves it out for Spotlight’s archives', () => {
+    expect(
+      rendered({ workingCopies: { store: 'pando-eu' } }).workingCopies,
+    ).toEqual({ store: 'pando-eu' });
+    expect(Object.keys(rendered())).not.toContain('workingCopies');
+  });
+
   it('renders a judge only where there is one, and alerts in their order with only the threshold they set', () => {
     const definition = rendered(
       withBuild({

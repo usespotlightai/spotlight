@@ -79,6 +79,7 @@ export class CreateWorkspaceRunnersHandler implements CommandHandlerPort<
               by: ChangeActor.of(command.actor, permissions.workspaceId),
               trusts: compiled.trusts,
               pools: compiled.pools,
+              workingCopies: compiled.workingCopies,
             });
 
             await this.workspaceRunners.add(created);

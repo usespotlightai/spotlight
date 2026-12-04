@@ -7,6 +7,7 @@ import {
 } from '@shared-kernel/domain/value-objects/identifier-shapes';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import type { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 type LabelGroup = readonly string[];
 
@@ -17,10 +18,11 @@ export class RunnerPlacement {
   private constructor(
     readonly labelGroups: readonly LabelGroup[],
     readonly image: RunnerImage | null,
+    readonly workingCopies: WorkingCopyRequirement,
   ) {}
 
   static anywhere(): RunnerPlacement {
-    return new RunnerPlacement([], null);
+    return new RunnerPlacement([], null, WorkingCopyRequirement.any());
   }
 
   static of(raw: readonly string[]): RunnerPlacement {
@@ -42,7 +44,11 @@ export class RunnerPlacement {
       labels.push(trimmed);
     }
 
-    return new RunnerPlacement(labels.length > 0 ? [labels] : [], null);
+    return new RunnerPlacement(
+      labels.length > 0 ? [labels] : [],
+      null,
+      WorkingCopyRequirement.any(),
+    );
   }
 
   static ofLabelGroups(
@@ -54,12 +60,20 @@ export class RunnerPlacement {
     ).in(image);
   }
 
+  static forLine(placement: RunnerPlacement | null): RunnerPlacement {
+    const line = placement ?? RunnerPlacement.anywhere();
+
+    return line.workingCopies.isAny
+      ? line.keeping(WorkingCopyRequirement.spotlight())
+      : line;
+  }
+
   static forStation(
     station: RunnerPlacement | null,
     line: RunnerPlacement,
     image: RunnerImage | null,
   ): RunnerPlacement {
-    return (station?.or(line) ?? line).in(image);
+    return (station?.or(line) ?? line).in(image).keeping(line.workingCopies);
   }
 
   static every(placements: readonly RunnerPlacement[]): RunnerPlacement {
@@ -81,15 +95,33 @@ export class RunnerPlacement {
       );
     }
 
-    return new RunnerPlacement(labelGroups, images[0] ?? null);
+    const workingCopies = WorkingCopyRequirement.agreed(
+      placements.map((each) => each.workingCopies),
+    );
+
+    if (!workingCopies) {
+      throw new InvalidRunnerPlacementError(
+        `must keep its working copies in one place, not ${placements.map((each) => each.workingCopies.describe()).join(' and ')}`,
+      );
+    }
+
+    return new RunnerPlacement(labelGroups, images[0] ?? null, workingCopies);
   }
 
   in(image: RunnerImage | null): RunnerPlacement {
-    return new RunnerPlacement(this.labelGroups, image);
+    return new RunnerPlacement(this.labelGroups, image, this.workingCopies);
+  }
+
+  keeping(workingCopies: WorkingCopyRequirement): RunnerPlacement {
+    return new RunnerPlacement(this.labelGroups, this.image, workingCopies);
   }
 
   get isAnywhere(): boolean {
-    return this.labelGroups.length === 0 && this.image === null;
+    return (
+      this.labelGroups.length === 0 &&
+      this.image === null &&
+      this.workingCopies.isAny
+    );
   }
 
   get requiredLabels(): readonly string[] {
@@ -104,7 +136,9 @@ export class RunnerPlacement {
     return (
       this.labelGroups.every((group) =>
         group.some((each) => offer.has(each)),
-      ) && offer.supports(this.image)
+      ) &&
+      offer.supports(this.image) &&
+      this.workingCopies.isMetBy(offer.keeps)
     );
   }
 
@@ -114,7 +148,8 @@ export class RunnerPlacement {
       this.labelGroups.every((group) =>
         other.labelGroups.some((each) => sameLabelGroup(each, group)),
       ) &&
-      sameOrBothNone(this.image, other.image)
+      sameOrBothNone(this.image, other.image) &&
+      this.workingCopies.equals(other.workingCopies)
     );
   }
 }

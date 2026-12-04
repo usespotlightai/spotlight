@@ -61,7 +61,7 @@ const factsOf = (paths: readonly string[]): RunFacts =>
     ended: true,
     startedFrom: {
       archiveId: null,
-      archiveStored: false,
+      archiveRestoredFrom: null,
       at: new Date('2026-11-11T09:00:00.000Z'),
       checkouts: paths.map((path) => ({ path, commit: COMMIT })),
     },

@@ -82,6 +82,8 @@ const workspaceRunnersRecord = (
   workspaceId: WorkspaceId.of(row.workspaceId),
   trusts: row.trusts,
   pools: row.pools,
+  workingCopies:
+    row.workingCopyStore === null ? null : { store: row.workingCopyStore },
 });
 
 @Injectable()

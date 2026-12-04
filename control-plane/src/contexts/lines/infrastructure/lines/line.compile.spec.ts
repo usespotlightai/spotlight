@@ -314,6 +314,30 @@ describe('compileLine', () => {
     );
   });
 
+  it('reads the store a line keeps its working copies in, and Spotlight’s archives where it names none', () => {
+    const named = compileLine({
+      ...DELIVERY,
+      workingCopies: { store: 'pando-eu' },
+    });
+    const unnamed = compileLine(DELIVERY);
+
+    expect(named.ok && named.line.placement.workingCopies.toParts()).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(
+      unnamed.ok && unnamed.line.placement.workingCopies.toParts(),
+    ).toEqual({ kind: 'spotlight' });
+  });
+
+  it('points at a working copy store it rejects', () => {
+    expect(
+      dottedOf(
+        problemsOf({ ...DELIVERY, workingCopies: { store: ' ' } })[0]?.field,
+      ),
+    ).toBe('workingCopies.store');
+  });
+
   it('points at runners a station names twice', () => {
     expect(
       dottedOf(

@@ -146,6 +146,7 @@ export interface LineView {
   readonly name: string;
   readonly role: string | null;
   readonly runners: readonly string[];
+  readonly workingCopies: { readonly store: string } | null;
   readonly warmSandboxes: number;
   readonly defaultAssignee: string | null;
   readonly image: string | null;

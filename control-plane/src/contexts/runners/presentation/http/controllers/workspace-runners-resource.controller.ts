@@ -63,6 +63,16 @@ const DEFINITION = ApiBody({
         items: { type: 'string' },
         example: ['ephemeral'],
       },
+      workingCopies: {
+        type: 'object',
+        nullable: true,
+        description:
+          'Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage',
+        properties: {
+          store: { type: 'string', example: 'pando-eu' },
+        },
+        required: ['store'],
+      },
     },
   },
 });

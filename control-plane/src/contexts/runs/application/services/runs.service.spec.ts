@@ -34,7 +34,11 @@ const ORDER: RunOrderContract = {
   workspaceId: 'ws_1',
   harness: 'claude-code',
   priority: 0,
-  placement: { labelGroups: [], image: null },
+  placement: {
+    labelGroups: [],
+    image: null,
+    workingCopies: { kind: 'spotlight' },
+  },
   spec: {
     command: { executable: 'claude-agent-acp', args: [] },
     briefing: 'Fix the queue.',
@@ -161,6 +165,22 @@ const inMemory = (held: readonly string[] = []) => {
 };
 
 describe('Runs, the facade other parts of Work order and stop runs through', () => {
+  it('keeps the store its order names in the run’s placement', async () => {
+    const { runs, stored } = inMemory();
+
+    await runs.enqueue({
+      ...ORDER,
+      placement: {
+        ...ORDER.placement,
+        workingCopies: { kind: 'store', store: 'pando-eu' },
+      },
+    });
+
+    expect(
+      storedRun(stored, 'run_1').placement.workingCopies.toParts(),
+    ).toEqual({ kind: 'store', store: 'pando-eu' });
+  });
+
   it('enqueues the run an order describes, for the team it names', async () => {
     const { runs, stored } = inMemory();
 
@@ -176,7 +196,11 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
 
   it('keeps the setup of the line the run is ordered on as its own checkouts and placement give it, matching the line’s warm sandboxes', async () => {
     const { runs, stored } = inMemory();
-    const placement = { labelGroups: [['gpu']], image: null };
+    const placement = {
+      labelGroups: [['gpu']],
+      image: null,
+      workingCopies: { kind: 'spotlight' as const },
+    };
     const spec = {
       ...ORDER.spec,
       checkouts: [
@@ -314,7 +338,11 @@ describe('Runs, the facade other parts of Work order and stop runs through', () 
     const first = stored.get('run_1');
     await runs.enqueue({
       ...ORDER,
-      placement: { image: null, labelGroups: [] },
+      placement: {
+        image: null,
+        labelGroups: [],
+        workingCopies: { kind: 'spotlight' },
+      },
     });
 
     expect(stored.get('run_1')).toBe(first);

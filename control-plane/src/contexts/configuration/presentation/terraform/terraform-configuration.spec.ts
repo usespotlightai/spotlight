@@ -534,6 +534,23 @@ describe('workspaceTerraform', () => {
     expect(exported(5, 3)).toMatch(/^ {6}requests_per_day = 3$/m);
   });
 
+  it('writes where a line keeps its working copies only where it names a store', () => {
+    const delivery = resourceOf('line', 'core/delivery');
+
+    expect(
+      resourceHcl(CONFIGURATION, {
+        ...delivery,
+        definition: {
+          ...delivery.definition,
+          workingCopies: { store: 'pando-eu' },
+        },
+      }).hcl,
+    ).toContain('  working_copies = {\n    store = "pando-eu"\n  }\n');
+    expect(resourceHcl(CONFIGURATION, delivery).hcl).not.toContain(
+      'working_copies',
+    );
+  });
+
   it('writes catastrophe_margin only when it is not the default 0.25', () => {
     const delivery = resourceOf('line', 'core/delivery');
     const exported = (catastropheMargin: number): string =>
@@ -612,6 +629,20 @@ describe('workspaceTerraform', () => {
     );
     expect(main).toContain(
       'resource "spotlight_workspace_runners" "acme" {\n  workspace_id = spotlight_workspace.acme.id\n  trusts       = [spotlight_runner_trust.production-cluster.key]\n',
+    );
+  });
+
+  it('writes where work on no line keeps its working copies only where the workspace names a store', () => {
+    const declared = resourceOf('workspace-runners');
+
+    expect(
+      resourceHcl(CONFIGURATION, {
+        ...declared,
+        workingCopies: { store: 'pando-eu' },
+      }).hcl,
+    ).toContain('  working_copies = {\n    store = "pando-eu"\n  }\n');
+    expect(resourceHcl(CONFIGURATION, declared).hcl).not.toContain(
+      'working_copies',
     );
   });
 

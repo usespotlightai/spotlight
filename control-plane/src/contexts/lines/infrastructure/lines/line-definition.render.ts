@@ -133,6 +133,12 @@ export const renderLine = (line: Line): LineDefinition => {
         ...present('setup', each.setup?.value ?? null),
       })),
     ...present('runners', placed(line.placement.requiredLabels)),
+    ...present(
+      'workingCopies',
+      line.placement.workingCopies.store
+        ? { store: line.placement.workingCopies.store.value }
+        : null,
+    ),
     warmSandboxes: line.warmSandboxes.value,
     ...present('defaultAssignee', line.defaultAssignee?.email ?? null),
     stations: line.stations.map(renderStation),

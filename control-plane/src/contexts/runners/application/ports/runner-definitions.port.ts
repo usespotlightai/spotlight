@@ -13,6 +13,7 @@ import type { TrustedWorkload } from '@runners/domain/value-objects/trusted-work
 import type { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { SigningSecret } from '@shared-kernel/domain/value-objects/signing-secret.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 
 export const RUNNER_DEFINITIONS = Symbol('RUNNER_DEFINITIONS');
 
@@ -72,6 +73,7 @@ export type ParsedWorkspaceRunners =
       readonly ok: true;
       readonly trusts: readonly TrustKey[];
       readonly pools: readonly PoolKey[];
+      readonly workingCopies: WorkingCopyStoreName | null;
     }
   | Invalid;
 

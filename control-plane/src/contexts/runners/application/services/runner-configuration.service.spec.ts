@@ -18,6 +18,7 @@ import { TrustKey } from '@runners/domain/value-objects/trust-key.vo';
 import { TrustedWorkload } from '@runners/domain/value-objects/trusted-workload.vo';
 import { WorkspaceRunnersId } from '@runners/domain/value-objects/workspace-runners-id.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -42,6 +43,7 @@ const declared = WorkspaceRunners.rehydrate({
   workspaceId: WORKSPACE,
   trusts: [TrustKey.of('production')],
   pools: [PoolKey.of('ephemeral')],
+  workingCopies: WorkingCopyStoreName.of('pando-eu'),
   version: 0,
 });
 
@@ -116,6 +118,7 @@ describe('RunnerConfiguration', () => {
         workspaceId: WORKSPACE,
         trusts: ['production'],
         pools: ['ephemeral'],
+        workingCopies: { store: 'pando-eu' },
       },
     });
   });

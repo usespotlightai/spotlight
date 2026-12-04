@@ -12,8 +12,12 @@ import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
 import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-pool.repository';
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
+import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const ID = RunnerId.of('pooled_1');
@@ -77,6 +81,51 @@ describe('RunnerClaimants', () => {
       key: 'cluster',
       platform: false,
     });
+  });
+
+  it('offers to keep working copies in the store of the pool or trust the runner came in through, and in Spotlight’s archives once that is gone', async () => {
+    const PANDO = WorkingCopyStore.of({ store: 'pando-eu' });
+    const pool = aPullPool({ workingCopies: PANDO });
+    const trust = aTrust({ workingCopies: PANDO });
+
+    const fromPool = await claimants(aRunner({ through: pool }), {
+      pool,
+    }).registeredClaimantOf(ID, SOON);
+    const fromTrust = await claimants(aRunner({ through: trust }), {
+      trust,
+    }).registeredClaimantOf(ID, SOON);
+    const orphaned = await claimants(
+      aRunner({ through: pool }),
+    ).registeredClaimantOf(ID, SOON);
+
+    expect(fromPool?.offer.keeps).toEqual(WorkingCopyStoreName.of('pando-eu'));
+    expect(fromTrust?.offer.keeps).toEqual(WorkingCopyStoreName.of('pando-eu'));
+    expect(orphaned?.offer.keeps).toBeNull();
+  });
+
+  it('offers only the image the runner was started in', async () => {
+    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
+    const pool = aPullPool();
+
+    const offer = (
+      await claimants(
+        aRunner({ through: pool, running: RunningImage.of(widgets, false) }),
+        { pool },
+      ).registeredClaimantOf(ID, SOON)
+    )?.offer;
+
+    expect(offer?.supports(widgets)).toBe(true);
+    expect(offer?.supports(null)).toBe(false);
+  });
+
+  it('offers the labels of the trust the runner came in through', async () => {
+    const trust = aTrust();
+
+    const found = await claimants(aRunner({ through: trust }), {
+      trust,
+    }).registeredClaimantOf(ID, SOON);
+
+    expect(found?.offer.values).toEqual(['vpc-internal']);
   });
 
   it('names no source once the pool of the runner is gone', async () => {

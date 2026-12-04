@@ -28,6 +28,11 @@ import {
   type JsonValue,
 } from '@shared-kernel/domain/json-value';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import {
+  WORKING_COPY_REQUIREMENT_KINDS,
+  WorkingCopyRequirement,
+  type WorkingCopyRequirementParts,
+} from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type {
   TrialCheckout,
   TrialOrder,
@@ -87,10 +92,43 @@ const jsonOf = (value: unknown, what: string): JsonValue => {
   return isJsonValue(encoded) ? encoded : unreadable(what);
 };
 
+const ORDERED_BEFORE_LINES_NAMED_STORES: WorkingCopyRequirementParts = {
+  kind: 'spotlight',
+};
+
 const placementJson = (placement: RunPlacementContract): JsonObject => ({
   labelGroups: placement.labelGroups.map((group) => [...group]),
   image: placement.image,
+  workingCopies: { ...placement.workingCopies },
 });
+
+const workingCopiesOf = (
+  value: JsonValue | undefined,
+): WorkingCopyRequirementParts => {
+  if (value === undefined) {
+    return ORDERED_BEFORE_LINES_NAMED_STORES;
+  }
+
+  const parts = objectAt(value, 'working copies');
+  const kind = WORKING_COPY_REQUIREMENT_KINDS.find(
+    (each) => each === textAt(parts.kind, 'working copies'),
+  );
+
+  if (!kind) {
+    return unreadable(
+      `working copies: not one of ${WORKING_COPY_REQUIREMENT_KINDS.join(', ')}`,
+    );
+  }
+
+  if ((kind === 'store') !== 'store' in parts) {
+    return unreadable('working copies: a store exactly when kept in a store');
+  }
+
+  return WorkingCopyRequirement.parse(
+    kind,
+    'store' in parts ? textAt(parts.store, 'working copy store') : null,
+  ).toParts();
+};
 
 const placementOf = (value: JsonValue | undefined): RunPlacementContract => {
   const placement = objectAt(value, 'placement');
@@ -100,6 +138,7 @@ const placementOf = (value: JsonValue | undefined): RunPlacementContract => {
       textsAt(group, 'label group'),
     ),
     image: textOrNullAt(placement.image, 'image'),
+    workingCopies: workingCopiesOf(placement.workingCopies),
   };
 };
 

@@ -59,6 +59,7 @@ describe('RunnerDependents', () => {
       workspaceId: WORKSPACE,
       trusts: [],
       pools: [],
+      workingCopies: null,
       version: 0,
     });
 

@@ -1,6 +1,8 @@
 import type { WorkingCopyStoreContract } from '@runners/application/contracts/working-copy-store.contract';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import type { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const WORKING_COPY_STORES = Symbol('WORKING_COPY_STORES');
 
@@ -10,4 +12,6 @@ export interface WorkingCopyStoresPort {
   ofRunner(runnerId: RunnerId): Promise<WorkingCopyStoreContract | null>;
 
   ofSandbox(sandboxId: SandboxId): Promise<WorkingCopyStoreContract | null>;
+
+  forWorkOnNoLine(workspaceId: WorkspaceId): Promise<WorkingCopyRequirement>;
 }
