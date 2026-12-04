@@ -8,18 +8,21 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { ReconcileTaskPullRequests } from '@work/application/services/reconcile-task-pull-requests.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
+import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { TaskRank } from '@work/domain/value-objects/task-rank.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
+import { Voice } from '@work/domain/value-objects/voice.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { openDatabase, type TestDatabase } from './support/database';
 import * as schema from './support/schema';
-import { insertStations } from './support/stations';
+import { insertStations, projectStations } from './support/stations';
 import { createTeam } from './support/team';
 
 const NOW = new Date('2026-11-30T23:15:00.000Z');
@@ -75,6 +78,10 @@ beforeAll(async () => {
       kind: each.kind,
     })),
   );
+  await projectStations(
+    database.db,
+    line.stations.map((each) => each.id.value),
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -83,7 +90,13 @@ afterAll(async () => {
 
 const withPullRequest = async (
   number: number,
-  opened: { at: Date; closedAt?: Date; running?: boolean },
+  opened: {
+    at: Date;
+    closedAt?: Date;
+    running?: boolean;
+    finished?: boolean;
+    completed?: boolean;
+  },
 ): Promise<PullRequestUrl> => {
   const station = line.stationKeyed(StationKey.of('code-review'));
 
@@ -100,9 +113,28 @@ const withPullRequest = async (
     now: LONG_AGO,
     newId: () => randomUUID(),
   });
+  const run = RunId.of(randomUUID());
+  const note = (body: string) => ({
+    line: null,
+    body: TaskNoteBody.of(body),
+    at: LONG_AGO,
+    voice: Voice.station(run),
+  });
+  const finished =
+    opened.finished || opened.completed
+      ? added.assignRun(run, line).finishHere(run, line, note('Reviewed.'))
+      : added;
   const task = opened.running
-    ? added.assignRun(RunId.of(randomUUID()), line)
-    : added;
+    ? added.assignRun(run, line)
+    : opened.completed
+      ? finished.moveTo(
+          line,
+          line.completed.id,
+          TaskRank.of('i'),
+          note('Merged by hand.'),
+          { mover: owner },
+        )
+      : finished;
   const url = PullRequestUrl.of(`https://github.com/acme/api/pull/${number}`);
 
   await tasks.add(task);
@@ -118,24 +150,29 @@ const withPullRequest = async (
 };
 
 describe('reconciling the pull requests that tasks wait on (e2e)', () => {
-  it('asks GitHub about only the open pull requests, opened a while ago, of tasks that no run works', async () => {
+  it('asks GitHub about only the open pull requests, opened a while ago, of tasks that no run works and that are not completed', async () => {
     const waiting = await withPullRequest(66, { at: LONG_AGO });
     await withPullRequest(67, { at: JUST_NOW });
     await withPullRequest(68, { at: LONG_AGO, running: true });
     await withPullRequest(69, { at: LONG_AGO, closedAt: JUST_NOW });
+    const finished = await withPullRequest(70, {
+      at: LONG_AGO,
+      finished: true,
+    });
+    await withPullRequest(71, { at: LONG_AGO, completed: true });
     const reconcile = vi.fn(async () => true);
 
     const applied = await new ReconcileTaskPullRequests(
       tasks,
+      partial<LineMapsPort>({ findByStation: async () => line }),
       { reconcile },
       partial<ClockPort>({ now: () => NOW }),
       silent,
     ).reconcile();
 
-    expect(applied).toBe(1);
-    expect(reconcile).toHaveBeenCalledExactlyOnceWith(
-      line.workspaceId,
-      waiting,
-    );
+    expect(applied).toBe(2);
+    expect(reconcile).toHaveBeenCalledTimes(2);
+    expect(reconcile).toHaveBeenCalledWith(line.workspaceId, waiting);
+    expect(reconcile).toHaveBeenCalledWith(line.workspaceId, finished);
   });
 });

@@ -1419,13 +1419,27 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ReconcileTaskPullRequests,
-    inject: [TASK_REPOSITORY, PULL_REQUEST_RECONCILIATION, CLOCK, LOGGER],
+    inject: [
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      PULL_REQUEST_RECONCILIATION,
+      CLOCK,
+      LOGGER,
+    ],
     useFactory: (
       tasks: TaskRepository,
+      lines: LineMapsPort,
       reconciliation: PullRequestReconciliationPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new ReconcileTaskPullRequests(tasks, reconciliation, clock, logger),
+    ) =>
+      new ReconcileTaskPullRequests(
+        tasks,
+        lines,
+        reconciliation,
+        clock,
+        logger,
+      ),
   },
 
   {

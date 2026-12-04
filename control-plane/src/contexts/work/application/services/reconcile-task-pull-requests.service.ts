@@ -1,7 +1,10 @@
 import type { PullRequestReconciliationPort } from '@github/application/ports/pull-request-reconciliation.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 export const RECONCILE_EVERY_MS = 10 * 60_000;
 
@@ -14,6 +17,7 @@ const TASKS_PER_TICK = 100;
 export class ReconcileTaskPullRequests {
   constructor(
     private readonly tasks: TaskRepository,
+    private readonly lines: LineMapsPort,
     private readonly reconciliation: PullRequestReconciliationPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -21,13 +25,26 @@ export class ReconcileTaskPullRequests {
 
   async reconcile(): Promise<number> {
     const before = new Date(this.clock.now().getTime() - OPEN_LONGER_THAN_MS);
+    const lines = new Map<string, Promise<LineMap | null>>();
     let applied = 0;
 
     for (const task of await this.tasks.waitingOnPullRequestsOpenedBefore(
       before,
       TASKS_PER_TICK,
     )) {
-      for (const pullRequest of task.pullRequestsAwaitedSince(before)) {
+      const station = task.stationId.value;
+
+      if (!lines.has(station)) {
+        lines.set(station, this.lineOf(task.stationId));
+      }
+
+      const line = await lines.get(station);
+
+      if (!line) {
+        continue;
+      }
+
+      for (const pullRequest of task.pullRequestsAwaitedSince(before, line)) {
         try {
           applied += (await this.reconciliation.reconcile(
             task.workspaceId,
@@ -50,5 +67,27 @@ export class ReconcileTaskPullRequests {
     }
 
     return applied;
+  }
+
+  private async lineOf(stationId: StationId): Promise<LineMap | null> {
+    try {
+      const line = await this.lines.findByStation(stationId);
+
+      if (!line) {
+        this.logger.warn(
+          { stationId: stationId.value },
+          'Found no line for a station whose tasks wait on pull requests',
+        );
+      }
+
+      return line;
+    } catch (error) {
+      this.logger.warn(
+        { err: error, stationId: stationId.value },
+        'Could not read the line of a station whose tasks wait on pull requests',
+      );
+
+      return null;
+    }
   }
 }
