@@ -23834,7 +23834,7 @@ export type StartStationCalibrationErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the replay set has no runs, or a search of the station is running
+   * The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, or a search of the station is running
    */
   409: ProblemResponseDto;
 };

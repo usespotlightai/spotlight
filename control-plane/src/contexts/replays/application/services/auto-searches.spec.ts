@@ -362,10 +362,55 @@ describe('AutoSearches', () => {
 
     it('measures again with its seed once the set grew past the one that read too few tasks, with no person asking', async () => {
       await readTooFewOn(8);
+      // Its replay priced the live config at 1 USD a run.
+      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
 
       await auto().processDue();
 
       expect(searches().map((each) => each.calibrates)).toEqual([true]);
+    });
+
+    it('skips a station never measured whose seed share cannot replay the fewest tasks twice at what the live config last cost a run, instead of seeding', async () => {
+      const pricedAt = async (perRun: number) => {
+        const live = candidateOf(
+          'live',
+          'candidate_live',
+          null,
+          null,
+          LIVE_FINGERPRINT,
+        );
+
+        memory.replays.clear();
+        await memory.candidateRepository.add(live);
+        await memory.replayRepository.add(
+          replayedAs(
+            Replay.start({
+              id: ReplayId.of('replay_priced'),
+              set: aSet(10).snapshot,
+              candidate: live.asReplayed,
+              baseline: true,
+              ceiling: Money.ceiling(100, 'USD'),
+              at: NOW,
+              by: BY,
+            }),
+            () => 'completed',
+            perRun,
+          ),
+        );
+      };
+
+      await pricedAt(2.08);
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
+
+      await pricedAt(0.1);
+      now = new Date(NOW.getTime() + 8 * DAY);
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
+      expect(searches()[0].calibrates).toBe(true);
     });
 
     it('waits while another replay of the live config measures it', async () => {

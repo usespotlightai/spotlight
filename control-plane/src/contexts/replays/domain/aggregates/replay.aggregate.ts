@@ -46,6 +46,7 @@ import {
 import {
   isValidRepeatCount,
   MAX_REPEATS,
+  PAIRED_REPEATS,
 } from '@replays/domain/value-objects/replay-repeats';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -142,8 +143,6 @@ const ENDED_EARLY = [
 ] as const satisfies readonly ReplayState[];
 
 const PAIRING_STATE = 'finished' satisfies ReplayState;
-
-const PAIRED_REPEATS = 2;
 
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
