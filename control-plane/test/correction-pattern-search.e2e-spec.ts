@@ -17,6 +17,10 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -81,33 +85,36 @@ openSearchFlow((module) =>
   module.overrideProvider(CORRECTION_GROUPER).useValue(grouper),
 );
 
-// A person sends the task's accepted work back for the mistake, and the task is decided and grouped.
+// People send the tasks' accepted work back for the mistake, and the tasks are decided and grouped.
+// All at once: the grouping in the background would otherwise surface the pattern from the first three.
 const corrected = async (tasks: readonly Original[]): Promise<void> => {
   const corrections = app.get<CorrectionRepository>(CORRECTIONS);
 
-  for (const each of tasks) {
-    await corrections.add(
-      Correction.noted({
-        id: CorrectionId.of(randomUUID()),
-        workspaceId: team.workspaceId,
-        teamId: team.teamId,
-        lineId: LineId.of(DELIVERY),
-        stationId: StationId.of(BUILD),
-        taskId: TaskId.of(each.taskId),
-        runId: RunId.of(each.runId),
-        source: 'sent-back',
-        key: 'sent-back:1',
-        text: 'The RUNBOOK still says the old endpoint. Update it with the change.',
-        place: null,
-        pair: null,
-        reviewedHead: null,
-        notePosition: null,
-        author: team.owner,
-        at: new Date(),
-      }),
-    );
-    await app.get(RecordCorrections).decided(TaskId.of(each.taskId));
-  }
+  await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
+    for (const each of tasks) {
+      await corrections.add(
+        Correction.noted({
+          id: CorrectionId.of(randomUUID()),
+          workspaceId: team.workspaceId,
+          teamId: team.teamId,
+          lineId: LineId.of(DELIVERY),
+          stationId: StationId.of(BUILD),
+          taskId: TaskId.of(each.taskId),
+          runId: RunId.of(each.runId),
+          source: 'sent-back',
+          key: 'sent-back:1',
+          text: 'The RUNBOOK still says the old endpoint. Update it with the change.',
+          place: null,
+          pair: null,
+          reviewedHead: null,
+          notePosition: null,
+          author: team.owner,
+          at: new Date(),
+        }),
+      );
+      await app.get(RecordCorrections).decided(TaskId.of(each.taskId));
+    }
+  });
   for (let pass = 0; pass <= tasks.length; pass += 1) {
     await app.get(GroupCorrections).processDue();
     await app.get(GroupCorrections).idle();

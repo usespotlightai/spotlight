@@ -32,6 +32,7 @@ import { WorkChangeJudgings } from '@replays/application/services/work-change-ju
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { changeRoundOf } from '@replays/infrastructure/judging/assist-rounds';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import {
   WORKING_COPY_ARCHIVE_STORE,
@@ -607,6 +608,14 @@ export const turnedOff = async (id: string): Promise<void> => {
     }
   });
   await eventually(() => searchRunsSettled(db, id));
+  // Its replays hold the set until the runs they dispatched are cancelled, and a set in use takes no pattern's tasks in.
+  await eventually(
+    async () =>
+      (await app.get(DrizzleReplayRepository).ofSearch(SearchId.of(id))).every(
+        (each) => !each.isInProgress,
+      ),
+    WITHIN,
+  );
 };
 
 export const searchRow = async (

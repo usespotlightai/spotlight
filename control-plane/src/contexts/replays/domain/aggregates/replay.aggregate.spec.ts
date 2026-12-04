@@ -956,6 +956,24 @@ describe('Replay', () => {
       expect(replay.current).toBe('ceiling-reached');
       expect(replay.isInProgress).toBe(false);
     });
+
+    it('counts as ran the originals whose runs were queued, though the spend that stopped it arrived before their ends', () => {
+      const replay = reserved(aReplay({ count: 4, ceiling: 2 }), 3)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .confirm(run(1), FINGERPRINT, NOW)
+        .measure(run(0), measuresOf(2.5), NOW);
+
+      expect(replay.current).toBe('ceiling-reached');
+      expect(replay.entries.every((each) => each.end === null)).toBe(true);
+      expect(replay.ranOriginals).toEqual([
+        RunId.of('original_0'),
+        RunId.of('original_1'),
+      ]);
+      expect(replay.cancel(run(2), NOW).ranOriginals).toEqual([
+        RunId.of('original_0'),
+        RunId.of('original_1'),
+      ]);
+    });
   });
 
   describe('keeping to its ceiling with runs in flight', () => {

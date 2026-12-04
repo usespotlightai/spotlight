@@ -525,12 +525,18 @@ describe('what GitHub said, stored in order and purged in time (e2e)', () => {
       review: { id: review, state: 'dismissed', user: { login: 'bob' } },
     });
 
-    expect((await pullRequestOf(92))?.dismissedReviews).toEqual([review]);
+    const dismissed = await pullRequestOf(92);
+
+    expect(dismissed?.dismissedReviews).toEqual([review]);
+    // Insights may first see the review submitted; it waits for the dismissal.
     expect(
       (
         await drained(async () => {
           const record = await recordOf(92);
-          return record?.seen && record.seen.version >= 1 ? record : null;
+          return record?.seen &&
+            record.seen.version >= (dismissed?.version ?? Infinity)
+            ? record
+            : null;
         })
       ).seen,
     ).toMatchObject({ reviews: 0, reviewRounds: 0, firstReviewAt: null });

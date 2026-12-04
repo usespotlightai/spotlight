@@ -752,8 +752,9 @@ export class Replay extends EventRecorder {
       .map((each) => each.original);
   }
 
+  // A queued run still going when the ceiling stopped the replay counts: its spend can reach the replay before its end does.
   get ranOriginals(): readonly RunId[] {
-    const ran = this.state.entries.filter((each) => each.end !== null);
+    const ran = this.state.entries.filter((each) => each.queued);
 
     return this.originals.filter((original) =>
       ran.some((each) => each.original.equals(original)),
