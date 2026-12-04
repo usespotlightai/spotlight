@@ -291,12 +291,12 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
-    const readyFor = () =>
-      this.readyFor({ set, schedule, policy, live, request, aim });
+    const readyFor = (refreshed: boolean) =>
+      this.readyFor({ set, schedule, policy, live, request, aim, refreshed });
 
     if (givingWay) {
-      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one.
-      const before = await readyFor();
+      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
+      const before = await readyFor(false);
 
       if ('outcome' in before) {
         return before.outcome;
@@ -312,7 +312,7 @@ export class StationChangeTests {
       aim && !aim.provesOnCanary ? aim.tasks : [],
     );
 
-    const checked = await readyFor();
+    const checked = await readyFor(true);
 
     if ('outcome' in checked) {
       return checked.outcome;
@@ -781,6 +781,7 @@ export class StationChangeTests {
     readonly live: LiveConfig;
     readonly request: StationChangeTestRequest;
     readonly aim: PatternAim | null;
+    readonly refreshed: boolean;
   }): Promise<
     | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
     | { readonly outcome: StationChangeTestOutcome }
@@ -804,7 +805,7 @@ export class StationChangeTests {
     // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
     const patternRefusal =
       aim && !aim.provesOnCanary
-        ? await this.patternRefusalOf(aim, ready)
+        ? await this.patternRefusalOf(aim, ready, input.refreshed)
         : null;
 
     return patternRefusal ? { outcome: patternRefusal } : { ready };
@@ -813,13 +814,14 @@ export class StationChangeTests {
   private async patternRefusalOf(
     aim: PatternAim,
     ready: Extract<SearchReadiness, { kind: 'go' }>,
+    refreshed = true,
   ): Promise<StationChangeTestOutcome | null> {
     const tasks = ready.set.entries.filter((each) =>
       aim.isPatternTask(each.taskId),
     ).length;
 
     if (tasks === 0) {
-      return this.refused('pattern-tasks-unreplayable');
+      return refreshed ? this.refused('pattern-tasks-unreplayable') : null;
     }
 
     const ceiling = ready.budget.splitCeiling(
