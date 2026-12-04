@@ -44,6 +44,7 @@ describe('ReconcileTaskPullRequests', () => {
       waitingOn('task_1', 'review', 65, 66),
       waitingOn('task_2', 'review', 73),
       waitingOn('task_3', 'gone', 80),
+      waitingOn('task_4', 'gone', 81),
     ]);
     const { lines, findByStation } = linesOf('review');
     const reconcile = vi.fn(
@@ -73,6 +74,7 @@ describe('ReconcileTaskPullRequests', () => {
     expect(reconcile).toHaveBeenCalledTimes(3);
     expect(findByStation).toHaveBeenCalledTimes(2);
     expect(findByStation).toHaveBeenCalledWith(StationId.of('review'));
+    // One warning for the failed pull request, and one for the station whose line is gone, not one per task.
     expect(logger.warn).toHaveBeenCalledTimes(2);
   });
 });
