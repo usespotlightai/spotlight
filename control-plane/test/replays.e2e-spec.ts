@@ -621,7 +621,10 @@ describe('a replay claimed by a runner', () => {
         ref: COMMIT,
       },
     ]);
-    expect(spec.resume).toEqual({ key: `replays/replay-${replayId}` });
+    expect(spec.resume).toEqual({
+      key: `replays/replay-${replayId}`,
+      restoreOnly: true,
+    });
     expect(spec.briefing).toContain(
       'Replay this, and say what you would change.',
     );
