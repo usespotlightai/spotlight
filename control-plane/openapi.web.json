@@ -5436,6 +5436,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissPatternRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -5461,6 +5471,9 @@
               }
             }
           },
+          "400": {
+            "description": "The reason is not text"
+          },
           "401": {
             "description": "No valid session"
           },
@@ -5468,7 +5481,7 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "422": {
-            "description": "The pattern does not wait for the team"
+            "description": "The pattern does not wait for the team, or the reason is too long"
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
@@ -15988,6 +16001,12 @@
             "type": "string",
             "nullable": true
           },
+          "dismissedReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person dismissed the pattern, when they said"
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -16085,6 +16104,7 @@
           "handBack",
           "fixProofs",
           "dismissedUntil",
+          "dismissedReason",
           "route",
           "filesTo",
           "stationIds",
@@ -16572,6 +16592,12 @@
             "type": "string",
             "nullable": true
           },
+          "dismissedReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person dismissed the pattern, when they said"
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -16659,6 +16685,7 @@
           "handBack",
           "fixProofs",
           "dismissedUntil",
+          "dismissedReason",
           "route",
           "filesTo",
           "stationIds",
@@ -17285,6 +17312,17 @@
             "type": "string",
             "example": "station_build",
             "description": "The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line"
+          }
+        }
+      },
+      "DismissPatternRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person leaves the pattern be, at most 500 characters"
           }
         }
       },

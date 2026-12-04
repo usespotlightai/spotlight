@@ -5369,6 +5369,10 @@ export type PatternFromCorrectionsResponseDto = {
   fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
+   * Why the person dismissed the pattern, when they said
+   */
+  dismissedReason: string | null;
+  /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
   route: PatternRouteResponseDto | null;
@@ -5590,6 +5594,10 @@ export type PatternFromUsageResponseDto = {
    */
   fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
+  /**
+   * Why the person dismissed the pattern, when they said
+   */
+  dismissedReason: string | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
@@ -5864,6 +5872,13 @@ export type FilePatternRequestDto = {
    * The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line
    */
   stationId?: string;
+};
+
+export type DismissPatternRequestDto = {
+  /**
+   * Why the person leaves the pattern be, at most 500 characters
+   */
+  reason?: string | null;
 };
 
 export type TaskMaintenanceResponseDto = {
@@ -20854,7 +20869,7 @@ export type FilePatternResponses = {
 export type FilePatternResponse = FilePatternResponses[keyof FilePatternResponses];
 
 export type DismissPatternData = {
-  body?: never;
+  body?: DismissPatternRequestDto;
   path: {
     teamId: string;
     patternId: string;
@@ -20865,6 +20880,10 @@ export type DismissPatternData = {
 
 export type DismissPatternErrors = {
   /**
+   * The reason is not text
+   */
+  400: unknown;
+  /**
    * No valid session
    */
   401: unknown;
@@ -20873,7 +20892,7 @@ export type DismissPatternErrors = {
    */
   404: unknown;
   /**
-   * The pattern does not wait for the team
+   * The pattern does not wait for the team, or the reason is too long
    */
   422: unknown;
 };

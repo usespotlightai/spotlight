@@ -277,6 +277,7 @@ export const pattern = pgTable(
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
+    dismissedReason: text('dismissed_reason'),
     checkCommand: text('check_command'),
     checkedAt: timestamptz('checked_at'),
     checkResults: jsonb('check_results').$type<CheckedCorrectionColumn[]>(),

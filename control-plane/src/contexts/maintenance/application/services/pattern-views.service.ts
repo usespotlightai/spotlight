@@ -414,6 +414,7 @@ export class PatternViews {
         at: each.at.toISOString(),
       })),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
+      dismissedReason: pattern.dismissal?.reason ?? null,
       route: route
         ? {
             kind: route.kind,
