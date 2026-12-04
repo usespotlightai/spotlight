@@ -16251,6 +16251,55 @@
         ]
       }
     },
+    "/me/github/star": {
+      "get": {
+        "operationId": "readSpotlightStar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotlightStarResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "Whether your GitHub account stars the Spotlight repository on GitHub",
+        "tags": [
+          "github"
+        ]
+      },
+      "put": {
+        "description": "unknown when your GitHub sign-in has no permission to star, or GitHub did not answer",
+        "operationId": "starSpotlight",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotlightStarResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "Star the Spotlight repository with your GitHub account",
+        "tags": [
+          "github"
+        ]
+      }
+    },
     "/me/notifications/push-key": {
       "get": {
         "operationId": "getPushKey",
@@ -38280,6 +38329,24 @@
         },
         "required": [
           "installationId"
+        ]
+      },
+      "SpotlightStarResponseDto": {
+        "type": "object",
+        "properties": {
+          "star": {
+            "type": "string",
+            "enum": [
+              "starred",
+              "not-starred",
+              "unknown"
+            ],
+            "example": "not-starred",
+            "description": "Whether your GitHub account stars the Spotlight repository. unknown when you have no linked GitHub account, or GitHub would not say"
+          }
+        },
+        "required": [
+          "star"
         ]
       },
       "PushKeyResponseDto": {

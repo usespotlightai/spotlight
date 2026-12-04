@@ -5078,6 +5078,13 @@ export type ConnectGitHubRequestDto = {
   installationId: string;
 };
 
+export type SpotlightStarResponseDto = {
+  /**
+   * Whether your GitHub account stars the Spotlight repository. unknown when you have no linked GitHub account, or GitHub would not say
+   */
+  star: 'starred' | 'not-starred' | 'unknown';
+};
+
 export type PushKeyResponseDto = {
   /**
    * The VAPID public key to subscribe with, base64url. Null when this Spotlight sends no Web Push.
@@ -20568,6 +20575,46 @@ export type ListGitHubInstallationsResponses = {
 };
 
 export type ListGitHubInstallationsResponse = ListGitHubInstallationsResponses[keyof ListGitHubInstallationsResponses];
+
+export type ReadSpotlightStarData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/me/github/star';
+};
+
+export type ReadSpotlightStarErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type ReadSpotlightStarResponses = {
+  200: SpotlightStarResponseDto;
+};
+
+export type ReadSpotlightStarResponse = ReadSpotlightStarResponses[keyof ReadSpotlightStarResponses];
+
+export type StarSpotlightData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/me/github/star';
+};
+
+export type StarSpotlightErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type StarSpotlightResponses = {
+  200: SpotlightStarResponseDto;
+};
+
+export type StarSpotlightResponse = StarSpotlightResponses[keyof StarSpotlightResponses];
 
 export type GetPushKeyData = {
   body?: never;

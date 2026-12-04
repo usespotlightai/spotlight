@@ -427,6 +427,12 @@ const workspaceHandlers = [
       : notFound(),
   ),
 
+  api.get('/me/github/star', () => json({ star: 'not-starred' })),
+
+  api.put('/me/github/star', () =>
+    json({ star: scenario().actions === 'succeed' ? 'starred' : 'unknown' }),
+  ),
+
   api.post<ConnectGitHubRequestDto>(
     '/workspaces/:slug/github',
     async ({ params, request }) => {

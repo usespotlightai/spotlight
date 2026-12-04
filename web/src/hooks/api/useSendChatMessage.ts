@@ -13,6 +13,7 @@ import {
   sentTo,
   withoutMessage,
 } from '@/lib/chat';
+import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 
 type SendChatMessageInput = {
@@ -71,6 +72,7 @@ export function useSendChatMessage(): UseMutationResult<
 
       return { position: after.messages.at(-1)?.position ?? null };
     },
+    onSuccess: () => void countSentMessage(),
     onError: (_error, { chatId }, context) => {
       const key = chatKeys.one(chatId);
       const position = context?.position;
