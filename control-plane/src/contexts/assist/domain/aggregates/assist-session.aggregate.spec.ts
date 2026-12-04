@@ -163,6 +163,14 @@ describe('AssistSession', () => {
       );
     });
 
+    it('knows the result it accepted, and no other', () => {
+      const submitted = running.submitted({ score: 0.8, by: ['a'] }, at(5));
+
+      expect(running.accepted({ score: 0.8, by: ['a'] })).toBe(false);
+      expect(submitted.accepted({ by: ['a'], score: 0.8 })).toBe(true);
+      expect(submitted.accepted({ score: 0.1, by: ['a'] })).toBe(false);
+    });
+
     it('takes no result once it failed', () => {
       const failed = running.failed('no-result', at(1));
 

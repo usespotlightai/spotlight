@@ -235,3 +235,40 @@ func TestASandboxDoesNotArchiveAfterARunThatKeepsNoWorkspace(t *testing.T) {
 		t.Errorf("archived %d times after a run with no resume key", own.grants)
 	}
 }
+
+func TestARunThatOnlyRestoresItsWorkspaceKeepsNoneForALaterRun(t *testing.T) {
+	archives := newArchives(t)
+	run(t, harness(t, `require("node:fs").writeFileSync("notes.md", "halfway"); output = "wrote";`, "end_turn"),
+		func(o *runOptions) {
+			o.archives = archives
+			o.resume = protocol.Resume{Key: resumeKey}
+		})
+
+	root := t.TempDir()
+	own := &sandboxArchives{archives: archives}
+	sandbox := new(session.Sandbox)
+	if err := sandbox.Open(context.Background(), sandboxOptions(root, own)); err != nil {
+		t.Fatal(err)
+	}
+	held := &heldSandbox{archives: archives}
+
+	written := run(t, harness(t, `const fs = require("node:fs"); output = fs.readFileSync("notes.md", "utf8"); fs.writeFileSync("notes.md", "judged");`, "end_turn"),
+		func(o *runOptions) {
+			o.root = root
+			o.sandbox = sandbox
+			o.archives = archives
+			o.held = held
+			o.resume = protocol.Resume{Key: resumeKey, RestoreOnly: true}
+		})
+	sandbox.Archive(context.Background(), sandboxOptions(root, own))
+
+	if got := agentOutput(t, written); got != "halfway" {
+		t.Errorf("the run started from %q, wanted the workspace the last run left", got)
+	}
+	if slices.Contains(written.calls, "hold") || slices.Contains(written.calls, "archive") || own.grants != 0 {
+		t.Errorf("called %v and the sandbox archived %d times, wanted no archive", written.calls, own.grants)
+	}
+	if archives.count() != 1 {
+		t.Errorf("%d archives stored, want only the first run's", archives.count())
+	}
+}

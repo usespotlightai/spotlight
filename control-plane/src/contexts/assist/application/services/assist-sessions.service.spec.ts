@@ -362,6 +362,28 @@ describe('AssistSessions', () => {
       });
     });
 
+    it('answers a result it accepted already as accepted again, so that a runner may send it again', async () => {
+      const { service, sessions, ordered } = servicing();
+      await ordered();
+      await service.submit(submitted({ score: 0.8 }));
+      const settled = sessions.events.length;
+
+      await expect(service.submit(submitted({ score: 0.8 }))).resolves.toEqual({
+        outcome: 'accepted',
+      });
+      expect(sessions.events).toHaveLength(settled);
+    });
+
+    it('takes no result once the session failed, not even one it might have accepted', async () => {
+      const { service, ordered } = servicing();
+      await ordered();
+      await service.runEnded({ runId: 'id_2', failed: true, endedAt: NOW });
+
+      await expect(service.submit(submitted({ score: 0.8 }))).resolves.toEqual({
+        outcome: 'not-accepted',
+      });
+    });
+
     it('takes no result from a run that is no assist session', async () => {
       const { service, ordered } = servicing();
       await ordered();

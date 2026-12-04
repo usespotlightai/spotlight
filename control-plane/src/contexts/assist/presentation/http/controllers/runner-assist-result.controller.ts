@@ -56,7 +56,7 @@ export class RunnerAssistResultController {
     summary:
       'Submit the result of an assist session from inside its run; Spotlight checks it against the shape its kind asks for',
     description:
-      'A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.',
+      'A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other; the same result sent again is accepted again.',
   })
   @ApiBody({ type: SubmitAssistResultRequestDto })
   @ApiOkResponse({ type: AssistResultAcceptedResponseDto })

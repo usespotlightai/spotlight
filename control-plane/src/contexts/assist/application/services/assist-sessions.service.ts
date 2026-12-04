@@ -173,11 +173,13 @@ export class AssistSessions implements AssistSessionsPort {
       if (!session) {
         return { outcome: 'not-an-assist-run' };
       }
-      if (!session.takesResults) {
-        return { outcome: 'not-accepted' };
-      }
-
       const checked = this.checked(session, submission.result);
+
+      if (!session.takesResults) {
+        return checked.outcome === 'checked' && session.accepted(checked.result)
+          ? { outcome: 'accepted' }
+          : { outcome: 'not-accepted' };
+      }
 
       if (checked.outcome === 'invalid') {
         return checked;

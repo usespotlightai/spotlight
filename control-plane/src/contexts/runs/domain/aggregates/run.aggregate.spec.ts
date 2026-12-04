@@ -596,6 +596,14 @@ describe('Run', () => {
       expect(working(orderedFor.spec(), {}).restoresFrom).toBeNull();
     });
 
+    it('only restores a working copy it may archive none of for a later run, as when it acts only on itself', () => {
+      expect(working(orderedFor.isolated(), {}).restoreOnly).toBe(true);
+      expect(working(orderedFor.holdingTurn('task_1'), {}).restoreOnly).toBe(
+        false,
+      );
+      expect(working(orderedFor.spec(), {}).restoreOnly).toBe(false);
+    });
+
     describe('when the store of its hosts has another base', () => {
       const kept = (base: string | null, store = 's3://team-a'): KeptStore => ({
         store: WorkingCopyStoreName.of(store),

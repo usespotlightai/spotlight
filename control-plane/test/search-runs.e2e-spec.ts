@@ -373,7 +373,7 @@ describe('a search run claimed by a runner', () => {
       }) as unknown,
       briefing: queued.briefing,
       handover: { options: [], noteLimit: 0 },
-      resume: { key: `replays/search-${runId}` },
+      resume: { key: `replays/search-${runId}`, restoreOnly: true },
       search: {},
     });
 

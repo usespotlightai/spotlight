@@ -18,6 +18,7 @@ import {
 } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 const roundOf = (attempt: number) =>
   ChangeJudgingRound.of({ runId: RunId.of('replay_1'), judging: 1, attempt });
@@ -93,6 +94,8 @@ describe('judging a replay’s change in an assist session', () => {
     expect(order?.briefing).toContain('Answer "claims" with an empty list.');
     expect(order?.briefing).not.toContain('<claims>');
     expect(order?.briefing).toContain('never a hunk of the reference');
+    expect(order?.briefing).toContain('as an empty list when it cites none');
+    expect(order?.briefing).toContain('"hunks": ["<hunk id>"]');
     expect(order?.briefing).toContain('.spotlight/assist/evidence.json');
     expect(order?.briefing).toContain('spotlight submit');
     expect(order?.briefing).toContain('Do not change, commit or push any file');
@@ -141,6 +144,7 @@ describe('judging a replay’s change in an assist session', () => {
     const order = firstOf(sessions.orders);
     expect(order?.briefing).toContain(HANDOVER_QUESTION);
     expect(order?.briefing).not.toContain(CHANGE_QUESTION);
+    expect(order?.briefing).toContain('"steps": [<step index>], "hunks": []');
     expect(order?.briefing).toContain(
       referenceDescriptionOf('accepted-handover'),
     );
@@ -322,4 +326,53 @@ describe('judging a replay’s change in an assist session', () => {
     ).toBe(false);
     expect(CHANGE_VERDICT.schema.safeParse(VERDICT).success).toBe(true);
   });
+
+  it.each([
+    ['its schema', CHANGE_VERDICT.schema],
+    [
+      'the JSON Schema a submission is checked against',
+      z.fromJSONSchema(CHANGE_VERDICT.json),
+    ],
+  ])(
+    'reads a reason that leaves out the steps or hunks it does not cite as citing none, by %s',
+    (_, schema) => {
+      const parsed = schema.safeParse({
+        reference: {
+          met: true,
+          reasons: [
+            { text: 'It retries.', steps: [7] },
+            {
+              text: 'It retries in the request.',
+              hunks: ['api/src/uploads.ts#1'],
+            },
+          ],
+        },
+        claims: [],
+      });
+
+      expect(parsed.data).toEqual({
+        reference: {
+          met: true,
+          reasons: [
+            { text: 'It retries.', steps: [7], hunks: [] },
+            {
+              text: 'It retries in the request.',
+              steps: [],
+              hunks: ['api/src/uploads.ts#1'],
+            },
+          ],
+        },
+        claims: [],
+      });
+      expect(
+        schema.safeParse({
+          reference: {
+            met: true,
+            reasons: [{ text: 'It retries.', steps: [7], hunks: 0 }],
+          },
+          claims: [],
+        }).success,
+      ).toBe(false);
+    },
+  );
 });

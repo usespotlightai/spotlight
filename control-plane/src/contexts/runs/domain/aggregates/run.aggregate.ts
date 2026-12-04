@@ -569,6 +569,11 @@ export class Run extends EventRecorder {
     return this.ordered.workingCopy?.key ?? null;
   }
 
+  /** Whether the run restores the working copy of its key but may archive none for a later run. */
+  get restoreOnly(): boolean {
+    return this.workingCopyKey !== null && !this.policy.actsBeyondItself;
+  }
+
   get sandboxIsRejoinable(): boolean {
     return this.ordered.workingCopy?.rejoinable ?? false;
   }

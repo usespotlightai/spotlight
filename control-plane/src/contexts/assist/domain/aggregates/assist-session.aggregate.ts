@@ -13,7 +13,11 @@ import type { AssistSessionKey } from '@assist/domain/value-objects/assist-sessi
 import type { AssistState } from '@assist/domain/value-objects/assist-state.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import type { JsonObject, JsonValue } from '@shared-kernel/domain/json-value';
+import {
+  type JsonObject,
+  type JsonValue,
+  sameJson,
+} from '@shared-kernel/domain/json-value';
 import type { StateOf } from '@shared-kernel/domain/lifecycle';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ModelCall } from '@shared-kernel/domain/value-objects/model-usage.vo';
@@ -175,6 +179,13 @@ export class AssistSession extends EventRecorder {
 
   get takesResults(): boolean {
     return this.fields.progress.kind === 'running';
+  }
+
+  /** Whether the session accepted this very result, so that sending it again is no second result. */
+  accepted(result: JsonValue): boolean {
+    const { progress } = this.fields;
+
+    return progress.kind === 'submitted' && sameJson(progress.result, result);
   }
 
   /** What the context that ordered the session sees: a submitted result counts once its run ended or reported usage. */
