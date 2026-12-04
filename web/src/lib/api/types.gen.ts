@@ -10533,6 +10533,36 @@ export type StationCalibrationResponseDto = {
   minTasks: number;
 };
 
+export type NotSearchableResponseDto = {
+  kind: 'searches-off' | 'no-judge' | 'no-replay-check' | 'no-runs-to-replay' | 'replay-off-live' | 'replay-uncalibrated';
+  reason: string;
+  todo: string;
+  /**
+   * Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone
+   */
+  blocking: boolean;
+  /**
+   * The reason and what to do, in one line to show as is
+   */
+  says: string;
+};
+
+export type StationSearchabilityResponseDto = {
+  stationId: string;
+  /**
+   * Whether no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set
+   */
+  searchable: boolean;
+  /**
+   * The calibration of the live config, as read by readStationCalibration. Null while the station has no replay set
+   */
+  calibration: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
+  /**
+   * Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it
+   */
+  reasons: Array<NotSearchableResponseDto>;
+};
+
 export type StationRunningSearchResponseDto = {
   searchId: string;
   /**
@@ -23710,6 +23740,49 @@ export type StartStationCalibrationResponses = {
 };
 
 export type StartStationCalibrationResponse = StartStationCalibrationResponses[keyof StartStationCalibrationResponses];
+
+export type ReadStationSearchabilityData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/searchability';
+};
+
+export type ReadStationSearchabilityErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadStationSearchabilityError = ReadStationSearchabilityErrors[keyof ReadStationSearchabilityErrors];
+
+export type ReadStationSearchabilityResponses = {
+  200: StationSearchabilityResponseDto;
+};
+
+export type ReadStationSearchabilityResponse = ReadStationSearchabilityResponses[keyof ReadStationSearchabilityResponses];
 
 export type ReadStationRunningReplaysData = {
   body?: never;

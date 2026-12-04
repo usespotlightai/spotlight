@@ -1,0 +1,39 @@
+import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
+import { describe, expect, it } from 'vitest';
+
+describe('what the station page says about a station it can’t search (DOP-1)', () => {
+  it('names the reason and what to do in one line', () => {
+    expect(notSearchableText({ kind: 'no-replay-check' }).says).toBe(
+      'Not searchable: the line has no replay_check — add a replay_check block to the line, so a calibration can replay the station under its ceiling.',
+    );
+  });
+
+  it('tells a missing judge apart: a search still runs, on the accepted change alone', () => {
+    expect(notSearchableText({ kind: 'no-judge' })).toMatchObject({
+      blocking: false,
+      says: 'Searches tell less apart: the station has no judge — add a judge block with claims that a good run at this station makes true.',
+    });
+  });
+
+  it('asks for more accepted tasks when the set is too small, and for a calibration when too few were replayed twice', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 0,
+        minTasks: 10,
+        tasks: 6,
+      }).todo,
+    ).toBe('let more tasks be accepted at this station');
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 4,
+        minTasks: 10,
+        tasks: 24,
+      }),
+    ).toMatchObject({
+      reason: 'too few tasks replayed twice to calibrate: 4, 10 needed',
+      todo: 'start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks',
+    });
+  });
+});

@@ -1,0 +1,1 @@
+ALTER TABLE "line" ALTER COLUMN "maintenance_file_default" SET DEFAULT 'automatic';

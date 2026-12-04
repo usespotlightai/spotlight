@@ -23,7 +23,11 @@ import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo'
 import type { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
 import { LineRepositories } from '@lines/domain/value-objects/line-repositories.vo';
 import type { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
-import type { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
+import {
+  FILE_BY_DEFAULT,
+  type MaintenanceFiling,
+  type MaintenancePolicy,
+} from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
 import type { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import {
@@ -68,6 +72,7 @@ export interface LineLayout {
   readonly search?: LineSearchPolicy | null;
   readonly source?: ConfigSource | null;
   readonly maintenance?: MaintenancePolicy | null;
+  readonly fileByDefault?: MaintenanceFiling;
 }
 
 interface LineIdentity {
@@ -95,6 +100,8 @@ export class Line extends EventRecorder {
     readonly search: LineSearchPolicy | null,
     readonly source: ConfigSource | null,
     readonly maintenance: MaintenancePolicy | null,
+    // How the line files maintenance patterns when its config leaves `file` out.
+    readonly fileByDefault: MaintenanceFiling,
     readonly version: number,
     readonly isDeleted = false,
   ) {
@@ -134,6 +141,7 @@ export class Line extends EventRecorder {
       role: input.line.role,
       repositories: input.line.repositories,
       reviews: input.line.reviews ?? null,
+      replayCheck: input.line.replayCheck,
       stations: named.map((each, position) =>
         Station.of({
           id: ids[position],
@@ -234,10 +242,10 @@ export class Line extends EventRecorder {
       throw new InvalidStationSearchError(searching.reason);
     }
 
-    const maintaining = maintenanceProblem(
-      stations,
-      layout.maintenance ?? null,
-    );
+    const fileByDefault = layout.fileByDefault ?? FILE_BY_DEFAULT;
+    const maintenance =
+      layout.maintenance?.filingByDefault(fileByDefault) ?? null;
+    const maintaining = maintenanceProblem(stations, maintenance);
 
     if (maintaining) {
       throw maintaining;
@@ -266,7 +274,8 @@ export class Line extends EventRecorder {
       layout.replayCheck ?? null,
       layout.search ?? null,
       layout.source ?? null,
-      layout.maintenance ?? null,
+      maintenance,
+      fileByDefault,
       version,
     );
   }
@@ -370,6 +379,7 @@ export class Line extends EventRecorder {
       this.search,
       this.source,
       this.maintenance,
+      this.fileByDefault,
       this.version,
       true,
     );
@@ -425,6 +435,7 @@ export class Line extends EventRecorder {
         source: part.source !== undefined ? part.source : this.source,
         maintenance:
           part.maintenance !== undefined ? part.maintenance : this.maintenance,
+        fileByDefault: this.fileByDefault,
       },
       this.version,
     );
@@ -439,7 +450,11 @@ export class Line extends EventRecorder {
   }
 
   get maintenanceInEffect(): LineMaintenance {
-    return lineMaintenanceOf(this.stations, this.maintenance);
+    return lineMaintenanceOf(
+      this.stations,
+      this.maintenance,
+      this.fileByDefault,
+    );
   }
 
   private laidOutSince(previous: Line | null): readonly LaidOutStation[] {

@@ -1,5 +1,9 @@
 import { STATION_KINDS } from '@lines/domain/entities/station.entity';
 import type { CanarySettings } from '@lines/domain/value-objects/canary-policy.vo';
+import {
+  FILE_BY_DEFAULT,
+  type MaintenanceFiling,
+} from '@lines/domain/value-objects/maintenance-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
 import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
@@ -118,6 +122,10 @@ export const line = pgTable(
     search: jsonb('search').$type<LineSearchRow>(),
     source: jsonb('source').$type<ConfigSourceRow>(),
     maintenance: jsonb('maintenance').$type<MaintenanceRow>(),
+    maintenanceFileDefault: text('maintenance_file_default')
+      .$type<MaintenanceFiling>()
+      .notNull()
+      .default(FILE_BY_DEFAULT),
     runners: jsonb('runners').$type<string[]>().notNull().default([]),
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),

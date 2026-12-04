@@ -19,8 +19,11 @@ import type {
   StationCalibrationDto,
   StationCalibrationStarted,
 } from '@replays/application/dto/station-calibration.dto';
+import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
 import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
 import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
+import { StationSearchabilityResponseDto } from '@replays/presentation/http/dto/station-searchability.response.dto';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import type { Principal } from '@shared-kernel/domain/value-objects/principal.vo';
 
@@ -74,6 +77,28 @@ export class StationCalibrationsController {
     @CurrentPrincipal() principal: Principal,
   ): Promise<StationCalibrationResponseDto> {
     return this.toResponse(teamId, stationId, principal);
+  }
+
+  @Get('stations/:stationId/searchability')
+  @ApiOperation({
+    operationId: 'readStationSearchability',
+    summary:
+      'Read whether Spotlight can search a station for a better config, and if not, why and what to do',
+    description:
+      'A search needs searches on, a judge on the station, a replay_check on the line, accepted runs to replay and, under a refusing standard, replays that track live. Each reason that holds is listed with what fixes it.',
+  })
+  @ApiOkResponse({ type: StationSearchabilityResponseDto })
+  async searchability(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<StationSearchabilityResponseDto> {
+    return new StationSearchabilityResponseDto(
+      await this.queryBus.execute<
+        ReadStationSearchabilityQuery,
+        StationSearchabilityDto
+      >(new ReadStationSearchabilityQuery(teamId, stationId, principal)),
+    );
   }
 
   @Post('stations/:stationId/calibration')

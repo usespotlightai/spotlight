@@ -678,6 +678,51 @@ describe('a line, created through the resource API (e2e)', () => {
     }
   });
 
+  it('files maintenance by itself on a new line whose block leaves file out, while a line made before keeps asking (DOP-1)', async () => {
+    const db = app.get<DrizzleDatabase>(DRIZZLE);
+    const teamId = fixture.collection.split('/')[5];
+    const maintained = {
+      ...DELIVERY,
+      maintenance: { station: 'implementation' },
+    };
+    const filing = async (lineId: string) =>
+      bodyOf<{ automatic: boolean; searches: boolean }>(
+        await served(app)
+          .get(`/api/teams/${teamId}/lines/${lineId}/maintenance/patterns`)
+          .set(TEST_USER_HEADER, fixture.admin)
+          .expect(200),
+      );
+
+    const made = await create(maintained);
+
+    expect(made.status).toBe(201);
+    expect(made.body.definition.maintenance).toMatchObject({
+      file: 'automatic',
+    });
+    expect(await filing(made.body.id)).toMatchObject({
+      automatic: true,
+      searches: true,
+    });
+
+    await db
+      .update(schema.line)
+      .set({ maintenanceFileDefault: 'ask' })
+      .where(eq(schema.line.id, made.body.id));
+
+    const again = await change(made.body.id, made.body.version, maintained);
+
+    expect(again.status).toBe(200);
+    expect(await filing(made.body.id)).toMatchObject({ automatic: false });
+
+    const told = await change(made.body.id, again.body.version, {
+      ...DELIVERY,
+      maintenance: { station: 'implementation', file: 'automatic' },
+    });
+
+    expect(told.status).toBe(200);
+    expect(await filing(made.body.id)).toMatchObject({ automatic: true });
+  });
+
   it('stores where the line’s Terraform lives, shows it on the team’s lines, and clears it once set to null', async () => {
     const source = {
       repository: 'acme/platform',
