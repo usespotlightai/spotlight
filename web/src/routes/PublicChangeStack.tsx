@@ -11,8 +11,10 @@ import {
   usePublicTaskChangeStacks,
 } from '@/hooks/api/usePublicChangeStacks';
 import { useSession } from '@/hooks/api/useSession';
+import { framesWindow } from '@/lib/desktop';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
+import { cn } from '@/lib/utils';
 
 export function PublicChangeStack() {
   const { data: session } = useSession();
@@ -25,7 +27,12 @@ export function PublicChangeStack() {
 
   return (
     <div className="@container/pane flex h-dvh flex-col bg-surface">
-      <div className="flex h-12 shrink-0 items-center justify-between border-border border-b-[0.5px] px-4">
+      <div
+        className={cn(
+          'flex h-12 shrink-0 items-center justify-between border-border border-b-[0.5px] px-4',
+          framesWindow() && 'pl-23',
+        )}
+      >
         <span className="inline-flex items-center gap-2 font-medium text-foreground text-sm">
           <Logo className="size-5" aria-hidden />
           Spotlight
