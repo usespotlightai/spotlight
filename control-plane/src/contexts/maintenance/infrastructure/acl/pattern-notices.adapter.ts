@@ -174,7 +174,7 @@ export class PatternNotices implements PatternNoticesPort {
       headline: `The config change${number === null ? '' : ` in #${number}`} looks worse: consider reverting it`,
       points: [
         notice.counts === 'station-corrections'
-          ? `The station's runs were corrected ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.`
+          ? `Corrected runs at the station: ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
           : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
         'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
       ],

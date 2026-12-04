@@ -52,6 +52,7 @@ import {
   POLISH,
   PROMPT_FILE,
   replayEnded,
+  replaysSettled,
   searchedAt,
   searchOf,
   searchRow,
@@ -587,6 +588,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
 
@@ -644,6 +646,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
     await searchingByItself();
@@ -652,6 +655,21 @@ describe('the improve-station chat testing its change', () => {
       const pattern = await surfacedStationPattern(POLISH);
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      const settled = await eventually(async () => {
+        const row = firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        );
+
+        return row?.state === 'fixing' || nonEmpty(row?.searchRefusalReason)
+          ? row
+          : null;
+      }, WITHIN);
+
+      expect(settled).toMatchObject({ state: 'fixing', routeKind: 'search' });
 
       const search = await requestedAt(POLISH);
 
@@ -662,14 +680,6 @@ describe('the improve-station chat testing its change', () => {
           from: 1,
         }),
       ]);
-      expect(
-        firstOf(
-          await db
-            .select()
-            .from(schema.pattern)
-            .where(eq(schema.pattern.id, pattern.value)),
-        ),
-      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
 
       await turnedOff(search.id);
     } finally {
@@ -691,12 +701,16 @@ describe('the improve-station chat testing its change', () => {
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
       expect(
-        firstOf(
-          await db
-            .select()
-            .from(schema.pattern)
-            .where(eq(schema.pattern.id, pattern.value)),
-        ),
+        await eventually(async () => {
+          const row = firstOf(
+            await db
+              .select()
+              .from(schema.pattern)
+              .where(eq(schema.pattern.id, pattern.value)),
+          );
+
+          return nonEmpty(row?.searchRefusalReason) ? row : null;
+        }, WITHIN),
       ).toMatchObject({
         state: 'surfaced',
         searchClaimedAt: null,

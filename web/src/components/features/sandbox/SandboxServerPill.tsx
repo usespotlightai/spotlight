@@ -27,24 +27,27 @@ export function SandboxServerPill({
   const command = forwardCommand(taskId, server.port);
   const [forwarding, setForwarding] = useState(false);
 
-  const open = async () => {
+  const failed = () =>
+    toast.add({
+      type: 'error',
+      title: `Sorry, port ${server.port} could not be opened`,
+      description:
+        'The server stopped, or its sandbox is not running. Please try again.',
+    });
+
+  const open = () => {
     if (!forward) {
       return;
     }
 
     setForwarding(true);
-    try {
-      if ((await forward(taskId, server.port)) === null) {
-        toast.add({
-          type: 'error',
-          title: `Sorry, port ${server.port} could not be opened`,
-          description:
-            'The server stopped, or its sandbox is not running. Please try again.',
-        });
-      }
-    } finally {
-      setForwarding(false);
-    }
+    void forward(taskId, server.port)
+      .then((url) => {
+        if (url === null) {
+          failed();
+        }
+      }, failed)
+      .finally(() => setForwarding(false));
   };
 
   return (
@@ -56,7 +59,7 @@ export function SandboxServerPill({
             variant="outline"
             className="max-w-64"
             disabled={forwarding}
-            onClick={forward ? () => void open() : undefined}
+            onClick={forward ? open : undefined}
           />
         }
         data-slot="sandbox-server-pill"

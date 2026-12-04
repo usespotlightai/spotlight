@@ -46,7 +46,7 @@ const retried = async (work: () => Promise<void>): Promise<void> => {
   }
 };
 
-export const portsOfOpenSandbox = async (
+const portsOfOpenSandbox = async (
   sandboxes: SandboxRepository,
   reports: SandboxPortsRepository,
   workspaceId: string,

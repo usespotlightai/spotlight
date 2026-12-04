@@ -1,6 +1,6 @@
 {
-  "id": "a811e268-211e-49f2-b150-f2b3815279de",
-  "prevId": "5072cbb1-2df0-48a6-8fe5-48c3040fb08a",
+  "id": "25f8dd0f-a180-44dc-ba32-ff51669faa03",
+  "prevId": "7faff3fc-b169-49a8-b760-b37c725055db",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -11203,6 +11203,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "widenings": {
+          "name": "widenings",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp (3) with time zone",
@@ -11265,7 +11272,7 @@
       "checkConstraints": {
         "lesson_station_of_station_scope": {
           "name": "lesson_station_of_station_scope",
-          "value": "(\"lesson\".\"scope\" = 'station') = (\"lesson\".\"station_id\" is not null)"
+          "value": "\"lesson\".\"scope\" <> 'station' or \"lesson\".\"station_id\" is not null"
         },
         "lesson_change_of_candidate": {
           "name": "lesson_change_of_candidate",

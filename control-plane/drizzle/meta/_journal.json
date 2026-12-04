@@ -761,8 +761,15 @@
     {
       "idx": 108,
       "version": "7",
-      "when": 1796413135070,
-      "tag": "20261204193855_sandbox_ports",
+      "when": 1796414017623,
+      "tag": "20261204195337_dop_45_lesson_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796417754437,
+      "tag": "20261204205554_sandbox_ports",
       "breakpoints": true
     }
   ]

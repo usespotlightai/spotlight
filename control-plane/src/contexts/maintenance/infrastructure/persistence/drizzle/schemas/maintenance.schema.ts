@@ -554,6 +554,14 @@ export interface LessonChangeColumn {
   }[];
 }
 
+export interface LessonWideningColumn {
+  readonly from: (typeof LESSON_SCOPES)[number];
+  readonly to: (typeof LESSON_SCOPES)[number];
+  readonly at: string;
+  readonly confirmedBy: readonly string[];
+  readonly note: string;
+}
+
 export interface LessonEvidenceColumn {
   readonly source: LessonSource;
   readonly ref: string;
@@ -586,6 +594,10 @@ export const lesson = pgTable(
     verdict: lessonVerdict('verdict').notNull(),
     confidence: lessonConfidence('confidence').notNull(),
     supersededBy: text('superseded_by'),
+    widenings: jsonb('widenings')
+      .$type<LessonWideningColumn[]>()
+      .notNull()
+      .default([]),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -598,7 +610,7 @@ export const lesson = pgTable(
       .nullsNotDistinct(),
     check(
       'lesson_station_of_station_scope',
-      sql`(${table.scope} = 'station') = (${table.stationId} is not null)`,
+      sql`${table.scope} <> 'station' or ${table.stationId} is not null`,
     ),
     check(
       'lesson_change_of_candidate',

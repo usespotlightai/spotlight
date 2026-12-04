@@ -160,7 +160,9 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
     pullRequest: due.fix.pullRequest.value,
     mergedAt: due.fix.mergedAt.toISOString(),
     verdictBy: due.by.toISOString(),
-    says: `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
+    says: pattern.watchesStationHarm
+      ? `Spotlight cannot count this pattern on each run, so it watches how often the station's runs are corrected after the change, for up to ${CHANGE_VERDICT_DAYS} days, to catch harm${vouched}.`
+      : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
   };
 };
 

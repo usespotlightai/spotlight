@@ -3474,6 +3474,9 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       .configChangeMerged(MERGE);
 
     expect(vouched.fixRemovedUnusedSkills).toBe(true);
+    expect(vouched.watchesStationHarm).toBe(true);
+    expect(searching().watchesStationHarm).toBe(false);
+    expect(merged().watchesStationHarm).toBe(false);
     expect(vouched.canaryVerdict).toMatchObject({
       kind: 'helped',
       confidence: 'medium',

@@ -60,6 +60,15 @@ const stored = () => {
   const lessons = new Map<string, Lesson>();
   const all = () => [...lessons.values()];
   const repository = partial<LessonRepository>({
+    find: async (id) => lessons.get(id.value) ?? null,
+    alikeIn: async (lesson) =>
+      all().filter(
+        (each) =>
+          each.workspaceId.equals(lesson.workspaceId) &&
+          each.kind === lesson.kind &&
+          each.failureMode === lesson.failureMode &&
+          each.component === lesson.component,
+      ),
     ofChange: async (patternId, candidateId) =>
       all().find(
         (each) =>
@@ -81,13 +90,30 @@ const stored = () => {
   return { lessons, all, repository };
 };
 
+const OTHER_PATTERN = PatternId.of('pattern_2');
+
+// The same correction, learned independently on another line of the team.
+const otherPattern = Pattern.ofCorrection({
+  id: OTHER_PATTERN,
+  workspaceId: WorkspaceId.of('ws_1'),
+  teamId: TeamId.of('team_1'),
+  lineId: LineId.of('line_2'),
+  key: 'key_2',
+  summary: 'Builds drain the build queue out of order',
+  type: 'station',
+  member: { ...memberAt('task_9'), stationId: StationId.of('station_ship') },
+  surfaces: true,
+});
+
 const learning = (outcomes: SearchOutcome[]) => {
   const store = stored();
   let id = 0;
   const service = new LearnLessons(
     store.repository,
     partial<PatternRepository>({
-      find: async (patternId) => (patternId.equals(PATTERN) ? pattern : null),
+      find: async (patternId) =>
+        [pattern, otherPattern].find((each) => each.id.equals(patternId)) ??
+        null,
     }),
     {
       ofSearch: async () => outcomes.shift() ?? null,
@@ -140,7 +166,7 @@ describe('learning lessons from the outcomes of a pattern’s station search', (
       },
     });
     expect(store.all()[0]).toMatchObject({
-      scope: 'station',
+      scope: 'line',
       kind: 'domain',
       failureMode: 'correction',
       component: 'prompt',
@@ -233,5 +259,73 @@ describe('learning lessons from the outcomes of a pattern’s station search', (
     await service.reopened(PATTERN, null, NOW);
 
     expect(byCandidate(store.all())).toEqual(before);
+  });
+
+  it('widens a line’s lesson to its team once another line of the team learned the same with medium confidence', async () => {
+    const mergedOf = (patternId: PatternId, station: StationId) => {
+      const settled = outcome({
+        searchId: `search_${patternId.value}`,
+        stationId: station,
+        patternIds: [patternId],
+        candidates: [{ change: changeOf('cand_pick'), stage: 'picked' }],
+      });
+
+      return [
+        settled,
+        {
+          ...settled,
+          pullRequest: {
+            candidateId: 'cand_pick',
+            ref: `${PR}-${patternId.value}`,
+            state: 'merged' as const,
+            reason: null,
+            at: NOW,
+            revert: null,
+            canaryRoute: null,
+          },
+        },
+      ];
+    };
+    const helped = (patternId: PatternId) =>
+      new PatternChangeJudged(
+        patternId,
+        pattern.workspaceId,
+        pattern.teamId,
+        `${PR}-${patternId.value}`,
+        {
+          kind: 'helped',
+          confidence: 'medium',
+          before: { count: 9, runs: 40 },
+          after: { count: 1, runs: 40 },
+          pValue: 0.01,
+          at: new Date(NOW.getTime() + 1),
+        },
+      );
+    const { service, store } = learning([
+      ...mergedOf(PATTERN, STATION),
+      ...mergedOf(OTHER_PATTERN, StationId.of('station_ship')),
+    ]);
+
+    await service.searchSettled('search_1');
+    await service.pullRequestSettled('pr_1');
+    await service.changeJudged(helped(PATTERN));
+
+    expect(store.all().map((each) => each.scope)).toEqual(['line']);
+
+    await service.searchSettled('search_2');
+    await service.pullRequestSettled('pr_2');
+    await service.changeJudged(helped(OTHER_PATTERN));
+
+    const [first, second] = store.all();
+
+    expect(first.scope).toBe('line');
+    expect(second).toMatchObject({
+      scope: 'team',
+      lineId: LineId.of('line_2'),
+      widenings: [{ from: 'line', to: 'team', confirmedBy: [first.id] }],
+    });
+    expect(second.visible?.notes).toContain(
+      'Widened from its line to its team: 2 lines learned the same independently.',
+    );
   });
 });

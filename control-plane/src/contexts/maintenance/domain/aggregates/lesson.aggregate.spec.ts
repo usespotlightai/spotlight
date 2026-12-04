@@ -224,7 +224,7 @@ describe('a lesson', () => {
     );
   });
 
-  it('is superseded by another lesson, never by itself, and needs a station exactly when scoped to one', () => {
+  it('is superseded by another lesson, never by itself, and needs a station when scoped to one', () => {
     const lesson = aLesson();
     const by = LessonId.of('lesson_2');
 
@@ -241,5 +241,28 @@ describe('a lesson', () => {
         now: LEARNED_AT,
       }),
     ).toThrow(InvalidLessonError);
+  });
+
+  it('keeps the station it was learned at when scoped wider, and widens one step at a time with its reason shown (DOP-45)', () => {
+    const line = aLesson({ place: { scope: 'line' } });
+    const widening = {
+      from: 'line' as const,
+      to: 'team' as const,
+      at: LEARNED_AT,
+      confirmedBy: [LessonId.of('lesson_2')],
+      note: 'Widened from its line to its team: 2 lines learned the same independently.',
+    };
+    const team = line.widened(widening);
+
+    expect(line.stationId).toEqual(PLACE.stationId);
+    expect(team).toMatchObject({ scope: 'team', widenings: [widening] });
+    expect(team.visible?.notes).toContain(widening.note);
+    expect(() => line.widened({ ...widening, to: 'workspace' })).toThrow(
+      InvalidLessonError,
+    );
+    expect(() => team.widened(widening)).toThrow(InvalidLessonError);
+    expect(() => line.widened({ ...widening, confirmedBy: [] })).toThrow(
+      InvalidLessonError,
+    );
   });
 });
