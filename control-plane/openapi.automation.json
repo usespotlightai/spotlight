@@ -2282,6 +2282,104 @@
         ]
       }
     },
+    "/teams/{teamId}/stations/{stationId}/searchability": {
+      "get": {
+        "description": "A search needs searches on, a judge on the station, a replay_check on the line, accepted runs to replay and, under a refusing standard, replays that track live. Each reason that holds is listed with what fixes it.",
+        "operationId": "readStationSearchability",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationSearchabilityResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read whether Spotlight can search a station for a better config, and if not, why and what to do",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays": {
       "get": {
         "operationId": "readStationRunningReplays",
@@ -11111,6 +11209,83 @@
           "minSuccess",
           "maxDiscordance",
           "minTasks"
+        ]
+      },
+      "NotSearchableResponseDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "searches-off",
+              "no-judge",
+              "no-replay-check",
+              "no-runs-to-replay",
+              "replay-off-live",
+              "replay-uncalibrated"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "example": "the line has no replay_check"
+          },
+          "todo": {
+            "type": "string",
+            "example": "add a replay_check block to the line, so a calibration can replay the station under its ceiling"
+          },
+          "blocking": {
+            "type": "boolean",
+            "description": "Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone"
+          },
+          "says": {
+            "type": "string",
+            "description": "The reason and what to do, in one line to show as is",
+            "example": "Not searchable: the line has no replay_check — add a replay_check block to the line, so a calibration can replay the station under its ceiling."
+          }
+        },
+        "required": [
+          "kind",
+          "reason",
+          "todo",
+          "blocking",
+          "says"
+        ]
+      },
+      "StationSearchabilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "searchable": {
+            "type": "boolean",
+            "description": "Whether no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set"
+          },
+          "calibration": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "stale",
+              "too-few",
+              "off-live",
+              "tracks-live"
+            ],
+            "nullable": true,
+            "description": "The calibration of the live config, as read by readStationCalibration. Null while the station has no replay set"
+          },
+          "reasons": {
+            "description": "Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotSearchableResponseDto"
+            }
+          }
+        },
+        "required": [
+          "stationId",
+          "searchable",
+          "calibration",
+          "reasons"
         ]
       },
       "StationRunningSearchResponseDto": {

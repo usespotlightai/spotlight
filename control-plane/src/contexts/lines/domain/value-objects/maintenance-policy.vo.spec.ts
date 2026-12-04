@@ -119,3 +119,28 @@ describe('the canary of a line', () => {
     ).toBe(true);
   });
 });
+
+describe('how a line files its patterns (DOP-1)', () => {
+  it('files by itself when left out, and takes the line’s own default instead', () => {
+    const leftOut = MaintenancePolicy.withDefaults({ maxOpen: 3 });
+
+    expect(leftOut.file).toBe('automatic');
+    expect(leftOut.filingByDefault('ask')).toMatchObject({
+      file: 'ask',
+      maxOpen: 3,
+    });
+  });
+
+  it('keeps a written file whatever the line’s default', () => {
+    expect(
+      MaintenancePolicy.withDefaults({ file: 'automatic' }).filingByDefault(
+        'ask',
+      ).file,
+    ).toBe('automatic');
+    expect(
+      MaintenancePolicy.withDefaults({ file: 'ask' }).filingByDefault(
+        'automatic',
+      ).file,
+    ).toBe('ask');
+  });
+});

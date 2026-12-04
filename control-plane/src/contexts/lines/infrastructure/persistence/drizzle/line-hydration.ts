@@ -125,6 +125,7 @@ const toLine = (
     maintenance: line.maintenance
       ? MaintenancePolicy.withDefaults(line.maintenance)
       : null,
+    fileByDefault: line.maintenanceFileDefault,
     placement: RunnerPlacement.of(line.runners),
     warmSandboxes: WarmSandboxCount.of(line.warmSandboxes),
     defaultAssignee: nonEmpty(line.defaultAssignee)

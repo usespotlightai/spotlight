@@ -76,6 +76,26 @@ const http = () => served(app);
 const calibrationPath = () =>
   `/api/teams/${team.teamId.value}/stations/${BUILD}/calibration`;
 
+interface SearchabilityRead {
+  readonly searchable: boolean;
+  readonly calibration: string | null;
+  readonly reasons: readonly {
+    readonly kind: string;
+    readonly blocking: boolean;
+    readonly says: string;
+  }[];
+}
+
+const searchability = async (): Promise<SearchabilityRead> =>
+  bodyOf<SearchabilityRead>(
+    await bearing(readToken)
+      .get(`/api/teams/${team.teamId.value}/stations/${BUILD}/searchability`)
+      .expect(200),
+  );
+
+const kindsOf = (read: SearchabilityRead) =>
+  read.reasons.map((each) => each.kind);
+
 const bearing = (token: string) => ({
   get: (path: string) =>
     http().get(path).set('Authorization', `Bearer ${token}`),
@@ -372,6 +392,17 @@ describe('a station’s replay calibration', () => {
     await bearing(readToken).get(calibrationPath()).expect(404);
   });
 
+  it('leaves the station not searchable, with each reason and what to do, while it has no judge and no runs to replay (DOP-1)', async () => {
+    const read = await searchability();
+
+    expect(read).toMatchObject({ searchable: false, calibration: null });
+    expect(kindsOf(read)).toEqual(['no-judge', 'no-runs-to-replay']);
+    expect(read.reasons[0]?.says).toBe(
+      'Searches tell less apart: the station has no judge — add a judge block with claims that a good run at this station makes true.',
+    );
+    expect(read.reasons.map((each) => each.blocking)).toEqual([false, true]);
+  });
+
   it('reads missing, under the default standard, once the station has a replay set', async () => {
     const originals: string[] = [];
 
@@ -490,5 +521,31 @@ describe('a station’s replay calibration', () => {
         })
         .where(eq(schema.line.id, DELIVERY));
     }
+  });
+});
+
+describe('a station’s searchability once replays read off live (DOP-1)', () => {
+  it('names the off-live calibration, and a missing replay_check, beside the missing judge', async () => {
+    expect(kindsOf(await searchability())).toEqual([
+      'no-judge',
+      'replay-off-live',
+    ]);
+
+    await db
+      .update(schema.line)
+      .set({ replayCheck: null })
+      .where(eq(schema.line.id, DELIVERY));
+
+    const read = await searchability();
+
+    expect(read).toMatchObject({ searchable: false, calibration: 'off-live' });
+    expect(kindsOf(read)).toEqual([
+      'no-judge',
+      'no-replay-check',
+      'replay-off-live',
+    ]);
+    expect(read.reasons[2]?.says).toMatch(
+      /^Not searchable: replays don’t track live: success 45% \(at least 70%\), A\/A disagreement 30% \(at most 20%\) — /,
+    );
   });
 });

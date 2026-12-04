@@ -88,6 +88,7 @@ export class DrizzleLineRepository implements LineRepository {
         search: lineSearchRow(added.search),
         source: sourceRow(added.source),
         maintenance: maintenanceRow(added.maintenance),
+        maintenanceFileDefault: added.fileByDefault,
         runners: [...added.placement.requiredLabels],
         warmSandboxes: added.warmSandboxes.value,
         defaultAssignee: added.defaultAssignee?.email ?? null,

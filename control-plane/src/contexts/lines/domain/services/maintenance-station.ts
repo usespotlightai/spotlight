@@ -1,6 +1,10 @@
 import type { Station } from '@lines/domain/entities/station.entity';
 import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
-import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
+import {
+  FILE_BY_DEFAULT,
+  type MaintenanceFiling,
+  MaintenancePolicy,
+} from '@lines/domain/value-objects/maintenance-policy.vo';
 import type { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 
 export interface LineMaintenance {
@@ -12,6 +16,7 @@ export interface LineMaintenance {
 export const lineMaintenanceOf = (
   stations: readonly Station[],
   written: MaintenancePolicy | null,
+  fileByDefault: MaintenanceFiling = FILE_BY_DEFAULT,
 ): LineMaintenance => {
   const working = stations.filter((each) => each.kind === 'work');
   const only = working.length === 1 ? (working[0]?.key ?? null) : null;
@@ -25,7 +30,7 @@ export const lineMaintenanceOf = (
   }
 
   return {
-    policy: MaintenancePolicy.unwritten(only !== null),
+    policy: MaintenancePolicy.unwritten(only !== null, fileByDefault),
     station: only,
     needsStation: working.length > 1,
   };

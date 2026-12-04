@@ -57,6 +57,16 @@ export class ReplaysAccess {
     return station;
   }
 
+  async stationAt(access: TeamAccess, stationId: string): Promise<StationView> {
+    const station = await this.lines.findStation(StationId.of(stationId));
+
+    if (!station || !access.sees(station)) {
+      throw new UnknownStationError(stationId);
+    }
+
+    return station;
+  }
+
   async keyedStationOn(
     access: TeamAccess,
     lineId: string,

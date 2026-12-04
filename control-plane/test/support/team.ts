@@ -59,6 +59,8 @@ export const listSetUp = async (
     teamId,
     key: 'default',
     name: 'Default',
+    // Lines made by the fixtures ask before filing, as every line did before DOP-1.
+    maintenanceFileDefault: 'ask',
   });
 
   const completedId = randomUUID();

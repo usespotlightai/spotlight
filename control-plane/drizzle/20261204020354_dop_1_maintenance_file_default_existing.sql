@@ -1,0 +1,1 @@
+ALTER TABLE "line" ADD COLUMN "maintenance_file_default" text DEFAULT 'ask' NOT NULL;

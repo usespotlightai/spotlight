@@ -9,6 +9,9 @@ const MAINTENANCE_FILINGS = ['ask', 'automatic'] as const;
 
 export type MaintenanceFiling = (typeof MAINTENANCE_FILINGS)[number];
 
+// How a line made since default-on files when its config leaves `file` out; older lines keep `ask`.
+export const FILE_BY_DEFAULT: MaintenanceFiling = 'automatic';
+
 const MAX_OPEN_LIMIT = 20;
 
 interface MaintenanceSettings {
@@ -28,7 +31,7 @@ const BY_DEFAULT: MaintenanceSettings = {
   station: null,
   maxOpen: 2,
   searchMaxOpen: 1,
-  file: 'ask',
+  file: FILE_BY_DEFAULT,
   search: 'automatic',
 };
 
@@ -77,16 +80,21 @@ export class MaintenancePolicy {
     readonly file: MaintenanceFiling,
     readonly search: MaintenanceFiling,
     readonly canary: CanaryPolicy,
+    // Set only when the line's config leaves `file` out, so the line can file as it does by default.
+    private readonly fileLeftOut = false,
   ) {}
 
-  static unwritten(enabled: boolean): MaintenancePolicy {
-    return MaintenancePolicy.withDefaults({ enabled });
+  static unwritten(
+    enabled: boolean,
+    file: MaintenanceFiling,
+  ): MaintenancePolicy {
+    return MaintenancePolicy.withDefaults({ enabled, file });
   }
 
   static withDefaults(
     written: Partial<MaintenanceSettings>,
   ): MaintenancePolicy {
-    return MaintenancePolicy.of({
+    const policy = MaintenancePolicy.of({
       enabled: written.enabled ?? BY_DEFAULT.enabled,
       station: written.station ?? BY_DEFAULT.station,
       maxOpen: written.maxOpen ?? BY_DEFAULT.maxOpen,
@@ -95,6 +103,10 @@ export class MaintenancePolicy {
       search: written.search ?? BY_DEFAULT.search,
       canary: written.canary ?? {},
     });
+
+    return written.file === undefined
+      ? policy.withFile(policy.file, true)
+      : policy;
   }
 
   static of(input: MaintenanceSettings): MaintenancePolicy {
@@ -106,6 +118,27 @@ export class MaintenancePolicy {
       filingOf(input.file, 'file'),
       filingOf(input.search, 'search'),
       CanaryPolicy.withDefaults(input.canary ?? {}),
+    );
+  }
+
+  // The policy a line keeps: a `file` its config left out becomes the line's own default.
+  filingByDefault(file: MaintenanceFiling): MaintenancePolicy {
+    return this.fileLeftOut ? this.withFile(file) : this;
+  }
+
+  private withFile(
+    file: MaintenanceFiling,
+    leftOut = false,
+  ): MaintenancePolicy {
+    return new MaintenancePolicy(
+      this.enabled,
+      this.station,
+      this.maxOpen,
+      this.searchMaxOpen,
+      file,
+      this.search,
+      this.canary,
+      leftOut,
     );
   }
 

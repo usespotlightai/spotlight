@@ -1115,6 +1115,8 @@ export const openSearchFlow = (
       key: 'delivery',
       name: 'Delivery',
       source: { repository: CONFIG, path: CONFIG_FILE },
+      // Asks before filing, as every line did before DOP-1.
+      maintenanceFileDefault: 'ask',
     });
     await db.insert(schema.lineRepository).values({
       lineId: DELIVERY,

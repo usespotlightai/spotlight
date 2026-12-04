@@ -1,0 +1,70 @@
+import {
+  blocksSearch,
+  type NotSearchable,
+} from '@replays/domain/services/station-searchability';
+
+export interface NotSearchableText {
+  readonly kind: NotSearchable['kind'];
+  readonly reason: string;
+  readonly todo: string;
+  readonly blocking: boolean;
+  readonly says: string;
+}
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+const wordsOf = (
+  reason: NotSearchable,
+): { readonly reason: string; readonly todo: string } => {
+  switch (reason.kind) {
+    case 'searches-off':
+      return {
+        reason: 'searches are off for this station',
+        todo: 'turn search on for the line or the station',
+      };
+    case 'no-judge':
+      return {
+        reason: 'the station has no judge',
+        todo: 'add a judge block with claims that a good run at this station makes true',
+      };
+    case 'no-replay-check':
+      return {
+        reason: 'the line has no replay_check',
+        todo: 'add a replay_check block to the line, so a calibration can replay the station under its ceiling',
+      };
+    case 'no-runs-to-replay':
+      return {
+        reason: 'no accepted runs to replay yet',
+        todo: 'accept work done at this station: searches replay tasks people accepted',
+      };
+    case 'replay-off-live':
+      return {
+        reason: `replays don’t track live: success ${percent(reason.success)} (at least ${percent(reason.minSuccess)}), A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`,
+        todo: 'fix what makes replays fail where live runs passed, then start a calibration again',
+      };
+    case 'replay-uncalibrated':
+      return reason.tasks < reason.minTasks
+        ? {
+            reason: `too few accepted tasks to calibrate: ${reason.tasks} in the replay set, ${reason.minTasks} needed`,
+            todo: 'let more tasks be accepted at this station',
+          }
+        : {
+            reason: `too few tasks replayed twice to calibrate: ${reason.pairedTasks}, ${reason.minTasks} needed`,
+            todo: 'start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks',
+          };
+  }
+};
+
+export const notSearchableText = (reason: NotSearchable): NotSearchableText => {
+  const words = wordsOf(reason);
+  const blocking = blocksSearch(reason);
+
+  return {
+    kind: reason.kind,
+    ...words,
+    blocking,
+    says: blocking
+      ? `Not searchable: ${words.reason} — ${words.todo}.`
+      : `Searches tell less apart: ${words.reason} — ${words.todo}.`,
+  };
+};

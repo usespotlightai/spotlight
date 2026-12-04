@@ -2,6 +2,7 @@ import type { StationKind } from '@lines/domain/entities/station.entity';
 import { agentFeaturesOf } from '@lines/domain/services/station-features';
 import { AgentPrompt } from '@lines/domain/value-objects/agent-prompt.vo';
 import type { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import { ReviewPolicy } from '@lines/domain/value-objects/review-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
 import { StationDescription } from '@lines/domain/value-objects/station-description.vo';
@@ -51,6 +52,7 @@ export interface LineOpening {
   readonly reactions: readonly ReactionOpening[];
   readonly repositories: readonly LineRepositoryConfig[];
   readonly reviews?: ReviewPolicy | null;
+  readonly replayCheck: ReplayCheckPolicy;
 }
 
 const PULL_REQUEST = Tool.of('pull-request');
@@ -519,6 +521,7 @@ export const BUILT_IN_LINES: readonly LineOpening[] = [
     stations: DELIVERY_STATIONS,
     reactions: GITHUB_REACTIONS,
     repositories: [],
+    replayCheck: ReplayCheckPolicy.withDefaults({}),
   },
   {
     key: LineKey.of('review'),
@@ -545,5 +548,6 @@ export const BUILT_IN_LINES: readonly LineOpening[] = [
     ],
     repositories: [],
     reviews: ReviewPolicy.of({}),
+    replayCheck: ReplayCheckPolicy.withDefaults({}),
   },
 ];

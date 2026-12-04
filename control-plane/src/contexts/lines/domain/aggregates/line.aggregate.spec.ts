@@ -9,7 +9,9 @@ import { LineInUseError } from '@lines/domain/exceptions/line-in-use.error';
 import { LineVersionConflictError } from '@lines/domain/exceptions/line-version-conflict.error';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
+import { MaintenancePolicy } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { Reaction } from '@lines/domain/value-objects/reaction.vo';
+import { ReplayCheckPolicy } from '@lines/domain/value-objects/replay-check-policy.vo';
 import { RepositorySetup } from '@lines/domain/value-objects/repository-setup.vo';
 import {
   LineSearchPolicy,
@@ -790,5 +792,92 @@ describe('a line’s search policy', () => {
         changeActorIn(),
       ),
     ).toThrow(InvalidStationSearchError);
+  });
+});
+
+describe('how a line files maintenance when its config leaves file out (DOP-1)', () => {
+  const working = () => [
+    backlog(),
+    at(1, 'Build', { key: 'build' }),
+    completed(2),
+  ];
+
+  const made = (maintenance: MaintenancePolicy | null) =>
+    Line.createFromLayout({
+      id: LineId.of('line_new'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('new'),
+      name: LineName.of('New'),
+      stations: working(),
+      maintenance,
+      by: changeActorIn(),
+    });
+
+  const older = (maintenance: MaintenancePolicy | null) =>
+    Line.rehydrate({
+      id: LineId.of('line_old'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('old'),
+      name: LineName.of('Old'),
+      stations: working(),
+      maintenance,
+      fileByDefault: 'ask',
+      version: 3,
+    });
+
+  const reapplied = (line: Line, maintenance: MaintenancePolicy | null) =>
+    line.update(
+      { key: line.key, name: line.name, stations: line.stations, maintenance },
+      NO_TASKS,
+      changeActorIn(),
+    );
+
+  it('files by itself on a new line, with or without a maintenance block', () => {
+    expect(made(null).maintenanceInEffect.policy.file).toBe('automatic');
+    expect(
+      made(MaintenancePolicy.withDefaults({ maxOpen: 3 })).maintenanceInEffect
+        .policy.file,
+    ).toBe('automatic');
+    expect(made(null).fileByDefault).toBe('automatic');
+  });
+
+  it('keeps asking on a line made before, when its config is applied again without file', () => {
+    const line = older(MaintenancePolicy.withDefaults({ file: 'ask' }));
+
+    expect(
+      reapplied(line, MaintenancePolicy.withDefaults({ maxOpen: 3 }))
+        .maintenanceInEffect.policy.file,
+    ).toBe('ask');
+    expect(reapplied(line, null).maintenanceInEffect.policy.file).toBe('ask');
+    expect(older(null).maintenanceInEffect.policy.file).toBe('ask');
+  });
+
+  it('files as the config says when it writes file, on any line', () => {
+    expect(
+      reapplied(
+        older(null),
+        MaintenancePolicy.withDefaults({ file: 'automatic' }),
+      ).maintenance?.file,
+    ).toBe('automatic');
+    expect(
+      made(MaintenancePolicy.withDefaults({ file: 'ask' })).maintenance?.file,
+    ).toBe('ask');
+  });
+});
+
+describe('the built-in lines (DOP-1)', () => {
+  it('give every work station a judge and the line a replay_check, so each can be searched', () => {
+    for (const line of BUILT_IN_LINES) {
+      expect(line.replayCheck).toEqual(ReplayCheckPolicy.withDefaults({}));
+
+      for (const station of line.stations.filter(
+        (each) => each.kind === 'work',
+      )) {
+        expect(station.judge?.claims.length).toBeGreaterThan(0);
+      }
+    }
+    expect(created().replayCheck).toEqual(ReplayCheckPolicy.withDefaults({}));
   });
 });
