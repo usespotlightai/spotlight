@@ -91,6 +91,13 @@ export interface PatternFixRevertDto {
   readonly fixNumber: number | null;
 }
 
+export interface PatternVerdictWaitDto {
+  readonly pullRequest: string;
+  readonly mergedAt: string;
+  readonly verdictBy: string;
+  readonly says: string;
+}
+
 export interface PatternHandBackDto {
   readonly at: string;
   readonly taskId: string;
@@ -140,6 +147,7 @@ interface PatternBaseDto {
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
   readonly dismissedReason: string | null;
+  readonly verdictWait: PatternVerdictWaitDto | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];

@@ -18,9 +18,10 @@ import {
   type PatternState,
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
-import type {
-  ChangeVerdict,
-  Recurrences,
+import {
+  CHANGE_VERDICT_WINDOW_MS,
+  type ChangeVerdict,
+  type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
@@ -190,6 +191,12 @@ export interface PatternSearchFix {
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
   readonly before?: Recurrences;
+}
+
+export interface PatternVerdictDue {
+  readonly fix: PatternSearchFix;
+  readonly by: Date;
+  readonly vouchedBy: PatternCanaryVerdict['from'] | null;
 }
 
 // The config pull request of its search waits for the station's file in the repository: Spotlight keeps the pick and tries again. Kept only while the pattern waits for that change to merge.
@@ -875,6 +882,29 @@ export class Pattern extends EventRecorder {
 
   get searchFix(): PatternSearchFix | null {
     return this.s.searchFix;
+  }
+
+  get verdictDue(): PatternVerdictDue | null {
+    const fix = this.s.searchFix;
+
+    if (
+      fix === null ||
+      fix.verdict !== null ||
+      (this.state !== 'fixing' && this.state !== 'resolved')
+    ) {
+      return null;
+    }
+
+    const vouched = this.s.canaryVerdict;
+
+    return {
+      fix,
+      by: new Date(fix.mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
+      vouchedBy:
+        vouched?.pullRequest.equals(fix.pullRequest) === true
+          ? vouched.from
+          : null,
+    };
   }
 
   get canaryVerdict(): PatternCanaryVerdict | null {

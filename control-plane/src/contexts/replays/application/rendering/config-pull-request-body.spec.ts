@@ -343,6 +343,25 @@ describe('ConfigPullRequestBody', () => {
     ).not.toContain('a judge, marking');
   });
 
+  it('says a narrow pattern can take the whole verdict window to confirm after the merge (DOP-28)', () => {
+    const wait =
+      'Narrow patterns can take up to 28 days to confirm, because the check counts every run at the station; the gate already proved it on the affected tasks before the merge.';
+
+    expect(
+      ConfigPullRequestBody.of({ ...FACTS, objective: 'pattern' }),
+    ).toContain(
+      `After the merge, Spotlight watches live runs to confirm the fix. ${wait}`,
+    );
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        objective: 'pattern',
+        judgedClaim: 'The run keeps the RUNBOOK current.',
+      }),
+    ).toContain(wait);
+    expect(ConfigPullRequestBody.of(FACTS)).not.toContain('Narrow patterns');
+  });
+
   it('says when the gain over the live config is within noise, and when it is real', () => {
     expect(ConfigPullRequestBody.of(FACTS)).toContain(
       'On the searched tasks the difference, +20 points (−2 to +41), is within noise: it is not clearly more than the 5-point gain the line counts as real.',

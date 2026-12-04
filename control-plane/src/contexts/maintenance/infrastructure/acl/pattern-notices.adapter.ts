@@ -6,10 +6,10 @@ import type {
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
-import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
 
@@ -27,12 +27,8 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'wasted-order': 'Wasted order',
 };
 
-const VERDICT_DAYS = Math.round(
-  CHANGE_VERDICT_WINDOW_MS / (24 * 60 * 60 * 1000),
-);
-
 const afterOf = (notice: RevertSuggestion): string =>
-  counted(notice.afterDays ?? VERDICT_DAYS, 'day', 'days');
+  counted(notice.afterDays ?? CHANGE_VERDICT_DAYS, 'day', 'days');
 
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
@@ -142,7 +138,7 @@ export class PatternNotices implements PatternNoticesPort {
       points: [
         notice.counts === 'station-corrections'
           ? `The station's runs were corrected ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.`
-          : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${VERDICT_DAYS} days before it.`,
+          : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
         'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
       ],
       autoResolve: false,

@@ -1,3 +1,4 @@
+import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merge.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
@@ -409,6 +410,9 @@ export const SearchResultWording = {
           ? forCanaryOf(picked.forCanary)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
+        ...(picked.objective === 'pattern' && !picked.forCanary
+          ? [CONFIRMED_AFTER_MERGE]
+          : []),
         ...picked.flags,
       ],
     };
