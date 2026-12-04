@@ -91,9 +91,9 @@ export const showsOnEveryRepeat = (
 ): boolean =>
   tasks.length > 0 &&
   tasks.every((task) => {
-    const mine = runsOf(runs, task);
+    const mine = runsOf(runs, task).slice(0, repeats);
 
-    return mine.length >= repeats && mine.every((each) => each.shown);
+    return mine.length === repeats && mine.every((each) => each.shown);
   });
 
 /**

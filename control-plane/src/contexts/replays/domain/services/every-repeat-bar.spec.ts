@@ -211,6 +211,14 @@ describe('the smaller bar of gate (a)', () => {
       ),
     ).toBe(false);
     expect(showsOnEveryRepeat([], [], 2)).toBe(false);
+    // Only the first repeats count, as the test reads them.
+    expect(
+      showsOnEveryRepeat(
+        [...runs('a', true, true, false), ...runs('b', true, true)],
+        tasks,
+        2,
+      ),
+    ).toBe(true);
   });
 
   it('passes 2 tasks the live config failed on every repeat and the candidate on none, at the bound of the whole gate', () => {
