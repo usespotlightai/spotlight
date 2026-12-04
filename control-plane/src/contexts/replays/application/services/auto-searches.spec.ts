@@ -23,10 +23,12 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aReplay,
   aSearch,
   aSet,
   BY,
   candidateOf,
+  concludedAll,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
@@ -307,7 +309,30 @@ describe('AutoSearches', () => {
       expect(searches()).toHaveLength(1);
     });
 
-    it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
+    // The live config's calibration replay of a set of this many tasks, which read too few tasks twice.
+    const readTooFewOn = async (tasks: number) => {
+      policy = policyOf({ ceiling: 40, monthlyCeiling: 100 });
+
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        concludedAll(
+          aReplay({
+            id: 'replay_capped',
+            count: tasks,
+            candidate: live,
+            calibration: true,
+            repeats: 2,
+          }),
+        ),
+      );
       await memory.calibrationRepository.add(
         StationCalibration.measured({
           station: STATION,
@@ -324,11 +349,23 @@ describe('AutoSearches', () => {
           at: NOW,
         }),
       );
+    };
+
+    it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
+      await readTooFewOn(10);
 
       await auto().processDue();
 
       expect(searches()).toEqual([]);
       expect(schedule().lastSkip?.reason).toBe('replay-uncalibrated');
+    });
+
+    it('measures again with its seed once the set grew past the one that read too few tasks, with no person asking', async () => {
+      await readTooFewOn(8);
+
+      await auto().processDue();
+
+      expect(searches().map((each) => each.calibrates)).toEqual([true]);
     });
 
     it('waits while another replay of the live config measures it', async () => {

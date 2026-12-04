@@ -290,6 +290,8 @@ describe('a pattern from corrections', () => {
     ]);
     expect(ended.searchEnd).toEqual({
       at: at(1),
+      comparedOn: null,
+      seenTasks: null,
       reason:
         'No candidate did better than the live config on the searched tasks.',
       waitsFor: 'team',
@@ -351,6 +353,8 @@ describe('a pattern from corrections', () => {
     ).toEqual({
       at: at(1),
       reason: 'A replay cannot prove a fix.',
+      comparedOn: null,
+      seenTasks: null,
       waitsFor: 'canary',
     });
   });
@@ -360,6 +364,8 @@ describe('a pattern from corrections', () => {
       at: NOW,
       reason: 'The replay of the live config failed.',
       waitsFor: 'team' as const,
+      comparedOn: null,
+      seenTasks: null,
     };
     const waiting = surfacedStation();
 
@@ -409,6 +415,8 @@ describe('a pattern from corrections', () => {
     expect(moved.searchedStation).toEqual(review);
     expect(moved.searchEnd).toEqual({
       at: at(1),
+      comparedOn: null,
+      seenTasks: null,
       reason:
         'Its corrections are about work done at Code Review, not at Build, where it was searched.',
       waitsFor: 'team',

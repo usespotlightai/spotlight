@@ -114,6 +114,8 @@ const columnsOf = (written: Pattern) => {
     searchEndReason: written.searchEnd?.reason ?? null,
     searchEndForCanary: written.searchEnd?.waitsFor === 'canary',
     searchEndRetries: written.searchEnd?.waitsFor === 'retry',
+    searchEndComparedOn: written.searchEnd?.comparedOn ?? null,
+    searchEndSeenTasks: written.searchEnd?.seenTasks ?? null,
     searchRefusedAt: written.searchRefusal?.at ?? null,
     searchRefusalReason: written.searchRefusal?.reason ?? null,
     configFixMergedAt: written.configFix?.mergedAt ?? null,

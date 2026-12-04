@@ -196,6 +196,8 @@ const stageOf = (row: Row): PatternStage => {
           at: row.searchEndedAt,
           reason: row.searchEndReason,
           waitsFor: waitsForOf(row),
+          comparedOn: row.searchEndComparedOn,
+          seenTasks: row.searchEndSeenTasks,
         }
       : null;
   const searchRefusal =

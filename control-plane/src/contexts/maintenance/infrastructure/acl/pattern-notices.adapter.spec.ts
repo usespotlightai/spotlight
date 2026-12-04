@@ -1,4 +1,5 @@
 import type { PatternNotice } from '@maintenance/application/ports/pattern-notices.port';
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -163,6 +164,59 @@ describe('the notice of a surfaced pattern', () => {
       expect.objectContaining({
         headline:
           'The search of a station for a pattern ended without a config change',
+      }),
+    ]);
+  });
+
+  it('tells the team that Spotlight searches a pattern again after a verdict, and why (DOP-33)', async () => {
+    const searchedAgain = async (why: SearchAgain) => {
+      const created: NoticeOf[] = [];
+
+      await new PatternNotices(
+        partial<NoticesPort>({
+          create: async (each) => {
+            created.push(each);
+          },
+        }),
+      ).searchedAgain({
+        ...PLACE,
+        stationName: 'Implementation',
+        why,
+        endedAt: new Date('2026-12-03T07:27:44.461Z'),
+        at: new Date('2026-12-04T16:00:00.000Z'),
+      });
+
+      return created;
+    };
+
+    expect(
+      await searchedAgain({
+        kind: 'signal',
+        from: 'success',
+        to: 'judged-claim',
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        form: 'pattern',
+        subject: 'pattern pattern_1 searched again 2026-12-04T16:00:00.000Z',
+        link: 'insights?tab=patterns&pattern=pattern_1',
+        autoResolve: false,
+        headline:
+          'Spotlight searches the Implementation station again for a pattern left to the team',
+        points: [
+          'The search that ended on 2026-12-03 compared on how often the station’s runs succeed. Searches now compare on a judge’s mark of the pattern on each run, so its verdict no longer stands.',
+          'Dismiss the pattern to stop it, or let the search run: its result comes as usual.',
+        ],
+      }),
+    ]);
+    expect(
+      await searchedAgain({ kind: 'evidence', seen: 2, since: 3 }),
+    ).toEqual([
+      expect.objectContaining({
+        points: [
+          'Since the search that ended on 2026-12-03, the pattern showed on 3 new tasks at the station, against 2 tasks that search saw.',
+          expect.any(String) as unknown,
+        ],
       }),
     ]);
   });

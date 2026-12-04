@@ -128,6 +128,7 @@ export class Routes implements RoutesPort {
           state: 'ended',
           reason: progress.reason,
           waitsFor: progress.waitsFor,
+          comparedOn: progress.comparedOn,
         };
       case 'proposed':
         return {

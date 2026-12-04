@@ -82,6 +82,8 @@ export type SearchProgress =
       readonly state: 'ended';
       readonly reason: string;
       readonly waitsFor: SearchEndWaitsFor;
+      // The signal code of the pattern the search compared on, or null for the station's success.
+      readonly comparedOn: string | null;
     };
 
 type MemoryCitation =
