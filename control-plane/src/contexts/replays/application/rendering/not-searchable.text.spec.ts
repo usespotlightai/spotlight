@@ -22,18 +22,36 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         pairedTasks: 0,
         minTasks: 10,
         tasks: 6,
+        measured: false,
       }).todo,
-    ).toBe('let more tasks be accepted at this station');
+    ).toBe(
+      'let 4 more tasks be accepted at this station; once the replay set has 10, the next search calibrates the station by itself',
+    );
     expect(
       notSearchableText({
         kind: 'replay-uncalibrated',
         pairedTasks: 4,
         minTasks: 10,
         tasks: 24,
+        measured: true,
       }),
     ).toMatchObject({
       reason: 'too few tasks replayed twice to calibrate: 4, 10 needed',
       todo: 'start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks',
     });
+  });
+
+  it('asks for a calibration after the set grows when one already measured too few tasks (DOP-29)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 3,
+        minTasks: 10,
+        tasks: 9,
+        measured: true,
+      }).todo,
+    ).toBe(
+      'let 1 more task be accepted at this station, then start a calibration of the station',
+    );
   });
 });

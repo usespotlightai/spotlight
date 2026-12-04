@@ -52,6 +52,7 @@ describe('why a station cannot be searched (DOP-1)', () => {
       pairedTasks: 0,
       minTasks: 10,
       tasks: 6,
+      measured: false,
     } as const;
 
     expect(

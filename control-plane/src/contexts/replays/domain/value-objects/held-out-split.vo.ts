@@ -41,6 +41,9 @@ const fewestTasks = (): number => {
 
 export const FEWEST_SEARCH_TASKS = fewestTasks();
 
+export const splitTasksIn = (entries: readonly SplitEntry[]): number =>
+  tasksOf(entries).length;
+
 export type SplitRefusal = 'too-small' | 'no-fresh';
 
 interface SplitInput {

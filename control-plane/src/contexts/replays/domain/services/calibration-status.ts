@@ -97,6 +97,7 @@ const warningOf = (
         status.kind === 'too-few' ? status.calibration.figures.pairedTasks : 0,
       minTasks: standard.minTasks,
       tasks,
+      measured: status.kind === 'too-few',
     };
   }
 

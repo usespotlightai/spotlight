@@ -1,3 +1,4 @@
+import { moreAcceptedTasks } from '@replays/application/rendering/skip-advice';
 import {
   blocksSearch,
   type NotSearchable,
@@ -46,7 +47,9 @@ const wordsOf = (
       return reason.tasks < reason.minTasks
         ? {
             reason: `too few accepted tasks to calibrate: ${reason.tasks} in the replay set, ${reason.minTasks} needed`,
-            todo: 'let more tasks be accepted at this station',
+            todo: reason.measured
+              ? `${moreAcceptedTasks(reason.tasks, reason.minTasks)}, then start a calibration of the station`
+              : `${moreAcceptedTasks(reason.tasks, reason.minTasks)}; once the replay set has ${reason.minTasks}, the next search calibrates the station by itself`,
           }
         : {
             reason: `too few tasks replayed twice to calibrate: ${reason.pairedTasks}, ${reason.minTasks} needed`,

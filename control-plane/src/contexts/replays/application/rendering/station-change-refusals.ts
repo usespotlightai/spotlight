@@ -1,5 +1,9 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
-import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
+import {
+  moreAcceptedTasks,
+  SKIP_ADVICE,
+  START_CALIBRATION,
+} from '@replays/application/rendering/skip-advice';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
 import type { SpendPool } from '@replays/domain/services/search-month';
@@ -29,6 +33,8 @@ export interface RefusalDetail {
   readonly shortfall?: CeilingShortfall | null;
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
+  /** The tasks a search could split, when there were too few. */
+  readonly setTasks?: SplitTasks | null;
 }
 
 // What the line's searches, or its canary proposals and canaries, committed this month, against what a new one plans to spend.
@@ -47,6 +53,12 @@ interface PatternCost {
   readonly perRun: Money;
   readonly needed: Money;
   readonly ceiling: Money;
+}
+
+// The tasks of the set a search splits: all of them, or, proposing for a canary, those outside the pattern's.
+export interface SplitTasks {
+  readonly tasks: number;
+  readonly outsidePattern: boolean;
 }
 
 const NO_DETAIL: RefusalDetail = {};
@@ -109,11 +121,32 @@ const replayUncalibrated = (
     return advised('replay-uncalibrated');
   }
 
-  const [said, asked] = SKIP_ADVICE['replay-uncalibrated'];
+  const [said] = SKIP_ADVICE['replay-uncalibrated'];
 
-  return warning.tasks < warning.minTasks
-    ? `${said} The replay set has ${warning.tasks} tasks; Spotlight needs at least ${warning.minTasks} replayed twice. ${asked}`
-    : `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. ${asked}`;
+  if (warning.tasks >= warning.minTasks) {
+    return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
+  }
+
+  const grow = capitalized(moreAcceptedTasks(warning.tasks, warning.minTasks));
+  const then = warning.measured
+    ? `${grow}, then start a calibration of the station: the last one replayed ${warning.pairedTasks} tasks twice.`
+    : `${grow}. Once the replay set has ${warning.minTasks}, the next search calibrates the station by itself.`;
+
+  return `${said} The replay set has ${warning.tasks} tasks; Spotlight needs at least ${warning.minTasks} replayed twice. ${then}`;
+};
+
+const capitalized = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+const setTooSmall = (split: SplitTasks | null | undefined): string => {
+  if (!split) {
+    return `${REASONS['set-too-small']} Please let more tasks be accepted at this station.`;
+  }
+
+  const { tasks, outsidePattern } = split;
+  const which = outsidePattern ? ' outside the pattern’s own' : '';
+
+  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
 };
 
 const money = (amount: {
@@ -208,7 +241,7 @@ const REASONS: Readonly<
   'pull-request-open':
     'A config pull request for the station is open. A person must merge or close it first.',
   'no-agent': advised('no-agent'),
-  'set-too-small': `The replay set of the station has too few tasks to measure a change. Minimum tasks required: ${FEWEST_SEARCH_TASKS}`,
+  'set-too-small': `The replay set of the station has too few tasks to measure a change. Spotlight needs at least ${FEWEST_SEARCH_TASKS}.`,
   'no-fresh-held-out':
     'Too few tasks of the replay set can be held out: a pattern’s own tasks, and those an earlier gate for it used, never are.',
   'ceiling-too-low': advised('ceiling-too-low'),
@@ -252,6 +285,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'replay-uncalibrated') {
     return replayUncalibrated(detail.warning);
+  }
+  if (refusal === 'set-too-small') {
+    return setTooSmall(detail.setTasks);
   }
 
   return refusal === 'judge-unstable'
