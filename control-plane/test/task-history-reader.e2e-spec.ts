@@ -268,8 +268,12 @@ const recordingOver = (
         partial<MaintainedLine>({
           id: LineId.of(lineId),
           stations: [
-            { id: StationId.of(implementation), name: 'Implementation' },
-            { id: StationId.of(review), name: 'Code Review' },
+            {
+              id: StationId.of(implementation),
+              name: 'Implementation',
+              prompt: null,
+            },
+            { id: StationId.of(review), name: 'Code Review', prompt: null },
           ],
         }),
     }),

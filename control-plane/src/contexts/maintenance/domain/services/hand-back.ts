@@ -16,3 +16,16 @@ export const handBackOutcomeOf = (
 
   return word === HANDED_BACK_ELSEWHERE ? 'elsewhere' : null;
 };
+
+const STATION_CONFIG =
+  /\bstation(?:['’]s)?\s+(?:config(?:uration)?|prompt|skills?)\b/gi;
+
+// A "not" or "no" earlier in the same clause denies that the cause is there.
+const DENIED =
+  /\b(?:not|no|nor|never|nothing|none|isn['’]t|outside)\b[^.;:!?\n]*$/i;
+
+// The agent's note says the cause is in the station config: its prompt, its skills or the rest of it.
+export const namesStationConfig = (note: string): boolean =>
+  [...note.matchAll(STATION_CONFIG)].some(
+    (match) => !DENIED.test(note.slice(0, match.index)),
+  );

@@ -189,9 +189,9 @@ const recording = (
           id: LINE,
           repositories: over.repositories ?? ['acme/api'],
           stations: [
-            { id: StationId.of('spec'), name: 'Spec' },
-            { id: IMPLEMENTATION, name: 'Implementation' },
-            { id: CODE_REVIEW, name: 'Code Review' },
+            { id: StationId.of('spec'), name: 'Spec', prompt: null },
+            { id: IMPLEMENTATION, name: 'Implementation', prompt: null },
+            { id: CODE_REVIEW, name: 'Code Review', prompt: null },
           ],
         }),
     }),

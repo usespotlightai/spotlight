@@ -39,11 +39,19 @@ const NOW = new Date('2026-11-29T12:00:00.000Z');
 
 const LINE_ID = LineId.of('line_1');
 
-const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
+const BUILD = {
+  id: StationId.of('station_build'),
+  name: 'Implementation',
+  prompt: null,
+};
 
-const REVIEW = { id: StationId.of('station_review'), name: 'Review' };
+const REVIEW = {
+  id: StationId.of('station_review'),
+  name: 'Review',
+  prompt: null,
+};
 
-const SPEC = { id: StationId.of('station_spec'), name: 'Spec' };
+const SPEC = { id: StationId.of('station_spec'), name: 'Spec', prompt: null };
 
 const bounced = (): Pattern =>
   Pattern.ofFinding({

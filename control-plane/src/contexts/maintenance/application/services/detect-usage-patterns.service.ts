@@ -8,6 +8,7 @@ import type { HandedOverChecksPort } from '@maintenance/application/ports/handed
 import type {
   LinesPort,
   MaintainedLine,
+  MaintainedStation,
 } from '@maintenance/application/ports/lines.port';
 import type { UsageDigestsPort } from '@maintenance/application/ports/usage-digests.port';
 import type {
@@ -28,6 +29,7 @@ import type { UsageDetectionScope } from '@maintenance/domain/aggregates/usage-d
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { promptCauseOf } from '@maintenance/domain/services/prompt-cause';
 import {
   CHECKS_READ,
   checksAfterHandOverFindings,
@@ -148,6 +150,14 @@ const isStationSweptDetector = (
   detector: UsageDetector,
 ): detector is StationSweptDetector =>
   STATION_SWEPT_DETECTORS.some((each) => each === detector);
+
+const causedIn = (
+  station: MaintainedStation,
+  findings: readonly UsageFinding[],
+): UsageFinding[] =>
+  findings.map((each) =>
+    each.withConfigCause(promptCauseOf(each, station.prompt)),
+  );
 
 const fixingOf = (known: readonly Pattern[]): FixingPattern[] =>
   known.flatMap((pattern) => {
@@ -555,7 +565,7 @@ export class DetectUsagePatterns {
 
   private async sweptChecks(
     line: MaintainedLine,
-    station: UsageStation,
+    station: MaintainedStation,
     known: readonly Pattern[],
   ): Promise<void> {
     const place = {
@@ -628,14 +638,14 @@ export class DetectUsagePatterns {
       line,
       known,
       measures: (pattern) => pattern.state !== 'fixing',
-      findings: detected.findings,
+      findings: causedIn(station, detected.findings),
       now,
     });
   }
 
   private async sweptDigests(
     line: MaintainedLine,
-    station: UsageStation,
+    station: MaintainedStation,
     known: {
       readonly failing: readonly Pattern[];
       readonly loops: readonly Pattern[];
@@ -883,7 +893,7 @@ export class DetectUsagePatterns {
 
   private async sweptDigested<Item>(input: {
     line: MaintainedLine;
-    station: UsageStation;
+    station: MaintainedStation;
     known: readonly Pattern[];
     detection: DigestDetection<Item>;
     read: UsageDigestRead<Item>;
@@ -959,7 +969,7 @@ export class DetectUsagePatterns {
         line,
         known,
         measures: (pattern) => pattern.state !== 'fixing',
-        findings: detected.findings,
+        findings: causedIn(station, detected.findings),
         now,
       });
     }

@@ -1,6 +1,7 @@
 import {
   namedConfigElementOf,
   usagePatternTypeOf,
+  usagePatternTypesOf,
 } from '@maintenance/domain/services/usage-pattern-type';
 import { describe, expect, it } from 'vitest';
 
@@ -118,6 +119,46 @@ describe('the type of a usage pattern', () => {
       expect(namedConfigElementOf(finding)).toBeNull();
       expect(usagePatternTypeOf(finding)).toBe('codebase');
     }
+  });
+
+  it('is about the station when its cause is in the station config, whatever its evidence names', () => {
+    const checks = {
+      detector: 'checks-after-hand-over' as const,
+      subject: JSON.stringify(['acme/api', 'npm test']),
+    };
+
+    expect(
+      namedConfigElementOf({
+        ...checks,
+        configCause: {
+          kind: 'prompt',
+          quote: 'Do not run the station check before you hand over.',
+        },
+      }),
+    ).toEqual({
+      kind: 'prompt',
+      name: 'Do not run the station check before you hand over.',
+    });
+    expect(
+      usagePatternTypeOf({
+        ...looping('Bash', 'npm test'),
+        configCause: { kind: 'hand-back', note: 'Station config: drop it.' },
+      }),
+    ).toBe('station');
+    expect(usagePatternTypeOf({ ...checks, configCause: null })).toBe(
+      'codebase',
+    );
+  });
+
+  it('lets each detector of code patterns find station patterns too', () => {
+    for (const detector of [
+      'checks-after-hand-over',
+      'failing-tool-call',
+      'retry-loop',
+    ] as const) {
+      expect(usagePatternTypesOf(detector)).toEqual(['codebase', 'station']);
+    }
+    expect(usagePatternTypesOf('hand-off-bounce')).toEqual(['process']);
   });
 
   it('keeps the type its detector finds for the other detectors', () => {
