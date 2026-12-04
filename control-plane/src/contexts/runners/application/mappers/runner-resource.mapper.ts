@@ -139,6 +139,9 @@ export const RunnerResourceMapper = {
       workspaceId: declared.workspaceId,
       trusts: declared.trusts.map((each) => each.value),
       pools: declared.pools.map((each) => each.value),
+      workingCopies: declared.workingCopies
+        ? { store: declared.workingCopies.value }
+        : null,
     };
   },
 
@@ -156,6 +159,7 @@ export const RunnerResourceMapper = {
       workspaceId: declared.workspaceId.value,
       trusts: declared.trusts,
       pools: declared.pools,
+      workingCopies: declared.workingCopies,
       warnings: [
         ...declared.trusts.flatMap((key, at) =>
           dangling.unknownTrusts.includes(key)

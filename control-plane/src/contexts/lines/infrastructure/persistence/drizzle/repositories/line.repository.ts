@@ -90,6 +90,7 @@ export class DrizzleLineRepository implements LineRepository {
         maintenance: maintenanceRow(added.maintenance),
         maintenanceFileDefault: added.fileByDefault,
         runners: [...added.placement.requiredLabels],
+        workingCopyStore: added.placement.workingCopies.store?.value ?? null,
         warmSandboxes: added.warmSandboxes.value,
         defaultAssignee: added.defaultAssignee?.email ?? null,
         version: added.version,
@@ -132,6 +133,7 @@ export class DrizzleLineRepository implements LineRepository {
         source: sourceRow(saved.source),
         maintenance: maintenanceRow(saved.maintenance),
         runners: [...saved.placement.requiredLabels],
+        workingCopyStore: saved.placement.workingCopies.store?.value ?? null,
         warmSandboxes: saved.warmSandboxes.value,
         defaultAssignee: saved.defaultAssignee?.email ?? null,
       })

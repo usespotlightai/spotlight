@@ -26,7 +26,11 @@ const ORDER: RunOrderContract = {
   workspaceId: WORKSPACE.value,
   harness: 'claude-code',
   priority: 0,
-  placement: { labelGroups: [], image: null },
+  placement: {
+    labelGroups: [],
+    image: null,
+    workingCopies: { kind: 'spotlight' },
+  },
   spec: {
     command: { executable: 'claude-agent-acp', args: [] },
     briefing: 'Fix the queue.',

@@ -16,13 +16,17 @@ const created = () =>
     workspaceId: WorkspaceId.of('ws_1'),
     trusts: [TrustKey.of('production')],
     pools: [PoolKey.of('ephemeral')],
+    workingCopies: null,
     by: BY,
   });
 
 describe('WorkspaceRunners', () => {
   it('says it was created, updated, and deleted', () => {
     const made = created();
-    const again = made.update({ trusts: [], pools: [] }, BY);
+    const again = made.update(
+      { trusts: [], pools: [], workingCopies: null },
+      BY,
+    );
     const deleted = again.delete(BY);
 
     expect(deleted.pullEvents().map((each) => each.kind)).toEqual([
@@ -39,6 +43,7 @@ describe('WorkspaceRunners', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         trusts: [TrustKey.of('production'), TrustKey.of('production')],
         pools: [],
+        workingCopies: null,
         by: BY,
       }),
     ).toThrow('trusts[1] names production twice');
@@ -51,6 +56,7 @@ describe('WorkspaceRunners', () => {
             PoolKey.of('burst'),
             PoolKey.of('ephemeral'),
           ],
+          workingCopies: null,
         },
         BY,
       ),

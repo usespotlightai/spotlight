@@ -1,98 +1,9 @@
 {
-  "id": "bd839f53-b289-4fd3-a3d6-bcd550bede11",
-  "prevId": "301a0a04-d935-4b16-976b-c36b6ccc59eb",
+  "id": "d999b2f5-21bb-4518-99fc-d865297156f3",
+  "prevId": "9879195a-39df-4559-ac78-efc81e2c9fbd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.effect": {
-      "name": "effect",
-      "schema": "",
-      "columns": {
-        "scope": {
-          "name": "scope",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "settled_at": {
-          "name": "settled_at",
-          "type": "timestamp (3) with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "effect_started_at_idx": {
-          "name": "effect_started_at_idx",
-          "columns": [
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "effect_scope_key_pk": {
-          "name": "effect_scope_key_pk",
-          "columns": [
-            "scope",
-            "key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "effect_state_known": {
-          "name": "effect_state_known",
-          "value": "\"effect\".\"state\" in ('started', 'settled')"
-        },
-        "effect_settled_when_settled": {
-          "name": "effect_settled_when_settled",
-          "value": "(\"effect\".\"state\" = 'settled') = (\"effect\".\"settled_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.event_delivery": {
       "name": "event_delivery",
       "schema": "",
@@ -9944,6 +9855,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "working_copy_store": {
+          "name": "working_copy_store",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "warm_sandboxes": {
           "name": "warm_sandboxes",
           "type": "integer",
@@ -18671,6 +18588,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "working_copy_store": {
+          "name": "working_copy_store",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -19286,6 +19209,20 @@
           "primaryKey": false,
           "notNull": false
         },
+        "working_copies": {
+          "name": "working_copies",
+          "type": "working_copy_requirement",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'spotlight'"
+        },
+        "working_copy_store": {
+          "name": "working_copy_store",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ran_in": {
           "name": "ran_in",
           "type": "text",
@@ -19806,6 +19743,10 @@
         "run_requeue_count_not_negative": {
           "name": "run_requeue_count_not_negative",
           "value": "\"run\".\"requeue_count\" >= 0"
+        },
+        "run_working_copy_store_named": {
+          "name": "run_working_copy_store_named",
+          "value": "(\"run\".\"working_copies\" = 'store') = (\"run\".\"working_copy_store\" is not null)"
         },
         "run_turn_check": {
           "name": "run_turn_check",
@@ -25380,6 +25321,7 @@
         "hosts-offline",
         "no-pool-has-room",
         "platform-pool-not-allowed",
+        "no-pool-keeps-its-working-copies",
         "no-pool-matches"
       ]
     },
@@ -25389,6 +25331,15 @@
       "values": [
         "pool",
         "trust"
+      ]
+    },
+    "public.working_copy_requirement": {
+      "name": "working_copy_requirement",
+      "schema": "public",
+      "values": [
+        "any",
+        "spotlight",
+        "store"
       ]
     },
     "public.working_copy_restores": {

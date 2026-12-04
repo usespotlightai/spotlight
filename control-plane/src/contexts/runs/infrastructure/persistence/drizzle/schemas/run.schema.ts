@@ -17,6 +17,7 @@ import { RUNNER_SOURCE_KINDS } from '@runs/domain/value-objects/runner-source.vo
 import { WORKING_COPY_RESTORES } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 import type { CheckoutHeadParts } from '@shared-kernel/domain/value-objects/checkout-head.vo';
+import { WORKING_COPY_REQUIREMENT_KINDS } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -45,6 +46,11 @@ export const runnerSourceKind = pgEnum(
 );
 
 export const runWaitReason = pgEnum('run_wait_reason', WAIT_REASONS);
+
+export const workingCopyRequirement = pgEnum(
+  'working_copy_requirement',
+  WORKING_COPY_REQUIREMENT_KINDS,
+);
 
 export const runUsageUnknownReason = pgEnum(
   'run_usage_unknown_reason',
@@ -116,6 +122,10 @@ export const run = pgTable(
       .notNull()
       .default([]),
     placementImage: text('placement_image'),
+    workingCopies: workingCopyRequirement('working_copies')
+      .notNull()
+      .default('spotlight'),
+    workingCopyStore: text('working_copy_store'),
     ranIn: text('ran_in'),
     // The pool or trust of the runner that claimed the run last, as it was then.
     ranOnKind: runnerSourceKind('ran_on_kind'),
@@ -174,6 +184,10 @@ export const run = pgTable(
       sql`${table.provisionAttempts} >= 0`,
     ),
     check('run_requeue_count_not_negative', sql`${table.requeueCount} >= 0`),
+    check(
+      'run_working_copy_store_named',
+      sql`(${table.workingCopies} = 'store') = (${table.workingCopyStore} is not null)`,
+    ),
     index('run_queue_idx').on(
       table.harness,
       table.state,

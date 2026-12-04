@@ -149,6 +149,10 @@ const trustSchema = z.object({
 const workspaceRunnersSchema = z.object({
   trusts: z.array(madeBy(TrustKey.of)).default([]),
   pools: z.array(madeBy(PoolKey.of)).default([]),
+  workingCopies: z
+    .object({ store: madeBy(WorkingCopyStoreName.of) })
+    .strict()
+    .nullish(),
 });
 
 export class RunnerDefinitions implements RunnerDefinitionsPort {
@@ -237,6 +241,9 @@ export class RunnerDefinitions implements RunnerDefinitionsPort {
           ok: true,
           trusts: read.data.trusts.map(TrustKey.of),
           pools: read.data.pools.map(PoolKey.of),
+          workingCopies: read.data.workingCopies
+            ? WorkingCopyStoreName.of(read.data.workingCopies.store)
+            : null,
         }
       : { ok: false, problems: problemsIn(WORKSPACE_RUNNERS, read.error) };
   }

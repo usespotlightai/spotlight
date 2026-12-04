@@ -120,7 +120,11 @@ describe('a task run whose order the catalog refuses (e2e)', () => {
       workspaceId: team.workspaceId.value,
       harness: 'dev',
       priority: 0,
-      placement: { labelGroups: [], image: null },
+      placement: {
+        labelGroups: [],
+        image: null,
+        workingCopies: { kind: 'spotlight' },
+      },
       spec: {
         command: { executable: 'sh', args: [] },
         briefing: 'Search the web.',

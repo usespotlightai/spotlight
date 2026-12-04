@@ -1,4 +1,5 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import { checkoutPathOf } from '@runs/application/contracts/run-spec.contract';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -51,6 +52,7 @@ export class DispatchChat implements ChatDispatching {
     private readonly tracing: TraceParentPort,
     private readonly teams: TeamDirectoryPort,
     private readonly lines: LineMapsPort,
+    private readonly stores: WorkingCopyStoresPort,
     private readonly clock: ClockPort,
     private readonly memories: TeamMemoriesPort,
     private readonly logger: LoggerPort,
@@ -90,7 +92,11 @@ export class DispatchChat implements ChatDispatching {
     const id = runId;
     const lines =
       chat.repositories.length > 0 ? await this.lines.ofTeam(chat.teamId) : [];
-    const placement = chatPlacement(chat.repositories, lines);
+    const placement = chatPlacement(
+      chat.repositories,
+      lines,
+      await this.stores.forWorkOnNoLine(chat.workspaceId),
+    );
 
     if (!placement) {
       this.notDispatched(chat, runId, 'no-placement');

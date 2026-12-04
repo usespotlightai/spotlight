@@ -12,6 +12,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type {
   RunHarnessChoice,
@@ -28,7 +29,7 @@ const BASED_ON = partial<RunFacts>({
   image: null,
   startedFrom: {
     archiveId: 'archive_started',
-    archiveStored: true,
+    archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
     at: new Date(0),
     checkouts: [],
   },
@@ -157,10 +158,12 @@ describe('queuing the run of an assist session', () => {
     expect(onDefault.enqueued[0]?.placement).toEqual({
       labelGroups: [['vpc-internal']],
       image: null,
+      workingCopies: { kind: 'any' },
     });
     expect(onTag.enqueued[0]?.placement).toEqual({
       labelGroups: [['vpc-internal']],
       image: 'ghcr.io/acme/runner:node',
+      workingCopies: { kind: 'any' },
     });
   });
 

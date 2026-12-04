@@ -51,6 +51,7 @@ export const runOrderOf = (parts: {
   placement: {
     labelGroups: parts.placement.labelGroups,
     image: parts.placement.image?.value ?? null,
+    workingCopies: parts.placement.workingCopies.toParts(),
   },
   spec: parts.spec,
   requester: parts.requester,

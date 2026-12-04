@@ -1400,6 +1400,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     ID_GENERATOR,
     HARNESS_LAUNCH,
     WORKSPACE_ACCESS,
+    WORKING_COPY_STORES,
   ]),
 
   {

@@ -19,7 +19,11 @@ const HOST = HostId.of('01J8ZQ4Y7N3K5V2W9X6RTBHCDE');
 const ORDER = {
   workspaceId: 'ws_1',
   lineId: 'line_1',
-  placement: { labelGroups: [['gpu']], image: null },
+  placement: {
+    labelGroups: [['gpu']],
+    image: null,
+    workingCopies: { kind: 'spotlight' as const },
+  },
   checkouts: [{ path: 'widgets', setup: 'npm ci' }],
   fingerprint: 'fingerprint_1',
 };

@@ -110,6 +110,7 @@ export type ExportableResourceDto =
       readonly kind: 'workspace-runners';
       readonly trusts: readonly string[];
       readonly pools: readonly string[];
+      readonly workingCopies: { readonly store: string } | null;
     })
   | (TeamOwned & {
       readonly kind: 'line';

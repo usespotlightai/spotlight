@@ -2636,6 +2636,13 @@ export type EgressResourceListResponseDto = {
   items: Array<EgressResourceResponseDto>;
 };
 
+export type WorkspaceWorkingCopiesResponseDto = {
+  /**
+   * The store, as a pool or trust names it, that the working copies of work on no line live in
+   */
+  store: string;
+};
+
 export type WorkspaceRunnersResourceResponseDto = {
   /**
    * Issued by Spotlight when the resource is created, and never changed
@@ -2665,6 +2672,10 @@ export type WorkspaceRunnersResourceResponseDto = {
    * The runner pools, by key, the workspace lets work through
    */
   pools: Array<string>;
+  /**
+   * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage
+   */
+  workingCopies: WorkspaceWorkingCopiesResponseDto | null;
 };
 
 export type WorkspaceRunnersResourceListResponseDto = {
@@ -3154,9 +3165,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-matches';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -17848,6 +17859,12 @@ export type CreateWorkspaceRunnersData = {
     runners?: Array<string>;
     trusts?: Array<string>;
     pools?: Array<string>;
+    /**
+     * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage
+     */
+    workingCopies?: {
+      store: string;
+    } | null;
   };
   headers: {
     /**
@@ -18019,6 +18036,12 @@ export type UpdateWorkspaceRunnersData = {
     runners?: Array<string>;
     trusts?: Array<string>;
     pools?: Array<string>;
+    /**
+     * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage
+     */
+    workingCopies?: {
+      store: string;
+    } | null;
   };
   headers: {
     /**

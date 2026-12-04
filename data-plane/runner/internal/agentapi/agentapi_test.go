@@ -160,11 +160,23 @@ func TestCarriesASuggestionToCloseTheTask(t *testing.T) {
 	}
 }
 
-func TestRejectsASuggestionOtherThanClosing(t *testing.T) {
+func TestCarriesASuggestionThatTheCauseIsElsewhere(t *testing.T) {
+	server := serve(t)
+
+	status, body := post(t, server, server.Token(), `{"next":"review","suggest":" Elsewhere "}`)
+	if status != http.StatusNoContent {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if handover := server.TakeHandover(); handover.Next != "review" || handover.Suggest != "elsewhere" {
+		t.Fatalf("got %+v", handover)
+	}
+}
+
+func TestRejectsASuggestionOtherThanClosingOrElsewhere(t *testing.T) {
 	server := serve(t)
 
 	status, body := post(t, server, server.Token(), `{"next":"review","suggest":"code-review"}`)
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, `--suggest takes only "done"`) {
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, `--suggest takes only "done" or "elsewhere", together with --next "review"`) {
 		t.Fatalf("status %d: %s", status, body)
 	}
 	if handover := server.TakeHandover(); handover != nil {
@@ -175,9 +187,14 @@ func TestRejectsASuggestionOtherThanClosing(t *testing.T) {
 func TestRejectsASuggestionWithoutAPerson(t *testing.T) {
 	server := serve(t)
 
-	status, body := post(t, server, server.Token(), `{"next":"code-review","suggest":"done"}`)
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, `together with --next "review"`) {
-		t.Fatalf("status %d: %s", status, body)
+	for _, handover := range []string{
+		`{"next":"code-review","suggest":"done"}`,
+		`{"next":"code-review","suggest":"elsewhere"}`,
+	} {
+		status, body := post(t, server, server.Token(), handover)
+		if status != http.StatusUnprocessableEntity || !strings.Contains(body, `together with --next "review"`) {
+			t.Fatalf("%s: status %d: %s", handover, status, body)
+		}
 	}
 }
 

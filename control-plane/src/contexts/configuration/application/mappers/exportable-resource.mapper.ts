@@ -126,6 +126,9 @@ export const ExportableResourceMapper = {
       address: declared.address,
       trusts: [...declared.trusts],
       pools: [...declared.pools],
+      workingCopies: declared.workingCopies
+        ? { store: declared.workingCopies.store }
+        : null,
     };
   },
 

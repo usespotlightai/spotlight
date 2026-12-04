@@ -33,6 +33,7 @@ export class RunnersWarmSandboxKeeping implements WarmSandboxKeepingPort {
         placement: {
           labelGroups: line.placement.labelGroups,
           image: line.placement.image?.value ?? null,
+          workingCopies: line.placement.workingCopies.toParts(),
         },
         checkouts: line.checkouts,
         fingerprint: fingerprint.value,

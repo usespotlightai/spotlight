@@ -285,4 +285,28 @@ describe('RunnerDefinitions', () => {
       'ephemeral',
     ]);
   });
+
+  it('reads the store work on no line keeps its working copies in, or none', () => {
+    const named = definitions.workspaceRunners({
+      workingCopies: { store: 'pando-eu' },
+    });
+
+    const none = definitions.workspaceRunners({});
+
+    expect(named.ok && named.workingCopies?.value).toBe('pando-eu');
+    expect(none.ok && none.workingCopies).toBeNull();
+  });
+
+  it('points at a store it cannot read and a field it does not know', () => {
+    expect(
+      invalidAt(definitions.workspaceRunners({ workingCopies: { store: '' } })),
+    ).toEqual(['workingCopies.store']);
+    expect(
+      invalidAt(
+        definitions.workspaceRunners({
+          workingCopies: { store: 'pando-eu', base: 'x' },
+        }),
+      ),
+    ).toEqual(['workingCopies']);
+  });
 });

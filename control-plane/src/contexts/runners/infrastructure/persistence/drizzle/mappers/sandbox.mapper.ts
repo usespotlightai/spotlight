@@ -21,6 +21,7 @@ import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export type SandboxRow = Omit<typeof sandbox.$inferSelect, 'state'> & {
@@ -85,6 +86,10 @@ const warmOf = (record: SandboxWarmRecord | null): WarmPart | null =>
         placement: RunnerPlacement.ofLabelGroups(
           record.labelGroups,
           record.image === null ? null : RunnerImage.of(record.image),
+        ).keeping(
+          record.workingCopies
+            ? WorkingCopyRequirement.fromParts(record.workingCopies)
+            : WorkingCopyRequirement.spotlight(),
         ),
         checkouts: record.checkouts,
         fingerprint: record.fingerprint,

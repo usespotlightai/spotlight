@@ -9,9 +9,12 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   chatPlacement,
+  chatPlacementConflict,
   chatSetupOf,
 } from '@work/domain/services/chat-placement';
 import {
@@ -30,6 +33,7 @@ const line = (
   key: string,
   repositories: readonly (Repository | RepositorySpec)[],
   runners: string[],
+  store: string | null = null,
 ) =>
   lineMapOf({
     id: LineId.of(key),
@@ -40,7 +44,9 @@ const line = (
     repositories: repositories.map((each) =>
       'setup' in each ? each : repositoryOf(each),
     ),
-    placement: RunnerPlacement.of(runners),
+    placement: RunnerPlacement.of(runners).keeping(
+      WorkingCopyRequirement.keptInStoreNamed(store),
+    ),
     stations: [
       stationOf({
         id: StationId.of(`${key}-backlog`),
@@ -61,6 +67,8 @@ const line = (
     ],
   });
 
+const ON_NO_LINE = WorkingCopyRequirement.spotlight();
+
 const LINES = [
   line('api', [API], ['vpc-internal']),
   line('web', [WEB], ['build-1', 'vpc-internal']),
@@ -69,18 +77,31 @@ const LINES = [
 
 describe('chatPlacement', () => {
   it('places a chat where every line working in one of its repositories would run', () => {
-    const placed = chatPlacement([API, WEB], LINES);
+    const placed = chatPlacement([API, WEB], LINES, ON_NO_LINE);
 
     expect(placed?.matches(RunnerOffer.of(['vpc-internal']))).toBe(true);
     expect(placed?.matches(RunnerOffer.of(['build-1']))).toBe(false);
   });
 
-  it('places a chat anywhere when its repositories are worked only by lines placed anywhere, or by none', () => {
-    expect(chatPlacement([DOCS], LINES)?.isAnywhere).toBe(true);
+  it('places a chat in Spotlight’s archives when its repositories are worked only by lines placed anywhere, and where the workspace keeps work on no line when worked by none', () => {
+    const inPando = WorkingCopyRequirement.in(
+      WorkingCopyStoreName.of('pando-eu'),
+    );
+
     expect(
-      chatPlacement([Repository.of('acme/other')], LINES)?.isAnywhere,
-    ).toBe(true);
-    expect(chatPlacement([], LINES)?.isAnywhere).toBe(true);
+      chatPlacement([DOCS], LINES, inPando)?.workingCopies.toParts(),
+    ).toEqual({ kind: 'spotlight' });
+
+    for (const repositories of [[Repository.of('acme/other')], []]) {
+      const placed = chatPlacement(repositories, LINES, inPando);
+
+      expect(placed?.requiredLabels).toEqual([]);
+      expect(placed?.image).toBeNull();
+      expect(placed?.workingCopies.toParts()).toEqual({
+        kind: 'store',
+        store: 'pando-eu',
+      });
+    }
   });
 
   it('places a chat in the image the lines working in its repositories run in', () => {
@@ -88,6 +109,7 @@ describe('chatPlacement', () => {
     const placed = chatPlacement(
       [API],
       [line('api', [repositoryOf(API, { image })], ['vpc-internal'])],
+      ON_NO_LINE,
     );
 
     expect(placed?.image?.equals(image)).toBe(true);
@@ -116,10 +138,29 @@ describe('chatPlacement', () => {
       ),
     ];
 
-    expect(chatPlacement([API, WEB], lines)).toBeNull();
-    expect(chatPlacement([API], lines)?.image?.value).toBe(
+    expect(chatPlacement([API, WEB], lines, ON_NO_LINE)).toBeNull();
+    expect(chatPlacement([API], lines, ON_NO_LINE)?.image?.value).toBe(
       'ghcr.io/acme/api:1',
     );
+    expect(chatPlacementConflict([API, WEB], lines)).toBe('images');
+  });
+
+  it('places no chat whose repositories are worked by lines that keep their working copies in different stores', () => {
+    const lines = [
+      line('api', [API], [], 'pando-eu'),
+      line('web', [WEB], []),
+      line('docs', [DOCS], [], 'pando-eu'),
+    ];
+
+    expect(chatPlacement([API, WEB], lines, ON_NO_LINE)).toBeNull();
+    expect(chatPlacementConflict([API, WEB], lines)).toBe('working-copies');
+    expect(
+      chatPlacement([API, DOCS], lines, ON_NO_LINE)?.workingCopies.toParts(),
+    ).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(chatPlacementConflict([API, DOCS], lines)).toBeNull();
   });
 });
 

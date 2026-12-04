@@ -31,6 +31,7 @@ import {
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { describe, expect, it } from 'vitest';
 
 const TOKEN = 'sandbox-token';
@@ -64,6 +65,7 @@ const setUp = (
   const stores: WorkingCopyStoresPort = {
     ofRunner: async () => null,
     ofSandbox: async () => null,
+    forWorkOnNoLine: async () => WorkingCopyRequirement.spotlight(),
   };
 
   return {

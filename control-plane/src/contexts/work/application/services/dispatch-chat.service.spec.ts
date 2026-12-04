@@ -1,4 +1,5 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
+import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import type { RunOrderContract } from '@runs/application/contracts/run-order.contract';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -17,6 +18,8 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import { recordingRuns } from '@work/application/ports/runs.fake-spec';
@@ -91,7 +94,7 @@ interface Ordering {
 }
 
 const dispatching = (
-  over: { launches?: boolean } = {},
+  over: { launches?: boolean; onNoLine?: WorkingCopyRequirement } = {},
 ): {
   dispatch: DispatchChat;
   enqueue: (
@@ -116,6 +119,10 @@ const dispatching = (
         line('api', [API], ['vpc-internal']),
         line('web', [Repository.of('acme/web')], ['gpu']),
       ],
+    }),
+    partial<WorkingCopyStoresPort>({
+      forWorkOnNoLine: async () =>
+        over.onNoLine ?? WorkingCopyRequirement.spotlight(),
     }),
     { now: () => NOW, sleep: async () => {} },
     {
@@ -238,8 +245,24 @@ describe('DispatchChat', () => {
     expect(placementOf(run).matches(RunnerOffer.of(['gpu']))).toBe(false);
   });
 
-  it('places a chat run working in no repository anywhere', async () => {
-    expect(placementOf(await enqueued(chatIn([]))).isAnywhere).toBe(true);
+  it('places a chat run on no line, such as a setup chat, on any runner that keeps the working copies of work on no line where the workspace says', async () => {
+    const inPando = WorkingCopyRequirement.in(
+      WorkingCopyStoreName.of('pando-eu'),
+    );
+    const ordering = await dispatching({ onNoLine: inPando }).enqueue(
+      chatIn(
+        [],
+        ConfigFolder.of({ repository: 'acme/infra', folder: 'spotlight' }),
+      ),
+      RunId.of('run_1'),
+      [MessagePosition.of(0)],
+    );
+
+    expect(ordering?.run.placement).toEqual({
+      labelGroups: [],
+      image: null,
+      workingCopies: { kind: 'store', store: 'pando-eu' },
+    });
   });
 
   it('briefs a resumed chat with what a run that ended without a session was handed', async () => {

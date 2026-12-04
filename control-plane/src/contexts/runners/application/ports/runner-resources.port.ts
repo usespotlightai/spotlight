@@ -22,6 +22,7 @@ export interface WorkspaceRunnersRecord {
   readonly workspaceId: WorkspaceId;
   readonly trusts: readonly string[];
   readonly pools: readonly string[];
+  readonly workingCopies: { readonly store: string } | null;
 }
 
 export interface RunnerPoolRecord {

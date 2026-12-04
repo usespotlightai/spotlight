@@ -48,6 +48,39 @@ func TestHandsOver(t *testing.T) {
 	}
 }
 
+func TestHandsOverSuggestingToClose(t *testing.T) {
+	server := inARun(t)
+	out := new(bytes.Buffer)
+
+	if err := run([]string{"handover", "--next", "review", "--suggest", "done"}, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if handover := server.Handover(); handover == nil || handover.Suggest != "done" {
+		t.Fatalf("got %+v", handover)
+	}
+	if !strings.Contains(out.String(), "the choice to close the task") {
+		t.Fatalf("got %q", out)
+	}
+}
+
+func TestHandsOverWithTheCauseElsewhere(t *testing.T) {
+	server := inARun(t)
+	out := new(bytes.Buffer)
+
+	args := []string{"handover", "--next", "review", "--suggest", "elsewhere", "--note", "The prompt is wrong."}
+	if err := run(args, strings.NewReader(""), out); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+
+	if handover := server.Handover(); handover == nil || handover.Suggest != "elsewhere" {
+		t.Fatalf("got %+v", handover)
+	}
+	if !strings.Contains(out.String(), "cause outside this repository") {
+		t.Fatalf("got %q", out)
+	}
+}
+
 func TestAttachesFilesToTheHandover(t *testing.T) {
 	server := inARun(t)
 	dir := t.TempDir()

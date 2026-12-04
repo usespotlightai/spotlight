@@ -49,6 +49,7 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { inArray } from 'drizzle-orm';
 
@@ -126,7 +127,9 @@ const toLine = (
       ? MaintenancePolicy.withDefaults(line.maintenance)
       : null,
     fileByDefault: line.maintenanceFileDefault,
-    placement: RunnerPlacement.of(line.runners),
+    placement: RunnerPlacement.of(line.runners).keeping(
+      WorkingCopyRequirement.keptInStoreNamed(line.workingCopyStore),
+    ),
     warmSandboxes: WarmSandboxCount.of(line.warmSandboxes),
     defaultAssignee: nonEmpty(line.defaultAssignee)
       ? DefaultAssignee.of(line.defaultAssignee)

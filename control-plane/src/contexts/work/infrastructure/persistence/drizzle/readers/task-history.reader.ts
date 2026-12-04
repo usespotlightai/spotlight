@@ -23,6 +23,7 @@ import type {
 import { PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
+  type NoteMoveRow,
   task,
   taskNote,
   taskPullRequest,
@@ -53,6 +54,7 @@ const NOTE_COLUMNS = {
   authorId: taskNote.authorId,
   body: taskNote.body,
   at: taskNote.at,
+  move: taskNote.move,
 };
 
 type NoteRow = {
@@ -63,6 +65,7 @@ type NoteRow = {
   readonly authorId: string | null;
   readonly body: string;
   readonly at: Date;
+  readonly move: NoteMoveRow | null;
 };
 
 const agentRunOf = (row: {
@@ -87,6 +90,10 @@ const noteOf = (row: NoteRow): HistoryNote => ({
   author: nonEmpty(row.authorId) ? UserId.of(row.authorId) : null,
   text: row.body,
   at: row.at,
+  movedBy:
+    row.move?.by === 'person' && nonEmpty(row.move.who)
+      ? { who: UserId.of(row.move.who), why: row.move.why }
+      : null,
 });
 
 @Injectable()
