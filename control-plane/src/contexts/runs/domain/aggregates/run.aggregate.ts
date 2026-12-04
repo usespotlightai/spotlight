@@ -7,6 +7,7 @@ import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunPaused } from '@runs/domain/events/run-paused.event';
 import { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
+import { RunQueued } from '@runs/domain/events/run-queued.event';
 import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
@@ -267,9 +268,13 @@ export class Run extends EventRecorder {
       null,
     );
 
-    return input.refusal
-      ? queued.refused(RunOutcome.refused(input.refusal), input.now)
-      : queued;
+    if (input.refusal) {
+      return queued.refused(RunOutcome.refused(input.refusal), input.now);
+    }
+
+    queued.record(new RunQueued(input.id, input.workspaceId));
+
+    return queued;
   }
 
   private static lineFingerprintOf(

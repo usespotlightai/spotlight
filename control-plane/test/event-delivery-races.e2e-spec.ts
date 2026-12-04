@@ -25,6 +25,9 @@ import {
   eventDelivery,
   eventOutbox,
 } from '@platform/persistence/drizzle/schemas/event.schema';
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
+import { WorkSignalling } from '@platform/signals/work-signalling';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { type DomainEventSubscriber } from '@shared-kernel/application/ports/domain-event-subscriber.port';
 import type { ErrorReportsPort } from '@shared-kernel/application/ports/error-reports.port';
@@ -681,6 +684,11 @@ beforeAll(async () => {
         logs: async () => new Map(),
         prune: async () => 0,
       },
+      logger,
+    ),
+    new WorkSignalling(
+      new WorkSignalMappers(),
+      new InMemoryWorkSignals(),
       logger,
     ),
     { generate: () => randomUUID() },

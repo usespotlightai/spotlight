@@ -32,6 +32,9 @@ import {
   liveChannel,
   liveNotice,
 } from '@platform/persistence/drizzle/schemas/live.schema';
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
+import { WorkSignalling } from '@platform/signals/work-signalling';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -121,6 +124,11 @@ const wiredTo = (feed: RecordingFeed): EventOutbox => {
     new EventProjections(),
     notices,
     new LiveNotices(feed, log, logger),
+    new WorkSignalling(
+      new WorkSignalMappers(),
+      new InMemoryWorkSignals(),
+      logger,
+    ),
     { generate: () => randomUUID() },
     { now: () => new Date(), sleep: async () => undefined },
     new CauseCarrier(),

@@ -428,7 +428,7 @@ describe('StackPushes', () => {
       expect(diff('diff_2').status).toBe('waiting');
       expect(added).toHaveLength(1);
       expect(added[0]?.pullEvents()).toEqual([
-        new PushDiffRecorded(PushDiffId.of('diff_new_1')),
+        new PushDiffRecorded(PushDiffId.of('diff_new_1'), WORKSPACE),
       ]);
       expect(added[0]).toMatchObject({
         id: PushDiffId.of('diff_new_1'),

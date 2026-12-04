@@ -1,4 +1,5 @@
 import { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import { HostStartedReportingSandbox } from '@runners/domain/events/host-started-reporting-sandbox.event';
 import { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
 import { HostInUseError } from '@runners/domain/exceptions/host-in-use.error';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
@@ -378,6 +379,30 @@ describe('RunnerHost', () => {
     expect(kindsOf(reportedReady(host, THROUGH_TRUST, later(90_000)))).toEqual([
       'runner-host.became-ready',
     ]);
+  });
+
+  it('records each sandbox it starts to report, once', () => {
+    const first = firstHeartbeat([], ['sandbox_1']);
+    first.pullEvents();
+
+    const added = reportingSandboxes(first, later(30_000), [
+      'sandbox_1',
+      'sandbox_2',
+    ]);
+
+    expect(added.pullEvents()).toEqual([
+      new HostStartedReportingSandbox(
+        HOST,
+        WorkspaceId.of('ws_1'),
+        SandboxId.of('sandbox_2'),
+        later(30_000),
+      ),
+    ]);
+    expect(
+      kindsOf(
+        reportingSandboxes(added, later(60_000), ['sandbox_1', 'sandbox_2']),
+      ),
+    ).toEqual([]);
   });
 
   it('keeps the sandboxes it reports and whether it stops, and reports a sandbox it no longer reports once', () => {

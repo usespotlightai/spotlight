@@ -1,3 +1,4 @@
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import type { HostCredentials } from '@runners/application/ports/runner-authenticator.port';
 import type {
   RunnersPort,
@@ -36,6 +37,10 @@ import { RunnerSource } from '@runs/domain/value-objects/runner-source.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
+import {
+  roomIn,
+  workIn,
+} from '@shared-kernel/application/ports/work-signals.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -108,6 +113,7 @@ const pulling = (
   } = {},
 ) => {
   let now = NOW;
+  const signals = new InMemoryWorkSignals();
   const clock = {
     now: () => now,
     sleep: async (ms: number) => {
@@ -269,7 +275,7 @@ const pulling = (
       warn: () => {},
       error: () => {},
     }),
-    new LongPoll(clock, telemetryInMemory()),
+    new LongPoll(clock, telemetryInMemory(), signals),
     sandboxes,
     { hosts: () => ['archives.example.com'] },
     archives,
@@ -278,6 +284,7 @@ const pulling = (
 
   return {
     handler,
+    signals,
     sandboxes,
     runs,
     authenticator,
@@ -319,38 +326,34 @@ describe('ClaimHostWorkHandler', () => {
     expect(await handler.execute(pull())).toEqual({ outcome: 'unauthorized' });
   });
 
-  it('waits out the poll while the pool is full, then has nothing to hand out', async () => {
+  it('tries the full pool once, then has nothing to hand out when no room is made before the poll ends', async () => {
     const { handler, runners, claimNext } = pulling({
       started: { outcome: 'full' },
     });
 
     expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
-    expect(runners.start.mock.calls.length).toBeGreaterThan(1);
-    expect(runners.start).toHaveBeenLastCalledWith(
+    expect(runners.start).toHaveBeenCalledTimes(1);
+    expect(runners.start).toHaveBeenCalledWith(
       { kind: 'pool', id: 'pool_1' },
       HOST,
       IMAGE,
-      new Date(NOW.getTime() + 10_000),
-      new Date(NOW.getTime() + 70_000),
+      NOW,
+      new Date(NOW.getTime() + 60_000),
       null,
     );
     expect(claimNext).not.toHaveBeenCalled();
   });
 
   it('starts a runner once the full pool makes room while it waits', async () => {
-    const { handler, runners } = pulling({
-      started: [
-        { outcome: 'full' },
-        { outcome: 'full' },
-        {
-          outcome: 'started',
-          runnerId: POOLED,
-          token: 'one-run-token',
-          egressToken: 'egress-token',
-        },
-      ],
-      run: taken(),
-    });
+    const { handler, runners, signals } = pulling({ run: taken() });
+    const fullUntilRoomIsMade = async (): Promise<StartedRunner> => {
+      signals.signal([roomIn('ws_1')]);
+
+      return { outcome: 'full' };
+    };
+    runners.start
+      .mockImplementationOnce(fullUntilRoomIsMade)
+      .mockImplementationOnce(fullUntilRoomIsMade);
 
     expect(await handler.execute(pull())).toMatchObject({
       outcome: 'claimed',
@@ -1192,7 +1195,7 @@ describe('ClaimHostWorkHandler', () => {
     const { handler, runners, claimNext } = pulling();
 
     expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
-    expect(claimNext.mock.calls.length).toBeGreaterThan(1);
+    expect(claimNext).toHaveBeenCalledTimes(1);
     expect(runners.claim).not.toHaveBeenCalled();
     expect(runners.release).toHaveBeenCalledWith(
       POOLED,
@@ -1235,10 +1238,26 @@ describe('ClaimHostWorkHandler', () => {
   });
 
   it('keeps polling after a hook denied the start of a run', async () => {
-    const { handler, claimNext } = pulling({ run: taken(), starts: 'denied' });
+    const run = taken();
+    const { handler, claimNext, signals } = pulling({ run, starts: 'denied' });
+    claimNext.mockImplementationOnce(async () => {
+      signals.signal([workIn('ws_1')]);
+      return run;
+    });
 
     expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
-    expect(claimNext.mock.calls.length).toBeGreaterThan(1);
+    expect(claimNext).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries again for a run only when work is signalled in its own workspace', async () => {
+    const { handler, claimNext, signals } = pulling();
+    claimNext.mockImplementationOnce(async () => {
+      signals.signal([workIn('ws_2'), roomIn('ws_1')]);
+      return null;
+    });
+
+    expect(await handler.execute(pull())).toEqual({ outcome: 'nothing' });
+    expect(claimNext).toHaveBeenCalledTimes(1);
   });
 
   it('stops polling at once when a run had to be requeued', async () => {

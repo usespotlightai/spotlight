@@ -1,6 +1,7 @@
 import { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { StackCheck } from '@change-review/domain/aggregates/stack-check.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
+import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { InvalidChangeStackError } from '@change-review/domain/exceptions/invalid-change-stack.error';
@@ -212,6 +213,15 @@ const failedAgain = (check: StackCheck, failure = HTTP_ERROR) => {
 };
 
 describe('StackCheck', () => {
+  it('records that it waits for a runner once it begins, so a waiting claim tries again', () => {
+    const ready = stack();
+    const begun = StackCheck.beginFor(ready, LATER);
+
+    expect(begun?.pullEvents()).toEqual([
+      new StackCheckQueued(StackCheckId.first(ready.id), ready.workspaceId),
+    ]);
+  });
+
   it('begins for a stack once it is ready with a check to run, and for no other', () => {
     const ready = stack();
     const begun = StackCheck.beginFor(ready, LATER);
@@ -418,11 +428,13 @@ describe('StackCheck', () => {
       [step(WHOLE_STEP, true), step('c1.l1', false, 'error')],
       LATER,
     );
+    redrafting.pullEvents();
     const again = redrafting.redrafted(stack().entries(), LATER);
 
     expect(again.status).toBe('waiting');
     expect(again.redraftCount).toBe(1);
     expect(again.outcome).toBeNull();
+    expect(kinds(again)).toEqual(['stack-check.redrafted']);
   });
 
   it('retains the checked layers where redrafting stops', () => {
@@ -827,7 +839,9 @@ describe('StackCheck', () => {
       expect(unclaimed.claim.claimedBy).toBeNull();
       expect(unclaimed.claim.attempts).toBe(0);
       expect(unclaimed.claimableAt(LATER)).toBe(true);
-      expect(unclaimed.pullEvents()).toEqual([]);
+      expect(unclaimed.pullEvents().map((each) => each.kind)).toEqual([
+        'stack-check.unclaimed',
+      ]);
     });
 
     it('is unclaimed only by the runner with the lease', () => {
@@ -967,6 +981,7 @@ describe('StackCheck', () => {
       expect(taken.pullEvents()).toEqual([
         new StackCheckReservationDropped(
           StackCheckId.first(ChangeStackId.of('stack-1')),
+          WorkspaceId.of('workspace-1'),
           RUNNER,
         ),
       ]);
@@ -1193,6 +1208,7 @@ describe('StackCheck', () => {
       expect(deleted.pullEvents()).toEqual([
         new StackCheckReservationDropped(
           StackCheckId.first(ChangeStackId.of('stack-1')),
+          WorkspaceId.of('workspace-1'),
           RUNNER,
         ),
       ]);
@@ -1273,6 +1289,7 @@ describe('StackCheck, rechecked', () => {
 
   it('says what the recheck found as a recheck, and never requests to redraft the stack', () => {
     const again = passedOnce().rechecking(LATER).claimedFor(OTHER, ANY, LATER);
+    again.pullEvents();
     const found = again.recordResult(
       OTHER,
       planned(),

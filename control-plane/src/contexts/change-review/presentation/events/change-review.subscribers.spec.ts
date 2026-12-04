@@ -488,6 +488,7 @@ describe('change review receiving a check drop the runner reserved for it', () =
     await subscriber.handle(
       new StackCheckReservationDropped(
         StackCheckId.first(ChangeStackId.of('stack_1')),
+        WorkspaceId.of('ws_1'),
         RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),
@@ -569,7 +570,7 @@ describe('change review receiving a push to a pull request', () => {
     );
 
     await subscriber.handle(
-      new PushDiffRecorded(PushDiffId.of('diff_1')),
+      new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
       anOutboxRecord(),
     );
 
@@ -599,6 +600,7 @@ describe('change review receiving a push to a pull request', () => {
     await subscriber.handle(
       new PushDiffReservationDropped(
         PushDiffId.of('diff_1'),
+        WorkspaceId.of('ws_1'),
         RunnerId.of('pooled_1'),
       ),
       anOutboxRecord(),

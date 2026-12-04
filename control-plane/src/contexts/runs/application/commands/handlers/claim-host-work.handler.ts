@@ -40,6 +40,10 @@ import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import {
+  roomIn,
+  workIn,
+} from '@shared-kernel/application/ports/work-signals.port';
 import { distinct } from '@shared-kernel/domain/distinct';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -119,10 +123,12 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       }
 
       const until = this.polls.deadline();
+      const workspace = authenticated.workspaceId.value;
       const { sandbox } = command;
       const into = nonEmpty(sandbox)
         ? await this.polls.polled(
             () => this.sandboxes.takingRuns(sandbox, command.host),
+            [workIn(workspace)],
             until,
           )
         : null;
@@ -131,19 +137,23 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
         return { outcome: 'nothing' };
       }
 
-      const started = await this.polls.polled(async () => {
-        const now = this.clock.now();
-        const attempt = await this.runners.start(
-          authenticated.source,
-          command.host,
-          command.image,
-          now,
-          new Date(now.getTime() + CLAIM_WINDOW_MS),
-          into?.id ?? null,
-        );
+      const started = await this.polls.polled(
+        async () => {
+          const now = this.clock.now();
+          const attempt = await this.runners.start(
+            authenticated.source,
+            command.host,
+            command.image,
+            now,
+            new Date(now.getTime() + CLAIM_WINDOW_MS),
+            into?.id ?? null,
+          );
 
-        return attempt.outcome === 'full' ? null : attempt;
-      }, until);
+          return attempt.outcome === 'full' ? null : attempt;
+        },
+        [roomIn(workspace)],
+        until,
+      );
 
       if (!started) {
         return { outcome: 'nothing' };
@@ -214,40 +224,44 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       return null;
     }
 
-    const found = await this.polls.polled<Claimed | 'requeued'>(async () => {
-      const requested = await this.claimedForRequested(
-        runner,
-        registered,
-        host,
-        until,
-      );
-
-      if (requested !== null) {
-        return requested;
-      }
-
-      const review = await this.claimReviewWork(registered, runner);
-
-      if (review) {
-        return review;
-      }
-
-      const run = await this.startedRun(
-        claimantOf(
+    const found = await this.polls.polled<Claimed | 'requeued'>(
+      async () => {
+        const requested = await this.claimedForRequested(
           runner,
           registered,
-          await this.freshSandboxRouting(registered.workspaceId),
-        ),
-        host,
-        until,
-      );
+          host,
+          until,
+        );
 
-      if (run !== null) {
-        return run;
-      }
+        if (requested !== null) {
+          return requested;
+        }
 
-      return this.startedWarm(registered, host);
-    }, until);
+        const review = await this.claimReviewWork(registered, runner);
+
+        if (review) {
+          return review;
+        }
+
+        const run = await this.startedRun(
+          claimantOf(
+            runner,
+            registered,
+            await this.freshSandboxRouting(registered.workspaceId),
+          ),
+          host,
+          until,
+        );
+
+        if (run !== null) {
+          return run;
+        }
+
+        return this.startedWarm(registered, host);
+      },
+      [workIn(registered.workspaceId.value)],
+      until,
+    );
 
     return found === 'requeued' ? null : found;
   }
@@ -503,18 +517,22 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
       return null;
     }
 
-    const found = await this.polls.polled<Run | 'requeued'>(async () => {
-      const run = await this.claims.next(claimant, this.clock.now());
-      const start = run
-        ? await this.starting.mayStart(run, runner, until)
-        : null;
-
-      return start?.kind === 'requeued'
-        ? 'requeued'
-        : start?.kind === 'starts'
-          ? start.run
+    const found = await this.polls.polled<Run | 'requeued'>(
+      async () => {
+        const run = await this.claims.next(claimant, this.clock.now());
+        const start = run
+          ? await this.starting.mayStart(run, runner, until)
           : null;
-    }, until);
+
+        return start?.kind === 'requeued'
+          ? 'requeued'
+          : start?.kind === 'starts'
+            ? start.run
+            : null;
+      },
+      [workIn(registered.workspaceId.value)],
+      until,
+    );
 
     if (found === null) {
       await this.drainedForWaitingRuns(runner, registered, host);
@@ -541,33 +559,37 @@ export class ClaimHostWorkHandler implements CommandHandlerPort<
     },
     until: Date,
   ): Promise<Claimed | null> {
-    const found = await this.polls.polled<Run | 'requeued'>(async () => {
-      const now = this.clock.now();
-      const workspaceId = registered.workspaceId.value;
-      const held = [
-        ...(await this.sandboxes.liveKeysIn(workspaceId, now)),
-        ...(await this.sandboxes.requestedIn(workspaceId)).map(
-          (each) => each.key,
-        ),
-      ];
-      const run = await this.claims.next(
-        claimantOf(runner, registered, {
-          firstOfLine: LineId.of(into.warmFor),
-          fingerprint: WarmFingerprint.of(into.fingerprint),
-          avoiding: held.map((each) => WorkingCopyKey.parse(each)),
-        }),
-        now,
-      );
-      const start = run
-        ? await this.starting.mayStart(run, runner, until)
-        : null;
-
-      return start?.kind === 'requeued'
-        ? 'requeued'
-        : start?.kind === 'starts'
-          ? start.run
+    const found = await this.polls.polled<Run | 'requeued'>(
+      async () => {
+        const now = this.clock.now();
+        const workspaceId = registered.workspaceId.value;
+        const held = [
+          ...(await this.sandboxes.liveKeysIn(workspaceId, now)),
+          ...(await this.sandboxes.requestedIn(workspaceId)).map(
+            (each) => each.key,
+          ),
+        ];
+        const run = await this.claims.next(
+          claimantOf(runner, registered, {
+            firstOfLine: LineId.of(into.warmFor),
+            fingerprint: WarmFingerprint.of(into.fingerprint),
+            avoiding: held.map((each) => WorkingCopyKey.parse(each)),
+          }),
+          now,
+        );
+        const start = run
+          ? await this.starting.mayStart(run, runner, until)
           : null;
-    }, until);
+
+        return start?.kind === 'requeued'
+          ? 'requeued'
+          : start?.kind === 'starts'
+            ? start.run
+            : null;
+      },
+      [workIn(registered.workspaceId.value)],
+      until,
+    );
 
     if (found === null) {
       await this.drainedForWaitingRuns(runner, registered, host);

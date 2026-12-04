@@ -1,3 +1,4 @@
+import { NetworkCallQueued } from '@runs/domain/events/network-call-queued.event';
 import { CallSecretsExpiredError } from '@runs/domain/exceptions/call-secrets-expired.error';
 import { CallSecretsRedeemedError } from '@runs/domain/exceptions/call-secrets-redeemed.error';
 import { InvalidNetworkCallTransitionError } from '@runs/domain/exceptions/invalid-network-call-transition.error';
@@ -97,7 +98,7 @@ export class NetworkCall extends EventRecorder {
       );
     }
 
-    return new NetworkCall({
+    const queued = new NetworkCall({
       id: input.id,
       workspaceId: input.workspaceId,
       request: input.request,
@@ -108,6 +109,9 @@ export class NetworkCall extends EventRecorder {
       progress: { kind: 'waiting' },
       version: 0,
     });
+    queued.record(new NetworkCallQueued(input.id, input.workspaceId));
+
+    return queued;
   }
 
   static rehydrate(state: State): NetworkCall {

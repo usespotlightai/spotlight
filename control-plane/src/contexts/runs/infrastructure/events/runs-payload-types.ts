@@ -1,3 +1,4 @@
+import { NetworkCallQueued } from '@runs/domain/events/network-call-queued.event';
 import { RunAskedAPerson } from '@runs/domain/events/run-asked-a-person.event';
 import { RunBriefed } from '@runs/domain/events/run-briefed.event';
 import { RunCancelled } from '@runs/domain/events/run-cancelled.event';
@@ -7,6 +8,7 @@ import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
 import { RunPaused } from '@runs/domain/events/run-paused.event';
 import { RunProvisionFailed } from '@runs/domain/events/run-provision-failed.event';
+import { RunQueued } from '@runs/domain/events/run-queued.event';
 import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunReserved } from '@runs/domain/events/run-reserved.event';
@@ -117,6 +119,8 @@ export const RUNS_PAYLOAD_TYPES = [
   RunReservationDropped,
   RunClaimed,
   RunReserved,
+  NetworkCallQueued,
+  RunQueued,
   RunRequeued,
   RunUnclaimed,
   RunStarted,

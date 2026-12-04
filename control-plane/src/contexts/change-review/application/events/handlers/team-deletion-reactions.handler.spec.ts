@@ -104,6 +104,7 @@ describe('TeamDeletionReactions', () => {
       PoolId.of('pool_1'),
       NOW,
     );
+    reserved.pullEvents();
     const deleted = deleting({ checks: [reserved, trialCheck('stack_2')] });
 
     await deleted.reactions.removeChecks(TEAM);

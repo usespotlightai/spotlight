@@ -1,4 +1,5 @@
 import { HostBecameReady } from '@runners/domain/events/host-became-ready.event';
+import { HostStartedReportingSandbox } from '@runners/domain/events/host-started-reporting-sandbox.event';
 import { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
 import { HostInUseError } from '@runners/domain/exceptions/host-in-use.error';
 import type { BootId } from '@runners/domain/value-objects/boot-id.vo';
@@ -199,7 +200,7 @@ export class RunnerHost extends EventRecorder {
         lastHeartbeatAt: input.at,
       })
         .recordReadyOnFirstHarness(this)
-        .recordSandboxesDroppedSince(this, input.at);
+        .recordSandboxReportsSince(this, input.at);
     }
 
     if (
@@ -220,7 +221,7 @@ export class RunnerHost extends EventRecorder {
       lastHeartbeatAt: input.at,
     })
       .recordReadyOnFirstHarness(null)
-      .recordSandboxesDroppedSince(this, input.at);
+      .recordSandboxReportsSince(this, input.at);
   }
 
   private with(changes: Partial<State>): RunnerHost {
@@ -256,10 +257,18 @@ export class RunnerHost extends EventRecorder {
     return this;
   }
 
-  private recordSandboxesDroppedSince(
-    before: RunnerHost,
-    at: Date,
-  ): RunnerHost {
+  private recordSandboxReportsSince(before: RunnerHost, at: Date): RunnerHost {
+    for (const added of before.sandboxes.addedIn(this.state.sandboxes)) {
+      this.record(
+        new HostStartedReportingSandbox(
+          this.state.id,
+          this.state.workspaceId,
+          added,
+          at,
+        ),
+      );
+    }
+
     for (const dropped of before.sandboxes.droppedIn(this.state.sandboxes)) {
       this.record(
         new HostStoppedReportingSandbox(

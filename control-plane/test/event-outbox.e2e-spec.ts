@@ -30,6 +30,9 @@ import {
   eventOutbox,
 } from '@platform/persistence/drizzle/schemas/event.schema';
 import type { Leadership } from '@platform/redis/leadership';
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
+import { WorkSignalling } from '@platform/signals/work-signalling';
 import { OtelTelemetry } from '@platform/telemetry/otel-telemetry';
 import { OutboxGauges } from '@platform/telemetry/outbox-gauges';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -173,6 +176,11 @@ const outboxWith = (
         logs: async () => new Map(),
         prune: async () => 0,
       },
+      logger,
+    ),
+    new WorkSignalling(
+      new WorkSignalMappers(),
+      new InMemoryWorkSignals(),
       logger,
     ),
     { generate: () => randomUUID() },

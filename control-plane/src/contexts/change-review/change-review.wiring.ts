@@ -204,6 +204,7 @@ import { PublicChangeStackController } from '@change-review/presentation/http/co
 import { ReviewController } from '@change-review/presentation/http/controllers/review.controller';
 import { RunnerChangeStackController } from '@change-review/presentation/http/controllers/runner-change-stack.controller';
 import { RunnerDecisionController } from '@change-review/presentation/http/controllers/runner-decision.controller';
+import { CHANGE_REVIEW_WORK_SIGNALS } from '@change-review/presentation/signals/change-review.work-signals';
 import { ReviewDeliveryWorker } from '@change-review/presentation/workers/review-delivery.worker';
 import {
   PULL_REQUEST_COMMENTS,
@@ -246,6 +247,7 @@ import { bindQueryHandler } from '@platform/cqrs/bind-query-handler';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import {
   RUNNERS,
@@ -1033,6 +1035,7 @@ const published: Provider[] = [
     inject: [
       PayloadTypes,
       IntegrationEventMappers,
+      WorkSignalMappers,
       EventSubscribers,
       ChangeStackReactions,
       STICKY_COMMENT_POSTER,
@@ -1055,6 +1058,7 @@ const published: Provider[] = [
     useFactory: (
       types: PayloadTypes,
       mappers: IntegrationEventMappers,
+      workSignals: WorkSignalMappers,
       subscribers: EventSubscribers,
       reactions: ChangeStackReactions,
       poster: StickyCommentPosterPort,
@@ -1076,6 +1080,7 @@ const published: Provider[] = [
     ) => {
       types.register('change-review', CHANGE_REVIEW_PAYLOAD_TYPES);
       mappers.register(CHANGE_REVIEW_EVENT_MAPPERS);
+      workSignals.register(CHANGE_REVIEW_WORK_SIGNALS);
       subscribers.register(
         changeReviewSubscribers(
           reactions,

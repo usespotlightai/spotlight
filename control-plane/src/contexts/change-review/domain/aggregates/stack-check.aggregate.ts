@@ -1,7 +1,10 @@
 import type { ChangeStack } from '@change-review/domain/aggregates/change-stack.aggregate';
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
+import { StackCheckRedrafted } from '@change-review/domain/events/stack-check-redrafted.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
+import { StackCheckUnclaimed } from '@change-review/domain/events/stack-check-unclaimed.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { InvalidStackCheckError } from '@change-review/domain/exceptions/invalid-stack-check.error';
 import { StackCheckNotLeasedError } from '@change-review/domain/exceptions/stack-check-not-leased.error';
@@ -204,7 +207,7 @@ export class StackCheck extends EventRecorder {
     },
     now: Date,
   ): StackCheck {
-    return new StackCheck(
+    const waiting = new StackCheck(
       id,
       of.runId,
       of.taskId,
@@ -219,6 +222,9 @@ export class StackCheck extends EventRecorder {
       now,
       0,
     );
+    waiting.record(new StackCheckQueued(id, of.workspaceId));
+
+    return waiting;
   }
 
   static latestOf(checks: readonly StackCheck[]): StackCheck | null {
@@ -361,10 +367,12 @@ export class StackCheck extends EventRecorder {
 
   unclaimedBy(runner: RunnerId, now: Date): StackCheck {
     const stage = this.checkedBy(runner, now);
-
-    return this.with({
+    const unclaimed = this.with({
       stage: { ...stage, assignment: stage.assignment.unclaimed() },
     });
+    unclaimed.record(new StackCheckUnclaimed(this.id, this.workspaceId));
+
+    return unclaimed;
   }
 
   renewedFor(runner: RunnerId, now: Date): StackCheck {
@@ -596,7 +604,7 @@ export class StackCheck extends EventRecorder {
   }
 
   redrafted(entries: readonly CheckEntry[], now: Date): StackCheck {
-    return this.with({
+    const redrafted = this.with({
       stage: {
         kind: STACK_CHECK_LIFECYCLE.next(
           'takeRedraft',
@@ -612,6 +620,9 @@ export class StackCheck extends EventRecorder {
       redraftCount: this.redraftCount + 1,
       waitingSince: now,
     });
+    redrafted.record(new StackCheckRedrafted(this.id, this.workspaceId));
+
+    return redrafted;
   }
 
   retainCheckedLayers(now: Date): StackCheck {
@@ -665,7 +676,11 @@ export class StackCheck extends EventRecorder {
   ): void {
     if (reservation) {
       this.record(
-        new StackCheckReservationDropped(this.id, reservation.runner),
+        new StackCheckReservationDropped(
+          this.id,
+          this.workspaceId,
+          reservation.runner,
+        ),
       );
     }
   }

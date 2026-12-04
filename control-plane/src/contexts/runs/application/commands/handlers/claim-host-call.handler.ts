@@ -9,6 +9,7 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
+import { callsIn } from '@shared-kernel/application/ports/work-signals.port';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 
 export class ClaimHostCallHandler implements CommandHandlerPort<
@@ -41,13 +42,15 @@ export class ClaimHostCallHandler implements CommandHandlerPort<
       }
 
       const secretsToken = this.tokens.issue();
-      const claimed = await this.polls.polled(() =>
-        this.calls.next(
-          authenticated.workspaceId,
-          host,
-          this.clock.now(),
-          TokenHash.of(secretsToken.hash),
-        ),
+      const claimed = await this.polls.polled(
+        () =>
+          this.calls.next(
+            authenticated.workspaceId,
+            host,
+            this.clock.now(),
+            TokenHash.of(secretsToken.hash),
+          ),
+        [callsIn(authenticated.workspaceId.value)],
       );
 
       if (!claimed) {

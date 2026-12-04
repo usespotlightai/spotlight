@@ -26,6 +26,7 @@ import { Sha256ContentHash } from '@platform/hashing/sha256-content-hash';
 import { ChangeNotices } from '@platform/live/change-notices';
 import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { IDLE_WORKING_COPIES } from '@runners/application/ports/idle-working-copies.port';
 import { QUEUED_WORK } from '@runners/application/ports/queued-work.port';
@@ -373,6 +374,7 @@ import { SandboxArchiveController } from '@runs/presentation/http/controllers/sa
 import { WorkingCopyArchiveController } from '@runs/presentation/http/controllers/working-copy-archive.controller';
 import { LongPollShutdown } from '@runs/presentation/http/long-poll-shutdown';
 import { RUNS_CHANGE_NOTICES } from '@runs/presentation/live/runs.change-notices';
+import { RUNS_WORK_SIGNALS } from '@runs/presentation/signals/runs.work-signals';
 import { NetworkCallsWorker } from '@runs/presentation/workers/network-calls.worker';
 import { ProvisionWorkWorker } from '@runs/presentation/workers/provision-work.worker';
 import { RunConnectionsWorker } from '@runs/presentation/workers/run-connections.worker';
@@ -419,6 +421,10 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
+import {
+  WORK_SIGNALS,
+  type WorkSignalsPort,
+} from '@shared-kernel/application/ports/work-signals.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 const RUNS_HARNESS_KEYS = Symbol('RUNS_HARNESS_KEYS');
@@ -600,9 +606,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LongPoll,
-    inject: [CLOCK, TELEMETRY, ENV],
-    useFactory: (clock: ClockPort, telemetry: TelemetryPort, env: Env) =>
-      new LongPoll(clock, telemetry, env.SPOTLIGHT_LONG_POLL_MS),
+    inject: [CLOCK, TELEMETRY, WORK_SIGNALS, ENV],
+    useFactory: (
+      clock: ClockPort,
+      telemetry: TelemetryPort,
+      signals: WorkSignalsPort,
+      env: Env,
+    ) => new LongPoll(clock, telemetry, signals, env.SPOTLIGHT_LONG_POLL_MS),
   },
 
   {
@@ -750,6 +760,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       PayloadTypes,
       IntegrationEventMappers,
       ChangeNotices,
+      WorkSignalMappers,
       EventSubscribers,
       EventProjections,
       RecordRunUsage,
@@ -766,6 +777,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       types: PayloadTypes,
       mappers: IntegrationEventMappers,
       changeNotices: ChangeNotices,
+      workSignals: WorkSignalMappers,
       subscribers: EventSubscribers,
       projections: EventProjections,
       usages: RecordRunUsage,
@@ -781,6 +793,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       types.register('runs', RUNS_PAYLOAD_TYPES);
       mappers.register(RUNS_EVENT_MAPPERS);
       changeNotices.register(RUNS_CHANGE_NOTICES);
+      workSignals.register(RUNS_WORK_SIGNALS);
       projections.register(runsProjections(usageWriter, clock));
       subscribers.register(
         runsSubscribers({

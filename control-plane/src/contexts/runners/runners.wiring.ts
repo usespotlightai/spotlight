@@ -30,6 +30,7 @@ import { OutboundGuard } from '@platform/outbound/outbound-guard';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { RedisConnection } from '@platform/redis/redis-connection';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
 import { RedisTunnelDirectory } from '@platform/websocket/redis-tunnel-directory';
 import {
   NO_TUNNEL_DIRECTORY,
@@ -222,6 +223,7 @@ import { RunnerRegistrationController } from '@runners/presentation/http/control
 import { RunnerTrustResourceController } from '@runners/presentation/http/controllers/runner-trust-resource.controller';
 import { WorkspaceRunnersResourceController } from '@runners/presentation/http/controllers/workspace-runners-resource.controller';
 import { RunnerGuard } from '@runners/presentation/http/guards/runner.guard';
+import { RUNNERS_WORK_SIGNALS } from '@runners/presentation/signals/runners.work-signals';
 import { SandboxEditorGateway } from '@runners/presentation/websocket/sandbox-editor.gateway';
 import { HostOutagesWorker } from '@runners/presentation/workers/host-outages.worker';
 import { SandboxesWorker } from '@runners/presentation/workers/sandboxes.worker';
@@ -367,6 +369,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     inject: [
       PayloadTypes,
       IntegrationEventMappers,
+      WorkSignalMappers,
       EventSubscribers,
       DrizzleRunnerTrustRepository,
       DrizzleWorkspaceRunnersRepository,
@@ -381,6 +384,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       types: PayloadTypes,
       mappers: IntegrationEventMappers,
+      workSignals: WorkSignalMappers,
       subscribers: EventSubscribers,
       trusts: DrizzleRunnerTrustRepository,
       workspaceRunners: DrizzleWorkspaceRunnersRepository,
@@ -394,6 +398,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
     ) => {
       types.register('runners', RUNNERS_PAYLOAD_TYPES);
       mappers.register(RUNNERS_EVENT_MAPPERS);
+      workSignals.register(RUNNERS_WORK_SIGNALS);
       subscribers.register(
         runnersSubscribers({
           deleting: new DeleteRunnersOfDeletedWorkspace(

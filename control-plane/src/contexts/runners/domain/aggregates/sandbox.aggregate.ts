@@ -1,4 +1,8 @@
 import type { RunnerHost } from '@runners/domain/aggregates/runner-host.aggregate';
+import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
+import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
+import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
+import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import {
   LIVE_SANDBOX_STATES,
@@ -134,7 +138,7 @@ export class Sandbox extends EventRecorder {
       idleSince: input.at,
       startedAt: input.at,
       version: 0,
-    });
+    }).requested();
   }
 
   static requestWarm(input: {
@@ -157,7 +161,7 @@ export class Sandbox extends EventRecorder {
       idleSince: input.at,
       startedAt: input.at,
       version: 0,
-    });
+    }).requested();
   }
 
   static rehydrate(state: State): Sandbox {
@@ -576,11 +580,12 @@ export class Sandbox extends EventRecorder {
       return this;
     }
 
-    const released = this.releaseRun(runId, at);
+    const holder = LeaseHolder.run(runId);
+    const leases = this.state.leases.filter((each) => !each.isHeldBy(holder));
 
-    return released.leases.every((each) => each.isForArchive)
-      ? released.drain()
-      : released;
+    return leases.every((each) => each.isForArchive)
+      ? this.releasedTo(leases, at).drain()
+      : this.withLeases(leases, at);
   }
 
   holdArchiveOf(runId: RunId, attempt: number, at: Date): Sandbox {
@@ -720,16 +725,21 @@ export class Sandbox extends EventRecorder {
   lost(at: Date): Sandbox {
     const { stage } = this.state;
 
-    return stage.kind === 'gone'
-      ? this
-      : this.with({
-          stage: {
-            kind: SANDBOX_LIFECYCLE.next('lose', stage.kind),
-            at,
-            warm: warmIn(stage),
-            placement: stage.placement,
-          },
-        });
+    if (stage.kind === 'gone') {
+      return this;
+    }
+
+    const lost = this.with({
+      stage: {
+        kind: SANDBOX_LIFECYCLE.next('lose', stage.kind),
+        at,
+        warm: warmIn(stage),
+        placement: stage.placement,
+      },
+    });
+    lost.record(new SandboxLost(this.state.id, this.state.workspaceId));
+
+    return lost;
   }
 
   drain(): Sandbox {
@@ -743,14 +753,16 @@ export class Sandbox extends EventRecorder {
       );
     }
 
-    return stage.kind === 'open'
-      ? this.with({
-          stage: {
-            kind: SANDBOX_LIFECYCLE.next('drain', stage.kind),
-            placement,
-          },
-        })
-      : this;
+    if (stage.kind !== 'open') {
+      return this;
+    }
+
+    const drained = this.with({
+      stage: { kind: SANDBOX_LIFECYCLE.next('drain', stage.kind), placement },
+    });
+    drained.record(new SandboxDrained(this.state.id, this.state.workspaceId));
+
+    return drained;
   }
 
   retireWarm(): Sandbox | 'removed' {
@@ -817,14 +829,31 @@ export class Sandbox extends EventRecorder {
   }
 
   private withLeases(leases: readonly SandboxLease[], at: Date): Sandbox {
+    const released = this.releasedTo(leases, at);
+
+    if (
+      this.state.idleSince === null &&
+      released.state.idleSince !== null &&
+      this.isOpen &&
+      !this.isRetiring
+    ) {
+      released.record(
+        new SandboxBecameIdle(this.state.id, this.state.workspaceId),
+      );
+    }
+
+    return released.retiredWhenFree(at);
+  }
+
+  private releasedTo(leases: readonly SandboxLease[], at: Date): Sandbox {
     if (leases.some((each) => each.occupies)) {
-      return this.with({ leases, idleSince: null }).retiredWhenFree(at);
+      return this.with({ leases, idleSince: null });
     }
 
     return this.with({
       leases,
       idleSince: leases.length === 0 ? at : (this.state.idleSince ?? at),
-    }).retiredWhenFree(at);
+    });
   }
 
   private retiredWhenFree(at: Date): Sandbox {
@@ -839,7 +868,16 @@ export class Sandbox extends EventRecorder {
     return this.isPlaced ? this.drain() : this.lost(at);
   }
 
+  private requested(): Sandbox {
+    this.record(new SandboxRequested(this.state.id, this.state.workspaceId));
+
+    return this;
+  }
+
   private with(changes: Partial<State>): Sandbox {
-    return new Sandbox({ ...this.state, ...changes });
+    const next = new Sandbox({ ...this.state, ...changes });
+    next.inheritEvents(this);
+
+    return next;
   }
 }

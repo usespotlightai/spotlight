@@ -1,6 +1,8 @@
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
+import { PushDiffRequeued } from '@change-review/domain/events/push-diff-requeued.event';
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
+import { PushDiffUnclaimed } from '@change-review/domain/events/push-diff-unclaimed.event';
 import { InvalidPushDiffError } from '@change-review/domain/exceptions/invalid-push-diff.error';
 import { PushDiffNotLeasedError } from '@change-review/domain/exceptions/push-diff-not-leased.error';
 import { PushDiffStateConflictError } from '@change-review/domain/exceptions/push-diff-state-conflict.error';
@@ -127,7 +129,7 @@ export class PushDiff extends EventRecorder {
       input.now,
       0,
     );
-    recorded.record(new PushDiffRecorded(input.id));
+    recorded.record(new PushDiffRecorded(input.id, input.workspaceId));
 
     return recorded;
   }
@@ -247,8 +249,13 @@ export class PushDiff extends EventRecorder {
 
   unclaimedBy(runner: RunnerId, now: Date): PushDiff {
     const stage = this.diffedBy(runner, now);
+    const unclaimed = this.with({
+      ...stage,
+      assignment: stage.assignment.unclaimed(),
+    });
+    unclaimed.record(new PushDiffUnclaimed(this.id, this.workspaceId));
 
-    return this.with({ ...stage, assignment: stage.assignment.unclaimed() });
+    return unclaimed;
   }
 
   settledBy(runner: RunnerId, settlement: PushSettlement, now: Date): PushDiff {
@@ -284,15 +291,22 @@ export class PushDiff extends EventRecorder {
     const stage = this.diffedBy(runner, now);
     const released = stage.assignment.released();
 
-    return this.leaseReleased(
-      released.claim.exhausted
-        ? this.with({
-            kind: PUSH_DIFF_LIFECYCLE.next('fail', stage.kind),
-            history: released.history,
-            failure: failureOf(reason),
-          })
-        : this.with({ ...stage, assignment: released }),
+    if (released.claim.exhausted) {
+      return this.leaseReleased(
+        this.with({
+          kind: PUSH_DIFF_LIFECYCLE.next('fail', stage.kind),
+          history: released.history,
+          failure: failureOf(reason),
+        }),
+      );
+    }
+
+    const requeued = this.leaseReleased(
+      this.with({ ...stage, assignment: released }),
     );
+    requeued.record(new PushDiffRequeued(this.id, this.workspaceId));
+
+    return requeued;
   }
 
   supersededAt(now: Date): PushDiff {
@@ -444,7 +458,13 @@ export class PushDiff extends EventRecorder {
     reservation: RunnerReservation | null,
   ): void {
     if (reservation) {
-      this.record(new PushDiffReservationDropped(this.id, reservation.runner));
+      this.record(
+        new PushDiffReservationDropped(
+          this.id,
+          this.workspaceId,
+          reservation.runner,
+        ),
+      );
     }
   }
 
