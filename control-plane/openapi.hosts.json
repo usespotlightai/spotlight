@@ -2966,7 +2966,7 @@
     },
     "/runs/{runId}/assist-result": {
       "post": {
-        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.",
+        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other; the same result sent again is accepted again.",
         "operationId": "submitAssistResult",
         "parameters": [
           {

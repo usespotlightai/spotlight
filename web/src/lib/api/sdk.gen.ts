@@ -2908,7 +2908,7 @@ export const editReviewComment = <ThrowOnError extends boolean = false>(options:
 /**
  * Submit the result of an assist session from inside its run; Spotlight checks it against the shape its kind asks for
  *
- * A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.
+ * A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other; the same result sent again is accepted again.
  */
 export const submitAssistResult = <ThrowOnError extends boolean = false>(options: Options<SubmitAssistResultData, ThrowOnError>): RequestResult<SubmitAssistResultResponses, SubmitAssistResultErrors, ThrowOnError> => (options.client ?? client).post<SubmitAssistResultResponses, SubmitAssistResultErrors, ThrowOnError>({
   url: '/runs/{runId}/assist-result',

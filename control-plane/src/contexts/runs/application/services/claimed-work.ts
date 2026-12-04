@@ -11,6 +11,7 @@ export const claimedRun = (run: Run): ClaimedWorkDto => ({
     spec: run.spec.claimed,
     extensions: run.extensions.value,
     workingCopyKey: run.workingCopyKey?.value ?? null,
+    restoreOnly: run.restoresOnly,
   },
 });
 

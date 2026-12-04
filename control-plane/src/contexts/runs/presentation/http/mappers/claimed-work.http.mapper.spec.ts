@@ -93,6 +93,32 @@ describe('the run a runner claims', () => {
     expect(wire(run).run?.spec).toMatchObject({
       resume: { key: '', sessionId: 'session_1' },
     });
+    expect(wire(run).run?.spec).not.toHaveProperty('resume.restoreOnly');
+  });
+
+  it('tells a run that acts only on itself to restore its working copy but keep none for a later run', () => {
+    const claimed = (ordering: ReturnType<typeof orderedFor.isolated>) =>
+      wire(
+        Run.enqueue({
+          id: RunId.of('run_1'),
+          workspaceId: WorkspaceId.of('ws_1'),
+          harness: HarnessId.of('dev'),
+          ...ordering,
+          spec: RunSpec.of({
+            command: { executable: 'sh', args: [] },
+            briefing: 'Judge the replay.',
+            handover: { options: [], noteLimit: 0 },
+            resume: {},
+          }),
+        }).claim(claimer(RunnerId.of('runner_1')), NOW),
+      ).run?.spec;
+
+    expect(claimed(orderedFor.isolated('run_1'))).toMatchObject({
+      resume: { key: 'isolated/trial-run_1', restoreOnly: true },
+    });
+    expect(claimed(orderedFor.holdingTurn())).not.toHaveProperty(
+      'resume.restoreOnly',
+    );
   });
 });
 

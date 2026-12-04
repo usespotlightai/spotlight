@@ -271,7 +271,9 @@ type SkillFile struct {
 }
 
 type Resume struct {
-	Key           string `json:"key,omitempty"`
+	Key string `json:"key,omitempty"`
+	// RestoreOnly restores the working copy of Key but archives none for a later run: the run acts only on itself.
+	RestoreOnly   bool   `json:"restoreOnly,omitempty"`
 	SessionID     string `json:"sessionId,omitempty"`
 	ResumeSession bool   `json:"resumeSession,omitempty"`
 	FollowUp      string `json:"followUp,omitempty"`

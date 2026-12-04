@@ -17,6 +17,7 @@ import {
 } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 const hunk = (id: string, line: string) => ({
   id,
@@ -130,6 +131,27 @@ describe('judging two changes side by side in an assist session', () => {
     expect(PAIR_RESULT.schema.safeParse({ ...VERDICT, reasons }).success).toBe(
       false,
     );
+  });
+
+  it('reads a reason that leaves out the hunks it does not cite as citing none', () => {
+    const verdict = {
+      preferred: 'A',
+      reasons: [{ text: 'It hands to Spec.', steps: ['A:4'] }],
+    };
+
+    for (const schema of [
+      PAIR_RESULT.schema,
+      z.fromJSONSchema(PAIR_RESULT.json),
+    ]) {
+      expect(schema.safeParse(verdict).data).toEqual({
+        preferred: 'A',
+        reasons: [{ text: 'It hands to Spec.', hunks: [], steps: ['A:4'] }],
+      });
+      expect(
+        schema.safeParse({ ...verdict, reasons: [{ text: 'x', hunks: 'A:1' }] })
+          .success,
+      ).toBe(false);
+    }
   });
 
   it('asks of two runs that changed no file which came nearer the note people accepted, with their steps and that note as the file', async () => {
