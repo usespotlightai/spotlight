@@ -17,12 +17,14 @@ import {
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { and, eq, type SQL } from 'drizzle-orm';
 
 const workspaceRunnersOf = (declared: WorkspaceRunners) => ({
   trusts: declared.trusts.map((each) => each.value),
   pools: declared.pools.map((each) => each.value),
+  workingCopyStore: declared.workingCopies?.value ?? null,
 });
 
 @Injectable()
@@ -102,6 +104,10 @@ export class DrizzleWorkspaceRunnersRepository implements WorkspaceRunnersReposi
           workspaceId: WorkspaceId.of(found.workspaceId),
           trusts: found.trusts.map(TrustKey.of),
           pools: found.pools.map(PoolKey.of),
+          workingCopies:
+            found.workingCopyStore === null
+              ? null
+              : WorkingCopyStoreName.of(found.workingCopyStore),
           version: found.version,
         })
       : null;

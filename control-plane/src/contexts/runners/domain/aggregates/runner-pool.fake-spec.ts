@@ -25,6 +25,7 @@ import { RunnerTrustId } from '@runners/domain/value-objects/runner-trust-id.vo'
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
 import { TrustKey } from '@runners/domain/value-objects/trust-key.vo';
 import { TrustedWorkload } from '@runners/domain/value-objects/trusted-workload.vo';
+import { WorkingCopyStore } from '@runners/domain/value-objects/working-copy-store.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
@@ -60,6 +61,7 @@ export const aPullPool = (
     maxRuns?: number;
     labels?: string[];
     tokenVersion?: number;
+    workingCopies?: WorkingCopyStore;
   } = {},
 ): RunnerPool =>
   RunnerPool.create({
@@ -76,6 +78,7 @@ export const aPullPool = (
       tokenHash: hashOf('a'),
       tokenVersion: input.tokenVersion ?? null,
     },
+    workingCopies: input.workingCopies ?? null,
     by: changeActorIn(),
   });
 
@@ -159,7 +162,9 @@ export const anOwnPoolWithThePlatformKey = (): RunnerPool =>
     version: 0,
   });
 
-export const aTrust = (input: { labels?: string[] } = {}): RunnerTrust =>
+export const aTrust = (
+  input: { labels?: string[]; workingCopies?: WorkingCopyStore } = {},
+): RunnerTrust =>
   RunnerTrust.create({
     id: TRUST_ID,
     workspaceId: POOL_WORKSPACE,
@@ -170,6 +175,7 @@ export const aTrust = (input: { labels?: string[] } = {}): RunnerTrust =>
       audience: 'spotlight',
     }),
     labels: RunnerLabels.of(input.labels ?? ['vpc-internal']),
+    workingCopies: input.workingCopies ?? null,
     by: changeActorIn(),
   });
 

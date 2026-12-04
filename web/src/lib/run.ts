@@ -107,6 +107,8 @@ const WAIT_REASONS: Readonly<Record<WaitReason, string>> = {
     'The pools that can take this run are full. It starts when one of them has space.',
   'platform-pool-not-allowed':
     'Only the platform pool can take this run, and the operator of this deployment does not let it take this kind of run.',
+  'no-pool-keeps-its-working-copies':
+    'No pool or trust keeps its working copies where this run needs them. Give a pool or trust the store that the run’s working copy is in.',
   'no-pool-matches':
     'No pool can take this run. Add a pool that has the labels and the image that the run needs.',
 };

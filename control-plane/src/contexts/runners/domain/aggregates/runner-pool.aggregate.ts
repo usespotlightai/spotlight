@@ -35,7 +35,9 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import type { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface PoolDefinition {
@@ -323,6 +325,14 @@ export class RunnerPool extends EventRecorder {
 
   belongsTo(workspaceId: WorkspaceId): boolean {
     return this.workspaceId.equals(workspaceId);
+  }
+
+  get keeps(): WorkingCopyStoreName | null {
+    return this.workingCopies?.store ?? null;
+  }
+
+  get offer(): RunnerOffer {
+    return RunnerOffer.of(this.labels.values).keeping(this.keeps);
   }
 
   get acceptsPullToken(): boolean {

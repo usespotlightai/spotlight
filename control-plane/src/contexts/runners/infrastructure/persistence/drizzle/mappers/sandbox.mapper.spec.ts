@@ -64,6 +64,27 @@ describe('toSandbox', () => {
     expect(read.lostWhileWarm).toBe(true);
   });
 
+  it('reads the store a warm sandbox keeps working copies in, and Spotlight’s archives for one recorded before warm sandboxes named a store', () => {
+    const inStore = toSandbox(
+      aRow({
+        key: null,
+        warm: {
+          ...WARM,
+          workingCopies: { kind: 'store', store: 'pando-eu' },
+        },
+      }),
+    );
+    const before = toSandbox(aRow({ key: null, warm: WARM }));
+
+    expect(inStore.warm?.placement.workingCopies.toParts()).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(before.warm?.placement.workingCopies.toParts()).toEqual({
+      kind: 'spotlight',
+    });
+  });
+
   it('reads no sandbox with a host but no token or pool, or a token or pool with no host', () => {
     expect(() => toSandbox(aRow({ poolId: null }))).toThrow(
       'has a host with no token or pool, or a token or pool with no host',

@@ -41,7 +41,11 @@ const TRIAL = new WorkTrialRun(
     workspaceId: 'ws_1',
     harness: 'claude-code',
     priority: -1,
-    placement: { labelGroups: [], image: null },
+    placement: {
+      labelGroups: [],
+      image: null,
+      workingCopies: { kind: 'spotlight' },
+    },
     spec: {
       command: { executable: 'claude', args: [] },
       briefing: 'Fix the queue.',

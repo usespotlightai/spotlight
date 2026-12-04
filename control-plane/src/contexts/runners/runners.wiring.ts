@@ -701,13 +701,15 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
       DrizzleSandboxRepository,
       DrizzleRunnerPoolRepository,
       DrizzleRunnerTrustRepository,
+      DrizzleWorkspaceRunnersRepository,
     ],
     useFactory: (
       runners: DrizzleRunnerRepository,
       sandboxes: DrizzleSandboxRepository,
       pools: DrizzleRunnerPoolRepository,
       trusts: DrizzleRunnerTrustRepository,
-    ) => new WorkingCopyStores(runners, sandboxes, pools, trusts),
+      declared: DrizzleWorkspaceRunnersRepository,
+    ) => new WorkingCopyStores(runners, sandboxes, pools, trusts, declared),
   },
   {
     provide: RUNNER_CLAIMANTS,

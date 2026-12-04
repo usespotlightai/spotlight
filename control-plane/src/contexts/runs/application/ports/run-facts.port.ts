@@ -7,6 +7,7 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const RUN_FACTS = Symbol('RUN_FACTS');
@@ -30,6 +31,7 @@ export const RUN_WAIT_REASON_FACTS = [
   'hosts-offline',
   'no-pool-has-room',
   'platform-pool-not-allowed',
+  'no-pool-keeps-its-working-copies',
   'no-pool-matches',
 ] as const;
 
@@ -105,7 +107,7 @@ interface RunTimeSpentFact {
 
 interface RunStartedFromFact {
   readonly archiveId: string | null;
-  readonly archiveStored: boolean;
+  readonly archiveRestoredFrom: WorkingCopyRequirement | null;
   readonly at: Date;
   readonly checkouts: readonly {
     readonly path: string;

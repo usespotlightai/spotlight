@@ -106,6 +106,9 @@ export const LineViewMapper = {
       name: line.name.value,
       role: line.role?.value ?? null,
       runners: [...line.placement.requiredLabels],
+      workingCopies: line.placement.workingCopies.store
+        ? { store: line.placement.workingCopies.store.value }
+        : null,
       warmSandboxes: line.warmSandboxes.value,
       defaultAssignee: line.defaultAssignee?.email ?? null,
       image: line.repositories.image?.value ?? null,

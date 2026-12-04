@@ -33,7 +33,11 @@ describe('RunnersWarmSandboxKeeping', () => {
       {
         workspaceId: 'ws_1',
         lineId: 'line_1',
-        placement: { labelGroups: [['gpu']], image: null },
+        placement: {
+          labelGroups: [['gpu']],
+          image: null,
+          workingCopies: { kind: 'any' },
+        },
         checkouts: [
           { path: 'widgets', setup: 'npm ci' },
           { path: 'api', setup: null },

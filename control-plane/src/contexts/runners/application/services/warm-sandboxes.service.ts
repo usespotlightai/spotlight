@@ -13,6 +13,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const warmPartOf = (order: WarmSandboxOrder): WarmPart =>
@@ -23,7 +24,7 @@ const warmPartOf = (order: WarmSandboxOrder): WarmPart =>
       order.placement.image === null
         ? null
         : RunnerImage.of(order.placement.image),
-    ),
+    ).keeping(WorkingCopyRequirement.fromParts(order.placement.workingCopies)),
     checkouts: order.checkouts,
     fingerprint: order.fingerprint,
   });

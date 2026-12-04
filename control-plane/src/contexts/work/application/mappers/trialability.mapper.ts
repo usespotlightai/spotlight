@@ -41,7 +41,7 @@ export const TrialabilityMapper = {
       return 'none';
     }
 
-    return from.archiveStored ? 'stored' : 'gone';
+    return from.archiveRestoredFrom ? 'stored' : 'gone';
   },
 
   checkoutsIn(

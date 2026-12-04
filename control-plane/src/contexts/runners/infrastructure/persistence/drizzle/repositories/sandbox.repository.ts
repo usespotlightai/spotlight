@@ -34,6 +34,7 @@ const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
         lineId: warm.lineId.value,
         labelGroups: warm.placement.labelGroups,
         image: warm.image?.value ?? null,
+        workingCopies: warm.placement.workingCopies.toParts(),
         checkouts: warm.checkouts.map((each) => ({
           path: each.path,
           setup: each.setup,

@@ -29,6 +29,9 @@ export const ChannelReplies = {
   mixedImages:
     'Sorry, the lines of this team run in different images, so one chat cannot read all their repositories. Ask a team admin to give the lines one image.',
 
+  mixedWorkingCopyStores:
+    'Sorry, the lines of this team keep their working copies in different stores, so one chat cannot read all their repositories. Ask a team admin to give the lines one store.',
+
   noneOpen: 'This chat has no open proposal.',
 
   unknownHarness(harness: string): string {

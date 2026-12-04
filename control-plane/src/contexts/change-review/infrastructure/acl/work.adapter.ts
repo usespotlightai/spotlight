@@ -8,6 +8,7 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { WorkRunLookupPort } from '@work/application/ports/work-run-lookup.port';
 import type {
@@ -35,29 +36,33 @@ export class Work implements WorkPort {
   async run(runId: RunId): Promise<RunForReview | null> {
     const run = await this.work.run(runId);
 
-    return (
-      run && {
-        id: run.id,
-        workspaceId: run.workspaceId,
-        taskId: run.taskId,
-        checking:
-          run.check !== null
-            ? {
-                command: run.check,
-                setups: run.setups,
-                placement: run.placement,
-              }
-            : null,
-        placement: run.placement,
-        working: run.working,
-        attempt: run.attempt,
-        orderedAt: run.orderedAt,
-        decisions: run.decisions,
-        trial: run.trial,
-        isolated: run.isolated,
-        checkouts: run.checkouts,
-      }
-    );
+    if (!run) {
+      return null;
+    }
+
+    const placement = run.placement.keeping(WorkingCopyRequirement.any());
+
+    return {
+      id: run.id,
+      workspaceId: run.workspaceId,
+      taskId: run.taskId,
+      checking:
+        run.check !== null
+          ? {
+              command: run.check,
+              setups: run.setups,
+              placement,
+            }
+          : null,
+      placement,
+      working: run.working,
+      attempt: run.attempt,
+      orderedAt: run.orderedAt,
+      decisions: run.decisions,
+      trial: run.trial,
+      isolated: run.isolated,
+      checkouts: run.checkouts,
+    };
   }
 
   async teamOfRun(runId: RunId): Promise<TeamId | null> {

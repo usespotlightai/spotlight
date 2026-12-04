@@ -43,7 +43,7 @@ const outputs = (runs: readonly AgentRun[]) =>
           runId: RunId.of('run_build'),
           startedFrom: {
             archiveId: null,
-            archiveStored: false,
+            archiveRestoredFrom: null,
             at: AT,
             checkouts: [{ path: 'api', commit: C0 }],
           },

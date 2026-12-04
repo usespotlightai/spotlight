@@ -71,6 +71,8 @@ const columns = {
   tags: run.tags,
   placement: run.placement,
   placementImage: run.placementImage,
+  workingCopies: run.workingCopies,
+  workingCopyStore: run.workingCopyStore,
   injectsSecrets: run.injectsSecrets,
   exclusive: run.exclusive,
   requesterOwner: run.requesterOwner,

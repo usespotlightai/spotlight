@@ -6,6 +6,8 @@ import {
 import type { WarmCheckout } from '@runs/domain/value-objects/warm-line.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { describe, expect, it } from 'vitest';
 
 const API = checkoutOf('api');
@@ -52,6 +54,23 @@ describe('WarmFingerprint', () => {
         [WIDGETS],
         RunnerPlacement.anywhere().in(RunnerImage.of('ghcr.io/acme/node:22')),
       ).equals(base),
+    ).toBe(false);
+  });
+
+  it('changes with the store the line keeps its working copies in', () => {
+    const keeping = (requirement: WorkingCopyRequirement) =>
+      fingerprintOf([WIDGETS], RunnerPlacement.anywhere().keeping(requirement));
+    const pando = keeping(
+      WorkingCopyRequirement.in(WorkingCopyStoreName.of('pando-eu')),
+    );
+
+    expect(pando.equals(keeping(WorkingCopyRequirement.spotlight()))).toBe(
+      false,
+    );
+    expect(
+      pando.equals(
+        keeping(WorkingCopyRequirement.in(WorkingCopyStoreName.of('pando-us'))),
+      ),
     ).toBe(false);
   });
 

@@ -24,6 +24,7 @@ import type { WorkAccess } from '@work/application/services/work-access.service'
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { EmptyChatMessageError } from '@work/domain/exceptions/empty-chat-message.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
+import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownChatHarnessError } from '@work/domain/exceptions/unknown-chat-harness.error';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
@@ -281,6 +282,10 @@ export class ChannelChats {
 
       if (error instanceof MixedRunnerImagesError) {
         return refused(ChannelReplies.mixedImages);
+      }
+
+      if (error instanceof MixedWorkingCopyStoresError) {
+        return refused(ChannelReplies.mixedWorkingCopyStores);
       }
 
       if (error instanceof UnknownChatHarnessError) {

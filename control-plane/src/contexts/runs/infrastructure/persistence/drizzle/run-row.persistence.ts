@@ -26,6 +26,7 @@ import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-reservation.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 type Row = typeof run.$inferSelect;
 
@@ -45,12 +46,24 @@ export const storedAs = <T>(id: string, read: () => T): T => {
 };
 
 export const placementFrom = (
-  row: Pick<Row, 'placement' | 'placementImage'>,
+  row: Pick<
+    Row,
+    'placement' | 'placementImage' | 'workingCopies' | 'workingCopyStore'
+  >,
 ): RunnerPlacement =>
   RunnerPlacement.ofLabelGroups(
     row.placement,
     nonEmpty(row.placementImage) ? RunnerImage.of(row.placementImage) : null,
+  ).keeping(
+    WorkingCopyRequirement.parse(row.workingCopies, row.workingCopyStore),
   );
+
+export const workingCopiesOf = (
+  placement: RunnerPlacement,
+): Pick<Row, 'workingCopies' | 'workingCopyStore'> => ({
+  workingCopies: placement.workingCopies.kind,
+  workingCopyStore: placement.workingCopies.store?.value ?? null,
+});
 
 export type StageRow = Pick<
   Row,

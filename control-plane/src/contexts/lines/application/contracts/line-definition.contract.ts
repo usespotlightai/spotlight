@@ -163,12 +163,17 @@ export type LineDefinitionSource = {
   readonly path: string;
 };
 
+type LineDefinitionWorkingCopies = {
+  readonly store: string;
+};
+
 export type LineDefinition = {
   readonly key: string;
   readonly name: string;
   readonly role?: string;
   readonly repositories: readonly LineDefinitionRepository[];
   readonly runners?: readonly string[];
+  readonly workingCopies?: LineDefinitionWorkingCopies;
   readonly warmSandboxes?: number;
   readonly defaultAssignee?: string;
   readonly stations: readonly LineDefinitionStation[];

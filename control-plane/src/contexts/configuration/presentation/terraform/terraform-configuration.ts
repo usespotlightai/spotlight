@@ -636,6 +636,13 @@ const line = (
       attribute('name', definition.name),
       ...present('role', definition.role),
       ...present('runners', definition.runners),
+      ...(definition.workingCopies
+        ? [
+            attribute('working_copies', {
+              store: definition.workingCopies.store,
+            }),
+          ]
+        : []),
       ...present(
         'warm_sandboxes',
         definition.warmSandboxes === 0 ? undefined : definition.warmSandboxes,
@@ -1137,6 +1144,13 @@ const rendered = (
           'pools',
           resource.pools.map((each) => refer.pool(each)),
         ),
+        ...(resource.workingCopies
+          ? [
+              attribute('working_copies', {
+                store: resource.workingCopies.store,
+              }),
+            ]
+          : []),
       ]);
     case 'runner-pool':
       return pool(resource, importedAs, refer);

@@ -7,6 +7,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const warmLineOf = (view: LineView): WarmLine => ({
@@ -16,9 +17,13 @@ const warmLineOf = (view: LineView): WarmLine => ({
     path: checkoutPathOf(Repository.of(each.repository)),
     setup: each.setup,
   })),
-  placement: RunnerPlacement.of(view.runners).in(
-    view.image === null ? null : RunnerImage.of(view.image),
-  ),
+  placement: RunnerPlacement.of(view.runners)
+    .in(view.image === null ? null : RunnerImage.of(view.image))
+    .keeping(
+      WorkingCopyRequirement.keptInStoreNamed(
+        view.workingCopies?.store ?? null,
+      ),
+    ),
   warmSandboxes: view.warmSandboxes,
 });
 

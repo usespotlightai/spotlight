@@ -166,7 +166,7 @@ const resumeLine = async (
         runId: TURN,
         startedFrom: {
           archiveId: null,
-          archiveStored: false,
+          archiveRestoredFrom: null,
           at: NOW,
           checkouts: [{ path: '/workspace/app', commit: FIRST }],
         },

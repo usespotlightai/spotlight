@@ -103,7 +103,7 @@ export class LineMap {
       [...(input.reactions ?? [])],
       input.repositories ?? LineRepositories.none(),
       input.reviews ?? null,
-      input.placement ?? RunnerPlacement.anywhere(),
+      RunnerPlacement.forLine(input.placement ?? null),
       input.defaultAssignee ?? null,
       input.welcomesTeams ?? false,
       input.source ?? null,

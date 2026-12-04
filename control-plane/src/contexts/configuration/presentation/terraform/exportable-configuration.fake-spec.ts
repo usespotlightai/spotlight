@@ -375,6 +375,7 @@ export const CONFIGURATION: ExportableConfigurationDto = {
       address: 'acme',
       trusts: ['production-cluster'],
       pools: ['burst', 'k8s-jobs', 'deleted'],
+      workingCopies: null,
     },
     {
       kind: 'team',

@@ -14,6 +14,8 @@ import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import type { WorkloadClaims } from '@shared-kernel/domain/value-objects/workload-claims.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
@@ -97,6 +99,14 @@ export class RunnerTrust extends EventRecorder {
 
   matches(claims: WorkloadClaims): boolean {
     return !this.isDeleted && this.workload.matches(claims);
+  }
+
+  get keeps(): WorkingCopyStoreName | null {
+    return this.workingCopies?.store ?? null;
+  }
+
+  get offer(): RunnerOffer {
+    return RunnerOffer.of(this.labels.values).keeping(this.keeps);
   }
 
   // Its hosts inject the secrets of a run through their own egress.

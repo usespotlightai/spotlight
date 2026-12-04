@@ -961,7 +961,11 @@ describe('an order under a run id Runs already knows', () => {
       workspaceId: team.workspaceId.value,
       harness: 'claude-code',
       priority: -1,
-      placement: { labelGroups: [], image: null },
+      placement: {
+        labelGroups: [],
+        image: null,
+        workingCopies: { kind: 'spotlight' },
+      },
       spec: {
         command: { executable: 'claude-agent-acp', args: [] },
         briefing: 'Replay this.',

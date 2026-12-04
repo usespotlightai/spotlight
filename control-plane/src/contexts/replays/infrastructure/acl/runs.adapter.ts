@@ -154,6 +154,7 @@ export class Runs implements RunsPort {
         placement: {
           labelGroups: order.placement.labelGroups,
           image: order.placement.image?.value ?? null,
+          workingCopies: order.placement.workingCopies.toParts(),
         },
         spec: {
           command,
