@@ -6,6 +6,7 @@ import type {
 } from '@integrations/application/services/resolve-tool-for-run.service';
 import {
   type CallFailureFact,
+  mayHaveTakenEffect,
   outboundLimitReason,
 } from '@integrations/domain/value-objects/hook-failure.vo';
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
@@ -24,20 +25,22 @@ import type {
   ToolCallResultDto,
 } from '@work/application/ports/integration-tool-calls.port';
 
-const failureOf = (fact: CallFailureFact): ToolCallFailureDto => {
+const reasonOf = (fact: CallFailureFact): string => {
   switch (fact.kind) {
-    case 'blocked':
-      return { blocked: true, reason: fact.reason };
     case 'over-outbound-limit':
-      return {
-        blocked: false,
-        reason: `${OUTBOUND_CALL}: ${outboundLimitReason(fact.perSecond)}`,
-      };
+      return `${OUTBOUND_CALL}: ${outboundLimitReason(fact.perSecond)}`;
+    case 'blocked':
     case 'upstream':
     case 'unknown':
-      return { blocked: false, reason: fact.reason };
+      return fact.reason;
   }
 };
+
+const failureOf = (fact: CallFailureFact): ToolCallFailureDto => ({
+  blocked: fact.kind === 'blocked',
+  reason: reasonOf(fact),
+  mayHaveTakenEffect: mayHaveTakenEffect(fact),
+});
 
 const resultOf = (call: RunToolCall): ToolCallResultDto =>
   call.kind === 'answered'
@@ -69,6 +72,7 @@ const toolOf = (found: RunTool): IntegrationTool => ({
       }
     : null,
   defaultFor: (input) => found.defaultFor(input),
+  effectKey: (inputs) => found.effectKey(inputs),
   call: async (inputs) => resultOf(await found.call(inputs)),
 });
 

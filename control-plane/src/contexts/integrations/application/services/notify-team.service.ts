@@ -5,6 +5,7 @@ import type {
   TeamNoticePayload,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import type { PostsOnce } from '@integrations/application/services/posts-once.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -29,6 +30,7 @@ export class NotifyTeam {
   constructor(
     private readonly defined: DefinedIntegrationsPort,
     private readonly runtime: IntegrationRuntimePort,
+    private readonly posts: PostsOnce,
     private readonly callAuthResolver: CallAuthResolver,
     private readonly links: InboxLinksPort,
     private readonly log: LoggerPort,
@@ -67,12 +69,13 @@ export class NotifyTeam {
 
     for (const integration of posting) {
       try {
-        const results = await this.runtime.post(
+        const results = await this.posts.post(
           definitions,
           integration,
           NOTICE_RAISED,
           payload,
-          await this.callAuthResolver.of(teamId, integration),
+          () => this.callAuthResolver.of(teamId, integration),
+          `notice:${notice.id}`,
         );
 
         for (const posted of results) {

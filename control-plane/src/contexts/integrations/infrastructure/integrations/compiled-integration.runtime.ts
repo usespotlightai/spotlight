@@ -701,6 +701,10 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
         )?.default;
         return written ? textOf(written, bound) : undefined;
       },
+      effectKey: (inputs) =>
+        compiled.idempotency
+          ? evaluateText(compiled.idempotency, { ...bound, inputs })
+          : null,
       call: async (inputs, callAuth) => {
         const { result, bindings } = await this.sent(
           action,
@@ -756,6 +760,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       injectedSecrets: auth?.kind === 'secrets' ? auth.secrets : [],
       declared: DeclaredToolMapper.of(provided, readable.integration.name),
       defaultFor: () => undefined,
+      effectKey: () => null,
       call: (inputs, callAuth) =>
         this.onBehalfOf(callAuth, async () => {
           const request = operationRequest(operation, inputs);
@@ -820,6 +825,7 @@ export class CompiledIntegrationRuntime implements IntegrationRuntimePort {
       injectedSecrets: secrets,
       declared: DeclaredToolMapper.of(provided, readable.integration.name),
       defaultFor: () => undefined,
+      effectKey: () => null,
       call: (inputs, callAuth) =>
         this.onBehalfOf(callAuth, async () => {
           const connection =

@@ -715,6 +715,13 @@
       "when": 1796394229719,
       "tag": "20261204142349_working_copy_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796396396564,
+      "tag": "20261204145956_effects_ledger",
+      "breakpoints": true
     }
   ]
 }

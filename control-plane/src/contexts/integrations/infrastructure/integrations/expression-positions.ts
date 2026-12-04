@@ -189,6 +189,14 @@ export const EXPRESSION_POSITIONS: readonly ExpressionPosition[] = [
   ]),
   at(`tools.${ANY_SEGMENT}.inputs.${ANY_SEGMENT}.default`, DEFAULTING),
   ...callableBy(
+    ['tool'],
+    [
+      at(`tools.${ANY_SEGMENT}.idempotency`, DEFAULTING, {
+        addedVariables: ['inputs'],
+      }),
+    ],
+  ),
+  ...callableBy(
     ['tool', 'lookup'],
     [
       at(

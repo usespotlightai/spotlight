@@ -389,6 +389,7 @@ describe('a secret injected into a tool call that the control plane makes (e2e)'
       outcome: 'failed',
       failure: {
         blocked: true,
+        mayHaveTakenEffect: false,
         reason: 'Secret LINEAR_API_KEY is not bound to https://api.linear.app.',
       },
     });

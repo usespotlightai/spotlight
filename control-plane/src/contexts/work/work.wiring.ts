@@ -163,6 +163,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
 import {
   ID_GENERATOR,
   type IdGeneratorPort,
@@ -2886,6 +2887,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ID_GENERATOR,
     TOOL_USES,
     CLOCK,
+    EFFECTS,
   ]),
 
   { provide: TOOL_USES, useClass: DrizzleToolUses },
@@ -3010,7 +3012,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     ReplyToReviewCommentCommand,
     ReplyToReviewCommentHandler,
-    [RunLoader, TASK_REPOSITORY, LINE_MAPS, REVIEW_COMMENTS, CLOCK],
+    [RunLoader, TASK_REPOSITORY, LINE_MAPS, REVIEW_COMMENTS, CLOCK, EFFECTS],
   ),
 
   ...bindCommandHandler(SendMessageCommand, SendMessageHandler, [

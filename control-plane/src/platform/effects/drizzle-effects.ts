@@ -1,0 +1,114 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { fingerprintOf } from '@platform/effects/fingerprint';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { effect as effectTable } from '@platform/persistence/drizzle/schemas/effect.schema';
+import type {
+  Effect,
+  EffectRecord,
+  EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
+
+const CLAIM_TRIES = 3;
+
+const keyOf = (effect: Effect): string =>
+  effect.key ?? `request:${fingerprintOf(effect.request)}`;
+
+const matching = (effect: Effect) =>
+  and(eq(effectTable.scope, effect.scope), eq(effectTable.key, keyOf(effect)));
+
+@Injectable()
+export class DrizzleEffects implements EffectsPort {
+  constructor(@Inject(DRIZZLE) private readonly root: DrizzleDatabase) {}
+
+  async find(effect: Effect): Promise<EffectRecord> {
+    const row = firstOf(
+      await this.root
+        .select({
+          state: effectTable.state,
+          fingerprint: effectTable.fingerprint,
+          result: effectTable.result,
+        })
+        .from(effectTable)
+        .where(matching(effect)),
+    );
+
+    if (!row) {
+      return { state: 'none' };
+    }
+
+    return row.state === 'settled'
+      ? {
+          state: 'settled',
+          result: row.result,
+          sameRequest: row.fingerprint === fingerprintOf(effect.request),
+        }
+      : { state: 'started' };
+  }
+
+  async claim(effect: Effect): Promise<EffectRecord> {
+    for (let tried = 0; tried < CLAIM_TRIES; tried += 1) {
+      if (await this.inserted(effect)) {
+        return { state: 'none' };
+      }
+
+      const earlier = await this.find(effect);
+
+      if (earlier.state !== 'none') {
+        return earlier;
+      }
+    }
+
+    return { state: 'started' };
+  }
+
+  async settle(effect: Effect, result: unknown): Promise<void> {
+    await this.root
+      .update(effectTable)
+      .set({
+        state: 'settled',
+        result: result ?? null,
+        settledAt: sql`now()`,
+      })
+      .where(and(matching(effect), eq(effectTable.state, 'started')));
+  }
+
+  async release(effect: Effect): Promise<void> {
+    await this.root
+      .delete(effectTable)
+      .where(and(matching(effect), eq(effectTable.state, 'started')));
+  }
+
+  async prune(before: Date, limit: number): Promise<number> {
+    const old = this.root
+      .select({ scope: effectTable.scope, key: effectTable.key })
+      .from(effectTable)
+      .where(lt(effectTable.startedAt, before))
+      .limit(limit);
+    const deleted = await this.root
+      .delete(effectTable)
+      .where(
+        inArray(sql`(${effectTable.scope}, ${effectTable.key})`, sql`(${old})`),
+      )
+      .returning({ key: effectTable.key });
+
+    return deleted.length;
+  }
+
+  private async inserted(effect: Effect): Promise<boolean> {
+    const claimed = await this.root
+      .insert(effectTable)
+      .values({
+        scope: effect.scope,
+        key: keyOf(effect),
+        fingerprint: fingerprintOf(effect.request),
+        state: 'started',
+      })
+      .onConflictDoNothing()
+      .returning({ key: effectTable.key });
+
+    return claimed.length > 0;
+  }
+}

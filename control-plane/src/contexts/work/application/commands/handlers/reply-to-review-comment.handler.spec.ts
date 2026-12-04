@@ -3,7 +3,9 @@ import type {
   ReviewCommentReply,
   ReviewCommentsPort,
 } from '@github/application/ports/review-comments.port';
+import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -24,9 +26,15 @@ import { describe, expect, it } from 'vitest';
 
 const STATION = StationId.of('station_1');
 
-const replyingTo = (place: ReviewCommentReplied) => {
+const replyingTo = (
+  place: ReviewCommentReplied,
+  effects = new InMemoryEffects(),
+  failing: Error | null = null,
+  saveFails = false,
+) => {
   const sent: ReviewCommentReply[] = [];
   const saved: Task[] = [];
+  const recorded: string[] = [];
   const task: Task = partial<Task>({
     workspaceId: WorkspaceId.of('ws_1'),
     stationId: STATION,
@@ -35,7 +43,10 @@ const replyingTo = (place: ReviewCommentReplied) => {
       pullRequest: PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
       reviewComment: partial<ReviewComment>({ value: 'IC_one' }),
     }),
-    recordReviewCommentReply: (): Task => task,
+    recordReviewCommentReply: (_by, _from, _at, note): Task => {
+      recorded.push(note.body.value);
+      return task;
+    },
   });
 
   const handler = new ReplyToReviewCommentHandler(
@@ -47,31 +58,32 @@ const replyingTo = (place: ReviewCommentReplied) => {
     }),
     partial<TaskRepository>({
       save: async (each: Task) => {
+        if (saveFails) {
+          throw new Error('version conflict');
+        }
         saved.push(each);
       },
     }),
     partial<LineMapsPort>({ findByStation: async () => null }),
     partial<ReviewCommentsPort>({
       reply: async (reply) => {
+        if (failing) {
+          throw failing;
+        }
         sent.push(reply);
         return place;
       },
     }),
     partial<ClockPort>({ now: () => new Date('2026-12-03T09:00:00.000Z') }),
+    effects,
   );
 
-  const reply = (resolve: boolean) =>
+  const reply = (resolve: boolean, body = 'Fixed in 4a1c2b0.') =>
     handler.execute(
-      new ReplyToReviewCommentCommand(
-        'run_1',
-        'runner_1',
-        'c3',
-        'Fixed in 4a1c2b0.',
-        resolve,
-      ),
+      new ReplyToReviewCommentCommand('run_1', 'runner_1', 'c3', body, resolve),
     );
 
-  return { reply, sent, saved };
+  return { reply, sent, saved, recorded };
 };
 
 describe('ReplyToReviewCommentHandler', () => {
@@ -96,5 +108,70 @@ describe('ReplyToReviewCommentHandler', () => {
     const { reply } = replyingTo('on-pull-request');
 
     await expect(reply(false)).resolves.toEqual({ unresolved: null });
+  });
+
+  it('records the reply it already posted when the first record failed, and posts nothing again', async () => {
+    const effects = new InMemoryEffects();
+    const first = replyingTo('on-pull-request', effects, null, true);
+
+    await expect(first.reply(true)).rejects.toThrow('version conflict');
+
+    const again = replyingTo('on-pull-request', effects);
+
+    const { unresolved } = await again.reply(true);
+
+    expect(unresolved).toContain('no thread to resolve');
+    expect(again.sent).toEqual([]);
+    expect(again.recorded).toEqual(['Fixed in 4a1c2b0.']);
+    expect(again.saved).toHaveLength(1);
+  });
+
+  it('records the posted reply but refuses a different one to the same comment in a run', async () => {
+    const effects = new InMemoryEffects();
+    await expect(
+      replyingTo('in-thread', effects, null, true).reply(false),
+    ).rejects.toThrow('version conflict');
+
+    const again = replyingTo('in-thread', effects);
+
+    await expect(again.reply(false, 'Fixed, really.')).rejects.toMatchObject({
+      kind: 'conflict',
+    });
+    expect(again.sent).toEqual([]);
+    expect(again.recorded).toEqual(['Fixed in 4a1c2b0.']);
+  });
+
+  it('may reply again after the host refused the reply', async () => {
+    const effects = new InMemoryEffects();
+    await expect(
+      replyingTo(
+        'in-thread',
+        effects,
+        new UpstreamError('replying', 'GitHub refused', 422),
+      ).reply(false),
+    ).rejects.toThrow('GitHub refused');
+
+    const again = replyingTo('in-thread', effects);
+
+    await expect(again.reply(false)).resolves.toEqual({ unresolved: null });
+    expect(again.sent).toHaveLength(1);
+  });
+
+  it('never replies again after GitHub sent no answer, and says the reply may be there', async () => {
+    const effects = new InMemoryEffects();
+    await expect(
+      replyingTo(
+        'in-thread',
+        effects,
+        new UpstreamError('POST /comments', 'GitHub sent no answer'),
+      ).reply(false),
+    ).rejects.toThrow('GitHub sent no answer');
+
+    const again = replyingTo('in-thread', effects);
+
+    await expect(again.reply(false)).rejects.toThrow(
+      'may already have taken effect',
+    );
+    expect(again.sent).toEqual([]);
   });
 });

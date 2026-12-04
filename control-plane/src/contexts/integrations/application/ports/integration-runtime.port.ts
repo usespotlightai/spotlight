@@ -78,6 +78,23 @@ export type ToolOutput =
   | readonly ToolOutput[]
   | { readonly [field: string]: ToolOutput };
 
+export const isToolOutput = (value: unknown): value is ToolOutput => {
+  if (
+    value === null ||
+    typeof value === 'boolean' ||
+    typeof value === 'number' ||
+    typeof value === 'string'
+  ) {
+    return true;
+  }
+
+  if (Array.isArray(value)) {
+    return value.every(isToolOutput);
+  }
+
+  return typeof value === 'object' && Object.values(value).every(isToolOutput);
+};
+
 export type PollResult =
   | {
       readonly kind: 'read';
@@ -188,6 +205,7 @@ export interface ResolvedTool {
   readonly declared: DeclaredTool;
   readonly injectedSecrets: readonly SecretName[];
   defaultFor(input: string): unknown;
+  effectKey(inputs: ToolCallInputs): string | null;
   attempt(
     inputs: ToolCallInputs,
     callAuth: CallAuth,
