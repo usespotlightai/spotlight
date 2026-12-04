@@ -8,6 +8,7 @@ import type {
 import type { Integration } from '@integrations/domain/value-objects/integration.vo';
 import type { EffectScopePort } from '@shared-kernel/application/ports/effect-scope.port';
 import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { performOnce } from '@shared-kernel/application/services/perform-once';
 import type { TaskMark } from '@work/application/contracts/happenings.contract';
 
@@ -29,6 +30,7 @@ export class PostsOnce {
     private readonly runtime: IntegrationRuntimePort,
     private readonly effects: EffectsPort,
     private readonly scope: EffectScopePort,
+    private readonly log: LoggerPort,
   ) {}
 
   async post(
@@ -37,6 +39,7 @@ export class PostsOnce {
     event: string,
     payload: PostPayload,
     callAuth: () => Promise<CallAuth>,
+    subject: string | null,
   ): Promise<readonly PostResult[]> {
     const posting = async () =>
       this.runtime.post(
@@ -54,7 +57,17 @@ export class PostsOnce {
 
     const performed = await performOnce(
       this.effects,
-      { scope, key: `post:${integration.key.value}:${event}`, request: null },
+      subject === null
+        ? {
+            scope,
+            key: null,
+            request: { post: integration.key.value, event, payload },
+          }
+        : {
+            scope,
+            key: `post:${integration.key.value}:${event}:${subject}`,
+            request: null,
+          },
       posting,
       (results) => ({
         kind: 'settles',
@@ -70,6 +83,11 @@ export class PostsOnce {
       case 'replayed':
         return [{ kind: 'posted', marks: marksOf(performed.stored) }];
       case 'may-have-taken-effect':
+        this.log.warn(
+          { scope, integration: integration.key.value, event, subject },
+          'An earlier delivery may already have posted this notice, so Spotlight posts nothing',
+        );
+
         return [];
     }
   }

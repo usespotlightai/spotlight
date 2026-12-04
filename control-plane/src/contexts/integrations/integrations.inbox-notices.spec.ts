@@ -34,6 +34,7 @@ import {
   EveryScope,
   InMemoryEffects,
 } from '@shared-kernel/application/ports/effects.fake-spec';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { IntegrationTaskViewDto } from '@work/application/dto/integration-task-view.dto';
 import type { TaskLinksPort } from '@work/application/ports/task-links.port';
@@ -185,7 +186,12 @@ const notifying = (definition = SLACK, linked = true) => {
       ofTeam: vi.fn(async () => [defined(definition)]),
     }),
     runtime,
-    new PostsOnce(runtime, new InMemoryEffects(), new EveryScope(null)),
+    new PostsOnce(
+      runtime,
+      new InMemoryEffects(),
+      new EveryScope(null),
+      partial<LoggerPort>({ warn: vi.fn() }),
+    ),
     callAuthFor(injecting().injection),
     linksOf(linked),
     { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },

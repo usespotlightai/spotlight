@@ -30,9 +30,11 @@ const replyingTo = (
   place: ReviewCommentReplied,
   effects = new InMemoryEffects(),
   failing: Error | null = null,
+  saveFails = false,
 ) => {
   const sent: ReviewCommentReply[] = [];
   const saved: Task[] = [];
+  const recorded: string[] = [];
   const task: Task = partial<Task>({
     workspaceId: WorkspaceId.of('ws_1'),
     stationId: STATION,
@@ -41,7 +43,10 @@ const replyingTo = (
       pullRequest: PullRequestUrl.of('https://github.com/acme/widgets/pull/7'),
       reviewComment: partial<ReviewComment>({ value: 'IC_one' }),
     }),
-    recordReviewCommentReply: (): Task => task,
+    recordReviewCommentReply: (_by, _from, _at, note): Task => {
+      recorded.push(note.body.value);
+      return task;
+    },
   });
 
   const handler = new ReplyToReviewCommentHandler(
@@ -53,6 +58,9 @@ const replyingTo = (
     }),
     partial<TaskRepository>({
       save: async (each: Task) => {
+        if (saveFails) {
+          throw new Error('version conflict');
+        }
         saved.push(each);
       },
     }),
@@ -75,7 +83,7 @@ const replyingTo = (
       new ReplyToReviewCommentCommand('run_1', 'runner_1', 'c3', body, resolve),
     );
 
-  return { reply, sent, saved };
+  return { reply, sent, saved, recorded };
 };
 
 describe('ReplyToReviewCommentHandler', () => {
@@ -102,21 +110,27 @@ describe('ReplyToReviewCommentHandler', () => {
     await expect(reply(false)).resolves.toEqual({ unresolved: null });
   });
 
-  it('replies once in a run, and answers a repeat with what the first reply said', async () => {
+  it('records the reply it already posted when the first record failed, and posts nothing again', async () => {
     const effects = new InMemoryEffects();
-    const first = replyingTo('on-pull-request', effects);
-    const { unresolved } = await first.reply(true);
+    const first = replyingTo('on-pull-request', effects, null, true);
+
+    await expect(first.reply(true)).rejects.toThrow('version conflict');
 
     const again = replyingTo('on-pull-request', effects);
 
-    await expect(again.reply(true)).resolves.toEqual({ unresolved });
+    const { unresolved } = await again.reply(true);
+
+    expect(unresolved).toContain('no thread to resolve');
     expect(again.sent).toEqual([]);
-    expect(again.saved).toEqual([]);
+    expect(again.recorded).toEqual(['Fixed in 4a1c2b0.']);
+    expect(again.saved).toHaveLength(1);
   });
 
-  it('refuses another reply to the same comment in a run', async () => {
+  it('records the posted reply but refuses a different one to the same comment in a run', async () => {
     const effects = new InMemoryEffects();
-    await replyingTo('in-thread', effects).reply(false);
+    await expect(
+      replyingTo('in-thread', effects, null, true).reply(false),
+    ).rejects.toThrow('version conflict');
 
     const again = replyingTo('in-thread', effects);
 
@@ -124,6 +138,7 @@ describe('ReplyToReviewCommentHandler', () => {
       kind: 'conflict',
     });
     expect(again.sent).toEqual([]);
+    expect(again.recorded).toEqual(['Fixed in 4a1c2b0.']);
   });
 
   it('may reply again after the host refused the reply', async () => {

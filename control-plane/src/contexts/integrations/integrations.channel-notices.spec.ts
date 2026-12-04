@@ -34,6 +34,7 @@ import {
   EveryScope,
   InMemoryEffects,
 } from '@shared-kernel/application/ports/effects.fake-spec';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { ChannelNoticeDto } from '@work/application/ports/channel-notices.port';
 import type { TaskLinksPort } from '@work/application/ports/task-links.port';
@@ -65,7 +66,12 @@ const channelNotices = (
     new NotifyChannel(
       defined,
       runtime,
-      new PostsOnce(runtime, new InMemoryEffects(), new EveryScope(null)),
+      new PostsOnce(
+        runtime,
+        new InMemoryEffects(),
+        new EveryScope(null),
+        partial<LoggerPort>({ warn: vi.fn() }),
+      ),
       callAuth,
       links,
       log,

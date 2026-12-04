@@ -6,7 +6,7 @@ import { rethrowAsApplicationError } from '@shared-kernel/application/errors/ret
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
 import type { EffectsPort } from '@shared-kernel/application/ports/effects.port';
-import { settlingOfError } from '@shared-kernel/application/services/perform-once';
+import { performOnce } from '@shared-kernel/application/services/perform-once';
 import type { ReplyToReviewCommentCommand } from '@work/application/commands/reply-to-review-comment.command';
 import type { ReviewCommentReplyDto } from '@work/application/dto/review-comment-reply.dto';
 import { RunWorksNoTaskError } from '@work/application/errors/run-works-no-task.error';
@@ -22,8 +22,32 @@ import { Voice } from '@work/domain/value-objects/voice.vo';
 const NO_THREAD_TO_RESOLVE =
   'the comment is on the pull request, not on a line, so it has no thread to resolve';
 
-const textOrNull = (stored: unknown): string | null =>
-  typeof stored === 'string' ? stored : null;
+interface Posted {
+  readonly replied: ReviewCommentReplied;
+  readonly body: string;
+  readonly resolve: boolean;
+}
+
+const postedOf = (stored: unknown): Posted => {
+  if (
+    typeof stored === 'object' &&
+    stored !== null &&
+    'replied' in stored &&
+    'body' in stored &&
+    'resolve' in stored &&
+    (stored.replied === 'in-thread' || stored.replied === 'on-pull-request') &&
+    typeof stored.body === 'string' &&
+    typeof stored.resolve === 'boolean'
+  ) {
+    return {
+      replied: stored.replied,
+      body: stored.body,
+      resolve: stored.resolve,
+    };
+  }
+
+  throw new Error('The stored reply to the review comment is not readable.');
+};
 
 export class ReplyToReviewCommentHandler implements CommandHandlerPort<
   ReplyToReviewCommentCommand,
@@ -56,66 +80,61 @@ export class ReplyToReviewCommentHandler implements CommandHandlerPort<
       const at = ReviewCommentHandle.of(command.handle);
       const toReply = task.reviewCommentToReplyFrom(run.runId, worked.at, at);
       const line = await this.lines.findByStation(task.stationId);
-      const effect = {
-        scope: `run:${run.runId.value}:review-comment-reply`,
-        key: ReviewCommentHandle.for(at),
-        request: { body: command.body, resolve: command.resolve },
-      };
-      const earlier = await this.effects.claim(effect);
+      const handle = ReviewCommentHandle.for(at);
+      const performed = await performOnce(
+        this.effects,
+        {
+          scope: `run:${run.runId.value}:review-comment-reply`,
+          key: handle,
+          request: { body: command.body, resolve: command.resolve },
+        },
+        () =>
+          this.reviewComments.reply({
+            workspaceId: task.workspaceId,
+            repository: toReply.repository,
+            pullRequest: toReply.pullRequest,
+            reviewComment: toReply.reviewComment.value,
+            body: command.body,
+            resolve: command.resolve,
+          }),
+        (replied) => ({
+          kind: 'settles',
+          stored: { replied, body: command.body, resolve: command.resolve },
+        }),
+      );
 
-      if (earlier.state === 'started') {
-        throw new ToolMayHaveTakenEffectError(
-          `a reply to ${ReviewCommentHandle.for(at)}`,
-        );
+      if (performed.kind === 'may-have-taken-effect') {
+        throw new ToolMayHaveTakenEffectError(`a reply to ${handle}`);
       }
 
-      if (earlier.state === 'settled') {
-        if (!earlier.sameRequest) {
-          throw new ToolAlreadyUsedError(
-            `a reply to ${ReviewCommentHandle.for(at)}`,
-            {
-              unresolved: earlier.result,
-            },
-          );
-        }
-
-        return { unresolved: textOrNull(earlier.result) };
-      }
-
-      let replied: ReviewCommentReplied;
-
-      try {
-        // Post to the host before you record the reply. Then the trail never has a reply that the pull request does not have.
-        replied = await this.reviewComments.reply({
-          workspaceId: task.workspaceId,
-          repository: toReply.repository,
-          pullRequest: toReply.pullRequest,
-          reviewComment: toReply.reviewComment.value,
-          body: command.body,
-          resolve: command.resolve,
-        });
-      } catch (error) {
-        if (settlingOfError(error).kind === 'releases') {
-          await this.effects.release(effect);
-        }
-        throw error;
-      }
+      const posted =
+        performed.kind === 'performed'
+          ? {
+              replied: performed.result,
+              body: command.body,
+              resolve: command.resolve,
+            }
+          : postedOf(performed.stored);
 
       await this.tasks.save(
         task.recordReviewCommentReply(run.runId, worked.at, at, {
           line,
-          body: TaskNoteBody.of(command.body),
+          body: TaskNoteBody.of(posted.body),
           at: this.clock.now(),
           voice: Voice.station(run.runId),
         }),
       );
 
       const unresolved =
-        command.resolve && replied === 'on-pull-request'
+        posted.resolve && posted.replied === 'on-pull-request'
           ? NO_THREAD_TO_RESOLVE
           : null;
 
-      await this.effects.settle(effect, unresolved);
+      if (performed.kind === 'replayed' && !performed.sameRequest) {
+        throw new ToolAlreadyUsedError(`a reply to ${handle}`, {
+          unresolved,
+        });
+      }
 
       return { unresolved };
     } catch (error) {

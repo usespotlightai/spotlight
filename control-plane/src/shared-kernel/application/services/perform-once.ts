@@ -23,7 +23,7 @@ const sentNothing = (error: unknown): boolean => {
   );
 };
 
-export const settlingOfError = (error: unknown): Settling =>
+const settlingOfError = (error: unknown): Settling =>
   sentNothing(error) ? { kind: 'releases' } : { kind: 'stays-started' };
 
 export type PerformedOnce<T> =

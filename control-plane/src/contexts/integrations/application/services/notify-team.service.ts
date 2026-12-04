@@ -75,6 +75,7 @@ export class NotifyTeam {
           NOTICE_RAISED,
           payload,
           () => this.callAuthResolver.of(teamId, integration),
+          `notice:${notice.id}`,
         );
 
         for (const posted of results) {

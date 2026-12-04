@@ -1353,12 +1353,13 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: PostsOnce,
-    inject: [INTEGRATION_RUNTIME, EFFECTS, EFFECT_SCOPE],
+    inject: [INTEGRATION_RUNTIME, EFFECTS, EFFECT_SCOPE, LOGGER],
     useFactory: (
       runtime: IntegrationRuntimePort,
       effects: EffectsPort,
       scope: EffectScopePort,
-    ) => new PostsOnce(runtime, effects, scope),
+      log: LoggerPort,
+    ) => new PostsOnce(runtime, effects, scope, log),
   },
 
   {

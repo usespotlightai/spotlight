@@ -62,6 +62,7 @@ export class NotifyChannel {
           event,
           payload,
           () => this.callAuthResolver.of(teamId, integration),
+          null,
         );
 
         for (const posted of results) {

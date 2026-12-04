@@ -38,11 +38,16 @@ export class NotifyTask {
     task: UnlinkedTaskView,
     event: BindableTaskEvent,
   ): Promise<readonly TaskMark[]> {
-    return this.posted(task, event, async (view) => ({
-      kind: 'task',
-      task: view,
-      ask: await this.asking(view),
-    }));
+    return this.posted(
+      task,
+      event,
+      `task:${task.taskId.value}`,
+      async (view) => ({
+        kind: 'task',
+        task: view,
+        ask: await this.asking(view),
+      }),
+    );
   }
 
   notifyRequest(
@@ -52,6 +57,7 @@ export class NotifyTask {
     return this.posted(
       task,
       INBOX_REQUEST_OPENED,
+      `inbox-request:${request.id}`,
       async (view): Promise<InboxRequestPayload> => ({
         kind: 'inbox-request',
         task: view,
@@ -75,6 +81,7 @@ export class NotifyTask {
   private async posted(
     task: UnlinkedTaskView,
     event: BindableTaskEvent | BindableInboxRequestEvent,
+    subject: string,
     payloadOf: (view: TaskView) => Promise<TaskPayload | InboxRequestPayload>,
   ): Promise<readonly TaskMark[]> {
     const teamId = task.teamId;
@@ -102,6 +109,7 @@ export class NotifyTask {
           event,
           payload,
           () => this.callAuthResolver.of(teamId, integration),
+          subject,
         );
 
         for (const posted of results) {
