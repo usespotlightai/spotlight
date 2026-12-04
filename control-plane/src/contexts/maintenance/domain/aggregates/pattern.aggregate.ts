@@ -937,6 +937,14 @@ export class Pattern extends EventRecorder {
     );
   }
 
+  // Its search's change merged, and Spotlight cannot count the pattern on each run after it, as a removed skill no run can miss: the change is watched for harm on the station's corrected runs instead.
+  get watchesStationHarm(): boolean {
+    return (
+      this.s.searchFix !== null &&
+      (this.fixRemovedUnusedSkills || !patternSignalOf(this).observable)
+    );
+  }
+
   // It went to a station search whose config change has not merged yet.
   get awaitsConfigChange(): boolean {
     return awaitsChangeIn(this.s.stage);
@@ -1820,7 +1828,7 @@ export class Pattern extends EventRecorder {
       ),
     );
 
-    // A station's corrections after an unused skill's removal say nothing of the pattern itself.
+    // A station's corrections say nothing of the pattern itself.
     const recurred =
       verdict.counts === undefined &&
       (verdict.kind === 'worse' ||
@@ -2492,8 +2500,7 @@ export class Pattern extends EventRecorder {
       this.route?.kind === 'search' &&
       this.s.searchFix !== null &&
       this.s.searchFix.verdict === null &&
-      !this.fixRemovedUnusedSkills &&
-      patternSignalOf(this).observable
+      !this.watchesStationHarm
     );
   }
 

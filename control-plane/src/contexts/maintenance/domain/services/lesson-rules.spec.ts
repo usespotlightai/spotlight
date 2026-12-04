@@ -278,8 +278,15 @@ describe('the update rules of the lessons store', () => {
       }),
     ).toMatchObject({
       finding: 'confounded',
-      note: "The station's runs were corrected 6 times in the four weeks before the merge and 1 after (worse).",
+      note: 'Corrected runs at the station: 6 in the four weeks before the merge and 1 after (worse).',
     });
+    expect(
+      beforeAfterEvidence(PR, {
+        ...verdict,
+        kind: 'inconclusive',
+        counts: 'station-corrections',
+      }),
+    ).toBeNull();
     expect(recurrenceEvidence(PR, MERGED)).toEqual(
       expect.objectContaining({ source: 'recurrence', finding: 'no-effect' }),
     );

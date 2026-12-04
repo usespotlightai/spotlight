@@ -1384,7 +1384,7 @@ describe('following maintenance through', () => {
         }),
         partial<CorrectionRepository>({
           ofTask: async () => [],
-          countAtStation: async () => corrected.shift() ?? 0,
+          correctedRunsAtStation: async () => corrected.shift() ?? 0,
         }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
@@ -1994,49 +1994,166 @@ describe('following maintenance through', () => {
           expect(saved[saved.length - 1]?.searchFix?.before).toBeUndefined();
         });
 
-        it('stays unmeasured when its signal cannot be read on a run', async () => {
+        it('watches the station’s corrected runs instead when its signal cannot be read on a run (DOP-44)', async () => {
           const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
           const { service, saved, windows } = following({
             patterns: [searchedUsage(null)],
             progress: merged(),
             now: due,
+            runs: [300, 300],
+            stationCorrections: [6, 5],
           });
 
           await service.processDue();
 
-          expect(windows).toEqual([]);
-          expect(saved[saved.length - 1]?.searchFix?.verdict?.kind).toBe(
-            'unmeasured',
-          );
+          expect(windows).toEqual([before, { from: MERGED_AT, to: due }]);
+          expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
+            kind: 'inconclusive',
+            before: { count: 6, runs: 300 },
+            after: { count: 5, runs: 300 },
+            counts: 'station-corrections',
+          });
         });
       });
 
-      it('leaves an unused skill’s removal to the window end', async () => {
-        const vouched = aSearchedPattern('pattern_unused_early', FIXED_AT)
-          .canaryConcluded({
-            pullRequest: URL,
-            verdict: 'helped',
-            confidence: 'medium',
-            at: MERGED_AT,
-            from: 'unused-removal',
+      describe('a change whose pattern Spotlight cannot count per run, as a removed skill (DOP-44)', () => {
+        const unused = () =>
+          Pattern.ofFinding({
+            id: PatternId.of('pattern_unused_skill'),
+            workspaceId: WorkspaceId.of('ws_1'),
+            teamId: TeamId.of('team_1'),
+            lineId: LineId.of('line_1'),
+            finding: UsageFinding.of({
+              detector: 'unused-skill',
+              stationId: StationId.of('station_build'),
+              subject: 'deploy-runbook',
+              summary: 'Spec runs never load the deploy-runbook skill',
+              proposal: 'Remove the deploy-runbook skill',
+              measure: {
+                value: 40,
+                threshold: 20,
+                unit: 'runs',
+                currency: null,
+              },
+              runs: 40,
+              tasks: 30,
+              from: new Date(FIXED_AT.getTime() - DAY_MS),
+              to: FIXED_AT,
+              agentFingerprint: null,
+              facts: [],
+              examples: [],
+              namedTasks: [],
+            }),
+            now: FIXED_AT,
+            surfaces: true,
           })
-          .configChangeMerged({
-            pullRequest: URL,
-            files: null,
-            mergedAt: MERGED_AT,
+            .filed({ kind: 'search' }, FIXED_AT)
+            .configChangeMerged({
+              pullRequest: URL,
+              files: null,
+              mergedAt: MERGED_AT,
+            });
+
+        it('suggests a revert as soon as the station’s runs are clearly corrected more often, though a person merged it', async () => {
+          const pattern = unused();
+
+          expect(pattern.watchesStationHarm).toBe(true);
+          expect(pattern.canaryVerdict).toBeNull();
+
+          const { service, saved, windows } = following({
+            patterns: [pattern],
+            progress: merged(),
+            now: NOW,
+            runs: [100, 30, 40],
+            stationCorrections: [3, 30],
           });
-        const { service, saved, windows } = following({
-          patterns: [vouched],
-          progress: merged(),
-          now: NOW,
-          runs: [700, 700, 700],
-          stationCorrections: [3, 300],
+
+          await service.processDue();
+
+          expect(windows).toEqual([
+            {
+              from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
+              to: MERGED_AT,
+            },
+            {
+              from: MERGED_AT,
+              to: new Date(NOW.getTime() - CORRECTION_LAG_MS),
+            },
+            {
+              from: new Date(MERGED_AT.getTime() - CORRECTION_LAG_MS),
+              to: NOW,
+            },
+          ]);
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict).toMatchObject({
+            kind: 'worse',
+            before: { count: 3, runs: 100 },
+            after: { count: 30, runs: 40 },
+            counts: 'station-corrections',
+            afterDays: 10,
+          });
+          expect(judged?.pullEvents()).toContainEqual(
+            expect.objectContaining({
+              kind: 'pattern.change-worse',
+              counts: 'station-corrections',
+              afterDays: 10,
+            }),
+          );
         });
 
-        await service.processDue();
+        it('says nothing early of fewer corrections, since they are no evidence the change helped', async () => {
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: NOW,
+            runs: [700, 700, 700],
+            stationCorrections: [300, 3],
+          });
 
-        expect(windows).toEqual([]);
-        expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('waits while the corrections after cannot yet tell a rise from noise', async () => {
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: NOW,
+            runs: [100, 15, 19],
+            stationCorrections: [3, 19],
+          });
+
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('closes the watch at the window end when the runs show no harm', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: due,
+            runs: [700, 700],
+            stationCorrections: [3, 5],
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict).toMatchObject({
+            kind: 'inconclusive',
+            counts: 'station-corrections',
+          });
+          expect(judged?.state).toBe('fixing');
+          expect(judged?.pullEvents()).not.toContainEqual(
+            expect.objectContaining({ kind: 'pattern.change-worse' }),
+          );
+        });
       });
     });
 

@@ -15,6 +15,12 @@ export interface CorrectionRepository {
   find(ids: readonly CorrectionId[]): Promise<Correction[]>;
   // Counts only the corrections for which Correction.faultsItsRun holds.
   countAtStation(stationId: string, from: Date, to: Date): Promise<number>;
+  // The runs those corrections fault, each once.
+  correctedRunsAtStation(
+    stationId: string,
+    from: Date,
+    to: Date,
+  ): Promise<number>;
   add(correction: Correction): Promise<void>;
   save(correction: Correction): Promise<void>;
   ofLine(lineId: LineId): Promise<Correction[]>;

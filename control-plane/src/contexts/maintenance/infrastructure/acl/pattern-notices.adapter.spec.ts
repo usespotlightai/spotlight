@@ -258,7 +258,7 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
-  it('words the revert suggestion on the station’s corrections for a change that only removed unused skills (DOP-16)', async () => {
+  it('words the revert suggestion on the station’s corrected runs for a change whose pattern Spotlight cannot count per run (DOP-16, DOP-44)', async () => {
     const created: NoticeOf[] = [];
 
     await new PatternNotices(
@@ -278,7 +278,7 @@ describe('the notice of a surfaced pattern', () => {
     });
 
     expect(created[0]?.points[0]).toBe(
-      "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.",
+      "Corrected runs at the station: 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs in the 28 days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.",
     );
   });
 
