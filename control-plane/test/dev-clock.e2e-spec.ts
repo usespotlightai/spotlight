@@ -26,6 +26,7 @@ interface Reading {
   readonly now: string;
   readonly aheadMs: number;
   readonly swept?: string[];
+  readonly failed?: string[];
 }
 
 describe('dev clock', () => {
@@ -159,6 +160,7 @@ describe('dev clock', () => {
     expect(bodyOf<Reading>(moved).swept).toEqual(
       expect.arrayContaining(['OutboxRetentionWorker.tick']),
     );
+    expect(bodyOf<Reading>(moved).failed).toEqual([]);
   });
 
   it('goes back on real time once deleted', async () => {

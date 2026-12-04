@@ -23,6 +23,7 @@ interface DevClockReading {
   readonly aheadMs: number;
   readonly aheadDays: number;
   readonly swept?: string[];
+  readonly failed?: string[];
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -56,9 +57,12 @@ export class AdminDevClockController {
     }
 
     await clock.advance(step);
-    const swept = body?.sweep === false ? [] : await this.sweeps.runAll();
+    const sweeps =
+      body?.sweep === false
+        ? { swept: [], failed: [] }
+        : await this.sweeps.runAll();
 
-    return { ...this.readingOf(clock), swept };
+    return { ...this.readingOf(clock), ...sweeps };
   }
 
   @Delete()

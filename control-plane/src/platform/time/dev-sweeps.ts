@@ -24,14 +24,16 @@ export class DevSweeps {
     @Inject(LOGGER) private readonly logger: LoggerPort,
   ) {}
 
-  async runAll(): Promise<string[]> {
+  async runAll(): Promise<{ swept: string[]; failed: string[] }> {
     const ran: string[] = [];
+    const failed: string[] = [];
 
     for (const sweep of this.sweeps()) {
       try {
         await sweep.run();
         ran.push(sweep.name);
       } catch (error) {
+        failed.push(sweep.name);
         this.logger.error(
           { err: error, sweep: sweep.name },
           'Dev sweep failed',
@@ -39,7 +41,7 @@ export class DevSweeps {
       }
     }
 
-    return ran;
+    return { swept: ran, failed };
   }
 
   private sweeps(): Sweep[] {
