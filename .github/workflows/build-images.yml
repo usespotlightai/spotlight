@@ -1,0 +1,368 @@
+name: Build Images
+
+run-name: "Build images from ${{ inputs.ref }}${{ inputs.deploy_to_staging && ' and deploy to staging' || '' }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ref to build (branch, tag or SHA)."
+        required: true
+        default: develop
+        type: string
+      deploy_to_staging:
+        description: "Deploy the images to staging when they are built. The ref must be on develop."
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+# Every build that is not a release moves the canary tags, so those builds run
+# one at a time. A release (vX.Y.Z) gets a group of its own, because a pending
+# run replaces the pending run of its group.
+concurrency:
+  group: build-images-${{ startsWith(inputs.ref, 'v') && inputs.ref || 'canary' }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  COMMIT_TAG: '^[0-9a-f]{12}$'
+  TRIVY_VERSION: "0.75.0"
+  BLOCK_ON_CRITICAL: "true"
+
+jobs:
+  version:
+    name: resolve the version
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+      channel: ${{ steps.version.outputs.channel }}
+    steps:
+      - name: Resolve the commit and the image tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ inputs.ref }}
+          DEPLOY_TO_STAGING: ${{ inputs.deploy_to_staging }}
+        run: |
+          commit=$(gh api "repos/${REPO}/commits/${REF}" --jq .sha)
+          echo "commit=${commit}" >> "${GITHUB_OUTPUT}"
+          if [ "${DEPLOY_TO_STAGING}" = true ]; then
+            status=$(gh api "repos/${REPO}/compare/develop...${commit}" --jq .status)
+            case "${status}" in
+              identical|behind) ;;
+              *)
+                echo "::error::${REF} (${commit}) is not on develop (${status}). Staging deploys develop builds only."
+                exit 1
+                ;;
+            esac
+          fi
+          if ! printf '%s' "${REF}" | grep -qE "${COMMIT_TAG}" \
+            && gh api "repos/${REPO}/git/ref/tags/${REF}" >/dev/null 2>&1; then
+            if ! printf '%s' "${REF}" | grep -qE '^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'; then
+              echo "::error::Tag ${REF} is not usable as an image tag. Use only letters, digits, dot, dash and underscore."
+              exit 1
+            fi
+            echo "tag=${REF}" >> "${GITHUB_OUTPUT}"
+            echo "release=true" >> "${GITHUB_OUTPUT}"
+            echo "channel=latest" >> "${GITHUB_OUTPUT}"
+          else
+            echo "tag=${commit:0:12}" >> "${GITHUB_OUTPUT}"
+            echo "release=false" >> "${GITHUB_OUTPUT}"
+            echo "channel=canary" >> "${GITHUB_OUTPUT}"
+          fi
+
+  # Each image builds once per platform on a native runner and pushes by
+  # digest. The publish job joins the digests into one tagged image.
+  build:
+    name: ${{ matrix.image }} ${{ matrix.platform }}
+    needs: version
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: spotlight-control-plane
+            dockerfile: .docker/control-plane/Dockerfile
+            target: runtime
+            platform: linux/amd64
+          - image: spotlight-control-plane-migrate
+            dockerfile: .docker/control-plane/Dockerfile
+            target: migrate
+            platform: linux/amd64
+          - image: spotlight-web
+            dockerfile: .docker/web/Dockerfile
+            target: runtime
+            platform: linux/amd64
+          - image: spotlight-runner
+            dockerfile: .docker/runner/Dockerfile
+            target: runner
+            platform: linux/amd64
+          - image: spotlight-runner
+            dockerfile: .docker/runner/Dockerfile
+            target: runner
+            platform: linux/arm64
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push the image by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            SPOTLIGHT_VERSION=${{ needs.version.outputs.tag }}
+            SENTRY_ORG=usespotlightai
+            SENTRY_PROJECT=web
+          # An empty secret makes BuildKit warn.
+          secrets: ${{ matrix.image == 'spotlight-web' && secrets.SENTRY_AUTH_TOKEN != '' && format('sentry_auth_token={0}', secrets.SENTRY_AUTH_TOKEN) || '' }}
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.platform }}
+          provenance: mode=max
+          sbom: true
+          labels: |
+            org.opencontainers.image.version=${{ needs.version.outputs.tag }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p digests
+          printf '%s' "${DIGEST}" > "digests/${PLATFORM//\//-}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest--${{ matrix.image }}--${{ strategy.job-index }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: ${{ matrix.image }}
+    needs: [version, build]
+    # One image's failed build must not stop the other images.
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: spotlight-control-plane
+            platforms: 1
+          - image: spotlight-control-plane-migrate
+            platforms: 1
+          - image: spotlight-web
+            platforms: 1
+          - image: spotlight-runner
+            platforms: 2
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+
+    steps:
+      - name: Name the image
+        run: echo "IMAGE=${REGISTRY}/${{ github.repository_owner }}/${{ matrix.image }}" >> "${GITHUB_ENV}"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest--${{ matrix.image }}--*
+          path: digests
+          merge-multiple: true
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag the image ${{ needs.version.outputs.tag }}
+        id: image
+        env:
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          count=$(find digests -type f | wc -l)
+          if [ "${count}" -ne "${PLATFORMS}" ]; then
+            echo "::error::${{ matrix.image }} has ${count} of ${PLATFORMS} platform builds. See the build jobs."
+            exit 1
+          fi
+          sources=()
+          for file in digests/*; do sources+=("${IMAGE}@$(cat "${file}")"); done
+          docker buildx imagetools create --tag "${IMAGE}:${TAG}" "${sources[@]}"
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+
+      - name: Scan the image for fixable critical vulnerabilities
+        env:
+          IMAGE: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
+        run: |
+          curl -sSfL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | tar -xz trivy
+          ./trivy image --no-progress --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format table "${IMAGE}"
+          if ! ./trivy image --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --quiet "${IMAGE}" >/dev/null; then
+            if [ "${BLOCK_ON_CRITICAL}" = "true" ]; then
+              echo "::error::${{ matrix.image }} has a critical vulnerability with a fix. It is not tagged ${CHANNEL}."
+              exit 1
+            fi
+            echo "::warning::${{ matrix.image }} has a critical vulnerability with a fix. See the scan above."
+          fi
+
+      - uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign the image
+        run: cosign sign --yes "${IMAGE}@${{ steps.image.outputs.digest }}"
+
+      - name: Tag the image ${{ needs.version.outputs.channel }}
+        run: docker buildx imagetools create --tag "${IMAGE}:${CHANNEL}" "${IMAGE}@${{ steps.image.outputs.digest }}"
+
+      - name: Publish the job summary
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          {
+            echo "### ${{ matrix.image }}"
+            echo
+            echo "\`${IMAGE}:${TAG}\`"
+            echo
+            echo "Also tagged \`${CHANNEL}\`."
+            if [ "${{ matrix.image }}" = "spotlight-runner" ] && [ "${{ needs.version.outputs.release }}" = "true" ]; then
+              echo "User runner images build \`FROM\` a release, and a host with no release pinned pulls it."
+            elif [ "${{ matrix.image }}" = "spotlight-runner" ]; then
+              echo "Build user runner images for staging with \`--build-arg BASE=${IMAGE}:canary\`."
+            fi
+            echo
+            echo "Built from \`${REF}\` (${{ needs.version.outputs.commit }})."
+            if [ "${{ needs.version.outputs.release }}" = "true" ]; then
+              echo "Release build."
+            else
+              echo "Staging build."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  binaries:
+    name: spotlight binaries
+    needs: version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: data-plane/go.mod
+          cache-dependency-path: data-plane/go.sum
+
+      - name: Cross-compile
+        working-directory: data-plane
+        env:
+          CGO_ENABLED: "0"
+          VERSION: ${{ needs.version.outputs.tag }}
+        run: |
+          mkdir -p "${GITHUB_WORKSPACE}/dist"
+          for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
+            os="${target%-*}"; arch="${target#*-}"
+            out="${GITHUB_WORKSPACE}/dist/spotlight-${target}"
+            GOOS="$os" GOARCH="$arch" go build -ldflags "-X main.version=${VERSION}" -o "$out" ./cmd/spotlight
+            sha256sum "$out" | cut -d' ' -f1 > "$out.sha256"
+          done
+
+      - name: Publish to the releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          RELEASE: ${{ needs.version.outputs.release }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            name="$TAG"
+            if ! gh release view "$name" --repo "$REPO" >/dev/null 2>&1; then
+              gh release create "$name" --repo "$REPO" --title "$name" --generate-notes --draft
+            fi
+          else
+            name=canary
+            notes="Build of ${COMMIT} for staging. This is not a release."
+            if gh release view "$name" --repo "$REPO" >/dev/null 2>&1; then
+              gh api --method PATCH "repos/${REPO}/git/refs/tags/${name}" -f sha="$COMMIT" -F force=true >/dev/null
+              gh release edit "$name" --repo "$REPO" --notes "$notes"
+            else
+              gh release create "$name" --repo "$REPO" --title "$name" \
+                --target "$COMMIT" --prerelease --latest=false --notes "$notes"
+            fi
+          fi
+          gh release upload "$name" dist/* --repo "$REPO" --clobber
+          if [ "$RELEASE" = "true" ]; then
+            gh release edit "$name" --repo "$REPO" --draft=false
+          fi
+
+          {
+            echo "### spotlight binaries"
+            echo
+            echo "Published to \`${name}\`, built as \`${TAG}\`."
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+  deploy:
+    name: start the staging deploy
+    needs: [version, publish, binaries]
+    if: inputs.deploy_to_staging && needs.publish.result == 'success' && needs.binaries.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate an infrastructure repository token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.INFRA_APP_ID }}
+          private-key: ${{ secrets.INFRA_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: infrastructure
+
+      - name: Start Deploy
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          gh workflow run deploy.yml \
+            --repo "${{ github.repository_owner }}/infrastructure" \
+            --ref main \
+            -f environment=staging \
+            -f image_tag="${TAG}"
+
+          {
+            echo "### ${TAG}"
+            echo
+            echo "Requested a staging deploy in ${{ github.repository_owner }}/infrastructure."
+          } >> "${GITHUB_STEP_SUMMARY}"
