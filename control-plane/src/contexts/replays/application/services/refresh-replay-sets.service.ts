@@ -86,6 +86,31 @@ export class RefreshReplaySets implements PendingJobsPort {
     return this.refresh(setId, null, patternTasks);
   }
 
+  // Whether a refresh of the set, once free, could bring in a run of one of the pattern's tasks.
+  async ranPatternTasks(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+  ): Promise<boolean> {
+    const set = await this.sets.find(setId);
+
+    return (
+      set !== null &&
+      (await this.patternRunsOf(set, patternTasks)).some((each) =>
+        patternTasks.some((task) => each.taskId?.equals(task) === true),
+      )
+    );
+  }
+
+  private async patternRunsOf(set: ReplaySet, patternTasks: readonly TaskId[]) {
+    return patternTasks.length === 0
+      ? []
+      : this.trialableRuns.recentAt(
+          set.workspaceId,
+          set.station.stationId,
+          PATTERN_TASKS_PICKED_FROM,
+        );
+  }
+
   /**
    * The entries whose pinned reference no longer gives the judge a change.
    * One pinned as the reference `referencesOf` just resolved is known to
@@ -125,14 +150,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const patternRuns =
-      patternTasks.length === 0
-        ? []
-        : await this.trialableRuns.recentAt(
-            seen.workspaceId,
-            seen.station.stationId,
-            PATTERN_TASKS_PICKED_FROM,
-          );
+    const patternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
       ...seen.runs,
       ...recent.map((each) => each.runId),

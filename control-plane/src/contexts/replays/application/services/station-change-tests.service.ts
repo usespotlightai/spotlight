@@ -855,7 +855,7 @@ export class StationChangeTests {
       : null;
   }
 
-  // A set in use takes no pattern tasks in. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
+  // A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
   private async refreshed(
     setId: ReplaySetId,
     patternTasks: readonly TaskId[],
@@ -870,7 +870,9 @@ export class StationChangeTests {
     const holder = await this.usage.holderOf(setId);
 
     if (holder) {
-      return { kind: 'held', holder };
+      return (await this.refreshing.ranPatternTasks(setId, patternTasks))
+        ? { kind: 'held', holder }
+        : { kind: 'not-refreshed' };
     }
 
     return (await this.refreshing.refreshBefore(setId, patternTasks))

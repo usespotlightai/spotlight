@@ -65,6 +65,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -809,10 +810,23 @@ describe('StationChangeTests', () => {
       }),
     };
 
-    it('is refused as in use, naming the search, while an earlier search’s replay still holds the set', async () => {
-      await memory.replayRepository.add(
+    const heldByEarlier = () =>
+      memory.replayRepository.add(
         aReplay({ searchId: SearchId.of('search_earlier') }),
       );
+
+    it('is refused as in use, naming the search, while an earlier search’s replay still holds the set', async () => {
+      await heldByEarlier();
+      suppliers.trialableRuns.recent = [
+        {
+          runId: RunId.of('run_of_pattern'),
+          taskId: TaskId.of('task_unreplayed'),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        },
+      ];
       unchanged();
 
       expect(await asked(patternAsk)).toEqual({
@@ -820,6 +834,16 @@ describe('StationChangeTests', () => {
         code: 'replay-set-in-use',
         reason:
           'The replay set of the station is still in use by search search_earlier, so it cannot take in the pattern’s tasks yet. Once the search lets go of the set, a line that searches by itself asks for the search again; otherwise, file the pattern again then.',
+      });
+    });
+
+    it('is refused as unreplayable while the set is held when none of its tasks ran at the station', async () => {
+      await heldByEarlier();
+      unchanged();
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'pattern-tasks-unreplayable',
       });
     });
 
