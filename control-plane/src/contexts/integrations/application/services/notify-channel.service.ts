@@ -5,6 +5,7 @@ import type {
   IntegrationRuntimePort,
 } from '@integrations/application/ports/integration-runtime.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import type { PostsOnce } from '@integrations/application/services/posts-once.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -26,6 +27,7 @@ export class NotifyChannel {
   constructor(
     private readonly defined: DefinedIntegrationsPort,
     private readonly runtime: IntegrationRuntimePort,
+    private readonly posts: PostsOnce,
     private readonly callAuthResolver: CallAuthResolver,
     private readonly links: InboxLinksPort,
     private readonly log: LoggerPort,
@@ -54,12 +56,12 @@ export class NotifyChannel {
 
     for (const integration of posting) {
       try {
-        const results = await this.runtime.post(
+        const results = await this.posts.post(
           definitions,
           integration,
           event,
           payload,
-          await this.callAuthResolver.of(teamId, integration),
+          () => this.callAuthResolver.of(teamId, integration),
         );
 
         for (const posted of results) {

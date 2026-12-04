@@ -66,6 +66,7 @@ export class IntegrationTools implements IntegrationToolResolver {
             ? PersonRuleMapper.toRule(found.personRule)
             : null,
           defaultFor: (input) => found.defaultFor(input.name),
+          effectKey: (inputs) => found.effectKey(inputs.values),
           call: async (inputs) => {
             await this.works.stillOn(attempt, runnerId);
             return found.call(inputs.values);

@@ -701,6 +701,13 @@
       "when": 1796349837472,
       "tag": "20261204020357_dop_1_maintenance_file_default_new",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796389653942,
+      "tag": "20261204130733_effects_ledger",
+      "breakpoints": true
     }
   ]
 }

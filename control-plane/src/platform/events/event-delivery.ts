@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
 import { idsOf } from '@platform/events/event-ids';
 import { EventOutbox } from '@platform/events/event-outbox';
@@ -140,6 +141,7 @@ export class EventDelivery {
     private readonly causes: CauseCarrier,
     @Inject(ERROR_REPORTS) private readonly reports: ErrorReportsPort,
     @Inject(TELEMETRY) private readonly telemetry: TelemetryPort,
+    private readonly effectScope: AsyncLocalEffectScope,
   ) {}
 
   // Works the due deliveries of the lane, but only those that this instance hears: a subscriber it registers, and a kind that subscriber hears. During a deploy, an instance never settles a delivery that only a newer instance can handle. A delivery that no instance hears stays as it is, and retention deletes it once it has been untouched for the retention age.
@@ -657,9 +659,13 @@ export class EventDelivery {
       },
       () =>
         this.causes.runWith(due.cause, async () => {
-          const raised = await subscriber.handle(
-            this.outbox.decode(due.payload),
-            { id: due.eventId, recordedAt: due.recordedAt },
+          const raised = await this.effectScope.within(
+            `event:${due.eventId}:${due.subscriber}`,
+            () =>
+              subscriber.handle(this.outbox.decode(due.payload), {
+                id: due.eventId,
+                recordedAt: due.recordedAt,
+              }),
           );
 
           return then(raised);

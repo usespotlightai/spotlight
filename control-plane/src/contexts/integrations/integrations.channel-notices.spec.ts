@@ -5,6 +5,7 @@ import type { Credentials } from '@integrations/application/ports/integration-ru
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import { NotifyChannel } from '@integrations/application/services/notify-channel.service';
+import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { ChannelNotices } from '@integrations/infrastructure/acl/channel-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
 import { IntegrationReader } from '@integrations/infrastructure/integrations/integration.reader';
@@ -29,6 +30,10 @@ import {
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { ChannelNoticeDto } from '@work/application/ports/channel-notices.port';
 import type { TaskLinksPort } from '@work/application/ports/task-links.port';
@@ -47,8 +52,25 @@ const taskLinks: TaskLinksPort = {
     `https://app.example/w/${slug}/inbox/notices/${noticeId}`,
 };
 
-const channelNotices = (...args: ConstructorParameters<typeof NotifyChannel>) =>
-  new ChannelNotices(new NotifyChannel(...args));
+type NotifyChannelArgs = ConstructorParameters<typeof NotifyChannel>;
+
+const channelNotices = (
+  defined: NotifyChannelArgs[0],
+  runtime: NotifyChannelArgs[1],
+  callAuth: NotifyChannelArgs[3],
+  links: NotifyChannelArgs[4],
+  log: NotifyChannelArgs[5],
+) =>
+  new ChannelNotices(
+    new NotifyChannel(
+      defined,
+      runtime,
+      new PostsOnce(runtime, new InMemoryEffects(), new EveryScope(null)),
+      callAuth,
+      links,
+      log,
+    ),
+  );
 
 const expressions = new CelExpressionEngine();
 

@@ -4,6 +4,7 @@ import type { DefinedIntegrationsPort } from '@integrations/application/ports/de
 import { noFiles } from '@integrations/application/ports/notice-file-reader.fake-spec';
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
 import { NotifyTeam } from '@integrations/application/services/notify-team.service';
+import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { TaskNotices } from '@integrations/infrastructure/acl/task-notices.adapter';
 import { TeamNotices } from '@integrations/infrastructure/acl/team-notices.adapter';
 import { CompiledIntegrationRuntime } from '@integrations/infrastructure/integrations/compiled-integration.runtime';
@@ -29,6 +30,10 @@ import {
   injecting,
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import type { IntegrationTaskViewDto } from '@work/application/dto/integration-task-view.dto';
 import type { TaskLinksPort } from '@work/application/ports/task-links.port';
@@ -174,11 +179,13 @@ const notifying = (definition = SLACK, linked = true) => {
     }),
   );
   const warn = vi.fn();
+  const runtime = runtimeWith({ run });
   const args = [
     partial<DefinedIntegrationsPort>({
       ofTeam: vi.fn(async () => [defined(definition)]),
     }),
-    runtimeWith({ run }),
+    runtime,
+    new PostsOnce(runtime, new InMemoryEffects(), new EveryScope(null)),
     callAuthFor(injecting().injection),
     linksOf(linked),
     { warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },

@@ -5,6 +5,7 @@ import { DrizzleOidcTrustUsage } from '@identity/infrastructure/persistence/driz
 import { configurationChange } from '@identity/infrastructure/persistence/drizzle/schemas/configuration-change.schema';
 import { DrizzleSignupSurveys } from '@identity/infrastructure/persistence/drizzle/signup-surveys';
 import { identityProjections } from '@identity/presentation/events/identity.projections';
+import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
 import {
   EventDelivery,
@@ -199,6 +200,7 @@ const outboxWith = (
     causation,
     reports,
     new OtelTelemetry(),
+    new AsyncLocalEffectScope(),
   );
 
   return { outbox, delivery, reports };
@@ -685,6 +687,7 @@ describe('the rows the event outbox keeps', () => {
       causation,
       { report: vi.fn() },
       new OtelTelemetry(),
+      new AsyncLocalEffectScope(),
     );
     const stateOf = async (eventId: string) =>
       (
@@ -741,6 +744,7 @@ describe('the rows the event outbox keeps', () => {
       causation,
       { report: vi.fn() },
       new OtelTelemetry(),
+      new AsyncLocalEffectScope(),
     );
     const dead = async () =>
       (
@@ -816,6 +820,7 @@ describe('the rows the event outbox keeps', () => {
       causation,
       { report: vi.fn() },
       new OtelTelemetry(),
+      new AsyncLocalEffectScope(),
     );
     let queuedUncommitted = () => undefined as void;
     const uncommitted = new Promise<void>((resolve) => {
@@ -1006,6 +1011,7 @@ describe('the lanes of event delivery', () => {
         causation,
         { report: vi.fn() },
         new OtelTelemetry(),
+        new AsyncLocalEffectScope(),
       );
     const older = new EventSubscribers();
     older.register([subscribing('test.older', ['bell.newer'], async () => [])]);
@@ -1078,6 +1084,7 @@ describe('the lanes of event delivery', () => {
       causation,
       { report: vi.fn() },
       new OtelTelemetry(),
+      new AsyncLocalEffectScope(),
     );
 
   it('leaves a new kind of an existing subscriber to the instance that hears it', async () => {

@@ -90,6 +90,7 @@ export class RunCatalog {
           missing: null,
           personRule: null,
           defaultFor: () => undefined,
+          effectKey: () => null,
           call: async (inputs) => {
             const answer = await this.catalog.call({
               workspaceId: context.workspaceId,

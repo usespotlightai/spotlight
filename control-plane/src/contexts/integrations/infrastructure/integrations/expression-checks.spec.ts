@@ -449,6 +449,9 @@ describe('the positions an expression is written at', () => {
       { by: 'tool', variables: ['inputs', 'task'] },
       { by: 'lookup', variables: ['inputs'] },
     ]);
+    expect(listed('integration.tools[*].idempotency')?.calls).toEqual([
+      { by: 'tool', variables: ['inputs', 'task'] },
+    ]);
     expect(listed('integration.tools[*].inputs[*].default')?.calls).toEqual([]);
   });
 
@@ -634,6 +637,7 @@ describe('the positions an expression is written at', () => {
           description: 'Everything at once',
           inputs: { k: { default: NOPE } },
           output: NOPE,
+          idempotency: NOPE,
         },
       },
       on: {

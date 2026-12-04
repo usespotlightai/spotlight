@@ -39,6 +39,7 @@ export interface PersonRuleDto {
 export interface ToolCallFailureDto {
   readonly blocked: boolean;
   readonly reason: string;
+  readonly mayHaveTakenEffect: boolean;
 }
 
 export type ToolCallResultDto =
@@ -51,6 +52,7 @@ export interface IntegrationTool {
   readonly missing: ConnectionMissingDto | null;
   readonly personRule: PersonRuleDto | null;
   defaultFor(input: string): unknown;
+  effectKey(inputs: ToolInputValues): string | null;
   call(inputs: ToolInputValues): Promise<ToolCallResultDto>;
 }
 

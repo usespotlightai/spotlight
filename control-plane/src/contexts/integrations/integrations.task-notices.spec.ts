@@ -9,6 +9,7 @@ import { noFiles } from '@integrations/application/ports/notice-file-reader.fake
 import type { OAuth2ClientsPort } from '@integrations/application/ports/oauth2-clients.port';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
 import { NotifyTask } from '@integrations/application/services/notify-task.service';
+import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { AccessToken } from '@integrations/domain/value-objects/access-token.vo';
 import { ConnectionOwner } from '@integrations/domain/value-objects/connection-owner.vo';
 import { TaskNotices } from '@integrations/infrastructure/acl/task-notices.adapter';
@@ -38,6 +39,10 @@ import {
 } from '@integrations/integrations.secrets.fake-spec';
 import { CelExpressionEngine } from '@platform/expressions/cel-expression.engine';
 import type { SecretInjectionPort } from '@secrets/application/ports/secret-injection.port';
+import {
+  EveryScope,
+  InMemoryEffects,
+} from '@shared-kernel/application/ports/effects.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
@@ -60,8 +65,25 @@ const taskLinks: TaskLinksPort = {
     `https://app.example/w/${slug}/inbox/notices/${noticeId}`,
 };
 
-const taskNotices = (...args: ConstructorParameters<typeof NotifyTask>) =>
-  new TaskNotices(new NotifyTask(...args));
+type NotifyTaskArgs = ConstructorParameters<typeof NotifyTask>;
+
+const taskNotices = (
+  defined: NotifyTaskArgs[0],
+  runtime: NotifyTaskArgs[1],
+  callAuth: NotifyTaskArgs[3],
+  links: NotifyTaskArgs[4],
+  log: NotifyTaskArgs[5],
+) =>
+  new TaskNotices(
+    new NotifyTask(
+      defined,
+      runtime,
+      new PostsOnce(runtime, new InMemoryEffects(), new EveryScope(null)),
+      callAuth,
+      links,
+      log,
+    ),
+  );
 
 const expressions = new CelExpressionEngine();
 

@@ -1,3 +1,4 @@
+import { GitHubUnansweredError } from '@github/application/errors/github-unanswered.error';
 import {
   REPOSITORY_ACCESS,
   type RepositoryAccessPort,
@@ -177,19 +178,20 @@ export class GitHubReviewComments implements ReviewCommentsPort {
     token: string,
   ): Promise<void> {
     const at = numbered(reply.pullRequest.value);
-    const response = await fetch(
-      `${API}/repos/${reply.repository.owner}/${reply.repository.name}/issues/${at}/comments`,
-      {
-        method: 'POST',
-        headers: this.headers(token),
-        body: JSON.stringify({ body: reply.body }),
-      },
-    );
+    const path = `/repos/${reply.repository.owner}/${reply.repository.name}/issues/${at}/comments`;
+    const response = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: this.headers(token),
+      body: JSON.stringify({ body: reply.body }),
+    }).catch((error: unknown) => {
+      throw new GitHubUnansweredError(`POST ${path}`, error);
+    });
 
     if (!response.ok) {
       throw new UpstreamError(
         'replying to a review comment',
         `GitHub answered ${response.status}`,
+        response.status,
       );
     }
   }
@@ -203,6 +205,8 @@ export class GitHubReviewComments implements ReviewCommentsPort {
       method: 'POST',
       headers: this.headers(token),
       body: JSON.stringify({ query, variables }),
+    }).catch((error: unknown) => {
+      throw new GitHubUnansweredError('POST /graphql', error);
     });
 
     const answered = GRAPHQL_ANSWER.parse(await response.json());
@@ -214,6 +218,7 @@ export class GitHubReviewComments implements ReviewCommentsPort {
       throw new UpstreamError(
         'replying to a review comment',
         answered.errors?.[0]?.message ?? `GitHub answered ${response.status}`,
+        response.status,
       );
     }
 

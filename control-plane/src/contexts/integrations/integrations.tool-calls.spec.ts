@@ -641,6 +641,49 @@ describe('IntegrationToolCalls', () => {
     expect(resolved.defaultFor('issue')).toBe('ENG-12');
   });
 
+  it('tells one call from another by the inputs, where the tool names nothing else', async () => {
+    const resolved = await resolvedTool(using().resolving('linear.comment'));
+
+    expect(resolved.effectKey({ issue: 'ENG-12', body: 'Fixed.' })).toBeNull();
+  });
+
+  it('tells one call from another by what its idempotency names', async () => {
+    const resolved = await resolvedTool(
+      using(undefined, {
+        file: LINEAR.replace(
+          `    output: '\${{ capture.url }}'`,
+          `    output: '\${{ capture.url }}'\n    idempotency: '\${{ inputs.issue + ":" + task.station }}'`,
+        ),
+      }).resolving('linear.comment'),
+    );
+
+    expect(resolved.effectKey({ issue: 'ENG-12', body: 'Fixed.' })).toBe(
+      'ENG-12:Implementation',
+    );
+  });
+
+  it('says whether a failed call may have taken effect', async () => {
+    const answered = using({
+      ok: false,
+      status: 400,
+      response: { errors: [{ message: 'Entity not found' }] },
+      capture: {},
+    });
+    const unanswered = using({
+      ok: false,
+      status: 502,
+      response: 'Bad gateway',
+      capture: {},
+    });
+
+    await expect(answered.comment({ body: 'x' })).rejects.toMatchObject({
+      failure: { mayHaveTakenEffect: false },
+    });
+    await expect(unanswered.comment({ body: 'x' })).rejects.toMatchObject({
+      failure: { mayHaveTakenEffect: true },
+    });
+  });
+
   it('says what error the service answered with', async () => {
     const { comment } = using({
       ok: false,

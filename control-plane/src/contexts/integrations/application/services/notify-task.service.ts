@@ -11,6 +11,7 @@ import type {
 } from '@integrations/application/ports/tasks-for-hooks.port';
 import { askText } from '@integrations/application/rendering/task-notice-text';
 import type { CallAuthResolver } from '@integrations/application/services/call-auth-resolver.service';
+import type { PostsOnce } from '@integrations/application/services/posts-once.service';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { BindableInboxRequestEvent } from '@work/application/contracts/bindable-inbox-request-events.contract';
 import type { BindableTaskEvent } from '@work/application/contracts/bindable-task-events.contract';
@@ -27,6 +28,7 @@ export class NotifyTask {
   constructor(
     private readonly defined: DefinedIntegrationsPort,
     private readonly runtime: IntegrationRuntimePort,
+    private readonly posts: PostsOnce,
     private readonly callAuthResolver: CallAuthResolver,
     private readonly links: InboxLinksPort,
     private readonly log: LoggerPort,
@@ -94,12 +96,12 @@ export class NotifyTask {
 
     for (const integration of posting) {
       try {
-        const results = await this.runtime.post(
+        const results = await this.posts.post(
           definitions,
           integration,
           event,
           payload,
-          await this.callAuthResolver.of(teamId, integration),
+          () => this.callAuthResolver.of(teamId, integration),
         );
 
         for (const posted of results) {
