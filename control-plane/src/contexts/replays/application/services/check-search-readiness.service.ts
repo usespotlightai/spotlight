@@ -31,6 +31,7 @@ import {
 import {
   HeldOutSplit,
   type SplitRefusal,
+  splitTasksIn,
 } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -53,6 +54,7 @@ export type SearchReadiness =
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
       readonly shortfall: CeilingShortfall | null;
+      readonly setTasks: number | null;
     }
   | {
       readonly kind: 'go';
@@ -175,6 +177,10 @@ export class CheckSearchReadiness {
       return {
         ...verdict,
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
+        setTasks:
+          verdict.reason === 'set-too-small'
+            ? this.splitTasksOf(set, aim)
+            : null,
         claimFlips:
           verdict.warning?.kind === 'judge-unstable' && health.judge
             ? await this.healths.claimFlipsIn(health.judge.replayId)
@@ -189,6 +195,7 @@ export class CheckSearchReadiness {
         warning: null,
         claimFlips: [],
         shortfall: null,
+        setTasks: split === 'too-small' ? this.splitTasksOf(set, aim) : null,
       };
     }
 
@@ -200,6 +207,7 @@ export class CheckSearchReadiness {
         warning: null,
         claimFlips: [],
         shortfall: null,
+        setTasks: null,
       };
     }
 
@@ -214,6 +222,10 @@ export class CheckSearchReadiness {
       objective,
       split,
     };
+  }
+
+  private splitTasksOf(set: ReplaySet, aim: PatternAim | null): number {
+    return splitTasksIn(aim ? aim.splitOf(set.entries) : set.entries);
   }
 
   private splitOf(

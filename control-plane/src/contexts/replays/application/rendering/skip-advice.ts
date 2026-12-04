@@ -25,7 +25,7 @@ export const SKIP_ADVICE: Readonly<
   ],
   'replay-uncalibrated': [
     'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice.',
-    'Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
+    'Please let more tasks be accepted at this station while its replay set has fewer than a calibration needs. Once it has enough, start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
   ],
   'control-underpowered': [
     'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
@@ -39,4 +39,11 @@ export const SKIP_ADVICE: Readonly<
     'The check of the station gives a different result when it runs twice on the same change.',
     'Please fix the check of the station.',
   ],
+};
+
+// What helps a replay set with too few tasks: only more accepted work at the station.
+export const moreAcceptedTasks = (has: number, needs: number): string => {
+  const more = Math.max(1, needs - has);
+
+  return `let ${more} more ${more === 1 ? 'task' : 'tasks'} be accepted at this station`;
 };

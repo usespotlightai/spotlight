@@ -92,11 +92,12 @@ describe('calibrationGateOf', () => {
         pairedTasks: 6,
         minTasks: 10,
         tasks: 30,
+        measured: true,
       },
     });
     expect(calibrationGateOf(statusOf(null, null), REFUSING, 8)).toMatchObject({
       kind: 'refused',
-      warning: { kind: 'replay-uncalibrated', tasks: 8 },
+      warning: { kind: 'replay-uncalibrated', tasks: 8, measured: false },
     });
   });
 

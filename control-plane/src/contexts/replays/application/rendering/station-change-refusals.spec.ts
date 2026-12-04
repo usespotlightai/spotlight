@@ -129,6 +129,7 @@ describe('stationChangeRefusalReason', () => {
       pairedTasks: 6,
       minTasks: 10,
       tasks: 30,
+      measured: false,
     };
 
     expect(
@@ -143,5 +144,41 @@ describe('stationChangeRefusalReason', () => {
         warning: { ...warning, tasks: 8 },
       }),
     ).toContain('The replay set has 8 tasks;');
+  });
+
+  it('asks for accepted tasks, not a calibration, while the replay set is too small (DOP-29)', () => {
+    const warning = {
+      kind: 'replay-uncalibrated' as const,
+      pairedTasks: 0,
+      minTasks: 10,
+      tasks: 7,
+      measured: false,
+    };
+
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning,
+      }),
+    ).toBe(
+      'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice. The replay set has 7 tasks; Spotlight needs at least 10 replayed twice. Let 3 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+    );
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning: { ...warning, pairedTasks: 7, measured: true },
+      }),
+    ).toContain(
+      'Let 3 more tasks be accepted at this station, then start a calibration of the station: the last one replayed 7 tasks twice.',
+    );
+  });
+
+  it('says how many tasks the set has and how many more must be accepted when it is too small to split', () => {
+    expect(
+      stationChangeRefusalReason('set-too-small', NEXT_MONTH, { setTasks: 3 }),
+    ).toBe(
+      'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Let 2 more tasks be accepted at this station. Once the set has 5, searches can start again.',
+    );
+    expect(stationChangeRefusalReason('set-too-small', NEXT_MONTH)).toBe(
+      'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please let more tasks be accepted at this station.',
+    );
   });
 });
