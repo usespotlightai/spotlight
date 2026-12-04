@@ -1,7 +1,7 @@
 import { ReplyBox } from '@/components/features/review/ReplyBox';
 import { ReviewCommentItem } from '@/components/features/review/ReviewCommentItem';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
-import { Logo } from '@/components/shared/icons';
+import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { useDraftReviewComment } from '@/hooks/api/useDraftReviewComment';
 import { nonEmpty } from '@/lib/non-empty';
 import { fileCommentsOf } from '@/lib/review';
@@ -37,10 +37,7 @@ export function FileThread({
         {(nonEmpty(note) || comments.length > 0) && (
           <ol className="flex flex-col">
             {nonEmpty(note) && (
-              <ThreadEntry
-                avatar={<Logo className="size-5 rounded" aria-hidden />}
-                author="Spotlight"
-              >
+              <ThreadEntry avatar={<SpotlightAvatar />} author="Spotlight">
                 <p className="whitespace-pre-wrap break-words text-foreground text-sm leading-5">
                   {note}
                 </p>
