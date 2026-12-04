@@ -93,7 +93,7 @@ func TestSaysWhenSpotlightTakesNoFurtherResult(t *testing.T) {
 
 	status, body := postTo(t, server, protocol.AgentAPISubmitPath, server.Token(), passed)
 
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "accepted another result already") {
+	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "took another result already or failed") {
 		t.Errorf("status = %d: %s", status, body)
 	}
 }

@@ -570,7 +570,7 @@ export class Run extends EventRecorder {
   }
 
   /** Whether the run restores the working copy of its key but may archive none for a later run. */
-  get restoresOnly(): boolean {
+  get restoreOnly(): boolean {
     return this.workingCopyKey !== null && !this.policy.actsBeyondItself;
   }
 

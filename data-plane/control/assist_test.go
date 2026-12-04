@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -102,6 +103,21 @@ func TestSubmitAssistResultStopsSendingOnceItsContextEnds(t *testing.T) {
 	}
 }
 
+func TestSubmitAssistResultSendsNoResultAgainWhenTheCertificateIsRefused(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tries++ }))
+	t.Cleanup(server.Close)
+	client, err := control.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`)); err == nil || tries != 0 {
+		t.Errorf("got %v after %d tries", err, tries)
+	}
+}
+
 func TestSubmitAssistResultSendsNoRejectedResultAgain(t *testing.T) {
 	control.ResendAtOnce(t)
 	tries := 0
@@ -147,7 +163,7 @@ func TestSubmitAssistResultSaysWhenSpotlightTakesNoFurtherResult(t *testing.T) {
 	if !errors.As(err, &rejection) {
 		t.Fatalf("got %v", err)
 	}
-	if message, ok := rejection.ClientErrorMessage(); !ok || message != "this run is no assist session, or Spotlight accepted another result already" {
+	if message, ok := rejection.ClientErrorMessage(); !ok || message != "this run is no assist session, or its session took another result already or failed" {
 		t.Errorf("rejected with %q, %v", message, ok)
 	}
 }

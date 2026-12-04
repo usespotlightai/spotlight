@@ -597,11 +597,11 @@ describe('Run', () => {
     });
 
     it('only restores a working copy it may archive none of for a later run, as when it acts only on itself', () => {
-      expect(working(orderedFor.isolated(), {}).restoresOnly).toBe(true);
-      expect(working(orderedFor.holdingTurn('task_1'), {}).restoresOnly).toBe(
+      expect(working(orderedFor.isolated(), {}).restoreOnly).toBe(true);
+      expect(working(orderedFor.holdingTurn('task_1'), {}).restoreOnly).toBe(
         false,
       );
-      expect(working(orderedFor.spec(), {}).restoresOnly).toBe(false);
+      expect(working(orderedFor.spec(), {}).restoreOnly).toBe(false);
     });
 
     describe('when the store of its hosts has another base', () => {

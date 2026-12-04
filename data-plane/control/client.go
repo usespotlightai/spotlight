@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -414,7 +415,7 @@ func (c *Client) SubmitAssistResult(
 	if err := c.doAgainWhenUnreachable(ctx, http.MethodPost, path, protocol.AssistSubmission{Result: result}, &out); err != nil {
 		var rejection *ResponseError
 		if errors.As(err, &rejection) && rejection.Message == "" && rejection.Status == http.StatusConflict {
-			rejection.Message = "this run is no assist session, or Spotlight accepted another result already"
+			rejection.Message = "this run is no assist session, or its session took another result already or failed"
 		}
 		return nil, fmt.Errorf("submit the result: %w", err)
 	}
@@ -889,7 +890,12 @@ func unreachable(ctx context.Context, err error) bool {
 	}
 
 	var transport *url.Error
-	return errors.As(err, &transport)
+	if !errors.As(err, &transport) {
+		return false
+	}
+
+	var network net.Error
+	return errors.As(transport.Err, &network) || errors.Is(transport.Err, io.EOF) || errors.Is(transport.Err, io.ErrUnexpectedEOF)
 }
 
 func (c *Client) Request(ctx context.Context, method, path string, in, out any) (int, error) {

@@ -110,11 +110,11 @@ func TestSubmitTakesOneJSONValue(t *testing.T) {
 }
 
 func TestSubmitCarriesWhySpotlightTakesNoResult(t *testing.T) {
-	submitter(t, 422, "this run is no assist session, or Spotlight accepted another result already\n")
+	submitter(t, 422, "this run is no assist session, or its session took another result already or failed\n")
 
 	err := run([]string{"submit", "-"}, strings.NewReader(`{}`), new(bytes.Buffer))
 
-	if err == nil || err.Error() != "this run is no assist session, or Spotlight accepted another result already" {
+	if err == nil || err.Error() != "this run is no assist session, or its session took another result already or failed" {
 		t.Errorf("got %v", err)
 	}
 }
