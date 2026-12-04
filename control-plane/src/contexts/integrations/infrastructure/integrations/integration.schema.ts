@@ -281,6 +281,7 @@ const toolSchema = z.object({
     )
     .default({}),
   output: expression.optional(),
+  idempotency: expression.optional(),
   readOnly: z.boolean().optional(),
   enabledOnMark: z
     .string()

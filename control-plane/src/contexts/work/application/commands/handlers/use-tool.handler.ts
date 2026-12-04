@@ -2,10 +2,20 @@ import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import type {
+  EffectRecord,
+  EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import {
+  performOnce,
+  type Settling,
+} from '@shared-kernel/application/services/perform-once';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import type { UseToolCommand } from '@work/application/commands/use-tool.command';
 import type { ToolAnswerDto } from '@work/application/dto/tool-answer.dto';
+import { ToolAlreadyUsedError } from '@work/application/errors/tool-already-used.error';
+import { ToolMayHaveTakenEffectError } from '@work/application/errors/tool-may-have-taken-effect.error';
 import { ToolActingAsMapper } from '@work/application/mappers/tool-acting-as.mapper';
 import type { ToolCallResultDto } from '@work/application/ports/integration-tool-calls.port';
 import type {
@@ -37,6 +47,16 @@ import type { ToolActingAs } from '@work/domain/value-objects/tool-acting-as.vo'
 import type { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { ToolOutput } from '@work/domain/value-objects/tool-output.vo';
 
+const settlingOf = (result: ToolCallResultDto): Settling => {
+  if (result.outcome === 'answered') {
+    return { kind: 'settles', stored: result.output };
+  }
+
+  return result.failure.mayHaveTakenEffect
+    ? { kind: 'stays-started' }
+    : { kind: 'releases' };
+};
+
 export class UseToolHandler implements CommandHandlerPort<
   UseToolCommand,
   ToolAnswerDto
@@ -49,6 +69,7 @@ export class UseToolHandler implements CommandHandlerPort<
     private readonly ids: IdGeneratorPort,
     private readonly uses: ToolUsesPort,
     private readonly clock: ClockPort,
+    private readonly effects: EffectsPort,
   ) {}
 
   async execute(command: UseToolCommand): Promise<ToolAnswerDto> {
@@ -115,6 +136,21 @@ export class UseToolHandler implements CommandHandlerPort<
       const accepted = declared.accept(rest, (input) =>
         resolved.defaultFor(input),
       );
+      const effect = declared.readOnly
+        ? null
+        : {
+            scope: `run:${run.runId.value}:tool:${tool.value}`,
+            key: resolved.effectKey(accepted),
+            request: accepted.values,
+          };
+      const earlier = effect
+        ? await this.effects.find(effect)
+        : ({ state: 'none' } as const);
+
+      if (earlier.state !== 'none') {
+        return this.answeredBefore(tool, earlier, resolved.actingAs);
+      }
+
       const cleared = await work.clearFor(
         declared,
         declared.callWith(accepted),
@@ -160,7 +196,35 @@ export class UseToolHandler implements CommandHandlerPort<
       let result: ToolCallResultDto;
 
       try {
-        result = await resolved.call(inputs);
+        const performed = effect
+          ? await performOnce(
+              this.effects,
+              effect,
+              () => resolved.call(inputs),
+              settlingOf,
+            )
+          : ({
+              kind: 'performed',
+              result: await resolved.call(inputs),
+            } as const);
+
+        if (performed.kind !== 'performed') {
+          await cleared.returned();
+
+          return this.answeredBefore(
+            tool,
+            performed.kind === 'replayed'
+              ? {
+                  state: 'settled',
+                  result: performed.stored,
+                  sameRequest: performed.sameRequest,
+                }
+              : { state: 'started' },
+            resolved.actingAs,
+          );
+        }
+
+        result = performed.result;
       } catch (error) {
         await cleared.returned();
 
@@ -212,6 +276,25 @@ export class UseToolHandler implements CommandHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private answeredBefore(
+    tool: Tool,
+    earlier: Exclude<EffectRecord, { state: 'none' }>,
+    actingAs: ToolActingAs | null,
+  ): ToolAnswerDto {
+    if (earlier.state === 'started') {
+      throw new ToolMayHaveTakenEffectError(tool.value);
+    }
+
+    if (!earlier.sameRequest) {
+      throw new ToolAlreadyUsedError(tool.value, earlier.result);
+    }
+
+    return {
+      output: earlier.result,
+      actingAs: actingAs ? ToolActingAsMapper.toDto(actingAs) : null,
+    };
   }
 
   private taskViewOf(run: LeasedRunFacts): Promise<TaskViewDto | null> {

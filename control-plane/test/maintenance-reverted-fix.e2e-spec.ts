@@ -325,7 +325,7 @@ beforeEach(async () => {
     installationId: String(installation),
     version: 1,
   });
-  const build = { id: StationId.of(randomUUID()), name: 'Build' };
+  const build = { id: StationId.of(randomUUID()), name: 'Build', prompt: null };
   work.lineId = team.line.id;
   work.stationId = build.id;
   lines.maintained = {

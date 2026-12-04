@@ -39,6 +39,7 @@ export class BuiltInTools {
           missing: null,
           personRule: null,
           defaultFor: () => undefined,
+          effectKey: () => (built.oncePerRun ? 'once-per-run' : null),
           call: async (inputs) => ({
             outcome: 'answered',
             output: await use.call(context, inputs),

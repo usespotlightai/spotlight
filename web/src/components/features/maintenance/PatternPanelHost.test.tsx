@@ -56,6 +56,7 @@ const pattern = (
   handBack: null,
   fixProofs: [],
   dismissedUntil: null,
+  dismissedReason: null,
   route: null,
   filesTo: 'task',
   stationIds: ['station_build'],

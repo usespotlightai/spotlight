@@ -19,7 +19,9 @@ export class DismissPatternHandler implements CommandHandlerPort<
     try {
       const { viewer, pattern } = await this.seen.seen(command);
 
-      await this.patterns.save(pattern.dismissed(viewer.by, this.clock.now()));
+      await this.patterns.save(
+        pattern.dismissed(viewer.by, this.clock.now(), command.reason),
+      );
     } catch (error) {
       rethrowAsApplicationError(error);
     }

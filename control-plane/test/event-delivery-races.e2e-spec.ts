@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 
+import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
 import { CauseCarrier } from '@platform/events/cause-carrier';
 import {
   EventDelivery,
@@ -278,6 +279,7 @@ const deliveryFor = (): EventDelivery =>
     causes,
     reports,
     telemetry,
+    new AsyncLocalEffectScope(),
   );
 
 const worked = (): Promise<number> =>

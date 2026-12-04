@@ -314,6 +314,7 @@ interface ToolIR {
   readonly name: string;
   readonly inputs: readonly ToolInputIR[];
   readonly output: Expression | null;
+  readonly idempotency: Expression | null;
 }
 
 interface ApiSpecIR {
@@ -1334,6 +1335,15 @@ export const compileIntegration = (
             placed.to('output').adding({
               inputs: inputsOf.get(tool.action) ?? {},
               calls: calledByALookup.has(name) ? ['tool', 'lookup'] : ['tool'],
+            }),
+          )
+        : null,
+      idempotency: nonEmpty(tool.idempotency)
+        ? compiler.expression(
+            tool.idempotency,
+            placed.to('idempotency').adding({
+              inputs: inputsOf.get(tool.action) ?? {},
+              calls: ['tool'],
             }),
           )
         : null,

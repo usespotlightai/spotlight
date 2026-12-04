@@ -1,3 +1,7 @@
+import {
+  type ConfigCause,
+  configCauseTextOf,
+} from '@maintenance/domain/value-objects/config-cause';
 import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import {
@@ -8,13 +12,14 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 // A part of the station config that the evidence of a usage pattern names: then the config, not the code, causes it.
 export interface NamedConfigElement {
-  readonly kind: 'tool' | 'skill' | 'spotlight-command';
+  readonly kind: 'tool' | 'skill' | 'spotlight-command' | ConfigCause['kind'];
   readonly name: string;
 }
 
 interface Named {
   readonly detector: UsageDetector;
   readonly subject: string | null;
+  readonly configCause?: ConfigCause | null;
 }
 
 const SKILL_TOOL = 'Skill';
@@ -73,7 +78,11 @@ const callOf = (
 export const namedConfigElementOf = (
   finding: Named,
 ): NamedConfigElement | null => {
-  const { detector, subject } = finding;
+  const { detector, subject, configCause } = finding;
+
+  if (configCause) {
+    return { kind: configCause.kind, name: configCauseTextOf(configCause) };
+  }
 
   if (USAGE_DETECTOR_RULES[detector].subject !== 'tool' || subject === null) {
     return null;
@@ -111,13 +120,13 @@ export const namedConfigElementOf = (
     : null;
 };
 
-// The types a pattern of the detector can have: its own, and the station config when its evidence can name a part of it.
+// The types a pattern of the detector can have: its own, and the station config when its evidence can name a part of it or its cause there.
 export const usagePatternTypesOf = (
   detector: UsageDetector,
 ): readonly PatternType[] => {
-  const { type, subject } = USAGE_DETECTOR_RULES[detector];
+  const { type } = USAGE_DETECTOR_RULES[detector];
 
-  return type === 'codebase' && subject === 'tool' ? [type, 'station'] : [type];
+  return type === 'codebase' ? [type, 'station'] : [type];
 };
 
 // A usage pattern whose evidence names a part of the station config is about that config, whatever its detector usually finds.

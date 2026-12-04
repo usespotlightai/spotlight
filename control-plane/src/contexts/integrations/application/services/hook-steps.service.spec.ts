@@ -45,6 +45,7 @@ import { ProvidedTool } from '@integrations/domain/value-objects/provided-tool.v
 import { RunAttemptRef } from '@integrations/domain/value-objects/run-attempt-ref.vo';
 import { ToolBacking } from '@integrations/domain/value-objects/tool-backing.vo';
 import { ToolName } from '@integrations/domain/value-objects/tool-name.vo';
+import { InMemoryEffects } from '@shared-kernel/application/ports/effects.fake-spec';
 import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { InputSchema } from '@shared-kernel/domain/value-objects/input-schema.vo';
@@ -129,7 +130,12 @@ const resolvedTool = (
   {
     approval = null,
     actsAs = ActsAs.team(),
-  }: { approval?: { because: string } | null; actsAs?: ActsAs } = {},
+    readOnly = false,
+  }: {
+    approval?: { because: string } | null;
+    actsAs?: ActsAs;
+    readOnly?: boolean;
+  } = {},
 ): ResolvedTool =>
   partial<ResolvedTool>({
     integration: Integration.of({
@@ -139,7 +145,7 @@ const resolvedTool = (
       actsAs,
     }),
     provided: ProvidedTool.of({
-      readOnly: false,
+      readOnly,
       integration: IntegrationKey.of('slack'),
       name: 'post-message',
       description: 'Post',
@@ -167,6 +173,7 @@ const TIMED_OUT: CallAttempt = {
 const setUp = (
   written: WrittenStep | null,
   resolved: ResolvedTool | null = null,
+  effects = new InMemoryEffects(),
 ) => {
   const runtime = runtimeOf([HOOK]);
   if (written) {
@@ -244,7 +251,9 @@ const setUp = (
       new UnmeteredCalls(partial<TelemetryPort>({ count, measure }), logger()),
       clock,
       logger(),
+      effects,
     ),
+    effects,
   };
 };
 
@@ -353,6 +362,111 @@ describe('HookSteps', () => {
           reason: 'could not be written: no such key: missing',
         },
       });
+    });
+  });
+
+  describe('calling a tool once in a firing', () => {
+    const OUTPUT = { ok: true, ts: '1700.2' };
+    const answering = () =>
+      resolvedTool(async () => ({
+        kind: 'answered',
+        output: OUTPUT,
+        usage: null,
+      }));
+
+    it('answers a step taken again with what its call answered, and calls nothing', async () => {
+      const effects = new InMemoryEffects();
+      await setUp(CALL, answering(), effects).steps.take(request('notify'));
+      const again = answering();
+
+      const stepResult = await setUp(CALL, again, effects).steps.take(
+        request('notify'),
+      );
+
+      expect(again.attempt).not.toHaveBeenCalled();
+      expect(stepResult.outcome).toEqual({
+        name: HookStepName.of('notify'),
+        status: 'done',
+        output: OUTPUT,
+      });
+    });
+
+    it('does not call again after a call that timed out, and says it may already have taken effect', async () => {
+      const effects = new InMemoryEffects();
+      await setUp(
+        CALL,
+        resolvedTool(async () => TIMED_OUT),
+        effects,
+      ).steps.take(request('notify'));
+      const again = answering();
+
+      const stepResult = await setUp(CALL, again, effects).steps.take(
+        request('notify'),
+      );
+
+      expect(again.attempt).not.toHaveBeenCalled();
+      expect(stepResult.outcome).toMatchObject({
+        status: 'failed',
+        code: 'tool-failed',
+        reason: expect.stringContaining(
+          'may already have taken effect',
+        ) as unknown,
+      });
+    });
+
+    it('calls again after the service refused the call', async () => {
+      const effects = new InMemoryEffects();
+      await setUp(
+        CALL,
+        resolvedTool(async () => ({
+          kind: 'failed',
+          fact: {
+            kind: 'upstream',
+            status: 422,
+            transient: false,
+            reason: 'invalid_blocks',
+          },
+          usage: null,
+        })),
+        effects,
+      ).steps.take(request('notify'));
+      const again = answering();
+
+      await setUp(CALL, again, effects).steps.take(request('notify'));
+
+      expect(again.attempt).toHaveBeenCalledTimes(1);
+    });
+
+    it('calls a read-only tool each time', async () => {
+      const effects = new InMemoryEffects();
+      const reading = () =>
+        resolvedTool(
+          async () => ({ kind: 'answered', output: OUTPUT, usage: null }),
+          { readOnly: true },
+        );
+      await setUp(CALL, reading(), effects).steps.take(request('notify'));
+      const again = reading();
+
+      await setUp(CALL, again, effects).steps.take(request('notify'));
+
+      expect(again.attempt).toHaveBeenCalledTimes(1);
+      expect(effects.rows.size).toBe(0);
+    });
+
+    it('calls each time where no firing holds the step', async () => {
+      const effects = new InMemoryEffects();
+      const unfired = { ...INSTANCE, firing: null };
+      await setUp(CALL, answering(), effects).steps.take(
+        request('notify', { instance: unfired }),
+      );
+      const again = answering();
+
+      await setUp(CALL, again, effects).steps.take(
+        request('notify', { instance: unfired }),
+      );
+
+      expect(again.attempt).toHaveBeenCalledTimes(1);
+      expect(effects.rows.size).toBe(0);
     });
   });
 

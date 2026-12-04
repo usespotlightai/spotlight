@@ -5,7 +5,7 @@ import { QuestionAnswerForm } from '@/components/features/changes/QuestionAnswer
 import { QuestionVerdict } from '@/components/features/changes/QuestionVerdict';
 import { ReviewerAvatar } from '@/components/features/review/ReviewerAvatar';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
-import { Logo } from '@/components/shared/icons';
+import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { SignInPrompt } from '@/components/shared/SignInPrompt';
 import { Tag } from '@/components/shared/Tag';
 import { useMe } from '@/hooks/useMe';
@@ -60,7 +60,7 @@ export function LayerQuestionThread({
     >
       <ol className="flex flex-col">
         <ThreadEntry
-          avatar={<Logo className="size-5 rounded" aria-hidden />}
+          avatar={<SpotlightAvatar />}
           author="Spotlight"
           meta={<Tag size="compact">Question</Tag>}
         >
@@ -90,7 +90,7 @@ export function LayerQuestionThread({
         {answered?.outdated === true && (
           <ThreadEntry
             first={false}
-            avatar={<Logo className="size-5 rounded" aria-hidden />}
+            avatar={<SpotlightAvatar />}
             author="Spotlight"
             meta={<Tag size="compact">Changed</Tag>}
           >
@@ -103,7 +103,7 @@ export function LayerQuestionThread({
         {current && (
           <ThreadEntry
             first={false}
-            avatar={<Logo className="size-5 rounded" aria-hidden />}
+            avatar={<SpotlightAvatar />}
             author="Spotlight"
             meta={<GradeOf answer={current} />}
           >

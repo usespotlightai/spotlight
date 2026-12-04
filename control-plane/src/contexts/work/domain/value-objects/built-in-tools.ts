@@ -14,6 +14,7 @@ export interface BuiltInTool {
   readonly worksOn: readonly ToolWorksOn[];
   readonly skill: SkillKey | null;
   readonly declared: DeclaredTool;
+  readonly oncePerRun?: true;
 }
 
 export const PULL_REQUEST = Tool.of('pull-request');
@@ -150,6 +151,7 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
   {
     worksOn: ['task'],
     skill: REVIEWING_PULL_REQUESTS,
+    oncePerRun: true,
     declared: DeclaredTool.of({
       tool: REVIEW,
       readOnly: false,

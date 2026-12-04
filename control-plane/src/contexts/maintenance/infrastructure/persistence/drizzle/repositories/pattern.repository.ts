@@ -161,6 +161,7 @@ const columnsOf = (written: Pattern) => {
     dismissedBy: written.dismissal?.by?.value ?? null,
     dismissedAt: written.dismissal?.at ?? null,
     dismissedUntil: written.dismissal?.until ?? null,
+    dismissedReason: written.dismissal?.reason ?? null,
     filedCount: written.history.filed,
     mergedCount: written.history.merged,
     closedCount: written.history.closed,

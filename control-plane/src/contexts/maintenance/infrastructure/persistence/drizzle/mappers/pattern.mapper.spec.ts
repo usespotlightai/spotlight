@@ -72,6 +72,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   dismissedBy: null,
   dismissedAt: null,
   dismissedUntil: null,
+  dismissedReason: null,
   checkCommand: null,
   checkedAt: null,
   checkResults: null,

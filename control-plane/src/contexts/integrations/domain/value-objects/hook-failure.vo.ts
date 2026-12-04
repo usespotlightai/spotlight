@@ -5,6 +5,7 @@ import {
 import { DELIVERING } from '@integrations/domain/services/delivery-retry';
 import type { HookKey } from '@integrations/domain/value-objects/hook-key.vo';
 import type { HookStepName } from '@integrations/domain/value-objects/hook-step-name.vo';
+import { mayHaveActed } from '@shared-kernel/domain/services/may-have-acted';
 import { Retry } from '@shared-kernel/domain/value-objects/retry.vo';
 
 export const HOOK_FAILURES = {
@@ -40,6 +41,18 @@ export type CallFailureFact =
   | { readonly kind: 'blocked'; readonly reason: string }
   | { readonly kind: 'over-outbound-limit'; readonly perSecond: number }
   | { readonly kind: 'unknown'; readonly reason: string };
+
+export const mayHaveTakenEffect = (fact: CallFailureFact): boolean => {
+  switch (fact.kind) {
+    case 'blocked':
+    case 'over-outbound-limit':
+      return false;
+    case 'unknown':
+      return true;
+    case 'upstream':
+      return mayHaveActed(fact.status);
+  }
+};
 
 export class HookFailure {
   private constructor(
@@ -121,6 +134,13 @@ export class HookFailure {
     return HookFailure.of(
       'broken',
       'belongs to a hook that no longer reads as it was written',
+    );
+  }
+
+  static notCalledAgain(): HookFailure {
+    return HookFailure.of(
+      'tool-failed',
+      'started before and Spotlight did not learn how it ended, so it was not called again. It may already have taken effect',
     );
   }
 

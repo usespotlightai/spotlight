@@ -8,6 +8,10 @@ contextBridge.exposeInMainWorld('spotlightDesktop', {
   setBadge: (count: number) => ipcRenderer.send('spotlight:badge', count),
   show: () => ipcRenderer.send('spotlight:show'),
   authorize: (url: string) => ipcRenderer.send('spotlight:authorize', url),
+  ...(process.argv.includes('--spotlight-browser-sign-in') && {
+    signIn: (callbackURL: string) =>
+      ipcRenderer.send('spotlight:sign-in', callbackURL),
+  }),
   openWindow: (path: string) => ipcRenderer.send('spotlight:open-window', path),
   setTheme: (theme: string) => ipcRenderer.send('spotlight:theme', theme),
   close: () => ipcRenderer.send('spotlight:close'),

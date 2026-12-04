@@ -87,9 +87,17 @@ const MERGED_NOW = {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
+const BUILD = {
+  id: StationId.of('station_build'),
+  name: 'Implementation',
+  prompt: null,
+};
 
-const REVIEW = { id: StationId.of('station_review'), name: 'Review' };
+const REVIEW = {
+  id: StationId.of('station_review'),
+  name: 'Review',
+  prompt: null,
+};
 
 const LINE: MaintainedLine = {
   id: LineId.of('line_1'),
@@ -1402,6 +1410,29 @@ describe('detecting checks that fail after hand-over', () => {
     });
   });
 
+  it('adds a station pattern when the station prompt tells the agents not to run the check (DOP-27)', async () => {
+    const patterns = new Patterns();
+
+    await detection({
+      patterns,
+      runs: {},
+      line: {
+        ...LINE,
+        stations: [
+          {
+            ...BUILD,
+            prompt: 'Do not run the station check before you hand over.',
+          },
+        ],
+      },
+      failed: { station_build: three() },
+    }).sweep();
+
+    expect(checkPatterns(patterns).map((each) => each.type)).toEqual([
+      'station',
+    ]);
+  });
+
   it('reports a checks read cut at its cap, naming the line, the station and the cap', async () => {
     const reported: unknown[] = [];
 
@@ -2481,6 +2512,32 @@ describe('detecting retry loops', () => {
       { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
       { after: new Date(NOW.getTime() - 14 * DAY_MS), until: NOW, runs: 2_000 },
     ]);
+  });
+
+  it('adds a station pattern, saying why, when the station prompt asks the agents to repeat the call (DOP-26)', async () => {
+    const patterns = new Patterns();
+    const asked =
+      'After each edit, run `npm test` three times to rule out flaky tests.';
+
+    await detection({
+      patterns,
+      runs: {},
+      line: {
+        ...LINE,
+        stations: [{ ...BUILD, prompt: `Implement the task.\n\n${asked}` }],
+      },
+      toolLoops: {
+        station_build: loopsOn(['task_a', 'task_b', 'task_c'], (i) => 10 + i),
+      },
+    }).sweep();
+
+    const [found] = loopPatterns(patterns);
+    expect(found.type).toBe('station');
+    expect(
+      found.evidence.source === 'usage'
+        ? found.evidence.finding.configCause
+        : null,
+    ).toEqual({ kind: 'prompt', quote: asked });
   });
 
   it('reports a station with too many unread attempts as unread for both digest detectors, from one read, and measures nothing there', async () => {

@@ -203,6 +203,7 @@ import { NotifyTask } from '@integrations/application/services/notify-task.servi
 import { NotifyTeam } from '@integrations/application/services/notify-team.service';
 import { OAuth2ClientResolution } from '@integrations/application/services/oauth2-client-resolution.service';
 import { PersonToolRules } from '@integrations/application/services/person-tool-rules.service';
+import { PostsOnce } from '@integrations/application/services/posts-once.service';
 import { ProcessDueDeliveries } from '@integrations/application/services/process-due-deliveries.service';
 import { ProcessDuePolls } from '@integrations/application/services/process-due-polls.service';
 import { ProvidedTools } from '@integrations/application/services/provided-tools.service';
@@ -384,6 +385,14 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import {
+  EFFECT_SCOPE,
+  type EffectScopePort,
+} from '@shared-kernel/application/ports/effect-scope.port';
+import {
+  EFFECTS,
+  type EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
 import { ID_GENERATOR } from '@shared-kernel/application/ports/id-generator.port';
 import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
 import { IDEMPOTENT_LOOKUPS } from '@shared-kernel/application/ports/idempotent-lookups.port';
@@ -1343,10 +1352,22 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: PostsOnce,
+    inject: [INTEGRATION_RUNTIME, EFFECTS, EFFECT_SCOPE, LOGGER],
+    useFactory: (
+      runtime: IntegrationRuntimePort,
+      effects: EffectsPort,
+      scope: EffectScopePort,
+      log: LoggerPort,
+    ) => new PostsOnce(runtime, effects, scope, log),
+  },
+
+  {
     provide: NotifyTask,
     inject: [
       DEFINED_INTEGRATIONS,
       INTEGRATION_RUNTIME,
+      PostsOnce,
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
@@ -1354,10 +1375,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       defined: DefinedIntegrationsPort,
       runtime: IntegrationRuntimePort,
+      posts: PostsOnce,
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
-    ) => new NotifyTask(defined, runtime, callAuthResolver, links, logger),
+    ) =>
+      new NotifyTask(defined, runtime, posts, callAuthResolver, links, logger),
   },
 
   {
@@ -1371,6 +1394,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     inject: [
       DEFINED_INTEGRATIONS,
       INTEGRATION_RUNTIME,
+      PostsOnce,
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
@@ -1378,10 +1402,19 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       defined: DefinedIntegrationsPort,
       runtime: IntegrationRuntimePort,
+      posts: PostsOnce,
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
-    ) => new NotifyChannel(defined, runtime, callAuthResolver, links, logger),
+    ) =>
+      new NotifyChannel(
+        defined,
+        runtime,
+        posts,
+        callAuthResolver,
+        links,
+        logger,
+      ),
   },
 
   {
@@ -1395,6 +1428,7 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     inject: [
       DEFINED_INTEGRATIONS,
       INTEGRATION_RUNTIME,
+      PostsOnce,
       CallAuthResolver,
       INBOX_LINKS,
       LOGGER,
@@ -1402,10 +1436,12 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       defined: DefinedIntegrationsPort,
       runtime: IntegrationRuntimePort,
+      posts: PostsOnce,
       callAuthResolver: CallAuthResolver,
       links: InboxLinksPort,
       logger: LoggerPort,
-    ) => new NotifyTeam(defined, runtime, callAuthResolver, links, logger),
+    ) =>
+      new NotifyTeam(defined, runtime, posts, callAuthResolver, links, logger),
   },
 
   {

@@ -31,11 +31,13 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import { namesStationConfig } from '@maintenance/domain/services/hand-back';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
   usagePatternTypesOf,
 } from '@maintenance/domain/services/usage-pattern-type';
+import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -92,6 +94,8 @@ export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
 
+export const MAX_DISMISSAL_REASON = 500;
+
 export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
@@ -119,6 +123,8 @@ export interface PatternDismissal {
   readonly by: UserId | null;
   readonly at: Date;
   readonly until: Date;
+  /** Why the person dismissed it, when they said. */
+  readonly reason: string | null;
 }
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
@@ -426,6 +432,10 @@ const awaitsChangeIn = (stage: PatternStage): boolean =>
   stage.kind === 'fixing' &&
   stage.route.kind === 'search' &&
   stage.fixingSince === null;
+
+// A cause the agent of its task found stays with the pattern: the runs never show it.
+const handBackCauseOf = (finding: UsageFinding): ConfigCause | null =>
+  finding.configCause?.kind === 'hand-back' ? finding.configCause : null;
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -1269,7 +1279,12 @@ export class Pattern extends EventRecorder {
           ? this.with({
               stage: {
                 ...stage,
-                dismissal: { by: hold.by, at: now, until: hold.until },
+                dismissal: {
+                  by: hold.by,
+                  at: now,
+                  until: hold.until,
+                  reason: stage.dismissal.reason,
+                },
               },
             })
           : this;
@@ -2043,6 +2058,7 @@ export class Pattern extends EventRecorder {
   }
 
   // The agent of the task it was filed to handed the task back with no pull request, since the cause is not in the code: the slot frees, and the pattern waits for the team with the agent's reason.
+  // A cause the agent found in the station config makes it a pattern about that config, which a station search fixes.
   handedBack(taskId: TaskId, reason: string, now: Date): Pattern {
     if (this.state !== 'filed' || !this.fixedIn?.equals(taskId)) {
       return this;
@@ -2050,7 +2066,7 @@ export class Pattern extends EventRecorder {
 
     const told = reason.trim();
 
-    return this.surfaced('handBack', now, {
+    return this.causedInConfig(told).surfaced('handBack', now, {
       handBack: {
         at: now,
         taskId,
@@ -2165,7 +2181,16 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  dismissed(by: UserId, now: Date): Pattern {
+  dismissed(by: UserId, now: Date, reason: string | null = null): Pattern {
+    const trimmed = reason?.trim() ?? '';
+    const said = trimmed.length > 0 ? trimmed : null;
+
+    if (said !== null && said.length > MAX_DISMISSAL_REASON) {
+      throw new InvalidPatternError(
+        `keeps a dismissal reason of at most ${MAX_DISMISSAL_REASON} characters`,
+      );
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
@@ -2175,7 +2200,7 @@ export class Pattern extends EventRecorder {
         ),
     );
 
-    return this.dismissedAt('dismiss', by, now);
+    return this.dismissedAt('dismiss', by, now, undefined, said);
   }
 
   // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
@@ -2275,8 +2300,10 @@ export class Pattern extends EventRecorder {
     return this.s.evidence;
   }
 
-  private foundAgain(finding: UsageFinding): Pattern {
+  private foundAgain(found: UsageFinding): Pattern {
     const evidence = this.usageEvidence('is measured only from usage');
+    const handedBack = handBackCauseOf(evidence.finding);
+    const finding = handedBack ? found.withConfigCause(handedBack) : found;
     const type = this.retyped(finding);
 
     if (evidence.finding.equals(finding) && type === this.s.type) {
@@ -2293,6 +2320,33 @@ export class Pattern extends EventRecorder {
         type === 'station' || stage.kind !== 'surfaced'
           ? stage
           : { ...stage, searchRefusal: null },
+    });
+  }
+
+  private causedInConfig(note: string): Pattern {
+    const { evidence } = this.s;
+
+    if (this.s.type !== 'codebase' || !namesStationConfig(note)) {
+      return this;
+    }
+
+    // Nothing retypes a pattern of corrections, so its type alone keeps it with the station config.
+    if (evidence.source === 'corrections') {
+      return this.with({ type: 'station' });
+    }
+
+    if (!usagePatternTypesOf(evidence.detector).includes('station')) {
+      return this;
+    }
+
+    const finding = evidence.finding.withConfigCause({
+      kind: 'hand-back',
+      note,
+    });
+
+    return this.with({
+      type: usagePatternTypeOf(finding),
+      evidence: { ...evidence, finding },
     });
   }
 
@@ -2357,6 +2411,7 @@ export class Pattern extends EventRecorder {
     by: UserId | null,
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
+    reason: string | null = null,
   ): Pattern {
     const history =
       by === null
@@ -2367,7 +2422,7 @@ export class Pattern extends EventRecorder {
       stage: {
         kind: PATTERN_LIFECYCLE.next(event, this.state),
         surfacedAt: this.surfacedAt,
-        dismissal: { by, at: now, until },
+        dismissal: { by, at: now, until, reason },
       },
     });
     dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));

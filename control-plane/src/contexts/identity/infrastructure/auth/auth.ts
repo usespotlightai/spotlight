@@ -1,4 +1,5 @@
 import { bearerSessions } from '@identity/infrastructure/auth/bearer-sessions';
+import { desktopSignIn } from '@identity/infrastructure/auth/desktop-sign-in';
 import { oneAccountPerProviderAccount } from '@identity/infrastructure/auth/one-account-per-provider-account';
 import type { RateLimitStorage } from '@identity/infrastructure/auth/redis-rate-limit';
 import * as schema from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
@@ -55,6 +56,7 @@ const authFor = (env: Env, pool: Pool, rateLimit: RateLimitStorage | null) =>
     hooks: { before: refusesClientChosenFields },
     plugins: [
       bearerSessions(),
+      desktopSignIn(),
       oneAccountPerProviderAccount(),
       deviceAuthorization({
         verificationUri: new URL('/device', publicUrlOf(env)).toString(),

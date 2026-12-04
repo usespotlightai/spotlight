@@ -231,6 +231,7 @@ const stageOf = (row: Row): PatternStage => {
           by: nonEmpty(row.dismissedBy) ? UserId.of(row.dismissedBy) : null,
           at: row.dismissedAt,
           until: row.dismissedUntil,
+          reason: row.dismissedReason,
         }
       : null;
   const mergedAt = row.configFixMergedAt;

@@ -92,6 +92,7 @@ export class ChatToolExtensions implements ChatToolExtensionsPort {
           missing: null,
           personRule: null,
           defaultFor: () => undefined,
+          effectKey: () => null,
           call: async (inputs) => ({
             outcome: 'answered',
             output: await extension.call(

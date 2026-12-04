@@ -585,7 +585,7 @@ describe('the brief of a maintenance task for a usage pattern', () => {
       'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
     );
     expect(config).toContain(
-      'Make no change in the repository. Put the task to a person with `spotlight handover --next review --suggest elsewhere`, and give the exact change in your note',
+      'Make no change in the repository. Put the task to a person with `spotlight handover --next review --suggest elsewhere`, and start your note with "Station config:"',
     );
   });
 

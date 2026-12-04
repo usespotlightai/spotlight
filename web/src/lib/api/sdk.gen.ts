@@ -2067,7 +2067,14 @@ export const filePattern = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold
  */
-export const dismissPattern = <ThrowOnError extends boolean = false>(options: Options<DismissPatternData, ThrowOnError>): RequestResult<DismissPatternResponses, DismissPatternErrors, ThrowOnError> => (options.client ?? client).post<DismissPatternResponses, DismissPatternErrors, ThrowOnError>({ url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss', ...options });
+export const dismissPattern = <ThrowOnError extends boolean = false>(options: Options<DismissPatternData, ThrowOnError>): RequestResult<DismissPatternResponses, DismissPatternErrors, ThrowOnError> => (options.client ?? client).post<DismissPatternResponses, DismissPatternErrors, ThrowOnError>({
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss',
+  ...options,
+  headers: {
+    'Content-Type': 'application/json',
+    ...options.headers
+  }
+});
 
 /**
  * Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is

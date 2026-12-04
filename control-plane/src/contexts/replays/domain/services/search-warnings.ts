@@ -39,6 +39,8 @@ export type SearchWarning =
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
+      /** A replay already measured the live config on too few tasks; only a new calibration replaces that reading. */
+      readonly measured: boolean;
     }
   | {
       readonly kind: 'no-headroom';

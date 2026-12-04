@@ -39,6 +39,7 @@ export interface RunTool {
   readonly missing: ConnectionMissing | null;
   readonly personRule: PersonToolRuleRecord | null;
   defaultFor(input: string): unknown;
+  effectKey(inputs: ToolCallInputs): string | null;
   call(inputs: ToolCallInputs): Promise<RunToolCall>;
 }
 
@@ -94,6 +95,7 @@ export class ResolveToolForRun {
         personRule: null,
         missing: found.missing,
         defaultFor: (input) => resolved.defaultFor(input),
+        effectKey: (inputs) => resolved.effectKey(inputs),
         call: async () => {
           throw new InconsistentStateError(
             'integration tool',
@@ -118,6 +120,7 @@ export class ResolveToolForRun {
       ),
       missing: null,
       defaultFor: (input) => resolved.defaultFor(input),
+      effectKey: (inputs) => resolved.effectKey(inputs),
       call: async (inputs) => {
         const answer = await resolved.attempt(
           inputs,

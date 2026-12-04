@@ -181,6 +181,10 @@ import {
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
 import {
+  EFFECTS,
+  type EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
+import {
   ID_GENERATOR,
   type IdGeneratorPort,
 } from '@shared-kernel/application/ports/id-generator.port';
@@ -407,6 +411,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       UnmeteredCalls,
       CLOCK,
       LOGGER,
+      EFFECTS,
     ],
     useFactory: (
       runtime: HookRuntimePort,
@@ -420,6 +425,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
       unmetered: UnmeteredCalls,
       clock: ClockPort,
       logger: LoggerPort,
+      effects: EffectsPort,
     ) =>
       new HookSteps(
         runtime,
@@ -433,6 +439,7 @@ export const HOOKS_PROVIDERS: readonly Provider[] = [
         unmetered,
         clock,
         logger,
+        effects,
       ),
   },
 
