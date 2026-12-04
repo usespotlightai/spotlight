@@ -13,6 +13,7 @@ import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/appli
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { describe, expect, it, vi } from 'vitest';
@@ -420,5 +421,48 @@ describe('maintenance freeing the slot of a handed-back task', () => {
     }
 
     expect(handedBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('maintenance following a task put to a person (DOP-37)', () => {
+  const AWAITED: TaskTurnAwaitedIntegrationEvent = {
+    kind: 'work.task-turn-awaited.v1',
+    taskId: 'task_1',
+    workspaceId: 'ws_1',
+    runId: 'run_1',
+    attempt: 2,
+    handsOver: true,
+  };
+
+  const awaiting = () => {
+    const turnAwaited = vi.fn(async (_taskId: object) => {});
+    const subscriber = subscriberOf(
+      'maintenance.free-slot-of-task-put-to-a-person',
+      { following: { turnAwaited } },
+    );
+
+    return { turnAwaited, subscriber };
+  };
+
+  it('follows a task whose line run waits for a person after its handover', async () => {
+    const { turnAwaited, subscriber } = awaiting();
+
+    await subscriber.handle(AWAITED, anOutboxRecord());
+
+    expect(turnAwaited).toHaveBeenCalledOnce();
+    expect(turnAwaited.mock.calls[0]?.[0]).toMatchObject({ value: 'task_1' });
+  });
+
+  it('leaves a run a person drives', async () => {
+    const { turnAwaited, subscriber } = awaiting();
+
+    const driven: TaskTurnAwaitedIntegrationEvent = {
+      ...AWAITED,
+      handsOver: false,
+    };
+
+    await subscriber.handle(driven, anOutboxRecord());
+
+    expect(turnAwaited).not.toHaveBeenCalled();
   });
 });

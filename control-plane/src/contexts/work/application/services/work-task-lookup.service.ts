@@ -8,6 +8,7 @@ import type {
   TaskNoteReading,
 } from '@work/application/ports/task-lookup-reader.port';
 import type {
+  AwaitedSuggestion,
   TaskLookup,
   TaskNoteView,
   WorkTaskLookupPort,
@@ -70,6 +71,14 @@ export class WorkTaskLookup implements WorkTaskLookupPort {
 
   async notesOf(taskId: TaskId): Promise<readonly TaskNoteView[] | null> {
     return (await this.readings.notesOf(taskId))?.flatMap(noteViewsOf) ?? null;
+  }
+
+  async awaitedSuggestion(taskId: TaskId): Promise<AwaitedSuggestion | null> {
+    const suggestion = (await this.tasks.find(taskId))?.awaitedTurn?.suggestion;
+
+    return suggestion
+      ? { suggest: suggestion.word, note: suggestion.note }
+      : null;
   }
 
   private async lookup(task: TaskLookupReading): Promise<TaskLookup> {

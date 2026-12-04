@@ -138,6 +138,8 @@ export const task = pgTable(
     unreadAsk: boolean('unread_ask').notNull().default(false),
     draftGeneration: integer('draft_generation').notNull().default(0),
     awaitedTurnAttempt: integer('awaited_turn_attempt'),
+    awaitedTurnSuggestion: text('awaited_turn_suggestion'),
+    awaitedTurnSuggestionNote: text('awaited_turn_suggestion_note'),
     answeredTurnAt: timestamptz('answered_turn_at'),
     blockedBy: text('blocked_by')
       .array()

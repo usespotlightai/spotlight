@@ -24,6 +24,11 @@ export interface TaskLookup {
   readonly currentRunId: RunId | null;
 }
 
+export interface AwaitedSuggestion {
+  readonly suggest: string;
+  readonly note: string;
+}
+
 export interface WorkTaskLookupPort {
   task(taskId: TaskId): Promise<TaskLookup | null>;
 
@@ -33,4 +38,7 @@ export interface WorkTaskLookupPort {
   ): Promise<TaskLookup | null>;
 
   notesOf(taskId: TaskId): Promise<readonly TaskNoteView[] | null>;
+
+  // What the agent suggested when it put the task to a person, while the task still waits for them.
+  awaitedSuggestion(taskId: TaskId): Promise<AwaitedSuggestion | null>;
 }
