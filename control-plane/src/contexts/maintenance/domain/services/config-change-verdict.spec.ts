@@ -234,6 +234,47 @@ describe('an early look at a merged config change while its window runs (DOP-23)
       expect(wrong.worse / tries).toBeLessThanOrEqual(0.025);
     }
   }, 30_000);
+  it('says worse no more than 1.25% of the time on rare patterns and small samples after when the change did nothing', () => {
+    let seed = 11;
+    const random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+    };
+    const tries = 300;
+
+    for (const rate of [0.02, 0.1]) {
+      for (const runsBefore of [50, 1_000]) {
+        let worse = 0;
+
+        for (let each = 0; each < tries; each += 1) {
+          let before = 0;
+
+          for (let run = 0; run < runsBefore; run += 1) {
+            before += random() < rate ? 1 : 0;
+          }
+
+          let after = 0;
+
+          for (let run = 1; run <= 60; run += 1) {
+            after += random() < rate ? 1 : 0;
+
+            if (
+              run >= 20 &&
+              earlyOf([before, runsBefore], { count: after, settled: run })
+                ?.kind === 'worse'
+            ) {
+              worse += 1;
+              break;
+            }
+          }
+        }
+
+        expect(worse / tries).toBeLessThanOrEqual(0.0125);
+      }
+    }
+  }, 30_000);
 });
 
 describe('the look at the window end (DOP-23)', () => {

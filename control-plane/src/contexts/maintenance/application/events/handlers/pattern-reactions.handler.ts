@@ -120,8 +120,7 @@ export class PatternReactions {
       before: event.before,
       after: event.after,
       counts: event.counts,
-      // An event read back from the outbox has null for no value.
-      afterDays: event.afterDays ?? undefined,
+      afterDays: event.afterDays,
     });
   }
 
