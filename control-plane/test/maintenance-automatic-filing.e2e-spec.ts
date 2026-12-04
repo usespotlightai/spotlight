@@ -77,7 +77,11 @@ const work = partial<WorkPort>({
   }),
 });
 
-const STATION = { id: StationId.of(randomUUID()), name: 'Implementation' };
+const STATION = {
+  id: StationId.of(randomUUID()),
+  name: 'Implementation',
+  prompt: null,
+};
 
 let maintained: MaintainedLine | null = null;
 

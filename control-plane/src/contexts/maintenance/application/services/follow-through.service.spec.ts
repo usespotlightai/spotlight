@@ -887,6 +887,29 @@ describe('following maintenance through', () => {
     });
   });
 
+  it('takes a pattern to a station search when its agent finds the cause in the station config (DOP-26, DOP-27)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_config_cause', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+    const note =
+      'Station config: drop "run npm test three times" from the Implementation prompt.';
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'elsewhere',
+      note,
+    });
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      holdsSlot: false,
+      handBack: { taskId, reason: note },
+    });
+    expect(saved[0]?.searchesAutomatically(LATER)).toBe(true);
+  });
+
   it('keeps the slot of a task handed to a person with a question, or with a pull request', async () => {
     const saved: Pattern[] = [];
     const filed = aFiledPattern('pattern_asking', FIXED_AT);

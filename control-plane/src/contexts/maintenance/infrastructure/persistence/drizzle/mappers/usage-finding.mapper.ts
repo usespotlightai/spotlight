@@ -56,6 +56,13 @@ const isNamedTask = (
 ): value is UsageFindingColumn['namedTasks'][number] =>
   isFields(value) && isText(value.taskId) && isText(value.name);
 
+const isConfigCause = (
+  value: unknown,
+): value is NonNullable<UsageFindingColumn['configCause']> =>
+  isFields(value) &&
+  ((value.kind === 'prompt' && isText(value.quote)) ||
+    (value.kind === 'hand-back' && isText(value.note)));
+
 const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isFields(value) &&
   'subject' in value &&
@@ -72,6 +79,7 @@ const isFindingColumn = (value: unknown): value is UsageFindingColumn =>
   isListOf(value.facts, isFact) &&
   isListOf(value.examples, isExample) &&
   (value.targets === undefined || isListOf(value.targets, isText)) &&
+  (value.configCause === undefined || isConfigCause(value.configCause)) &&
   isListOf(value.namedTasks, isNamedTask);
 
 const inconsistent = (reason: string): InconsistentStateError =>
@@ -119,6 +127,7 @@ export const findingOfColumn = (stored: StoredFinding): UsageFinding => {
         name: each.name,
       })),
       targets: finding.targets ?? [],
+      configCause: finding.configCause ?? null,
     });
   } catch (error) {
     if (
@@ -158,4 +167,5 @@ export const findingColumnOf = (finding: UsageFinding): UsageFindingColumn => ({
     name: each.name,
   })),
   targets: [...finding.targets],
+  ...(finding.configCause ? { configCause: { ...finding.configCause } } : {}),
 });

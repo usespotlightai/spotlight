@@ -471,7 +471,7 @@ beforeAll(async () => {
   );
   work.lineId = LineId.of(lineId);
   work.stationId = StationId.of(buildId);
-  const build = { id: work.stationId, name: 'Build' };
+  const build = { id: work.stationId, name: 'Build', prompt: null };
   lines.maintained = {
     id: work.lineId,
     workspaceId: team.workspaceId,
@@ -1065,7 +1065,7 @@ describe('maintenance from corrections', () => {
     lines.maintained = {
       ...maintained,
       stations: [
-        { id: implementation, name: 'Implementation' },
+        { id: implementation, name: 'Implementation', prompt: null },
         ...maintained.stations,
       ],
     };
@@ -1359,7 +1359,11 @@ describe('maintenance from corrections', () => {
   it('records what a reviewing agent sent back as a correction of the run it reviewed', async () => {
     const taskId = correctedTask();
     const reviewing = RunId.of(`review-of-${taskId.value}`);
-    const review = { id: StationId.of(randomUUID()), name: 'Code Review' };
+    const review = {
+      id: StationId.of(randomUUID()),
+      name: 'Code Review',
+      prompt: null,
+    };
     const maintained = lines.maintained ?? never();
     lines.maintained = {
       ...maintained,

@@ -11,6 +11,7 @@ import {
   SEARCH_CLAIM_MS,
   SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -3485,5 +3486,116 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         },
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a code pattern whose cause is in the station config (DOP-26, DOP-27)', () => {
+  const taskId = TaskId.of('task_fix');
+  const NOTE =
+    'Station config: drop "do not run the station check" from the Implementation prompt.';
+  const handed = (note = NOTE) =>
+    checksFound()
+      .filed(TASK_ROUTE, NOW)
+      .handedBack(taskId, `  ${note} `, at(1));
+
+  it('goes to a station search with the agent’s reason once the agent of its task finds the cause there', () => {
+    const pattern = handed();
+
+    expect(pattern).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: { at: at(1), taskId, reason: NOTE },
+    });
+    expect(pattern.searchesAutomatically(at(1))).toBe(true);
+    expect(findingIn(pattern)?.configCause).toEqual({
+      kind: 'hand-back',
+      note: NOTE,
+    });
+    expect(pattern.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.surfaced', type: 'station' }),
+    );
+    expect(Pattern.rehydrate(fieldsOf(pattern)).type).toBe('station');
+  });
+
+  it('stays about the station config when its detector finds it again, which never shows that cause', () => {
+    const again = handed().measured(
+      checksFindingOf({ to: at(2) }),
+      at(2),
+      true,
+    );
+
+    expect(again.type).toBe('station');
+    expect(findingIn(again)?.configCause).toEqual({
+      kind: 'hand-back',
+      note: NOTE,
+    });
+    expect(findingIn(again)?.to).toEqual(at(2));
+  });
+
+  it('takes a pattern of corrections to the station config too', () => {
+    const pattern = aFiledPattern('pattern_corrected', NOW).handedBack(
+      TaskId.of('fix_pattern_corrected'),
+      NOTE,
+      at(1),
+    );
+
+    expect(pattern).toMatchObject({ type: 'station', state: 'surfaced' });
+    expect(pattern.searchesAutomatically(at(1))).toBe(true);
+    expect(Pattern.rehydrate(fieldsOf(pattern)).type).toBe('station');
+  });
+
+  it('keeps the agent’s cause over one the station prompt gives later, which a prompt change can take away', () => {
+    const prompted = handed().measured(
+      checksFindingOf({
+        to: at(2),
+        configCause: { kind: 'prompt', quote: 'Do not run the check.' },
+      }),
+      at(2),
+      true,
+    );
+    const changed = prompted.measured(
+      checksFindingOf({ to: at(3) }),
+      at(3),
+      true,
+    );
+
+    for (const pattern of [prompted, changed]) {
+      expect(pattern.type).toBe('station');
+      expect(findingIn(pattern)?.configCause).toEqual({
+        kind: 'hand-back',
+        note: NOTE,
+      });
+    }
+  });
+
+  it('stays about the code, waiting for the team, when the agent finds the cause elsewhere', () => {
+    const pattern = handed(
+      'The cause is the GitHub API, not the station config.',
+    );
+
+    expect(pattern).toMatchObject({
+      type: 'codebase',
+      state: 'surfaced',
+      filesAutomatically: false,
+    });
+    expect(findingIn(pattern)?.configCause).toBeNull();
+  });
+
+  it('is about the station config from the start when the station prompt asks for it, and back about the code once it no longer does', () => {
+    const quote = 'Do not run the station check before you hand over.';
+    const pattern = checksFound(
+      checksFindingOf({ configCause: { kind: 'prompt', quote } }),
+    );
+
+    expect(pattern.type).toBe('station');
+    expect(findingIn(pattern)?.shownFacts).toContainEqual({
+      label: 'Cause',
+      value: `The station prompt asks for it: “${quote}”`,
+    });
+    expect(pattern.measured(checksFindingOf(), at(1), true).type).toBe(
+      'codebase',
+    );
   });
 });

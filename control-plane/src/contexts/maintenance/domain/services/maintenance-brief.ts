@@ -153,7 +153,7 @@ const stationConfigSection = (source: ConfigSource | null): string =>
     [
       `The config of the stations on this line is not read from the code that you work on. It is each station's prompt, skills, tools and harness, and the setup of the line's repositories. ${terraformOf(source)} A change to it reaches the runs only when a person applies that Terraform.`,
       'A copy of a skill, a prompt or a tool config in the code repository does not change a station. A change on a branch that Terraform does not apply does not change it either.',
-      `If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with \`spotlight handover --next review --suggest ${HANDED_BACK_ELSEWHERE}\`, and give the exact change in your note: the file, the block or the skill, and the new text or value.`,
+      `If the fix is a change to the station config, you cannot make it from here. Make no change in the repository. Put the task to a person with \`spotlight handover --next review --suggest ${HANDED_BACK_ELSEWHERE}\`, and start your note with "Station config:", then the exact change: the file, the block or the skill, and the new text or value. Spotlight then takes the pattern to the station config, where a station search or a person makes the change.`,
     ].join('\n'),
   ].join('\n\n');
 

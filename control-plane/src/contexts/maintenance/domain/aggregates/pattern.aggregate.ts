@@ -31,11 +31,13 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import { namesStationConfig } from '@maintenance/domain/services/hand-back';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
   usagePatternTypesOf,
 } from '@maintenance/domain/services/usage-pattern-type';
+import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -426,6 +428,10 @@ const awaitsChangeIn = (stage: PatternStage): boolean =>
   stage.kind === 'fixing' &&
   stage.route.kind === 'search' &&
   stage.fixingSince === null;
+
+// A cause the agent of its task found stays with the pattern: the runs never show it.
+const handBackCauseOf = (finding: UsageFinding): ConfigCause | null =>
+  finding.configCause?.kind === 'hand-back' ? finding.configCause : null;
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -2043,6 +2049,7 @@ export class Pattern extends EventRecorder {
   }
 
   // The agent of the task it was filed to handed the task back with no pull request, since the cause is not in the code: the slot frees, and the pattern waits for the team with the agent's reason.
+  // A cause the agent found in the station config makes it a pattern about that config, which a station search fixes.
   handedBack(taskId: TaskId, reason: string, now: Date): Pattern {
     if (this.state !== 'filed' || !this.fixedIn?.equals(taskId)) {
       return this;
@@ -2050,7 +2057,7 @@ export class Pattern extends EventRecorder {
 
     const told = reason.trim();
 
-    return this.surfaced('handBack', now, {
+    return this.causedInConfig(told).surfaced('handBack', now, {
       handBack: {
         at: now,
         taskId,
@@ -2275,8 +2282,10 @@ export class Pattern extends EventRecorder {
     return this.s.evidence;
   }
 
-  private foundAgain(finding: UsageFinding): Pattern {
+  private foundAgain(found: UsageFinding): Pattern {
     const evidence = this.usageEvidence('is measured only from usage');
+    const handedBack = handBackCauseOf(evidence.finding);
+    const finding = handedBack ? found.withConfigCause(handedBack) : found;
     const type = this.retyped(finding);
 
     if (evidence.finding.equals(finding) && type === this.s.type) {
@@ -2293,6 +2302,33 @@ export class Pattern extends EventRecorder {
         type === 'station' || stage.kind !== 'surfaced'
           ? stage
           : { ...stage, searchRefusal: null },
+    });
+  }
+
+  private causedInConfig(note: string): Pattern {
+    const { evidence } = this.s;
+
+    if (this.s.type !== 'codebase' || !namesStationConfig(note)) {
+      return this;
+    }
+
+    // Nothing retypes a pattern of corrections, so its type alone keeps it with the station config.
+    if (evidence.source === 'corrections') {
+      return this.with({ type: 'station' });
+    }
+
+    if (!usagePatternTypesOf(evidence.detector).includes('station')) {
+      return this;
+    }
+
+    const finding = evidence.finding.withConfigCause({
+      kind: 'hand-back',
+      note,
+    });
+
+    return this.with({
+      type: usagePatternTypeOf(finding),
+      evidence: { ...evidence, finding },
     });
   }
 
