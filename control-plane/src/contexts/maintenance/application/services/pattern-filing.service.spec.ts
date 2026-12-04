@@ -1206,6 +1206,31 @@ describe('filing station patterns to searches by itself', () => {
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
+  it('asks again at once for a search a station refused when a replay lets go of that station’s replay set (DOP-46)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal:
+        'The replay set of the station is still in use by search search_1.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.stationReleased(
+      CHECKS_LINE.id,
+      StationId.of('station_other'),
+    );
+    expect(asked).toEqual([]);
+
+    await service.stationReleased(CHECKS_LINE.id, pattern.searchedStation);
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
   it('leaves a pattern whose search ended without a change to the team', async () => {
     const ended = searched(missingBash()).searchEnded('nothing better', NOW);
     const { service, asked } = searchFiling({ patterns: [ended] });

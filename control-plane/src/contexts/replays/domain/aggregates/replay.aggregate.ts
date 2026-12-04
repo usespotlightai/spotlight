@@ -6,6 +6,7 @@ import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
@@ -1157,12 +1158,23 @@ export class Replay extends EventRecorder {
     deleted.record(
       new ReplayDeleted(this.id, this.workspaceId, this.teamId, toCancel),
     );
-
     if (this.isDispatching) {
       deleted.record(this.endedAs('deleted'));
     }
+    if (this.isInProgress) {
+      deleted.record(this.letGoOfSet());
+    }
 
     return deleted;
+  }
+
+  private letGoOfSet(): ReplayLetGoOfSet {
+    return new ReplayLetGoOfSet(
+      this.id,
+      this.workspaceId,
+      this.station.lineId,
+      this.station.stationId,
+    );
   }
 
   private endedAs(state: ReplayEndState): ReplayEnded {
@@ -1367,6 +1379,9 @@ export class Replay extends EventRecorder {
     const next = new Replay({ ...this.state, ...part }, this.isDeleted);
 
     next.inheritEvents(this);
+    if (this.isInProgress && !next.isInProgress) {
+      next.record(this.letGoOfSet());
+    }
 
     return next;
   }
