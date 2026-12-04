@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { changeJudgedInconclusive } from './support/change-verdicts';
 import * as schema from './support/schema';
 import { SearchProgresses } from './support/search-progresses';
 import { insertStations } from './support/stations';
@@ -358,6 +359,12 @@ describe('maintenance from context pressure', () => {
       config: NEW_CONFIG,
       context: 190_000,
     });
+    await detection.sweep();
+    // The runs after the fix are left to the verdict on its search's change (DOP-25).
+    const held = await usagePattern();
+    expect(held.state).toBe('resolved');
+
+    await changeJudgedInconclusive(app, held.id, clock.now());
     await detection.sweep();
     expect(await usagePattern()).toMatchObject({
       state: 'surfaced',

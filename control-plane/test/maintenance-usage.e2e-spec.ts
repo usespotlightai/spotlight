@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { changeJudgedInconclusive } from './support/change-verdicts';
 import { eventually } from './support/eventually';
 import * as schema from './support/schema';
 import { SearchProgresses } from './support/search-progresses';
@@ -391,6 +392,12 @@ describe('maintenance from usage', () => {
       (index) => minutesAfter(fixedAt, index + 21),
       NEW_CONFIG,
     );
+    await detection.sweep();
+    // The runs after the fix are left to the verdict on its search's change (DOP-25).
+    const held = await usagePattern();
+    expect(held.state).toBe('resolved');
+
+    await changeJudgedInconclusive(app, held.id, clock.now());
     await detection.sweep();
     const reopened = await usagePattern();
     expect(reopened).toMatchObject({ state: 'surfaced', route: null });
