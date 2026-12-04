@@ -2471,13 +2471,13 @@ describe('a pattern about a memory', () => {
   });
 
   it('stays dismissed at least until the review holds its memory, and counts no second dismissal', () => {
-    const early = found(memoryFinding()).dismissed(PERSON, NOW);
+    const early = found(memoryFinding()).dismissed(PERSON, NOW, 'Noise');
     const later = { ...KEPT, until: at(DISMISSED_FOR_MS / DAY_MS + 10) };
     const extended = early.heldBy(later, at(1));
 
     expect(extended).toMatchObject({
       state: 'dismissed',
-      dismissal: { by: PERSON, until: later.until },
+      dismissal: { by: PERSON, until: later.until, reason: 'Noise' },
       history: { dismissed: 1 },
     });
     expect(extended.heldBy(KEPT, at(2))).toBe(extended);

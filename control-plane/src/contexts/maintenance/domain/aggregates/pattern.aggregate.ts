@@ -1277,7 +1277,7 @@ export class Pattern extends EventRecorder {
                   by: hold.by,
                   at: now,
                   until: hold.until,
-                  reason: null,
+                  reason: stage.dismissal.reason,
                 },
               },
             })
