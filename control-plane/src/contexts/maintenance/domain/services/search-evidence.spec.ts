@@ -103,6 +103,7 @@ describe('what a station search compares on for a pattern', () => {
       runs: [],
       recent: null,
       countsToolErrors: false,
+      claim: null,
     });
   });
 
@@ -145,26 +146,70 @@ describe('what a station search compares on for a pattern', () => {
     ).toBe(false);
   });
 
-  it('gives none for a pattern found on no named task, or corrections', () => {
+  it('gives none for a pattern found on no named task', () => {
     expect(
       searchEvidenceOf(found({ examples: [], namedTasks: [] })),
     ).toBeNull();
-    expect(
-      searchEvidenceOf(
-        Pattern.ofCorrection({
-          ...PLACE,
-          key: 'k',
-          summary: 'The agent leaves the RUNBOOK describing the old behavior',
-          type: 'station',
-          member: {
-            correctionId: CorrectionId.of('c1'),
-            taskId: TaskId.of('task_a'),
-            stationId: STATION,
-            at: NOW,
-          },
-          surfaces: true,
-        }),
-      ),
-    ).toBeNull();
+  });
+
+  it('compares a pattern of corrections on a claim the judge marks, over the searched station’s corrected tasks, weighed against the other tasks as a noisy signal', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const member = (
+      id: string,
+      task: string,
+      daysAgo: number,
+      at = STATION,
+    ) => ({
+      correctionId: CorrectionId.of(id),
+      taskId: TaskId.of(task),
+      stationId: at,
+      at: new Date(NOW.getTime() - daysAgo * DAY),
+    });
+    const corrected = Pattern.ofCorrection({
+      ...PLACE,
+      key: 'k',
+      summary: 'The agent leaves the RUNBOOK describing the old behavior',
+      type: 'station',
+      member: member('c1', 'task_a', 4),
+      surfaces: true,
+    })
+      .joined(member('c2', 'task_a', 3), true)
+      .joined(member('c3', 'task_b', 2), true)
+      .joined(member('c4', 'task_c', 1, StationId.of('station_review')), true)
+      .joined(member('c5', 'task_old', 40), true);
+    const runs = [
+      { runId: RunId.of('run_a'), taskId: TaskId.of('task_a') },
+      { runId: RunId.of('run_c'), taskId: TaskId.of('task_c') },
+    ];
+
+    const evidence = searchEvidenceOf(corrected, NOW, runs);
+
+    expect(evidence).toMatchObject({
+      gate: 'conditional',
+      proof: 'replay',
+      countsToolErrors: false,
+      tasks: [TaskId.of('task_a'), TaskId.of('task_b'), TaskId.of('task_old')],
+      runs: [runs[0]],
+      recent: { tasks: 2, days: 4 },
+      claim:
+        "The run does the work its task asks for, without this mistake people kept correcting in this station's work: The agent leaves the RUNBOOK describing the old behavior",
+    });
+    expect(evidence?.shows).toContain('or skips the work');
+    expect(signalOfCode(evidence?.code ?? '')).toEqual({
+      mode: 'judged-claim',
+      claim: evidence?.claim,
+      pattern: 'pattern_1',
+    });
+
+    const ended = corrected
+      .claimedForSearch(NOW)
+      .filedToSearch(NOW, NOW)
+      .searchEnded(
+        'A replay cannot prove a fix for this pattern.',
+        NOW,
+        'canary',
+      );
+
+    expect(searchEvidenceOf(ended, NOW)?.proof).toBe('canary');
   });
 });

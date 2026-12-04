@@ -1,5 +1,6 @@
 import { ReplayEntry } from '@replays/domain/entities/replay-entry.entity';
 import { NOW } from '@replays/domain/replays.fake-spec';
+import { EntryJudging } from '@replays/domain/value-objects/entry-judging.vo';
 import { EntryMeasures } from '@replays/domain/value-objects/entry-measures.vo';
 import { MeteredUse } from '@replays/domain/value-objects/metered-use.vo';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
@@ -10,7 +11,11 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const stored = (run: RunId | null, slot: number | null) =>
+const stored = (
+  run: RunId | null,
+  slot: number | null,
+  claimJudgings: readonly EntryJudging[] = [],
+) =>
   ReplayEntry.rehydrate({
     position: 0,
     original: RunId.of('original_0'),
@@ -31,6 +36,7 @@ const stored = (run: RunId | null, slot: number | null) =>
     succeeded: null,
     reasons: [],
     secondJudging: null,
+    claimJudgings,
     recheck: null,
     pairing: null,
     skippedHooks: [],
@@ -38,6 +44,12 @@ const stored = (run: RunId | null, slot: number | null) =>
   });
 
 describe('ReplayEntry', () => {
+  it('loads the marks of a pattern claim only on a judged run', () => {
+    expect(() =>
+      stored(null, null, [EntryJudging.requested(), EntryJudging.requested()]),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('loads an entry that occupies a runner only with the run slot it holds', () => {
     expect(stored(RunId.of('run_0'), 1).slot).toBe(1);
     expect(() => stored(RunId.of('run_0'), null)).toThrow(

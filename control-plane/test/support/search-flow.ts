@@ -100,6 +100,8 @@ const CLAIMS = [
 const SCORED = /score\((\d)\)/;
 export const WITHIN = 60_000;
 export const STUB_GUIDANCE = 'Keep the oldest job first after a restart.';
+// What a replay run says when a plan has it make the mistake a pattern claim is about.
+const MISTAKE = 'Left the RUNBOOK as it was.';
 
 const attachmentStore = partial<AttachmentStorePort>({
   received: async () => [],
@@ -123,6 +125,52 @@ const archiveStore: WorkingCopyArchiveStorePort = {
 const judge: ChangeJudgeSessionsPort = {
   roundOf: changeRoundOf,
   judge: async (request) => {
+    // A search's pattern claim, asked alone: failed where the run made the mistake.
+    if (
+      request.claims.length === 1 &&
+      !CLAIMS.includes(request.claims[0] ?? '')
+    ) {
+      const mistaken = request.steps.find((each) =>
+        each.text.includes(MISTAKE),
+      );
+
+      return {
+        status: 'judged' as const,
+        model: 'stub/judge',
+        guidance: null,
+        verdict: {
+          reference: {
+            met: true,
+            reasons: [
+              {
+                text: 'It does the work.',
+                steps: [firstOf(request.steps)?.index ?? 0],
+                hunks: [],
+              },
+            ],
+          },
+          claims: [
+            {
+              index: 0,
+              applies: true,
+              met: mistaken === undefined,
+              reasons: [
+                {
+                  text: mistaken
+                    ? 'It left the RUNBOOK stale.'
+                    : 'It updated the RUNBOOK.',
+                  steps: [
+                    mistaken?.index ?? firstOf(request.steps)?.index ?? 0,
+                  ],
+                  hunks: [],
+                },
+              ],
+            },
+          ],
+        },
+      };
+    }
+
     const scoredStep = request.steps.find((each) => SCORED.test(each.text));
     const value = Number(SCORED.exec(scoredStep?.text ?? '')?.[1] ?? 1);
 
@@ -685,11 +733,13 @@ export const finished = async (
   cost: number,
   errors = 0,
   calls = 0,
+  mistake = false,
 ): Promise<void> => {
   await bearing(token)
     .post(`/api/runs/${runId}/events`, {
       events: posted(
         said(`Drained it: score(${score}).`),
+        ...(mistake ? [said(MISTAKE)] : []),
         ...toolCalls(errors, 'failed'),
         ...toolCalls(calls, 'completed', errors),
         spent(cost),
@@ -716,10 +766,20 @@ export const entryOf = async (
       .where(eq(schema.replayEntry.runId, runId)),
   );
 
+interface Planned {
+  score: number;
+  cost: number;
+  errors?: number;
+  calls?: number;
+  // The run makes the mistake a search's pattern claim is about.
+  mistake?: boolean;
+}
+
 type Plan = (
   replayId: string,
   repeat: number,
-) => { score: number; cost: number; errors?: number; calls?: number };
+  original: string,
+) => Planned | Promise<Planned>;
 
 const SETTLE_PAUSE_MS = 200;
 
@@ -741,6 +801,8 @@ const unsettledReplayEntries = async () =>
             isNull(schema.replayEntry.succeeded),
             eq(schema.replayEntry.notRun, false),
           ),
+          // A mark of a search's pattern claim still to come.
+          sql`${schema.replayEntry.claimJudgings} @> '[{"verdict": null, "unjudged": null}]'::jsonb`,
         ),
       ),
     );
@@ -861,7 +923,11 @@ export const drained = async (plan: Plan): Promise<void> => {
       continue;
     }
 
-    const planned = plan(entry.replayId, entry.repeat);
+    const planned = await plan(
+      entry.replayId,
+      entry.repeat,
+      entry.originalRunId,
+    );
 
     await finished(
       assignment,
@@ -869,6 +935,7 @@ export const drained = async (plan: Plan): Promise<void> => {
       planned.cost,
       planned.errors,
       planned.calls,
+      planned.mistake,
     );
     await judged();
   }

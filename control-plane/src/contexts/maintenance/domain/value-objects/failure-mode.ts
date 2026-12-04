@@ -25,7 +25,12 @@ export type PatternSignal =
       readonly amount: number;
       readonly currency: string;
     }
-  | { readonly mode: 'judged-claim'; readonly claim: string };
+  // A judge marks the claim on a replayed run; a live run shows it once a correction of the pattern faults it.
+  | {
+      readonly mode: 'judged-claim';
+      readonly claim: string;
+      readonly pattern: string;
+    };
 
 export const FAILURE_MODES = {
   'failing-tool-call': { gate: 'yes' },

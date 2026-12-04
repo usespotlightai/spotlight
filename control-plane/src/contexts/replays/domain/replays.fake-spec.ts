@@ -263,6 +263,7 @@ export const aReplay = (
     calibration?: boolean;
     pairwiseReferenceId?: string;
     unpricedRate?: number;
+    patternClaim?: string;
   } = {},
 ): Replay => {
   const started = Replay.start({
@@ -275,6 +276,9 @@ export const aReplay = (
     by: BY,
     ...(input.runSubset ? { runSubset: input.runSubset } : {}),
     ...(input.searchId ? { searchId: input.searchId } : {}),
+    ...(nonEmpty(input.patternClaim)
+      ? { patternClaim: input.patternClaim }
+      : {}),
     ...(input.repeats === undefined ? {} : { repeats: input.repeats }),
     ...(input.calibration ? { calibration: true } : {}),
     ...(input.unpricedRate === undefined

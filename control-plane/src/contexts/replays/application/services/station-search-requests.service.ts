@@ -123,6 +123,7 @@ const aimOf = (pattern: SearchedPattern): PatternAim =>
     unusedSkills: pattern.unusedSkills ?? [],
     recent: pattern.recent ?? null,
     countsToolErrors: pattern.countsToolErrors ?? false,
+    claim: pattern.claim ?? null,
   });
 
 const canaryVerdictOf = (

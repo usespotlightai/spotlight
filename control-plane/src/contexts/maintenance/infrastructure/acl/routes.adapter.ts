@@ -106,6 +106,7 @@ export class Routes implements RoutesPort {
         })),
         recent: route.evidence.recent && { ...route.evidence.recent },
         countsToolErrors: route.evidence.countsToolErrors,
+        claim: route.evidence.claim,
       },
     });
 

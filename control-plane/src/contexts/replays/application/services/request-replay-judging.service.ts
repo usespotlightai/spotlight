@@ -6,6 +6,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import { judgingRequestOf } from '@replays/domain/services/judging-request';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class RequestReplayJudging {
@@ -35,7 +36,18 @@ export class RequestReplayJudging {
         })
       : judging.failure;
 
+    const claim = replay?.patternClaim ?? null;
+
     if (ordered === 'requested') {
+      if (judging.judged && nonEmpty(claim)) {
+        await this.judgings.requestClaim({
+          run: event.run,
+          workspaceId: event.workspaceId,
+          teamId: judging.teamId,
+          reference: judging.reference,
+          claim,
+        });
+      }
       return;
     }
 

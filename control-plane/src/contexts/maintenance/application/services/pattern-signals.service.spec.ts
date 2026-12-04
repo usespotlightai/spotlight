@@ -4,8 +4,13 @@ import type {
 } from '@maintenance/application/ports/run-measures.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
+import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { toolFailureKeyOf } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { runDigestOf } from '@maintenance/domain/services/run-digests';
+import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { PatternSignal } from '@maintenance/domain/value-objects/failure-mode';
 import type {
@@ -74,6 +79,8 @@ const setup = (input: {
   attempts: Readonly<Record<string, readonly number[]>>;
   trails: Readonly<Record<string, TrailRead>>;
   measures?: Readonly<Record<string, RunMeasure>>;
+  patterns?: ReadonlyMap<string, Pattern>;
+  corrections?: readonly Correction[];
 }) => {
   const read: string[] = [];
   const trails = partial<RunTrailsPort>({
@@ -97,6 +104,16 @@ const setup = (input: {
     signals: new PatternSignals(
       trails,
       measures,
+      partial<PatternRepository>({
+        find: async (id: { readonly value: string }) =>
+          input.patterns?.get(id.value) ?? null,
+      }),
+      partial<CorrectionRepository>({
+        find: async (ids: readonly CorrectionId[]) =>
+          (input.corrections ?? []).filter((each) =>
+            ids.some((id) => id.equals(each.id)),
+          ),
+      }),
       { now: () => NOW, sleep: async () => {} },
       partial<LoggerPort>({ warn: () => {} }),
     ),
@@ -181,6 +198,52 @@ describe('scoring runs on a pattern signal', () => {
     );
 
     expect([...scored.values()]).toEqual([true, false, null]);
+    expect(read).toEqual([]);
+  });
+
+  it('shows a pattern of corrections on a live run once one of its own corrections faults it, and tells nothing of the others, as one may still come', async () => {
+    const correction = (id: string, run: string, faults = true) =>
+      partial<Correction>({
+        id: CorrectionId.of(id),
+        runId: RunId.of(run),
+        faultsItsRun: faults,
+      });
+    const pattern = partial<Pattern>({
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      members: ['c1', 'c2'].map((id) => ({
+        correctionId: CorrectionId.of(id),
+        taskId: TaskId.of('task'),
+        stationId: partial({}),
+        at: NOW,
+      })),
+    });
+    const { signals, read } = setup({
+      attempts: {},
+      trails: {},
+      patterns: new Map([['pattern_1', pattern]]),
+      corrections: [
+        correction('c1', 'corrected'),
+        correction('c2', 'thanked', false),
+        correction('c3', 'other'),
+      ],
+    });
+    const claim = { mode: 'judged-claim', claim: 'c' } as const;
+
+    expect([
+      ...(
+        await scoredOf(signals, { ...claim, pattern: 'pattern_1' }, [
+          'corrected',
+          'thanked',
+          'other',
+        ])
+      ).values(),
+    ]).toEqual([true, null, null]);
+    expect([
+      ...(
+        await scoredOf(signals, { ...claim, pattern: 'gone' }, ['corrected'])
+      ).values(),
+    ]).toEqual([null]);
     expect(read).toEqual([]);
   });
 });

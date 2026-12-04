@@ -1,6 +1,7 @@
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
 import type { ChangeJudgingRepository } from '@replays/domain/repositories/change-judging.repository';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
@@ -44,6 +45,34 @@ export class RequestChangeJudging {
           now: this.clock.now(),
         }),
       );
+    });
+
+    return 'requested';
+  }
+
+  // Each mark of a search's pattern claim on the run, judged on its own.
+  async requestClaim(
+    request: Omit<ChangeJudgingRequest, 'criteria'> & {
+      readonly claim: string;
+    },
+  ): Promise<ChangeJudgingAnswer> {
+    await this.transaction.inTransaction(async () => {
+      for (const attempt of CLAIM_ATTEMPTS) {
+        if (!(await this.judgings.of(request.run, attempt))) {
+          await this.judgings.add(
+            ChangeJudging.claimMarking({
+              runId: request.run,
+              attempt,
+              workspaceId: request.workspaceId,
+              teamId: request.teamId,
+              claim: request.claim,
+              reference: request.reference.run,
+              referenceStacks: request.reference.stacks,
+              now: this.clock.now(),
+            }),
+          );
+        }
+      }
     });
 
     return 'requested';

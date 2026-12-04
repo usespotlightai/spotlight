@@ -257,6 +257,11 @@ const toEntry = (row: EntryRow): ReplayEntry =>
     succeeded: row.succeeded,
     reasons: reasonsOf(row),
     secondJudging: judgingOf(row.secondJudging),
+    claimJudgings: row.claimJudgings.flatMap((each) => {
+      const judging = judgingOf(each);
+
+      return judging ? [judging] : [];
+    }),
     recheck: row.recheck ? ChangeChecks.rehydrate(row.recheck) : null,
     pairing: pairingOf(row.pairing),
     skippedHooks: row.skippedHooks.map((each) =>
@@ -304,6 +309,7 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
       ? ReplayId.of(row.pairwiseReferenceId)
       : null,
     searchId: nonEmpty(row.searchId) ? SearchId.of(row.searchId) : null,
+    patternClaim: nonEmpty(row.patternClaim) ? row.patternClaim : null,
     entries: entries
       .filter((each) => each.replayId === row.id)
       .sort((one, other) => one.position - other.position)
@@ -364,6 +370,11 @@ const entryRow = (replay: Replay, entry: ReplayEntry) => ({
     hunks: [...each.hunks],
   })),
   secondJudging: judgingRow(entry.secondJudging),
+  claimJudgings: entry.claimJudgings.flatMap((each) => {
+    const stored = judgingRow(each);
+
+    return stored ? [stored] : [];
+  }),
   recheck: checksRow(entry.recheck),
   pairing: pairingRow(entry.pairing),
   skippedHooks: entry.skippedHooks.map((each) => ({
@@ -564,6 +575,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       referenceReplayId: aggregate.referenceReplayId?.value ?? null,
       pairwiseReferenceId: aggregate.pairwiseReferenceId?.value ?? null,
       searchId: aggregate.searchId?.value ?? null,
+      patternClaim: aggregate.patternClaim,
       state: aggregate.current,
       startedAt: aggregate.startedAt,
       endedAt: aggregate.endedAt,

@@ -324,6 +324,25 @@ describe('ConfigPullRequestBody', () => {
     expect(cost).not.toContain('did better');
   });
 
+  it('says a fix for a pattern of corrections was picked on the judge’s agreeing marks of its claim, and that the corrections are compared after the merge', () => {
+    const judged = ConfigPullRequestBody.of({
+      ...FACTS,
+      objective: 'pattern',
+      judgedClaim: 'The run does the work without @leaving the RUNBOOK stale.',
+    });
+
+    expect(judged).toContain(
+      'Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed.',
+    );
+    expect(judged).toContain(
+      'After the merge, Spotlight compares how often people correct this mistake at the station before and after it.',
+    );
+    expect(judged).toContain('without @\u200bleaving the RUNBOOK stale');
+    expect(
+      ConfigPullRequestBody.of({ ...FACTS, objective: 'pattern' }),
+    ).not.toContain('a judge, marking');
+  });
+
   it('says when the gain over the live config is within noise, and when it is real', () => {
     expect(ConfigPullRequestBody.of(FACTS)).toContain(
       'On the searched tasks the difference, +20 points (−2 to +41), is within noise: it is not clearly more than the 5-point gain the line counts as real.',

@@ -77,6 +77,7 @@ export class StartSearchReplays {
           pairwiseReferenceId: terms.pairwiseReferenceId,
           searchId: search.id,
           firstTasks: search.aim?.tasks ?? [],
+          patternClaim: search.aim?.judgedClaim ?? null,
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),
         }),

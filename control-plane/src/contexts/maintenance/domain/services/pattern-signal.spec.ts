@@ -18,6 +18,7 @@ import {
   FAILURE_MODES,
   type PatternSignal,
 } from '@maintenance/domain/value-objects/failure-mode';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import {
   USAGE_DETECTORS,
   type UsageDetector,
@@ -167,10 +168,13 @@ const PAIR: WastedLookup = {
   example: 'grep createIncident',
 };
 
+const ID = PatternId.of('pattern_1');
+
 describe('the per-run signal of a pattern', () => {
   it('gives every replay-observable usage mode a signal, and says why the others have none', () => {
     for (const detector of USAGE_DETECTORS) {
       const defined = patternSignalOf({
+        id: ID,
         summary: 's',
         evidence: usage(detector),
       });
@@ -186,7 +190,11 @@ describe('the per-run signal of a pattern', () => {
 
   it('keys a failing tool call on its error signature, and says so in words', () => {
     expect(
-      patternSignalOf({ summary: 's', evidence: usage('failing-tool-call') }),
+      patternSignalOf({
+        id: ID,
+        summary: 's',
+        evidence: usage('failing-tool-call'),
+      }),
     ).toEqual({
       observable: true,
       gate: 'yes',
@@ -198,22 +206,27 @@ describe('the per-run signal of a pattern', () => {
 
   it('marks slow setup and cost outliers as conditional, and takes their bar from the finding', () => {
     expect(
-      patternSignalOf({ summary: 's', evidence: usage('cost-outlier') }),
+      patternSignalOf({
+        id: ID,
+        summary: 's',
+        evidence: usage('cost-outlier'),
+      }),
     ).toMatchObject({
       gate: 'conditional',
       signal: { mode: 'cost-outlier', amount: 50, currency: 'USD' },
     });
     expect(
-      patternSignalOf({ summary: 's', evidence: usage('slow-setup') }),
+      patternSignalOf({ id: ID, summary: 's', evidence: usage('slow-setup') }),
     ).toMatchObject({
       gate: 'conditional',
       signal: { mode: 'slow-setup', percent: 50 },
     });
   });
 
-  it('judges a correction pattern on a claim made from its summary, once the judge is stable on it', () => {
+  it('judges a correction pattern on a claim made from its summary, which a run that skips the work fails too, once the judge is stable on it', () => {
     expect(
       patternSignalOf({
+        id: ID,
         summary: 'The agent leaves the RUNBOOK describing the old behavior',
         evidence: { source: 'corrections', members: [], historyCheck: null },
       }),
@@ -223,7 +236,8 @@ describe('the per-run signal of a pattern', () => {
       signal: {
         mode: 'judged-claim',
         claim:
-          'The work does not repeat what people corrected before: The agent leaves the RUNBOOK describing the old behavior',
+          "The run does the work its task asks for, without this mistake people kept correcting in this station's work: The agent leaves the RUNBOOK describing the old behavior",
+        pattern: 'pattern_1',
       },
     });
   });
@@ -357,7 +371,9 @@ describe('the per-run signal of a pattern', () => {
         run({ cost: { amount: 9, currency: 'EUR' } }),
       ),
     ).toBeNull();
-    expect(showsSignal({ mode: 'judged-claim', claim: 'c' }, run())).toBeNull();
+    expect(
+      showsSignal({ mode: 'judged-claim', claim: 'c', pattern: 'p' }, run()),
+    ).toBeNull();
   });
 
   it('calls a run with an attempt it cannot read clear only when no attempt shows the pattern', () => {
@@ -417,7 +433,7 @@ describe('the per-run signal of a pattern', () => {
       { mode: 'context-pressure', share: 0.6 },
       { mode: 'slow-setup', percent: 50 },
       { mode: 'cost-outlier', amount: 0.5, currency: 'USD' },
-      { mode: 'judged-claim', claim: 'c' },
+      { mode: 'judged-claim', claim: 'c', pattern: 'p' },
     ];
 
     for (const signal of signals) {

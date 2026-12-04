@@ -4,8 +4,8 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { Unjudged } from '@replays/domain/value-objects/entry-judging.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import {
+  claimMarkOf,
   type JudgingAttempt,
-  judgingPurposeOf,
 } from '@replays/domain/value-objects/judging-attempt';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -24,9 +24,17 @@ export class RecordReplayVerdict {
     run: RunId,
     verdict: JudgeVerdict,
   ): Promise<void> {
-    return judgingPurposeOf(attempt) === 'original'
-      ? this.judged(run, verdict)
-      : this.rejudged(run, verdict);
+    switch (attempt) {
+      case 1:
+        return this.judged(run, verdict);
+      case 2:
+        return this.rejudged(run, verdict);
+      case 3:
+      case 4:
+        return this.changing(run, (replay, now) =>
+          replay.recordClaimMark(run, claimMarkOf(attempt), verdict, now),
+        );
+    }
   }
 
   changeJudgingFailed(
@@ -34,9 +42,22 @@ export class RecordReplayVerdict {
     run: RunId,
     failure: Unjudged,
   ): Promise<void> {
-    return judgingPurposeOf(attempt) === 'original'
-      ? this.failed(run, failure)
-      : this.rejudgingFailed(run, failure);
+    switch (attempt) {
+      case 1:
+        return this.failed(run, failure);
+      case 2:
+        return this.rejudgingFailed(run, failure);
+      case 3:
+      case 4:
+        return this.changing(run, (replay, now) =>
+          replay.recordClaimMarkFailure(
+            run,
+            claimMarkOf(attempt),
+            failure,
+            now,
+          ),
+        );
+    }
   }
 
   judged(run: RunId, verdict: JudgeVerdict): Promise<void> {

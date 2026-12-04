@@ -307,6 +307,8 @@ export interface StoredPatternAim {
   readonly unusedSkills?: readonly string[];
   readonly recent?: { readonly tasks: number; readonly days: number } | null;
   readonly countsToolErrors?: boolean;
+  // Absent on aims kept before a pattern of corrections could be searched for.
+  readonly claim?: string | null;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;
@@ -385,6 +387,8 @@ export interface StoredOutcomeEntry {
   readonly pair: PairOutcome | null;
   readonly secondJudging: { readonly pending: boolean } | null;
   readonly judgeAgreed: boolean | null;
+  // Absent in outcomes stored before a search could aim at a judged claim.
+  readonly claimShown?: boolean | null;
   readonly checks: StoredOutcomeChecks | null;
   readonly recheck: StoredOutcomeChecks | null;
   readonly checksFlipped: boolean | null;
@@ -523,6 +527,7 @@ export const replay = pgTable(
     referenceReplayId: text('reference_replay_id'),
     pairwiseReferenceId: text('pairwise_reference_id'),
     searchId: text('search_id'),
+    patternClaim: text('pattern_claim'),
     state: replayState('state').notNull(),
     startedAt: timestamptz('started_at').notNull(),
     endedAt: timestamptz('ended_at'),
@@ -601,6 +606,10 @@ export const replayEntry = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     secondJudging: jsonb('second_judging').$type<StoredEntryJudging>(),
+    claimJudgings: jsonb('claim_judgings')
+      .$type<StoredEntryJudging[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     recheck: jsonb('recheck').$type<StoredEntryChecks>(),
     pairing: jsonb('pairing').$type<StoredEntryPairing>(),
     skippedHooks: jsonb('skipped_hooks')

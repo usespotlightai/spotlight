@@ -68,4 +68,49 @@ describe('replay runs scored on a pattern signal', () => {
 
     expect(await signalled.of(SEARCH, ran('run_1'))).toBeNull();
   });
+
+  it('reads a search aimed at a judged claim from the judge’s marks on its runs, without asking for the signal', async () => {
+    const asked: string[] = [];
+    const signalled = new SignalledReplays(
+      {
+        scored: async (request) => {
+          asked.push(request.code);
+          return new Map();
+        },
+      },
+      QUIET,
+    );
+    const claimed = (proof: 'replay' | 'canary') =>
+      partial<Search>({
+        ...SEARCH,
+        aim: PatternAim.of({
+          code: 'code',
+          shows: 'A judge finds the run makes the mistake',
+          gate: 'conditional',
+          tasks: [TaskId.of('task_1')],
+          runs: [],
+          proof,
+          claim: 'The run does the work without the mistake.',
+        }),
+      });
+    const marked = partial<ReplayOutcome>({
+      entries: [true, false, null].map((claimShown, at) => ({
+        ...partial<ReplayOutcome['entries'][number]>({}),
+        run: RunId.of(`run_${at + 1}`),
+        taskId: TaskId.of(`task_${at + 1}`),
+        hasEnded: true,
+        claimShown,
+      })),
+    });
+
+    expect(await signalled.of(claimed('replay'), marked)).toEqual([
+      { taskId: TaskId.of('task_1'), shown: true },
+      { taskId: TaskId.of('task_2'), shown: false },
+    ]);
+    expect(asked).toEqual([]);
+
+    await signalled.of(claimed('canary'), marked);
+
+    expect(asked).toEqual(['code']);
+  });
 });

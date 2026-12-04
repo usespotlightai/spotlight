@@ -126,6 +126,8 @@ interface State {
   readonly referenceReplayId: ReplayId | null;
   readonly pairwiseReferenceId: ReplayId | null;
   readonly searchId: SearchId | null;
+  // The claim of the pattern its search aims at, which the judge marks on each run besides judging it.
+  readonly patternClaim: string | null;
   readonly stage: ReplayStage;
   readonly entries: readonly ReplayEntry[];
   readonly startedAt: Date;
@@ -210,6 +212,7 @@ export class Replay extends EventRecorder {
     unpricedRate?: Money;
     // Tasks to replay before the others, as a pattern search's own tasks are.
     firstTasks?: readonly TaskId[];
+    patternClaim?: string | null;
   }): Replay {
     const { set } = input;
     const wanting = input.wanting ?? null;
@@ -290,6 +293,11 @@ export class Replay extends EventRecorder {
         'cannot be compared side by side as a baseline or calibration',
       );
     }
+    if ((input.patternClaim ?? null) !== null && input.searchId === undefined) {
+      throw new InvalidReplayError(
+        'has the judge mark a pattern claim only as part of a search',
+      );
+    }
     if (calibration && (!input.candidate.isLive || runSubset || repeats < 2)) {
       throw new InvalidReplayError(
         'calibration must replay the live config, every run more than once',
@@ -328,6 +336,7 @@ export class Replay extends EventRecorder {
       referenceReplayId,
       pairwiseReferenceId,
       searchId: input.searchId ?? null,
+      patternClaim: input.patternClaim ?? null,
       stage: { kind: 'queued' },
       entries: repeatsOf(
         firstOf(
@@ -415,7 +424,8 @@ export class Replay extends EventRecorder {
       (state.answers === null || state.runSubset !== null) &&
       (!state.baseline || state.runSubset === null) &&
       (!(state.baseline || state.calibration) || state.liveCandidate) &&
-      !(state.liveCandidate && state.answers !== null);
+      !(state.liveCandidate && state.answers !== null) &&
+      (state.patternClaim === null || state.searchId !== null);
 
     if (!consistent) {
       throw new InconsistentStateError(
@@ -684,6 +694,10 @@ export class Replay extends EventRecorder {
     return this.state.searchId;
   }
 
+  get patternClaim(): string | null {
+    return this.state.patternClaim;
+  }
+
   get entries(): readonly ReplayEntry[] {
     return this.state.entries;
   }
@@ -803,6 +817,7 @@ export class Replay extends EventRecorder {
           pending: each.secondJudging.pending,
         },
         judgeAgreed: each.judgeAgreed,
+        claimShown: each.claimShown,
         checks: checksOf(each.checks),
         recheck: checksOf(each.recheck),
         checksFlipped: each.checksFlipped,
@@ -1027,6 +1042,25 @@ export class Replay extends EventRecorder {
     return this.changing(run, (entry) => entry.judged(verdict), at);
   }
 
+  // The mark-th mark of the pattern claim on the run, from 0; the run concludes once every mark is in.
+  recordClaimMark(
+    run: RunId,
+    mark: number,
+    verdict: JudgeVerdict,
+    at: Date,
+  ): Replay {
+    return this.changing(run, (entry) => entry.claimMarked(mark, verdict), at);
+  }
+
+  recordClaimMarkFailure(
+    run: RunId,
+    mark: number,
+    why: Unjudged,
+    at: Date,
+  ): Replay {
+    return this.changing(run, (entry) => entry.claimMarkFailed(mark, why), at);
+  }
+
   recordJudgingFailure(
     run: RunId,
     why: Unjudged,
@@ -1224,7 +1258,13 @@ export class Replay extends EventRecorder {
       entry = changed.judgingFailed(STOPPED_BEFORE_JUDGING).scored(scoring);
     } else {
       wanted = true;
-      entry = changed.judgingRequested().scored(scoring);
+      const requested = changed.judgingRequested();
+
+      entry = (
+        this.state.patternClaim === null
+          ? requested
+          : requested.claimJudgingRequested()
+      ).scored(scoring);
     }
 
     return {

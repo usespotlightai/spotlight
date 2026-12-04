@@ -413,13 +413,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: PatternSignals,
-    inject: [RUN_TRAILS, RUN_MEASURES, CLOCK, LOGGER],
+    inject: [RUN_TRAILS, RUN_MEASURES, PATTERNS, CORRECTIONS, CLOCK, LOGGER],
     useFactory: (
       trails: RunTrailsPort,
       measures: RunMeasuresPort,
+      patterns: PatternRepository,
+      corrections: CorrectionRepository,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new PatternSignals(trails, measures, clock, logger),
+    ) =>
+      new PatternSignals(
+        trails,
+        measures,
+        patterns,
+        corrections,
+        clock,
+        logger,
+      ),
   },
   {
     provide: PATTERN_SIGNALS,

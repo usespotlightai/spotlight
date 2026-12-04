@@ -64,6 +64,8 @@ export interface EntryOutcome {
   readonly pair: PairOutcome | null;
   readonly secondJudging: OutcomeJudging | null;
   readonly judgeAgreed: boolean | null;
+  // Whether the judge failed the search's pattern claim in every mark; null when it was not asked, or the marks are due, failed or disagree.
+  readonly claimShown: boolean | null;
   readonly checks: OutcomeChecks | null;
   readonly recheck: OutcomeChecks | null;
   readonly checksFlipped: boolean | null;

@@ -63,6 +63,7 @@ import {
   LIVE_FINGERPRINT,
   measuresOf,
   NOW,
+  SEARCH_ID,
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
@@ -1117,6 +1118,64 @@ describe('scoring a replayed task', () => {
     expect(judging.teamId).toEqual(STATION.teamId);
     expect(judging.criteria.equals(JUDGE)).toBe(true);
     expect(judging.reference).toEqual(RunId.of('accepted_original_0'));
+  });
+
+  it('has the judge mark the pattern claim of its search twice beside judging the run, and reads the run on the claim once both marks are in', async () => {
+    const CLAIM = 'The run does the work without the mistake people corrected.';
+    await memory.candidateRepository.add(
+      candidateOf('searched', JUDGED, JUDGE),
+    );
+    await memory.setRepository.add(aSet(1));
+    await memory.replayRepository.add(
+      aReplay({
+        count: 1,
+        candidate: candidateOf('searched', JUDGED, JUDGE),
+        searchId: SEARCH_ID,
+        patternClaim: CLAIM,
+      }).reserving(slots(1), () => RunId.of('replay_run_0')),
+    );
+    memory.events.length = 0;
+
+    await completed('replay_run_0');
+    await requestingJudging().requested(
+      present(
+        memory.events.find(
+          (each): each is ReplayJudgingRequested =>
+            each.kind === 'replay.judging-requested',
+        ),
+      ),
+    );
+
+    expect(
+      [...changeJudgings.stored.values()].map((each) => [
+        each.attempt,
+        each.criteria.claims.length,
+      ]),
+    ).toEqual([
+      [1, JUDGE.claims.length],
+      [3, 1],
+      [4, 1],
+    ]);
+
+    const marked = (met: boolean) =>
+      JudgeVerdict.of({
+        reference: true,
+        claimResults: [met],
+        claims: [CLAIM],
+        passThreshold: 1,
+        model: 'judge/model',
+        reasons: [],
+        guidance: null,
+      });
+
+    await judging().changeJudged(3, RunId.of('replay_run_0'), marked(false));
+    expect(entry()?.claimShown).toBeNull();
+    await judging().changeJudgingFailed(4, RunId.of('replay_run_0'), 'errored');
+    expect(entry()?.claimJudgings.map((each) => each.unjudged)).toEqual([
+      null,
+      'errored',
+    ]);
+    expect(entry()?.claimShown).toBeNull();
   });
 
   it('judges every run of a search against the reference its set pinned, even after a later push', async () => {

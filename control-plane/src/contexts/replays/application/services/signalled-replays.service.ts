@@ -12,7 +12,7 @@ import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
-// The ended runs of a search's replays, scored on the per-run signal of the pattern it aims at; a run that left nothing to tell is left out.
+// The ended runs of a search's replays, scored on the per-run signal of the pattern it aims at, or on the judge's marks of its claim; a run that left nothing to tell is left out.
 export class SignalledReplays {
   constructor(
     private readonly signals: PatternSignalsPort,
@@ -33,6 +33,13 @@ export class SignalledReplays {
 
     if (aim === null || ran.length === 0) {
       return [];
+    }
+    if (aim.judgedClaim !== null) {
+      return (replay?.entries ?? []).flatMap((each) =>
+        each.hasEnded && each.claimShown !== null
+          ? [{ taskId: each.taskId, shown: each.claimShown }]
+          : [],
+      );
     }
 
     try {

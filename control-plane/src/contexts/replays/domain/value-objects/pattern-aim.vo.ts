@@ -1,5 +1,6 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -57,6 +58,8 @@ export class PatternAim {
     readonly recent: PatternRecent | null,
     // Its signal is a failing tool call: a fix shows as fewer tool errors.
     readonly countsToolErrors: boolean,
+    // A judge marks this claim twice on each of the search's replayed runs: a run shows the pattern where both marks fail it, and tells nothing where they disagree.
+    readonly claim: string | null,
   ) {}
 
   static of(input: {
@@ -70,6 +73,7 @@ export class PatternAim {
     unusedSkills?: readonly string[];
     recent?: PatternRecent | null;
     countsToolErrors?: boolean;
+    claim?: string | null;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
     const recent = input.recent ?? null;
@@ -88,9 +92,16 @@ export class PatternAim {
       );
     }
 
-    if (!nonEmpty(input.code.trim()) || !nonEmpty(input.shows.trim())) {
+    if (
+      !nonEmpty(input.code.trim()) ||
+      !nonEmpty(input.shows.trim()) ||
+      (input.claim !== undefined &&
+        input.claim !== null &&
+        (!nonEmpty(input.claim.trim()) ||
+          input.claim.length > MAX_CLAIM_LENGTH))
+    ) {
       throw new InvalidSearchError(
-        'aims at a pattern only with its signal and what it shows',
+        'aims at a pattern only with its signal, what it shows, and any claim as a judge can mark it',
       );
     }
     if (proof === 'canary' && input.reproduction) {
@@ -145,11 +156,17 @@ export class PatternAim {
       [...(input.unusedSkills ?? [])],
       recent && { ...recent },
       input.countsToolErrors ?? false,
+      input.claim ?? null,
     );
   }
 
   get provesOnCanary(): boolean {
     return this.proof === 'canary';
+  }
+
+  // The claim the search's replays have the judge mark: none when it proposes for a canary, which replays none of the pattern's tasks.
+  get judgedClaim(): string | null {
+    return this.provesOnCanary ? null : this.claim;
   }
 
   // The set entries a search splits: all of them, or, proposing for a canary, those outside the pattern's tasks, which no replay can show it on.
@@ -177,6 +194,7 @@ export class PatternAim {
       unusedSkills: this.unusedSkills,
       recent: this.recent,
       countsToolErrors: this.countsToolErrors,
+      claim: this.claim,
     });
   }
 
@@ -192,6 +210,7 @@ export class PatternAim {
       unusedSkills: this.unusedSkills,
       recent: this.recent,
       countsToolErrors: this.countsToolErrors,
+      claim: this.claim,
     });
   }
 
