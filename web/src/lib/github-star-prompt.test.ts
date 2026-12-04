@@ -25,6 +25,10 @@ vi.mock('@/lib/toast', () => ({
   },
 }));
 
+const confetti = vi.fn<() => Promise<void>>(async () => undefined);
+
+vi.mock('canvas-confetti', () => ({ default: () => confetti() }));
+
 vi.mock('@/lib/api', () => ({
   readSpotlightStar: () => readSpotlightStar(),
   starSpotlight: () => starSpotlight(),
@@ -72,6 +76,7 @@ afterEach(() => {
   added.mockClear();
   updated.mockClear();
   closed.mockClear();
+  confetti.mockClear();
   readSpotlightStar.mockReset();
   starSpotlight.mockReset();
 });
@@ -151,6 +156,7 @@ describe('starPrompt', () => {
       title: 'Thanks for the star',
       timeout: 5_000,
     });
+    expect(confetti).toHaveBeenCalledOnce();
   });
 
   it('opens GitHub where Spotlight cannot star for the person', async () => {
@@ -168,6 +174,7 @@ describe('starPrompt', () => {
       'noopener',
     );
     expect(closed).toHaveBeenCalledWith('toast_1');
+    expect(confetti).not.toHaveBeenCalled();
   });
 
   it('opens GitHub where the browser cannot tell whether the click is recent', async () => {

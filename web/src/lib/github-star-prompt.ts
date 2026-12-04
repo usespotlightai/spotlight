@@ -8,6 +8,9 @@ const SENT_BEFORE_ASKING = 5;
 const IDLE_MS = 30_000;
 const THANKS_MS = 5_000;
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'focus'] as const;
+const TOAST_INSET_PX = 16;
+const TOAST_CENTRE_PX = 192;
+const THANKS_HALF_HEIGHT_PX = 24;
 
 const stored = (key: string): string | null => {
   try {
@@ -69,6 +72,26 @@ const starStatusOf = async (
   }
 };
 
+const celebrate = async (): Promise<void> => {
+  try {
+    const { default: confetti } = await import('canvas-confetti');
+    await confetti({
+      particleCount: 160,
+      spread: 360,
+      startVelocity: 38,
+      gravity: 1.6,
+      ticks: 140,
+      origin: {
+        x: 1 - (TOAST_INSET_PX + TOAST_CENTRE_PX) / window.innerWidth,
+        y: 1 - (TOAST_INSET_PX + THANKS_HALF_HEIGHT_PX) / window.innerHeight,
+      },
+      disableForReducedMotion: true,
+    });
+  } catch {
+    return;
+  }
+};
+
 export const askForStar = (): void => {
   const openGitHub = () => {
     window.open(REPOSITORY_URL, '_blank', 'noopener');
@@ -87,6 +110,7 @@ export const askForStar = (): void => {
         title: 'Thanks for the star',
         timeout: THANKS_MS,
       });
+      void celebrate();
       return;
     }
 
