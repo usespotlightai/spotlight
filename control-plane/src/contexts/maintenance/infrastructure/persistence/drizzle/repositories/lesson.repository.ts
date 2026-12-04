@@ -35,6 +35,11 @@ const lessonOf = (row: Row): Lesson =>
     evidence: row.evidence.map((each) => ({ ...each, at: new Date(each.at) })),
     supersededBy:
       row.supersededBy === null ? null : LessonId.of(row.supersededBy),
+    widenings: row.widenings.map((each) => ({
+      ...each,
+      at: new Date(each.at),
+      confirmedBy: each.confirmedBy.map((id) => LessonId.of(id)),
+    })),
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -64,6 +69,11 @@ const rowOf = (lesson: Lesson): Omit<Row, 'version'> => {
     verdict: lesson.verdict,
     confidence: lesson.confidence,
     supersededBy: lesson.supersededBy?.value ?? null,
+    widenings: lesson.widenings.map((each) => ({
+      ...each,
+      at: each.at.toISOString(),
+      confirmedBy: each.confirmedBy.map((id) => id.value),
+    })),
     createdAt: lesson.createdAt,
   };
 };

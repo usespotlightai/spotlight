@@ -2,6 +2,7 @@ import type {
   Lesson,
   VisibleLesson,
 } from '@maintenance/domain/aggregates/lesson.aggregate';
+import { echoes, isWider } from '@maintenance/domain/services/lesson-scope';
 import {
   confidenceRank,
   type LessonComponent,
@@ -71,9 +72,27 @@ const strengthOf = ({ visible }: Read): Strength => ({
   at: visible.lastEvidenceAt,
 });
 
+// A lesson is read through another that echoes it and is at least as strong: the wider, or at the same scope the stronger, then the older.
+const readsThrough = (mine: Read, other: Read): boolean => {
+  if (mine === other || !echoes(other.lesson, mine.lesson)) {
+    return false;
+  }
+
+  const strength = stronger(strengthOf(other), strengthOf(mine));
+
+  return isWider(other.lesson.scope, mine.lesson.scope)
+    ? strength <= 0
+    : other.lesson.scope === mine.lesson.scope &&
+        (strength < 0 ||
+          (strength === 0 &&
+            other.lesson.createdAt.getTime() <
+              mine.lesson.createdAt.getTime()));
+};
+
 /**
  * Up to five lessons for a brief, read only from the evidence a proposer may see.
  * Lessons with the same key are read as one, the strongest on that evidence, so which one shows never depends on a gate result.
+ * A lesson a wider one echoes is read through the wider one.
  */
 export const lessonsForBrief = (
   lessons: readonly Lesson[],
@@ -100,7 +119,10 @@ export const lessonsForBrief = (
     }
   }
 
-  return [...best.values()]
+  const read = [...best.values()];
+
+  return read
+    .filter((mine) => !read.some((other) => readsThrough(mine, other)))
     .sort(
       (one, other) =>
         relevanceOf(other.lesson, focus) - relevanceOf(one.lesson, focus) ||

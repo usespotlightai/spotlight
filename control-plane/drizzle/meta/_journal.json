@@ -757,6 +757,13 @@
       "when": 1796411094616,
       "tag": "20261204190454_run_store_follows",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796414017623,
+      "tag": "20261204195337_dop_45_lesson_scope",
+      "breakpoints": true
     }
   ]
 }
