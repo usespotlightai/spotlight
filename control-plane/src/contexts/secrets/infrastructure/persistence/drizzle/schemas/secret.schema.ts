@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import {
   DEFAULT_SECRET_SANDBOX,
   type SecretSandbox,
@@ -36,8 +36,8 @@ export const secret = pgTable(
     rotatedAt: timestamptz('rotated_at').notNull(),
     version: integer('version').notNull().default(0),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
-      .$onUpdate(() => new Date())
+      .default(appNow())
+      .$onUpdate(appNow)
       .notNull(),
   },
   (table) => [unique().on(table.workspaceId, table.name)],
@@ -48,14 +48,14 @@ export const secretValue = pgTable('secret_value', {
     .primaryKey()
     .references(() => secret.id, { onDelete: 'cascade' }),
   ciphertext: text('ciphertext').notNull(),
-  storedAt: timestamptz('stored_at').defaultNow().notNull(),
+  storedAt: timestamptz('stored_at').default(appNow()).notNull(),
 });
 
 export const secretDataKey = pgTable('secret_data_key', {
   workspaceId: text('workspace_id').primaryKey(),
   keyId: text('key_id').notNull(),
   wrapped: text('wrapped').notNull(),
-  issuedAt: timestamptz('issued_at').defaultNow().notNull(),
+  issuedAt: timestamptz('issued_at').default(appNow()).notNull(),
 });
 
 export const runGrants = pgTable(

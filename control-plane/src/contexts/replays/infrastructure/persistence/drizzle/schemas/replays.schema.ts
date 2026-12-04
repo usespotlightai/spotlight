@@ -1,5 +1,6 @@
 import {
   amount,
+  appNow,
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
@@ -1154,7 +1155,7 @@ export const replayRunDecision = pgTable(
     unreplayableReason: unreplayableReason('unreplayable_reason'),
     trialFingerprint: text('trial_fingerprint'),
     movesOnAfter: jsonb('moves_on_after').$type<string[]>(),
-    decidedAt: timestamptz('decided_at').defaultNow().notNull(),
+    decidedAt: timestamptz('decided_at').default(appNow()).notNull(),
     version: integer('version').notNull().default(0),
   },
   (table) => [

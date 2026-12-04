@@ -24,6 +24,7 @@ x-control-plane-env: &control-plane-env
   MAIL_FROM: ${MAIL_FROM:-Spotlight <noreply@dev.usespotlight.ai>}
   LOG_LEVEL: ${LOG_LEVEL:-debug}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+  SPOTLIGHT_DEV_CLOCK: ${SPOTLIGHT_DEV_CLOCK:-}
 
 services:
   traefik:

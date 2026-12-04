@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { chat } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
 import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
 import { sql } from 'drizzle-orm';
@@ -11,7 +11,7 @@ export const attachmentClaim = pgTable(
     workspaceId: text('workspace_id').notNull(),
     taskId: text('task_id'),
     chatId: text('chat_id'),
-    claimedAt: timestamptz('claimed_at').defaultNow().notNull(),
+    claimedAt: timestamptz('claimed_at').default(appNow()).notNull(),
   },
   (table) => [
     check(

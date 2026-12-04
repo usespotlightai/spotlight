@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { appNow } from '@platform/persistence/drizzle/columns';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -8,7 +9,7 @@ import type {
 } from '@work/application/ports/task-draft-states.port';
 import { taskDraftState } from '@work/infrastructure/persistence/drizzle/schemas/task-draft.schema';
 import { task } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleTaskDraftStates implements TaskDraftStatesPort {
@@ -37,10 +38,10 @@ export class DrizzleTaskDraftStates implements TaskDraftStatesPort {
   async keep(taskId: TaskId, state: Uint8Array): Promise<void> {
     await this.context.db
       .insert(taskDraftState)
-      .values({ taskId: taskId.value, state, updatedAt: sql`now()` })
+      .values({ taskId: taskId.value, state, updatedAt: appNow() })
       .onConflictDoUpdate({
         target: taskDraftState.taskId,
-        set: { state, updatedAt: sql`now()` },
+        set: { state, updatedAt: appNow() },
       });
   }
 

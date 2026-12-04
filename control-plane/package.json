@@ -25,6 +25,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "migrations:check": "node scripts/check-migrations.mjs",
+    "dev-clock": "node scripts/dev-clock.mjs",
     "facts:rebuild": "ts-node -r tsconfig-paths/register src/contexts/insights/presentation/cli/rebuild-run-facts.ts",
     "replay-outcomes:rebuild": "ts-node -r tsconfig-paths/register src/contexts/replays/presentation/cli/rebuild-replay-outcomes.ts",
     "openapi:generate": "ts-node -r tsconfig-paths/register scripts/generate-openapi.ts",

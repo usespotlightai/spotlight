@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import {
   CONFIGURATION_ACTIONS,
   type RecordedDetail,
@@ -40,7 +40,7 @@ export const configurationChange = pgTable(
     trustId: text('trust_id'),
     client: text('client'),
     details: jsonb('details').$type<RecordedDetail>().notNull().default({}),
-    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+    recordedAt: timestamptz('recorded_at').default(appNow()).notNull(),
   },
   (table) => [
     index('configuration_change_workspace_idx').on(

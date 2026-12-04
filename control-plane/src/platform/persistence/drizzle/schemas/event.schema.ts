@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -19,7 +19,7 @@ export const eventOutbox = pgTable(
     payload: jsonb('payload').notNull(),
     cause: jsonb('cause'),
     traceparent: text('traceparent'),
-    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+    recordedAt: timestamptz('recorded_at').default(appNow()).notNull(),
   },
   (table) => [index('event_outbox_recorded_at_idx').on(table.recordedAt)],
 );
@@ -32,7 +32,7 @@ export const eventDelivery = pgTable(
       .references(() => eventOutbox.id, { onDelete: 'cascade' }),
     subscriber: text('subscriber').notNull(),
     attempts: integer('attempts').notNull().default(0),
-    dueAt: timestamptz('due_at').defaultNow().notNull(),
+    dueAt: timestamptz('due_at').default(appNow()).notNull(),
     deliveredAt: timestamptz('delivered_at'),
     deadLetteredAt: timestamptz('dead_lettered_at'),
     lastError: text('last_error'),

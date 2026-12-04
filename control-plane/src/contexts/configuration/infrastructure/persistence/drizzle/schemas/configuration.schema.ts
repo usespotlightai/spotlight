@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -18,8 +18,8 @@ export const skillDefinition = pgTable(
     files: jsonb('files').$type<Record<string, string>>().notNull(),
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
-      .$onUpdate(() => new Date())
+      .default(appNow())
+      .$onUpdate(appNow)
       .notNull(),
   },
   (table) => [unique().on(table.teamId, table.key)],
@@ -51,8 +51,8 @@ export const harnessProfile = pgTable(
     env: jsonb('env').$type<Record<string, string>>().notNull().default({}),
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
-      .$onUpdate(() => new Date())
+      .default(appNow())
+      .$onUpdate(appNow)
       .notNull(),
   },
   (table) => [unique().on(table.teamId, table.key)],
@@ -74,8 +74,8 @@ export const terraformState = pgTable(
     lock: jsonb('lock').$type<StateLockRow>(),
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
-      .$onUpdate(() => new Date())
+      .default(appNow())
+      .$onUpdate(appNow)
       .notNull(),
   },
   (table) => [unique().on(table.workspaceId, table.name)],

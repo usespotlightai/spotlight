@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 
 export const avatar = pgTable(
@@ -11,8 +11,8 @@ export const avatar = pgTable(
     imageId: uuid('image_id').notNull(),
     version: integer('version').default(0).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
-      .$onUpdate(() => new Date())
+      .default(appNow())
+      .$onUpdate(appNow)
       .notNull(),
   },
   (table) => [

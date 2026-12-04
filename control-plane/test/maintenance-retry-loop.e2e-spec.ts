@@ -99,24 +99,17 @@ interface Rebuilt {
   readonly next: string | null;
 }
 
-class ShiftedClock implements ClockPort {
-  readonly #system = new SystemClock();
-  #shiftMs = 0;
+let clock: ClockPort;
 
-  now(): Date {
-    return new Date(this.#system.now().getTime() + this.#shiftMs);
-  }
+// The settle window runs on the dev clock, moved as QA moves it on the dev stack.
+const devClockMoved = async (advance: string): Promise<void> => {
+  const moved = await served(app)
+    .post('/api/admin/dev/clock')
+    .set('Authorization', `Bearer ${ADMIN_TOKEN}`)
+    .send({ advance, sweep: false });
 
-  sleep(ms: number, cancelled?: AbortSignal): Promise<void> {
-    return this.#system.sleep(ms, cancelled);
-  }
-
-  shifted(ms: number): void {
-    this.#shiftMs += ms;
-  }
-}
-
-const clock = new ShiftedClock();
+  expect(moved.status).toBe(200);
+};
 
 const filed: FiledMaintenanceTask[] = [];
 
@@ -382,11 +375,10 @@ beforeAll(async () => {
         .overrideProvider(WORK)
         .useValue(work)
         .overrideProvider(LINES)
-        .useValue(lines)
-        .overrideProvider(CLOCK)
-        .useValue(clock),
-    { env: { SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN } },
+        .useValue(lines),
+    { env: { SPOTLIGHT_ADMIN_TOKEN: ADMIN_TOKEN, SPOTLIGHT_DEV_CLOCK: true } },
   );
+  clock = app.get<ClockPort>(CLOCK);
   detection = app.get(DetectUsagePatterns);
   db = app.get(DRIZZLE);
   journal = new DrizzleRunJournal(new DrizzleContext(db), new SystemClock());
@@ -620,7 +612,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
       events: looping(3),
     });
     await rebuiltAll(200);
-    clock.shifted(3 * HOUR_MS);
+    await devClockMoved('3h');
     await detection.sweep();
     const waiting = await linePattern();
     expect(waiting.state).toBe('fixing');
@@ -633,7 +625,7 @@ describe('maintenance from a tool call the agents repeat in a loop', () => {
       Date.parse(waiting.settling?.settlesAt ?? '') - fixedAt,
     ).toBeLessThanOrEqual(14 * DAY_MS);
 
-    clock.shifted(14 * DAY_MS);
+    await devClockMoved('14d');
     await detection.sweep();
     expect((await linePattern()).state).toBe('resolved');
   }, 120_000);
