@@ -5,6 +5,7 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 
 const dismissedTaskNoteOf = (reason: string | null): string =>
   reason !== null
@@ -20,6 +21,7 @@ export class DismissPatternHandler implements CommandHandlerPort<
     private readonly patterns: PatternRepository,
     private readonly work: WorkPort,
     private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
   ) {}
 
   async execute(command: DismissPatternCommand): Promise<void> {
@@ -31,14 +33,17 @@ export class DismissPatternHandler implements CommandHandlerPort<
         command.reason,
       );
 
-      await this.patterns.save(dismissed);
+      // One unit, so a note that fails leaves the pattern to be dismissed again.
+      await this.transaction.inTransaction(async () => {
+        await this.patterns.save(dismissed);
 
-      if (pattern.fixedIn) {
-        await this.work.note(
-          pattern.fixedIn,
-          dismissedTaskNoteOf(dismissed.dismissal?.reason ?? null),
-        );
-      }
+        if (pattern.fixedIn) {
+          await this.work.note(
+            pattern.fixedIn,
+            dismissedTaskNoteOf(dismissed.dismissal?.reason ?? null),
+          );
+        }
+      });
     } catch (error) {
       rethrowAsApplicationError(error);
     }

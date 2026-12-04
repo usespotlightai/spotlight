@@ -1026,6 +1026,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     PATTERNS,
     WORK,
     CLOCK,
+    TRANSACTION,
   ]),
   ...bindCommandHandler(FixPatternInConfigCommand, FixPatternInConfigHandler, [
     TeamPatterns,
