@@ -1,5 +1,5 @@
 {
-  "id": "25f8dd0f-a180-44dc-ba32-ff51669faa03",
+  "id": "ec38219e-c1b3-4e65-8fb6-a45c10e7d5d1",
   "prevId": "7faff3fc-b169-49a8-b760-b37c725055db",
   "version": "7",
   "dialect": "postgresql",
@@ -18625,44 +18625,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.sandbox_ports": {
-      "name": "sandbox_ports",
-      "schema": "",
-      "columns": {
-        "sandbox_id": {
-          "name": "sandbox_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ports": {
-          "name": "ports",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.used_token": {
       "name": "used_token",
       "schema": "",
@@ -25420,7 +25382,8 @@
         "pull-request-open",
         "cooldown",
         "control-underpowered",
-        "source-drifted"
+        "source-drifted",
+        "awaiting-live-runs"
       ]
     },
     "public.unreplayable_reason": {

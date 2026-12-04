@@ -1,5 +1,8 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
-import type { SplitTasks } from '@replays/application/rendering/station-change-refusals';
+import type {
+  LiveRunsAwaited,
+  SplitTasks,
+} from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -16,6 +19,7 @@ import {
   type CeilingShortfall,
   calibrationShortfall,
   comparableShortfall,
+  perRunOf,
 } from '@replays/domain/services/comparable-sample';
 import {
   gatedTasksOf,
@@ -57,6 +61,7 @@ export type SearchReadiness =
       readonly claimFlips: readonly ClaimFlips[];
       readonly shortfall: CeilingShortfall | null;
       readonly setTasks: SplitTasks | null;
+      readonly liveRuns: LiveRunsAwaited | null;
     }
   | {
       readonly kind: 'go';
@@ -92,16 +97,12 @@ export class CheckSearchReadiness {
     private readonly clock: ClockPort,
   ) {}
 
-  // What a run of the live config cost when it was last replayed, or null when no replay of it was priced.
+  // What a run of the live config costs, from runs of that config only, or null when none was priced.
   async liveCostPerRun(
     set: ReplaySet,
     currency: string,
   ): Promise<Money | null> {
-    const { fingerprint } = await this.healths.standardAt(set.station);
-
-    return fingerprint === null
-      ? null
-      : this.healths.liveCostPerRun(set, fingerprint, currency);
+    return perRunOf(await this.calibrations.priceOf(set, currency));
   }
 
   async check(input: ReadinessInput): Promise<SearchReadiness> {
@@ -139,23 +140,25 @@ export class CheckSearchReadiness {
     const objective = objectiveFor(policy.objective, health);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
-    const perRun =
+    const price =
       affords && standard.fingerprint !== null
-        ? await this.healths.liveCostPerRun(
-            set,
-            standard.fingerprint,
-            budget.ceiling.currency,
-          )
+        ? await this.calibrations.priceOf(set, budget.ceiling.currency)
+        : null;
+    const seedPriced =
+      calibrates &&
+      this.calibrations.standard.refuses &&
+      aim?.provesOnCanary !== true;
+    const awaited =
+      seedPriced && price?.kind === 'awaiting-live-runs'
+        ? { runs: price.runs, needed: price.needed }
         : null;
     const shortfall = affords
-      ? (comparableShortfall(budget, split, calibrates, perRun) ??
-        (calibrates &&
-        this.calibrations.standard.refuses &&
-        aim?.provesOnCanary !== true
+      ? (comparableShortfall(budget, split, calibrates, price) ??
+        (seedPriced
           ? calibrationShortfall(
               budget,
               split,
-              perRun,
+              price,
               this.calibrations.standard.minTasks,
             )
           : null))
@@ -173,6 +176,7 @@ export class CheckSearchReadiness {
       now: this.clock.now(),
       tooSmall: split === 'too-small',
       calibrating: gate?.kind === 'calibrating',
+      awaitingLiveRuns: awaited !== null,
       warnings: [
         ...searchWarningsOf(health, standard.minGain, budget.repeats),
         ...(gate?.kind === 'refused' ? [gate.warning] : []),
@@ -188,6 +192,7 @@ export class CheckSearchReadiness {
       return {
         ...verdict,
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
+        liveRuns: verdict.reason === 'awaiting-live-runs' ? awaited : null,
         setTasks:
           verdict.reason === 'set-too-small'
             ? this.splitTasksOf(set, aim)
@@ -207,6 +212,7 @@ export class CheckSearchReadiness {
         claimFlips: [],
         shortfall: null,
         setTasks: split === 'too-small' ? this.splitTasksOf(set, aim) : null,
+        liveRuns: null,
       };
     }
 
@@ -219,6 +225,7 @@ export class CheckSearchReadiness {
         claimFlips: [],
         shortfall: null,
         setTasks: null,
+        liveRuns: null,
       };
     }
 

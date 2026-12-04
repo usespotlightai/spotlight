@@ -1,5 +1,8 @@
 import { STATION_CHANGE_REFUSALS } from '@replays/application/contracts/station-change-tests.contract';
-import { stationChangeRefusalReason } from '@replays/application/rendering/station-change-refusals';
+import {
+  calibrationStartRefusal,
+  stationChangeRefusalReason,
+} from '@replays/application/rendering/station-change-refusals';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -29,6 +32,50 @@ describe('stationChangeRefusalReason', () => {
       }),
     ).toBe(
       'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Raise the search ceiling of the station or the line in Terraform.',
+    );
+  });
+
+  it('says a new live config waits for runs of its own, as no run of the replaced one prices it (DOP-43)', () => {
+    expect(
+      stationChangeRefusalReason('awaiting-live-runs', NEXT_MONTH, {
+        liveRuns: { runs: 1, needed: 3 },
+      }),
+    ).toBe(
+      'The live config of the station changed, and only 1 run of it has ended live so far. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Once they have ended, the next search calibrates the station by itself.',
+    );
+    expect(
+      calibrationStartRefusal({
+        outcome: 'awaiting-live-runs',
+        runs: 0,
+        needed: 3,
+      }),
+    ).toBe(
+      'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
+    );
+  });
+
+  it('says whether a replay or live runs of the config priced it (DOP-43)', () => {
+    const shortfall = {
+      purpose: 'calibration' as const,
+      perRun: Money.of(2.08, 'USD'),
+      needed: Money.of(52, 'USD'),
+      ceiling: Money.of(10, 'USD'),
+      tasks: 10,
+    };
+
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall: { ...shortfall, pricedFrom: 'live-runs' },
+      }),
+    ).toMatch(
+      /^A run of the live config cost about 2\.08 USD live; it has not been replayed yet\. The search first calibrates/,
+    );
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall: { ...shortfall, pricedFrom: 'replay' },
+      }),
+    ).toMatch(
+      /^A run of the live config cost about 2\.08 USD when it was last replayed\./,
     );
   });
 
