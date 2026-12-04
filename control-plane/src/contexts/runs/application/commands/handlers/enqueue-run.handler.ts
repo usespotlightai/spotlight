@@ -76,7 +76,7 @@ export class EnqueueRunHandler implements CommandHandlerPort<
       const key = nonEmpty(ordered.key) ? ordered.key : null;
       const workingCopies = WorkingCopyRequirement.ofWorkOnNoLine(
         key !== null,
-        await this.stores.forWorkOnNoLine(membership.workspaceId),
+        await this.stores.ofWorkspace(membership.workspaceId),
       );
       const enqueued = await this.runs.enqueue({
         runId: id,
@@ -87,6 +87,7 @@ export class EnqueueRunHandler implements CommandHandlerPort<
           labelGroups: [],
           image: null,
           workingCopies: workingCopies.toParts(),
+          storeFollows: key !== null ? 'workspace' : null,
         },
         spec: ordered.spec.value,
         requester: {

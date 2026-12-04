@@ -124,6 +124,7 @@ describe('a task run whose order the catalog refuses (e2e)', () => {
         labelGroups: [],
         image: null,
         workingCopies: { kind: 'spotlight' },
+        storeFollows: null,
       },
       spec: {
         command: { executable: 'sh', args: [] },

@@ -158,11 +158,13 @@ describe('queuing the run of an assist session', () => {
     expect(onDefault.enqueued[0]?.placement).toEqual({
       labelGroups: [['vpc-internal']],
       image: null,
+      storeFollows: null,
       workingCopies: { kind: 'any' },
     });
     expect(onTag.enqueued[0]?.placement).toEqual({
       labelGroups: [['vpc-internal']],
       image: 'ghcr.io/acme/runner:node',
+      storeFollows: null,
       workingCopies: { kind: 'any' },
     });
   });

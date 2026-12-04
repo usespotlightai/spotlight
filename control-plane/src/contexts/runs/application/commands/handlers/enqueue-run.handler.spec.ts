@@ -45,7 +45,7 @@ const handler = () =>
         }),
     }),
     partial<WorkingCopyStoresPort>({
-      forWorkOnNoLine: (workspaceId) =>
+      ofWorkspace: (workspaceId) =>
         Promise.resolve(
           workspaceId.equals(WORKSPACE)
             ? WorkingCopyRequirement.in(WorkingCopyStoreName.of('pando-eu'))
@@ -72,15 +72,20 @@ describe('EnqueueRunHandler', () => {
     orders = [];
   });
 
-  it('keeps the working copy of a run with a resume key in the workspace’s store for work on no line', async () => {
-    expect(
-      (await enqueued({ resume: { key: 'nightly' } }))?.placement.workingCopies,
-    ).toEqual({ kind: 'store', store: 'pando-eu' });
+  it('keeps the working copy of a run with a resume key in the workspace’s store, and follows it while queued', async () => {
+    const order = await enqueued({ resume: { key: 'nightly' } });
+
+    expect(order?.placement.workingCopies).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(order?.placement.storeFollows).toBe('workspace');
   });
 
-  it('sends a run that keeps no working copy to any runner', async () => {
-    expect((await enqueued({}))?.placement.workingCopies).toEqual({
-      kind: 'any',
-    });
+  it('sends a run that keeps no working copy to any runner, whatever store the workspace names', async () => {
+    const order = await enqueued({});
+
+    expect(order?.placement.workingCopies).toEqual({ kind: 'any' });
+    expect(order?.placement.storeFollows).toBeNull();
   });
 });

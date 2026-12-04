@@ -7,7 +7,9 @@ import type {
   RunRequesterContract,
   RunRestoreContract,
   RunWorkingCopyContract,
+  StoreSourceContract,
 } from '@runs/application/contracts/run-order.contract';
+import { STORE_SOURCE_CONTRACTS } from '@runs/application/contracts/run-order.contract';
 import {
   type AttachmentShape,
   HARNESS_PROTOCOLS,
@@ -100,7 +102,25 @@ const placementJson = (placement: RunPlacementContract): JsonObject => ({
   labelGroups: placement.labelGroups.map((group) => [...group]),
   image: placement.image,
   workingCopies: { ...placement.workingCopies },
+  storeFollows: placement.storeFollows,
 });
+
+const storeFollowsOf = (
+  value: JsonValue | undefined,
+): StoreSourceContract | null => {
+  if (value === undefined || value === null) {
+    return null;
+  }
+
+  const source = STORE_SOURCE_CONTRACTS.find(
+    (each) => each === textAt(value, 'store follows'),
+  );
+
+  return (
+    source ??
+    unreadable(`store follows: not one of ${STORE_SOURCE_CONTRACTS.join(', ')}`)
+  );
+};
 
 const workingCopiesOf = (
   value: JsonValue | undefined,
@@ -139,6 +159,7 @@ const placementOf = (value: JsonValue | undefined): RunPlacementContract => {
     ),
     image: textOrNullAt(placement.image, 'image'),
     workingCopies: workingCopiesOf(placement.workingCopies),
+    storeFollows: storeFollowsOf(placement.storeFollows),
   };
 };
 

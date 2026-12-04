@@ -23,13 +23,11 @@ import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
-import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type { StationPlacementsPort } from '@work/application/ports/station-placements.port';
 
 const RUNS_AN_AGENT: Readonly<Record<StationKindView, boolean>> = {
   backlog: false,
@@ -106,6 +104,7 @@ export class Lines implements LinesPort {
   constructor(
     private readonly lines: PublishedLinesPort,
     private readonly resources: LineResourcesPort,
+    private readonly placements: StationPlacementsPort,
   ) {}
 
   async station(
@@ -205,8 +204,12 @@ export class Lines implements LinesPort {
   ): Promise<SearchedStation | null> {
     const line = await this.lines.find(lineId);
     const station = line?.stations.find((each) => each.id === stationId.value);
+    const placement =
+      line && station
+        ? await this.placements.placementOf(lineId, stationId)
+        : null;
 
-    if (!line || !station) {
+    if (!line || !station || !placement) {
       return null;
     }
 
@@ -214,15 +217,7 @@ export class Lines implements LinesPort {
       workspaceId: WorkspaceId.of(line.workspaceId),
       teamId: TeamId.of(line.teamId),
       runsAnAgent: RUNS_AN_AGENT[station.kind],
-      placement: RunnerPlacement.forStation(
-        RunnerPlacement.of(station.runners),
-        RunnerPlacement.of(line.runners).keeping(
-          WorkingCopyRequirement.keptInStoreNamed(
-            line.workingCopies?.store ?? null,
-          ),
-        ),
-        nonEmpty(line.image) ? RunnerImage.of(line.image) : null,
-      ),
+      placement,
     };
   }
 }

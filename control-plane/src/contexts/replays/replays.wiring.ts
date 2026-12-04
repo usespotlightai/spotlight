@@ -401,6 +401,10 @@ import {
   type StationHistoryPort as WorkStationHistoryPort,
 } from '@work/application/ports/station-history.port';
 import {
+  STATION_PLACEMENTS,
+  type StationPlacementsPort,
+} from '@work/application/ports/station-placements.port';
+import {
   STATION_TRIALS as WORK_STATION_TRIALS,
   type StationTrialsPort as WorkStationTrialsPort,
 } from '@work/application/ports/station-trials.port';
@@ -524,9 +528,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: REPLAYS_LINES,
-    inject: [LINES, LINE_RESOURCES],
-    useFactory: (lines: LinesPort, resources: LineResourcesPort) =>
-      new Lines(lines, resources),
+    inject: [LINES, LINE_RESOURCES, STATION_PLACEMENTS],
+    useFactory: (
+      lines: LinesPort,
+      resources: LineResourcesPort,
+      placements: StationPlacementsPort,
+    ) => new Lines(lines, resources, placements),
   },
   {
     provide: STATION_HISTORY,

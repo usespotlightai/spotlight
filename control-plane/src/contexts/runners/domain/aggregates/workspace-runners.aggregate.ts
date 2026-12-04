@@ -108,7 +108,7 @@ export class WorkspaceRunners extends EventRecorder {
     );
   }
 
-  get workOnNoLine(): WorkingCopyRequirement {
+  get defaultWorkingCopies(): WorkingCopyRequirement {
     return WorkingCopyRequirement.keptIn(this.workingCopies);
   }
 

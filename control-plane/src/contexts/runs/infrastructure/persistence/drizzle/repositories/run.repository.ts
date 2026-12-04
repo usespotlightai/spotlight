@@ -74,6 +74,7 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -256,6 +257,24 @@ export class DrizzleRunRepository implements RunRepository {
     return rows.map(toRun);
   }
 
+  async queuedFollowingStores(
+    workspaceId: WorkspaceId,
+    onLine: LineId | null,
+  ): Promise<readonly Run[]> {
+    const rows = await this.selected().where(
+      and(
+        eq(run.workspaceId, workspaceId.value),
+        eq(run.state, 'queued'),
+        isNull(run.firstStartedAt),
+        onLine
+          ? and(eq(run.storeFollows, 'line'), eq(run.lineId, onLine.value))
+          : isNotNull(run.storeFollows),
+      ),
+    );
+
+    return rows.map(toRun);
+  }
+
   async queuedFirstRuns(
     workspaceId: WorkspaceId,
     page: {
@@ -315,6 +334,8 @@ export class DrizzleRunRepository implements RunRepository {
         attempt: saved.attempt.number,
         spec: RunSpecPersistence.toRow(saved.spec),
         injectsSecrets: saved.injectsSecrets,
+        ...workingCopiesOf(saved.placement),
+        lineFingerprint: saved.lineFingerprint?.value ?? null,
         suspendedAttempts: saved.suspendedAttempts.map((each) => each.number),
         askedAPerson: saved.askedAPerson,
         queuedAt: saved.queuedAt,
@@ -387,6 +408,7 @@ const orderedOf = (added: Run) => {
     lineId: added.line?.value ?? null,
     lineFingerprint: added.lineFingerprint?.value ?? null,
     apiGrant: added.apiGrant?.parts ?? null,
+    storeFollows: added.ordered.storeFollows,
   };
 };
 
@@ -518,6 +540,7 @@ export const toRun = ({ run: row }: Selected): Run =>
         ? null
         : WarmFingerprint.of(row.lineFingerprint),
     apiGrant: apiGrantFrom(row),
+    storeFollows: row.storeFollows,
     spec: RunSpecPersistence.fromRow(row.spec),
     placement: placementFrom(row),
     stage: stageFrom(row),

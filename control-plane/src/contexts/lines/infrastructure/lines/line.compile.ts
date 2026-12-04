@@ -539,7 +539,7 @@ export const compileLine = (input: unknown): ParsedLine => {
 
   try {
     placement = placement.keeping(
-      WorkingCopyRequirement.keptIn(
+      WorkingCopyRequirement.namedBy(
         definition.workingCopies
           ? WorkingCopyStoreName.of(definition.workingCopies.store)
           : null,

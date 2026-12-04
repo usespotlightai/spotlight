@@ -18,6 +18,7 @@ import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
@@ -226,7 +227,9 @@ describe('Chat', () => {
           }),
         ],
         placement: RunnerPlacement.anywhere().keeping(
-          WorkingCopyRequirement.keptInStoreNamed(store),
+          WorkingCopyRequirement.keptIn(
+            store === null ? null : WorkingCopyStoreName.of(store),
+          ),
         ),
         repositories: [repositoryOf(Repository.of(repository))],
       });

@@ -14,6 +14,7 @@ import type {
 } from '@runs/application/ports/runs.port';
 import { canonicalOrder } from '@runs/application/services/canonical-order';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { Run } from '@runs/domain/aggregates/run.aggregate';
 import { InvalidRunOrderError } from '@runs/domain/exceptions/invalid-run-order.error';
 import { InvalidRunSpecError } from '@runs/domain/exceptions/invalid-run-spec.error';
@@ -56,6 +57,7 @@ export class Runs implements RunsPort {
     private readonly hash: ContentHashPort,
     private readonly clock: ClockPort,
     private readonly harnessKeys: HeldHarnessKeys,
+    private readonly stores: QueuedRunStores,
   ) {}
 
   async enqueue(order: RunOrderContract): Promise<RunEnqueueing> {
@@ -88,7 +90,11 @@ export class Runs implements RunsPort {
       ) {
         throw error;
       }
+
+      return ENQUEUED;
     }
+
+    await this.stores.enqueued(queued);
 
     return ENQUEUED;
   }
@@ -125,6 +131,7 @@ export class Runs implements RunsPort {
         tags: RunTags.of(order.tags),
         line: order.line === null ? null : LineId.of(order.line),
         apiGrant: order.apiGrant ? RunApiGrant.of(order.apiGrant) : null,
+        storeFollows: order.placement.storeFollows,
         placement: RunnerPlacement.ofLabelGroups(
           order.placement.labelGroups,
           nonEmpty(order.placement.image)

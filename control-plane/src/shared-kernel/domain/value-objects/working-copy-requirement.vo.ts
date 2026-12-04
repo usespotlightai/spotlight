@@ -41,10 +41,17 @@ export class WorkingCopyRequirement {
       : WorkingCopyRequirement.spotlight();
   }
 
-  static keptInStoreNamed(store: string | null): WorkingCopyRequirement {
-    return WorkingCopyRequirement.keptIn(
-      store === null ? null : WorkingCopyStoreName.of(store),
-    );
+  static namedBy(store: WorkingCopyStoreName | null): WorkingCopyRequirement {
+    return store
+      ? WorkingCopyRequirement.in(store)
+      : WorkingCopyRequirement.any();
+  }
+
+  static ofLine(
+    named: WorkingCopyStoreName | null,
+    workspace: () => WorkingCopyRequirement,
+  ): WorkingCopyRequirement {
+    return named ? WorkingCopyRequirement.in(named) : workspace();
   }
 
   static ofWorkOnNoLine(

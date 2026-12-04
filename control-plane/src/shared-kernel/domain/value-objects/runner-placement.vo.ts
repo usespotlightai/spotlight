@@ -61,11 +61,7 @@ export class RunnerPlacement {
   }
 
   static forLine(placement: RunnerPlacement | null): RunnerPlacement {
-    const line = placement ?? RunnerPlacement.anywhere();
-
-    return line.workingCopies.isAny
-      ? line.keeping(WorkingCopyRequirement.spotlight())
-      : line;
+    return placement ?? RunnerPlacement.anywhere();
   }
 
   static forStation(

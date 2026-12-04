@@ -7,14 +7,17 @@ import {
   aRunner,
   aTrust,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
+import { WorkspaceRunners } from '@runners/domain/aggregates/workspace-runners.aggregate';
 import { BootId } from '@runners/domain/value-objects/boot-id.vo';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
 import { SandboxReport } from '@runners/domain/value-objects/sandbox-report.vo';
+import { WorkspaceRunnersId } from '@runners/domain/value-objects/workspace-runners-id.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -30,6 +33,34 @@ const WAY_IN_OPENED = [
 ];
 
 describe('RUNNERS_EVENT_MAPPERS', () => {
+  it('publishes that the workspace runners changed when they are created, updated or deleted', () => {
+    const by = changeActorIn('ws_1');
+    const deleted = WorkspaceRunners.create({
+      id: WorkspaceRunnersId.of('declared_1'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      trusts: [],
+      pools: [],
+      workingCopies: null,
+      by,
+    })
+      .update(
+        {
+          trusts: [],
+          pools: [],
+          workingCopies: WorkingCopyStoreName.of('pando-eu'),
+        },
+        by,
+      )
+      .delete(by);
+
+    expect(published(deleted.pullEvents())).toEqual(
+      Array.from({ length: 3 }, () => ({
+        kind: 'runners.workspace-runners-changed.v1',
+        workspaceId: 'ws_1',
+      })),
+    );
+  });
+
   it('publishes runner access defined in its workspace for a created pool, whether it pulls or provisions', () => {
     expect(published(aPullPool().pullEvents())).toEqual(WAY_IN_OPENED);
     expect(published(aPushPool().pullEvents())).toEqual(WAY_IN_OPENED);

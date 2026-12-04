@@ -93,6 +93,15 @@ export const RunnerProblems = {
     });
   },
 
+  noPoolKeepsStore(store: string): ConfigurationProblem {
+    return ConfigurationProblem.of({
+      path: WORKSPACE_RUNNERS,
+      at: FieldPath.of(['workingCopies', 'store']),
+      reason: `names ${store}. No runner pool or trust in this workspace keeps working copies in ${store}, so the runs of lines that name no store, and work on no line, wait until one does`,
+      severity: 'warning',
+    });
+  },
+
   noSuchTrust(key: string, at: number): ConfigurationProblem {
     return ConfigurationProblem.of({
       path: WORKSPACE_RUNNERS,

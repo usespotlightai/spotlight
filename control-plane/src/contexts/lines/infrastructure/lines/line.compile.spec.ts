@@ -314,7 +314,7 @@ describe('compileLine', () => {
     );
   });
 
-  it('reads the store a line keeps its working copies in, and Spotlight’s archives where it names none', () => {
+  it('reads the store a line keeps its working copies in, and any store where it names none, for the workspace’s store to fill in', () => {
     const named = compileLine({
       ...DELIVERY,
       workingCopies: { store: 'pando-eu' },
@@ -327,7 +327,7 @@ describe('compileLine', () => {
     });
     expect(
       unnamed.ok && unnamed.line.placement.workingCopies.toParts(),
-    ).toEqual({ kind: 'spotlight' });
+    ).toEqual({ kind: 'any' });
   });
 
   it('points at a working copy store it rejects', () => {

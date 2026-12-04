@@ -1108,15 +1108,16 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadWorkspaceRunnersQuery, ReadWorkspaceRunnersHandler, [
     WORKSPACE_ACCESS,
     RUNNER_RESOURCES,
+    WORKING_COPY_STORES,
   ]),
   ...bindQueryHandler(
     ImportWorkspaceRunnersQuery,
     ImportWorkspaceRunnersHandler,
-    [WORKSPACE_ACCESS, RUNNER_RESOURCES],
+    [WORKSPACE_ACCESS, RUNNER_RESOURCES, WORKING_COPY_STORES],
   ),
   ...bindQueryHandler(
     ListWorkspaceRunnersResourcesQuery,
     ListWorkspaceRunnersResourcesHandler,
-    [WORKSPACE_ACCESS, RUNNER_RESOURCES],
+    [WORKSPACE_ACCESS, RUNNER_RESOURCES, WORKING_COPY_STORES],
   ),
 ];

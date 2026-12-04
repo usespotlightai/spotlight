@@ -7,10 +7,12 @@ import { present } from '@shared-kernel/domain/present.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StationNotKnownYetError } from '@work/application/errors/station-not-known-yet.error';
 import { ReleaseTakenMarks } from '@work/application/events/handlers/release-taken-marks.handler';
@@ -134,6 +136,9 @@ describe('a line that drops a station', () => {
           position: 2,
         }),
       ],
+      placement: RunnerPlacement.anywhere().keeping(
+        WorkingCopyRequirement.spotlight(),
+      ),
     });
 
     return { whole, reviewId };

@@ -206,6 +206,7 @@ export class DispatchTask implements TaskDispatching {
         tags: { taskId: task.id.value },
         line: line.id,
         placement: order.placement,
+        storeFollows: 'line',
         spec: {
           ...this.ordering.laid(ordered, {
             briefing,

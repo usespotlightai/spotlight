@@ -2,6 +2,7 @@ import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-
 import type { WorkspaceRunnersResourceDto } from '@runners/application/dto/runner-resource.dto';
 import { RunnerResourceMapper } from '@runners/application/mappers/runner-resource.mapper';
 import type { RunnerResourcesPort } from '@runners/application/ports/runner-resources.port';
+import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import type { ReadWorkspaceRunnersQuery } from '@runners/application/queries/runner-resource.queries';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -13,6 +14,7 @@ export class ReadWorkspaceRunnersHandler implements QueryHandlerPort<
   constructor(
     private readonly access: WorkspaceAccessPort,
     private readonly resources: RunnerResourcesPort,
+    private readonly stores: WorkingCopyStoresPort,
   ) {}
 
   async execute(
@@ -31,6 +33,7 @@ export class ReadWorkspaceRunnersHandler implements QueryHandlerPort<
             record,
             permissions.slug,
             await this.resources.credentialSourceKeysIn(record.workspaceId),
+            await this.stores.keptIn(record.workspaceId),
           )
         : null;
     } catch (error) {

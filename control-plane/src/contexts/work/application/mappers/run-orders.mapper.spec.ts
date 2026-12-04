@@ -12,6 +12,7 @@ const ORDER: RunOrderContract = {
     labelGroups: [],
     image: null,
     workingCopies: { kind: 'spotlight' },
+    storeFollows: null,
   },
   spec: {
     command: { executable: 'claude-agent-acp', args: [] },
@@ -63,6 +64,19 @@ describe('RunOrdersMapper', () => {
     ).toEqual({ kind: 'store', store: 'pando-eu' });
   });
 
+  it('reads back where the store of an order’s run comes from', () => {
+    const order = {
+      ...ORDER,
+      line: 'line_1',
+      placement: { ...ORDER.placement, storeFollows: 'line' as const },
+    };
+
+    expect(
+      RunOrdersMapper.toRunOrder(RunOrdersMapper.toDispatchOrder(order))
+        .placement.storeFollows,
+    ).toBe('line');
+  });
+
   it('sends the run of an order stored before lines named stores to Spotlight’s archives', () => {
     const stored = RunOrdersMapper.toDispatchOrder(ORDER);
     const before = DispatchOrder.of({
@@ -74,8 +88,9 @@ describe('RunOrdersMapper', () => {
       },
     });
 
-    expect(RunOrdersMapper.toRunOrder(before).placement.workingCopies).toEqual({
-      kind: 'spotlight',
+    expect(RunOrdersMapper.toRunOrder(before).placement).toMatchObject({
+      workingCopies: { kind: 'spotlight' },
+      storeFollows: null,
     });
   });
 });

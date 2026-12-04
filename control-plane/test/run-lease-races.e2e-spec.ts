@@ -13,6 +13,7 @@ import {
 } from '@runs/application/commands/runner.commands';
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import { RunLeases } from '@runs/application/services/run-leases.service';
 import { Runs } from '@runs/application/services/runs.service';
@@ -152,6 +153,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     partial<ContentHashPort>({}),
     clock,
     partial<HeldHarnessKeys>({}),
+    partial<QueuedRunStores>({ enqueued: async () => {} }),
   );
   const completing = new CompleteRunHandler(
     runs,

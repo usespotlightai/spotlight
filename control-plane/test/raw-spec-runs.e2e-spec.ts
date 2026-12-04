@@ -7,7 +7,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
-import { deleteRunsOf } from './support/runners';
+import { eventually } from './support/eventually';
+import { deleteRunnersOf, deleteRunsOf } from './support/runners';
 import * as schema from './support/schema';
 import { seatTeam } from './support/team';
 
@@ -41,6 +42,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await deleteRunsOf(db, WORKSPACE);
+  await deleteRunnersOf(db, WORKSPACE);
   await seated.unseat();
   await app.close();
 });
@@ -65,6 +67,39 @@ describe('a run ordered with a raw spec (e2e)', () => {
         workingCopies: 'spotlight',
       });
     }
+  });
+
+  it('moves a queued run that carries on in a working copy to the store the workspace names now', async () => {
+    const keyed = (await ordered({ resume: { key: 'weekly' } }).expect(
+      201,
+    )) as Answer<{ readonly id: string }>;
+    const keyless = (await ordered({}).expect(201)) as Answer<{
+      readonly id: string;
+    }>;
+
+    expect(await runRow(keyed.body.id)).toMatchObject({
+      workingCopies: 'spotlight',
+      storeFollows: 'workspace',
+    });
+
+    await served(app)
+      .post(`/api/v1/resources/workspaces/${WORKSPACE}/workspace-runners`)
+      .set(TEST_USER_HEADER, seated.owner)
+      .set('Idempotency-Key', randomUUID())
+      .send({ workingCopies: { store: 'pando-eu' } })
+      .expect(201);
+
+    await eventually(
+      async () => (await runRow(keyed.body.id)).workingCopyStore === 'pando-eu',
+    );
+    expect(await runRow(keyed.body.id)).toMatchObject({
+      workingCopies: 'store',
+      workingCopyStore: 'pando-eu',
+    });
+    expect(await runRow(keyless.body.id)).toMatchObject({
+      workingCopies: 'any',
+      storeFollows: null,
+    });
   });
 
   it('sends a run that keeps no working copy to any runner, whatever store it keeps', async () => {

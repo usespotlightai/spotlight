@@ -956,6 +956,7 @@ describe('DispatchTask', () => {
         labelGroups: [],
         image: null,
         workingCopies: { kind: 'spotlight' },
+        storeFollows: 'line',
       });
     });
   });

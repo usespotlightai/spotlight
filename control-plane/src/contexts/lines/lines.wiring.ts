@@ -32,6 +32,10 @@ import {
 } from '@lines/application/ports/content-hash.port';
 import { ENABLED_AT_STATIONS } from '@lines/application/ports/enabled-at-stations.port';
 import {
+  KEPT_WORKING_COPY_STORES,
+  type KeptWorkingCopyStoresPort,
+} from '@lines/application/ports/kept-working-copy-stores.port';
+import {
   LINE_COMPILER,
   type LineCompilerPort,
 } from '@lines/application/ports/line-compiler.port';
@@ -181,8 +185,9 @@ export const LINES_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LineViews,
-    inject: [TEAM_DIRECTORY],
-    useFactory: (teams: TeamDirectoryPort) => new LineViews(teams),
+    inject: [TEAM_DIRECTORY, KEPT_WORKING_COPY_STORES],
+    useFactory: (teams: TeamDirectoryPort, stores: KeptWorkingCopyStoresPort) =>
+      new LineViews(teams, stores),
   },
 
   {
@@ -324,5 +329,6 @@ export const LINES_PROVIDERS: readonly Provider[] = [
     TEAM_DIRECTORY,
     LINE_RESOURCES,
     LineViews,
+    KEPT_WORKING_COPY_STORES,
   ]),
 ];

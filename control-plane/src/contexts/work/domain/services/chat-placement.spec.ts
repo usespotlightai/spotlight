@@ -45,7 +45,9 @@ const line = (
       'setup' in each ? each : repositoryOf(each),
     ),
     placement: RunnerPlacement.of(runners).keeping(
-      WorkingCopyRequirement.keptInStoreNamed(store),
+      WorkingCopyRequirement.keptIn(
+        store === null ? null : WorkingCopyStoreName.of(store),
+      ),
     ),
     stations: [
       stationOf({

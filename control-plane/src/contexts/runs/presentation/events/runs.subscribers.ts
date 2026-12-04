@@ -2,6 +2,7 @@ import type { RecordRunUsage } from '@runs/application/events/handlers/record-ru
 import type { BriefingMarks } from '@runs/application/services/briefing-marks.service';
 import type { PauseMarks } from '@runs/application/services/pause-marks.service';
 import type { ProvisionFailureMarks } from '@runs/application/services/provision-failure-marks.service';
+import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
 import type { SandboxLeases } from '@runs/application/services/sandbox-leases.service';
@@ -15,9 +16,19 @@ import type { RunProvisionFailed } from '@runs/domain/events/run-provision-faile
 import type { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import type { RunSuspended } from '@runs/domain/events/run-suspended.event';
 import {
+  LINE_CHANGED,
+  type LineChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  WORKSPACE_RUNNERS_CHANGED,
+  type WorkspaceRunnersChangedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/workspace-runners-changed.integration-event';
+import {
   type DomainEventSubscriber,
   subscribing,
 } from '@shared-kernel/application/ports/domain-event-subscriber.port';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const ENDED = ['run.ended', 'run.exhausted', 'run.cancelled'];
 
@@ -35,6 +46,7 @@ export const runsSubscribers = (reactions: {
   briefingMarks: BriefingMarks;
   provisionFailures: ProvisionFailureMarks;
   usages: RecordRunUsage;
+  queuedRunStores: QueuedRunStores;
 }): readonly DomainEventSubscriber[] => [
   subscribing<Ended>('runs.end-secret-grants-of-ended-run', ENDED, (event) =>
     reactions.credentials.endGrantsOf(event),
@@ -101,5 +113,27 @@ export const runsSubscribers = (reactions: {
     'runs.record-run-usage.cancelled',
     ['run.cancelled'],
     (event) => reactions.usages.onRunEnded(event),
+  ),
+  subscribing<LineChangedIntegrationEvent>(
+    'runs.move-queued-runs-to-their-line-store',
+    [LINE_CHANGED],
+    async (event) => {
+      if (event.deleted) {
+        return;
+      }
+
+      await reactions.queuedRunStores.lineChanged(
+        WorkspaceId.of(event.workspaceId),
+        LineId.of(event.lineId),
+      );
+    },
+  ),
+  subscribing<WorkspaceRunnersChangedIntegrationEvent>(
+    'runs.move-queued-runs-to-their-workspace-store',
+    [WORKSPACE_RUNNERS_CHANGED],
+    (event) =>
+      reactions.queuedRunStores.workspaceChanged(
+        WorkspaceId.of(event.workspaceId),
+      ),
   ),
 ];

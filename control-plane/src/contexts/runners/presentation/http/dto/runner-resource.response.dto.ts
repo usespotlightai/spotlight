@@ -190,7 +190,7 @@ export class WorkspaceWorkingCopiesResponseDto {
   @ApiProperty({
     example: 'pando-eu',
     description:
-      'The store, as a pool or trust names it, that the working copies of work on no line live in',
+      'The store, as a pool or trust names it, that the working copies of work on no line, and of every line that names no store, live in',
   })
   readonly store: string;
 
@@ -223,7 +223,7 @@ export class WorkspaceRunnersResourceResponseDto extends ResourceResponseDto {
     type: WorkspaceWorkingCopiesResponseDto,
     nullable: true,
     description:
-      'Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage',
+      'Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store',
   })
   readonly workingCopies: WorkspaceWorkingCopiesResponseDto | null;
 
