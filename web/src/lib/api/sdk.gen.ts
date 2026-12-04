@@ -2066,6 +2066,8 @@ export const filePattern = <ThrowOnError extends boolean = false>(options: Optio
 
 /**
  * Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold
+ *
+ * A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.
  */
 export const dismissPattern = <ThrowOnError extends boolean = false>(options: Options<DismissPatternData, ThrowOnError>): RequestResult<DismissPatternResponses, DismissPatternErrors, ThrowOnError> => (options.client ?? client).post<DismissPatternResponses, DismissPatternErrors, ThrowOnError>({
   url: '/teams/{teamId}/maintenance/patterns/{patternId}/dismiss',

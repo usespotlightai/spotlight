@@ -678,10 +678,30 @@ describe('a pattern from corrections', () => {
     expect(back.state).toBe('surfaced');
   });
 
-  it('is dismissed only while it waits for the team', () => {
+  it('is dismissed only while it waits for the team or its maintenance task', () => {
     expect(() =>
-      surfaced().filed(TASK_ROUTE, NOW).dismissed(UserId.of('user_1'), NOW),
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .merged(NOW)
+        .dismissed(UserId.of('user_1'), NOW),
     ).toThrow(InvalidPatternError);
+  });
+
+  it('is dismissed with its maintenance task by a person, with why, freeing the slot and letting go of the task (DOP-39)', () => {
+    const by = UserId.of('user_1');
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const dismissed = filed.dismissed(by, at(1), '  Not worth a task  ');
+
+    expect(dismissed).toMatchObject({
+      state: 'dismissed',
+      holdsSlot: false,
+      fixedIn: null,
+      dismissal: { by, at: at(1), reason: 'Not worth a task' },
+    });
+    expect(dismissed.history).toMatchObject({ dismissed: 1 });
+    expect(kinds(dismissed)).toContain('pattern.slot-freed');
+    expect(dismissed.taskCompleted([], at(2), null)).toBe(dismissed);
+    expect(dismissed.abandoned(at(2))).toBe(dismissed);
   });
 
   it('keeps a history check of its own corrections once filed', () => {
