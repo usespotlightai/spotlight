@@ -44,4 +44,5 @@ export const authHandlers = [
   }),
   api.post<DeviceDecision>('/auth/device/approve', decided('approved')),
   api.post<DeviceDecision>('/auth/device/deny', decided('denied')),
+  api.post('/auth/desktop/code', () => json({ code: 'desktop-code' })),
 ];

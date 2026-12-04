@@ -9,6 +9,7 @@ import {
   Menu,
   type MenuItemConstructorOptions,
   nativeTheme,
+  net,
   screen,
   session,
   shell,
@@ -36,6 +37,13 @@ import {
 import { grants } from './permissions';
 import { ErrorReporting } from './reporting';
 import { SettingsFile } from './settings';
+import {
+  BrowserSignIn,
+  pageAfterSignIn,
+  REDEEM_PATH,
+  type SignedIn,
+  signInFailedPage,
+} from './sign-in';
 import { updateCheckOutcome, updateFeedOf } from './updates';
 import {
   type Bounds,
@@ -52,7 +60,8 @@ let main: BrowserWindow | null = null;
 const extras = new Set<BrowserWindow>();
 let connect: BrowserWindow | null = null;
 let quitting = false;
-let pendingLink: string | null = null;
+let pendingPage: string | null = null;
+const browserSignIn = new BrowserSignIn();
 
 const APP_ID = 'ai.usespotlight.desktop';
 
@@ -122,20 +131,65 @@ const opened = (url: string) => {
   }
 };
 
-const followLink = (link: string) => {
-  const page = pageOf(link, origin);
-
-  if (page === null) {
-    return;
-  }
-
+const openPage = (page: string) => {
   if (!main) {
-    pendingLink = link;
+    pendingPage = page;
     return;
   }
 
   void main.loadURL(page).catch(ignored);
   shown(main);
+};
+
+const redeemed = ({ code, verifier }: SignedIn, at: string) =>
+  new Promise<boolean>((resolve) => {
+    const request = net.request({
+      method: 'POST',
+      url: new URL(REDEEM_PATH, at).toString(),
+      session: session.defaultSession,
+      useSessionCookies: true,
+    });
+
+    request.setHeader('Content-Type', 'application/json');
+    request.on('response', (response) => {
+      response.on('data', ignored);
+      response.on('end', () => resolve(response.statusCode === 200));
+      response.on('error', () => resolve(false));
+    });
+    request.on('error', () => resolve(false));
+    request.end(JSON.stringify({ code, verifier }));
+  });
+
+const finishSignIn = async (link: string) => {
+  const signedIn = browserSignIn.waiting(link);
+
+  if (signedIn === null) {
+    return;
+  }
+
+  await app.whenReady();
+  const at = origin;
+
+  if (await redeemed(signedIn, at)) {
+    browserSignIn.finished();
+    openPage(pageAfterSignIn(signedIn.callbackURL, at));
+    return;
+  }
+
+  openPage(signInFailedPage(signedIn.callbackURL, at));
+};
+
+const followLink = (link: string) => {
+  if (browserSignIn.takes(link)) {
+    void finishSignIn(link);
+    return;
+  }
+
+  const page = pageOf(link, origin);
+
+  if (page !== null) {
+    openPage(page);
+  }
 };
 
 const REMEMBER_AFTER_MS = 500;
@@ -181,6 +235,7 @@ const rememberPlaceOf = (window: BrowserWindow) => {
 };
 
 const EXTRA_WINDOW = '--spotlight-extra-window';
+const BROWSER_SIGN_IN = '--spotlight-browser-sign-in';
 const CASCADE = 24;
 
 const windowBackground = () =>
@@ -207,7 +262,10 @@ const spotlightWindow = (
       sandbox: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      additionalArguments: extra ? [EXTRA_WINDOW] : [],
+      additionalArguments: [
+        ...(extra ? [EXTRA_WINDOW] : []),
+        ...(app.isPackaged ? [BROWSER_SIGN_IN] : []),
+      ],
     },
   });
 
@@ -296,11 +354,9 @@ const createMain = () => {
 
   main = window;
 
-  const link = pendingLink;
-  pendingLink = null;
-  void window
-    .loadURL((link === null ? null : pageOf(link, origin)) ?? origin)
-    .catch(ignored);
+  const page = pendingPage;
+  pendingPage = null;
+  void window.loadURL(page ?? origin).catch(ignored);
 };
 
 const openWindow = (page: string, from: BrowserWindow | null) => {
@@ -640,6 +696,12 @@ if (!app.requestSingleInstanceLock()) {
       authorizable(url)
     ) {
       authorize(url, window);
+    }
+  });
+
+  ipcMain.on('spotlight:sign-in', (event, callbackURL: unknown) => {
+    if (fromSpotlight(event.senderFrame) && typeof callbackURL === 'string') {
+      void shell.openExternal(browserSignIn.start(origin, callbackURL));
     }
   });
 

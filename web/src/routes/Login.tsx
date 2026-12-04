@@ -1,10 +1,7 @@
 import { AuthScreen } from '@/components/shell/auth/AuthScreen';
-import { ContinueWithGitHub } from '@/components/shell/auth/ContinueWithGitHub';
-import { useSignIn } from '@/hooks/api/useSignIn';
+import { SignInToContinue } from '@/components/shell/auth/SignInToContinue';
 
 export function Login() {
-  const signIn = useSignIn();
-
   return (
     <AuthScreen className="w-72">
       <h1 className="sr-only">Log in</h1>
@@ -12,12 +9,7 @@ export function Login() {
         Welcome back. Log in to continue.
       </p>
 
-      <div className="flex flex-col gap-4">
-        <ContinueWithGitHub
-          onClick={() => signIn.mutate()}
-          disabled={signIn.isPending}
-        />
-      </div>
+      <SignInToContinue callbackURL="/" />
     </AuthScreen>
   );
 }
