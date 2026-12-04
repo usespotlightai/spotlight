@@ -92,7 +92,7 @@ export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
 
-const MAX_DISMISSAL_REASON = 500;
+export const MAX_DISMISSAL_REASON = 500;
 
 export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 

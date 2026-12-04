@@ -5876,7 +5876,7 @@ export type FilePatternRequestDto = {
 
 export type DismissPatternRequestDto = {
   /**
-   * Why the person leaves the pattern be, at most 500 characters
+   * Why the person leaves the pattern be
    */
   reason?: string | null;
 };

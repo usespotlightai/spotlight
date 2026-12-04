@@ -40273,8 +40273,9 @@
           "reason": {
             "type": "string",
             "nullable": true,
+            "maxLength": 500,
             "example": "An artefact of the test task mix",
-            "description": "Why the person leaves the pattern be, at most 500 characters"
+            "description": "Why the person leaves the pattern be"
           }
         }
       },
