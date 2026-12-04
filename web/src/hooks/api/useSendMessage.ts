@@ -11,6 +11,7 @@ import { runNotesKeys } from '@/hooks/api/useRunNotes';
 import { taskKeys } from '@/hooks/api/useTasks';
 import { teamRunKeys } from '@/hooks/api/useTeamRuns';
 import { sendMessage, sendTaskMessage, type TaskResponseDto } from '@/lib/api';
+import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { required } from '@/lib/required';
 import type { MessageInFlight, OutgoingMessage } from '@/lib/run-notes';
@@ -55,6 +56,7 @@ export function useSendMessage(): UseMutationResult<
         runNotesKeys.all,
       ]);
     },
+    onSuccess: () => void countSentMessage(),
   });
 }
 
@@ -110,6 +112,7 @@ export function useSendTaskMessage(): UseMutationResult<
       });
       return data;
     },
+    onSuccess: () => void countSentMessage(),
     onSettled: (_task, _error, { teamId }) => refreshTask(queryClient, teamId),
   });
 }

@@ -9,6 +9,7 @@ import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { startChat, type ChatResponseDto } from '@/lib/api';
 import type { ChatSetup } from '@/lib/chat';
+import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { nonEmpty } from '@/lib/non-empty';
 
@@ -62,5 +63,6 @@ export function useStartChat(): UseMutationResult<
       ]);
       return data;
     },
+    onSuccess: () => void countSentMessage(),
   });
 }
