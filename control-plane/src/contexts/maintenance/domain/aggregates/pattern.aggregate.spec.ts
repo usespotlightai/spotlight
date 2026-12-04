@@ -1464,10 +1464,25 @@ describe('a pattern from usage', () => {
     ).toThrow(InvalidPatternError);
   });
 
-  it('opens again when the runs after its fix are still over the threshold', () => {
-    const fixing = searchMerged();
-    fixing.pullEvents();
+  it('opens again when the runs after its fix are still over the threshold, once its change has a verdict (DOP-25)', () => {
+    const awaiting = searchMerged();
     const after = findingOf({ from: at(1), to: at(2) });
+
+    expect(awaiting.settledBy({ kind: 'over', finding: after }, at(2))).toBe(
+      awaiting,
+    );
+
+    const fixing = awaiting.changeJudged({
+      kind: 'inconclusive',
+      confidence: 'low',
+      before: { count: 3, runs: 40 },
+      after: { count: 1, runs: 40 },
+      pValue: 0.3,
+      at: at(2),
+    });
+    fixing.pullEvents();
+
+    expect(fixing.state).toBe('fixing');
 
     const reopened = fixing.settledBy({ kind: 'over', finding: after }, at(2));
 
@@ -1485,8 +1500,64 @@ describe('a pattern from usage', () => {
     );
   });
 
+  it('waits for its change’s verdict once resolved too, then opens again on a finding after its fix (DOP-25)', () => {
+    const held = searchMerged().settledBy({ kind: 'under' }, at(1));
+    const after = findingOf({ from: at(1), to: at(2) });
+
+    expect(held.measured(after, at(2), true)).toBe(held);
+    expect(
+      held
+        .changeJudged({
+          kind: 'inconclusive',
+          confidence: 'low',
+          before: { count: 3, runs: 40 },
+          after: { count: 2, runs: 40 },
+          pValue: 0.3,
+          at: at(2),
+        })
+        .measured(after, at(3), true).state,
+    ).toBe('surfaced');
+  });
+
+  it('opens again on settling over its threshold at once when its verdict cannot count it', () => {
+    const unread = (pattern: Pattern) =>
+      Pattern.rehydrate({
+        ...fieldsOf(pattern),
+        evidence: {
+          source: 'usage',
+          detector: 'cost-outlier',
+          stationId: STATION,
+          finding: findingOf({
+            measure: {
+              value: 0.84,
+              threshold: 0.64,
+              unit: 'USD per accepted run',
+              currency: null,
+            },
+          }),
+          settling: settlingIn(pattern),
+        },
+      });
+
+    expect(
+      unread(searchMerged()).settledBy(
+        { kind: 'over', finding: findingOf({ from: at(1), to: at(2) }) },
+        at(2),
+      ).state,
+    ).toBe('surfaced');
+  });
+
   it('opens again once resolved only for a finding on runs after its fix', () => {
-    const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
+    const resolved = searchMerged()
+      .changeJudged({
+        kind: 'inconclusive',
+        confidence: 'low',
+        before: { count: 3, runs: 40 },
+        after: { count: 2, runs: 40 },
+        pValue: 0.3,
+        at: at(1),
+      })
+      .settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.measured(findingOf(), at(2), true)).toBe(resolved);
     expect(
@@ -3086,8 +3157,77 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
     expect(before.state).toBe('fixing');
     expect(before.members).toHaveLength(4);
-    expect(merged().joined(member('task_3', at(4)), true).state).toBe(
+    expect(merged().joined(member('task_3', at(4)), true).state).toBe('fixing');
+  });
+
+  it('leaves a recurrence after the merge to the before/after verdict, and opens again on one that is not helped (DOP-25)', () => {
+    const recurred = merged().joined(member('task_3', at(4)), true);
+    const verdict = {
+      confidence: 'medium',
+      before: { count: 3, runs: 40 },
+      after: { count: 1, runs: 40 },
+      pValue: 0.2,
+      at: at(31),
+    } as const;
+
+    expect(recurred.state).toBe('fixing');
+    expect(recurred.changeJudged({ ...verdict, kind: 'helped' }).state).toBe(
+      'fixing',
+    );
+    for (const kind of [
+      'worse',
+      'no-effect',
+      'inconclusive',
+      'unmeasured',
+    ] as const) {
+      const judged = recurred.changeJudged({ ...verdict, kind });
+
+      expect(judged.state).toBe('surfaced');
+      expect(judged.searchFix?.verdict?.kind).toBe(kind);
+    }
+    expect(
+      merged().changeJudged({ ...verdict, kind: 'inconclusive' }).state,
+    ).toBe('fixing');
+    expect(merged().changeJudged({ ...verdict, kind: 'no-effect' }).state).toBe(
       'surfaced',
+    );
+    expect(
+      merged().changeJudged({
+        ...verdict,
+        kind: 'worse',
+        counts: 'station-corrections',
+      }).state,
+    ).toBe('fixing');
+    expect(
+      recurred
+        .changeJudged({ ...verdict, kind: 'helped' })
+        .joined(member('task_4', at(32)), true).state,
+    ).toBe('surfaced');
+  });
+
+  it('reopens on a worse verdict with the verdict’s own events, marked so lessons learn from the verdict alone (DOP-25)', () => {
+    const recurred = merged().joined(member('task_3', at(4)), true);
+    recurred.pullEvents();
+
+    const events = recurred
+      .changeJudged({
+        kind: 'worse',
+        confidence: 'medium',
+        before: { count: 1, runs: 100 },
+        after: { count: 9, runs: 100 },
+        pValue: 0.01,
+        at: at(31),
+      })
+      .pullEvents();
+
+    expect(events.map((each) => each.kind)).toEqual([
+      'pattern.change-judged',
+      'pattern.surfaced',
+      'pattern.reopened',
+      'pattern.change-worse',
+    ]);
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened', byVerdict: true }),
     );
   });
 
@@ -3136,6 +3276,19 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
+  });
+
+  it('keeps the window before its change merged as read on the most runs, until judged (DOP-25)', () => {
+    const read = merged().changeBaselineRead({ count: 16, runs: 16 });
+
+    expect(read.searchFix?.before).toEqual({ count: 16, runs: 16 });
+    expect(read.changeBaselineRead({ count: 2, runs: 4 })).toBe(read);
+    expect(
+      read.changeBaselineRead({ count: 17, runs: 20 }).searchFix?.before,
+    ).toEqual({ count: 17, runs: 20 });
+    const open = searching();
+
+    expect(open.changeBaselineRead({ count: 1, runs: 1 })).toBe(open);
   });
 
   it('suggests reverting a change the pattern came back more often after, and only that', () => {

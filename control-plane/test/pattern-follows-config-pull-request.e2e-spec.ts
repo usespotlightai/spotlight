@@ -12,8 +12,10 @@ import {
 } from '@maintenance/domain/repositories/pattern.repository';
 import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
+import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import {
   CANARY_PATTERNS,
   type CanaryPatternsPort,
@@ -140,9 +142,13 @@ const aSearchedPattern = async (stationId: typeof BUILD): Promise<Pattern> => {
 };
 
 // A run of the station that ended then, as the insights read model counts it.
-const ranAt = (stationId: typeof BUILD, endedAt: Date) =>
+const ranAt = (
+  stationId: typeof BUILD,
+  endedAt: Date,
+  runId = `run_${randomUUID()}`,
+) =>
   db.insert(schema.runFact).values({
-    runId: `run_${randomUUID()}`,
+    runId,
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
     lineId: DELIVERY,
@@ -182,6 +188,39 @@ const ranAt = (stationId: typeof BUILD, endedAt: Date) =>
       cutThenRead: [],
       used: false,
     },
+  });
+
+// The stored digest of a run's one attempt, with the tool call that failed in it, if any.
+const digested = (
+  runId: string,
+  at: Date,
+  failed: { readonly tool: string; readonly error: string } | null,
+) =>
+  db.insert(schema.runDigest).values({
+    runId,
+    attempt: 1,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    taskId: `task_${randomUUID()}`,
+    recordedAt: at,
+    state: 'digested',
+    shape: DIGEST_PART_SHAPES.failures,
+    failures: failed
+      ? [
+          {
+            tool: failed.tool,
+            command: null,
+            errorKind: failed.error,
+            errorLine: failed.error,
+            calls: 1,
+            at: at.toISOString(),
+            output: failed.error,
+            stepsAfter: 4,
+            costAfter: null,
+          },
+        ]
+      : [],
+    digestedAt: at,
   });
 
 const patternOf = async (pattern: Pattern): Promise<Pattern> => {
@@ -531,6 +570,95 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       after: { count: 0, runs: 20 },
       pValue: null,
       afterDays: 9,
+    });
+  }, 300_000);
+
+  it('judges a failing tool call that showed on every run before the merge and on none after as helped early, on the signal a replay gate scores (DOP-25)', async () => {
+    const mergedAt = new Date(Date.now() + 200 * DAY_MS);
+    const error = 'Unknown skill: api-contract-check';
+    const failed = { tool: 'Skill', error };
+    const now = new Date();
+    const surfaced = Pattern.ofFinding({
+      id: PatternId.of(randomUUID()),
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: LineId.of(DELIVERY),
+      finding: UsageFinding.of({
+        detector: 'failing-tool-call',
+        stationId: StationId.of(BUILD),
+        subject: JSON.stringify(['Skill', null, error]),
+        summary: `Runs fail Skill on 16 tasks: ${error}`,
+        proposal: 'Fix what makes Skill fail in the runs',
+        measure: { value: 16, threshold: 3, unit: 'tasks', currency: null },
+        runs: 16,
+        tasks: 16,
+        from: new Date(mergedAt.getTime() - 2 * DAY_MS),
+        to: new Date(mergedAt.getTime() - DAY_MS),
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [],
+      }),
+      now,
+      surfaces: true,
+    });
+    const merged = surfaced
+      .claimedForSearch(now)
+      .filedToSearch(now, new Date(now.getTime() + 1))
+      .configChangeMerged({
+        pullRequest: PullRequestUrl.of(
+          `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_253}`,
+        ),
+        files: null,
+        mergedAt,
+      });
+
+    await patterns().add(merged);
+
+    // Every run before the merge failed the call; none of the 20 after it did.
+    for (let each = 0; each < 16; each += 1) {
+      const runId = `run_${randomUUID()}`;
+      const at = new Date(mergedAt.getTime() - DAY_MS - each * 60_000);
+
+      await ranAt(BUILD, at, runId);
+      await digested(runId, at, failed);
+    }
+    for (let each = 0; each < 20; each += 1) {
+      const runId = `run_${randomUUID()}`;
+      const at = new Date(mergedAt.getTime() + (each + 1) * 3_600_000);
+
+      await ranAt(BUILD, at, runId);
+      await digested(runId, at, null);
+    }
+
+    const clock = app.get<{ now: () => Date }>(CLOCK);
+    const real = clock.now.bind(clock);
+    const sweptAt = async (at: Date) => {
+      clock.now = () => at;
+      try {
+        await app.get(FollowThrough).processDue();
+      } finally {
+        clock.now = real;
+      }
+    };
+
+    // Five hours on, five clean runs are too few to tell.
+    await sweptAt(new Date(mergedAt.getTime() + 5.5 * 3_600_000));
+
+    expect((await patternOf(merged)).searchFix).toMatchObject({
+      verdict: null,
+      before: { count: 16, runs: 16 },
+    });
+
+    await sweptAt(new Date(mergedAt.getTime() + 2 * DAY_MS));
+
+    expect((await patternOf(merged)).searchFix?.verdict).toMatchObject({
+      kind: 'helped',
+      confidence: 'medium',
+      before: { count: 16, runs: 16 },
+      after: { count: 0, runs: 20 },
+      pValue: null,
+      afterDays: 2,
     });
   }, 300_000);
 

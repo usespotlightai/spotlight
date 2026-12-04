@@ -18,7 +18,8 @@ type DigestedRunsRead =
   | { readonly kind: 'cut'; readonly cap: DigestCap }
   | { readonly kind: 'undigested' };
 
-const currentDigestsOf = (
+// The run's digests of at least that shape, or null when one of its recorded attempts has none.
+export const currentDigestsOf = (
   run: RecordedRun,
   shape: number,
 ): readonly RunDigest[] | null => {

@@ -447,6 +447,7 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
               ...row.searchFixVerdict,
               at: new Date(row.searchFixVerdict.at),
             },
+            ...(row.searchFixBefore ? { before: row.searchFixBefore } : {}),
           }
         : null,
     canaryVerdict: row.canaryVerdict && {

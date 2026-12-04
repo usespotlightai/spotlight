@@ -14,11 +14,14 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { RESOLVED_AFTER_MS } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  Pattern,
+  RESOLVED_AFTER_MS,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   aConfigFixPattern,
   aFiledPattern,
@@ -32,6 +35,7 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import {
   CHANGE_VERDICT_WINDOW_MS,
   CORRECTION_LAG_MS,
+  type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
@@ -42,7 +46,9 @@ import {
   revertKeyOf,
   revertTextOf,
 } from '@maintenance/domain/value-objects/correction-revert';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -92,6 +98,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -139,6 +146,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -205,6 +213,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -324,6 +333,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => COMPLETED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -369,6 +379,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -425,6 +436,7 @@ describe('following maintenance through', () => {
         NO_LINES,
         partial<PatternFiling>({}),
         partial<RunCountsPort>({}),
+        partial<PatternSignals>({}),
         { now: () => FIXED_AT, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -526,6 +538,7 @@ describe('following maintenance through', () => {
         NO_LINES,
         partial<PatternFiling>({}),
         partial<RunCountsPort>({}),
+        partial<PatternSignals>({}),
         { now: () => now, sleep: async () => {} },
         { inTransaction: (work) => work() },
         quietLogger,
@@ -652,6 +665,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => FIXED_AT, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -766,6 +780,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -825,6 +840,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -929,6 +945,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => now, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -1042,6 +1059,7 @@ describe('following maintenance through', () => {
       NO_LINES,
       partial<PatternFiling>({}),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial<LoggerPort>({
@@ -1110,6 +1128,7 @@ describe('following maintenance through', () => {
         },
       }),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       partial<LoggerPort>({
@@ -1149,6 +1168,7 @@ describe('following maintenance through', () => {
         },
       }),
       partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
       { now: () => LATER, sleep: async () => {} },
       { inTransaction: (work) => work() },
       quietLogger,
@@ -1186,6 +1206,7 @@ describe('following maintenance through', () => {
       now?: Date;
       runs?: readonly number[];
       stationCorrections?: readonly number[];
+      recurrences?: readonly (Recurrences & { readonly cut?: boolean })[];
     }) => {
       const saved: Pattern[] = [];
       const windows: unknown[] = [];
@@ -1225,6 +1246,14 @@ describe('following maintenance through', () => {
           atStation: async (_station, read) => {
             windows.push(...read);
             return input.runs ?? [];
+          },
+        }),
+        partial<PatternSignals>({
+          recurrencesAtStation: async (_place, _signal, read) => {
+            windows.push(...read);
+            return (
+              input.recurrences ?? read.map(() => ({ count: 0, runs: 0 }))
+            ).map((each) => ({ cut: false, ...each }));
           },
         }),
         { now: () => input.now ?? LATER, sleep: async () => {} },
@@ -1595,6 +1624,235 @@ describe('following maintenance through', () => {
             afterDays: 10,
           }),
         );
+      });
+
+      describe('a usage pattern, on the per-run signal a replay gate scores (DOP-25)', () => {
+        const MISSING =
+          '<tool_use_error>Unknown skill: api-contract-check</tool_use_error>';
+        const searchedUsage = (error: string | null = MISSING) =>
+          Pattern.ofFinding({
+            id: PatternId.of('pattern_usage'),
+            workspaceId: WorkspaceId.of('ws_1'),
+            teamId: TeamId.of('team_1'),
+            lineId: LineId.of('line_1'),
+            finding: UsageFinding.of({
+              detector: 'failing-tool-call',
+              stationId: StationId.of('station_build'),
+              subject: JSON.stringify(['Skill', null, error]),
+              summary: 'Implementation runs fail Skill on 16 tasks',
+              proposal: 'Fix what makes Skill fail in the runs',
+              measure: {
+                value: 16,
+                threshold: 3,
+                unit: 'tasks',
+                currency: null,
+              },
+              runs: 16,
+              tasks: 16,
+              from: new Date(FIXED_AT.getTime() - DAY_MS),
+              to: FIXED_AT,
+              agentFingerprint: null,
+              facts: [],
+              examples: [],
+              namedTasks: [],
+            }),
+            now: FIXED_AT,
+            surfaces: true,
+          })
+            .filed({ kind: 'search' }, FIXED_AT)
+            .configChangeMerged({
+              pullRequest: URL,
+              files: null,
+              mergedAt: MERGED_AT,
+            });
+        const before = {
+          from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
+          to: MERGED_AT,
+        };
+
+        it('judges a decisive drop early, with no correction lag to wait for', async () => {
+          const { service, saved, windows } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: NOW,
+            recurrences: [
+              { count: 16, runs: 16 },
+              { count: 0, runs: 20 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(windows).toEqual([before, { from: MERGED_AT, to: NOW }]);
+          expect(saved[saved.length - 1]?.searchFix?.verdict).toEqual({
+            kind: 'helped',
+            confidence: 'medium',
+            before: { count: 16, runs: 16 },
+            after: { count: 0, runs: 20 },
+            pValue: null,
+            at: NOW,
+            afterDays: 10,
+          });
+        });
+
+        it('waits on too few runs since the merge', async () => {
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: NOW,
+            recurrences: [
+              { count: 16, runs: 16 },
+              { count: 0, runs: 3 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('suggests a revert early when the runs show it clearly more often', async () => {
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: NOW,
+            recurrences: [
+              { count: 2, runs: 300 },
+              { count: 30, runs: 40 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(itemAt(saved, saved.length - 1)?.pullEvents()).toContainEqual(
+            expect.objectContaining({
+              kind: 'pattern.change-worse',
+              before: '2 in 300 runs',
+              after: '30 in 40 runs',
+              afterDays: 10,
+            }),
+          );
+        });
+
+        it('decides at the window end on the whole window after', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved, windows } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 5, runs: 100 },
+              { count: 5, runs: 100 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(windows).toEqual([before, { from: MERGED_AT, to: due }]);
+          expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
+            kind: 'no-effect',
+            before: { count: 5, runs: 100 },
+            after: { count: 5, runs: 100 },
+          });
+        });
+
+        it('keeps the window before as read on the most runs, as run digests are purged after 30 days', async () => {
+          const read = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: new Date(MERGED_AT.getTime() + DAY_MS),
+            recurrences: [
+              { count: 16, runs: 16 },
+              { count: 0, runs: 3 },
+            ],
+          });
+
+          await read.service.processDue();
+
+          const kept = itemAt(read.saved, read.saved.length - 1);
+
+          expect(kept?.searchFix).toMatchObject({
+            before: { count: 16, runs: 16 },
+            verdict: null,
+          });
+
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const purged = following({
+            patterns: kept ? [kept] : [],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 0, runs: 0 },
+              { count: 0, runs: 30 },
+            ],
+          });
+
+          await purged.service.processDue();
+
+          expect(purged.windows).toEqual([{ from: MERGED_AT, to: due }]);
+          expect(
+            purged.saved[purged.saved.length - 1]?.searchFix,
+          ).toMatchObject({
+            before: { count: 16, runs: 16 },
+            verdict: {
+              kind: 'helped',
+              before: { count: 16, runs: 16 },
+              after: { count: 0, runs: 30 },
+            },
+          });
+        });
+
+        it('takes no early look on a cut read of the runs since the merge, as its sample would slide', async () => {
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: NOW,
+            recurrences: [
+              { count: 16, runs: 16 },
+              { count: 0, runs: 2_000, cut: true },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('stays unmeasured when no run before the merge could tell', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 0, runs: 0 },
+              { count: 0, runs: 30 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(saved[saved.length - 1]?.searchFix).toMatchObject({
+            verdict: { kind: 'unmeasured' },
+          });
+          expect(saved[saved.length - 1]?.searchFix?.before).toBeUndefined();
+        });
+
+        it('stays unmeasured when its signal cannot be read on a run', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved, windows } = following({
+            patterns: [searchedUsage(null)],
+            progress: merged(),
+            now: due,
+          });
+
+          await service.processDue();
+
+          expect(windows).toEqual([]);
+          expect(saved[saved.length - 1]?.searchFix?.verdict?.kind).toBe(
+            'unmeasured',
+          );
+        });
       });
 
       it('leaves an unused skill’s removal to the window end', async () => {

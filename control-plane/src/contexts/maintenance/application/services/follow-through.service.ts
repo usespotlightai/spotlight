@@ -6,6 +6,7 @@ import type {
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -22,13 +23,17 @@ import {
   changeVerdictOf,
   earlyChangeVerdictOf,
   earlyWindowsOf,
+  type Recurrences,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
+import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
+import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -56,6 +61,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly lines: LinesPort,
     private readonly filing: PatternFiling,
     private readonly runCounts: RunCountsPort,
+    private readonly signals: PatternSignals,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -465,8 +471,12 @@ export class FollowThrough implements PendingJobsPort {
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
     if (now.getTime() < ends.getTime()) {
-      return pattern.fixRemovedUnusedSkills
-        ? pattern
+      if (pattern.fixRemovedUnusedSkills) {
+        return pattern;
+      }
+
+      return pattern.evidence.source === 'usage'
+        ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
     }
 
@@ -499,6 +509,13 @@ export class FollowThrough implements PendingJobsPort {
       return pattern.changeJudged(stationHarmOf(before, after, now));
     }
 
+    if (pattern.evidence.source === 'usage') {
+      const read = await this.usageRecurrences(pattern, mergedAt, ends);
+
+      return (read?.pattern ?? pattern).changeJudged(
+        changeVerdictOf(read?.before ?? null, read?.after ?? null, now),
+      );
+    }
     const counts = windows.map((each) =>
       pattern.recurrencesBetween(each.from, each.to),
     );
@@ -542,6 +559,93 @@ export class FollowThrough implements PendingJobsPort {
     );
 
     return verdict ? pattern.changeJudged(verdict) : pattern;
+  }
+
+  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.
+  private async usageJudgedEarly(
+    pattern: Pattern,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const read = await this.usageRecurrences(pattern, mergedAt, now);
+
+    if (!read) {
+      return pattern;
+    }
+
+    const verdict = read.cut
+      ? null
+      : earlyChangeVerdictOf(
+          read.before,
+          {
+            count: read.after.count,
+            settledRuns: read.after.runs,
+            reachingRuns: read.after.runs,
+          },
+          mergedAt,
+          now,
+        );
+
+    return verdict ? read.pattern.changeJudged(verdict) : read.pattern;
+  }
+
+  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since; null when it has none.
+  // The window before is kept on the pattern as read on the most runs, and read no more once digests from before the merge are being purged.
+  private async usageRecurrences(
+    pattern: Pattern,
+    mergedAt: Date,
+    until: Date,
+  ): Promise<{
+    readonly pattern: Pattern;
+    readonly before: Recurrences;
+    readonly after: Recurrences;
+    readonly cut: boolean;
+  } | null> {
+    const definition = patternSignalOf(pattern);
+
+    if (!definition.observable) {
+      return null;
+    }
+
+    const known = pattern.searchFix?.before;
+    // Once digests from before the merge are being purged, a read of that window only shrinks.
+    const purging =
+      known !== undefined &&
+      this.clock.now().getTime() >=
+        mergedAt.getTime() + RUN_DIGEST_RETENTION_MS - CHANGE_VERDICT_WINDOW_MS;
+    const after = { from: mergedAt, to: until };
+    const read = await this.signals.recurrencesAtStation(
+      {
+        workspaceId: pattern.workspaceId,
+        teamId: pattern.teamId,
+        stationId: pattern.searchedStation,
+      },
+      definition.signal,
+      purging
+        ? [after]
+        : [
+            {
+              from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+              to: mergedAt,
+            },
+            after,
+          ],
+    );
+    const earlier = purging ? undefined : firstOf(read);
+    const kept = earlier
+      ? pattern.changeBaselineRead({ count: earlier.count, runs: earlier.runs })
+      : pattern;
+    const baseline = kept.searchFix?.before;
+    const since = itemAt(read, read.length - 1);
+
+    return baseline && since
+      ? {
+          pattern: kept,
+          before: baseline,
+          after: { count: since.count, runs: since.runs },
+          cut: since.cut,
+        }
+      : null;
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.

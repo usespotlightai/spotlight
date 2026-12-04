@@ -18,7 +18,10 @@ import {
   type PatternState,
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
-import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
+import type {
+  ChangeVerdict,
+  Recurrences,
+} from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
@@ -28,6 +31,7 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
   usagePatternTypesOf,
@@ -178,6 +182,8 @@ export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
   readonly verdict: ChangeVerdict | null;
+  // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
+  readonly before?: Recurrences;
 }
 
 // The config pull request of its search waits for the station's file in the repository: Spotlight keeps the pick and tries again. Kept only while the pattern waits for that change to merge.
@@ -1128,9 +1134,7 @@ export class Pattern extends EventRecorder {
         return joined;
       case 'fixing':
       case 'resolved':
-        return this.correctsAfterFix(member)
-          ? joined.reopened(member.at)
-          : joined;
+        return this.reopensOn(member) ? joined.reopened(member.at) : joined;
       case 'dismissed':
         return joined.comebackWhenDue(member.at, surfaces);
     }
@@ -1179,7 +1183,7 @@ export class Pattern extends EventRecorder {
         return joined;
       case 'fixing':
       case 'resolved':
-        return added.some((each) => this.correctsAfterFix(each))
+        return added.some((each) => this.reopensOn(each))
           ? joined.reopened(now)
           : joined;
       case 'dismissed':
@@ -1220,7 +1224,7 @@ export class Pattern extends EventRecorder {
       case 'fixing':
         return this;
       case 'resolved':
-        return this.measuresAfterFix(finding)
+        return this.measuresAfterFix(finding) && !this.holdsForVerdict
           ? this.foundAgain(finding).reopened(now)
           : this;
       case 'dismissed':
@@ -1329,7 +1333,9 @@ export class Pattern extends EventRecorder {
           );
         }
 
-        return this.foundAgain(settling.finding).reopened(now);
+        return this.holdsForVerdict
+          ? this
+          : this.foundAgain(settling.finding).reopened(now);
     }
   }
 
@@ -1680,6 +1686,7 @@ export class Pattern extends EventRecorder {
   }
 
   // Spotlight's before/after verdict on the merged config change of its search, recorded once. A worse one suggests reverting the change; Spotlight never reverts it by itself.
+  // A fixing or resolved pattern opens again on a worse or no-effect verdict, or on any other but helped once a correction came after the fix; a held usage pattern's settling reopens it after that.
   changeJudged(verdict: ChangeVerdict): Pattern {
     const fix = this.s.searchFix;
 
@@ -1698,11 +1705,24 @@ export class Pattern extends EventRecorder {
       ),
     );
 
+    // A station's corrections after an unused skill's removal say nothing of the pattern itself.
+    const recurred =
+      verdict.counts === undefined &&
+      (verdict.kind === 'worse' ||
+        verdict.kind === 'no-effect' ||
+        (verdict.kind !== 'helped' &&
+          this.s.evidence.source === 'corrections' &&
+          this.s.evidence.members.some((each) => this.correctsAfterFix(each))));
+    const next =
+      recurred && (this.state === 'fixing' || this.state === 'resolved')
+        ? judged.reopened(verdict.at, true)
+        : judged;
+
     if (verdict.kind === 'worse') {
       const rate = (seen: ChangeVerdict['before']) =>
         seen ? `${seen.count} in ${seen.runs} runs` : 'not counted';
 
-      judged.record(
+      next.record(
         new PatternChangeWorse(
           this.s.id,
           this.s.workspaceId,
@@ -1717,7 +1737,22 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return judged;
+    return next;
+  }
+
+  // The window before its search's change merged, read again for a usage pattern's verdict: kept when it tells more runs than the one kept.
+  changeBaselineRead(before: Recurrences): Pattern {
+    const fix = this.s.searchFix;
+
+    if (
+      !fix ||
+      fix.verdict !== null ||
+      before.runs <= (fix.before?.runs ?? 0)
+    ) {
+      return this;
+    }
+
+    return this.with({ searchFix: { ...fix, before } });
   }
 
   // The config pull request of its search waits for the station's file in the repository. Only while it waits for that change.
@@ -2293,6 +2328,21 @@ export class Pattern extends EventRecorder {
   }
 
   // Before its search's change merged, nothing fixed it, so a correction is evidence and not a recurrence.
+  // A recurrence after its fix waits for the before/after verdict on its search's change, when that verdict can count it, rather than reopen on one.
+  private get holdsForVerdict(): boolean {
+    return (
+      this.route?.kind === 'search' &&
+      this.s.searchFix !== null &&
+      this.s.searchFix.verdict === null &&
+      !this.fixRemovedUnusedSkills &&
+      patternSignalOf(this).observable
+    );
+  }
+
+  private reopensOn(member: PatternMember): boolean {
+    return this.correctsAfterFix(member) && !this.holdsForVerdict;
+  }
+
   private correctsAfterFix(member: PatternMember): boolean {
     const since = this.fixingSince;
 
@@ -2348,7 +2398,7 @@ export class Pattern extends EventRecorder {
     return due ? this.surfaced('comeBack', now) : this;
   }
 
-  private reopened(now: Date): Pattern {
+  private reopened(now: Date, byVerdict = false): Pattern {
     const reopened = this.surfaced('reopen', now);
     reopened.record(
       new PatternReopened(
@@ -2357,6 +2407,7 @@ export class Pattern extends EventRecorder {
         this.fixedIn,
         reopened.summary,
         this.source,
+        byVerdict,
       ),
     );
     return reopened;
