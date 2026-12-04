@@ -296,11 +296,77 @@ describe('ReplayCalibrations', () => {
       ).toEqual({
         outcome: 'ceiling-too-low',
         perRun: Money.of(2.08, 'USD'),
+        pricedFrom: 'replay',
         needed: Money.of(41.6, 'USD'),
         ceiling: Money.ceiling(5, 'USD'),
         minTasks: 10,
       });
       expect(memory.replays.size).toBe(1);
+    });
+
+    // tp-d Implementation: effort max replaced a config that ran 30 times live at about $0.14 a run.
+    it('waits for runs of a live config that replaced another, instead of pricing it from the other’s (DOP-43)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 1,
+        onOtherConfigs: 30,
+        latestCosts: [Money.of(2.08, 'USD')],
+      };
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({ outcome: 'awaiting-live-runs', runs: 1, needed: 3 });
+      expect(memory.replays.size).toBe(0);
+
+      memory.liveRunsOfConfig = {
+        onConfig: 3,
+        onOtherConfigs: 30,
+        latestCosts: [2.2, 2.0, 2.04].map((each) => Money.of(each, 'USD')),
+      };
+
+      const refused = await calibrationsFor(memory, suppliers, REFUSING).start(
+        SET,
+        BY,
+      );
+
+      expect(refused).toMatchObject({
+        outcome: 'ceiling-too-low',
+        pricedFrom: 'live-runs',
+      });
+      expect(
+        refused.outcome === 'ceiling-too-low' ? refused.needed.amount : null,
+      ).toBeCloseTo(41.6);
+    });
+
+    it('prices from a replay of the live config once there is one, whatever its live runs', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 0,
+        onOtherConfigs: 30,
+        latestCosts: [],
+      };
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_cheap', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          0.2,
+        ),
+      );
+
+      expect(
+        (await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY))
+          .outcome,
+      ).toBe('started');
     });
 
     it('starts when the live config last cost little enough a run', async () => {

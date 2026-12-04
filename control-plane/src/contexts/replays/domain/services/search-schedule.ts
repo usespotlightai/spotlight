@@ -46,6 +46,7 @@ export type SetSkipReason = Extract<
   | 'replay-off-live'
   | 'replay-uncalibrated'
   | 'calibrating'
+  | 'awaiting-live-runs'
   | 'no-fresh-held-out'
   | 'ceiling-too-low'
   | 'no-agent'
@@ -158,6 +159,8 @@ export interface SetInput {
   readonly now: Date;
   readonly tooSmall: boolean;
   readonly calibrating: boolean;
+  // The live config replaced another and has too few live runs of its own to price its calibration.
+  readonly awaitingLiveRuns: boolean;
   readonly warnings: readonly SearchWarning[];
   readonly objective: SearchObjective;
   readonly freshHeldOut: boolean;
@@ -215,6 +218,14 @@ export const setVerdict = (input: SetInput): SetVerdict => {
   }
   if (input.needsAgent && !input.agent) {
     return skip('no-agent');
+  }
+  if (input.awaitingLiveRuns) {
+    return {
+      kind: 'skip',
+      reason: 'awaiting-live-runs',
+      checkAfter: after(input.now, BUSY_RECHECK_MS),
+      warning: null,
+    };
   }
 
   return { kind: 'go', agent: input.agent };

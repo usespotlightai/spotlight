@@ -6,7 +6,10 @@ import {
 } from '@replays/application/rendering/skip-advice';
 import type { CalibrationStart } from '@replays/application/services/replay-calibrations.service';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
-import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
+import type {
+  CeilingShortfall,
+  PricedFrom,
+} from '@replays/domain/services/comparable-sample';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -36,6 +39,13 @@ export interface RefusalDetail {
   readonly month?: MonthRoom;
   /** The tasks a search could split, when there were too few. */
   readonly setTasks?: SplitTasks | null;
+  readonly liveRuns?: LiveRunsAwaited | null;
+}
+
+// The live runs a new live config has had, and needs before its calibration is priced from them.
+export interface LiveRunsAwaited {
+  readonly runs: number;
+  readonly needed: number;
 }
 
 // What the line's searches, or its canary proposals and canaries, committed this month, against what a new one plans to spend.
@@ -155,6 +165,25 @@ const money = (amount: {
   readonly currency: string;
 }) => `${amount.amount.toFixed(2)} ${amount.currency}`;
 
+const pricedText = (perRun: Money, from: PricedFrom): string =>
+  from === 'replay'
+    ? `A run of the live config cost about ${money(perRun)} when it was last replayed.`
+    : `A run of the live config cost about ${money(perRun)} live; it has not been replayed yet.`;
+
+const awaitedText = (live: LiveRunsAwaited): string => {
+  const ran =
+    live.runs === 0
+      ? 'no run of it has ended live yet'
+      : `only ${runsOf(live.runs)} of it ${live.runs === 1 ? 'has' : 'have'} ended live so far`;
+
+  return `The live config of the station changed, and ${ran}. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for ${live.needed} of its own before it calibrates the station.`;
+};
+
+const awaitingLiveRuns = (live: LiveRunsAwaited | null | undefined): string =>
+  live
+    ? `${awaitedText(live)} Once they have ended, the next search calibrates the station by itself.`
+    : REASONS['awaiting-live-runs'];
+
 const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
   if (!shortfall) {
     return advised('ceiling-too-low');
@@ -162,7 +191,7 @@ const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
 
   const [, asked] = SKIP_ADVICE['ceiling-too-low'];
 
-  const priced = `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed.`;
+  const priced = pricedText(shortfall.perRun, shortfall.pricedFrom);
   const needs =
     shortfall.purpose === 'calibration'
       ? `The search first calibrates the station, which replays at least ${shortfall.tasks} tasks twice; that needs a search ceiling of about ${money(shortfall.needed)}`
@@ -175,12 +204,23 @@ const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
 export const calibrationStartRefusal = (
   refusal: Extract<
     CalibrationStart,
-    { readonly outcome: 'too-few-tasks' | 'ceiling-too-low' }
+    {
+      readonly outcome:
+        | 'too-few-tasks'
+        | 'ceiling-too-low'
+        | 'awaiting-live-runs';
+    }
   >,
-): string =>
-  refusal.outcome === 'too-few-tasks'
-    ? `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`
-    : `A run of the live config cost about ${money(refusal.perRun)} when it was last replayed. A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.`;
+): string => {
+  switch (refusal.outcome) {
+    case 'too-few-tasks':
+      return `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
+    case 'awaiting-live-runs':
+      return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
+    case 'ceiling-too-low':
+      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.`;
+  }
+};
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
   cost
@@ -244,6 +284,8 @@ const REASONS: Readonly<
     string
   >
 > = {
+  'awaiting-live-runs':
+    'The live config of the station changed and has too few runs of its own yet. Runs of an earlier config do not tell what replaying this one costs, so the next search calibrates the station once more of its own have ended.',
   'station-gone': 'The station is no longer on the line.',
   'pattern-tasks-unreplayable':
     'None of the pattern’s tasks has a run Spotlight can replay: a finished run at the station whose change the team accepted. A replay cannot tell whether the pattern recurs on its tasks.',
@@ -306,6 +348,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'set-too-small') {
     return setTooSmall(detail.setTasks);
+  }
+  if (refusal === 'awaiting-live-runs') {
+    return awaitingLiveRuns(detail.liveRuns);
   }
 
   return refusal === 'judge-unstable'

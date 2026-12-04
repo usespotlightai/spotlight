@@ -107,6 +107,7 @@ import type {
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import type { LiveRunsOfConfig } from '@replays/domain/services/comparable-sample';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import type {
   JudgedHandover,
@@ -183,6 +184,12 @@ export class InMemoryReplays {
   readonly events: DomainEvent[] = [];
   // What the line's task runs cost over the sizing window.
   liveSpend = 0;
+  // The station's live runs on the live config and on others.
+  liveRunsOfConfig: LiveRunsOfConfig = {
+    onConfig: 0,
+    onOtherConfigs: 0,
+    latestCosts: [],
+  };
 
   startsPlannedReplays = false;
 
@@ -1141,6 +1148,7 @@ export const calibrationsFor = (
     memory.setRepository,
     suppliers.configs,
     snapshotsFor(memory, suppliers),
+    { of: async () => memory.liveRunsOfConfig },
     standard,
     IDS,
     CLOCK,

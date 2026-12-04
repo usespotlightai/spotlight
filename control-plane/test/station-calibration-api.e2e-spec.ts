@@ -18,7 +18,7 @@ import {
 } from '@work/application/ports/attachment-store.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
@@ -425,6 +425,63 @@ describe('a station’s replay calibration', () => {
       maxDiscordance: 0.2,
     });
   }, 120_000);
+
+  it('waits for live runs of a config that replaced another, instead of pricing its replays from the other’s (DOP-43)', async () => {
+    const earlier = Array.from({ length: 3 }, () => `run_${randomUUID()}`);
+    const at = new Date();
+
+    await db.insert(schema.runFact).values(
+      earlier.map((runId) => ({
+        runId,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        lineId: DELIVERY,
+        stationId: BUILD,
+        taskId: `task_${randomUUID()}`,
+        fingerprint: 'e'.repeat(64),
+        harness: 'claude-code',
+        repositories: [],
+        skills: [],
+        endedAt: at,
+        beganAt: at,
+        endedAs: 'completed' as const,
+        ending: 'completed' as const,
+        resolution: 'other' as const,
+        ran: true,
+        ranAConfig: false,
+        runNumber: 1,
+        asked: false,
+        usageRecorded: true,
+        harnessCost: 0.14,
+        harnessCurrency: 'USD',
+        dismissals: [],
+        memories: {
+          briefed: [],
+          cut: [],
+          read: [],
+          recalled: [],
+          delivered: [],
+          cutThenRead: [],
+          used: false,
+        },
+      })),
+    );
+
+    try {
+      const refused = bodyOf<{ type: string; detail: string }>(
+        await bearing(planToken).post(calibrationPath()).expect(409),
+      );
+
+      expect(refused.type).toBe('urn:spotlight:problem:awaiting-live-runs');
+      expect(refused.detail).toBe(
+        'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
+      );
+    } finally {
+      await db
+        .delete(schema.runFact)
+        .where(inArray(schema.runFact.runId, earlier));
+    }
+  });
 
   it('is started only by those who may plan, and starts one replay at a time', async () => {
     await bearing(readToken).post(calibrationPath()).expect(403);

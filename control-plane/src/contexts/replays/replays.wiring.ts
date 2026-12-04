@@ -52,6 +52,10 @@ import {
 } from '@insights/application/ports/run-acceptance.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import {
+  STATION_CONFIG_RUNS,
+  type StationConfigRunsPort,
+} from '@insights/application/ports/station-config-runs.port';
+import {
   LINE_RESOURCES,
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
@@ -108,6 +112,10 @@ import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
+import {
+  LIVE_CONFIG_RUNS,
+  type LiveConfigRunsPort,
+} from '@replays/application/ports/live-config-runs.port';
 import {
   LIVE_SPEND,
   type LiveSpendPort,
@@ -278,6 +286,7 @@ import { DependencyFactsReader } from '@replays/infrastructure/acl/dependency-fa
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
 import { JudgedRuns } from '@replays/infrastructure/acl/judged-runs.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
+import { LiveConfigRuns } from '@replays/infrastructure/acl/live-config-runs.adapter';
 import { LiveSpend } from '@replays/infrastructure/acl/live-spend.adapter';
 import { People } from '@replays/infrastructure/acl/people.adapter';
 import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.adapter';
@@ -605,6 +614,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       StationConfigs,
       LiveCandidates,
+      LIVE_CONFIG_RUNS,
       ENV,
       ID_GENERATOR,
       CLOCK,
@@ -618,6 +628,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       sets: DrizzleReplaySetRepository,
       configs: StationConfigs,
       live: LiveCandidates,
+      liveRuns: LiveConfigRunsPort,
       env: Env,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -631,6 +642,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         sets,
         configs,
         live,
+        liveRuns,
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
@@ -702,6 +714,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [RUN_CHANGE_CHECKS, TRIAL_RECHECKS],
     useFactory: (checks: RunChangeChecksPort, rechecks: TrialRechecksPort) =>
       new ChangeReview(checks, rechecks),
+  },
+  {
+    provide: LIVE_CONFIG_RUNS,
+    inject: [STATION_CONFIG_RUNS],
+    useFactory: (runs: StationConfigRunsPort) => new LiveConfigRuns(runs),
   },
   {
     provide: LIVE_SPEND,

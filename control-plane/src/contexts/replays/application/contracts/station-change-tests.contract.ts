@@ -61,6 +61,7 @@ export const STATION_CHANGE_REFUSALS = [
   'replay-off-live',
   'replay-uncalibrated',
   'calibrating',
+  'awaiting-live-runs',
   'control-underpowered',
 ] as const satisfies readonly StationChangeRefusal[];
 
