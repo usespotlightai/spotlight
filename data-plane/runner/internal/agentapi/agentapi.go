@@ -358,8 +358,8 @@ func (s *Server) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	suggest, suggestible := suggestion(handover.Suggest, next)
 	if !suggestible {
 		fail(writer, http.StatusUnprocessableEntity, fmt.Sprintf(
-			"--suggest takes only %q, together with --next %q",
-			protocol.HandoverDone, protocol.HandoverReview,
+			"--suggest takes only %q or %q, together with --next %q",
+			protocol.HandoverDone, protocol.HandoverElsewhere, protocol.HandoverReview,
 		))
 
 		return
@@ -921,11 +921,17 @@ func suggestion(suggest, next string) (string, bool) {
 		return "", true
 	}
 
-	if !strings.EqualFold(strings.TrimSpace(suggest), protocol.HandoverDone) || !strings.EqualFold(next, protocol.HandoverReview) {
+	if !strings.EqualFold(next, protocol.HandoverReview) {
 		return "", false
 	}
 
-	return protocol.HandoverDone, true
+	for _, word := range []string{protocol.HandoverDone, protocol.HandoverElsewhere} {
+		if strings.EqualFold(strings.TrimSpace(suggest), word) {
+			return word, true
+		}
+	}
+
+	return "", false
 }
 
 func noteLength(note string) int {

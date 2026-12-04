@@ -25,6 +25,8 @@ const (
 const (
 	HandoverReview = "review"
 	HandoverDone   = "done"
+	// HandoverElsewhere suggests, with --next review, that a maintenance task's cause is outside its code. The control plane reads it as HANDED_BACK_ELSEWHERE.
+	HandoverElsewhere = "elsewhere"
 )
 
 // PullRequestTool opens or updates a task's pull request.
