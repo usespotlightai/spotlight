@@ -173,14 +173,16 @@ const inMemory = (held: readonly string[] = []) => {
 };
 
 describe('Runs, the facade other parts of Work order and stop runs through', () => {
-  it('checks the store of a run it queued once more, so a store change that came between is not missed, but not for an order it already had', async () => {
+  it('checks the store of a run it queued once more, also when the same order comes again after a failure, so a store change that came between is not missed', async () => {
     const { runs, enqueued } = inMemory();
 
     await runs.enqueue(ORDER);
     await runs.enqueue(ORDER);
 
-    expect(enqueued).toHaveBeenCalledTimes(1);
-    expect(enqueued.mock.calls[0]?.[0]?.id.value).toBe('run_1');
+    expect(enqueued.mock.calls.map(([run]) => run.id.value)).toEqual([
+      'run_1',
+      'run_1',
+    ]);
   });
 
   it('keeps the store its order names in the run’s placement', async () => {

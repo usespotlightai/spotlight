@@ -63,9 +63,10 @@ export class Runs implements RunsPort {
   async enqueue(order: RunOrderContract): Promise<RunEnqueueing> {
     const fingerprint = this.hash.sha256(canonicalOrder(order));
     const id = RunId.of(order.runId);
+    const known = await this.orderedBefore(id, fingerprint);
 
-    if (await this.alreadyOrdered(id, fingerprint)) {
-      return ENQUEUED;
+    if (known) {
+      return this.storeChecked(known);
     }
 
     const queued = this.queued(
@@ -84,17 +85,23 @@ export class Runs implements RunsPort {
     try {
       await this.runs.add(queued);
     } catch (error) {
-      if (
-        !(error instanceof RunAlreadyExistsError) ||
-        !(await this.alreadyOrdered(id, fingerprint))
-      ) {
+      const added =
+        error instanceof RunAlreadyExistsError
+          ? await this.orderedBefore(id, fingerprint)
+          : null;
+
+      if (!added) {
         throw error;
       }
 
-      return ENQUEUED;
+      return this.storeChecked(added);
     }
 
-    await this.stores.enqueued(queued);
+    return this.storeChecked(queued);
+  }
+
+  private async storeChecked(run: Run): Promise<RunEnqueueing> {
+    await this.stores.enqueued(run);
 
     return ENQUEUED;
   }
@@ -159,13 +166,13 @@ export class Runs implements RunsPort {
     }
   }
 
-  private async alreadyOrdered(
+  private async orderedBefore(
     id: RunId,
     fingerprint: string,
-  ): Promise<boolean> {
+  ): Promise<Run | null> {
     const known = await this.runs.findById(id);
 
-    return known?.reordered(fingerprint) !== undefined;
+    return known ? known.reordered(fingerprint) : null;
   }
 
   async requestStop(runId: RunId): Promise<StopRequest> {

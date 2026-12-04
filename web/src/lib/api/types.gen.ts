@@ -2638,7 +2638,7 @@ export type EgressResourceListResponseDto = {
 
 export type WorkspaceWorkingCopiesResponseDto = {
   /**
-   * The store, as a pool or trust names it, that the working copies of work on no line live in
+   * The store, as a pool or trust names it, that the working copies of work on no line, and of every line that names no store, live in
    */
   store: string;
 };
@@ -2673,7 +2673,7 @@ export type WorkspaceRunnersResourceResponseDto = {
    */
   pools: Array<string>;
   /**
-   * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage
+   * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store
    */
   workingCopies: WorkspaceWorkingCopiesResponseDto | null;
 };
@@ -16757,7 +16757,7 @@ export type CreateRunnerTrustData = {
     audience?: string;
     labels?: Array<string>;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none
      */
     workingCopies?: {
       /**
@@ -16943,7 +16943,7 @@ export type UpdateRunnerTrustData = {
     audience?: string;
     labels?: Array<string>;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none
      */
     workingCopies?: {
       /**
@@ -17153,7 +17153,7 @@ export type CreateRunnerPoolData = {
       egressTraffic?: 'all' | 'bound';
     } | null;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision
      */
     workingCopies?: {
       /**
@@ -17372,7 +17372,7 @@ export type UpdateRunnerPoolData = {
       egressTraffic?: 'all' | 'bound';
     } | null;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision
      */
     workingCopies?: {
       /**
@@ -17906,7 +17906,7 @@ export type CreateWorkspaceRunnersData = {
     trusts?: Array<string>;
     pools?: Array<string>;
     /**
-     * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
      */
     workingCopies?: {
       store: string;
@@ -18083,7 +18083,7 @@ export type UpdateWorkspaceRunnersData = {
     trusts?: Array<string>;
     pools?: Array<string>;
     /**
-     * Where the working copies of work on no line live, such as a chat whose repositories no line names or a team’s setup chat. Leave it out for Spotlight to keep them as archives in its own storage
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
      */
     workingCopies?: {
       store: string;
