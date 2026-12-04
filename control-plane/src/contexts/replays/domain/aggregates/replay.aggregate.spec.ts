@@ -398,6 +398,38 @@ describe('Replay', () => {
         ],
       );
     });
+
+    it('takes the given tasks in the order given, so a capped seed pairs the searched tasks though they come last in the set (DOP-48)', () => {
+      const set = aSet(5);
+      const tasks = set.entries.map((each) => each.taskId);
+      const order = [tasks[4], tasks[2], tasks[0]];
+      const replay = Replay.start({
+        id: ReplayId.of('replay_ordered'),
+        set: set.snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(30, 'USD'),
+        repeats: 3,
+        searchId: SEARCH,
+        firstTasks: order,
+        at: NOW,
+        by: BY,
+      });
+
+      expect(replay.originals).toEqual(
+        [4, 2, 0, 1, 3].map((at) => set.entries[at].runId),
+      );
+      expect(
+        reserved(replay, 4)
+          .entries.filter((each) => each.run !== null)
+          .map((each) => [each.taskId.value, each.repeat]),
+      ).toEqual([
+        [tasks[4].value, 1],
+        [tasks[2].value, 1],
+        [tasks[4].value, 2],
+        [tasks[2].value, 2],
+      ]);
+    });
   });
 
   describe('wanting a baseline', () => {

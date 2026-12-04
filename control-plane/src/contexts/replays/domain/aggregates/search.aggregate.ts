@@ -556,6 +556,22 @@ export class Search extends EventRecorder {
     return this.state.split;
   }
 
+  // A seed its ceiling stops early then still pairs the runs candidates are compared on.
+  get replayOrder(): readonly TaskId[] {
+    const { aim, split } = this.state;
+    const pattern = (task: TaskId): boolean =>
+      aim?.isPatternTask(task) ?? false;
+    const searched = split.searched.map((each) => each.taskId);
+    const heldOut = split.heldOut.map((each) => each.taskId);
+
+    return [
+      ...searched.filter(pattern),
+      ...heldOut.filter(pattern),
+      ...searched.filter((each) => !pattern(each)),
+      ...heldOut.filter((each) => !pattern(each)),
+    ];
+  }
+
   get visibleOriginals(): readonly RunId[] {
     return this.state.split.searchedRuns;
   }
