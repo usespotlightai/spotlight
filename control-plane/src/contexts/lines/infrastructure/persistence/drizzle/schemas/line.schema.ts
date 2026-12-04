@@ -133,7 +133,7 @@ export const line = pgTable(
     createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [
@@ -176,7 +176,7 @@ export const station = pgTable(
     createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [

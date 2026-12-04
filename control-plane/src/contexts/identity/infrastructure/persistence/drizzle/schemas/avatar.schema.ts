@@ -12,7 +12,7 @@ export const avatar = pgTable(
     version: integer('version').default(0).notNull(),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [

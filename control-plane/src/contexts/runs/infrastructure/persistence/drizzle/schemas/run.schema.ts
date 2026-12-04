@@ -166,7 +166,7 @@ export const run = pgTable(
     traceparent: text('traceparent'),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [

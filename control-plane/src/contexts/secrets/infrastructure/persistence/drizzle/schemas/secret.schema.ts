@@ -37,7 +37,7 @@ export const secret = pgTable(
     version: integer('version').notNull().default(0),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [unique().on(table.workspaceId, table.name)],

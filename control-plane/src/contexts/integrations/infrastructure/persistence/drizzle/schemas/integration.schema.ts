@@ -138,7 +138,7 @@ export const integrationDefinition = pgTable(
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [unique().on(table.teamId, table.integration)],

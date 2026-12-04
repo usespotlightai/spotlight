@@ -41,7 +41,7 @@ export const workspace = pgTable('workspace', {
   createdAt: timestamptz('created_at').default(appNow()).notNull(),
   updatedAt: timestamptz('updated_at')
     .default(appNow())
-    .$onUpdate(appNow)
+    .$onUpdate(() => new Date())
     .notNull(),
 });
 
@@ -92,7 +92,7 @@ export const team = pgTable(
     createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
       .default(appNow())
-      .$onUpdate(appNow)
+      .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [
