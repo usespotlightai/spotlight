@@ -18,8 +18,12 @@ import {
 import {
   calibrationCost,
   calibrationShortfall,
+  type ConfigPrice,
   comparableShortfall,
+  configPriceOf,
+  MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
+  perRunOf,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -38,6 +42,12 @@ const SPLIT = HeldOutSplit.drawn({
 });
 
 const usd = (amount: number) => Money.of(amount, 'USD');
+
+const replayed = (amount: number): ConfigPrice => ({
+  kind: 'priced',
+  perRun: usd(amount),
+  from: 'replay',
+});
 
 describe('observedCostPerRun', () => {
   it('averages what each replayed run of the live config cost, in the ceiling’s currency', () => {
@@ -105,7 +115,12 @@ describe('observedCostPerRun', () => {
 describe('comparableShortfall', () => {
   it('says nothing when the seed’s share and the ceiling afford enough paired tasks', () => {
     expect(
-      comparableShortfall(aBudget({ ceiling: 100 }), SPLIT, false, usd(0.3)),
+      comparableShortfall(
+        aBudget({ ceiling: 100 }),
+        SPLIT,
+        false,
+        replayed(0.3),
+      ),
     ).toBeNull();
     expect(
       comparableShortfall(aBudget({ ceiling: 1 }), SPLIT, false, null),
@@ -114,7 +129,7 @@ describe('comparableShortfall', () => {
 
   it('names the ceiling a minimal comparison needs when the live config costs too much a run', () => {
     const budget = aBudget({ ceiling: 10, iterations: 1 });
-    const shortfall = comparableShortfall(budget, SPLIT, false, usd(3));
+    const shortfall = comparableShortfall(budget, SPLIT, false, replayed(3));
 
     expect(shortfall).toMatchObject({
       perRun: usd(3),
@@ -129,8 +144,30 @@ describe('comparableShortfall', () => {
         aBudget({ ceiling: present(shortfall).needed.amount, iterations: 1 }),
         SPLIT,
         false,
-        usd(3),
+        replayed(3),
       ),
+    ).toBeNull();
+  });
+
+  it('says when the config’s own live runs priced it, as no replay did (DOP-43)', () => {
+    expect(
+      comparableShortfall(
+        aBudget({ ceiling: 10, iterations: 1 }),
+        SPLIT,
+        false,
+        {
+          kind: 'priced',
+          perRun: usd(3),
+          from: 'live-runs',
+        },
+      ),
+    ).toMatchObject({ pricedFrom: 'live-runs', perRun: usd(3) });
+    expect(
+      comparableShortfall(aBudget({ ceiling: 1 }), SPLIT, false, {
+        kind: 'awaiting-live-runs',
+        runs: 0,
+        needed: MIN_LIVE_RUNS_OF_CONFIG,
+      }),
     ).toBeNull();
   });
 
@@ -143,8 +180,10 @@ describe('comparableShortfall', () => {
     });
     const budget = aBudget({ ceiling: 10, iterations: 3, perIteration: 2 });
 
-    expect(comparableShortfall(budget, split, true, usd(0.15))).toBeNull();
-    expect(comparableShortfall(budget, split, true, usd(0.4))).toMatchObject({
+    expect(comparableShortfall(budget, split, true, replayed(0.15))).toBeNull();
+    expect(
+      comparableShortfall(budget, split, true, replayed(0.4)),
+    ).toMatchObject({
       tasks: MIN_PAIRED_TASKS,
     });
   });
@@ -155,12 +194,12 @@ describe('calibrationShortfall', () => {
   const budget = aBudget({ ceiling: 10, iterations: 3, perIteration: 2 });
 
   it('says nothing when the seed’s share pays for the fewest paired tasks, or no replay priced the live config yet', () => {
-    expect(calibrationShortfall(budget, SPLIT, usd(0.13), 10)).toBeNull();
+    expect(calibrationShortfall(budget, SPLIT, replayed(0.13), 10)).toBeNull();
     expect(calibrationShortfall(budget, SPLIT, null, 10)).toBeNull();
   });
 
   it('names the search ceiling whose seed share replays the fewest tasks twice, and takes that ceiling', () => {
-    const shortfall = calibrationShortfall(budget, SPLIT, usd(2.08), 10);
+    const shortfall = calibrationShortfall(budget, SPLIT, replayed(2.08), 10);
 
     expect(shortfall).toMatchObject({
       purpose: 'calibration',
@@ -179,7 +218,7 @@ describe('calibrationShortfall', () => {
           perIteration: 2,
         }),
         SPLIT,
-        usd(2.08),
+        replayed(2.08),
         10,
       ),
     ).toBeNull();
@@ -187,5 +226,49 @@ describe('calibrationShortfall', () => {
 
   it('prices both repeats of each task, whatever the search’s own repeats', () => {
     expect(calibrationCost(usd(0.5), 10)).toEqual(usd(10));
+  });
+});
+
+describe('configPriceOf (DOP-43)', () => {
+  const runs = (onConfig: number, onOtherConfigs: number, costs: number[]) => ({
+    onConfig,
+    onOtherConfigs,
+    latestCosts: costs.map(usd),
+  });
+
+  it('prices the config from its newest replay before its live runs', () => {
+    expect(configPriceOf(usd(2.08), runs(0, 30, []), 'USD')).toEqual(
+      replayed(2.08),
+    );
+  });
+
+  // tp-d Implementation: 30 live runs at about $0.14 on the config before effort max, none on it.
+  it('waits for live runs of a config that replaced another, never pricing it from the other’s', () => {
+    expect(configPriceOf(null, runs(2, 30, [2.1, 1.9]), 'USD')).toEqual({
+      kind: 'awaiting-live-runs',
+      runs: 2,
+      needed: MIN_LIVE_RUNS_OF_CONFIG,
+    });
+  });
+
+  it('averages the config’s own priced live runs, in the ceiling’s currency, once it has enough', () => {
+    const price = configPriceOf(null, runs(3, 30, [2.1, 1.9, 2.0]), 'USD');
+
+    expect(price).toMatchObject({ kind: 'priced', from: 'live-runs' });
+    expect(perRunOf(price)?.amount).toBeCloseTo(2);
+    expect(configPriceOf(null, runs(3, 30, [2.1]), 'EUR')).toEqual({
+      kind: 'unpriced',
+    });
+  });
+
+  it('leaves a station that only ever ran its live config unpriced until a run is priced, without waiting', () => {
+    expect(configPriceOf(null, runs(0, 0, []), 'USD')).toEqual({
+      kind: 'unpriced',
+    });
+    expect(configPriceOf(null, runs(1, 0, [0.5]), 'USD')).toEqual({
+      kind: 'priced',
+      perRun: usd(0.5),
+      from: 'live-runs',
+    });
   });
 });

@@ -62,6 +62,7 @@ const set = (over: Partial<SetInput> = {}): SetInput => ({
   now: NOW,
   tooSmall: false,
   calibrating: false,
+  awaitingLiveRuns: false,
   warnings: [],
   objective: 'success',
   freshHeldOut: true,
@@ -261,6 +262,18 @@ describe('setVerdict', () => {
         warning: over.warnings?.find((each) => each.kind === reason) ?? null,
       });
     }
+  });
+
+  it('waits an hour for live runs of a new live config before calibrating it, once nothing waiting cannot fix stands in the way (DOP-43)', () => {
+    expect(setVerdict(set({ awaitingLiveRuns: true }))).toEqual({
+      kind: 'skip',
+      reason: 'awaiting-live-runs',
+      checkAfter: ahead(HOUR),
+      warning: null,
+    });
+    expect(
+      setVerdict(set({ awaitingLiveRuns: true, affordable: false })),
+    ).toMatchObject({ reason: 'ceiling-too-low' });
   });
 
   it('starts despite warnings that do not skip: unmeasured noise and saturation', () => {

@@ -1,3 +1,4 @@
+import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -25,8 +26,11 @@ import {
   type SideRepeats,
 } from '@replays/domain/services/catastrophe-bound';
 import {
+  type ConfigPrice,
   calibrationCost,
+  configPriceOf,
   liveCostPerRunOf,
+  type PricedFrom,
 } from '@replays/domain/services/comparable-sample';
 import {
   calibrationFiguresOf,
@@ -63,8 +67,14 @@ export type CalibrationStart =
       readonly minTasks: number;
     }
   | {
+      readonly outcome: 'awaiting-live-runs';
+      readonly runs: number;
+      readonly needed: number;
+    }
+  | {
       readonly outcome: 'ceiling-too-low';
       readonly perRun: Money;
+      readonly pricedFrom: PricedFrom;
       readonly needed: Money;
       readonly ceiling: Money;
       readonly minTasks: number;
@@ -83,6 +93,7 @@ export class ReplayCalibrations {
     private readonly sets: ReplaySetRepository,
     private readonly configs: StationConfigs,
     private readonly live: LiveCandidates,
+    private readonly liveRuns: LiveConfigRunsPort,
     readonly standard: CalibrationStandard,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -300,31 +311,54 @@ export class ReplayCalibrations {
       return { outcome: 'too-few-tasks', tasks: set.entries.length, minTasks };
     }
 
-    const perRun = await this.livePriceOf(set, ceiling.currency);
-    const needed = perRun && calibrationCost(perRun, minTasks);
+    const price = await this.priceOf(set, ceiling.currency);
 
-    return perRun && needed && !needed.isWithin(ceiling)
-      ? { outcome: 'ceiling-too-low', perRun, needed, ceiling, minTasks }
-      : null;
+    if (price?.kind === 'awaiting-live-runs') {
+      return {
+        outcome: 'awaiting-live-runs',
+        runs: price.runs,
+        needed: price.needed,
+      };
+    }
+    if (price?.kind !== 'priced') {
+      return null;
+    }
+
+    const needed = calibrationCost(price.perRun, minTasks);
+
+    return needed.isWithin(ceiling)
+      ? null
+      : {
+          outcome: 'ceiling-too-low',
+          perRun: price.perRun,
+          pricedFrom: price.from,
+          needed,
+          ceiling,
+          minTasks,
+        };
   }
 
-  private async livePriceOf(
-    set: ReplaySet,
-    currency: string,
-  ): Promise<Money | null> {
+  // What a run of the live config costs, from runs of that config only; null when the station has none.
+  async priceOf(set: ReplaySet, currency: string): Promise<ConfigPrice | null> {
     const key = await this.liveKeyOf(set);
-    const replays = await this.replays.ofSet(set.id);
 
-    return key
-      ? liveCostPerRunOf(
-          replays,
-          await this.candidates.findMany(
-            replays.map((each) => each.candidateId),
-          ),
-          key.fingerprint,
-          currency,
-        )
-      : null;
+    if (!key) {
+      return null;
+    }
+
+    const replays = await this.replays.ofSet(set.id);
+    const replayed = liveCostPerRunOf(
+      replays,
+      await this.candidates.findMany(replays.map((each) => each.candidateId)),
+      key.fingerprint,
+      currency,
+    );
+
+    return configPriceOf(
+      replayed,
+      await this.liveRuns.of(set.station, key.fingerprint, currency),
+      currency,
+    );
   }
 
   private async liveKeyOf(set: ReplaySet): Promise<LiveKey | null> {

@@ -59,6 +59,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
 
+const HOUR = 60 * 60 * 1000;
+
 const CHECKED = CandidateScoring.of({
   checksChanges: true,
   judge: JudgeCriteria.of({ claims: [] }),
@@ -217,6 +219,18 @@ describe('AutoSearches', () => {
         .searchedTasks.map((each) => each.value)
         .sort(),
     ).toEqual(search.split.searched.map((each) => each.taskId.value).sort());
+  });
+
+  it('seeds a new live config without its own live runs where the standard only warns (DOP-43)', async () => {
+    memory.liveRunsOfConfig = {
+      onConfig: 0,
+      onOtherConfigs: 30,
+      latestCosts: [],
+    };
+
+    await auto().processDue();
+
+    expect(searches().map((each) => each.calibrates)).toEqual([true]);
   });
 
   it('calibrates a new set with the seed of its first search, and not again while the set and the live config stay, each seed three repeats a run', async () => {
@@ -411,6 +425,32 @@ describe('AutoSearches', () => {
 
       expect(searches()).toHaveLength(1);
       expect(searches()[0].calibrates).toBe(true);
+    });
+
+    it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {
+      memory.liveRunsOfConfig = {
+        onConfig: 0,
+        onOtherConfigs: 30,
+        latestCosts: [],
+      };
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('awaiting-live-runs');
+      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
+
+      // Its own live runs cost about 2.08 USD, where the replaced config's cost about 0.14.
+      memory.liveRunsOfConfig = {
+        onConfig: 3,
+        onOtherConfigs: 30,
+        latestCosts: [2.08, 2.08, 2.08].map((each) => Money.of(each, 'USD')),
+      };
+      now = new Date(NOW.getTime() + 2 * HOUR);
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
     });
 
     it('waits while another replay of the live config measures it', async () => {

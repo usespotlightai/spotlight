@@ -51,6 +51,7 @@ const REFUSALS = {
 const UNREADABLE = {
   'too-few-tasks': 'Replay set has too few tasks to calibrate',
   'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
+  'awaiting-live-runs': 'The live config has too few live runs of its own',
 } as const;
 
 @InAudience('automation')
@@ -126,7 +127,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, or a search of the station is running',
+    'The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -166,6 +167,7 @@ export class StationCalibrationsController {
       }
       case 'too-few-tasks':
       case 'ceiling-too-low':
+      case 'awaiting-live-runs':
         throw ProblemException.of({
           slug: started.outcome,
           title: UNREADABLE[started.outcome],

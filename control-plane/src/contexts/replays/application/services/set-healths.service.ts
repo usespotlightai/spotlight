@@ -6,7 +6,6 @@ import {
   type ClaimFlips,
   claimFlipsOf,
 } from '@replays/domain/services/claim-flips';
-import { liveCostPerRunOf } from '@replays/domain/services/comparable-sample';
 import { minGainUnder } from '@replays/domain/services/gain-estimate';
 import {
   HEALTH_SAMPLES_PER_GROUP,
@@ -17,7 +16,6 @@ import {
   setHealthOf,
   wantsCalibration,
 } from '@replays/domain/services/set-health';
-import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -103,21 +101,6 @@ export class SetHealths {
     const replay = await this.replays.find(replayId);
 
     return replay ? claimFlipsOf(replay.entries) : [];
-  }
-
-  async liveCostPerRun(
-    set: ReplaySet,
-    liveFingerprint: StationFingerprint,
-    currency: string,
-  ): Promise<Money | null> {
-    const replays = await this.replays.ofSet(set.id);
-
-    return liveCostPerRunOf(
-      replays,
-      await this.candidates.findMany(replays.map((each) => each.candidateId)),
-      liveFingerprint,
-      currency,
-    );
   }
 
   async calibrationWanted(
