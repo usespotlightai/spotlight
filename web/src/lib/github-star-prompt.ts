@@ -3,14 +3,18 @@ import { toast } from '@/lib/toast';
 
 const SENT_KEY = 'spotlight.star-prompt.sent';
 const DONE_KEY = 'spotlight.star-prompt.done';
+const ACTION = 'Star on GitHub';
 const REPOSITORY_URL = 'https://github.com/usespotlightai/spotlight';
 const SENT_BEFORE_ASKING = 5;
 const IDLE_MS = 30_000;
 const THANKS_MS = 5_000;
 const ACTIVITY = ['pointerdown', 'keydown', 'wheel', 'focus'] as const;
-const TOAST_INSET_PX = 16;
-const TOAST_CENTRE_PX = 192;
-const THANKS_HALF_HEIGHT_PX = 24;
+const CANNONS = [
+  { angle: 65, origin: { x: 0, y: 1 } },
+  { angle: 115, origin: { x: 1, y: 1 } },
+] as const;
+const FALL_MS = 6_000;
+const SHOWN_TICKS = 3_000;
 
 const stored = (key: string): string | null => {
   try {
@@ -72,21 +76,30 @@ const starStatusOf = async (
   }
 };
 
+const pause = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
 const celebrate = async (): Promise<void> => {
   try {
     const { default: confetti } = await import('canvas-confetti');
-    await confetti({
-      particleCount: 160,
-      spread: 360,
-      startVelocity: 38,
-      gravity: 1.6,
-      ticks: 140,
-      origin: {
-        x: 1 - (TOAST_INSET_PX + TOAST_CENTRE_PX) / window.innerWidth,
-        y: 1 - (TOAST_INSET_PX + THANKS_HALF_HEIGHT_PX) / window.innerHeight,
-      },
-      disableForReducedMotion: true,
-    });
+    for (const { angle, origin } of CANNONS) {
+      void confetti({
+        angle,
+        origin,
+        particleCount: 250,
+        scalar: 1.8,
+        spread: 55,
+        startVelocity: 75,
+        decay: 0.95,
+        gravity: 3.5,
+        ticks: SHOWN_TICKS,
+        disableForReducedMotion: true,
+      });
+    }
+    await pause(FALL_MS);
+    confetti.reset();
   } catch {
     return;
   }
@@ -99,15 +112,14 @@ export const askForStar = (): void => {
   };
   const starInPlace = async () => {
     toast.update(id, {
-      actionProps: { children: 'Starring', disabled: true },
+      actionProps: { children: ACTION, disabled: true },
     });
 
     if ((await starStatusOf(starSpotlight)) === 'starred') {
       finish();
-      toast.close(id);
-      toast.add({
-        type: 'success',
-        title: 'Thanks for the star',
+      toast.update(id, {
+        title: 'Thanks for the star!',
+        actionProps: { children: ACTION, disabled: true },
         timeout: THANKS_MS,
       });
       void celebrate();
@@ -116,7 +128,7 @@ export const askForStar = (): void => {
 
     if ('userActivation' in navigator && !navigator.userActivation.isActive) {
       toast.update(id, {
-        actionProps: { children: 'Open GitHub', onClick: openGitHub },
+        actionProps: { children: ACTION, onClick: openGitHub },
       });
       return;
     }
@@ -124,12 +136,13 @@ export const askForStar = (): void => {
     openGitHub();
   };
   const id = toast.add({
+    type: 'star',
     title: 'Enjoying Spotlight?',
     description: 'A star on GitHub helps other teams find Spotlight.',
     timeout: 0,
     onClose: finish,
     actionProps: {
-      children: 'Star on GitHub',
+      children: ACTION,
       onClick: () => void starInPlace(),
     },
   });

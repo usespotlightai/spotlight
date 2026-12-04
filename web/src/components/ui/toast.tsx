@@ -9,6 +9,7 @@ import {
   InfoIcon,
   Loader2Icon,
   OctagonXIcon,
+  StarIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
@@ -167,6 +168,12 @@ function ToastIcon({ type }: { type: string | undefined }) {
     )
   }
 
+  if (type === "star") {
+    icon = (
+      <StarIcon className="[--toast-icon:var(--color-amber-400)] dark:[--toast-icon:var(--color-amber-300)]" aria-hidden="true" />
+    )
+  }
+
   if (type === "loading") {
     icon = (
       <Loader2Icon className="animate-spin text-muted-foreground" aria-hidden="true" />
@@ -187,6 +194,29 @@ function ToastIcon({ type }: { type: string | undefined }) {
   )
 }
 
+function ToastTitleText({ title }: { title: React.ReactNode }) {
+  const [shown, setShown] = React.useState(title)
+  const [swaps, setSwaps] = React.useState(0)
+
+  if (title !== shown) {
+    setShown(title)
+    setSwaps(swaps + 1)
+  }
+
+  return (
+    <span
+      key={swaps}
+      className={cn(
+        "block",
+        swaps > 0 &&
+          "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300 motion-safe:ease-out"
+      )}
+    >
+      {title}
+    </span>
+  )
+}
+
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager()
 
@@ -196,7 +226,11 @@ function ToastList() {
         <div className="flex items-start gap-2.5">
           <ToastIcon type={toastItem.type} />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <ToastTitle />
+            {toastItem.title ? (
+              <ToastTitle>
+                <ToastTitleText title={toastItem.title} />
+              </ToastTitle>
+            ) : null}
             <ToastDescription />
             <ToastAction className="mt-1.5 self-start" />
           </div>

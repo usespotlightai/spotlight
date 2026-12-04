@@ -27,7 +27,11 @@ vi.mock('@/lib/toast', () => ({
 
 const confetti = vi.fn<() => Promise<void>>(async () => undefined);
 
-vi.mock('canvas-confetti', () => ({ default: () => confetti() }));
+const cleared = vi.fn<() => void>();
+
+vi.mock('canvas-confetti', () => ({
+  default: Object.assign(() => confetti(), { reset: () => cleared() }),
+}));
 
 vi.mock('@/lib/api', () => ({
   readSpotlightStar: () => readSpotlightStar(),
@@ -77,6 +81,7 @@ afterEach(() => {
   updated.mockClear();
   closed.mockClear();
   confetti.mockClear();
+  cleared.mockClear();
   readSpotlightStar.mockReset();
   starSpotlight.mockReset();
 });
@@ -150,13 +155,18 @@ describe('starPrompt', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(starSpotlight).toHaveBeenCalledOnce();
-    expect(closed).toHaveBeenCalledWith('toast_1');
-    expect(added).toHaveBeenLastCalledWith({
-      type: 'success',
-      title: 'Thanks for the star',
+    expect(closed).not.toHaveBeenCalled();
+    expect(added).toHaveBeenCalledOnce();
+    expect(updated).toHaveBeenLastCalledWith('toast_1', {
+      title: 'Thanks for the star!',
+      actionProps: { children: 'Star on GitHub', disabled: true },
       timeout: 5_000,
     });
-    expect(confetti).toHaveBeenCalledOnce();
+    expect(confetti).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_999);
+    expect(cleared).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(cleared).toHaveBeenCalledOnce();
   });
 
   it('opens GitHub where Spotlight cannot star for the person', async () => {
@@ -202,7 +212,10 @@ describe('starPrompt', () => {
 
     expect(opened).not.toHaveBeenCalled();
     const [, shown] = updated.mock.calls.at(-1) ?? [];
-    expect(shown?.actionProps?.children).toBe('Open GitHub');
+    expect(shown?.actionProps).toMatchObject({
+      children: 'Star on GitHub',
+    });
+    expect(shown?.actionProps?.disabled).toBeUndefined();
     shown?.actionProps?.onClick?.();
     expect(opened).toHaveBeenCalledOnce();
   });
