@@ -229,6 +229,7 @@ describe('TaskDeletionReactions', () => {
       PoolId.of('pool_1'),
       NOW,
     );
+    reserved.pullEvents();
     const deleted = deleting({ checks: [reserved] });
 
     await deleted.reactions.removeChecks(TASK);
@@ -237,6 +238,7 @@ describe('TaskDeletionReactions', () => {
     expect(deleted.checks.removed[0]?.pullEvents()).toEqual([
       new StackCheckReservationDropped(
         StackCheckId.first(ChangeStackId.of('stack_1')),
+        WorkspaceId.of('ws_1'),
         RunnerId.of('pooled_1'),
       ),
     ]);

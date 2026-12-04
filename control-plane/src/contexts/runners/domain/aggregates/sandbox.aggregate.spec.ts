@@ -12,6 +12,10 @@ import {
   tokenHashOf,
   WARM_AGE_MS,
 } from '@runners/domain/aggregates/sandbox.fake-spec';
+import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
+import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
+import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
+import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
 import { UnknownHostError } from '@runners/domain/exceptions/unknown-host.error';
 import { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import { HostId } from '@runners/domain/value-objects/host-id.vo';
@@ -1183,5 +1187,73 @@ describe('Sandbox', () => {
         false,
       );
     });
+  });
+});
+
+describe('Sandbox events for waiting claims', () => {
+  const SANDBOX = SandboxId.of('sandbox_1');
+  const WORKSPACE = WorkspaceId.of('ws_1');
+
+  it('records that it was requested, for a key or warm', () => {
+    const requested = Sandbox.request({
+      id: SANDBOX,
+      workspaceId: WORKSPACE,
+      key: SandboxKey.of('task-task_1'),
+      at: STARTED_AT,
+    });
+    const warm = Sandbox.requestWarm({
+      id: SANDBOX,
+      workspaceId: WORKSPACE,
+      warm: WarmPart.of({
+        lineId: LineId.of('line_1'),
+        placement: RunnerPlacement.of(['gpu']),
+        checkouts: [{ path: 'widgets', setup: 'npm ci' }],
+        fingerprint: 'setup_1',
+      }),
+      at: STARTED_AT,
+    });
+
+    expect(requested.pullEvents()).toEqual([
+      new SandboxRequested(SANDBOX, WORKSPACE),
+    ]);
+    expect(warm.pullEvents()).toEqual([
+      new SandboxRequested(SANDBOX, WORKSPACE),
+    ]);
+  });
+
+  it('records that it became idle when its last run lets go of it, and nothing when a run takes it', () => {
+    const sandbox = started();
+    sandbox.pullEvents();
+
+    const idle = sandbox.releaseRun(RunId.of('run_1'), later(1_000));
+
+    expect(idle.pullEvents()).toEqual([
+      new SandboxBecameIdle(SANDBOX, WORKSPACE),
+    ]);
+    expect(idle.holdRun(RunId.of('run_2'), later(2_000)).pullEvents()).toEqual(
+      [],
+    );
+  });
+
+  it('records that it drained, and not that it became idle, when the run that retires it lets go', () => {
+    const sandbox = started();
+    sandbox.pullEvents();
+
+    const retired = sandbox.retireRun(RunId.of('run_1'), later(1_000));
+
+    expect(retired.current).toBe('draining');
+    expect(retired.pullEvents()).toEqual([
+      new SandboxDrained(SANDBOX, WORKSPACE),
+    ]);
+  });
+
+  it('records that it was lost once, and nothing when lost again', () => {
+    const sandbox = started();
+    sandbox.pullEvents();
+
+    const lost = sandbox.lost(later(1_000));
+
+    expect(lost.pullEvents()).toEqual([new SandboxLost(SANDBOX, WORKSPACE)]);
+    expect(lost.lost(later(2_000)).pullEvents()).toEqual([]);
   });
 });

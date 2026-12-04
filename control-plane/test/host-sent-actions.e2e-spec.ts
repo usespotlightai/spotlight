@@ -34,6 +34,7 @@ import {
 
 import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
+import { firstEmptyAttempt } from './support/first-empty-attempt';
 import { deleteRunnersOf } from './support/runners';
 import * as schema from './support/schema';
 import { opened, recipient } from './support/sealing';
@@ -318,6 +319,34 @@ describe('an integration action sent from a host of the workspace (e2e)', () => 
       .expect(204);
 
     await expect(output).resolves.toBe('rec_42');
+  });
+
+  it('hands a call queued while a claim waits to that claim, before its poll ends', async () => {
+    const emptied = firstEmptyAttempt(app);
+    const waiting = http()
+      .post('/api/hosts/calls/claim')
+      .set('Authorization', `Bearer ${TOKEN}`)
+      .send({ host: HOST })
+      .then((answer) => answer);
+    await emptied;
+
+    const output = sent('deployed');
+    const answer = await waiting;
+
+    expect(answer.status).toBe(200);
+
+    await http()
+      .post(`/api/hosts/calls/${bodyOf<ClaimedCall>(answer).id}/response`)
+      .set('Authorization', `Bearer ${TOKEN}`)
+      .send({
+        host: HOST,
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: Buffer.from('{"record":{"id":"rec_43"}}').toString('base64'),
+        ms: 12,
+      })
+      .expect(204);
+    await expect(output).resolves.toBe('rec_43');
   });
 
   it('redeems the secrets for one of two egresses that ask at once', async () => {

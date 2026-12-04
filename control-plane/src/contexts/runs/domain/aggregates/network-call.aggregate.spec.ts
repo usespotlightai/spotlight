@@ -1,4 +1,5 @@
 import { NetworkCall } from '@runs/domain/aggregates/network-call.aggregate';
+import { NetworkCallQueued } from '@runs/domain/events/network-call-queued.event';
 import { CallSecretsExpiredError } from '@runs/domain/exceptions/call-secrets-expired.error';
 import { CallSecretsRedeemedError } from '@runs/domain/exceptions/call-secrets-redeemed.error';
 import { InvalidNetworkCallTransitionError } from '@runs/domain/exceptions/invalid-network-call-transition.error';
@@ -51,6 +52,9 @@ describe('NetworkCall', () => {
     expect(call.stateAt(NOW)).toBe('waiting');
     expect(call.queuedAt).toEqual(NOW);
     expect(call.response).toBeNull();
+    expect(call.pullEvents()).toEqual([
+      new NetworkCallQueued(NetworkCallId.of('call_1'), WorkspaceId.of('ws_1')),
+    ]);
   });
 
   it('must leave a host time to send it', () => {

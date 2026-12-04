@@ -35,4 +35,8 @@ export class SandboxReport {
   droppedIn(next: SandboxReport): readonly SandboxId[] {
     return this.sandboxes.filter((each) => !next.includes(each));
   }
+
+  addedIn(next: SandboxReport): readonly SandboxId[] {
+    return next.sandboxes.filter((each) => !this.includes(each));
+  }
 }

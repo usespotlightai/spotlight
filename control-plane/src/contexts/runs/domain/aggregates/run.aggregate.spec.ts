@@ -10,6 +10,7 @@ import { RunClaimed } from '@runs/domain/events/run-claimed.event';
 import { RunEnded } from '@runs/domain/events/run-ended.event';
 import { RunExhausted } from '@runs/domain/events/run-exhausted.event';
 import { RunLeaseExpired } from '@runs/domain/events/run-lease-expired.event';
+import { RunQueued } from '@runs/domain/events/run-queued.event';
 import { RunRequeued } from '@runs/domain/events/run-requeued.event';
 import { RunReservationDropped } from '@runs/domain/events/run-reservation-dropped.event';
 import { RunStartHooksSkipped } from '@runs/domain/events/run-start-hooks-skipped.event';
@@ -138,6 +139,12 @@ const claimableFromOf = (run: Run): Date => {
 };
 
 describe('Run', () => {
+  it('records that it was queued, so a waiting claim tries again', () => {
+    expect(queued().pullEvents()).toEqual([
+      new RunQueued(RunId.of('run_1'), WorkspaceId.of('ws_1')),
+    ]);
+  });
+
   it('is exhausted rather than requeued for ever', () => {
     const expiredAt = at('2026-08-28T12:00:00.000Z');
     const spent = onAttempt(3, expiredAt);
@@ -965,7 +972,9 @@ describe('Run', () => {
         'catalog_item_unknown: Catalog has no item catalog.web-search@1.1.0.',
       );
 
-      const [completed] = refused.pullEvents();
+      const events = refused.pullEvents();
+      const [completed] = events;
+      expect(events).toHaveLength(1);
       expect(completed).toBeInstanceOf(RunEnded);
       expect(endedIn(completed).claimedBy).toBeNull();
       expect(refused.endedAt).toEqual(refused.createdAt);
@@ -1280,7 +1289,7 @@ describe('Run', () => {
 
   describe('being cancelled before a runner claims it', () => {
     it('ends a queued run as cancelled, since its task moved on without it', () => {
-      const { run: cancelled, was } = queued().cancel(
+      const { run: cancelled, was } = quiet(queued()).cancel(
         'The task moved on.',
         noon,
       );

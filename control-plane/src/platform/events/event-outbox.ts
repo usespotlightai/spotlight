@@ -13,6 +13,7 @@ import {
   eventDelivery,
   eventOutbox,
 } from '@platform/persistence/drizzle/schemas/event.schema';
+import { WorkSignalling } from '@platform/signals/work-signalling';
 import { activeTraceparent } from '@platform/telemetry/trace-context';
 import {
   CLOCK,
@@ -49,6 +50,7 @@ export class EventOutbox implements DomainEventDispatcher {
     private readonly projections: EventProjections,
     private readonly notices: ChangeNotices,
     private readonly live: LiveNotices,
+    private readonly work: WorkSignalling,
     @Inject(ID_GENERATOR) private readonly ids: IdGeneratorPort,
     @Inject(CLOCK) private readonly clock: ClockPort,
     private readonly causes: CauseCarrier,
@@ -113,6 +115,7 @@ export class EventOutbox implements DomainEventDispatcher {
           });
         }
 
+        this.work.committed(events);
         this.published(events);
 
         for (const then of this.#recorded) {

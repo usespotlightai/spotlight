@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import type {
   HostCredentials,
   RunnerAuthenticatorPort,
@@ -27,6 +28,7 @@ import type { CallSecretFetch } from '@secrets/application/ports/call-secret-fet
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import type { TokenIssuer } from '@shared-kernel/application/ports/token-issuer.port';
+import { callsIn } from '@shared-kernel/application/ports/work-signals.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
@@ -74,6 +76,7 @@ const hosting = (
   } = {},
 ) => {
   let now = NOW;
+  const signals = new InMemoryWorkSignals();
   const clock: ClockPort = {
     now: () => now,
     sleep: async (ms) => {
@@ -131,9 +134,10 @@ const hosting = (
       runners,
       partial<NetworkCallClaims>({ next: calls.claimNext }),
       clock,
-      new LongPoll(clock, telemetryInMemory()),
+      new LongPoll(clock, telemetryInMemory(), signals),
       tokens,
     ),
+    signals,
     response: new RecordHostCallResponseHandler(
       authenticator,
       partial<NetworkCallRepository>(calls),
@@ -257,19 +261,31 @@ describe('ClaimHostCallHandler', () => {
     expect(calls.claimNext).not.toHaveBeenCalled();
   });
 
-  it('waits out the poll, then has nothing to hand out', async () => {
+  it('tries once and waits out the poll, then has nothing to hand out', async () => {
     const { claim, calls } = hosting();
 
     expect(await claim.execute(new ClaimHostCallCommand(POOL, HOST))).toEqual({
       outcome: 'nothing',
     });
-    expect(calls.claimNext.mock.calls.length).toBeGreaterThan(1);
-    expect(calls.claimNext).toHaveBeenLastCalledWith(
+    expect(calls.claimNext).toHaveBeenCalledTimes(1);
+    expect(calls.claimNext).toHaveBeenCalledWith(
       WorkspaceId.of('ws_1'),
       CallingHost.of(HOST),
-      later(10_000),
+      NOW,
       TokenHash.of(hashOf('secrets-token')),
     );
+  });
+
+  it('tries again when a call is queued in its workspace while it waits', async () => {
+    const { claim, calls, signals } = hosting();
+    calls.claimNext.mockImplementationOnce(async () => {
+      signals.signal([callsIn('ws_1')]);
+      return null;
+    });
+
+    await claim.execute(new ClaimHostCallCommand(POOL, HOST));
+
+    expect(calls.claimNext).toHaveBeenCalledTimes(2);
   });
 
   it('rejects a host that names itself nothing', async () => {

@@ -10,14 +10,19 @@ import { IncludedCommentReturned } from '@change-review/domain/events/included-c
 import { LeasedStackCheckDeleted } from '@change-review/domain/events/leased-stack-check-deleted.event';
 import { PushDiffLeaseReleased } from '@change-review/domain/events/push-diff-lease-released.event';
 import { PushDiffRecorded } from '@change-review/domain/events/push-diff-recorded.event';
+import { PushDiffRequeued } from '@change-review/domain/events/push-diff-requeued.event';
 import { PushDiffReservationDropped } from '@change-review/domain/events/push-diff-reservation-dropped.event';
+import { PushDiffUnclaimed } from '@change-review/domain/events/push-diff-unclaimed.event';
 import { ReviewCommentDeleted } from '@change-review/domain/events/review-comment-deleted.event';
 import { ReviewCommentEdited } from '@change-review/domain/events/review-comment-edited.event';
 import { ReviewCommentReplied } from '@change-review/domain/events/review-comment-replied.event';
 import { ReviewPosted } from '@change-review/domain/events/review-posted.event';
 import { ReviewSubmitted } from '@change-review/domain/events/review-submitted.event';
 import { StackCheckLayersFailed } from '@change-review/domain/events/stack-check-layers-failed.event';
+import { StackCheckQueued } from '@change-review/domain/events/stack-check-queued.event';
+import { StackCheckRedrafted } from '@change-review/domain/events/stack-check-redrafted.event';
 import { StackCheckReservationDropped } from '@change-review/domain/events/stack-check-reservation-dropped.event';
+import { StackCheckUnclaimed } from '@change-review/domain/events/stack-check-unclaimed.event';
 import { StackChecked } from '@change-review/domain/events/stack-checked.event';
 import { TrialStackSettled } from '@change-review/domain/events/trial-stack-settled.event';
 import { AuthorName } from '@change-review/domain/value-objects/author-name.vo';
@@ -79,9 +84,14 @@ export const CHANGE_REVIEW_PAYLOAD_TYPES = [
   ChangeStackHeld,
   ChangeStackBecameReady,
   StackCheckReservationDropped,
+  StackCheckQueued,
+  StackCheckRedrafted,
+  StackCheckUnclaimed,
   PushDiffId,
   PushDiffLeaseReleased,
   PushDiffRecorded,
+  PushDiffRequeued,
+  PushDiffUnclaimed,
   PushDiffReservationDropped,
   LeasedStackCheckDeleted,
   StackCheckLayersFailed,

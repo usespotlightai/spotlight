@@ -14,13 +14,26 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { TokenHolder } from '@runners/domain/value-objects/token-holder.vo';
 import { DrizzleUsedTokens } from '@runners/infrastructure/persistence/drizzle/ledgers/used-tokens.ledger';
 import { POOL_TOKEN_HEADER } from '@runners/presentation/http/controllers/runner-pool-resource.controller';
+import { Run } from '@runs/domain/aggregates/run.aggregate';
+import { orderedFor } from '@runs/domain/aggregates/run.fake-spec';
+import {
+  RUN_REPOSITORY,
+  type RunRepository,
+} from '@runs/domain/repositories/run.repository';
 import { JournalSeq } from '@runs/domain/value-objects/journal-seq.vo';
+import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
+import {
+  TRANSACTION,
+  type TransactionPort,
+} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
@@ -37,6 +50,7 @@ import { type Answer, openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf, parsedAs } from './support/body';
 import { awaitingCheck } from './support/change-stacks';
 import { eventually } from './support/eventually';
+import { firstEmptyAttempt } from './support/first-empty-attempt';
 import { addressOf } from './support/http-server';
 import { definitionOf } from './support/line-definition';
 import { E2E_LONG_POLL_MS } from './support/long-poll';
@@ -419,6 +433,37 @@ describe('runner pools (e2e)', () => {
       await claimWith(token).expect(204);
 
       expect(Date.now() - requestedAt).toBeGreaterThanOrEqual(E2E_LONG_POLL_MS);
+    });
+
+    it('hands a run queued while a claim waits to that claim, before its poll ends', async () => {
+      const token = tokenOf('w');
+      await create({ key: 'ephemeral', token }).expect(201);
+      await heartbeat(token).expect(200);
+      const emptied = firstEmptyAttempt(app);
+      const waiting = claimWith(token).then((answer) => answer);
+      await emptied;
+
+      const run = Run.enqueue({
+        id: RunId.of(randomUUID()),
+        workspaceId: WorkspaceId.of(workspaceId),
+        harness: HarnessId.of('dev'),
+        ...orderedFor.spec(),
+        spec: RunSpec.of({
+          command: { executable: 'sh', args: [] },
+          briefing: 'do the thing',
+          handover: { options: [], noteLimit: 0 },
+          resume: {},
+        }),
+      });
+      await app
+        .get<TransactionPort>(TRANSACTION)
+        .inTransaction(() => app.get<RunRepository>(RUN_REPOSITORY).add(run));
+      const answer = await waiting;
+
+      expect(answer.status).toBe(200);
+      expect(answer.body).toMatchObject({
+        work: { kind: 'run', run: { id: run.id.value } },
+      });
     });
 
     it('hands a host a waiting check before a run queued earlier, so queued runs cannot starve checks', async () => {

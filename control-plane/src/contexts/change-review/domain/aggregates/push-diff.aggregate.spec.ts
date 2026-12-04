@@ -91,7 +91,7 @@ describe('PushDiff', () => {
       expect(diff.version).toBe(0);
       expect(diff.claimableAt(NOW)).toBe(true);
       expect(diff.pullEvents()).toEqual([
-        new PushDiffRecorded(PushDiffId.of('diff_1')),
+        new PushDiffRecorded(PushDiffId.of('diff_1'), WorkspaceId.of('ws_1')),
       ]);
     });
 
@@ -170,7 +170,9 @@ describe('PushDiff', () => {
       expect(diff.claim.claimedBy).toBeNull();
       expect(diff.claim.attempts).toBe(0);
       expect(diff.claimableAt(NOW)).toBe(true);
-      expect(diff.pullEvents()).toEqual([]);
+      expect(diff.pullEvents().map((each) => each.kind)).toEqual([
+        'push-diff.unclaimed',
+      ]);
       expect(() => leased().unclaimedBy(OTHER, NOW)).toThrow(
         PushDiffNotLeasedError,
       );
@@ -215,8 +217,9 @@ describe('PushDiff', () => {
       expect(diff.status).toBe('waiting');
       expect(diff.failure).toBeNull();
       expect(diff.claim.claimedBy).toBeNull();
-      expect(diff.pullEvents()).toEqual([
-        new PushDiffLeaseReleased(PushDiffId.of('diff_1')),
+      expect(diff.pullEvents().map((each) => each.kind)).toEqual([
+        'push-diff.lease-released',
+        'push-diff.requeued',
       ]);
     });
 
@@ -390,7 +393,11 @@ describe('PushDiff', () => {
       expect(diff.status).toBe('superseded');
       expect(diff.reservation).toBeNull();
       expect(diff.pullEvents()).toEqual([
-        new PushDiffReservationDropped(PushDiffId.of('diff_1'), RUNNER),
+        new PushDiffReservationDropped(
+          PushDiffId.of('diff_1'),
+          WorkspaceId.of('ws_1'),
+          RUNNER,
+        ),
       ]);
     });
 
@@ -453,7 +460,7 @@ describe('PushDiff', () => {
 
       expect(unreserved.reservation).toBeNull();
       expect(unreserved.pullEvents()).toEqual([
-        new PushDiffReservationDropped(diff.id, RUNNER),
+        new PushDiffReservationDropped(diff.id, diff.workspaceId, RUNNER),
       ]);
     });
 
@@ -467,7 +474,7 @@ describe('PushDiff', () => {
       expect(diff.provisioning.attempts).toBe(1);
       expect(diff.provisionableAt(NOW)).toBe(false);
       expect(diff.pullEvents()).toEqual([
-        new PushDiffReservationDropped(diff.id, RUNNER),
+        new PushDiffReservationDropped(diff.id, diff.workspaceId, RUNNER),
       ]);
     });
 

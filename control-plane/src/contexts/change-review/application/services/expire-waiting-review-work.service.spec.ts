@@ -175,6 +175,7 @@ describe('ExpireWaitingReviewWork', () => {
     expect(saved[0]?.pullEvents()).toContainEqual(
       new StackCheckReservationDropped(
         StackCheckId.first(ChangeStackId.of('stack_1')),
+        WorkspaceId.of('ws_1'),
         RunnerId.of('pooled_1'),
       ),
     );

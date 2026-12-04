@@ -62,6 +62,10 @@ import { DrizzleModule } from '@platform/persistence/drizzle/drizzle.module';
 import { DrizzleReading } from '@platform/persistence/drizzle/drizzle.reading';
 import { Leadership } from '@platform/redis/leadership';
 import { RedisConnection } from '@platform/redis/redis-connection';
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
+import { RedisWorkSignals } from '@platform/signals/redis-work-signals';
+import { WorkSignalMappers } from '@platform/signals/work-signal-mappers';
+import { WorkSignalling } from '@platform/signals/work-signalling';
 import { OtelTelemetry } from '@platform/telemetry/otel-telemetry';
 import { OutboxGauges } from '@platform/telemetry/outbox-gauges';
 import { TelemetryShutdown } from '@platform/telemetry/telemetry-shutdown';
@@ -82,9 +86,13 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
-import { TELEMETRY } from '@shared-kernel/application/ports/telemetry.port';
+import {
+  TELEMETRY,
+  type TelemetryPort,
+} from '@shared-kernel/application/ports/telemetry.port';
 import { TOKEN_ISSUER } from '@shared-kernel/application/ports/token-issuer.port';
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
+import { WORK_SIGNALS } from '@shared-kernel/application/ports/work-signals.port';
 import { WORKLOAD_TOKENS } from '@shared-kernel/application/ports/workload-tokens.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HostAllowList } from '@shared-kernel/domain/value-objects/host-allow-list.vo';
@@ -201,6 +209,28 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
           : new InMemoryLiveFeed();
       },
     },
+    WorkSignalMappers,
+    WorkSignalling,
+    {
+      provide: WORK_SIGNALS,
+      inject: [RedisConnection, LOGGER, TELEMETRY],
+      useFactory: (
+        redis: RedisConnection,
+        logger: LoggerPort,
+        telemetry: TelemetryPort,
+      ) => {
+        const pubSub = redis.pubSub();
+
+        return pubSub
+          ? new RedisWorkSignals(
+              pubSub.client,
+              pubSub.subscriber,
+              logger,
+              telemetry,
+            )
+          : new InMemoryWorkSignals();
+      },
+    },
     { provide: LIVE_NOTICE_LOG, useClass: DrizzleLiveNoticeLog },
     LiveNoticeRetentionWorker,
     LiveNotices,
@@ -292,6 +322,8 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     EventProjections,
     ChangeNotices,
     LIVE_FEED,
+    WorkSignalMappers,
+    WORK_SIGNALS,
     LiveStreams,
     EventOutbox,
     ApiConventions,

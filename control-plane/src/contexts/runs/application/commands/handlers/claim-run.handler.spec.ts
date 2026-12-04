@@ -1,3 +1,4 @@
+import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import type {
   RegisteredClaimant,
   RunnerClaims,
@@ -120,6 +121,7 @@ const claiming = (
   const unclaim = vi.fn(async () => {});
   const failed = vi.fn(async () => null);
   let now = NOW;
+  const signals = new InMemoryWorkSignals();
   const clock = {
     now: () => now,
     sleep: async (ms: number) => {
@@ -160,7 +162,7 @@ const claiming = (
     }),
     partial<ProvisionFailures>({ failed }),
     partial<ClaimGate>({ mayStart }),
-    new LongPoll(clock, telemetryInMemory()),
+    new LongPoll(clock, telemetryInMemory(), signals),
     partial<SandboxesPort>({
       liveKeysIn: vi.fn(async () => over.liveKeys ?? []),
     }),

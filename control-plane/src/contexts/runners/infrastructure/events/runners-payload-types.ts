@@ -4,6 +4,7 @@ import { EgressUpdated } from '@runners/domain/events/egress-updated.event';
 import { HostBecameReady } from '@runners/domain/events/host-became-ready.event';
 import { HostOutageBegan } from '@runners/domain/events/host-outage-began.event';
 import { HostOutageEnded } from '@runners/domain/events/host-outage-ended.event';
+import { HostStartedReportingSandbox } from '@runners/domain/events/host-started-reporting-sandbox.event';
 import { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
 import { RunnerEnded } from '@runners/domain/events/runner-ended.event';
 import { RunnerPoolCreated } from '@runners/domain/events/runner-pool-created.event';
@@ -12,6 +13,10 @@ import { RunnerPoolUpdated } from '@runners/domain/events/runner-pool-updated.ev
 import { RunnerTrustCreated } from '@runners/domain/events/runner-trust-created.event';
 import { RunnerTrustDeleted } from '@runners/domain/events/runner-trust-deleted.event';
 import { RunnerTrustUpdated } from '@runners/domain/events/runner-trust-updated.event';
+import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
+import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
+import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
+import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
 import { WorkspaceRunnersCreated } from '@runners/domain/events/workspace-runners-created.event';
 import { WorkspaceRunnersDeleted } from '@runners/domain/events/workspace-runners-deleted.event';
 import { WorkspaceRunnersUpdated } from '@runners/domain/events/workspace-runners-updated.event';
@@ -105,8 +110,13 @@ export const RUNNERS_PAYLOAD_TYPES = [
   HostBecameReady,
   HostOutageBegan,
   HostOutageEnded,
+  HostStartedReportingSandbox,
   HostStoppedReportingSandbox,
   RunnerEnded,
+  SandboxBecameIdle,
+  SandboxDrained,
+  SandboxLost,
+  SandboxRequested,
   RunnerPoolCreated,
   RunnerPoolUpdated,
   RunnerPoolDeleted,
