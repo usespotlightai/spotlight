@@ -162,6 +162,77 @@ describe('gate (a) on prospective tasks', () => {
 
     expect(gate).toMatchObject({ wins: 5, passes: false });
   });
+
+  it('passes on 2 new tasks the live config showed the pattern on in every replay and the candidate in none, on the smaller bar (DOP-24)', () => {
+    const two = gateTasks.slice(0, 2);
+    const bar = {
+      kind: 'every-repeat',
+      tasks: 2,
+      instead: 6,
+      repeats: 2,
+    } as const;
+    const gateOf = (heldOut: readonly SignalledRun[]) =>
+      patternGateOf({
+        aim: AIM,
+        seed: runs('a', true, true),
+        searched: runs('a', false, false),
+        heldOut,
+        candidates: 1,
+        gate: {
+          tasks: { isPatternTask: isGateTask },
+          seed: two.flatMap((each) => runs(each, true, true)),
+          bar,
+        },
+      });
+
+    const proven = gateOf(two.flatMap((each) => runs(each, false, false)));
+
+    expect(proven).toMatchObject({
+      wins: 2,
+      losses: 0,
+      ties: 0,
+      pValue: 1 / 256 + 1 / 32,
+      passes: true,
+      bar,
+    });
+    expect(gateDecides(proven)).toBe(true);
+
+    // Once in four replays is a loss, which the sign test would have called a tie.
+    const once = gateOf([
+      ...runs('n1', false, false),
+      ...runs('n2', false, true),
+    ]);
+
+    expect(once).toMatchObject({ wins: 1, losses: 1, passes: false });
+    expect(gateDecides(once)).toBe(true);
+
+    const unread = gateOf(runs('n1', false, false));
+
+    expect(unread).toMatchObject({ wins: 1, losses: 0, ties: 1 });
+    expect(gateDecides(unread)).toBe(false);
+  });
+
+  it('keeps the sign test on its new tasks, saying so, when the probe had a clean repeat', () => {
+    const gate = patternGateOf({
+      aim: AIM,
+      seed: [],
+      searched: [],
+      heldOut: gateTasks.flatMap((each) => runs(each, false, false)),
+      candidates: 1,
+      gate: {
+        tasks: { isPatternTask: isGateTask },
+        seed: gateTasks.flatMap((each) => runs(each, true, false)),
+        bar: { kind: 'sign', tasks: 6, probed: 2 },
+      },
+    });
+
+    expect(gate).toMatchObject({
+      wins: 6,
+      pValue: 1 / 64,
+      passes: true,
+      bar: { kind: 'sign', tasks: 6, probed: 2 },
+    });
+  });
 });
 
 describe('the tasks spent on gating a pattern', () => {

@@ -28,6 +28,10 @@ export const upperTailOf = (wins: number, n: number): number => {
   return Number(tail) / 2 ** n;
 };
 
+// The family alpha, split evenly between the candidates a search gated.
+export const alphaOf = (candidates: number): number =>
+  FAMILY_ALPHA / Math.max(1, Math.floor(candidates));
+
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
 
@@ -37,7 +41,7 @@ export const signTestOf = (tally: SignTally, candidates: number): SignTest => {
   }
 
   const gated = Math.max(1, Math.floor(candidates));
-  const alpha = FAMILY_ALPHA / gated;
+  const alpha = alphaOf(gated);
   const pValue = upperTailOf(tally.wins, tally.wins + tally.losses);
 
   return {

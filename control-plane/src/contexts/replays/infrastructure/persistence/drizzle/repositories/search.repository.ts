@@ -23,7 +23,10 @@ import { isReplayEndState } from '@replays/domain/value-objects/replay-state';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
-import { SearchGate } from '@replays/domain/value-objects/search-gate.vo';
+import {
+  type GateTask,
+  SearchGate,
+} from '@replays/domain/value-objects/search-gate.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchIteration } from '@replays/domain/value-objects/search-iteration.vo';
 import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo';
@@ -43,6 +46,7 @@ import {
   type StoredReflectedTask,
   type StoredSearchReplay,
   type StoredPatternAim,
+  type StoredGateTask,
   type StoredSearchGate,
   type StoredSearchAsk,
   type StoredSearchRequest,
@@ -268,6 +272,18 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     claim: aim.claim,
   };
 
+const gateTaskOf = (stored: StoredGateTask): GateTask => ({
+  taskId: TaskId.of(stored.taskId),
+  runId: RunId.of(stored.runId),
+  at: new Date(stored.at),
+});
+
+const storedGateTask = (task: GateTask): StoredGateTask => ({
+  taskId: task.taskId.value,
+  runId: task.runId.value,
+  at: task.at.toISOString(),
+});
+
 const gateOf = (
   stored: StoredSearchGate | null,
   currency: string,
@@ -277,11 +293,7 @@ const gateOf = (
     needed: stored.needed,
     waitDays: stored.waitDays,
     from: stored.from === null ? null : new Date(stored.from),
-    tasks: stored.tasks.map((each) => ({
-      taskId: TaskId.of(each.taskId),
-      runId: RunId.of(each.runId),
-      at: new Date(each.at),
-    })),
+    tasks: stored.tasks.map(gateTaskOf),
     seed: stored.seed && searchReplayOf(stored.seed, currency),
     replays: stored.replays.map((each) => ({
       candidateId: CandidateId.of(each.candidateId),
@@ -290,18 +302,21 @@ const gateOf = (
     closed: stored.closed ?? false,
     keep: (stored.keep ?? []).map((each) => CandidateId.of(each)),
     earlier: gateOf(stored.earlier ?? null, currency),
+    probe: stored.probe
+      ? {
+          tasks: stored.probe.tasks.map(gateTaskOf),
+          replay: searchReplayOf(stored.probe.replay, currency),
+          everyRepeat: stored.probe.everyRepeat,
+        }
+      : null,
   });
 
 const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
   gate && {
-    needed: gate.needed,
+    needed: gate.signNeeded,
     waitDays: gate.waitDays,
     from: gate.from?.toISOString() ?? null,
-    tasks: gate.tasks.map((each) => ({
-      taskId: each.taskId.value,
-      runId: each.runId.value,
-      at: each.at.toISOString(),
-    })),
+    tasks: gate.tasks.map(storedGateTask),
     seed: gate.seed && storedReplay(gate.seed),
     replays: gate.replays.map((each) => ({
       candidateId: each.candidateId.value,
@@ -310,6 +325,11 @@ const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
     closed: gate.isClosed,
     keep: gate.keep.map((each) => each.value),
     earlier: storedGate(gate.earlier),
+    probe: gate.probe && {
+      tasks: gate.probe.tasks.map(storedGateTask),
+      replay: storedReplay(gate.probe.replay),
+      everyRepeat: gate.probe.everyRepeat,
+    },
   };
 
 const toSearch = (

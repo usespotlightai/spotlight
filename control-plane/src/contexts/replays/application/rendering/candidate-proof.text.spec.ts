@@ -35,6 +35,52 @@ describe('proofLinesOf', () => {
     ]);
   });
 
+  it('says which bar gate (a) held a candidate to on new tasks, and why (DOP-24)', () => {
+    const linesOf = (pattern: Parameters<typeof proofLinesOf>[0]['pattern']) =>
+      proofLinesOf({
+        candidateId: CandidateId.of('fix'),
+        pattern,
+        control: control(10),
+      }).slice(0, 2);
+    const drops = { searchedDrop: 1, heldOutDrop: 1, fitted: false };
+
+    expect(
+      linesOf({
+        wins: 2,
+        losses: 0,
+        ties: 0,
+        pValue: 1 / 256 + 1 / 32,
+        candidates: 1,
+        alpha: 0.05,
+        passes: true,
+        bar: { kind: 'every-repeat', tasks: 2, instead: 6, repeats: 2 },
+        ...drops,
+      }),
+    ).toEqual([
+      'Gate (a), the pattern on 2 new tasks: 2 wins, 0 losses, 0 ties, a win being a task the live config showed it on in all 2 replays and the change in none; exact p ≤ 0.035 against α = 0.05: passed.',
+      'Spotlight asked for 2 new tasks instead of 6: the live config showed the pattern on every replay of them, so the failure comes on every run and a task clean on all of its replays is a strong win. The bound adds the chance of passing the sign test on 6 tasks that it stands in for.',
+    ]);
+    expect(
+      linesOf({
+        ...signTestOf({ wins: 6, losses: 0, ties: 0 }, 1),
+        bar: { kind: 'sign', tasks: 6, probed: 2 },
+        ...drops,
+      }),
+    ).toEqual([
+      'Gate (a), the pattern on the new tasks: 6 wins, 0 losses, 0 ties; one-sided sign test p = 0.016 against α = 0.05: passed.',
+      'Spotlight waited for 6 new tasks: the live config was clean on a replay of the first 2 tasks, so the failure comes only on some runs and needs the sign test.',
+    ]);
+    expect(
+      linesOf({
+        ...signTestOf({ wins: 6, losses: 0, ties: 0 }, 1),
+        bar: { kind: 'sign', tasks: 6, probed: null },
+        ...drops,
+      })[1],
+    ).toBe(
+      'Spotlight used the sign test on 6 new tasks, as the line asks: it had not seen the live config fail on every replay of fewer.',
+    );
+  });
+
   it('says only gate (b) for a search without a pattern, and when nothing was compared', () => {
     expect(
       proofLinesOf({

@@ -1573,6 +1573,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     inject: [
       DrizzleSearchRepository,
       DrizzleReplaySetRepository,
+      DrizzleReplayRepository,
+      SignalledReplays,
       REPLAYS_TRIALABLE_RUNS,
       AcceptedChanges,
       PATTERN_SIGNALS,
@@ -1585,6 +1587,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     useFactory: (
       searches: DrizzleSearchRepository,
       sets: DrizzleReplaySetRepository,
+      replays: DrizzleReplayRepository,
+      signalled: SignalledReplays,
       trialableRuns: ReplaysTrialableRunsPort,
       accepted: AcceptedChanges,
       signals: PatternSignalsPort,
@@ -1597,6 +1601,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new CollectGateTasks(
         searches,
         sets,
+        replays,
+        signalled,
         trialableRuns,
         accepted,
         signals,

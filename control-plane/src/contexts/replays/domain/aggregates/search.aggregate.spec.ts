@@ -2714,6 +2714,256 @@ describe('a pattern search that gates on new tasks', () => {
     expect(ended.gate?.hasReplayed).toBe(true);
   });
 
+  it('replays the seed on its first tasks while the rest come, and gates on those alone against it once it showed the pattern on every repeat (DOP-24)', () => {
+    const tasks = [1, 2].map(gateTask);
+    const found = waiting().gateTasksFound(tasks);
+
+    expect(found.gateProbeTasks).toEqual(tasks);
+
+    const probing = found.gateProbed(tasks, ReplayId.of('gate_probe'));
+
+    expect(probing.current).toBe('waiting');
+    expect(probing.gateProbeTasks).toBeNull();
+    expect(probing.unendedReplays.map((each) => each.value)).toEqual([
+      'gate_probe',
+    ]);
+    expect(
+      probing.plannedReplay(ReplayId.of('gate_probe'), null),
+    ).toMatchObject({
+      candidateId: probing.seed.candidateId,
+      baseline: false,
+      repeats: 2,
+      runSubset: tasks.map((each) => each.runId),
+      pairwiseReferenceId: null,
+    });
+    // Its wait does not end while the probe runs.
+    expect(probing.gateTimedOut(later(30 * DAY))).toBe(probing);
+    expect(() => probing.gateProbeRead(true)).toThrow(InvalidSearchError);
+
+    const runIds = searchRunIds();
+    const probed = probing.recordReplayEndState(
+      ReplayId.of('gate_probe'),
+      'finished',
+      charged(1),
+      later(DAY),
+      runIds,
+      true,
+    );
+
+    expect(probed.current).toBe('waiting');
+    expect(probed.gate?.probeUnread).toBe(true);
+
+    const everyRepeat = probed.gateProbeRead(true);
+
+    expect(everyRepeat.gate?.needed).toBe(2);
+    expect(everyRepeat.gate?.signNeeded).toBe(3);
+    expect(everyRepeat.gate?.hasEnough).toBe(true);
+    expect(everyRepeat.gate?.bar).toEqual({
+      kind: 'every-repeat',
+      tasks: 2,
+      instead: 3,
+      repeats: 2,
+    });
+
+    everyRepeat.pullEvents();
+    const gating = everyRepeat.gatedOn(
+      tasks,
+      () => ReplayId.of('gate_one'),
+      later(DAY),
+    );
+
+    expect(gating.current).toBe('holding-out');
+    expect(gating.gate?.seed?.replayId).toEqual(ReplayId.of('gate_probe'));
+    expect(gating.unendedReplays.map((each) => each.value)).toEqual([
+      'gate_one',
+    ]);
+    expect(gating.plannedReplay(ReplayId.of('gate_one'), null)).toMatchObject({
+      repeats: 2,
+      runSubset: tasks.map((each) => each.runId),
+      pairwiseReferenceId: ReplayId.of('gate_probe'),
+    });
+    expect(gating.pullEvents()).toContainEqual(
+      expect.objectContaining({ replayIds: [ReplayId.of('gate_one')] }),
+    );
+
+    const ended = gating.recordReplayEndState(
+      ReplayId.of('gate_one'),
+      'finished',
+      charged(1),
+      later(2 * DAY),
+      runIds,
+      true,
+    );
+
+    expect(ended.current).toBe('finished');
+    expect(ended.awaitsPick).toBe(true);
+    expect(ended.gate?.spentTasks).toEqual(tasks);
+  });
+
+  it('replays a fresh seed on the smaller bar when the set no longer holds a probed run (DOP-24)', () => {
+    const tasks = [1, 2].map(gateTask);
+    const ids = ['gate_seed', 'gate_one'];
+    const gating = waiting()
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .recordReplayEndState(
+        ReplayId.of('gate_probe'),
+        'finished',
+        charged(1),
+        later(DAY),
+        searchRunIds(),
+        true,
+      )
+      .gateProbeRead(true)
+      .gatedOn(
+        [tasks[0] ?? gateTask(1), { ...gateTask(2), runId: RunId.of('newer') }],
+        () => ReplayId.of(ids.shift() ?? 'none'),
+        later(DAY),
+      );
+
+    expect(gating.gate?.seed?.replayId).toEqual(ReplayId.of('gate_seed'));
+    expect(gating.gate?.tasks.map((each) => each.runId.value)).toEqual([
+      'run_new_1',
+      'newer',
+    ]);
+    expect(gating.gate?.bar.kind).toBe('every-repeat');
+  });
+
+  it('keeps waiting for all its tasks when a repeat of the probe was clean, and replays a fresh seed on them (DOP-24)', () => {
+    const tasks = [1, 2].map(gateTask);
+    const runIds = searchRunIds();
+    const clean = waiting()
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .recordReplayEndState(
+        ReplayId.of('gate_probe'),
+        'finished',
+        charged(1),
+        later(DAY),
+        runIds,
+        true,
+      )
+      .gateProbeRead(false);
+
+    expect(clean.gate?.needed).toBe(3);
+    expect(clean.gate?.missing).toBe(1);
+    expect(clean.gateProbeTasks).toBeNull();
+    expect(clean.gate?.bar).toEqual({ kind: 'sign', tasks: 3, probed: 2 });
+
+    const all = [1, 2, 3].map(gateTask);
+    const ids = ['gate_seed', 'gate_one'];
+    const gating = clean
+      .gateTasksFound([gateTask(3)])
+      .gatedOn(all, () => ReplayId.of(ids.shift() ?? 'none'), later(2 * DAY));
+
+    expect(gating.gate?.seed?.replayId).toEqual(ReplayId.of('gate_seed'));
+    expect(gating.gate?.tasks).toEqual(all);
+    expect(gating.unendedReplays.map((each) => each.value)).toEqual([
+      'gate_seed',
+      'gate_one',
+    ]);
+    expect(gating.gate?.allReplays.map((each) => each.replayId.value)).toEqual([
+      'gate_probe',
+      'gate_seed',
+      'gate_one',
+    ]);
+  });
+
+  it('ends short of tasks once the wait runs out after a probe with a clean repeat (DOP-24)', () => {
+    const tasks = [1, 2].map(gateTask);
+    const clean = waiting()
+      .gateTasksFound(tasks)
+      .gateProbed(tasks, ReplayId.of('gate_probe'))
+      .recordReplayEndState(
+        ReplayId.of('gate_probe'),
+        'finished',
+        charged(1),
+        later(DAY),
+        searchRunIds(),
+        true,
+      )
+      .gateProbeRead(false);
+    const ended = clean.gateTimedOut(later(30 * DAY));
+
+    expect(ended.current).toBe('finished');
+    expect(ended.gateShort).toBe(true);
+    expect(ended.gate?.spentTasks).toEqual([]);
+  });
+
+  it('probes only fewer tasks than the sign test needs, and only once', () => {
+    const tasks = [1, 2].map(gateTask);
+
+    expect(waiting().gateTasksFound([gateTask(1)]).gateProbeTasks).toBeNull();
+    expect(
+      waiting().gateTasksFound([1, 2, 3].map(gateTask)).gateProbeTasks,
+    ).toBeNull();
+    expect(() =>
+      waiting()
+        .gateTasksFound([1, 2, 3].map(gateTask))
+        .gateProbed([1, 2, 3].map(gateTask), ReplayId.of('gate_probe')),
+    ).toThrow(InvalidSearchError);
+    expect(() =>
+      waiting()
+        .gateTasksFound(tasks)
+        .gateProbed(tasks, ReplayId.of('gate_probe'))
+        .gateProbed(tasks, ReplayId.of('gate_probe_2')),
+    ).toThrow(InvalidSearchError);
+  });
+
+  it('probes a reopened gate too, on money of its own (DOP-24)', () => {
+    const tasks = [1, 2, 3].map(gateTask);
+    const runIds = searchRunIds();
+    const ids = ['gate_seed', 'gate_one'];
+    const ended = ['gate_seed', 'gate_one'].reduce(
+      (built, id) =>
+        built.recordReplayEndState(
+          ReplayId.of(id),
+          'finished',
+          charged(1),
+          later(2 * DAY),
+          runIds,
+          true,
+        ),
+      waiting()
+        .gateTasksFound(tasks)
+        .gatedOn(tasks, () => ReplayId.of(ids.shift() ?? 'none'), later(DAY)),
+    );
+    const reopened = ended.gateReopened(
+      { needed: 3, waitDays: 21 },
+      [CandidateId.of('candidate_one')],
+      later(3 * DAY),
+    );
+    const fresh = [4, 5].map(gateTask);
+    const probed = reopened
+      .gateTasksFound(fresh)
+      .gateProbed(fresh, ReplayId.of('again_probe'))
+      .recordReplayEndState(
+        ReplayId.of('again_probe'),
+        'finished',
+        charged(1),
+        later(4 * DAY),
+        runIds,
+        true,
+      );
+
+    expect(probed.awaitsPick).toBe(false);
+
+    const gating = probed
+      .gateProbeRead(true)
+      .gatedOn(fresh, () => ReplayId.of('again_one'), later(4 * DAY));
+    const settled = gating.recordReplayEndState(
+      ReplayId.of('again_one'),
+      'finished',
+      charged(1),
+      later(5 * DAY),
+      runIds,
+      true,
+    );
+
+    expect(settled.awaitsPick).toBe(true);
+    expect(settled.spentBeyondCeiling.amount).toBe(2);
+  });
+
   it('ends for its pick once the wait runs out with too few tasks', () => {
     const search = waiting().gateTasksFound([gateTask(1)]);
 
