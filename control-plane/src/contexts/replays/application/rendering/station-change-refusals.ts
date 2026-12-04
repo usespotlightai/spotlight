@@ -2,6 +2,7 @@ import type { StationChangeRefusal } from '@replays/application/contracts/statio
 import {
   moreAcceptedTasks,
   SKIP_ADVICE,
+  START_CALIBRATION,
 } from '@replays/application/rendering/skip-advice';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
@@ -123,7 +124,7 @@ const replayUncalibrated = (
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
 
   if (warning.tasks >= warning.minTasks) {
-    return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.`;
+    return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
   }
 
   const grow = capitalized(moreAcceptedTasks(warning.tasks, warning.minTasks));

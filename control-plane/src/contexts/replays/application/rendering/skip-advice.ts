@@ -1,5 +1,9 @@
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 
+// What helps once the replay set has enough tasks but too few were replayed twice.
+export const START_CALIBRATION =
+  'start a calibration of the station, or raise the ceiling so a replay reaches more tasks';
+
 export const SKIP_ADVICE: Readonly<
   Record<LastingSkipReason, readonly string[]>
 > = {
@@ -25,7 +29,7 @@ export const SKIP_ADVICE: Readonly<
   ],
   'replay-uncalibrated': [
     'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice.',
-    'Please let more tasks be accepted at this station while its replay set has fewer than a calibration needs; once it has enough, start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
+    `Please let more tasks be accepted at this station while its replay set has fewer than a calibration needs; once it has enough, ${START_CALIBRATION}.`,
   ],
   'control-underpowered': [
     'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
