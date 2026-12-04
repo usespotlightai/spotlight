@@ -1,11 +1,15 @@
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
 export interface CeilingShortfall {
+  readonly purpose: 'comparison' | 'calibration';
   readonly perRun: Money;
   readonly needed: Money;
   readonly ceiling: Money;
@@ -41,6 +45,22 @@ export const observedCostPerRun = (
     ? Money.of(spent.amount / costs.length, currency)
     : null;
 };
+
+export const liveCostPerRunOf = (
+  replays: readonly Replay[],
+  candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
+  live: StationFingerprint,
+  currency: string,
+): Money | null =>
+  observedCostPerRun(
+    replays.filter((replay) =>
+      candidates.some(
+        (each) =>
+          each.id.equals(replay.candidateId) && each.fingerprint.equals(live),
+      ),
+    ),
+    currency,
+  );
 
 // The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on as many.
 export const comparableShortfall = (
@@ -87,6 +107,7 @@ export const comparableShortfall = (
   const forSeed = seedShare > 0 ? seedLeast / seedPart : uncapped;
 
   return {
+    purpose: 'comparison',
     perRun,
     needed: roundedUp(
       Math.max(forSeed, Math.min(capped, uncapped)),
@@ -94,5 +115,39 @@ export const comparableShortfall = (
     ),
     ceiling,
     tasks,
+  };
+};
+
+export const calibrationCost = (perRun: Money, minTasks: number): Money =>
+  perRun.scaled(PAIRED_REPEATS * minTasks, 1);
+
+// The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
+export const calibrationShortfall = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  perRun: Money | null,
+  minTasks: number,
+): CeilingShortfall | null => {
+  if (!perRun) {
+    return null;
+  }
+
+  const cost = calibrationCost(perRun, minTasks);
+  const { seedReplay } = budget.splitCeiling(split, true);
+  const { ceiling } = budget;
+
+  if (cost.isWithin(seedReplay)) {
+    return null;
+  }
+
+  return {
+    purpose: 'calibration',
+    perRun,
+    needed: roundedUp(
+      (ceiling.amount * cost.amount) / seedReplay.amount,
+      ceiling.currency,
+    ),
+    ceiling,
+    tasks: minTasks,
   };
 };

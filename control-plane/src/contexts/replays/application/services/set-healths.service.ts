@@ -6,7 +6,7 @@ import {
   type ClaimFlips,
   claimFlipsOf,
 } from '@replays/domain/services/claim-flips';
-import { observedCostPerRun } from '@replays/domain/services/comparable-sample';
+import { liveCostPerRunOf } from '@replays/domain/services/comparable-sample';
 import { minGainUnder } from '@replays/domain/services/gain-estimate';
 import {
   HEALTH_SAMPLES_PER_GROUP,
@@ -111,14 +111,11 @@ export class SetHealths {
     currency: string,
   ): Promise<Money | null> {
     const replays = await this.replays.ofSet(set.id);
-    const live = (
-      await this.candidates.findMany(replays.map((each) => each.candidateId))
-    ).filter((each) => each.fingerprint.equals(liveFingerprint));
 
-    return observedCostPerRun(
-      replays.filter((each) =>
-        live.some((candidate) => candidate.id.equals(each.candidateId)),
-      ),
+    return liveCostPerRunOf(
+      replays,
+      await this.candidates.findMany(replays.map((each) => each.candidateId)),
+      liveFingerprint,
       currency,
     );
   }

@@ -524,6 +524,19 @@ describe('a station’s replay calibration', () => {
   });
 });
 
+describe('a calibration that could only read too few tasks twice (DOP-41)', () => {
+  it('is refused when the replay_check ceiling cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+    const refused = bodyOf<{ type: string; detail: string }>(
+      await bearing(planToken).post(calibrationPath()).expect(409),
+    );
+
+    expect(refused.type).toBe('urn:spotlight:problem:ceiling-too-low');
+    expect(refused.detail).toBe(
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform.',
+    );
+  });
+});
+
 describe('a station’s searchability once replays read off live (DOP-1)', () => {
   it('names the off-live calibration, and a missing replay_check, beside the missing judge', async () => {
     expect(kindsOf(await searchability())).toEqual([

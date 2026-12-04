@@ -16,6 +16,8 @@ import {
   sha256,
 } from '@replays/domain/replays.fake-spec';
 import {
+  calibrationCost,
+  calibrationShortfall,
   comparableShortfall,
   observedCostPerRun,
 } from '@replays/domain/services/comparable-sample';
@@ -145,5 +147,45 @@ describe('comparableShortfall', () => {
     expect(comparableShortfall(budget, split, true, usd(0.4))).toMatchObject({
       tasks: MIN_PAIRED_TASKS,
     });
+  });
+});
+
+describe('calibrationShortfall', () => {
+  // tp-d Implementation (DOP-41): 20 tasks, a $10 search ceiling, and replays that cost about $2.08 a run.
+  const budget = aBudget({ ceiling: 10, iterations: 3, perIteration: 2 });
+
+  it('says nothing when the seed’s share pays for the fewest paired tasks, or no replay priced the live config yet', () => {
+    expect(calibrationShortfall(budget, SPLIT, usd(0.13), 10)).toBeNull();
+    expect(calibrationShortfall(budget, SPLIT, null, 10)).toBeNull();
+  });
+
+  it('names the search ceiling whose seed share replays the fewest tasks twice, and takes that ceiling', () => {
+    const shortfall = calibrationShortfall(budget, SPLIT, usd(2.08), 10);
+
+    expect(shortfall).toMatchObject({
+      purpose: 'calibration',
+      perRun: usd(2.08),
+      ceiling: Money.ceiling(10, 'USD'),
+      tasks: 10,
+    });
+    expect(present(shortfall).needed.amount).toBeGreaterThan(
+      calibrationCost(usd(2.08), 10).amount,
+    );
+    expect(
+      calibrationShortfall(
+        aBudget({
+          ceiling: present(shortfall).needed.amount,
+          iterations: 3,
+          perIteration: 2,
+        }),
+        SPLIT,
+        usd(2.08),
+        10,
+      ),
+    ).toBeNull();
+  });
+
+  it('prices both repeats of each task, whatever the search’s own repeats', () => {
+    expect(calibrationCost(usd(0.5), 10)).toEqual(usd(10));
   });
 });
