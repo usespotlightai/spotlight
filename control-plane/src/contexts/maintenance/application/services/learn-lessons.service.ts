@@ -176,7 +176,7 @@ export class LearnLessons {
       current &&
       wideningOf(
         current,
-        await this.lessons.ofWorkspace(current.workspaceId),
+        await this.lessons.alikeIn(current),
         this.clock.now(),
       );
 

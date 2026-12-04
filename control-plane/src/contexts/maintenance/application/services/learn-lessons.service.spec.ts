@@ -61,8 +61,14 @@ const stored = () => {
   const all = () => [...lessons.values()];
   const repository = partial<LessonRepository>({
     find: async (id) => lessons.get(id.value) ?? null,
-    ofWorkspace: async (workspaceId) =>
-      all().filter((each) => each.workspaceId.equals(workspaceId)),
+    alikeIn: async (lesson) =>
+      all().filter(
+        (each) =>
+          each.workspaceId.equals(lesson.workspaceId) &&
+          each.kind === lesson.kind &&
+          each.failureMode === lesson.failureMode &&
+          each.component === lesson.component,
+      ),
     ofChange: async (patternId, candidateId) =>
       all().find(
         (each) =>

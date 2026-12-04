@@ -16,6 +16,7 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import type { LessonScope } from '@maintenance/domain/value-objects/lesson-evidence';
 import { LessonId } from '@maintenance/domain/value-objects/lesson-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -250,5 +251,21 @@ describe('widening a lesson on evidence from elsewhere (DOP-45)', () => {
         NOW,
       ),
     ).toMatchObject({ to: 'team' });
+  });
+
+  it('takes no confirmation from a lesson too stale to show in a brief', () => {
+    const later = new Date(LEARNED_AT.getTime() + 91 * DAY_MS);
+    const fresh = onLine('b', 'line_b', {
+      evidence: [
+        evidenceOf({
+          source: 'before-after',
+          ref: 'pr',
+          finding: 'helped',
+          at: later,
+        }),
+      ],
+    });
+
+    expect(wideningOf(fresh, [onLine('a', 'line_a')], later)).toBeNull();
   });
 });

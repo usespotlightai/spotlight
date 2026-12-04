@@ -4,7 +4,6 @@ import type {
 } from '@maintenance/domain/aggregates/lesson.aggregate';
 import { lessonTextOf } from '@maintenance/domain/services/lesson-text';
 import { isGuidance } from '@maintenance/domain/services/team-guidance';
-import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
 import {
   confidenceRank,
   LESSON_SCOPES,
@@ -12,6 +11,7 @@ import {
   type LessonScope,
 } from '@maintenance/domain/value-objects/lesson-evidence';
 import type { LessonChange } from '@maintenance/domain/value-objects/search-outcome';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
 // Procedure lessons are about how the agent works, so the team shares them; domain lessons are about one line's codebase or product.
@@ -37,11 +37,22 @@ export const namesStationFile = (text: string): boolean =>
     .map((each) => each.replace(/[.:!?]+$/, ''))
     .some((each) => each.length > 0 && namesAFile(each) && !isGuidance(each));
 
-// A usage mode whose cue only its finding's summary can tell names the station, its skill or its memory.
+// Usage modes with no per-run signal take their cue from the finding's summary, which names the station, its skill or its memory.
+const STATION_BOUND_MODES: ReadonlySet<string> = new Set([
+  'unused-skill',
+  'ineffective-memory',
+  'hand-off-bounce',
+  'checks-after-hand-over',
+]);
+
 const stationBound = (failureMode: string): boolean =>
-  Object.entries(FAILURE_MODES).some(
-    ([mode, rule]) => mode === failureMode && rule.gate === 'no',
-  );
+  STATION_BOUND_MODES.has(failureMode);
+
+// A lesson with no new evidence for this long drops out of briefs, and confirms nothing.
+const LESSON_STALE_AFTER_MS = 90 * DAY_MS;
+
+export const isStale = (lastEvidenceAt: Date, now: Date): boolean =>
+  now.getTime() - lastEvidenceAt.getTime() > LESSON_STALE_AFTER_MS;
 
 /** Whether what a lesson says stays true beyond the station it was learned at. */
 const travels = (lesson: {
@@ -132,11 +143,12 @@ const sameCue = (one: string, other: string): boolean => {
 };
 
 // Medium confidence or more, on evidence proposers may see, and a verdict that decides something.
-const confirms = (lesson: Lesson): boolean => {
+const confirms = (lesson: Lesson, now: Date): boolean => {
   const { visible } = lesson;
 
   return (
     visible !== null &&
+    !isStale(visible.lastEvidenceAt, now) &&
     lesson.supersededBy === null &&
     confidenceRank(visible.confidence) >= confidenceRank('medium') &&
     visible.verdict !== 'confounded' &&
@@ -188,7 +200,7 @@ export const wideningOf = (
   const to = widerScopeOf(lesson.scope);
   const here = placeAt(lesson, lesson.scope);
 
-  if (to === null || here === null || !confirms(lesson)) {
+  if (to === null || here === null || !confirms(lesson, now)) {
     return null;
   }
 
@@ -197,7 +209,7 @@ export const wideningOf = (
       isWider(each.scope, lesson.scope) &&
       placeAt(each, each.scope) === placeAt(lesson, each.scope) &&
       echoes(each, lesson) &&
-      confirms(each),
+      confirms(each, now),
   );
 
   if (covered) {
@@ -211,7 +223,7 @@ export const wideningOf = (
       each.scope === lesson.scope &&
       placeAt(each, to) === within &&
       echoes(each, lesson) &&
-      confirms(each) &&
+      confirms(each, now) &&
       !(lesson.patternId && each.patternId?.equals(lesson.patternId)) &&
       placeAt(each, lesson.scope) !== here,
   );

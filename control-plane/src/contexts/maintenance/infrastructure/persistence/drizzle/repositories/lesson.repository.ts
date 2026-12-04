@@ -186,6 +186,19 @@ export class DrizzleLessonRepository implements LessonRepository {
     return this.where(eq(lessonTable.workspaceId, workspaceId.value));
   }
 
+  alikeIn(lesson: Lesson): Promise<readonly Lesson[]> {
+    return this.where(
+      and(
+        eq(lessonTable.workspaceId, lesson.workspaceId.value),
+        eq(lessonTable.kind, lesson.kind),
+        eq(lessonTable.failureMode, lesson.failureMode),
+        lesson.component === null
+          ? isNull(lessonTable.component)
+          : eq(lessonTable.component, lesson.component),
+      ),
+    );
+  }
+
   // A lesson another delivery added first conflicts, so the delivery reads it again.
   async add(lesson: Lesson): Promise<void> {
     const added = await this.context.db
