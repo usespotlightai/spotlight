@@ -171,7 +171,11 @@ const forwardOf = (body: unknown): Forward | null => {
     return null;
   }
 
-  const { sandboxId, holder, port } = body as Record<string, unknown>;
+  if (!('sandboxId' in body) || !('holder' in body) || !('port' in body)) {
+    return null;
+  }
+
+  const { sandboxId, holder, port } = body;
 
   return typeof sandboxId === 'string' &&
     typeof holder === 'string' &&
@@ -210,18 +214,12 @@ const granted = (task: string, port: number, at: string) =>
     request.end(JSON.stringify({ task, port }));
   });
 
-// Node's WebSocket is undici's, which takes headers; the DOM type does not say so.
-const WebSocketWithHeaders = WebSocket as unknown as new (
-  url: URL,
-  init: { readonly headers: Readonly<Record<string, string>> },
-) => WebSocket;
-
 const dialed = async (forward: Forward, at: string): Promise<WebSocket> => {
   const cookies = await session.defaultSession.cookies.get({ url: at });
   const url = new URL(forwardPathOf(forward), at);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
 
-  return new WebSocketWithHeaders(url, {
+  return new WebSocket(url, {
     headers: {
       cookie: cookies.map((each) => `${each.name}=${each.value}`).join('; '),
       origin: new URL(at).origin,

@@ -38,6 +38,8 @@ const FORWARD_PATH = `/${API_PREFIX}/sandboxes/forward`;
 
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 
+export const MAX_STREAMS_PER_FORWARD = 32;
+
 const portIn = (value: string | null): number | null => {
   const text = value?.trim() ?? '';
   const port = Number(text);
@@ -54,6 +56,9 @@ const askedIn = (url: URL): SandboxForwardDto | null => {
     ? { sandboxId, holder, port }
     : null;
 };
+
+const leaseKeyOf = (forward: ForwardTicket): string =>
+  `${forward.sandboxId}/${forward.holder}/${forward.port}/${forward.person}`;
 
 @Injectable()
 export class SandboxForwardGateway
@@ -151,6 +156,18 @@ export class SandboxForwardGateway
       return;
     }
 
+    if (
+      (this.leases.get(leaseKeyOf(ticket))?.streamCount ?? 0) >=
+      MAX_STREAMS_PER_FORWARD
+    ) {
+      refuseUpgrade(
+        socket,
+        429,
+        `This forward has ${MAX_STREAMS_PER_FORWARD} open connections. Please close some and try again.`,
+      );
+      return;
+    }
+
     if (!socket.writable) {
       socket.destroy();
       return;
@@ -171,7 +188,7 @@ export class SandboxForwardGateway
   }
 
   private leaseOf(forward: ForwardTicket): ForwardLease {
-    const key = `${forward.sandboxId}/${forward.holder}/${forward.port}/${forward.person}`;
+    const key = leaseKeyOf(forward);
     const found = this.leases.get(key);
 
     if (found) {

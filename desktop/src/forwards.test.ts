@@ -2,21 +2,30 @@ import { connect, createServer, type Server } from 'node:net';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type Forward, forwardPathOf, LocalForwards } from './forwards';
+import {
+  type Forward,
+  type ForwardSocket,
+  forwardPathOf,
+  LocalForwards,
+} from './forwards';
 
-class FakeSocket extends EventTarget {
+type Listener = (event: { readonly data: unknown }) => void;
+
+class FakeSocket implements ForwardSocket {
   binaryType = 'blob';
   readonly sent: string[] = [];
+  private readonly listeners = new Map<string, Listener[]>();
+
+  addEventListener(type: string, listener: Listener): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
 
   open(): void {
-    this.dispatchEvent(new Event('open'));
+    this.emit('open', null);
   }
 
   reply(text: string): void {
-    const event = new MessageEvent('message', {
-      data: new TextEncoder().encode(text).buffer,
-    });
-    this.dispatchEvent(event);
+    this.emit('message', new TextEncoder().encode(text).buffer);
   }
 
   send(data: Uint8Array): void {
@@ -24,7 +33,13 @@ class FakeSocket extends EventTarget {
   }
 
   close(): void {
-    this.dispatchEvent(new Event('close'));
+    this.emit('close', null);
+  }
+
+  private emit(type: string, data: unknown): void {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener({ data });
+    }
   }
 }
 
@@ -56,12 +71,12 @@ afterEach(async () => {
 const forwardsWith = (sockets: FakeSocket[], forward: Forward | null) => {
   const link = {
     grant: vi.fn(async () => forward),
-    dial: vi.fn(async () => {
+    dial: vi.fn(async (): Promise<ForwardSocket> => {
       const next = sockets.shift();
       if (!next) {
         throw new Error('no socket left');
       }
-      return next as unknown as WebSocket;
+      return next;
     }),
   };
   const forwards = new LocalForwards(link);
@@ -151,6 +166,7 @@ describe('LocalForwards', () => {
     second.open();
 
     await until(() => second.sent.join('') === 'hello');
+    expect(link.grant).toHaveBeenCalledTimes(1);
     client.destroy();
   });
 

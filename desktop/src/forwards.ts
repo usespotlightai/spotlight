@@ -6,9 +6,20 @@ export interface Forward {
   readonly port: number;
 }
 
+export interface ForwardSocket {
+  binaryType: string;
+  send(data: Uint8Array): void;
+  close(): void;
+  addEventListener(type: 'open' | 'close', listener: () => void): void;
+  addEventListener(
+    type: 'message',
+    listener: (event: { readonly data: unknown }) => void,
+  ): void;
+}
+
 export interface ForwardLink {
   grant(task: string, port: number): Promise<Forward | null>;
-  dial(forward: Forward): Promise<WebSocket>;
+  dial(forward: Forward): Promise<ForwardSocket>;
 }
 
 export const FORWARDS_PATH = '/api/server-forwards';
@@ -31,7 +42,7 @@ export const forwardPathOf = (forward: Forward): string =>
     sandbox: forward.sandboxId,
     holder: forward.holder,
     port: String(forward.port),
-  })}`;
+  }).toString()}`;
 
 class LocalForward {
   private grantedAt = Date.now();
@@ -100,7 +111,7 @@ class LocalForward {
   }
 
   private async pipe(socket: Socket, retried: boolean): Promise<void> {
-    let websocket: WebSocket;
+    let websocket: ForwardSocket;
     try {
       websocket = await this.link.dial(this.forward);
     } catch {

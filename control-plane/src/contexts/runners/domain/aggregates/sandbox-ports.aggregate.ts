@@ -36,11 +36,7 @@ const same = (
   a: readonly ListeningPort[],
   b: readonly ListeningPort[],
 ): boolean =>
-  a.length === b.length &&
-  a.every((each, at) => {
-    const other = b[at];
-    return other !== undefined && each.equals(other);
-  });
+  a.length === b.length && a.every((each, at) => each.equals(b[at]));
 
 export class SandboxPorts extends EventRecorder {
   private constructor(private state: State) {

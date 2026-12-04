@@ -25,6 +25,10 @@ export class ForwardLease {
     void this.renew();
   }
 
+  get streamCount(): number {
+    return this.streams.size;
+  }
+
   add(stream: ForwardStream): void {
     if (this.ended) {
       stream.close(FORWARD_ENDED, ENDED);

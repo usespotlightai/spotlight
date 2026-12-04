@@ -8,6 +8,7 @@ import type { INestApplication } from '@nestjs/common';
 import type { AuthenticatedUser } from '@platform/http/authenticated-user';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { MAX_STREAMS_PER_FORWARD } from '@runners/presentation/websocket/sandbox-forward.gateway';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
 import { eq } from 'drizzle-orm';
@@ -291,6 +292,18 @@ describe('sandbox forwards (e2e)', () => {
     expect(
       await refusal(forwarding(forward, { [TEST_USER_HEADER]: randomUUID() })),
     ).toBe(404);
+  });
+
+  it('refuses a socket with 429 while the forward has its most open connections', async () => {
+    await listening();
+    const forward = await forwardOf();
+
+    const held = Array.from({ length: MAX_STREAMS_PER_FORWARD }, () =>
+      forwarding(forward),
+    );
+    await Promise.all(held.map((each) => opening(each)));
+
+    expect(await refusal(forwarding(forward))).toBe(429);
   });
 
   it('pipes each socket of one lease to its own stream of the server’s port on the host', async () => {

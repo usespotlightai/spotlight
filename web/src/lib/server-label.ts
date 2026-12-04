@@ -17,7 +17,8 @@ const INTERPRETERS = new Set([
 const baseName = (path: string): string => path.split('/').at(-1) ?? path;
 
 const scriptOf = (command: readonly string[]): string | null => {
-  const [first, ...rest] = command;
+  const first = command.at(0);
+  const rest = command.slice(1);
 
   if (first === undefined || !INTERPRETERS.has(baseName(first))) {
     return null;

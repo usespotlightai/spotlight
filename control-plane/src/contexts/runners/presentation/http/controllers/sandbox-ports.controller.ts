@@ -31,6 +31,9 @@ const UNKNOWN =
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((each: unknown) => isText(each));
+
 const portsIn = (body: unknown): readonly ReportedPort[] | null => {
   const ports: unknown =
     typeof body === 'object' && body !== null && 'ports' in body
@@ -41,9 +44,10 @@ const portsIn = (body: unknown): readonly ReportedPort[] | null => {
     return null;
   }
 
+  const listed: readonly unknown[] = ports;
   const read: ReportedPort[] = [];
 
-  for (const each of ports) {
+  for (const each of listed) {
     if (
       typeof each !== 'object' ||
       each === null ||
@@ -54,8 +58,7 @@ const portsIn = (body: unknown): readonly ReportedPort[] | null => {
       !('process' in each) ||
       !isText(each.process) ||
       !('command' in each) ||
-      !Array.isArray(each.command) ||
-      !each.command.every(isText) ||
+      !isTextList(each.command) ||
       !('cwd' in each) ||
       !isText(each.cwd)
     ) {

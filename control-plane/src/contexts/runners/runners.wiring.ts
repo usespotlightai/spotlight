@@ -599,7 +599,7 @@ export const RUNNERS_PROVIDERS: readonly Provider[] = [
         placements,
         SandboxDrainPolicy.of({
           graceMs: env.SPOTLIGHT_SANDBOX_GRACE,
-          attachedLimitMs: env.SPOTLIGHT_EDITOR_LIMIT,
+          attachedLimitMs: env.SPOTLIGHT_ATTACHED_LIMIT,
           warmAgeMs: env.SPOTLIGHT_WARM_SANDBOX_AGE,
         }),
         ids,

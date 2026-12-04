@@ -796,11 +796,11 @@ describe('sandboxes (e2e)', () => {
       cwd: '/workspace/web',
     };
 
-    const report = (sandboxId: string, sandboxToken: string, body: unknown) =>
+    const report = (sandboxId: string, sandboxToken: string, body: object) =>
       http()
         .put(`/api/sandboxes/${sandboxId}/ports`)
         .set('Authorization', `Bearer ${sandboxToken}`)
-        .send(body as object);
+        .send(body);
 
     const listening = (key: string) =>
       app.get(SandboxServers).listeningIn(workspaceId, key);
