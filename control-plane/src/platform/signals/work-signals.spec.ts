@@ -11,6 +11,7 @@ import {
 } from '@platform/signals/work-signal-mappers';
 import { WorkSignalling } from '@platform/signals/work-signalling';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import { telemetryInMemory } from '@shared-kernel/application/ports/telemetry.fake-spec';
 import {
   callsIn,
   roomIn,
@@ -203,8 +204,18 @@ describe('WorkSignalling', () => {
 describe('RedisWorkSignals', () => {
   it('wakes its own watchers at once, and watchers on another instance through Redis, once each', async () => {
     const hub = new Hub();
-    const one = new RedisWorkSignals(hub.publisher, hub.subscriber(), logger());
-    const two = new RedisWorkSignals(hub.publisher, hub.subscriber(), logger());
+    const one = new RedisWorkSignals(
+      hub.publisher,
+      hub.subscriber(),
+      logger(),
+      telemetryInMemory(),
+    );
+    const two = new RedisWorkSignals(
+      hub.publisher,
+      hub.subscriber(),
+      logger(),
+      telemetryInMemory(),
+    );
     await settled();
     const here = vi.fn();
     const there = vi.fn();
@@ -222,7 +233,12 @@ describe('RedisWorkSignals', () => {
   it('ignores a message on a channel that names no work topic', async () => {
     const hub = new Hub();
     const subscriber = hub.subscriber();
-    const signals = new RedisWorkSignals(hub.publisher, subscriber, logger());
+    const signals = new RedisWorkSignals(
+      hub.publisher,
+      subscriber,
+      logger(),
+      telemetryInMemory(),
+    );
     await settled();
     const watcher = vi.fn();
     signals.watch([workIn('ws_1')], watcher);
@@ -236,7 +252,12 @@ describe('RedisWorkSignals', () => {
   it('wakes every watcher when Redis connects again, since signals may have been lost', async () => {
     const hub = new Hub();
     const subscriber = hub.subscriber();
-    const signals = new RedisWorkSignals(hub.publisher, subscriber, logger());
+    const signals = new RedisWorkSignals(
+      hub.publisher,
+      subscriber,
+      logger(),
+      telemetryInMemory(),
+    );
     await settled();
     const watcher = vi.fn();
     signals.watch([callsIn('ws_1')], watcher);
@@ -259,6 +280,7 @@ describe('RedisWorkSignals', () => {
         hub.publisher,
         subscriber,
         logger(),
+        telemetryInMemory(),
         1_000,
       );
       const watcher = vi.fn();
@@ -273,11 +295,17 @@ describe('RedisWorkSignals', () => {
     }
   });
 
-  it('still wakes its own watchers when it cannot publish', async () => {
+  it('still wakes its own watchers when it cannot publish, and counts the failure', async () => {
     const hub = new Hub();
     hub.publisher.publish.mockRejectedValue(new Error('Redis is down'));
     const log = logger();
-    const signals = new RedisWorkSignals(hub.publisher, hub.subscriber(), log);
+    const telemetry = telemetryInMemory();
+    const signals = new RedisWorkSignals(
+      hub.publisher,
+      hub.subscriber(),
+      log,
+      telemetry,
+    );
     const watcher = vi.fn();
     signals.watch([workIn('ws_1')], watcher);
 
@@ -286,5 +314,11 @@ describe('RedisWorkSignals', () => {
 
     expect(watcher).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalled();
+    expect(telemetry.counted).toEqual([
+      {
+        metric: 'spotlight.work_signals.publish_failures',
+        attributes: { 'spotlight.work_signal.kind': 'work' },
+      },
+    ]);
   });
 });

@@ -86,7 +86,10 @@ import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
-import { TELEMETRY } from '@shared-kernel/application/ports/telemetry.port';
+import {
+  TELEMETRY,
+  type TelemetryPort,
+} from '@shared-kernel/application/ports/telemetry.port';
 import { TOKEN_ISSUER } from '@shared-kernel/application/ports/token-issuer.port';
 import { TRANSACTION } from '@shared-kernel/application/ports/transaction.port';
 import { WORK_SIGNALS } from '@shared-kernel/application/ports/work-signals.port';
@@ -210,12 +213,21 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     WorkSignalling,
     {
       provide: WORK_SIGNALS,
-      inject: [RedisConnection, LOGGER],
-      useFactory: (redis: RedisConnection, logger: LoggerPort) => {
+      inject: [RedisConnection, LOGGER, TELEMETRY],
+      useFactory: (
+        redis: RedisConnection,
+        logger: LoggerPort,
+        telemetry: TelemetryPort,
+      ) => {
         const pubSub = redis.pubSub();
 
         return pubSub
-          ? new RedisWorkSignals(pubSub.client, pubSub.subscriber, logger)
+          ? new RedisWorkSignals(
+              pubSub.client,
+              pubSub.subscriber,
+              logger,
+              telemetry,
+            )
           : new InMemoryWorkSignals();
       },
     },

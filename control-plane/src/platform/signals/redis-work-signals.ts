@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { InMemoryWorkSignals } from '@platform/signals/in-memory-work-signals';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
+import type { TelemetryPort } from '@shared-kernel/application/ports/telemetry.port';
 import {
   isWorkTopic,
   type WorkSignalsPort,
@@ -11,6 +12,7 @@ import {
 
 const PREFIX = 'spotlight-wake:';
 const RETRY_MS = 1_000;
+const PUBLISH_FAILURES_METRIC = 'spotlight.work_signals.publish_failures';
 
 export interface WorkSignalPublisher {
   publish(channel: string, message: string): Promise<unknown>;
@@ -38,6 +40,7 @@ export class RedisWorkSignals
     private readonly publisher: WorkSignalPublisher,
     private readonly subscriber: WorkSignalSubscriber,
     private readonly logger: LoggerPort,
+    private readonly telemetry: TelemetryPort,
     private readonly retryMs = RETRY_MS,
   ) {
     subscriber.on('pmessage', (_pattern, channel, sender) =>
@@ -68,9 +71,12 @@ export class RedisWorkSignals
     for (const topic of topics) {
       this.publisher
         .publish(PREFIX + topic, this.#sender)
-        .catch((error: unknown) =>
-          this.logger.warn({ err: error, topic }, 'Publishing a work signal'),
-        );
+        .catch((error: unknown) => {
+          this.logger.warn({ err: error, topic }, 'Publishing a work signal');
+          this.telemetry.count(PUBLISH_FAILURES_METRIC, {
+            'spotlight.work_signal.kind': topic.slice(0, topic.indexOf(':')),
+          });
+        });
     }
   }
 
