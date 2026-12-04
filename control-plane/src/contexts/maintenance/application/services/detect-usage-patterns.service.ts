@@ -159,6 +159,19 @@ const causedIn = (
     each.withConfigCause(promptCauseOf(each, station.prompt)),
   );
 
+const settledIn = (
+  station: MaintainedStation,
+  settling: UsageSettling,
+): UsageSettling =>
+  settling.kind === 'over'
+    ? {
+        ...settling,
+        finding: settling.finding.withConfigCause(
+          promptCauseOf(settling.finding, station.prompt),
+        ),
+      }
+    : settling;
+
 const fixingOf = (known: readonly Pattern[]): FixingPattern[] =>
   known.flatMap((pattern) => {
     const { evidence, fixingSince } = pattern;
@@ -608,15 +621,18 @@ export class DetectUsagePatterns {
         this.savedWhenChanged(
           pattern,
           pattern.settledBy(
-            checksAfterHandOverSettling({
+            settledIn(
               station,
-              read,
-              names,
-              finding,
-              progress,
-              fixingSince,
-              now,
-            }),
+              checksAfterHandOverSettling({
+                station,
+                read,
+                names,
+                finding,
+                progress,
+                fixingSince,
+                now,
+              }),
+            ),
             now,
           ),
         ),
@@ -929,15 +945,18 @@ export class DetectUsagePatterns {
         this.savedWhenChanged(
           pattern,
           pattern.settledBy(
-            detection.settling({
+            settledIn(
               station,
-              read,
-              names,
-              finding,
-              progress,
-              fixingSince,
-              now,
-            }),
+              detection.settling({
+                station,
+                read,
+                names,
+                finding,
+                progress,
+                fixingSince,
+                now,
+              }),
+            ),
             now,
           ),
         ),

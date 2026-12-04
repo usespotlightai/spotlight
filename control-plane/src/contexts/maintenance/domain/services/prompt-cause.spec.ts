@@ -86,9 +86,13 @@ describe('the cause of a usage pattern in the station prompt', () => {
   });
 
   it('is none when the prompt names the command without asking for it more than once', () => {
-    expect(
-      promptCauseOf(loop('npm test'), 'Run `npm test` before you hand over.'),
-    ).toBeNull();
+    for (const prompt of [
+      'Run `npm test` before you hand over.',
+      'Run `npm test` until it passes, then hand over.',
+      'Run `npm test` before you hand over. If review sends it back, fix it and hand over again.',
+    ]) {
+      expect(promptCauseOf(loop('npm test'), prompt)).toBeNull();
+    }
     expect(
       promptCauseOf(
         loop('npm test'),
@@ -124,9 +128,26 @@ describe('the cause of a usage pattern in the station prompt', () => {
       'Do not call the Skill tool for this; no `api-contract-check` skill exists.',
       'Do not run `npm install`: the dependencies are installed.',
       'Run the tests before you hand over.',
+      'Do not hand over without running `npm test`.',
+      'Never hand over without running the station check.',
+      'Do not use the browser to check the UI.',
     ]) {
       expect(
         promptCauseOf(check('npm run typecheck && npm test'), prompt),
+      ).toBeNull();
+    }
+  });
+
+  it('reads no runner or branch of the check script as what it checks', () => {
+    for (const prompt of [
+      'Do not use pnpm, use npm.',
+      'Do not run anything against main.',
+    ]) {
+      expect(
+        promptCauseOf(
+          check('git diff --name-only origin/main...HEAD | xargs pnpm eslint'),
+          prompt,
+        ),
       ).toBeNull();
     }
   });

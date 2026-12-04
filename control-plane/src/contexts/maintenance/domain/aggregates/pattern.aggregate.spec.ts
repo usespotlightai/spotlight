@@ -3546,6 +3546,30 @@ describe('a code pattern whose cause is in the station config (DOP-26, DOP-27)',
     expect(Pattern.rehydrate(fieldsOf(pattern)).type).toBe('station');
   });
 
+  it('keeps the agent’s cause over one the station prompt gives later, which a prompt change can take away', () => {
+    const prompted = handed().measured(
+      checksFindingOf({
+        to: at(2),
+        configCause: { kind: 'prompt', quote: 'Do not run the check.' },
+      }),
+      at(2),
+      true,
+    );
+    const changed = prompted.measured(
+      checksFindingOf({ to: at(3) }),
+      at(3),
+      true,
+    );
+
+    for (const pattern of [prompted, changed]) {
+      expect(pattern.type).toBe('station');
+      expect(findingIn(pattern)?.configCause).toEqual({
+        kind: 'hand-back',
+        note: NOTE,
+      });
+    }
+  });
+
   it('stays about the code, waiting for the team, when the agent finds the cause elsewhere', () => {
     const pattern = handed(
       'The cause is the GitHub API, not the station config.',

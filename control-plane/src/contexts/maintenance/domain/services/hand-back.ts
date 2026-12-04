@@ -20,12 +20,20 @@ export const handBackOutcomeOf = (
 const STATION_CONFIG =
   /\bstation(?:['’]s)?\s+(?:config(?:uration)?|prompt|skills?)\b/gi;
 
-// A "not" or "no" earlier in the same clause denies that the cause is there.
-const DENIED =
-  /\b(?:not|no|nor|never|nothing|none|isn['’]t|outside)\b[^.;:!?\n]*$/i;
+// What the brief asks a note to start with when the change is in the station config.
+const MARKED = /^[\s*_#>]*station config\s*:/i;
+
+// The note puts the cause or the change in the config: "in the station prompt", "a change to the station config", "(station config, …".
+const PLACED = /(?:\b(?:in|to|of|from)\s+(?:the\s+)?|\(\s*)$/i;
+
+// Unless it says the opposite right before: "not in the station config", "nothing in the station prompt".
+const DENIED = /\b(?:not|no|nothing|never|isn['’]t)\b(?:\s+\w+){0,2}\s*$/i;
 
 // The agent's note says the cause is in the station config: its prompt, its skills or the rest of it.
 export const namesStationConfig = (note: string): boolean =>
-  [...note.matchAll(STATION_CONFIG)].some(
-    (match) => !DENIED.test(note.slice(0, match.index)),
-  );
+  MARKED.test(note) ||
+  [...note.matchAll(STATION_CONFIG)].some((match) => {
+    const before = note.slice(0, match.index);
+
+    return PLACED.test(before) && !DENIED.test(before);
+  });

@@ -2284,9 +2284,8 @@ export class Pattern extends EventRecorder {
 
   private foundAgain(found: UsageFinding): Pattern {
     const evidence = this.usageEvidence('is measured only from usage');
-    const finding = found.configCause
-      ? found
-      : found.withConfigCause(handBackCauseOf(evidence.finding));
+    const handedBack = handBackCauseOf(evidence.finding);
+    const finding = handedBack ? found.withConfigCause(handedBack) : found;
     const type = this.retyped(finding);
 
     if (evidence.finding.equals(finding) && type === this.s.type) {
@@ -2313,7 +2312,7 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
-    // A pattern of corrections keeps the type it was given, so the agent's reason stays with its hand-back.
+    // Nothing retypes a pattern of corrections, so its type alone keeps it with the station config.
     if (evidence.source === 'corrections') {
       return this.with({ type: 'station' });
     }

@@ -14,18 +14,23 @@ const SENTENCE_END = /(?<=[.!?])\s+/;
 
 const CLAUSE_END = /[.;:!?](?=\s|$)/;
 
-// Words that ask for a call more than once.
+// Words that ask for a call more than once, in the sentence that names it.
 const REPEATS =
-  /\b(?:again|repeat\w*|retr(?:y|ies|ied)|re-?run\w*|twice|(?:two|three|four|five|\d+) times|each time|in a row|until)\b/i;
+  /\b(?:repeat\w*|retr(?:y|ies|ied)|re-?run\w*|twice|(?:two|three|four|five|\d+) times|in a row)\b/i;
+
+// Or a later sentence of the same paragraph that asks for "the same command" again.
+const SAME_AGAIN = /\bsame command\b.*\b(?:again|until)\b/i;
 
 const NOT_RUN =
-  /\b(?:do not|don['’]t|never|must not|should not|shouldn['’]t|without)\s+(?:run(?:ning)?|use|using|call(?:ing)?|execut(?:e|ing)|invok(?:e|ing))\b/gi;
+  /\b(?:do not|don['’]t|never|must not|should not|shouldn['’]t)\s+(?:run|use|call|execute|invoke)\b/gi;
 
-const THE_CHECK = /(?<![\w-])checks?(?![\w-])/i;
+const THE_CHECK =
+  /\b(?:the|station|any|its|these|those)\s+(?:station\s+)?checks?(?![\w-])/i;
 
 // Words of a check's script that say how it runs, not what it checks.
 const SCRIPT_WORDS: ReadonlySet<string> = new Set([
   'base',
+  'bash',
   'case',
   'changed',
   'diff',
@@ -42,15 +47,22 @@ const SCRIPT_WORDS: ReadonlySet<string> = new Set([
   'head',
   'json',
   'lock',
+  'main',
+  'make',
+  'master',
   'name',
+  'node',
   'only',
+  'origin',
   'package',
+  'pnpm',
   'refs',
   'spotlight',
   'then',
   'true',
   'while',
   'xargs',
+  'yarn',
 ]);
 
 const spaced = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -126,16 +138,31 @@ const textsOf = (subject: string | null): readonly (string | null)[] => {
   }
 };
 
-// A paragraph of the prompt that names the repeated command and asks for it more than once.
+// A sentence of the prompt that names the repeated command and asks for it more than once, or its paragraph when a later sentence asks for the same command again.
 const askedRepeat = (finding: UsageFinding, prompt: string): string | null => {
   const commands = repeatedCommandsOf(finding);
+  const named = (text: string): boolean =>
+    commands.some((command) => names(text, command));
 
-  return (
-    unitsOf(prompt).find(
-      (unit) =>
-        REPEATS.test(unit) && commands.some((command) => names(unit, command)),
-    ) ?? null
-  );
+  for (const unit of unitsOf(prompt)) {
+    const sentences = unit.split(SENTENCE_END);
+    const asked = sentences.find((each) => REPEATS.test(each) && named(each));
+
+    if (asked !== undefined) {
+      return asked;
+    }
+
+    const first = sentences.findIndex(named);
+
+    if (
+      first >= 0 &&
+      sentences.slice(first + 1).some((each) => SAME_AGAIN.test(each))
+    ) {
+      return unit;
+    }
+  }
+
+  return null;
 };
 
 const checkWordsOf = (command: string): string[] =>
@@ -143,10 +170,15 @@ const checkWordsOf = (command: string): string[] =>
     (each) => !SCRIPT_WORDS.has(each),
   );
 
+// A word, or its plural or the tool that does it: "tests" for test, "formatter" for format.
+const SAME_WORD_ENDINGS = ['', 's', 'es', 'er', 'ers', 'ter', 'ters'];
+
 const namesTheCheck = (said: string, checkWords: readonly string[]): boolean =>
   THE_CHECK.test(said) ||
   (said.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? []).some((word) =>
-    checkWords.some((each) => word.startsWith(each)),
+    checkWords.some((each) =>
+      SAME_WORD_ENDINGS.some((ending) => word === `${each}${ending}`),
+    ),
   );
 
 // A sentence of the prompt that tells the agents not to run the check, or a tool the check runs.

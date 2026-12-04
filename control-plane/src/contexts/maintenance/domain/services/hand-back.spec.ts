@@ -7,7 +7,7 @@ describe('a hand-back note that names the station config', () => {
       'Station config: in spotlight/prompts/implementation.md, drop "run npm test three times".',
       '**Cause:** `gh` has no credentials.\n\n**Change needed (station config, a person applies the Terraform):** add a line to the prompt.',
       "The fix is in the station's prompt, which tells the agents not to run the check.",
-      'The station skills tell the agents to retry.',
+      'The cause is not in the code but in the station prompt.',
     ]) {
       expect(namesStationConfig(note)).toBe(true);
     }
@@ -19,6 +19,8 @@ describe('a hand-back note that names the station config', () => {
       'Nothing in the station prompt causes this: the upstream API is down.',
       'The cause is in the CI runner image, outside this repository.',
       'The test is flaky.',
+      'The station config is fine; the cause is the GitHub token.',
+      "I checked the station prompt; it doesn't mention this.",
       '',
     ]) {
       expect(namesStationConfig(note)).toBe(false);
