@@ -5230,6 +5230,22 @@ export type FixProofResponseDto = {
   at: string;
 };
 
+export type PatternVerdictWaitResponseDto = {
+  /**
+   * The merged config pull request of the pattern’s search
+   */
+  pullRequest: string;
+  mergedAt: string;
+  /**
+   * When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide
+   */
+  verdictBy: string;
+  /**
+   * What the pattern waits for, in one line
+   */
+  says: string;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
@@ -5379,6 +5395,10 @@ export type PatternFromCorrectionsResponseDto = {
    * Why the person dismissed the pattern, when they said
    */
   dismissedReason: string | null;
+  /**
+   * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
+   */
+  verdictWait: PatternVerdictWaitResponseDto | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
@@ -5605,6 +5625,10 @@ export type PatternFromUsageResponseDto = {
    * Why the person dismissed the pattern, when they said
    */
   dismissedReason: string | null;
+  /**
+   * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
+   */
+  verdictWait: PatternVerdictWaitResponseDto | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */

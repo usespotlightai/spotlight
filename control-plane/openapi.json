@@ -38687,6 +38687,36 @@
           "at"
         ]
       },
+      "PatternVerdictWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/252",
+            "description": "The merged config pull request of the pattern’s search"
+          },
+          "mergedAt": {
+            "type": "string",
+            "example": "2026-12-03T17:53:00.000Z"
+          },
+          "verdictBy": {
+            "type": "string",
+            "example": "2026-12-31T17:53:00.000Z",
+            "description": "When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide"
+          },
+          "says": {
+            "type": "string",
+            "example": "Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station; its canary already tried it on live tasks before the merge.",
+            "description": "What the pattern waits for, in one line"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "mergedAt",
+          "verdictBy",
+          "says"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -39026,6 +39056,16 @@
             "example": "An artefact of the test task mix",
             "description": "Why the person dismissed the pattern, when they said"
           },
+          "verdictWait": {
+            "nullable": true,
+            "description": "While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternVerdictWaitResponseDto"
+              }
+            ]
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -39124,6 +39164,7 @@
           "fixProofs",
           "dismissedUntil",
           "dismissedReason",
+          "verdictWait",
           "route",
           "filesTo",
           "stationIds",
@@ -39617,6 +39658,16 @@
             "example": "An artefact of the test task mix",
             "description": "Why the person dismissed the pattern, when they said"
           },
+          "verdictWait": {
+            "nullable": true,
+            "description": "While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternVerdictWaitResponseDto"
+              }
+            ]
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -39705,6 +39756,7 @@
           "fixProofs",
           "dismissedUntil",
           "dismissedReason",
+          "verdictWait",
           "route",
           "filesTo",
           "stationIds",

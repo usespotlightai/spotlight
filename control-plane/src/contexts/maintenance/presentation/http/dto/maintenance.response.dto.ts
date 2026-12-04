@@ -17,6 +17,7 @@ import type {
   PatternFromUsageDetailDto,
   PatternFixRevertDto,
   PatternHandBackDto,
+  PatternVerdictWaitDto,
   PatternFromUsageDto,
   PatternMatchDto,
   PatternRouteDto,
@@ -195,6 +196,38 @@ class PatternConfigFixResponseDto {
     this.unappliedParts =
       fix.unappliedParts?.map((each) => new ConfigFixPartResponseDto(each)) ??
       null;
+  }
+}
+
+class PatternVerdictWaitResponseDto {
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/252',
+    description: 'The merged config pull request of the pattern’s search',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({ example: '2026-12-03T17:53:00.000Z' })
+  readonly mergedAt: string;
+
+  @ApiProperty({
+    example: '2026-12-31T17:53:00.000Z',
+    description:
+      'When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide',
+  })
+  readonly verdictBy: string;
+
+  @ApiProperty({
+    example:
+      'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station; its canary already tried it on live tasks before the merge.',
+    description: 'What the pattern waits for, in one line',
+  })
+  readonly says: string;
+
+  constructor(wait: PatternVerdictWaitDto) {
+    this.pullRequest = wait.pullRequest;
+    this.mergedAt = wait.mergedAt;
+    this.verdictBy = wait.verdictBy;
+    this.says = wait.says;
   }
 }
 
@@ -608,6 +641,14 @@ class PatternBaseResponseDto {
   readonly dismissedReason: string | null;
 
   @ApiProperty({
+    type: PatternVerdictWaitResponseDto,
+    nullable: true,
+    description:
+      'While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm',
+  })
+  readonly verdictWait: PatternVerdictWaitResponseDto | null;
+
+  @ApiProperty({
     type: PatternRouteResponseDto,
     nullable: true,
     description:
@@ -673,6 +714,9 @@ class PatternBaseResponseDto {
     );
     this.dismissedUntil = pattern.dismissedUntil;
     this.dismissedReason = pattern.dismissedReason;
+    this.verdictWait = pattern.verdictWait
+      ? new PatternVerdictWaitResponseDto(pattern.verdictWait)
+      : null;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
       : null;

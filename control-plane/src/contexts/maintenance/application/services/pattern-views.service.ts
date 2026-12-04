@@ -7,6 +7,7 @@ import type {
   PatternFromUsageDto,
   RateChangeDto,
   UsageFindingDto,
+  PatternVerdictWaitDto,
   UsageSettlingDto,
 } from '@maintenance/application/dto/maintenance.dto';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
@@ -21,6 +22,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import {
   type CorrectionEvidence,
   type Pattern,
+  type PatternCanaryVerdict,
   type PatternFixRevert,
   READY_AT,
   RESOLVED_AFTER_MS,
@@ -48,6 +50,7 @@ import {
 } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -133,6 +136,31 @@ const settlingOf = (
     needs: window.runs,
     waitingFor,
     everyRunCountsAt: everyRunCountsAt(window, since).toISOString(),
+  };
+};
+
+const vouchedBeforeMerge: Readonly<
+  Record<PatternCanaryVerdict['from'], string>
+> = {
+  canary: '; its canary already tried it on live tasks before the merge',
+  'unused-removal': '',
+};
+
+// Without a canary, Spotlight cannot tell here whether a gate or a person passed the change.
+const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
+  const due = pattern.verdictDue;
+
+  if (!due) {
+    return null;
+  }
+
+  const vouched = due.vouchedBy ? vouchedBeforeMerge[due.vouchedBy] : '';
+
+  return {
+    pullRequest: due.fix.pullRequest.value,
+    mergedAt: due.fix.mergedAt.toISOString(),
+    verdictBy: due.by.toISOString(),
+    says: `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
   };
 };
 
@@ -415,6 +443,7 @@ export class PatternViews {
       })),
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       dismissedReason: pattern.dismissal?.reason ?? null,
+      verdictWait: verdictWaitOf(pattern),
       route: route
         ? {
             kind: route.kind,

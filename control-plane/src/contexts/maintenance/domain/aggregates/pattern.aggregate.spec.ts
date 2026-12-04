@@ -13,6 +13,7 @@ import {
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -3157,6 +3158,36 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(Pattern.rehydrate(fieldsOf(fixing)).searchFix).toEqual(
       fixing.searchFix,
     );
+  });
+
+  it('says its verdict is due until it is recorded, and what vouched for the change when a canary did (DOP-28)', () => {
+    expect(searching().verdictDue).toBeNull();
+    expect(merged().verdictDue).toEqual({
+      fix: merged().searchFix,
+      by: new Date(at(3).getTime() + CHANGE_VERDICT_WINDOW_MS),
+      vouchedBy: null,
+    });
+    expect(
+      searching()
+        .canaryConcluded({
+          pullRequest: CONFIG_CHANGE,
+          verdict: 'helped',
+          confidence: 'medium',
+          at: at(2),
+          from: 'canary',
+        })
+        .configChangeMerged(MERGE).verdictDue?.vouchedBy,
+    ).toBe('canary');
+    expect(
+      merged().changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 3, runs: 40 },
+        after: { count: 0, runs: 40 },
+        pValue: 0.01,
+        at: at(31),
+      }).verdictDue,
+    ).toBeNull();
   });
 
   it('restarts settling at the merge for a pattern found in usage', () => {
