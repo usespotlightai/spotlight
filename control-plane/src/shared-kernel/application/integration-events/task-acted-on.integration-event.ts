@@ -11,4 +11,6 @@ export type TaskActedOnIntegrationEvent = {
   readonly at: string;
   readonly tool: string | null;
   readonly server: string | null;
+  // Absent on events recorded before it was added.
+  readonly notePosition?: number | null;
 };

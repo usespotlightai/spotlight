@@ -158,6 +158,7 @@ export class RecordCorrections {
     action: string;
     by: UserId;
     at: Date;
+    notePosition: number | null;
   }): Promise<void> {
     if (DECIDING_ACTIONS.has(input.action)) {
       await this.decided(input.taskId);
@@ -167,7 +168,13 @@ export class RecordCorrections {
     const source = ACTED_AS[input.action];
 
     if (source !== undefined) {
-      await this.actedAs(input.taskId, source, input.by, input.at);
+      await this.actedAs(
+        input.taskId,
+        source,
+        input.by,
+        input.at,
+        input.notePosition,
+      );
     }
   }
 
@@ -413,9 +420,14 @@ export class RecordCorrections {
     source: 'sent-back' | 'held',
     by: UserId,
     at: Date,
+    notePosition: number | null = null,
   ): Promise<void> {
     const task = await this.work.task(taskId);
-    const note = await this.work.personNoteAt(taskId, by, at);
+    // Events recorded before they named their note, and holds, find it by its time.
+    const note =
+      notePosition === null
+        ? await this.work.personNoteAt(taskId, by, at)
+        : await this.work.saidWith(taskId, notePosition);
 
     if (!task || !note || !(await this.inside(task, note))) {
       return;

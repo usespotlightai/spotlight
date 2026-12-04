@@ -279,6 +279,7 @@ export const WORK_EVENT_MAPPERS = [
       at: event.at.toISOString(),
       tool: event.tool?.tool ?? null,
       server: event.tool?.server ?? null,
+      notePosition: event.notePosition?.value ?? null,
     }),
   ),
   mapping<TaskNoted>('task.noted', (event): TaskNotedIntegrationEvent => ({

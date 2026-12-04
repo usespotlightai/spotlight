@@ -776,6 +776,8 @@ export class Task extends EventRecorder {
         handMove.mover,
         this.lastRun,
         newNote.at,
+        null,
+        this.noteAddedBy(moved),
       ),
     );
 
@@ -1919,6 +1921,8 @@ export class Task extends EventRecorder {
           sender.person,
           by,
           newNote.at,
+          null,
+          this.noteAddedBy(withMessage),
         ),
       );
     }
@@ -1972,6 +1976,8 @@ export class Task extends EventRecorder {
         sender,
         this.lastRun,
         newNote.at,
+        null,
+        this.noteAddedBy(reopened),
       ),
     );
 
@@ -3596,6 +3602,12 @@ export class Task extends EventRecorder {
         'waits for the tasks it is blocked by. It starts when they are completed.',
       );
     }
+  }
+
+  private noteAddedBy(next: Task): NotePosition | null {
+    return next.notes.length > this.notes.length
+      ? NotePosition.lastIn(next.notes)
+      : null;
   }
 
   private actionOfMoveInto(line: LineMap, into: Station): ActionKind {
