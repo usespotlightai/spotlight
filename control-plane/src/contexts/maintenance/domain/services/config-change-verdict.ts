@@ -210,7 +210,7 @@ export const earlyChangeVerdictOf = (
 
 /**
  * At the window end, compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
- * Its share of the error rate is what the early looks left; a station's corrections have no early looks, so they keep all of it.
+ * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
  * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
@@ -268,15 +268,15 @@ export const changeVerdictOf = (
 };
 
 /**
- * A change merged without a canary that only removed skills no run used cannot make its pattern recur, so Spotlight compares how often the station's runs were corrected before and after it.
- * Only worse says something: a drop in corrections is no evidence the removal helped.
+ * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched on how often the station's runs were corrected before and after it instead.
+ * Only worse says something: a drop in corrections is no evidence the change helped. The early looks spend half the error rate, as for a pattern.
  */
 export const stationHarmOf = (
   before: Recurrences,
   after: Recurrences,
   at: Date,
 ): ChangeVerdict => {
-  const verdict = changeVerdictOf(before, after, at, SIGNIFICANT);
+  const verdict = changeVerdictOf(before, after, at);
 
   return verdict.kind === 'worse'
     ? { ...verdict, counts: 'station-corrections' }
@@ -289,4 +289,18 @@ export const stationHarmOf = (
         at,
         counts: 'station-corrections',
       };
+};
+
+/** An early look at the station's corrections after such a change: worse once it is clear, else null until the window ends. */
+export const earlyStationHarmOf = (
+  before: Recurrences,
+  after: RecurrencesSoFar,
+  mergedAt: Date,
+  at: Date,
+): ChangeVerdict | null => {
+  const verdict = earlyChangeVerdictOf(before, after, mergedAt, at);
+
+  return verdict?.kind === 'worse'
+    ? { ...verdict, counts: 'station-corrections' }
+    : null;
 };
