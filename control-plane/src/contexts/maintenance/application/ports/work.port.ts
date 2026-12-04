@@ -80,6 +80,9 @@ export interface WorkPort {
 
   message(taskId: TaskId, position: number): Promise<PersonNote | null>;
 
+  // What a person said with an action on the task: their words, or the reason they gave for a move.
+  saidWith(taskId: TaskId, position: number): Promise<PersonNote | null>;
+
   personNoteAt(
     taskId: TaskId,
     by: UserId,

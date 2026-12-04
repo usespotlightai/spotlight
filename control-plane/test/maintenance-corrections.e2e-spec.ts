@@ -148,6 +148,10 @@ class FakeWork implements WorkPort {
     return this.notes.get(`${taskId.value}:${position}`) ?? null;
   }
 
+  async saidWith(): Promise<PersonNote | null> {
+    return null;
+  }
+
   async personNoteAt(): Promise<PersonNote | null> {
     return null;
   }

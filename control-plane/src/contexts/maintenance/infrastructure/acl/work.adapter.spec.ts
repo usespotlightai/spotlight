@@ -22,6 +22,7 @@ const noteOf = (over: Partial<HistoryNote>): HistoryNote => ({
   author: UserId.of('user_1'),
   text: 'Write it as the glossary says: run, not job',
   at: AT,
+  movedBy: null,
   ...over,
 });
 
@@ -54,5 +55,41 @@ describe('Work, the notes maintenance reads as corrections', () => {
       ),
     ).toBeNull();
     expect(await work(noteOf({ kind: 'passed' })).message(TASK, 3)).toBeNull();
+  });
+
+  it('reads a send-back’s reason as said by the person who moved the task (DOP-31)', async () => {
+    const moved = noteOf({
+      kind: 'passed',
+      voice: 'station',
+      author: null,
+      text: 'Moved to Implementation. The person who moved it gave this reason:\n\nUpdate the RUNBOOK',
+      movedBy: { who: UserId.of('user_1'), why: ' Update the RUNBOOK ' },
+    });
+
+    expect(await work(moved).saidWith(TASK, 3)).toEqual({
+      position: 3,
+      voice: 'person',
+      author: UserId.of('user_1'),
+      text: 'Update the RUNBOOK',
+      at: AT,
+    });
+    expect(
+      await work({
+        ...moved,
+        movedBy: { who: UserId.of('user_1'), why: null },
+      }).saidWith(TASK, 3),
+    ).toBeNull();
+    expect(
+      await work({ ...moved, movedBy: null }).saidWith(TASK, 3),
+    ).toBeNull();
+  });
+
+  it('reads a person’s own words with an action, whatever their kind', async () => {
+    expect(await work(noteOf({ kind: 'passed' })).saidWith(TASK, 3)).toEqual(
+      expect.objectContaining({
+        author: UserId.of('user_1'),
+        text: 'Write it as the glossary says: run, not job',
+      }),
+    );
   });
 });

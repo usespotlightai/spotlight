@@ -141,6 +141,12 @@ const actsOf = (task: Task) =>
       after: each.after?.value ?? null,
     }));
 
+const saidOf = (task: Task) =>
+  task
+    .pullEvents()
+    .filter((each): each is TaskActedOn => each instanceof TaskActedOn)
+    .map((each) => each.notePosition?.value ?? null);
+
 const station = (
   id: string,
   name: string,
@@ -509,6 +515,19 @@ describe('Task, reopened by a word', () => {
       by: 'ada',
       after: null,
     });
+  });
+
+  it('names the word that reopened it on the send-back (DOP-31)', () => {
+    const reopened = ended().reopen(
+      REACTING,
+      SENT_TO_SPEC,
+      TaskRank.of('m'),
+      said,
+    );
+    const word = reopened.notes[reopened.notes.length - 1];
+
+    expect(word.voice.author).toEqual(ADA);
+    expect(saidOf(reopened)).toContain(word.position.value);
   });
 
   it('reopens a finished task where the line reacts to what was said', () => {
@@ -1448,6 +1467,17 @@ describe('Task, what it is doing', () => {
       expect(actsOf(received)).toEqual([
         { action: 'sent-back', by: 'user_1', after: 'run_1' },
       ]);
+    });
+
+    it('names the message that sent a finished task back (DOP-31)', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, newNote)
+        .receiveMessage(RUN, aloud, here, senderOf(aloud, ACTING));
+      const message = received.notes[received.notes.length - 1];
+
+      expect(message.kind).toBe('message');
+      expect(saidOf(received)).toEqual([message.position.value]);
     });
 
     it('tells that a person answered what the task was waiting on', () => {
@@ -2652,6 +2682,25 @@ describe('Task, what it is doing', () => {
       expect(actsOf(sentBack)).toEqual([
         { action: 'sent-back', by: 'user_2', after: 'run_1' },
       ]);
+    });
+
+    it('names the move note, with the reason, on the send-back it tells of (DOP-31)', () => {
+      const finished = at(HERE)
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) });
+      finished.pullEvents();
+
+      const sentBack = finished.moveTo(
+        LINE,
+        StationId.of('station_2'),
+        TaskRank.of('m'),
+        newNote,
+        { ...hand, reason: 'Update the RUNBOOK' },
+      );
+      const move = sentBack.notes.find((note) => note.move);
+
+      expect(move?.move?.why).toBe('Update the RUNBOOK');
+      expect(saidOf(sentBack)).toEqual([move?.position.value]);
     });
 
     it('will not be moved out of completed', () => {

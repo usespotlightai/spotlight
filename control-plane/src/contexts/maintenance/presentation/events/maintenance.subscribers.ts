@@ -160,6 +160,7 @@ export const maintenanceSubscribers = (
         action: event.action,
         by: UserId.of(event.by),
         at: new Date(event.at),
+        notePosition: event.notePosition ?? null,
       }),
   ),
   subscribing<TaskActedOnIntegrationEvent>(
