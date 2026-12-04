@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"strconv"
-	"sync"
 	"time"
 )
 
@@ -42,20 +41,19 @@ type halfCloser interface {
 	CloseWrite() error
 }
 
+// Pipe returns once the server's side ends and does not wait for in: closing stdin
+// does not end a read from it.
 func Pipe(conn net.Conn, in io.Reader, out io.Writer) error {
-	var done sync.WaitGroup
-	var received error
-
-	done.Go(func() {
+	go func() {
 		_, _ = io.Copy(conn, in)
 		if closer, ok := conn.(halfCloser); ok {
 			_ = closer.CloseWrite()
 			return
 		}
 		_ = conn.Close()
-	})
+	}()
 
-	_, received = io.Copy(out, conn)
+	_, received := io.Copy(out, conn)
 	_ = conn.Close()
 	if closer, ok := out.(io.Closer); ok {
 		_ = closer.Close()
@@ -63,7 +61,6 @@ func Pipe(conn net.Conn, in io.Reader, out io.Writer) error {
 	if closer, ok := in.(io.Closer); ok {
 		_ = closer.Close()
 	}
-	done.Wait()
 
 	if errors.Is(received, net.ErrClosed) {
 		return nil

@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/signal"
 	"slices"
@@ -38,6 +37,14 @@ func Main(args []string, version string, agentCommands []string) int {
 	if len(args) > 0 && args[0] == "dial" {
 		if err := serveDial(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "spotlight runner dial:", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) > 0 && args[0] == "ports" {
+		if err := servePorts(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner ports:", err)
 			return 1
 		}
 		return 0
@@ -245,11 +252,7 @@ func (r runner) watchPorts(ctx context.Context, assigned protocol.Assignment, lo
 	go func() {
 		defer close(done)
 		ports.Watcher{
-			Scan: ports.Scanner{
-				Root:     "/proc",
-				UID:      r.agentUser.UID,
-				Excluded: []netip.AddrPort{netip.MustParseAddrPort(localproxy.Listen)},
-			}.Scan,
+			Scan:   scanAs(watching, r.agentUser),
 			Report: report,
 			Log:    log,
 		}.Run(watching)
