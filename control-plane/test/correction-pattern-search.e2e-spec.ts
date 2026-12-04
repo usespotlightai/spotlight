@@ -5,6 +5,7 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
@@ -17,10 +18,6 @@ import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { CollectGateTasks } from '@replays/application/services/collect-gate-tasks.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
-import {
-  TRANSACTION,
-  type TransactionPort,
-} from '@shared-kernel/application/ports/transaction.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -85,36 +82,33 @@ openSearchFlow((module) =>
   module.overrideProvider(CORRECTION_GROUPER).useValue(grouper),
 );
 
-// People send the tasks' accepted work back for the mistake, and the tasks are decided and grouped.
-// All at once: the grouping in the background would otherwise surface the pattern from the first three.
+// A person sends the task's accepted work back for the mistake, and the task is decided and grouped.
 const corrected = async (tasks: readonly Original[]): Promise<void> => {
   const corrections = app.get<CorrectionRepository>(CORRECTIONS);
 
-  await app.get<TransactionPort>(TRANSACTION).inTransaction(async () => {
-    for (const each of tasks) {
-      await corrections.add(
-        Correction.noted({
-          id: CorrectionId.of(randomUUID()),
-          workspaceId: team.workspaceId,
-          teamId: team.teamId,
-          lineId: LineId.of(DELIVERY),
-          stationId: StationId.of(BUILD),
-          taskId: TaskId.of(each.taskId),
-          runId: RunId.of(each.runId),
-          source: 'sent-back',
-          key: 'sent-back:1',
-          text: 'The RUNBOOK still says the old endpoint. Update it with the change.',
-          place: null,
-          pair: null,
-          reviewedHead: null,
-          notePosition: null,
-          author: team.owner,
-          at: new Date(),
-        }),
-      );
-      await app.get(RecordCorrections).decided(TaskId.of(each.taskId));
-    }
-  });
+  for (const each of tasks) {
+    await corrections.add(
+      Correction.noted({
+        id: CorrectionId.of(randomUUID()),
+        workspaceId: team.workspaceId,
+        teamId: team.teamId,
+        lineId: LineId.of(DELIVERY),
+        stationId: StationId.of(BUILD),
+        taskId: TaskId.of(each.taskId),
+        runId: RunId.of(each.runId),
+        source: 'sent-back',
+        key: 'sent-back:1',
+        text: 'The RUNBOOK still says the old endpoint. Update it with the change.',
+        place: null,
+        pair: null,
+        reviewedHead: null,
+        notePosition: null,
+        author: team.owner,
+        at: new Date(),
+      }),
+    );
+    await app.get(RecordCorrections).decided(TaskId.of(each.taskId));
+  }
   for (let pass = 0; pass <= tasks.length; pass += 1) {
     await app.get(GroupCorrections).processDue();
     await app.get(GroupCorrections).idle();
@@ -143,22 +137,27 @@ describe('a station people keep correcting for the same mistake', () => {
       twenty.push(await anOriginal());
     }
     await createSet(twenty);
-    await db
-      .update(schema.line)
-      .set({
-        maintenance: {
-          enabled: true,
-          station: 'build',
-          maxOpen: 2,
-          file: 'automatic',
-          search: 'automatic',
-        },
-      })
-      .where(eq(schema.line.id, DELIVERY));
 
+    const filing = (file: 'ask' | 'automatic') =>
+      db
+        .update(schema.line)
+        .set({
+          maintenance: {
+            enabled: true,
+            station: 'build',
+            maxOpen: 2,
+            file,
+            search: 'automatic',
+          },
+        })
+        .where(eq(schema.line.id, DELIVERY));
     const patternTasks = twenty.slice(0, 4);
 
+    // Grouped one task at a time, the pattern surfaces at three corrections; filed then, its search would aim at three tasks.
+    await filing('ask');
     await corrected(patternTasks);
+    await filing('automatic');
+    await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
     const started = await eventually(
       async () => (await activeSearchAt(searchedAt())) ?? null,
