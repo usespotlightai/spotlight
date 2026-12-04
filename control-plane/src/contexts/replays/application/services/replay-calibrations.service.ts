@@ -356,7 +356,7 @@ export class ReplayCalibrations {
 
     return configPriceOf(
       replayed,
-      await this.liveRuns.of(set.station, key.fingerprint),
+      await this.liveRuns.of(set.station, key.fingerprint, currency),
       currency,
     );
   }

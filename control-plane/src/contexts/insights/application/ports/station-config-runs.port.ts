@@ -8,7 +8,7 @@ interface StationConfigRunCost {
 export interface StationConfigRuns {
   readonly onConfig: number;
   readonly onOtherConfigs: number;
-  // What the latest priced runs on the config cost, newest first.
+  // What the latest runs on the config priced in the currency cost, newest first.
   readonly latestCosts: readonly StationConfigRunCost[];
 }
 
@@ -21,6 +21,6 @@ export interface StationConfigRunsPort {
       readonly stationId: string;
     },
     fingerprint: string,
-    latestPriced: number,
+    priced: { readonly currency: string; readonly latest: number },
   ): Promise<StationConfigRuns>;
 }

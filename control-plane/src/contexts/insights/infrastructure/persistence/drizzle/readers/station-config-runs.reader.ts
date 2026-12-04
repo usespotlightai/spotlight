@@ -26,7 +26,7 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
       readonly stationId: string;
     },
     fingerprint: string,
-    latestPriced: number,
+    priced: { readonly currency: string; readonly latest: number },
   ): Promise<StationConfigRuns> {
     const atStation = and(
       eq(runFact.workspaceId, place.workspaceId),
@@ -52,9 +52,16 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
         currency: sql<string>`${runFact.harnessCurrency}`,
       })
       .from(runFact)
-      .where(and(atStation, eq(runFact.fingerprint, fingerprint), pricedRun))
+      .where(
+        and(
+          atStation,
+          eq(runFact.fingerprint, fingerprint),
+          pricedRun,
+          eq(runFact.harnessCurrency, priced.currency),
+        ),
+      )
       .orderBy(desc(runFact.endedAt))
-      .limit(latestPriced);
+      .limit(priced.latest);
 
     return {
       onConfig: counts?.onConfig ?? 0,

@@ -20,6 +20,8 @@ const PLACE = {
   stationId: 'station_impl',
 };
 
+const USD_20 = { currency: 'USD', latest: 20 };
+
 let database: TestDatabase;
 
 const ranAt = async (
@@ -27,10 +29,12 @@ const ranAt = async (
   fingerprint: string | null,
   {
     cost = null,
+    currency = 'USD',
     leftOut = null,
     stationId = PLACE.stationId,
   }: {
     readonly cost?: number | null;
+    readonly currency?: string;
     readonly leftOut?: LeftOutCause | null;
     readonly stationId?: string;
   } = {},
@@ -58,7 +62,7 @@ const ranAt = async (
     asked: false,
     usageRecorded: cost !== null,
     harnessCost: cost,
-    harnessCurrency: cost === null ? null : 'USD',
+    harnessCurrency: cost === null ? null : currency,
     dismissals: [],
     memories: {
       briefed: [],
@@ -81,12 +85,13 @@ afterAll(async () => {
 });
 
 describe('the live runs of a station config (DOP-43, e2e)', () => {
-  it('counts the runs on the config apart from those on others, and reads the costs of its latest priced ones', async () => {
+  it('counts the runs on the config apart from those on others, and reads the costs of its latest ones priced in the currency', async () => {
     await ranAt(ago(30), OLD, { cost: 0.14 });
     await ranAt(ago(29), OLD, { cost: 0.13 });
     await ranAt(ago(28), null);
     await ranAt(ago(5), LIVE, { cost: 2.1 });
     await ranAt(ago(4), LIVE);
+    await ranAt(ago(3.5), LIVE, { cost: 1.8, currency: 'EUR' });
     await ranAt(ago(3), LIVE, { cost: 1.9 });
     await ranAt(ago(2), LIVE, { cost: 9, leftOut: 'setup' });
     await ranAt(ago(1), LIVE, { leftOut: 'cancelled' });
@@ -94,19 +99,19 @@ describe('the live runs of a station config (DOP-43, e2e)', () => {
 
     const runs = new DrizzleStationConfigRuns(new DrizzleContext(database.db));
 
-    expect(await runs.of(PLACE, LIVE, 20)).toEqual({
-      onConfig: 3,
+    expect(await runs.of(PLACE, LIVE, USD_20)).toEqual({
+      onConfig: 4,
       onOtherConfigs: 2,
       latestCosts: [
         { amount: 1.9, currency: 'USD' },
         { amount: 2.1, currency: 'USD' },
       ],
     });
-    expect((await runs.of(PLACE, LIVE, 1)).latestCosts).toEqual([
-      { amount: 1.9, currency: 'USD' },
-    ]);
     expect(
-      await runs.of({ ...PLACE, stationId: 'station_none' }, LIVE, 20),
+      (await runs.of(PLACE, LIVE, { currency: 'USD', latest: 1 })).latestCosts,
+    ).toEqual([{ amount: 1.9, currency: 'USD' }]);
+    expect(
+      await runs.of({ ...PLACE, stationId: 'station_none' }, LIVE, USD_20),
     ).toEqual({ onConfig: 0, onOtherConfigs: 0, latestCosts: [] });
   }, 60_000);
 });
