@@ -914,7 +914,28 @@ describe('the improve-station chat testing its change', () => {
         return found.size > 0 ? found : null;
       }, WITHIN);
 
-      expect([...compared].every((each) => reached.has(each))).toBe(true);
+      const row = await searchRow(search.id);
+      const entries = (
+        await db
+          .select()
+          .from(schema.replayEntry)
+          .where(eq(schema.replayEntry.replayId, seed))
+      ).map((each) => ({
+        o: each.originalRunId.slice(0, 8),
+        r: each.runId?.slice(0, 8) ?? null,
+        q: each.queued,
+        n: each.notRun,
+      }));
+
+      expect(
+        [...compared].every((each) => reached.has(each)),
+        `DIAG ${JSON.stringify({
+          compared: [...compared].map((each) => each.slice(0, 8)),
+          seedReplay: row?.seedReplay,
+          split: row?.split,
+          entries,
+        })}`,
+      ).toBe(true);
     } finally {
       await turnedOff(search.id);
     }
