@@ -106,7 +106,7 @@ function ToastAction({
   return (
     <ToastPrimitive.Action
       data-slot="toast-action"
-      render={render ?? <Button variant="outline" size="sm" />}
+      render={render ?? <Button variant="outline" size="md" />}
       className={cn("shrink-0", className)}
       {...props}
     />
