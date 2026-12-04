@@ -1,5 +1,6 @@
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import { judgeGuidanceOf } from '@replays/domain/value-objects/judge-guidance';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import {
   ALL_CLAIMS,
   applicableResultsOf,
@@ -107,6 +108,22 @@ export class JudgeVerdict {
   /** The results of the claims that apply to the task, in order. */
   get applicableResults(): readonly boolean[] {
     return applicableResultsOf(this.claimResults, this.inapplicable);
+  }
+
+  /** The reasons of the answers that failed it: the reference's where it was not met, and each failed claim's that applies; a failed claim the judge gave no reason for stands for itself. */
+  get reasonsAgainst(): readonly CitedReason[] {
+    const failed = (claim: number) =>
+      itemAt(this.claimResults, claim) === false &&
+      !this.inapplicable.includes(claim);
+    const stated = this.reasons.filter((each) =>
+      each.claim === null ? !this.reference : failed(each.claim),
+    );
+
+    return stated.length > 0
+      ? stated
+      : this.claims.flatMap((text, claim) =>
+          failed(claim) ? [{ text, steps: [], hunks: [], claim }] : [],
+        );
   }
 
   get value(): number {
