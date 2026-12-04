@@ -8,9 +8,12 @@ import type { SearchBudget } from '@replays/domain/value-objects/search-budget.v
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
+export type PricedFrom = 'replay' | 'live-runs';
+
 export interface CeilingShortfall {
   readonly purpose: 'comparison' | 'calibration';
   readonly perRun: Money;
+  readonly pricedFrom: PricedFrom;
   readonly needed: Money;
   readonly ceiling: Money;
   readonly tasks: number;
@@ -62,16 +65,78 @@ export const liveCostPerRunOf = (
     currency,
   );
 
+// The live runs of its own a config needs before it is priced, when the station ran another config before it.
+export const MIN_LIVE_RUNS_OF_CONFIG = 3;
+
+// The latest priced live runs a config's price averages.
+export const PRICED_LIVE_RUNS = 20;
+
+export interface LiveRunsOfConfig {
+  readonly onConfig: number;
+  readonly onOtherConfigs: number;
+  readonly latestCosts: readonly Money[];
+}
+
+export type ConfigPrice =
+  | {
+      readonly kind: 'priced';
+      readonly perRun: Money;
+      readonly from: PricedFrom;
+    }
+  | { readonly kind: 'unpriced' }
+  | {
+      readonly kind: 'awaiting-live-runs';
+      readonly runs: number;
+      readonly needed: number;
+    };
+
+// What a run of the live config costs, only from runs of that config: its newest priced replay, else its own live runs.
+export const configPriceOf = (
+  replayed: Money | null,
+  live: LiveRunsOfConfig,
+  currency: string,
+): ConfigPrice => {
+  if (replayed) {
+    return { kind: 'priced', perRun: replayed, from: 'replay' };
+  }
+  if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
+    return {
+      kind: 'awaiting-live-runs',
+      runs: live.onConfig,
+      needed: MIN_LIVE_RUNS_OF_CONFIG,
+    };
+  }
+
+  const costs = live.latestCosts.filter((each) => each.currency === currency);
+  const spent = costs.reduce(
+    (sum, each) => sum.plus(each),
+    Money.none(currency),
+  );
+
+  return costs.length > 0 && spent.amount > 0
+    ? {
+        kind: 'priced',
+        perRun: Money.of(spent.amount / costs.length, currency),
+        from: 'live-runs',
+      }
+    : { kind: 'unpriced' };
+};
+
+export const perRunOf = (price: ConfigPrice | null): Money | null =>
+  price?.kind === 'priced' ? price.perRun : null;
+
 // The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on as many.
 export const comparableShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
   calibrates: boolean,
-  perRun: Money | null,
+  price: ConfigPrice | null,
 ): CeilingShortfall | null => {
-  if (!perRun || split.searched.length === 0) {
+  if (price?.kind !== 'priced' || split.searched.length === 0) {
     return null;
   }
+
+  const { perRun } = price;
 
   const { ceiling } = budget;
   const tasks = Math.min(MIN_PAIRED_TASKS, split.searched.length);
@@ -109,6 +174,7 @@ export const comparableShortfall = (
   return {
     purpose: 'comparison',
     perRun,
+    pricedFrom: price.from,
     needed: roundedUp(
       Math.max(forSeed, Math.min(capped, uncapped)),
       ceiling.currency,
@@ -125,13 +191,14 @@ export const calibrationCost = (perRun: Money, minTasks: number): Money =>
 export const calibrationShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
-  perRun: Money | null,
+  price: ConfigPrice | null,
   minTasks: number,
 ): CeilingShortfall | null => {
-  if (!perRun) {
+  if (price?.kind !== 'priced') {
     return null;
   }
 
+  const { perRun } = price;
   const cost = calibrationCost(perRun, minTasks);
   const { seedReplay } = budget.splitCeiling(split, true);
   const { ceiling } = budget;
@@ -143,6 +210,7 @@ export const calibrationShortfall = (
   return {
     purpose: 'calibration',
     perRun,
+    pricedFrom: price.from,
     needed: roundedUp(
       (ceiling.amount * cost.amount) / seedReplay.amount,
       ceiling.currency,

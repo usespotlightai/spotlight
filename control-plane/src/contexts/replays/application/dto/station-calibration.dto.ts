@@ -43,7 +43,10 @@ export type StationCalibrationStarted =
       readonly outcome: 'no-replay-check' | 'no-runs-to-replay' | 'searching';
     }
   | {
-      readonly outcome: 'too-few-tasks' | 'ceiling-too-low';
+      readonly outcome:
+        | 'too-few-tasks'
+        | 'ceiling-too-low'
+        | 'awaiting-live-runs';
       readonly detail: string;
     }
   | { readonly outcome: 'forbidden'; readonly act: string };

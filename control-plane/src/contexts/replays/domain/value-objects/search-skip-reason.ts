@@ -15,6 +15,7 @@ export const SEARCH_SKIP_REASONS = [
   'cooldown',
   'control-underpowered',
   'source-drifted',
+  'awaiting-live-runs',
 ] as const;
 
 export type SearchSkipReason = (typeof SEARCH_SKIP_REASONS)[number];
@@ -27,6 +28,7 @@ const TRANSIENT_SKIP_REASONS = [
   'monthly-ceiling',
   'no-headroom',
   'calibrating',
+  'awaiting-live-runs',
 ] as const satisfies readonly SearchSkipReason[];
 
 export type LastingSkipReason = Exclude<
