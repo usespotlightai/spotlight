@@ -185,6 +185,10 @@ export const envSchema = databaseSchema
     // An empty value permits every public host. A private address is called only for a host the list names.
     SPOTLIGHT_OUTBOUND_ALLOWED_HOSTS: z.string().default(''),
     SPOTLIGHT_OUTBOUND_ALLOW_LOOPBACK: z.stringbool().default(false),
+    // Dev only: a clock QA can move forward through /api/admin/dev/clock. Never set in production.
+    SPOTLIGHT_DEV_CLOCK: unsetWhenEmpty(z.stringbool()).transform(
+      (on) => on ?? false,
+    ),
     SPOTLIGHT_OUTBOUND_RATE_LIMIT: z.coerce.number().min(1).default(50),
     HOOK_SIGNING_KEY: z.string().min(1).optional(),
     VAPID_PUBLIC_KEY: unsetWhenEmpty(
@@ -324,6 +328,13 @@ export const envSchema = databaseSchema
       path: ['VAPID_PUBLIC_KEY'],
       message:
         'goes with VAPID_PRIVATE_KEY and VAPID_SUBJECT. Set all three to send Web Push, or none; generate a key pair with: npx web-push generate-vapid-keys',
+    },
+  )
+  .refine(
+    (env) => !(env.SPOTLIGHT_DEV_CLOCK && env.NODE_ENV === 'production'),
+    {
+      path: ['SPOTLIGHT_DEV_CLOCK'],
+      message: 'is for development only. Please unset it in production',
     },
   )
   .transform((env) => ({

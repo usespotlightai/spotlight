@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -31,7 +31,7 @@ export const liveNotice = pgTable(
     sequence: bigint('sequence', { mode: 'number' }).notNull(),
     topic: text('topic').notNull(),
     ids: jsonb('ids').$type<Record<string, string>>().notNull(),
-    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+    recordedAt: timestamptz('recorded_at').default(appNow()).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.channel, table.sequence] }),

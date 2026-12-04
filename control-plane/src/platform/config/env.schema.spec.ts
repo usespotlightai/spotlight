@@ -326,3 +326,49 @@ describe('envSchema custom settings pages', () => {
     ).toBe(false);
   });
 });
+
+describe('envSchema dev clock', () => {
+  const required = {
+    DATABASE_URL: url,
+    BETTER_AUTH_SECRET: 'b'.repeat(32),
+    BETTER_AUTH_URL: 'http://localhost:3000',
+    GITHUB_CLIENT_ID: 'id',
+    GITHUB_CLIENT_SECRET: 'secret',
+    GITHUB_APP_ID: 'app',
+    GITHUB_APP_PRIVATE_KEY: 'key',
+    SPOTLIGHT_SECRETS_KEY: 'k',
+    S3_BUCKET: 'files',
+  };
+
+  it.each([undefined, ''])('is off when unset (%s)', (raw) => {
+    expect(
+      envSchema.parse({ ...required, SPOTLIGHT_DEV_CLOCK: raw })
+        .SPOTLIGHT_DEV_CLOCK,
+    ).toBe(false);
+  });
+
+  it('turns on in development', () => {
+    expect(
+      envSchema.parse({ ...required, SPOTLIGHT_DEV_CLOCK: '1' })
+        .SPOTLIGHT_DEV_CLOCK,
+    ).toBe(true);
+  });
+
+  it('refuses to start production with it', () => {
+    const parsed = envSchema.safeParse({
+      ...required,
+      NODE_ENV: 'production',
+      SPOTLIGHT_DEV_CLOCK: 'true',
+    });
+
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.path).toEqual(['SPOTLIGHT_DEV_CLOCK']);
+  });
+
+  it('lets production run without it', () => {
+    expect(
+      envSchema.parse({ ...required, NODE_ENV: 'production' })
+        .SPOTLIGHT_DEV_CLOCK,
+    ).toBe(false);
+  });
+});

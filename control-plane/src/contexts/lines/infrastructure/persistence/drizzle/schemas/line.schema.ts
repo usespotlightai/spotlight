@@ -5,7 +5,7 @@ import {
   type MaintenanceFiling,
 } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -130,9 +130,9 @@ export const line = pgTable(
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -173,9 +173,9 @@ export const station = pgTable(
     judge: jsonb('judge').$type<StationJudgeRow>(),
     alerts: jsonb('alerts').$type<StationAlertRow[]>().notNull().default([]),
     search: jsonb('search').$type<StationSearchRow>(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },

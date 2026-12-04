@@ -1,5 +1,5 @@
 import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -19,7 +19,7 @@ export const userEmail = pgTable(
       .references(() => user.id),
     email: text('email').notNull(),
     tokenHash: text('token_hash').notNull().unique(),
-    addedAt: timestamptz('added_at').defaultNow().notNull(),
+    addedAt: timestamptz('added_at').default(appNow()).notNull(),
     sentAt: timestamptz('sent_at').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     verifiedAt: timestamptz('verified_at'),

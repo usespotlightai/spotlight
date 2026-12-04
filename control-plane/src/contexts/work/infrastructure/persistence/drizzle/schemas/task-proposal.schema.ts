@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { PROPOSAL_STATES } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import { sql } from 'drizzle-orm';
 import {
@@ -68,7 +68,7 @@ export const taskProposalAttachment = pgTable(
     name: text('name').notNull(),
     contentType: text('content_type').notNull(),
     size: integer('size').notNull(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     foreignKey({

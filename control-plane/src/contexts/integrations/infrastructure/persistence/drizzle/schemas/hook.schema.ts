@@ -1,6 +1,6 @@
 import { HOOK_FIRING_STATES } from '@integrations/domain/lifecycles/hook-firing.lifecycle';
 import type { CauseLink } from '@integrations/domain/value-objects/causal-chain.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -29,7 +29,7 @@ export const hookDefinition = pgTable(
     signingSecretVersion: integer('signing_secret_version'),
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },

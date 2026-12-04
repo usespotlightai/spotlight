@@ -4,7 +4,7 @@ import { REVIEW_COMMENT_STATES } from '@change-review/domain/lifecycles/review-c
 import { REVIEW_STATES } from '@change-review/domain/lifecycles/review.lifecycle';
 import { DELIVERY_FAILURE_CODES } from '@change-review/domain/value-objects/delivery-failure.vo';
 import { REVIEW_SIDES } from '@change-review/domain/value-objects/review-anchor.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -155,7 +155,7 @@ export const reviewDelivery = pgTable(
     attempts: integer('attempts').notNull().default(0),
     dueAt: timestamptz('due_at').notNull(),
     sendingSince: timestamptz('sending_since'),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     check('review_delivery_attempts_not_negative', sql`${table.attempts} >= 0`),
