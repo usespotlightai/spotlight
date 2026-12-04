@@ -18,7 +18,10 @@ import {
   type PatternState,
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
-import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
+import type {
+  ChangeVerdict,
+  Recurrences,
+} from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
@@ -178,6 +181,8 @@ export interface PatternSearchFix {
   readonly pullRequest: PullRequestUrl;
   readonly mergedAt: Date;
   readonly verdict: ChangeVerdict | null;
+  // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
+  readonly before?: Recurrences;
 }
 
 // The config pull request of its search waits for the station's file in the repository: Spotlight keeps the pick and tries again. Kept only while the pattern waits for that change to merge.
@@ -1718,6 +1723,21 @@ export class Pattern extends EventRecorder {
     }
 
     return judged;
+  }
+
+  // The window before its search's change merged, read again for a usage pattern's verdict: kept when it tells more runs than the one kept.
+  changeBaselineRead(before: Recurrences): Pattern {
+    const fix = this.s.searchFix;
+
+    if (
+      !fix ||
+      fix.verdict !== null ||
+      (fix.before !== undefined && fix.before.runs >= before.runs)
+    ) {
+      return this;
+    }
+
+    return this.with({ searchFix: { ...fix, before } });
   }
 
   // The config pull request of its search waits for the station's file in the repository. Only while it waits for that change.

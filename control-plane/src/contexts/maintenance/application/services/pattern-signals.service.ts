@@ -1,12 +1,19 @@
+import type { CountWindow } from '@maintenance/application/ports/run-counts.port';
 import type {
   RunMeasure,
   RunMeasuresPort,
 } from '@maintenance/application/ports/run-measures.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
+import type { UsageDigestsPort } from '@maintenance/application/ports/usage-digests.port';
+import type { UsageRunsPlace } from '@maintenance/application/ports/usage-runs.port';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
-import { showsSignal } from '@maintenance/domain/services/pattern-signal';
+import type { Recurrences } from '@maintenance/domain/services/config-change-verdict';
+import {
+  showsSignal,
+  signalRecurrencesOf,
+} from '@maintenance/domain/services/pattern-signal';
 import {
   runDigestOf,
   undigestibleDigestOf,
@@ -42,6 +49,9 @@ const NO_MEASURE: RunMeasure = { context: null, cost: null };
 // Journals read at once; a replay scores tens of runs.
 const RUNS_AT_ONCE = 8;
 
+// The newest runs of a window a station's recurrences are read on; a busier window is read on a sample of its latest runs.
+const RECURRENCES_READ_FROM = 2_000;
+
 // Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, from what they measured, or, for a pattern of corrections, from its corrections.
 export class PatternSignals {
   constructor(
@@ -49,9 +59,38 @@ export class PatternSignals {
     private readonly measures: RunMeasuresPort,
     private readonly patterns: PatternRepository,
     private readonly corrections: CorrectionRepository,
+    private readonly digests: UsageDigestsPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
+
+  // How often the station's live runs that began in each window showed the signal, per run, from their stored digests.
+  async recurrencesAtStation(
+    place: UsageRunsPlace,
+    signal: PatternSignal,
+    windows: readonly CountWindow[],
+  ): Promise<readonly Recurrences[]> {
+    return Promise.all(
+      windows.map(async (window) => {
+        const { runs } = await this.digests.between(place, {
+          after: window.from,
+          until: window.to,
+          runs: RECURRENCES_READ_FROM,
+        });
+        const measures = FROM_JOURNAL.includes(signal.mode)
+          ? new Map<string, RunMeasure>()
+          : await this.measures.of(runs.map((each) => each.runId));
+
+        return signalRecurrencesOf(
+          signal,
+          runs.map((run) => ({
+            run,
+            ...(measures.get(run.runId.value) ?? NO_MEASURE),
+          })),
+        );
+      }),
+    );
+  }
 
   async scored(
     read: SignalRunsRead,

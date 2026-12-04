@@ -7,6 +7,8 @@ import {
   toolFailureKeyOf,
   wastedLookupKeyOf,
 } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type { Recurrences } from '@maintenance/domain/services/config-change-verdict';
+import { currentDigestsOf } from '@maintenance/domain/services/digested-runs';
 import { CONTEXT_PRESSURE_USE } from '@maintenance/domain/services/usage-detectors/context-pressure';
 import { runFailuresOf } from '@maintenance/domain/services/usage-detectors/failing-tool-call';
 import {
@@ -21,7 +23,10 @@ import {
 } from '@maintenance/domain/services/usage-detectors/retry-loop';
 import { runSetupOf } from '@maintenance/domain/services/usage-detectors/slow-setup';
 import { runWastedLookupsOf } from '@maintenance/domain/services/usage-detectors/wasted-order';
-import type { RunIdentity } from '@maintenance/domain/value-objects/digest-read';
+import type {
+  RecordedRun,
+  RunIdentity,
+} from '@maintenance/domain/value-objects/digest-read';
 import {
   CORRECTION_MODE,
   FAILURE_MODES,
@@ -31,6 +36,7 @@ import {
 import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
+import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
@@ -316,6 +322,41 @@ export const showsSignal = (
     case 'judged-claim':
       return null;
   }
+};
+
+// A live run with its stored digests and what it measured.
+export interface MeasuredRun {
+  readonly run: RecordedRun;
+  readonly context: RunContextReading | null;
+  readonly cost: SpentCost | null;
+}
+
+/** How many runs show the pattern, of those that could tell. As for a replay, a run shows it when a digested attempt does; a run with an attempt not yet digested to the signal's shape tells nothing otherwise. */
+export const signalRecurrencesOf = (
+  signal: PatternSignal,
+  runs: readonly MeasuredRun[],
+): Recurrences => {
+  let count = 0;
+  let told = 0;
+
+  for (const { run, context, cost } of runs) {
+    const shape =
+      signal.mode === 'context-pressure' ||
+      signal.mode === 'cost-outlier' ||
+      signal.mode === 'judged-claim'
+        ? null
+        : USAGE_DETECTOR_RULES[signal.mode].digestShape;
+    const digests =
+      shape === null ? [] : run.digests.filter((each) => each.shape >= shape);
+    const shown = showsSignal(signal, { run, digests, context, cost });
+    const unread = shape !== null && currentDigestsOf(run, shape) === null;
+    if (shown === true || (shown === false && !unread)) {
+      told += 1;
+      count += shown ? 1 : 0;
+    }
+  }
+
+  return { count, runs: told };
 };
 
 const isText = (value: unknown): value is string =>

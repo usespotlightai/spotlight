@@ -267,6 +267,10 @@ export const pattern = pgTable(
     searchFixPullRequest: text('search_fix_pull_request'),
     searchFixMergedAt: timestamptz('search_fix_merged_at'),
     searchFixVerdict: jsonb('search_fix_verdict').$type<ChangeVerdictColumn>(),
+    searchFixBefore: jsonb('search_fix_before').$type<{
+      readonly count: number;
+      readonly runs: number;
+    }>(),
     canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
     // Why the config pull request of its search waits for the station's file in the repository, while the pattern waits for that change.
     searchBlock: jsonb('search_block').$type<SearchBlockColumn>(),

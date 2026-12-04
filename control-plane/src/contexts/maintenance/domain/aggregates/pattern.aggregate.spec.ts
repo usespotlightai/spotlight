@@ -3138,6 +3138,19 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(resolved.fixReverted(UNDONE, at(2)).state).toBe('surfaced');
   });
 
+  it('keeps the window before its change merged as read on the most runs, until judged (DOP-25)', () => {
+    const read = merged().changeBaselineRead({ count: 16, runs: 16 });
+
+    expect(read.searchFix?.before).toEqual({ count: 16, runs: 16 });
+    expect(read.changeBaselineRead({ count: 2, runs: 4 })).toBe(read);
+    expect(
+      read.changeBaselineRead({ count: 17, runs: 20 }).searchFix?.before,
+    ).toEqual({ count: 17, runs: 20 });
+    const open = searching();
+
+    expect(open.changeBaselineRead({ count: 1, runs: 1 })).toBe(open);
+  });
+
   it('suggests reverting a change the pattern came back more often after, and only that', () => {
     const worse = {
       kind: 'worse',

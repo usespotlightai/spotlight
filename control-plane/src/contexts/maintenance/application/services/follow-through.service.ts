@@ -6,6 +6,7 @@ import type {
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import type { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import type { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
@@ -22,9 +23,11 @@ import {
   changeVerdictOf,
   earlyChangeVerdictOf,
   earlyWindowsOf,
+  type Recurrences,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
+import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -56,6 +59,7 @@ export class FollowThrough implements PendingJobsPort {
     private readonly lines: LinesPort,
     private readonly filing: PatternFiling,
     private readonly runCounts: RunCountsPort,
+    private readonly signals: PatternSignals,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -465,8 +469,12 @@ export class FollowThrough implements PendingJobsPort {
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
     if (now.getTime() < ends.getTime()) {
-      return pattern.fixRemovedUnusedSkills
-        ? pattern
+      if (pattern.fixRemovedUnusedSkills) {
+        return pattern;
+      }
+
+      return pattern.evidence.source === 'usage'
+        ? this.usageJudgedEarly(pattern, mergedAt, now)
         : this.changeJudgedEarly(pattern, mergedAt, now);
     }
 
@@ -499,6 +507,13 @@ export class FollowThrough implements PendingJobsPort {
       return pattern.changeJudged(stationHarmOf(before, after, now));
     }
 
+    if (pattern.evidence.source === 'usage') {
+      const read = await this.usageRecurrences(pattern, mergedAt, ends);
+
+      return (read?.pattern ?? pattern).changeJudged(
+        changeVerdictOf(read?.before ?? null, read?.after ?? null, now),
+      );
+    }
     const counts = windows.map((each) =>
       pattern.recurrencesBetween(each.from, each.to),
     );
@@ -542,6 +557,69 @@ export class FollowThrough implements PendingJobsPort {
     );
 
     return verdict ? pattern.changeJudged(verdict) : pattern;
+  }
+
+  // A usage pattern's signal is read on each run as it ends, with no correction to wait for.
+  private async usageJudgedEarly(
+    pattern: Pattern,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const read = await this.usageRecurrences(pattern, mergedAt, now);
+
+    if (!read) {
+      return pattern;
+    }
+
+    const verdict = earlyChangeVerdictOf(
+      read.before,
+      {
+        count: read.after.count,
+        settledRuns: read.after.runs,
+        reachingRuns: read.after.runs,
+      },
+      mergedAt,
+      now,
+    );
+
+    return verdict ? read.pattern.changeJudged(verdict) : read.pattern;
+  }
+
+  // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since; null when it has none.
+  private async usageRecurrences(
+    pattern: Pattern,
+    mergedAt: Date,
+    until: Date,
+  ): Promise<{
+    readonly pattern: Pattern;
+    readonly before: Recurrences;
+    readonly after: Recurrences;
+  } | null> {
+    const definition = patternSignalOf(pattern);
+
+    if (!definition.observable) {
+      return null;
+    }
+
+    const [before, after] = await this.signals.recurrencesAtStation(
+      {
+        workspaceId: pattern.workspaceId,
+        teamId: pattern.teamId,
+        stationId: pattern.searchedStation,
+      },
+      definition.signal,
+      [
+        {
+          from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+          to: mergedAt,
+        },
+        { from: mergedAt, to: until },
+      ],
+    );
+    const kept = pattern.changeBaselineRead(before);
+    const baseline = kept.searchFix?.before;
+
+    return baseline ? { pattern: kept, before: baseline, after } : null;
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.
