@@ -253,6 +253,18 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   }),
 }));
 
+const searchReasons = vi.fn<() => unknown[]>();
+
+vi.mock('@/hooks/api/useStationSearchability', () => ({
+  useStationSearchability: () => ({
+    data: { searchable: true, calibration: null, reasons: searchReasons() },
+    isPending: false,
+    errorUpdateCount: 0,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+}));
+
 const NOTHING_RUNNING = { search: null, checks: [] };
 
 const COST_OUTLIER = {
@@ -404,6 +416,7 @@ beforeEach(() => {
   worthImproving.mockReturnValue([]);
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
+  searchReasons.mockReturnValue([]);
   runningFailing.mockReturnValue(false);
   runningFetching.mockReturnValue(false);
   refetchRunning.mockResolvedValue(undefined);
@@ -889,6 +902,20 @@ describe('Station', () => {
       expect(sectionTitled('What needs attention')).toHaveTextContent(
         'All signals are healthy',
       );
+    });
+
+    it('says why the station can’t be searched where its attention is', () => {
+      const says =
+        'Not searchable: the line has no replay_check — add a replay_check block to the line, so a calibration can replay the station under its ceiling.';
+      searchReasons.mockReturnValue([
+        { kind: 'no-replay-check', blocking: true, says },
+      ]);
+
+      renderAt('station_2');
+
+      expect(
+        within(sectionTitled('What needs attention')).getByText(says),
+      ).toBeInTheDocument();
     });
 
     it('shows an open pattern about the station, linked, and does not call it healthy', () => {

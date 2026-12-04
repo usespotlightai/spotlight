@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ATTENTION_TITLE } from '@/components/features/stations/activity/attention';
 import { StationFailureReasons } from '@/components/features/stations/activity/StationFailureReasons';
 import { StationOpenWork } from '@/components/features/stations/activity/StationOpenWork';
+import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
 import { WorthImproving } from '@/components/features/stations/activity/WorthImproving';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { TabSection } from '@/components/features/stations/TabSection';
@@ -52,6 +53,7 @@ export function StationAttention({
       description={worthImprovingNote(compared)}
       scope={period === LIVE_CONFIG ? rangeOf(compared).label : undefined}
     >
+      <StationSearchability teamId={at.teamId} stationId={station.id} />
       <StationOpenWork
         slug={at.slug}
         teamId={at.teamId}

@@ -36,6 +36,8 @@ const meta = {
       station: choice('Station', {
         station_implementation: 'Implementation, with claims',
         station_review: 'Code Review, with no claims',
+        station_triage: 'Triage, replays off live',
+        station_spec: 'Spec, with searches off',
       }),
       canary: choice('Canary', {
         none: 'None has run',
@@ -66,4 +68,12 @@ export const ActivityCanaryRunning: StoryObj<typeof meta> = {
 
 export const ActivityCanaryCostlier: StoryObj<typeof meta> = {
   args: { tab: 'activity', canary: 'costlier' },
+};
+
+export const ActivityNotSearchable: StoryObj<typeof meta> = {
+  args: { tab: 'activity', station: 'station_spec' },
+};
+
+export const ActivityNoJudge: StoryObj<typeof meta> = {
+  args: { tab: 'activity', station: 'station_review' },
 };

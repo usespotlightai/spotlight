@@ -52,6 +52,14 @@ const DELIVERY_STATIONS: StationResponseDto[] = [
     effort: 'medium',
     agentPrompt:
       '## Role\n\nWrite the spec for the task.\n\n- List what changes and what stays\n- Ask when the report is unclear',
+    search: {
+      ...LINE_SEARCH,
+      enabled: false,
+      agent: null,
+      iterations: null,
+      repeats: null,
+      objective: null,
+    },
   }),
   station({
     id: 'station_implementation',
