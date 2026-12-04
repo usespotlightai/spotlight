@@ -170,6 +170,19 @@ describe('starPrompt', () => {
     expect(closed).toHaveBeenCalledWith('toast_1');
   });
 
+  it('opens GitHub where the browser cannot tell whether the click is recent', async () => {
+    starSpotlight.mockResolvedValue({ data: { star: 'unknown' } });
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    Reflect.deleteProperty(navigator, 'userActivation');
+
+    await sendMessages(6);
+    await vi.advanceTimersByTimeAsync(IDLE_MS);
+    asked().actionProps?.onClick?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(opened).toHaveBeenCalledOnce();
+  });
+
   it('offers a link to GitHub where the click no longer opens a tab', async () => {
     starSpotlight.mockResolvedValue({ data: { star: 'unknown' } });
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);

@@ -58,7 +58,7 @@ const idle = (ms: number): Promise<void> =>
     restart();
   });
 
-const starRead = async (
+const starStatusOf = async (
   read: typeof readSpotlightStar | typeof starSpotlight,
 ): Promise<string | undefined> => {
   try {
@@ -79,7 +79,7 @@ export const askForStar = (): void => {
       actionProps: { children: 'Starring', disabled: true },
     });
 
-    if ((await starRead(starSpotlight)) === 'starred') {
+    if ((await starStatusOf(starSpotlight)) === 'starred') {
       finish();
       toast.close(id);
       toast.add({
@@ -90,7 +90,7 @@ export const askForStar = (): void => {
       return;
     }
 
-    if (!navigator.userActivation.isActive) {
+    if ('userActivation' in navigator && !navigator.userActivation.isActive) {
       toast.update(id, {
         actionProps: { children: 'Open GitHub', onClick: openGitHub },
       });
@@ -125,7 +125,7 @@ export const starPrompt = (): { countSentMessage: () => Promise<void> } => {
     }
 
     askedThisSession = true;
-    if ((await starRead(readSpotlightStar)) === 'starred') {
+    if ((await starStatusOf(readSpotlightStar)) === 'starred') {
       finish();
       return;
     }
