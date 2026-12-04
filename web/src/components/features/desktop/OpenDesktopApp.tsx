@@ -35,7 +35,7 @@ export function OpenDesktopApp({ challenge, email }: OpenDesktopAppProps) {
       <Button
         variant="outline"
         size="lg"
-        className="self-center rounded-full bg-card px-6 shadow-none"
+        className="self-center"
         onClick={() => openInDesktop(link)}
       >
         Open the app again
