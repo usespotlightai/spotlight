@@ -362,6 +362,8 @@ describe('AutoSearches', () => {
 
     it('measures again with its seed once the set grew past the one that read too few tasks, with no person asking', async () => {
       await readTooFewOn(8);
+      // Its replay priced the live config at 1 USD a run.
+      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
 
       await auto().processDue();
 
