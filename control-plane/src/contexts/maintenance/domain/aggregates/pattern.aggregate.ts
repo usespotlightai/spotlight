@@ -2221,7 +2221,6 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    // A person dismisses the maintenance task it was filed to: the task's slot frees.
     if (this.state === 'filed' && this.fixedIn) {
       return this.dismissedAt('abandon', by, now, undefined, said);
     }

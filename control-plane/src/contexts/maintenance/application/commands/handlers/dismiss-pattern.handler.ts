@@ -33,7 +33,6 @@ export class DismissPatternHandler implements CommandHandlerPort<
         command.reason,
       );
 
-      // One unit, so a note that fails leaves the pattern to be dismissed again.
       await this.transaction.inTransaction(async () => {
         await this.patterns.save(dismissed);
 
