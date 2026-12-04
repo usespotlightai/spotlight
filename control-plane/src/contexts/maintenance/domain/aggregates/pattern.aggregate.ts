@@ -1505,7 +1505,7 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  // The line's settings changed, so a station that refused its search may take it now: it is asked again without waiting.
+  // The line's settings changed, or a replay let go of the station's replay set, so a station that refused its search may take it now: it is asked again without waiting.
   searchRefusalLifted(): Pattern {
     const { stage } = this.s;
 

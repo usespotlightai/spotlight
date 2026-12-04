@@ -20,6 +20,7 @@ import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySetCreated } from '@replays/domain/events/replay-set-created.event';
@@ -206,6 +207,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ReplayStarted,
   ReplayStopRequested,
   ReplayEnded,
+  ReplayLetGoOfSet,
   ReplaySpendChanged,
   SearchDeleted,
   SearchEnded,

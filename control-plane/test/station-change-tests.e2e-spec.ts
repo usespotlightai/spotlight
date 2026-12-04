@@ -5,6 +5,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { fieldOf } from '@platform/json/field-of';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -36,6 +37,7 @@ import {
   anOriginal,
   app,
   BUILD,
+  claimed,
   CONFIG_FILE,
   CONFIG_LINE,
   createSet,
@@ -43,6 +45,7 @@ import {
   db,
   drained,
   endedSearchRun,
+  finished,
   github,
   judged,
   leasedSearchRun,
@@ -679,6 +682,64 @@ describe('the improve-station chat testing its change', () => {
           requestedBy: null,
           from: 1,
         }),
+      ]);
+
+      await turnedOff(search.id);
+    } finally {
+      await searchingByItself(false);
+    }
+  }, 300_000);
+
+  it('refuses a pattern’s search while an earlier search’s replay still holds the set, saying so, and asks again by itself once it lets go (DOP-46)', async () => {
+    const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+    // A replay run on a host keeps the set in use until the host reports it ended.
+    const held = await eventually(async () => {
+      await app.get(DispatchReplayRuns).processDue();
+      return claimed();
+    }, WITHIN);
+
+    await turnedOff(earlier.id);
+    expect(await replaysSettled(earlier.id)).toBe(false);
+    await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
+    await freshRequests(POLISH);
+    await searchingByItself();
+
+    try {
+      const pattern = await surfacedStationPattern(POLISH);
+      const patternRow = async () =>
+        firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        );
+      const inUse = `The replay set of the station is still in use by search ${earlier.id}, so it cannot take in the pattern’s tasks yet.`;
+
+      await expect(
+        app.get(PatternFiling).file(pattern, team.owner),
+      ).rejects.toThrow(inUse);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      expect(await patternRow()).toMatchObject({
+        state: 'surfaced',
+        searchRefusalReason: expect.stringContaining(inUse) as unknown,
+      });
+
+      await finished(held, 2, 0.1);
+
+      expect(
+        await eventually(async () => {
+          const row = await patternRow();
+
+          return row?.state === 'fixing' ? row : null;
+        }, WITHIN),
+      ).toMatchObject({ routeKind: 'search', searchRefusalReason: null });
+
+      const search = await requestedAt(POLISH);
+
+      expect(search.asks).toEqual([
+        expect.objectContaining({ name: `pattern-${pattern.value}` }),
       ]);
 
       await turnedOff(search.id);

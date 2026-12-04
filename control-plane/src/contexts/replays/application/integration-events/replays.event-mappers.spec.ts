@@ -5,6 +5,7 @@ import { ConfigPullRequestFailed } from '@replays/domain/events/config-pull-requ
 import { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import { ConfigPullRequestReopened } from '@replays/domain/events/config-pull-request-reopened.event';
 import { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import { SearchEnded } from '@replays/domain/events/search-ended.event';
 import { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -12,6 +13,7 @@ import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -51,6 +53,26 @@ describe('what replays tells other contexts', () => {
     expect(
       published(new SearchPickDeclined(SEARCH, WORKSPACE, 'no-candidate')),
     ).toEqual([SETTLED]);
+  });
+
+  it('publishes that a replay let go of its station’s replay set (DOP-46)', () => {
+    expect(
+      published(
+        new ReplayLetGoOfSet(
+          ReplayId.of('replay_1'),
+          WORKSPACE,
+          LineId.of('line_1'),
+          StationId.of('station_1'),
+        ),
+      ),
+    ).toEqual([
+      {
+        kind: 'replays.replay-let-go-of-set.v1',
+        workspaceId: 'ws_1',
+        lineId: 'line_1',
+        stationId: 'station_1',
+      },
+    ]);
   });
 
   it('publishes that a search settled when it stopped short, but not when it finished and still picks', () => {

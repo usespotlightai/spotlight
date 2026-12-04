@@ -8,6 +8,7 @@ import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
@@ -621,6 +622,12 @@ describe('Replay', () => {
     it('names its runs in flight to cancel unless it was stopped already', () => {
       const inProgress = reserved(aReplay({ count: 2 }), 1);
       const deleted = inProgress.delete();
+      const released = new ReplayLetGoOfSet(
+        inProgress.id,
+        inProgress.workspaceId,
+        inProgress.station.lineId,
+        inProgress.station.stationId,
+      );
 
       expect(deleted.isDeleted).toBe(true);
       expect(deleted.pullEvents()).toEqual([
@@ -631,6 +638,7 @@ describe('Replay', () => {
           [run(0)],
         ),
         new ReplayEnded(inProgress.id, inProgress.workspaceId, null, 'deleted'),
+        released,
       ]);
 
       const stopped = inProgress.stop(NOW, BY, 'search-ended');
@@ -642,7 +650,25 @@ describe('Replay', () => {
           inProgress.teamId,
           [],
         ),
+        released,
       ]);
+    });
+
+    it('lets go of no set when it was no longer in progress (DOP-46)', () => {
+      const ended = ranToEnd(
+        reserved(aReplay({ count: 1 }), 1),
+        run(0),
+        'completed',
+        1,
+      );
+      ended.pullEvents();
+
+      expect(
+        ended
+          .delete()
+          .pullEvents()
+          .filter((each) => each instanceof ReplayLetGoOfSet),
+      ).toEqual([]);
     });
   });
 
@@ -1141,6 +1167,40 @@ describe('Replay', () => {
       expect(stopping.isInProgress).toBe(true);
       expect(() => stopping.stop(NOW, BY, 'search-ended')).toThrow(
         ReplayEndedError,
+      );
+    });
+
+    it('lets go of its set only once its last stopped run ended (DOP-46)', () => {
+      const stopping = reserved(aReplay({ count: 1 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .stop(NOW, BY, 'search-ended');
+      const released = new ReplayLetGoOfSet(
+        stopping.id,
+        stopping.workspaceId,
+        stopping.station.lineId,
+        stopping.station.stationId,
+      );
+
+      expect(stopping.pullEvents()).not.toContainEqual(released);
+
+      const ended = ranToEnd(stopping, run(0), 'completed', 1);
+
+      expect(ended.isInProgress).toBe(false);
+      expect(
+        ended.pullEvents().filter((each) => each instanceof ReplayLetGoOfSet),
+      ).toEqual([released]);
+    });
+
+    it('lets go of its set at once when stopped with no run in flight (DOP-46)', () => {
+      const stopped = aReplay({ count: 1 }).stop(NOW, BY, 'search-ended');
+
+      expect(stopped.pullEvents()).toContainEqual(
+        new ReplayLetGoOfSet(
+          stopped.id,
+          stopped.workspaceId,
+          stopped.station.lineId,
+          stopped.station.stationId,
+        ),
       );
     });
 

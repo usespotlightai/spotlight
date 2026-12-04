@@ -4,6 +4,7 @@ import {
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NEXT_MONTH = new Date('2026-11-01T00:00:00.000Z');
@@ -76,6 +77,16 @@ describe('stationChangeRefusalReason', () => {
       }),
     ).toMatch(
       /^A run of the live config cost about 2\.08 USD when it was last replayed\./,
+    );
+  });
+
+  it('names what holds the replay set in use, and that Spotlight asks again once it lets go (DOP-46)', () => {
+    expect(
+      stationChangeRefusalReason('replay-set-in-use', NEXT_MONTH, {
+        holder: { kind: 'check', id: ReplayCheckId.of('check_1') },
+      }),
+    ).toBe(
+      'The replay set of the station is still in use by the replay check check_1, so it cannot take in the pattern’s tasks yet. Once the check lets go of the set, a line that searches by itself asks for the search again; otherwise, file the pattern again then.',
     );
   });
 
