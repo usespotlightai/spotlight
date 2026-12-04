@@ -324,6 +324,10 @@ describe('following maintenance through', () => {
           'team',
           '{"mode":"judged-claim"}',
         ),
+        aSearchedPattern('pattern_moved', FIXED_AT).searchEnded(
+          'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+          FIXED_AT,
+        ),
       ],
       () => ({
         state: 'ended',

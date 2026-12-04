@@ -5,14 +5,26 @@ import {
   SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
-import { signalOfCode } from '@maintenance/domain/services/pattern-signal';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 
 // The fewest new tasks that search a pattern again, however few its last search saw.
 const SEARCH_AGAIN_MIN_NEW_TASKS = 3;
 
-// The station's success has no signal code; a canary's code names only its detector.
-const modeOf = (code: string): string => signalOfCode(code)?.mode ?? code;
+// By its mode alone, since a canary's code names only its detector and the station's success has no code.
+const modeOf = (code: string): string => {
+  try {
+    const parsed: unknown = JSON.parse(code);
+
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      'mode' in parsed &&
+      typeof parsed.mode === 'string'
+      ? parsed.mode
+      : code;
+  } catch {
+    return code;
+  }
+};
 
 // The tasks of the pattern at its searched station the search saw, and the new ones since it ended.
 const tasksAround = (

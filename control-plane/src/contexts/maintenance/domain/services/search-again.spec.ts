@@ -145,6 +145,15 @@ describe('searching a pattern again after its search ended with a verdict (DOP-3
     });
   });
 
+  it('compares a canary’s code, which names only its detector, by that mode (DOP-33)', () => {
+    const pattern = ended('{"mode":"judged-claim"}');
+
+    expect(searchAgainOf(pattern, after(48))).toBeNull();
+    expect(
+      searchAgainOf(ended('{"mode":"unused-skill"}'), after(48)),
+    ).toMatchObject({ kind: 'signal', from: 'unused-skill' });
+  });
+
   it('weighs a usage pattern by the tasks it was found on when its search ended', () => {
     const station = StationId.of('station_build');
     const findingOf = (
