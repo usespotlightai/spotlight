@@ -21,7 +21,8 @@ const STATION_CONFIG =
   /\bstation(?:['’]s)?\s+(?:config(?:uration)?|prompt|skills?)\b/gi;
 
 // What the brief asks a note to start with when the change is in the station config.
-const MARKED = /^[\s*_#>]*station config\s*:/i;
+const MARKED =
+  /^[\s*_#>]*station config\s*:(?!\s*(?:not|no|nothing|none|n\/a)\b)/i;
 
 // The note puts the cause or the change in the config: "in the station prompt", "a change to the station config", "(station config, …".
 const PLACED = /(?:\b(?:in|to|of|from)\s+(?:the\s+)?|\(\s*)$/i;

@@ -21,6 +21,8 @@ describe('a hand-back note that names the station config', () => {
       'The test is flaky.',
       'The station config is fine; the cause is the GitHub token.',
       "I checked the station prompt; it doesn't mention this.",
+      'Station config: nothing to change, the cause is in the repo.',
+      'Station config: not the cause.',
       '',
     ]) {
       expect(namesStationConfig(note)).toBe(false);
