@@ -5,6 +5,7 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
@@ -136,22 +137,26 @@ describe('a station people keep correcting for the same mistake', () => {
       twenty.push(await anOriginal());
     }
     await createSet(twenty);
-    await db
-      .update(schema.line)
-      .set({
-        maintenance: {
-          enabled: true,
-          station: 'build',
-          maxOpen: 2,
-          file: 'automatic',
-          search: 'automatic',
-        },
-      })
-      .where(eq(schema.line.id, DELIVERY));
 
+    const filing = (file: 'ask' | 'automatic') =>
+      db
+        .update(schema.line)
+        .set({
+          maintenance: {
+            enabled: true,
+            station: 'build',
+            maxOpen: 2,
+            file,
+            search: 'automatic',
+          },
+        })
+        .where(eq(schema.line.id, DELIVERY));
     const patternTasks = twenty.slice(0, 4);
 
+    await filing('ask');
     await corrected(patternTasks);
+    await filing('automatic');
+    await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
     const started = await eventually(
       async () => (await activeSearchAt(searchedAt())) ?? null,

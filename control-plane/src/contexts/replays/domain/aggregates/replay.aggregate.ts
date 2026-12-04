@@ -752,7 +752,7 @@ export class Replay extends EventRecorder {
   }
 
   get ranOriginals(): readonly RunId[] {
-    const ran = this.state.entries.filter((each) => each.end !== null);
+    const ran = this.state.entries.filter((each) => each.queued);
 
     return this.originals.filter((original) =>
       ran.some((each) => each.original.equals(original)),

@@ -653,6 +653,21 @@ describe('the improve-station chat testing its change', () => {
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
+      const settled = await eventually(async () => {
+        const row = firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        );
+
+        return row?.state === 'fixing' || nonEmpty(row?.searchRefusalReason)
+          ? row
+          : null;
+      }, WITHIN);
+
+      expect(settled).toMatchObject({ state: 'fixing', routeKind: 'search' });
+
       const search = await requestedAt(POLISH);
 
       expect(search.asks).toEqual([
@@ -662,14 +677,6 @@ describe('the improve-station chat testing its change', () => {
           from: 1,
         }),
       ]);
-      expect(
-        firstOf(
-          await db
-            .select()
-            .from(schema.pattern)
-            .where(eq(schema.pattern.id, pattern.value)),
-        ),
-      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
 
       await turnedOff(search.id);
     } finally {
@@ -691,12 +698,16 @@ describe('the improve-station chat testing its change', () => {
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
       expect(
-        firstOf(
-          await db
-            .select()
-            .from(schema.pattern)
-            .where(eq(schema.pattern.id, pattern.value)),
-        ),
+        await eventually(async () => {
+          const row = firstOf(
+            await db
+              .select()
+              .from(schema.pattern)
+              .where(eq(schema.pattern.id, pattern.value)),
+          );
+
+          return nonEmpty(row?.searchRefusalReason) ? row : null;
+        }, WITHIN),
       ).toMatchObject({
         state: 'surfaced',
         searchClaimedAt: null,
