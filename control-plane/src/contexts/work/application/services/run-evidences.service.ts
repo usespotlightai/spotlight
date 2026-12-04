@@ -119,13 +119,47 @@ const commandStartOf = (input: string): string | null => {
   }
 };
 
-// A command step's text is the whole command; its input repeats it as JSON, cut shorter, and misleads a reader.
-const inputOf = (step: JournalStep): string | null => {
-  const start = step.input === null ? null : commandStartOf(step.input);
+const COMMAND_TOOL = 'execute';
 
-  return step.kind === 'tool' && start !== null && step.text.startsWith(start)
-    ? null
-    : clippedOrNone(step.input);
+const parsedInput = (input: string): Record<string, unknown> | null => {
+  try {
+    const parsed: unknown = JSON.parse(input);
+
+    return typeof parsed === 'object' && parsed !== null ? { ...parsed } : null;
+  } catch {
+    return null;
+  }
+};
+
+// A command's text is the whole command; its input repeats it as JSON, cut shorter, and misleads a reader.
+const inputOf = (step: JournalStep): string | null => {
+  if (
+    step.input === null ||
+    step.kind !== 'tool' ||
+    step.tool !== COMMAND_TOOL
+  ) {
+    return clippedOrNone(step.input);
+  }
+
+  const parsed = parsedInput(step.input);
+
+  if (!parsed) {
+    const start = commandStartOf(step.input);
+
+    return start !== null && step.text.startsWith(start)
+      ? null
+      : clippedOrNone(step.input);
+  }
+
+  const { command, ...rest } = parsed;
+
+  if (command !== step.text) {
+    return clippedOrNone(step.input);
+  }
+
+  return Object.keys(rest).length > 0
+    ? clippedOrNone(JSON.stringify(rest, null, 2))
+    : null;
 };
 
 const textOf = (step: JournalStep): string =>
