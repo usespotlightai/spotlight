@@ -5,6 +5,7 @@ import {
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   PATTERNS,
@@ -433,6 +434,18 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       history: { filed: 1, merged: 1, closed: 0 },
     });
 
+    // While the verdict is due, the pattern says why it can take the whole window (DOP-28).
+    expect(
+      firstOf(await app.get(PatternViews).summaries([fixing]))?.verdictWait,
+    ).toEqual({
+      pullRequest: opened.url,
+      mergedAt: mergedAt.toISOString(),
+      verdictBy: new Date(
+        mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS,
+      ).toISOString(),
+      says: 'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station.',
+    });
+
     // Four weeks on, before any revert, the sweep records a verdict on the change from the corrections before and after the merge.
     const later = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS + 1);
     const clock = app.get<{ now: () => Date }>(CLOCK);
@@ -450,6 +463,10 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       before: { count: 3 },
       after: { count: 0 },
     });
+    expect(
+      firstOf(await app.get(PatternViews).summaries([await patternOf(pattern)]))
+        ?.verdictWait,
+    ).toBeNull();
 
     await revertedOnGitHub(number, number + 100, new Date());
 

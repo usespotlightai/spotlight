@@ -1,5 +1,9 @@
 import type { TaskRow, TaskSide } from '@replays/application/dto/task-rows.dto';
 import {
+  CONFIRMED_AFTER_MERGE,
+  NARROW_WAIT,
+} from '@replays/application/rendering/after-merge.text';
+import {
   type CheckedCandidate,
   flagsOf,
   observabilityLine,
@@ -188,13 +192,12 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   success:
     'Spotlight picked it because it did better than the live config on the held-out tasks.',
   cost: 'Spotlight picked it because it costs less per run than the live config and succeeds as often on the held-out tasks, within noise.',
-  pattern:
-    'Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin.',
+  pattern: `Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin. ${CONFIRMED_AFTER_MERGE}`,
 };
 
 const pickedBecause = (facts: ConfigPullRequestFacts): string =>
   facts.objective === 'pattern' && nonEmpty(facts.judgedClaim)
-    ? `Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often people correct this mistake at the station before and after it. The claim the judge marked: “${defused(facts.judgedClaim)}”`
+    ? `Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often people correct this mistake at the station before and after it. ${NARROW_WAIT} The claim the judge marked: “${defused(facts.judgedClaim)}”`
     : PICKED_BECAUSE[facts.objective];
 
 const BODY_LIMIT = 65_536;

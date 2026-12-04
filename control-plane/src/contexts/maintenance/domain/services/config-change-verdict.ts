@@ -1,11 +1,12 @@
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import {
   halfWidthOf,
   smoothed,
 } from '@shared-kernel/domain/services/confidence-sequence';
 
 /** How long before and after a merged config change Spotlight compares how often the pattern came back: four weeks each, unless the runs after it decide sooner. */
-export const CHANGE_VERDICT_WINDOW_MS = 28 * DAY_MS;
+export const CHANGE_VERDICT_WINDOW_MS = CHANGE_VERDICT_DAYS * DAY_MS;
 
 /** A correction comes after its run: a run counts as corrected or not this long after it. */
 export const CORRECTION_LAG_MS = 7 * DAY_MS;

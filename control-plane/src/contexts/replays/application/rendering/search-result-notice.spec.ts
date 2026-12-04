@@ -90,6 +90,15 @@ describe('SearchResultWording', () => {
       'Gate (b), success on 8 control tasks: loss 0.00, 95% upper bound 0.15 (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): held.',
     ]);
     expect(
+      SearchResultWording.opened({
+        ...PICKED,
+        objective: 'pattern',
+        proof: PROOF,
+      }).points[4],
+    ).toBe(
+      'After the merge, Spotlight watches live runs to confirm the fix. Narrow patterns can take up to 28 days to confirm, because the check counts every run at the station; the gate already proved it on the affected tasks before the merge.',
+    );
+    expect(
       SearchResultWording.declined('Build', 'pattern-not-proven', [], {
         ...SUMMARY,
         proofs: [{ name: 'fix', proof: PROOF }],
