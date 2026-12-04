@@ -779,6 +779,8 @@ describe('the improve-station chat testing its change', () => {
           'A search of the station is running and takes no more candidates.',
       });
 
+      // Once the search lets go of the set, a line that searches by itself would ask for the refused pattern's search again.
+      await searchingByItself(false);
       await turnedOff(running.id);
     } finally {
       await searchingByItself(false);
