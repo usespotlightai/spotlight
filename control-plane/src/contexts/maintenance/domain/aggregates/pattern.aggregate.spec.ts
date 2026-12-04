@@ -1500,8 +1500,64 @@ describe('a pattern from usage', () => {
     );
   });
 
+  it('waits for its change’s verdict once resolved too, then opens again on a finding after its fix (DOP-25)', () => {
+    const held = searchMerged().settledBy({ kind: 'under' }, at(1));
+    const after = findingOf({ from: at(1), to: at(2) });
+
+    expect(held.measured(after, at(2), true)).toBe(held);
+    expect(
+      held
+        .changeJudged({
+          kind: 'inconclusive',
+          confidence: 'low',
+          before: { count: 3, runs: 40 },
+          after: { count: 2, runs: 40 },
+          pValue: 0.3,
+          at: at(2),
+        })
+        .measured(after, at(3), true).state,
+    ).toBe('surfaced');
+  });
+
+  it('opens again on settling over its threshold at once when its verdict cannot count it', () => {
+    const unread = (pattern: Pattern) =>
+      Pattern.rehydrate({
+        ...fieldsOf(pattern),
+        evidence: {
+          source: 'usage',
+          detector: 'cost-outlier',
+          stationId: STATION,
+          finding: findingOf({
+            measure: {
+              value: 0.84,
+              threshold: 0.64,
+              unit: 'USD per accepted run',
+              currency: null,
+            },
+          }),
+          settling: settlingIn(pattern),
+        },
+      });
+
+    expect(
+      unread(searchMerged()).settledBy(
+        { kind: 'over', finding: findingOf({ from: at(1), to: at(2) }) },
+        at(2),
+      ).state,
+    ).toBe('surfaced');
+  });
+
   it('opens again once resolved only for a finding on runs after its fix', () => {
-    const resolved = searchMerged().settledBy({ kind: 'under' }, at(1));
+    const resolved = searchMerged()
+      .changeJudged({
+        kind: 'inconclusive',
+        confidence: 'low',
+        before: { count: 3, runs: 40 },
+        after: { count: 2, runs: 40 },
+        pValue: 0.3,
+        at: at(1),
+      })
+      .settledBy({ kind: 'under' }, at(1));
 
     expect(resolved.measured(findingOf(), at(2), true)).toBe(resolved);
     expect(
@@ -3118,7 +3174,12 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(recurred.changeJudged({ ...verdict, kind: 'helped' }).state).toBe(
       'fixing',
     );
-    for (const kind of ['worse', 'no-effect', 'inconclusive'] as const) {
+    for (const kind of [
+      'worse',
+      'no-effect',
+      'inconclusive',
+      'unmeasured',
+    ] as const) {
       const judged = recurred.changeJudged({ ...verdict, kind });
 
       expect(judged.state).toBe('surfaced');
@@ -3142,6 +3203,32 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         .changeJudged({ ...verdict, kind: 'helped' })
         .joined(member('task_4', at(32)), true).state,
     ).toBe('surfaced');
+  });
+
+  it('reopens on a worse verdict with the verdict’s own events, marked so lessons learn from the verdict alone (DOP-25)', () => {
+    const recurred = merged().joined(member('task_3', at(4)), true);
+    recurred.pullEvents();
+
+    const events = recurred
+      .changeJudged({
+        kind: 'worse',
+        confidence: 'medium',
+        before: { count: 1, runs: 100 },
+        after: { count: 9, runs: 100 },
+        pValue: 0.01,
+        at: at(31),
+      })
+      .pullEvents();
+
+    expect(events.map((each) => each.kind)).toEqual([
+      'pattern.change-judged',
+      'pattern.surfaced',
+      'pattern.reopened',
+      'pattern.change-worse',
+    ]);
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened', byVerdict: true }),
+    );
   });
 
   it('waits for its search, and its search ends, only until the change merged', () => {

@@ -1224,7 +1224,7 @@ export class Pattern extends EventRecorder {
       case 'fixing':
         return this;
       case 'resolved':
-        return this.measuresAfterFix(finding)
+        return this.measuresAfterFix(finding) && !this.holdsForVerdict
           ? this.foundAgain(finding).reopened(now)
           : this;
       case 'dismissed':
@@ -1715,7 +1715,7 @@ export class Pattern extends EventRecorder {
           this.s.evidence.members.some((each) => this.correctsAfterFix(each))));
     const next =
       recurred && (this.state === 'fixing' || this.state === 'resolved')
-        ? judged.reopened(verdict.at)
+        ? judged.reopened(verdict.at, true)
         : judged;
 
     if (verdict.kind === 'worse') {
@@ -2331,6 +2331,7 @@ export class Pattern extends EventRecorder {
   // A recurrence after its fix waits for the before/after verdict on its search's change, when that verdict can count it, rather than reopen on one.
   private get holdsForVerdict(): boolean {
     return (
+      this.route?.kind === 'search' &&
       this.s.searchFix !== null &&
       this.s.searchFix.verdict === null &&
       !this.fixRemovedUnusedSkills &&
@@ -2397,7 +2398,7 @@ export class Pattern extends EventRecorder {
     return due ? this.surfaced('comeBack', now) : this;
   }
 
-  private reopened(now: Date): Pattern {
+  private reopened(now: Date, byVerdict = false): Pattern {
     const reopened = this.surfaced('reopen', now);
     reopened.record(
       new PatternReopened(
@@ -2406,6 +2407,7 @@ export class Pattern extends EventRecorder {
         this.fixedIn,
         reopened.summary,
         this.source,
+        byVerdict,
       ),
     );
     return reopened;

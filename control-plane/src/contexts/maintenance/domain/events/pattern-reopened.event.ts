@@ -13,5 +13,7 @@ export class PatternReopened implements DomainEvent {
     readonly fixedIn: TaskId | null,
     readonly summary: string,
     readonly source: PatternSource,
+    // Reopened by the before/after verdict on its search's change, which is its own lesson evidence; absent on older events.
+    readonly byVerdict?: boolean,
   ) {}
 }

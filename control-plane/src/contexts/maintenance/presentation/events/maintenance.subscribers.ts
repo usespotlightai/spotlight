@@ -399,8 +399,11 @@ export const maintenanceSubscribers = (
   subscribing<PatternReopened>(
     'maintenance.learn-from-reopened-pattern',
     ['pattern.reopened'],
+    // A reopen by the before/after verdict is learned from that verdict.
     (event, record) =>
-      learning.reopened(event.patternId, event.fixedIn, record.recordedAt),
+      event.byVerdict === true
+        ? Promise.resolve()
+        : learning.reopened(event.patternId, event.fixedIn, record.recordedAt),
   ),
   subscribing<AssistSessionSettledIntegrationEvent>(
     'maintenance.wake-grouping-on-assist-session-settled',
