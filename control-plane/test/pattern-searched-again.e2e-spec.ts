@@ -81,7 +81,11 @@ const routes: RoutesPort = {
   withdraw: async () => undefined,
 };
 
-const STATION = { id: StationId.of(randomUUID()), name: 'Implementation' };
+const STATION = {
+  id: StationId.of(randomUUID()),
+  name: 'Implementation',
+  prompt: null,
+};
 
 let maintained: MaintainedLine | null = null;
 
