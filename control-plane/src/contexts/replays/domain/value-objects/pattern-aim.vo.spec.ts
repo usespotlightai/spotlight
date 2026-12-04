@@ -77,6 +77,45 @@ describe('the pattern a search aims at', () => {
   });
 });
 
+describe('a pattern a search compares on a judged claim', () => {
+  const claimed = (claim: string, proof: 'replay' | 'canary' = 'replay') =>
+    PatternAim.of({
+      code: 'code',
+      shows: 'A judge finds the run makes the mistake',
+      gate: 'conditional',
+      tasks: [TaskId.of('a')],
+      runs: [],
+      proof,
+      claim,
+    });
+
+  it('has its replays judged on the claim, kept when it is reproduced, and none when it goes to a canary', () => {
+    const aimed = claimed('The run does the work without the mistake.');
+
+    expect(aimed.judgedClaim).toBe(
+      'The run does the work without the mistake.',
+    );
+    expect(
+      aimed.reproducedAs({
+        tasks: 1,
+        shown: 2,
+        scored: 2,
+        otherShown: 0,
+        otherScored: 4,
+      }).judgedClaim,
+    ).toBe('The run does the work without the mistake.');
+    expect(aimed.forCanary().judgedClaim).toBeNull();
+    expect(aimed.forCanary().claim).toBe(
+      'The run does the work without the mistake.',
+    );
+  });
+
+  it('refuses a claim a judge could not take: blank, or longer than a claim may be', () => {
+    expect(() => claimed(' ')).toThrow(InvalidSearchError);
+    expect(() => claimed('x'.repeat(501))).toThrow(InvalidSearchError);
+  });
+});
+
 describe('a pattern a search proposes a change for a canary on', () => {
   const canary = (tasks: readonly string[]) =>
     PatternAim.of({

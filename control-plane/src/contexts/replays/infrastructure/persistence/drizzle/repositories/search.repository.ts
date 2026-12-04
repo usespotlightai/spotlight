@@ -247,6 +247,7 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     recent: stored.recent ?? null,
     countsToolErrors: stored.countsToolErrors ?? false,
     unusedSkills: stored.unusedSkills ?? [],
+    claim: stored.claim ?? null,
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -264,6 +265,7 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     recent: aim.recent,
     countsToolErrors: aim.countsToolErrors,
     unusedSkills: [...aim.unusedSkills],
+    claim: aim.claim,
   };
 
 const gateOf = (

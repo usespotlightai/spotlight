@@ -12,6 +12,7 @@ import {
 } from '@replays/domain/value-objects/entry-pairing.vo';
 import type { EntryReason } from '@replays/domain/value-objects/entry-reason';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { CLAIM_ATTEMPTS } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayEnding } from '@replays/domain/value-objects/replay-ending';
@@ -21,10 +22,18 @@ import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export const MAX_QUEUE_ATTEMPTS = 10;
+
+// A judge marks a search's pattern claim on a run this many times; the run counts on it only where all marks agree.
+const CLAIM_MARKS = CLAIM_ATTEMPTS.length;
+
+// Met where the judge found the claim does not apply to the task: the run did not make the mistake.
+const claimMet = (verdict: JudgeVerdict): boolean =>
+  verdict.inapplicable.includes(0) || firstOf(verdict.claimResults) === true;
 
 const isConclusive = (checks: ChangeChecks | null): boolean =>
   checks?.state === 'passed' || checks?.state === 'failed';
@@ -49,6 +58,8 @@ interface EntryState {
   readonly succeeded: boolean | null;
   readonly reasons: readonly EntryReason[];
   readonly secondJudging: EntryJudging | null;
+  // The judge's marks of the pattern claim of the search the replay is part of, none outside one.
+  readonly claimJudgings: readonly EntryJudging[];
   readonly recheck: ChangeChecks | null;
   readonly pairing: EntryPairing | null;
   readonly skippedHooks: readonly SkippedHook[];
@@ -89,6 +100,7 @@ export class ReplayEntry {
       succeeded: null,
       reasons: [],
       secondJudging: null,
+      claimJudgings: [],
       recheck: null,
       pairing: null,
       skippedHooks: [],
@@ -132,6 +144,16 @@ export class ReplayEntry {
       throw new InconsistentStateError(
         'replay entry',
         'was judged a second time without a first verdict',
+      );
+    }
+    if (
+      (state.claimJudgings.length !== 0 &&
+        state.claimJudgings.length !== CLAIM_MARKS) ||
+      (state.claimJudgings.length > 0 && state.judging === null)
+    ) {
+      throw new InconsistentStateError(
+        'replay entry',
+        'marked a pattern claim other than twice, or without being judged',
       );
     }
     if (state.pairing !== null && state.run === null) {
@@ -316,6 +338,60 @@ export class ReplayEntry {
     return this.state.recheck;
   }
 
+  get claimJudgings(): readonly EntryJudging[] {
+    return this.state.claimJudgings;
+  }
+
+  // Whether the run shows the search's pattern: the judge failed the claim in every mark. Null when no mark was asked, one is still due or failed, or the marks disagree.
+  get claimShown(): boolean | null {
+    const marks = this.state.claimJudgings.map((each) => each.verdict);
+
+    if (marks.length === 0 || marks.some((each) => each === null)) {
+      return null;
+    }
+
+    const met = marks.map((each) => each !== null && claimMet(each));
+
+    if (met.every(Boolean)) {
+      return false;
+    }
+
+    return met.some(Boolean) ? null : true;
+  }
+
+  get claimMarking(): boolean {
+    return this.state.claimJudgings.some((each) => each.pending);
+  }
+
+  claimJudgingRequested(): ReplayEntry {
+    return this.state.claimJudgings.length > 0 || this.state.judging === null
+      ? this
+      : this.with({
+          claimJudgings: Array.from({ length: CLAIM_MARKS }, () =>
+            EntryJudging.requested(),
+          ),
+        });
+  }
+
+  // The mark-th mark of the pattern claim, from 0.
+  claimMarked(mark: number, verdict: JudgeVerdict): ReplayEntry {
+    return this.claimMarkSettled(mark, EntryJudging.judged(verdict));
+  }
+
+  claimMarkFailed(mark: number, why: Unjudged): ReplayEntry {
+    return this.claimMarkSettled(mark, EntryJudging.failed(why));
+  }
+
+  private claimMarkSettled(mark: number, settled: EntryJudging): ReplayEntry {
+    return itemAt(this.state.claimJudgings, mark)?.pending === true
+      ? this.with({
+          claimJudgings: this.state.claimJudgings.map((each, at) =>
+            at === mark ? settled : each,
+          ),
+        })
+      : this;
+  }
+
   get judgeAgreed(): boolean | null {
     const first = this.state.judging?.verdict;
     const second = this.state.secondJudging?.verdict;
@@ -381,8 +457,9 @@ export class ReplayEntry {
     return this.state.reasons;
   }
 
+  // A run whose pattern claim is still being marked has not concluded: the search reads it only once it has.
   concludedFor(scoring: Scoring): boolean {
-    return resultOf(this.state, scoring).concluded;
+    return resultOf(this.state, scoring).concluded && !this.claimMarking;
   }
 
   get wantsJudging(): boolean {
@@ -418,11 +495,17 @@ export class ReplayEntry {
       : this.with({ judging: EntryJudging.judged(verdict) });
   }
 
+  // Its pattern claim's marks fail with it, as the run can no longer be read on the claim.
   judgingFailed(why: Unjudged): ReplayEntry {
     return (this.state.judging && !this.state.judging.pending) ||
       this.state.run === null
       ? this
-      : this.with({ judging: EntryJudging.failed(why) });
+      : this.with({
+          judging: EntryJudging.failed(why),
+          claimJudgings: this.state.claimJudgings.map((each) =>
+            each.pending ? EntryJudging.failed(why) : each,
+          ),
+        });
   }
 
   scored(scoring: Scoring): ReplayEntry {

@@ -48,7 +48,9 @@ import { filesTasks } from '@maintenance/domain/value-objects/usage-detector';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 interface SearchClaim {
@@ -490,11 +492,11 @@ export class PatternFiling {
     return true;
   }
 
-  private asked(claim: SearchClaim): Promise<RouteOutcome> {
+  private async asked(claim: SearchClaim): Promise<RouteOutcome> {
     const { pattern, by, source } = claim;
 
-    return this.routes
-      .search({
+    try {
+      return await this.routes.search({
         patternId: pattern.id,
         workspaceId: pattern.workspaceId,
         teamId: pattern.teamId,
@@ -502,12 +504,33 @@ export class PatternFiling {
         stationId: pattern.searchedStation,
         requester: by,
         hypothesis: searchHypothesisOf(pattern, source),
-        evidence: searchEvidenceOf(pattern, this.clock.now()),
-      })
-      .catch(async (error: unknown) => {
-        await this.released(claim);
-        throw error;
+        evidence: searchEvidenceOf(
+          pattern,
+          this.clock.now(),
+          await this.correctedRunsOf(pattern),
+        ),
       });
+    } catch (error) {
+      await this.released(claim);
+      throw error;
+    }
+  }
+
+  // The runs a pattern's corrections fault, which a search shows its agents.
+  private async correctedRunsOf(
+    pattern: Pattern,
+  ): Promise<readonly { runId: RunId; taskId: TaskId }[]> {
+    if (pattern.source !== 'corrections') {
+      return [];
+    }
+
+    return (
+      await this.corrections.find(
+        pattern.members.map((each) => each.correctionId),
+      )
+    )
+      .filter((each) => each.faultsItsRun)
+      .map((each) => ({ runId: each.runId, taskId: each.taskId }));
   }
 
   private filedToSearch(claim: SearchClaim): Promise<Pattern> {

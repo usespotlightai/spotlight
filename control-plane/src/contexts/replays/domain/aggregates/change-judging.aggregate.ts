@@ -5,12 +5,15 @@ import { CHANGE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/change-judg
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import type { JudgingAttempt } from '@replays/domain/value-objects/judging-attempt';
+import type {
+  ClaimAttempt,
+  JudgingAttempt,
+} from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
 import type { HasPendingJob } from '@shared-kernel/domain/has-pending-job';
-import type { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
@@ -65,6 +68,25 @@ export class ChangeJudging
       progress: { kind: 'pending', job: PendingJob.fresh() },
       version: 0,
     });
+  }
+
+  // One mark of a search's pattern claim on the run, judged against the same accepted change as the run itself.
+  static claimMarking(input: {
+    runId: RunId;
+    attempt: ClaimAttempt;
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    claim: string;
+    reference: RunId;
+    referenceStacks: readonly string[];
+    now: Date;
+  }): ChangeJudging {
+    const first = ChangeJudging.requested({
+      ...input,
+      criteria: JudgeCriteria.of({ claims: [input.claim] }),
+    });
+
+    return new ChangeJudging({ ...first.state, attempt: input.attempt });
   }
 
   static rehydrate(state: State): ChangeJudging {

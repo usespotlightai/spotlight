@@ -6,6 +6,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import { judgingRequestOf } from '@replays/domain/services/judging-request';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 
 export class RequestReplayJudging {
@@ -25,6 +26,7 @@ export class RequestReplayJudging {
       await this.candidates.find(event.candidateId),
       set?.referenceOf(event.original),
     );
+    const claim = replay?.patternClaim ?? null;
     const ordered = judging.judged
       ? await this.judgings.request({
           run: event.run,
@@ -32,6 +34,7 @@ export class RequestReplayJudging {
           teamId: judging.teamId,
           criteria: judging.criteria,
           reference: judging.reference,
+          claim: nonEmpty(claim) ? claim : null,
         })
       : judging.failure;
 

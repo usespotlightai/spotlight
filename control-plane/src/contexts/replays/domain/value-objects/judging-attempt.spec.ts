@@ -1,9 +1,19 @@
-import { judgingPurposeOf } from '@replays/domain/value-objects/judging-attempt';
+import {
+  claimMarkOf,
+  isJudgingAttempt,
+} from '@replays/domain/value-objects/judging-attempt';
 import { describe, expect, it } from 'vitest';
 
-describe('judgingPurposeOf', () => {
-  it('reads the first attempt as the original judging and the second as the calibration rejudging', () => {
-    expect(judgingPurposeOf(1)).toBe('original');
-    expect(judgingPurposeOf(2)).toBe('calibration');
+describe('judging attempts', () => {
+  it('knows the run’s judging, its calibration and the two marks of a pattern claim, in order', () => {
+    expect([0, 1, 2, 3, 4, 5].map(isJudgingAttempt)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect([claimMarkOf(3), claimMarkOf(4)]).toEqual([0, 1]);
   });
 });

@@ -4,13 +4,17 @@ import type {
 } from '@maintenance/application/ports/run-measures.port';
 import type { RunTrailsPort } from '@maintenance/application/ports/run-trails.port';
 import type { RunDigest } from '@maintenance/domain/aggregates/run-digest.aggregate';
+import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
+import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { showsSignal } from '@maintenance/domain/services/pattern-signal';
 import {
   runDigestOf,
   undigestibleDigestOf,
 } from '@maintenance/domain/services/run-digests';
+import { CorrectedRuns } from '@maintenance/domain/value-objects/corrected-runs.vo';
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import type { PatternSignal } from '@maintenance/domain/value-objects/failure-mode';
+import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -38,11 +42,13 @@ const NO_MEASURE: RunMeasure = { context: null, cost: null };
 // Journals read at once; a replay scores tens of runs.
 const RUNS_AT_ONCE = 8;
 
-// Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, or from what they measured.
+// Scores runs, live or replayed, on a pattern's per-run signal: from their journals, as the usage detectors read them, from what they measured, or, for a pattern of corrections, from its corrections.
 export class PatternSignals {
   constructor(
     private readonly trails: RunTrailsPort,
     private readonly measures: RunMeasuresPort,
+    private readonly patterns: PatternRepository,
+    private readonly corrections: CorrectionRepository,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
   ) {}
@@ -50,15 +56,18 @@ export class PatternSignals {
   async scored(
     read: SignalRunsRead,
   ): Promise<ReadonlyMap<string, boolean | null>> {
+    if (read.signal.mode === 'judged-claim') {
+      return this.corrected(read, read.signal.pattern);
+    }
+
     const fromJournal = FROM_JOURNAL.includes(read.signal.mode);
     const runIds = read.runs.map((each) => each.runId);
     const attempts = fromJournal
       ? await this.trails.recordedAttemptsOf(runIds)
       : new Map<string, readonly number[]>();
-    const measures =
-      fromJournal || read.signal.mode === 'judged-claim'
-        ? new Map<string, RunMeasure>()
-        : await this.measures.of(runIds);
+    const measures = fromJournal
+      ? new Map<string, RunMeasure>()
+      : await this.measures.of(runIds);
     const scored = new Map<string, boolean | null>();
 
     for (let at = 0; at < read.runs.length; at += RUNS_AT_ONCE) {
@@ -88,6 +97,30 @@ export class PatternSignals {
     }
 
     return scored;
+  }
+
+  // A live run shows a pattern of corrections once one of its own corrections faults it; until then it tells nothing, as one may still come. A judge marks replayed runs instead.
+  private async corrected(
+    read: SignalRunsRead,
+    patternId: string,
+  ): Promise<ReadonlyMap<string, boolean | null>> {
+    const pattern = await this.patterns.find(PatternId.of(patternId));
+    const corrected =
+      pattern?.workspaceId.equals(read.workspaceId) &&
+      pattern.teamId.equals(read.teamId)
+        ? CorrectedRuns.of(
+            await this.corrections.find(
+              pattern.members.map((each) => each.correctionId),
+            ),
+          )
+        : CorrectedRuns.NONE;
+
+    return new Map(
+      read.runs.map((each) => [
+        each.runId.value,
+        corrected.has(each.runId) ? true : null,
+      ]),
+    );
   }
 
   private async digestsOf(

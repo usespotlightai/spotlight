@@ -119,6 +119,8 @@ const entriesOf = (
       pair: null,
       secondJudging: null,
       judgeAgreed: null,
+      claimShown: null,
+      claimMarking: false,
       checks: null,
       recheck: null,
       checksFlipped: null,

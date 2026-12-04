@@ -34,6 +34,7 @@ import {
   ranToEnd,
   REFERENCE_MET,
   runIds,
+  SEARCH_ID,
   STATION,
   slots,
 } from '@replays/domain/replays.fake-spec';
@@ -94,6 +95,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   referenceReplayId: replay.referenceReplayId,
   pairwiseReferenceId: replay.pairwiseReferenceId,
   searchId: replay.searchId,
+  patternClaim: replay.patternClaim,
   stage: replay.stage,
   entries: replay.entries,
   startedAt: replay.startedAt,
@@ -1359,6 +1361,146 @@ describe('Replay', () => {
         );
 
       expect(replay.current).toBe('ceiling-reached');
+    });
+
+    describe('marking the pattern claim of its search', () => {
+      const CLAIM =
+        'The run does the work without the mistake people corrected.';
+      const claimMarked = (met: boolean, inapplicable = false) =>
+        JudgeVerdict.of({
+          reference: true,
+          claimResults: [met],
+          claims: [CLAIM],
+          inapplicable: inapplicable ? [0] : [],
+          passThreshold: 1,
+          model: 'judge/model',
+          reasons: [],
+          guidance: null,
+        });
+      const searched = () =>
+        done(
+          reserved(
+            aReplay({
+              count: 1,
+              candidate: candidateOf('searched', 'candidate_judged', JUDGE),
+              searchId: SEARCH_ID,
+              patternClaim: CLAIM,
+            }),
+            1,
+          ),
+        ).recordReview(run(0), passed, null, later(62_000));
+
+      it('asks for two marks with the run’s judging, and concludes the run only once both are in', () => {
+        const judged = searched().recordVerdict(
+          run(0),
+          REFERENCE_MET,
+          later(63_000),
+        );
+
+        expect(judged.patternClaim).toBe(CLAIM);
+        expect(
+          judged.entries[0]?.claimJudgings.map((each) => each.pending),
+        ).toEqual([true, true]);
+        expect(judged.current).toBe('running');
+
+        const once = judged.recordClaimMark(
+          run(0),
+          0,
+          claimMarked(false),
+          later(64_000),
+        );
+
+        expect(once.current).toBe('running');
+        expect(once.outcome().entries[0]?.claimShown).toBeNull();
+
+        once.pullEvents();
+        const twice = once.recordClaimMark(
+          run(0),
+          1,
+          claimMarked(false),
+          later(65_000),
+        );
+
+        expect(twice.current).toBe('finished');
+        expect(twice.entries[0]?.succeeded).toBe(true);
+        expect(twice.outcome().entries[0]?.claimShown).toBe(true);
+        expect(
+          twice
+            .pullEvents()
+            .some((each) => each instanceof ReplayEntryConcluded),
+        ).toBe(true);
+      });
+
+      it('reads a run as clear when both marks meet the claim or find it does not apply, and as telling nothing when they disagree or one failed', () => {
+        const markedAs = (
+          first: JudgeVerdict | null,
+          second: JudgeVerdict | null,
+        ) => {
+          const judged = searched().recordVerdict(
+            run(0),
+            REFERENCE_MET,
+            later(63_000),
+          );
+          const once = first
+            ? judged.recordClaimMark(run(0), 0, first, later(64_000))
+            : judged.recordClaimMarkFailure(
+                run(0),
+                0,
+                'ungrounded',
+                later(64_000),
+              );
+          const twice = second
+            ? once.recordClaimMark(run(0), 1, second, later(65_000))
+            : once.recordClaimMarkFailure(
+                run(0),
+                1,
+                'ungrounded',
+                later(65_000),
+              );
+
+          return [twice.current, twice.outcome().entries[0]?.claimShown];
+        };
+
+        expect(markedAs(claimMarked(true), claimMarked(false, true))).toEqual([
+          'finished',
+          false,
+        ]);
+        expect(markedAs(claimMarked(true), claimMarked(false))).toEqual([
+          'finished',
+          null,
+        ]);
+        expect(markedAs(null, claimMarked(false))).toEqual(['finished', null]);
+      });
+
+      it('fails the marks with a judging that failed, so the run concludes without waiting for them', () => {
+        const failed = searched().recordJudgingFailure(
+          run(0),
+          'no-reference',
+          later(63_000),
+          BY,
+        );
+
+        expect(
+          failed.entries[0]?.claimJudgings.map((each) => each.unjudged),
+        ).toEqual(['no-reference', 'no-reference']);
+        expect(failed.entries[0]?.concludedFor(failed.scoring)).toBe(true);
+      });
+
+      it('marks a pattern claim only as part of a search', () => {
+        expect(() => aReplay({ patternClaim: CLAIM })).toThrow(
+          InvalidReplayError,
+        );
+        expect(() =>
+          Replay.rehydrate({
+            ...stateOf(aReplay({ count: 1 })),
+            patternClaim: CLAIM,
+          }),
+        ).toThrow(InconsistentStateError);
+        expect(searched().entries[0]?.claimJudgings).toHaveLength(2);
+        expect(
+          reserved(aReplay({ count: 1, searchId: SEARCH_ID }), 1).patternClaim,
+        ).toBeNull();
+      });
     });
 
     it('requests no judging for a run that failed, which has failed already', () => {

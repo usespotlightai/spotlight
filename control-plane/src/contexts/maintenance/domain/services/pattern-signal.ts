@@ -29,6 +29,7 @@ import {
   type SignalGate,
 } from '@maintenance/domain/value-objects/failure-mode';
 import { withoutHarnessTags } from '@maintenance/domain/value-objects/harness-tags';
+import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { SpentCost } from '@maintenance/domain/value-objects/run-trail';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -175,19 +176,26 @@ const usageSignalOf = (finding: UsageFinding): SignalDefinition => {
   }
 };
 
-// The claim a judge marks on a run of a correction pattern; the run shows the pattern when the claim fails.
+const CLAIMED_SUMMARY = 300;
+
+// The claim a judge marks on a run of a correction pattern; the run shows the pattern when the claim fails, so a run that skips the work shows it too.
 const correctionClaimOf = (summary: string): string =>
-  `The work does not repeat what people corrected before: ${summary}`;
+  `The run does the work its task asks for, without this mistake people kept correcting in this station's work: ${cut(summary, CLAIMED_SUMMARY)}`;
 
 export const patternSignalOf = (pattern: {
+  readonly id: PatternId;
   readonly summary: string;
   readonly evidence: PatternEvidence;
 }): SignalDefinition =>
   pattern.evidence.source === 'usage'
     ? usageSignalOf(pattern.evidence.finding)
     : observed(
-        { mode: 'judged-claim', claim: correctionClaimOf(pattern.summary) },
-        'A judge marks the claim failed on the run',
+        {
+          mode: 'judged-claim',
+          claim: correctionClaimOf(pattern.summary),
+          pattern: pattern.id.value,
+        },
+        `A judge finds the run makes this mistake people kept correcting, or skips the work: ${cut(pattern.summary, CLAIMED_SUMMARY)}`,
       );
 
 // A run that overflowed its window counts as full, even before any reading.
@@ -285,7 +293,7 @@ const showsFromJournal = (
   }
 };
 
-/** Whether the run shows the pattern, or null when it left nothing to tell. A judged claim is never told from the journal. */
+/** Whether the run shows the pattern, or null when it left nothing to tell. A judged claim is never told from the journal: a judge marks a replayed run, and a live run shows it by its corrections. */
 export const showsSignal = (
   signal: PatternSignal,
   run: SignalRun,
@@ -358,8 +366,8 @@ const signalOfParsed = (
           }
         : null;
     case 'judged-claim':
-      return isText(parsed.claim)
-        ? { mode: parsed.mode, claim: parsed.claim }
+      return isText(parsed.claim) && isText(parsed.pattern)
+        ? { mode: parsed.mode, claim: parsed.claim, pattern: parsed.pattern }
         : null;
     default:
       return null;

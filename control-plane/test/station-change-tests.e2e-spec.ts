@@ -60,7 +60,6 @@ import {
   startSearch,
   stationPath,
   team,
-  teamPath,
   turnedOff,
   WITHIN,
 } from './support/search-flow';
@@ -207,8 +206,12 @@ const proposalReplayOf = async (searchId: string) =>
     return iteration?.proposals[0]?.replay.replayId ?? null;
   }, WITHIN);
 
+// The runs of the tasks people corrected for the station patterns surfaced so far, which a seed replays making the mistake.
+const corrected = new Set<string>();
+
+// A pattern of corrections on two tasks a replay can start from: its search judges the claim made from it.
 const surfacedStationPattern = async (
-  stationId: string,
+  stationId: typeof POLISH,
 ): Promise<PatternId> => {
   const id = randomUUID();
 
@@ -224,13 +227,19 @@ const surfacedStationPattern = async (
     state: 'surfaced',
     surfacedAt: new Date(),
   });
-  await db.insert(schema.patternMember).values({
-    patternId: id,
-    correctionId: randomUUID(),
-    taskId: randomUUID(),
-    stationId,
-    at: new Date(),
-  });
+
+  for (let each = 0; each < 2; each += 1) {
+    const original = await anOriginal(stationId);
+
+    corrected.add(original.runId);
+    await db.insert(schema.patternMember).values({
+      patternId: id,
+      correctionId: randomUUID(),
+      taskId: original.taskId,
+      stationId,
+      at: new Date(),
+    });
+  }
 
   return PatternId.of(id);
 };
@@ -540,53 +549,10 @@ describe('the improve-station chat testing its change', () => {
     await turnedOff(last.id);
   }, 300_000);
 
-  it('files a station pattern to the search already running at the station, and keeps it waiting once that search takes no more', async () => {
+  it('keeps a station pattern waiting while a search of the station runs, since a pattern search starts afresh on its own tasks', async () => {
     await freshRequests(POLISH);
 
     const running = await startSearch({ iterations: 2, ceiling: 60 }, POLISH);
-    const joining = await surfacedStationPattern(POLISH);
-    const filed = await app.get(PatternFiling).file(joining, team.owner);
-
-    expect(filed.state).toBe('fixing');
-    expect(filed.route).toEqual({ kind: 'search' });
-    expect(
-      fieldOf(
-        (
-          await owner()
-            .get(`${teamPath()}/lines/${DELIVERY}/maintenance/patterns`)
-            .expect(200)
-        ).body,
-        'patterns',
-      ),
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: joining.value, stationIds: [POLISH] }),
-      ]),
-    );
-    expect(
-      (
-        await owner()
-          .get(`${stationPath(POLISH)}/running-replays`)
-          .expect(200)
-      ).body,
-    ).toMatchObject({
-      search: { searchId: running.id, requested: [`pattern-${joining.value}`] },
-    });
-    expect(await searchRow(running.id)).toMatchObject({
-      requests: [],
-      asks: [
-        expect.objectContaining({ name: `pattern-${joining.value}`, from: 1 }),
-      ],
-    });
-
-    await turnedOff(running.id);
-
-    const last = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
-
-    await drained(() => ({ score: 2, cost: 0.1 }));
-    expect(await replayEnded(last.seedReplayId)).toBe('finished');
-    await leasedSearchRun(last.id, 1);
-
     const waiting = await surfacedStationPattern(POLISH);
 
     await expect(
@@ -600,8 +566,9 @@ describe('the improve-station chat testing its change', () => {
           .where(eq(schema.pattern.id, waiting.value)),
       ),
     ).toMatchObject({ state: 'surfaced', searchClaimedAt: null });
+    expect(await searchRow(running.id)).toMatchObject({ asks: [] });
 
-    await turnedOff(last.id);
+    await turnedOff(running.id);
   }, 300_000);
 
   it('starts a search for a filed station pattern whose agent is asked to fix it, with no candidate that changes nothing', async () => {
@@ -633,7 +600,11 @@ describe('the improve-station chat testing its change', () => {
       ).map((each) => each.name),
     ).not.toContain(`pattern-${pattern.value}`);
 
-    await drained(() => ({ score: 2, cost: 0.1 }));
+    await drained((_replay, _repeat, original) => ({
+      score: 2,
+      cost: 0.1,
+      mistake: corrected.has(original),
+    }));
     expect(await replayEnded(search.seedReplay.replayId)).toBe('finished');
 
     const agent = await leasedSearchRun(search.id, 1);

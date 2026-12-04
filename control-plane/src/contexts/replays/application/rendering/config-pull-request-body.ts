@@ -135,6 +135,8 @@ export interface ConfigPullRequestFacts {
     readonly shows: string;
     readonly route: CanaryRoute;
   } | null;
+  // The claim a judge marked on the replays, when the pattern is one of corrections.
+  readonly judgedClaim?: string | null;
 }
 
 const daysOf = (days: number | null): string =>
@@ -189,6 +191,11 @@ const PICKED_BECAUSE: Readonly<Record<SearchObjective, string>> = {
   pattern:
     'Spotlight picked it because its replays showed the pattern it was asked to fix on significantly fewer of the pattern’s held-out tasks than the live config, and the bound on its loss in success on the control tasks stayed below the line’s margin.',
 };
+
+const pickedBecause = (facts: ConfigPullRequestFacts): string =>
+  facts.objective === 'pattern' && nonEmpty(facts.judgedClaim)
+    ? `Spotlight picked it because people kept correcting the same mistake at this station, and a judge, marking every replayed run twice on whether it makes that mistake, found it on significantly fewer of the pattern’s new tasks than with the live config, counting only the runs where both marks agreed. The bound on its loss in success on the control tasks stayed below the line’s margin. After the merge, Spotlight compares how often people correct this mistake at the station before and after it. The claim the judge marked: “${defused(facts.judgedClaim)}”`
+    : PICKED_BECAUSE[facts.objective];
 
 const BODY_LIMIT = 65_536;
 
@@ -641,7 +648,7 @@ export const ConfigPullRequestBody = {
     const { candidate, seed, currency } = facts;
 
     return fitBody([
-      `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${forCanaryOf(facts) ?? PICKED_BECAUSE[facts.objective]} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
+      `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${forCanaryOf(facts) ?? pickedBecause(facts)} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
       ...[
         describeDrift(facts.drifted),
         describeOverfit(facts),

@@ -1,4 +1,7 @@
-import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  type Pattern,
+  READY_WITHIN_MS,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import {
   patternSignalOf,
   signalCodeOf,
@@ -23,7 +26,11 @@ export interface SearchEvidence {
   readonly recent: PatternRecent | null;
   // Its signal is a failing tool call, so a fix shows as fewer tool errors.
   readonly countsToolErrors: boolean;
+  // The claim a judge marks twice on every replayed run of the search, for a pattern of corrections.
+  readonly claim: string | null;
 }
+
+type SearchedRun = SearchEvidence['runs'][number];
 
 interface PatternRecent {
   readonly tasks: number;
@@ -79,20 +86,90 @@ const runsOf = (pattern: Pattern): SearchEvidence['runs'] =>
       }))
     : [];
 
+// The station's corrected tasks of the window that surfaced it, over the days since the first.
+const recentCorrectionsOf = (
+  pattern: Pattern,
+  now: Date | null,
+): PatternRecent | null => {
+  const station = pattern.searchedStation;
+  const recent = now
+    ? pattern.members.filter(
+        (each) =>
+          each.stationId.equals(station) &&
+          now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
+      )
+    : [];
+
+  if (!now || recent.length === 0) {
+    return null;
+  }
+
+  const first = Math.min(...recent.map((each) => each.at.getTime()));
+
+  return {
+    tasks: new Set(recent.map((each) => each.taskId.value)).size,
+    days: Math.max(1, (now.getTime() - first) / DAY_MS),
+  };
+};
+
 /**
- * Null when the search compares on station success: a correction pattern
- * whose judge is not yet shown stable on its claim, or a usage pattern whose
+ * A pattern of corrections at the searched station: a judge marks a claim made
+ * from it on each replayed run, twice, and a run counts only where both marks
+ * agree. That noise is weighed as a conditional signal's, against the other
+ * tasks. The runs are those its corrections fault.
+ */
+const correctionEvidenceOf = (
+  pattern: Pattern,
+  now: Date | null,
+  corrected: readonly SearchedRun[],
+): SearchEvidence | null => {
+  const defined = patternSignalOf(pattern);
+  const station = pattern.searchedStation;
+  const tasks = [
+    ...new Map(
+      pattern.members
+        .filter((each) => each.stationId.equals(station))
+        .map((each) => [each.taskId.value, each.taskId]),
+    ).values(),
+  ];
+  const forCanary = pattern.searchEnd?.waitsFor === 'canary';
+
+  if (!defined.observable || defined.signal.mode !== 'judged-claim') {
+    return null;
+  }
+
+  return {
+    code: signalCodeOf(defined.signal),
+    shows: defined.shows,
+    gate: 'conditional',
+    proof: forCanary || tasks.length === 0 ? 'canary' : 'replay',
+    unusedSkills: [],
+    tasks,
+    runs: corrected.filter((run) =>
+      tasks.some((task) => task.equals(run.taskId)),
+    ),
+    recent: recentCorrectionsOf(pattern, now),
+    countsToolErrors: false,
+    claim: defined.signal.claim,
+  };
+};
+
+/**
+ * Null when the search compares on station success: a usage pattern whose
  * signal it cannot read. A pattern no replay can show, by its mode or by a
- * search that found it hits runs at random, is proposed for a canary.
+ * search that found it hits runs at random, is proposed for a canary. A
+ * pattern of corrections compares on a judged claim; `corrected` are the
+ * runs its corrections fault.
  */
 export const searchEvidenceOf = (
   pattern: Pattern,
   now: Date | null = null,
+  corrected: readonly SearchedRun[] = [],
 ): SearchEvidence | null => {
   const { evidence } = pattern;
 
   if (evidence.source !== 'usage') {
-    return null;
+    return correctionEvidenceOf(pattern, now, corrected);
   }
 
   const defined = patternSignalOf(pattern);
@@ -115,6 +192,7 @@ export const searchEvidenceOf = (
       runs: runsOf(pattern),
       recent: null,
       countsToolErrors: false,
+      claim: null,
     };
   }
   if (!readable) {
@@ -131,5 +209,6 @@ export const searchEvidenceOf = (
     runs: runsOf(pattern),
     recent: recentOf(pattern, now),
     countsToolErrors: evidence.finding.detector === 'failing-tool-call',
+    claim: null,
   };
 };

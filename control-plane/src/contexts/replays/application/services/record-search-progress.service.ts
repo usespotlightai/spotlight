@@ -242,9 +242,10 @@ export class RecordSearchProgress {
     );
     const seed = outcomes.find((each) => seen.seed.replay.is(each.id)) ?? null;
 
-    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended. A conditional signal is weighed against the other tasks, so it waits for the whole seed.
+    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended. A conditional signal is weighed against the other tasks, so it waits for the whole seed. A judged claim waits for the marks of every run that ended, which the judge may still be working after a seed stopped at its ceiling.
     const known =
       seed !== null &&
+      !seed.entries.some((each) => each.hasEnded && each.claimMarking) &&
       (seed.endedAt !== null ||
         (seen.aim.gate !== 'conditional' &&
           patternTasksReplayed(seen.aim, seed.entries)));
