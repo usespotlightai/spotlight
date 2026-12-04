@@ -121,7 +121,12 @@ const withPullRequest = new Map<string, TaskId>();
 
 const changed = new Map<string, readonly ChangedFile[]>();
 
+const noted: { taskId: string; text: string }[] = [];
+
 const work = partial<WorkPort>({
+  note: async (taskId, text) => {
+    noted.push({ taskId: taskId.value, text });
+  },
   task: async (taskId) => tasks.get(taskId.value) ?? null,
   taskWithPullRequest: async (_workspaceId, pullRequest) =>
     withPullRequest.get(pullRequest) ?? null,
@@ -781,5 +786,31 @@ describe('dismissing a pattern with a reason', () => {
     expect(
       bodyOf<Dismissed>(await dismiss(pattern.id.value).expect(200)).pattern,
     ).toMatchObject({ state: 'dismissed', dismissedReason: null });
+  });
+
+  it('dismisses a pattern filed to a maintenance task, freeing the slot and telling the task why (DOP-39)', async () => {
+    const { pattern } = await surfacedAtStation();
+    const taskId = TaskId.of(randomUUID());
+
+    await patterns.add(pattern.filed({ kind: 'task', taskId }, clock.now()));
+
+    expect(
+      bodyOf<Dismissed>(
+        await dismiss(pattern.id.value, {
+          reason: 'The prompt changed already',
+        }).expect(200),
+      ).pattern,
+    ).toMatchObject({
+      state: 'dismissed',
+      dismissedReason: 'The prompt changed already',
+    });
+    expect(await patterns.find(pattern.id)).toMatchObject({
+      holdsSlot: false,
+      fixedIn: null,
+    });
+    expect(noted).toContainEqual({
+      taskId: taskId.value,
+      text: 'A person dismissed the pattern this task fixes: The prompt changed already',
+    });
   });
 });

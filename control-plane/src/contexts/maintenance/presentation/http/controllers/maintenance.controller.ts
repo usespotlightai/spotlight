@@ -320,6 +320,8 @@ export class MaintenanceController {
     operationId: 'dismissPattern',
     summary:
       'Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold',
+    description:
+      'A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.',
   })
   @ApiParam({ name: 'patternId', type: String })
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
@@ -327,7 +329,7 @@ export class MaintenanceController {
   @ApiBadRequestResponse({ description: 'The reason is not text' })
   @ApiUnprocessableEntityResponse({
     description:
-      'The pattern does not wait for the team, or the reason is too long',
+      'The pattern neither waits for the team nor for its maintenance task, or the reason is too long',
   })
   async dismiss(
     @Param('teamId') teamId: string,

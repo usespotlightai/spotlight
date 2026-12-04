@@ -2221,12 +2221,17 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    // A person dismisses the maintenance task it was filed to: the task's slot frees.
+    if (this.state === 'filed' && this.fixedIn) {
+      return this.dismissedAt('abandon', by, now, undefined, said);
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
       ({ from }) =>
         new InvalidPatternError(
-          `is dismissed only while it waits for the team, and this one is ${from}`,
+          `is dismissed only while it waits for the team or its maintenance task, and this one is ${from}`,
         ),
     );
 

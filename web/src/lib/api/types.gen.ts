@@ -20963,7 +20963,7 @@ export type DismissPatternErrors = {
    */
   404: unknown;
   /**
-   * The pattern does not wait for the team, or the reason is too long
+   * The pattern neither waits for the team nor for its maintenance task, or the reason is too long
    */
   422: unknown;
 };
