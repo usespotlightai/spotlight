@@ -296,7 +296,7 @@ describe('the recurrences of a pattern signal at a station (DOP-25)', () => {
     digests: trail === null ? [] : [digestOf(trail, id)],
   });
 
-  it('counts the runs whose stored digests show the signal, of those that could tell, without reading a journal', async () => {
+  it('counts the runs whose stored digests show the signal, of those digested on every attempt, without reading a journal', async () => {
     const failing = trailCalling('bash', true);
     const { signals, read, windows } = setup({
       attempts: {},
@@ -316,7 +316,7 @@ describe('the recurrences of a pattern signal at a station (DOP-25)', () => {
         { mode: 'failing-tool-call', failure: failureOf(failing) },
         [WINDOW],
       ),
-    ).toEqual([{ count: 3, runs: 4 }]);
+    ).toEqual([{ count: 2, runs: 3, cut: false }]);
     expect(windows).toEqual([
       { after: WINDOW.from, until: WINDOW.to, runs: 2_000 },
     ]);
@@ -347,8 +347,33 @@ describe('the recurrences of a pattern signal at a station (DOP-25)', () => {
         [WINDOW, WINDOW],
       ),
     ).toEqual([
-      { count: 1, runs: 2 },
-      { count: 1, runs: 2 },
+      { count: 1, runs: 2, cut: false },
+      { count: 1, runs: 2, cut: false },
     ]);
+  });
+
+  it('counts cost outliers from what the runs cost, in the pattern’s currency only', async () => {
+    const { signals } = setup({
+      attempts: {},
+      trails: {},
+      recorded: [
+        recordedRun('dear', null, []),
+        recordedRun('cheap', null, []),
+        recordedRun('other', null, []),
+      ],
+      measures: {
+        dear: { context: null, cost: { amount: 3, currency: 'USD' } },
+        cheap: { context: null, cost: { amount: 0.5, currency: 'USD' } },
+        other: { context: null, cost: { amount: 9, currency: 'EUR' } },
+      },
+    });
+
+    expect(
+      await signals.recurrencesAtStation(
+        PLACE,
+        { mode: 'cost-outlier', amount: 2, currency: 'USD' },
+        [WINDOW],
+      ),
+    ).toEqual([{ count: 1, runs: 2, cut: false }]);
   });
 });

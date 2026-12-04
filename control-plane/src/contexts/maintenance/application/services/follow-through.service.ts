@@ -28,10 +28,12 @@ import {
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
+import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -559,7 +561,7 @@ export class FollowThrough implements PendingJobsPort {
     return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
-  // A usage pattern's signal is read on each run as it ends, with no correction to wait for.
+  // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.
   private async usageJudgedEarly(
     pattern: Pattern,
     mergedAt: Date,
@@ -571,21 +573,24 @@ export class FollowThrough implements PendingJobsPort {
       return pattern;
     }
 
-    const verdict = earlyChangeVerdictOf(
-      read.before,
-      {
-        count: read.after.count,
-        settledRuns: read.after.runs,
-        reachingRuns: read.after.runs,
-      },
-      mergedAt,
-      now,
-    );
+    const verdict = read.cut
+      ? null
+      : earlyChangeVerdictOf(
+          read.before,
+          {
+            count: read.after.count,
+            settledRuns: read.after.runs,
+            reachingRuns: read.after.runs,
+          },
+          mergedAt,
+          now,
+        );
 
     return verdict ? read.pattern.changeJudged(verdict) : read.pattern;
   }
 
   // How many of the station's runs showed a usage pattern's per-run signal, the one a replay gate scores, before the merge and since; null when it has none.
+  // The window before is kept on the pattern as read on the most runs, and read no more once digests from before the merge are being purged.
   private async usageRecurrences(
     pattern: Pattern,
     mergedAt: Date,
@@ -594,6 +599,7 @@ export class FollowThrough implements PendingJobsPort {
     readonly pattern: Pattern;
     readonly before: Recurrences;
     readonly after: Recurrences;
+    readonly cut: boolean;
   } | null> {
     const definition = patternSignalOf(pattern);
 
@@ -601,25 +607,45 @@ export class FollowThrough implements PendingJobsPort {
       return null;
     }
 
-    const [before, after] = await this.signals.recurrencesAtStation(
+    const known = pattern.searchFix?.before;
+    // Once digests from before the merge are being purged, a read of that window only shrinks.
+    const purging =
+      known !== undefined &&
+      this.clock.now().getTime() >=
+        mergedAt.getTime() + RUN_DIGEST_RETENTION_MS - CHANGE_VERDICT_WINDOW_MS;
+    const after = { from: mergedAt, to: until };
+    const read = await this.signals.recurrencesAtStation(
       {
         workspaceId: pattern.workspaceId,
         teamId: pattern.teamId,
         stationId: pattern.searchedStation,
       },
       definition.signal,
-      [
-        {
-          from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
-          to: mergedAt,
-        },
-        { from: mergedAt, to: until },
-      ],
+      purging
+        ? [after]
+        : [
+            {
+              from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+              to: mergedAt,
+            },
+            after,
+          ],
     );
-    const kept = pattern.changeBaselineRead(before);
+    const earlier = purging ? undefined : firstOf(read);
+    const kept = earlier
+      ? pattern.changeBaselineRead({ count: earlier.count, runs: earlier.runs })
+      : pattern;
     const baseline = kept.searchFix?.before;
+    const since = itemAt(read, read.length - 1);
 
-    return baseline ? { pattern: kept, before: baseline, after } : null;
+    return baseline && since
+      ? {
+          pattern: kept,
+          before: baseline,
+          after: { count: since.count, runs: since.runs },
+          cut: since.cut,
+        }
+      : null;
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.

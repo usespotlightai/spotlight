@@ -1206,7 +1206,7 @@ describe('following maintenance through', () => {
       now?: Date;
       runs?: readonly number[];
       stationCorrections?: readonly number[];
-      recurrences?: readonly Recurrences[];
+      recurrences?: readonly (Recurrences & { readonly cut?: boolean })[];
     }) => {
       const saved: Pattern[] = [];
       const windows: unknown[] = [];
@@ -1251,7 +1251,9 @@ describe('following maintenance through', () => {
         partial<PatternSignals>({
           recurrencesAtStation: async (_place, _signal, read) => {
             windows.push(...read);
-            return input.recurrences ?? read.map(() => ({ count: 0, runs: 0 }));
+            return (
+              input.recurrences ?? read.map(() => ({ count: 0, runs: 0 }))
+            ).map((each) => ({ cut: false, ...each }));
           },
         }),
         { now: () => input.now ?? LATER, sleep: async () => {} },
@@ -1787,6 +1789,7 @@ describe('following maintenance through', () => {
 
           await purged.service.processDue();
 
+          expect(purged.windows).toEqual([{ from: MERGED_AT, to: due }]);
           expect(
             purged.saved[purged.saved.length - 1]?.searchFix,
           ).toMatchObject({
@@ -1797,6 +1800,42 @@ describe('following maintenance through', () => {
               after: { count: 0, runs: 30 },
             },
           });
+        });
+
+        it('takes no early look on a cut read of the runs since the merge, as its sample would slide', async () => {
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: NOW,
+            recurrences: [
+              { count: 16, runs: 16 },
+              { count: 0, runs: 2_000, cut: true },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('stays unmeasured when no run before the merge could tell', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [searchedUsage()],
+            progress: merged(),
+            now: due,
+            recurrences: [
+              { count: 0, runs: 0 },
+              { count: 0, runs: 30 },
+            ],
+          });
+
+          await service.processDue();
+
+          expect(saved[saved.length - 1]?.searchFix).toMatchObject({
+            verdict: { kind: 'unmeasured' },
+          });
+          expect(saved[saved.length - 1]?.searchFix?.before).toBeUndefined();
         });
 
         it('stays unmeasured when its signal cannot be read on a run', async () => {

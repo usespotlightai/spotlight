@@ -1732,7 +1732,7 @@ export class Pattern extends EventRecorder {
     if (
       !fix ||
       fix.verdict !== null ||
-      (fix.before !== undefined && fix.before.runs >= before.runs)
+      before.runs <= (fix.before?.runs ?? 0)
     ) {
       return this;
     }

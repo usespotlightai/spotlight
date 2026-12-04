@@ -64,15 +64,15 @@ export class PatternSignals {
     private readonly logger: LoggerPort,
   ) {}
 
-  // How often the station's live runs that began in each window showed the signal, per run, from their stored digests.
+  // How often the station's live runs that began in each window showed the signal, per run, from their stored digests; cut when only the window's latest runs were read.
   async recurrencesAtStation(
     place: UsageRunsPlace,
     signal: PatternSignal,
     windows: readonly CountWindow[],
-  ): Promise<readonly Recurrences[]> {
+  ): Promise<readonly (Recurrences & { readonly cut: boolean })[]> {
     return Promise.all(
       windows.map(async (window) => {
-        const { runs } = await this.digests.between(place, {
+        const { runs, cut } = await this.digests.between(place, {
           after: window.from,
           until: window.to,
           runs: RECURRENCES_READ_FROM,
@@ -81,13 +81,16 @@ export class PatternSignals {
           ? new Map<string, RunMeasure>()
           : await this.measures.of(runs.map((each) => each.runId));
 
-        return signalRecurrencesOf(
-          signal,
-          runs.map((run) => ({
-            run,
-            ...(measures.get(run.runId.value) ?? NO_MEASURE),
-          })),
-        );
+        return {
+          ...signalRecurrencesOf(
+            signal,
+            runs.map((run) => ({
+              run,
+              ...(measures.get(run.runId.value) ?? NO_MEASURE),
+            })),
+          ),
+          cut: cut !== null,
+        };
       }),
     );
   }

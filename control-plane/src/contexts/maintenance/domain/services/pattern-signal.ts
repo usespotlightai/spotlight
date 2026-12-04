@@ -331,7 +331,7 @@ export interface MeasuredRun {
   readonly cost: SpentCost | null;
 }
 
-/** How many runs show the pattern, of those that could tell. As for a replay, a run shows it when a digested attempt does; a run with an attempt not yet digested to the signal's shape tells nothing otherwise. */
+/** How many runs show the pattern, of those that could tell: a run with an attempt not yet digested to the signal's shape tells nothing, shown or not, so that late digests do not tilt the rate. */
 export const signalRecurrencesOf = (
   signal: PatternSignal,
   runs: readonly MeasuredRun[],
@@ -346,11 +346,13 @@ export const signalRecurrencesOf = (
       signal.mode === 'judged-claim'
         ? null
         : USAGE_DETECTOR_RULES[signal.mode].digestShape;
-    const digests =
-      shape === null ? [] : run.digests.filter((each) => each.shape >= shape);
-    const shown = showsSignal(signal, { run, digests, context, cost });
-    const unread = shape !== null && currentDigestsOf(run, shape) === null;
-    if (shown === true || (shown === false && !unread)) {
+    const digests = shape === null ? [] : currentDigestsOf(run, shape);
+    const shown =
+      digests === null
+        ? null
+        : showsSignal(signal, { run, digests, context, cost });
+
+    if (shown !== null) {
       told += 1;
       count += shown ? 1 : 0;
     }
