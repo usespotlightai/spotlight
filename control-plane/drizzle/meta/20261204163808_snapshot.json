@@ -1,5 +1,5 @@
 {
-  "id": "ca631ade-e22b-4291-9878-fcf4dc8572c9",
+  "id": "8ab103cb-c4bf-4713-bc13-798300649da8",
   "prevId": "b42bdc19-8b61-41bc-8b7e-aefd37ad0faa",
   "version": "7",
   "dialect": "postgresql",
@@ -11455,6 +11455,18 @@
           "notNull": true,
           "default": false
         },
+        "search_end_compared_on": {
+          "name": "search_end_compared_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "search_end_seen_tasks": {
+          "name": "search_end_seen_tasks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "search_refused_at": {
           "name": "search_refused_at",
           "type": "timestamp (3) with time zone",
@@ -19318,13 +19330,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "store_follows": {
-          "name": "store_follows",
-          "type": "run_store_source",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
         "ran_in": {
           "name": "ran_in",
           "type": "text",
@@ -19687,34 +19692,6 @@
           "method": "btree",
           "with": {}
         },
-        "run_queued_store_follows_idx": {
-          "name": "run_queued_store_follows_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "store_follows",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"run\".\"store_follows\" is not null and \"run\".\"state\" = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "run_working_copy_key_idx": {
           "name": "run_working_copy_key_idx",
           "columns": [
@@ -19877,14 +19854,6 @@
         "run_working_copy_store_named": {
           "name": "run_working_copy_store_named",
           "value": "(\"run\".\"working_copies\" = 'store') = (\"run\".\"working_copy_store\" is not null)"
-        },
-        "run_store_follows_line": {
-          "name": "run_store_follows_line",
-          "value": "\"run\".\"store_follows\" is distinct from 'line' or \"run\".\"line_id\" is not null"
-        },
-        "run_store_follows_a_store": {
-          "name": "run_store_follows_a_store",
-          "value": "\"run\".\"store_follows\" is null or \"run\".\"working_copies\" <> 'any'"
         },
         "run_turn_check": {
           "name": "run_turn_check",
@@ -25296,6 +25265,7 @@
         "replay-uncalibrated",
         "not-replay-provable",
         "pattern-unmeasured",
+        "superseded",
         "requested"
       ]
     },
@@ -25432,14 +25402,6 @@
         "completed",
         "failed",
         "cancelled"
-      ]
-    },
-    "public.run_store_source": {
-      "name": "run_store_source",
-      "schema": "public",
-      "values": [
-        "line",
-        "workspace"
       ]
     },
     "public.run_turn": {

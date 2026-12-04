@@ -19,6 +19,7 @@ import {
   BUSY_RECHECK_MS,
   dueVerdict,
   nextMonthStartOf,
+  schedulesCrowded,
   SET_RECHECK_MS,
 } from '@replays/domain/services/search-schedule';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
@@ -107,6 +108,7 @@ export class AutoSearches implements PendingJobsPort {
       alertPendingSince: due.alertPendingSince,
       now,
       busy: await this.busy(stationId),
+      crowded: schedulesCrowded(await this.searches.activeOfTeam(set.teamId)),
       pullRequestOpen: await this.pullRequests.openAtStation(stationId),
       fitsMonth:
         policy?.enabled === true && (await this.fitsMonth(lineId, policy, now)),

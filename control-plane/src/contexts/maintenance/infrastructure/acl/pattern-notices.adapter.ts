@@ -3,8 +3,10 @@ import type {
   PatternNotice,
   PatternNoticesPort,
   RevertSuggestion,
+  SearchedAgainNotice,
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
@@ -29,6 +31,21 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
 
 const afterOf = (notice: RevertSuggestion): string =>
   counted(notice.afterDays ?? CHANGE_VERDICT_DAYS, 'day', 'days');
+
+const COMPARED_ON: Readonly<Record<string, string>> = {
+  success: 'how often the station’s runs succeed',
+  'judged-claim': 'a judge’s mark of the pattern on each run',
+};
+
+const comparedOnOf = (mode: string): string =>
+  COMPARED_ON[mode] ?? 'the pattern’s own signal';
+
+const day = (at: Date): string => at.toISOString().slice(0, 10);
+
+const againBecause = (why: SearchAgain, endedAt: Date): string =>
+  why.kind === 'signal'
+    ? `The search that ended on ${day(endedAt)} compared on ${comparedOnOf(why.from)}. Searches now compare on ${comparedOnOf(why.to)}, so its verdict no longer stands.`
+    : `Since the search that ended on ${day(endedAt)}, the pattern showed on ${counted(why.since, 'new task', 'new tasks')} at the station, against ${counted(why.seen, 'task', 'tasks')} that search saw.`;
 
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
@@ -85,6 +102,26 @@ export class PatternNotices implements PatternNoticesPort {
       points: [
         notice.reason,
         'Nothing fixes the pattern now. Change the station config by hand and mark the pattern fixed in the station config, so Spotlight checks the change, or dismiss the pattern.',
+      ],
+      autoResolve: false,
+    });
+  }
+
+  // One notice for each search again, as for an ended search. A person resolves it once read.
+  searchedAgain(notice: SearchedAgainNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} searched again ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: null,
+      headline: `Spotlight searches ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} again for a pattern left to the team`,
+      points: [
+        againBecause(notice.why, notice.endedAt),
+        'Dismiss the pattern to stop it, or let the search run: its result comes as usual.',
       ],
       autoResolve: false,
     });

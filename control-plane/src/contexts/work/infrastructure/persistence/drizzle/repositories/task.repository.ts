@@ -99,6 +99,7 @@ import {
   isNull,
   lt,
   not,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -1034,7 +1035,14 @@ export class DrizzleTaskRepository implements TaskRepository {
       .where(
         and(
           isNull(task.currentRunId),
-          isNull(task.finishedAt),
+          // A task finished at the end of its line still waits on its pull request.
+          notInArray(
+            task.stationId,
+            this.context.db
+              .select({ id: workStation.stationId })
+              .from(workStation)
+              .where(eq(workStation.kind, 'completed')),
+          ),
           inArray(
             task.id,
             this.context.db

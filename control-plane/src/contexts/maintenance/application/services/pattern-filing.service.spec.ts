@@ -14,7 +14,12 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  ON_STATION_SUCCESS,
+  Pattern,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -878,7 +883,12 @@ const searchFiling = (input: {
     progress: async (): Promise<SearchProgress> => {
       switch (input.progress) {
         case 'ended':
-          return { state: 'ended', reason: 'nothing better', waitsFor: 'team' };
+          return {
+            state: 'ended',
+            reason: 'nothing better',
+            waitsFor: 'team',
+            comparedOn: null,
+          };
         case 'proposed':
           return { state: 'proposed', pullRequest: { state: 'open' } };
         case 'waiting':
@@ -901,7 +911,7 @@ const searchFiling = (input: {
     clock,
     service: new PatternFiling(
       patterns,
-      partial<CorrectionRepository>({}),
+      partial<CorrectionRepository>({ find: async () => [] }),
       { line: async () => line, all: async () => [line] },
       partial<WorkPort>({
         file: async (task) => {
@@ -1203,6 +1213,40 @@ describe('filing station patterns to searches by itself', () => {
     await service.fillSlots(CHECKS_LINE.id);
 
     expect(asked).toEqual([]);
+  });
+
+  it('searches again by itself, and says why, once searches compare on another signal than its search with a verdict did (DOP-33)', async () => {
+    const endedAt = new Date(NOW.getTime() - 25 * 60 * 60_000);
+    const ended = aSearchedPattern('pattern_runbook', endedAt).searchEnded(
+      'nothing better',
+      endedAt,
+      'team',
+      ON_STATION_SUCCESS,
+    );
+    const { service, asked, stored } = searchFiling({ patterns: [ended] });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    const again = present(stored.get('pattern_runbook'));
+
+    expect(asked.map((each) => each.evidence?.claim)).toEqual([
+      expect.stringContaining('Agents polish out of order') as unknown,
+    ]);
+    expect(again.state).toBe('fixing');
+    expect(
+      again.pullEvents().filter((each) => each instanceof PatternSearchedAgain),
+    ).toEqual([
+      new PatternSearchedAgain(
+        again.id,
+        again.workspaceId,
+        again.teamId,
+        again.lineId,
+        StationId.of('station_build'),
+        { kind: 'signal', from: 'success', to: 'judged-claim' },
+        endedAt,
+        NOW,
+      ),
+    ]);
   });
 
   it('still needs a person to file a station pattern by hand', async () => {

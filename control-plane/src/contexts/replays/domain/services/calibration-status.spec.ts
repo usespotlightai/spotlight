@@ -101,6 +101,28 @@ describe('calibrationGateOf', () => {
     });
   });
 
+  it('lets the seed measure a reading of too few tasks again once the set it read changed and has enough tasks', () => {
+    const tooFew = statusOf(measured(5, 0, 6));
+
+    expect(calibrationGateOf(tooFew, REFUSING, 30, true)).toEqual({
+      kind: 'go',
+      warning: null,
+    });
+    expect(calibrationGateOf(tooFew, REFUSING, 30, false).kind).toBe('refused');
+    expect(calibrationGateOf(tooFew, REFUSING, 8, true).kind).toBe('refused');
+    expect(
+      calibrationGateOf(
+        statusOf(measured(5, 0, 6), null, MEASURING),
+        REFUSING,
+        30,
+        true,
+      ).kind,
+    ).toBe('calibrating');
+    expect(
+      calibrationGateOf(statusOf(measured(6, 2)), REFUSING, 30, true).kind,
+    ).toBe('refused');
+  });
+
   it('waits while another replay measures it', () => {
     expect(
       calibrationGateOf(

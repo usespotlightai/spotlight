@@ -3664,12 +3664,32 @@ describe('the pull requests a task waits on', () => {
   it('names an open pull request, opened before the time, once no run works the task', () => {
     const waiting = opened().leaveRun(RUN, NOW);
 
-    expect(waiting.pullRequestsAwaitedSince(LATER)).toEqual([URL_7]);
-    expect(waiting.pullRequestsAwaitedSince(NOW)).toEqual([]);
+    expect(waiting.pullRequestsAwaitedSince(LATER, LINE)).toEqual([URL_7]);
+    expect(waiting.pullRequestsAwaitedSince(NOW, LINE)).toEqual([]);
   });
 
   it('names none while a run works the task', () => {
-    expect(opened().pullRequestsAwaitedSince(LATER)).toEqual([]);
+    expect(opened().pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
+  });
+
+  it('names an open pull request of a task finished at the end of its line, and none once the task is completed', () => {
+    const finished = opened().finishHere(RUN, LINE, {
+      ...newNote,
+      voice: Voice.station(RUN),
+    });
+
+    expect(finished.finished).toBe(true);
+    expect(finished.pullRequestsAwaitedSince(LATER, LINE)).toEqual([URL_7]);
+
+    const completed = finished.moveTo(
+      LINE,
+      StationId.of('completed_1'),
+      TaskRank.of('m'),
+      newNote,
+      { mover: UserId.of('user_2') },
+    );
+
+    expect(completed.pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
   });
 
   it('names none once the pull request is closed', () => {
@@ -3677,6 +3697,6 @@ describe('the pull requests a task waits on', () => {
       .leaveRun(RUN, NOW)
       .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
 
-    expect(closed.pullRequestsAwaitedSince(LATER)).toEqual([]);
+    expect(closed.pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
   });
 });

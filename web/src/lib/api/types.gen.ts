@@ -10151,7 +10151,7 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'superseded' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */

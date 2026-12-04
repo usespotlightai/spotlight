@@ -246,6 +246,9 @@ export const pattern = pgTable(
     searchEndForCanary: boolean('search_end_for_canary')
       .notNull()
       .default(false),
+    // What the search compared on (the pattern's signal code, or 'success'), and the tasks of a usage pattern it saw; null where Spotlight did not keep them.
+    searchEndComparedOn: text('search_end_compared_on'),
+    searchEndSeenTasks: integer('search_end_seen_tasks'),
     // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),

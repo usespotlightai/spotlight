@@ -1,10 +1,17 @@
 import type { InboundDelivery } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export const INBOUND_DELIVERIES = Symbol('INBOUND_DELIVERIES');
 
 export interface InboundDeliveryRepository {
   add(delivery: InboundDelivery): Promise<boolean>;
+
+  // The ones of the ids that a delivery of the integration was received under.
+  receivedAmong(
+    integration: IntegrationKey,
+    ids: readonly string[],
+  ): Promise<ReadonlySet<string>>;
 
   claimCandidates(now: Date, max: number): Promise<readonly InboundDelivery[]>;
 

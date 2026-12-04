@@ -1442,9 +1442,12 @@ export class Task extends EventRecorder {
       .map((each) => each.url);
   }
 
-  // The open pull requests, opened before the time, that the task waits on with no run of its own. A merge or close that GitHub never reported leaves the task waiting on them, and its dependents with it.
-  pullRequestsAwaitedSince(before: Date): readonly PullRequestUrl[] {
-    if (this.running || this.finished) {
+  // The open pull requests, opened before the time, that the task waits on with no run of its own, finished at the end of its line or not, until it is completed. A merge or close that GitHub never reported leaves the task waiting on them, and its dependents with it.
+  pullRequestsAwaitedSince(
+    before: Date,
+    line: LineMap,
+  ): readonly PullRequestUrl[] {
+    if (this.running || this.completedOn(line)) {
       return [];
     }
 

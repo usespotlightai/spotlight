@@ -16,6 +16,16 @@ export class MissedGitHubDeliveries implements MissedDeliveriesPort {
       .map((each) => ({ id: each.guid, attempt: each.attemptId }));
   }
 
+  answered(): readonly MissedDelivery[] {
+    return this.github
+      .answered()
+      .map((each) => ({ id: each.guid, attempt: each.attemptId }));
+  }
+
+  confirmed(missed: MissedDelivery): void {
+    this.github.confirmed(missed.id);
+  }
+
   async read(missed: MissedDelivery): Promise<Delivered> {
     const { headers, body, raw } = await this.github.requestOf({
       guid: missed.id,

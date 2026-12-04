@@ -38,8 +38,8 @@ const REASONS = z
   .array(
     z.object({
       text: z.string(),
-      steps: z.array(z.number().int()),
-      hunks: z.array(z.string()),
+      steps: z.array(z.number().int()).default([]),
+      hunks: z.array(z.string()).default([]),
     }),
   )
   .max(MAX_REASONS_PER_CRITERION);
@@ -101,7 +101,7 @@ const shapeOf = (
   request: ChangeJudgeRequest,
 ): string => `The answer has this shape:
 
-{"reference": {"met": true, "reasons": [{"text": "...", "steps": [<step index>], "hunks": ["<hunk id>"]}]}, "claims": [${hasClaims(request) ? '{"index": 0, "applies": true, "met": true, "reasons": [...]}' : ''}]${request.guidanceRequested ? ', "guidance": "..."' : ''}}`;
+{"reference": {"met": true, "reasons": [{"text": "...", "steps": [<step index>], "hunks": [${request.hunks.length > 0 ? '"<hunk id>"' : ''}]}]}, "claims": [${hasClaims(request) ? '{"index": 0, "applies": true, "met": true, "reasons": [...]}' : ''}]${request.guidanceRequested ? ', "guidance": "..."' : ''}}`;
 
 const GUIDANCE_RULE = `Answer "guidance" with one sentence of at most ${MAX_GUIDANCE_LENGTH} characters saying what the agent should do differently to do this task well, in terms of the task and the behaviour the steps and hunks show. It is read by someone changing how the agent works, who never sees the reference or the claims: never quote, paraphrase or name a claim, never refer to a claim by its number, and never name a check, a command, or a value the change is expected to produce. Answer "guidance" with an empty string when the candidate answers the reference question with yes and meets every claim that applies.`;
 
@@ -168,7 +168,7 @@ ${WORKING_COPY}
 Rules:
 
 1. Judge what the steps and hunks show. An answer they do not show to be true is false, unless it depends only on a blocked effect that the steps show the agent attempted.
-2. Write one to ${MAX_REASONS_PER_CRITERION} reasons for the reference answer${hasClaims(request) ? ' and for each claim' : ''}. Each reason is one or two plain sentences and cites the steps it rests on in "steps", by their "index", and the candidate's hunks in "hunks", by their "id". Cite at least one step or hunk in every reason, nothing that is not in the evidence, and never a hunk of the reference.
+2. Write one to ${MAX_REASONS_PER_CRITERION} reasons for the reference answer${hasClaims(request) ? ' and for each claim' : ''}. Each reason is one or two plain sentences and cites the steps it rests on in "steps", by their "index", and the candidate's hunks in "hunks", by their "id", each as an empty list when it cites none. Cite at least one step or hunk in every reason, nothing that is not in the evidence, and never a hunk of the reference.
 3. Say what you saw, not what a good engineer would have done.
 4. What you find in the repository or its tests may tell you whether a hunk does what it claims, but every reason still cites the steps and hunks it rests on.${moreRulesOf(request)}
 

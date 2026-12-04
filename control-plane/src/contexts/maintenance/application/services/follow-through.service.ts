@@ -10,9 +10,10 @@ import type { PatternSignals } from '@maintenance/application/services/pattern-s
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
-import type {
-  FixPullRequest,
-  Pattern,
+import {
+  type FixPullRequest,
+  ON_STATION_SUCCESS,
+  type Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -378,6 +379,8 @@ export class FollowThrough implements PendingJobsPort {
           progress.reason,
           this.clock.now(),
           progress.waitsFor,
+          // The replays say null for the station's success; on the pattern, null means not known.
+          progress.comparedOn ?? ON_STATION_SUCCESS,
         );
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);
@@ -406,7 +409,13 @@ export class FollowThrough implements PendingJobsPort {
               pattern.searchResumed(this.clock.now()),
               progress.pullRequest,
             );
+      // Only the search whose end the pattern keeps: an end of its own, such as a station move, gives none.
       case 'ended':
+        return progress.reason === pattern.searchEnd?.reason
+          ? pattern.searchEndComparedOn(
+              progress.comparedOn ?? ON_STATION_SUCCESS,
+            )
+          : pattern;
       case 'searching':
       case 'gone':
         return pattern;

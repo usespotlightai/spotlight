@@ -1873,6 +1873,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       SourceDrifts,
+      CancelSearch,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -1893,6 +1894,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       drifts: SourceDrifts,
+      cancelling: CancelSearch,
     ) =>
       new StationChangeTests(
         lines,
@@ -1913,6 +1915,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         drifts,
+        cancelling,
       ),
   },
   {

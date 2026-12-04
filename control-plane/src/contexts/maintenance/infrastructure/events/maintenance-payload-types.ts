@@ -5,6 +5,7 @@ import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -25,6 +26,7 @@ export const MAINTENANCE_PAYLOAD_TYPES = [
   PatternChangeWorse,
   PatternReopened,
   PatternSearchEnded,
+  PatternSearchedAgain,
   PatternSettled,
   PatternSlotFreed,
   PatternSurfaced,

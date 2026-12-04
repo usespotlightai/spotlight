@@ -134,6 +134,7 @@ describe('the progress of a candidate asked of a station search', () => {
       ]),
     ).toMatchObject({
       state: 'ended',
+      comparedOn: null,
       end: {
         kind: 'inconclusive',
         compared: 1,
@@ -164,6 +165,7 @@ describe('the progress of a candidate asked of a station search', () => {
       ]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: {
         kind: 'declined',
         reason: 'no-candidate',
@@ -180,6 +182,7 @@ describe('the progress of a candidate asked of a station search', () => {
       ]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: {
         kind: 'declined',
         reason: 'no-held-out-gain',
@@ -192,6 +195,7 @@ describe('the progress of a candidate asked of a station search', () => {
   it('ended without a change when the search stopped short, and is still searching when it stopped for another reason', () => {
     expect(progressOf([aSearch({ stopReason: 'seed-failed' })])).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: { kind: 'stopped', reason: 'seed-failed' },
     });
     expect(progressOf([aSearch({ stopReason: 'ceiling-reached' })])).toEqual({
@@ -247,10 +251,12 @@ describe('the progress of a candidate asked of a station search', () => {
 
     expect(progressOf([aSearch(declined)])).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: { kind: 'unanswered' },
     });
     expect(progressOf([aSearch({ ...declined, answered: true })])).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: {
         kind: 'declined',
         reason: 'no-candidate',
@@ -260,12 +266,14 @@ describe('the progress of a candidate asked of a station search', () => {
     });
     expect(progressOf([aSearch({ ...declined, briefed: false })])).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: { kind: 'unbriefed', stopReason: 'stalled' },
     });
     expect(
       progressOf([aSearch({ asks: [NAME], stopReason: 'seed-failed' })]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: { kind: 'stopped', reason: 'seed-failed' },
     });
   });
@@ -280,6 +288,7 @@ describe('the progress of a candidate asked of a station search', () => {
 
     expect(progressOf([aSearch(inconclusive)])).toEqual({
       state: 'ended',
+      comparedOn: null,
       end: { kind: 'inconclusive', compared: 4, stopReason: 'ceiling-reached' },
     });
     expect(

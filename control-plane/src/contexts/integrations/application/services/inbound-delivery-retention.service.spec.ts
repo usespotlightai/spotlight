@@ -28,6 +28,7 @@ const doneAt = (at: Date): InboundDelivery =>
 const retentionOf = (deliveries: readonly InboundDelivery[]) => {
   const repository = {
     add: vi.fn(),
+    receivedAmong: vi.fn(async () => new Set<string>()),
     claimCandidates: vi.fn(),
     current: vi.fn(),
     addressedTo: vi.fn(async () => deliveries),

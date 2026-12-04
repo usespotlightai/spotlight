@@ -1,6 +1,7 @@
 import {
   type DueInput,
   dueVerdict,
+  schedulesCrowded,
   monthStartOf,
   nextMonthStartOf,
   requestRefusalOf,
@@ -50,6 +51,7 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
   alertPendingSince: null,
   now: NOW,
   busy: false,
+  crowded: false,
   pullRequestOpen: false,
   fitsMonth: true,
   ...over,
@@ -70,6 +72,27 @@ const set = (over: Partial<SetInput> = {}): SetInput => ({
 });
 
 describe('dueVerdict', () => {
+  it('waits while the team’s schedules run as many searches as they may at once, unless an alert is pending (DOP-34)', () => {
+    expect(dueVerdict(due({ crowded: true }))).toEqual({
+      kind: 'wait',
+      checkAfter: ago(-HOUR),
+    });
+    expect(
+      dueVerdict(due({ crowded: true, alertPendingSince: ago(HOUR) })),
+    ).toMatchObject({ kind: 'start', trigger: 'alert' });
+    expect(schedulesCrowded([{ trigger: 'schedule' }])).toBe(false);
+    expect(
+      schedulesCrowded([
+        { trigger: 'schedule' },
+        { trigger: 'request' },
+        { trigger: 'schedule' },
+      ]),
+    ).toBe(true);
+    expect(
+      schedulesCrowded([{ trigger: 'request' }, { trigger: 'alert' }]),
+    ).toBe(false);
+  });
+
   it('starts a station never searched, on schedule, with its policy', () => {
     expect(dueVerdict(due())).toEqual({
       kind: 'start',

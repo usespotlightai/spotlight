@@ -12,6 +12,8 @@ interface ClaimedRunDto {
   readonly spec: RunSpecShape;
   readonly extensions: JsonObject;
   readonly workingCopyKey: string | null;
+  /** The run restores the working copy of its key but may archive none for a later run. */
+  readonly restoreOnly: boolean;
 }
 
 export type ClaimedWorkDto =

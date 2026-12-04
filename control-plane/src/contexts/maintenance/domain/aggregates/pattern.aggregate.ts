@@ -5,6 +5,10 @@ import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import {
+  PatternSearchedAgain,
+  type SearchAgain,
+} from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import {
@@ -133,10 +137,16 @@ export interface PatternDismissal {
 // Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
 export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
 
+// What a search compared on when it ended with a verdict: the pattern's signal code, or the station's success. Null where Spotlight did not keep it, as for a change a person closed.
+export const ON_STATION_SUCCESS = 'success';
+
 export interface PatternSearchEnd {
   readonly at: Date;
   readonly reason: string;
   readonly waitsFor: SearchEndWaitsFor;
+  readonly comparedOn: string | null;
+  // The tasks a usage pattern was found on when the search ended.
+  readonly seenTasks: number | null;
 }
 
 // Spotlight asked for a station search for the pattern by itself, and the station refused it: when, and why. Kept while the pattern waits for the team.
@@ -957,8 +967,8 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides. A search stopped without one, and a station that refused, are asked again once a while passed.
-  searchesAutomatically(now: Date): boolean {
+  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides, unless afterVerdict (see searchAgainOf). A search stopped without one, and a station that refused, are asked again once a while passed.
+  searchesAutomatically(now: Date, afterVerdict = false): boolean {
     const refusal = this.searchRefusal;
     const end = this.searchEnd;
 
@@ -968,6 +978,7 @@ export class Pattern extends EventRecorder {
       // A search that found no replay can prove a fix leaves it to one that proposes a change for a canary; one stopped without a verdict, to another a day later.
       (end === null ||
         end.waitsFor === 'canary' ||
+        (end.waitsFor === 'team' && afterVerdict) ||
         (end.waitsFor === 'retry' &&
           now.getTime() - end.at.getTime() >= SEARCH_RESTARTED_AFTER_MS)) &&
       this.fixRevert === null &&
@@ -1502,7 +1513,12 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  filedToSearch(claimedAt: Date, now: Date): Pattern {
+  // Again: Spotlight searches again by itself, after a search ended with a verdict, and tells the team why.
+  filedToSearch(
+    claimedAt: Date,
+    now: Date,
+    again: SearchAgain | null = null,
+  ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting) {
@@ -1511,7 +1527,24 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.settledFiled(waiting, { kind: 'search' }, now);
+    const filed = this.settledFiled(waiting, { kind: 'search' }, now);
+
+    if (again && waiting.searchEnd !== null) {
+      filed.record(
+        new PatternSearchedAgain(
+          this.s.id,
+          this.s.workspaceId,
+          this.s.teamId,
+          this.s.lineId,
+          this.searchedStation,
+          again,
+          waiting.searchEnd.at,
+          now,
+        ),
+      );
+    }
+
+    return filed;
   }
 
   filed(route: PatternRoute, now: Date): Pattern {
@@ -1634,6 +1667,7 @@ export class Pattern extends EventRecorder {
     reason: string,
     now: Date,
     waitsFor: SearchEndWaitsFor = 'team',
+    comparedOn: string | null = null,
   ): Pattern {
     if (!this.awaitsConfigChange) {
       return this;
@@ -1648,7 +1682,13 @@ export class Pattern extends EventRecorder {
     const waiting = this.with({
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
     }).surfaced('endSearch', now, {
-      searchEnd: { at: now, reason, waitsFor },
+      searchEnd: {
+        at: now,
+        reason,
+        waitsFor,
+        comparedOn,
+        seenTasks: this.usageTasks,
+      },
     });
     waiting.record(
       new PatternSearchEnded(
@@ -1662,6 +1702,36 @@ export class Pattern extends EventRecorder {
       ),
     );
     return waiting;
+  }
+
+  // A search that ended before Spotlight kept what it compared on: from now on it is known, and a usage pattern's tasks count from here.
+  searchEndComparedOn(comparedOn: string): Pattern {
+    const { stage } = this.s;
+
+    if (
+      stage.kind !== 'surfaced' ||
+      stage.searchEnd === null ||
+      stage.searchEnd.comparedOn !== null
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        ...stage,
+        searchEnd: {
+          ...stage.searchEnd,
+          comparedOn,
+          seenTasks: stage.searchEnd.seenTasks ?? this.usageTasks,
+        },
+      },
+    });
+  }
+
+  private get usageTasks(): number | null {
+    const { evidence } = this.s;
+
+    return evidence.source === 'usage' ? evidence.finding.tasks : null;
   }
 
   // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.

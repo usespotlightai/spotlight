@@ -14,6 +14,15 @@ export const BUSY_RECHECK_MS = HOUR_MS;
 
 export const SET_RECHECK_MS = DAY_MS;
 
+// Searches a team's schedules run at once, so that the first calibrations of a new line take turns on a small host. A pattern's search takes a station from a scheduled one, so these never hold it back.
+const SCHEDULED_AT_ONCE = 2;
+
+export const schedulesCrowded = (
+  active: readonly { readonly trigger: SearchTrigger }[],
+): boolean =>
+  active.filter((each) => each.trigger === 'schedule').length >=
+  SCHEDULED_AT_ONCE;
+
 export type ScheduleVerdict =
   | {
       readonly kind: 'start';
@@ -91,6 +100,8 @@ export interface DueInput {
   readonly alertPendingSince: Date | null;
   readonly now: Date;
   readonly busy: boolean;
+  // The team's schedules already run as many searches as they may at once.
+  readonly crowded: boolean;
   readonly pullRequestOpen: boolean;
   // Whether a search at the policy's ceiling fits what is left of the line's month.
   readonly fitsMonth: boolean;
@@ -113,6 +124,9 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
 
   if (!alerted && periodEnd && now < periodEnd) {
     return { kind: 'wait', checkAfter: periodEnd };
+  }
+  if (!alerted && input.crowded) {
+    return { kind: 'wait', checkAfter: after(now, BUSY_RECHECK_MS) };
   }
 
   const cooldownEnd = cooldownFrom

@@ -78,7 +78,7 @@ func newArchiver(
 }
 
 func (a *archiver) keep() kept {
-	return kept{archive: a.current, baseline: a.baseline, leftOut: a.leftOut, archives: a.restoresWorkspace(), moving: a.moving}
+	return kept{archive: a.current, baseline: a.baseline, leftOut: a.leftOut, archives: a.archivesWorkspace(), moving: a.moving}
 }
 
 func (a *archiver) carry(from kept) {
@@ -97,6 +97,10 @@ func (a *archiver) replays() bool {
 
 func (a *archiver) restoresWorkspace() bool {
 	return !a.replays() && !searches(a.run) && a.run.Spec.Resume.Key != ""
+}
+
+func (a *archiver) archivesWorkspace() bool {
+	return a.restoresWorkspace() && !a.run.Spec.Resume.RestoreOnly
 }
 
 func (a *archiver) restore(ctx context.Context) error {
@@ -248,7 +252,7 @@ func (a *archiver) recordBaseline() {
 }
 
 func (a *archiver) archive(ctx context.Context) bool {
-	if !a.restoresWorkspace() {
+	if !a.archivesWorkspace() {
 		return false
 	}
 	if _, lost := a.lease.lost(); lost {
@@ -284,7 +288,7 @@ type heldArchive struct {
 }
 
 func (a *archiver) holdForArchive(ctx context.Context, sandbox ArchivingSandbox) *heldArchive {
-	if sandbox == nil || !a.restoresWorkspace() {
+	if sandbox == nil || !a.archivesWorkspace() {
 		return nil
 	}
 

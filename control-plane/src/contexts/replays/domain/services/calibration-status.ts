@@ -105,13 +105,22 @@ const warningOf = (
 };
 
 // Without a reading for the config, the search's own seed measures one, once;
-// while another replay measures, the search waits for it.
+// while another replay measures, the search waits for it. A reading of too few
+// tasks is measured again by the seed once the set grew past the one it read
+// and has enough tasks (remeasures).
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
+  remeasures = false,
 ): CalibrationGate => {
-  if (status.kind === 'tracks-live') {
+  if (
+    status.kind === 'tracks-live' ||
+    (status.kind === 'too-few' &&
+      remeasures &&
+      !status.measuring &&
+      tasks >= standard.minTasks)
+  ) {
     return { kind: 'go', warning: null };
   }
 

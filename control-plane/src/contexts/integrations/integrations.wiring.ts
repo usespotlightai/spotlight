@@ -838,12 +838,18 @@ export const INTEGRATIONS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: RecoverMissedDeliveries,
-    inject: [MISSED_DELIVERIES, AcceptDeliveryHandler, LOGGER],
+    inject: [
+      MISSED_DELIVERIES,
+      INBOUND_DELIVERIES,
+      AcceptDeliveryHandler,
+      LOGGER,
+    ],
     useFactory: (
       deliveries: MissedDeliveriesPort,
+      received: InboundDeliveryRepository,
       accepting: AcceptDeliveryHandler,
       logger: LoggerPort,
-    ) => new RecoverMissedDeliveries(deliveries, accepting, logger),
+    ) => new RecoverMissedDeliveries(deliveries, received, accepting, logger),
   },
 
   {
