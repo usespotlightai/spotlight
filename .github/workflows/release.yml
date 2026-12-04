@@ -2,9 +2,8 @@ name: release
 
 # release-please keeps a release pull request open on develop. Merging it tags
 # the release and creates it as a draft. Once CI passes on that commit, this
-# starts Build Images in usespotlightai/infrastructure, which builds the images
-# with the tag as their version, uploads the spotlight binaries to the draft
-# and publishes it. Before that starts, this builds, signs and notarizes the
+# starts Build Images, which builds the images with the tag as their version,
+# uploads the spotlight binaries to the draft and publishes it. Before that starts, this builds, signs and notarizes the
 # macOS app and uploads it, with the update feed the app reads, to the draft.
 
 on:
@@ -58,30 +57,23 @@ jobs:
     name: start the image build
     needs: [release-please, ci-passed, desktop]
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
     steps:
-      - name: Generate an infrastructure repository token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.INFRA_APP_ID }}
-          private-key: ${{ secrets.INFRA_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: infrastructure
-
       - name: Start Build Images
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.release-please.outputs.tag }}
         run: |
           gh workflow run build-images.yml \
-            --repo "${{ github.repository_owner }}/infrastructure" \
-            --ref main \
+            --repo "${{ github.repository }}" \
+            --ref develop \
             -f ref="${TAG}"
 
           {
             echo "### ${TAG}"
             echo
-            echo "Requested an image build in ${{ github.repository_owner }}/infrastructure."
+            echo "Requested an image build."
           } >> "${GITHUB_STEP_SUMMARY}"
 
   desktop:

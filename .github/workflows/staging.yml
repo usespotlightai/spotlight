@@ -1,8 +1,8 @@
 name: staging
 
 # Each push to develop goes to staging. Once CI passes on the commit, this
-# starts Build Images in usespotlightai/infrastructure, which builds the images
-# and then deploys them to staging. A newer push replaces a push that still
+# starts Build Images, which builds the images and then deploys them to
+# staging. A newer push replaces a push that still
 # waits for CI.
 #
 # When desktop/ changed since the last canary app, this also builds, signs and
@@ -41,31 +41,24 @@ jobs:
     name: start the image build and the staging deploy
     needs: ci-passed
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
     steps:
-      - name: Generate an infrastructure repository token
-        id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.INFRA_APP_ID }}
-          private-key: ${{ secrets.INFRA_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: infrastructure
-
       - name: Start Build Images
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
           gh workflow run build-images.yml \
-            --repo "${{ github.repository_owner }}/infrastructure" \
-            --ref main \
+            --repo "${{ github.repository }}" \
+            --ref develop \
             -f ref="${SHA}" \
             -f deploy_to_staging=true
 
           {
             echo "### ${SHA:0:12}"
             echo
-            echo "Requested an image build and a staging deploy in ${{ github.repository_owner }}/infrastructure."
+            echo "Requested an image build and a staging deploy."
           } >> "${GITHUB_STEP_SUMMARY}"
 
   desktop-changed:
