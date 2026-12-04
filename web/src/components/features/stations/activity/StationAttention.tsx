@@ -9,6 +9,7 @@ import { ImproveStationLink } from '@/components/features/stations/ImproveStatio
 import { TabSection } from '@/components/features/stations/TabSection';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
 import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
+import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { signalPrompt, worthImprovingNote } from '@/lib/insights';
 import { failed } from '@/lib/query';
@@ -38,6 +39,9 @@ export function StationAttention({
   const [retrying, setRetrying] = useState(false);
   const maintenance = useLineMaintenance(at.teamId, line.id);
   const running = useStationRunningReplays(at.teamId, line.id, station.id);
+  const searchability = useStationSearchability(at.teamId, station.id);
+  const unsearchable =
+    !failed(searchability) && searchability.data?.searchable !== true;
   const targetStation = {
     lineId: line.id,
     lineKey: line.key,
@@ -74,7 +78,10 @@ export function StationAttention({
         teamId={at.teamId}
         stationId={station.id}
         period={compared}
-        othersOpen={notKnownHealthy(maintenance.data, running.data, station.id)}
+        othersOpen={
+          unsearchable ||
+          notKnownHealthy(maintenance.data, running.data, station.id)
+        }
         action={
           <ImproveStationLink
             slug={at.slug}

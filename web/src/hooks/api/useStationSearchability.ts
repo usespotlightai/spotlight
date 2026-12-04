@@ -4,7 +4,9 @@ import {
   readStationSearchability,
   type StationSearchabilityResponseDto,
 } from '@/lib/api';
+import { notFound } from '@/lib/error';
 import { nonEmpty } from '@/lib/non-empty';
+import { retryQuery } from '@/lib/query-retry';
 import { required } from '@/lib/required';
 
 const searchabilityKeys = {
@@ -19,6 +21,7 @@ export function useStationSearchability(
   return useQuery({
     queryKey: searchabilityKeys.ofStation(teamId, stationId),
     enabled: nonEmpty(teamId) && nonEmpty(stationId),
+    retry: (failures, error) => !notFound(error) && retryQuery(failures, error),
     queryFn: async () => {
       const { data } = await readStationSearchability({
         path: { teamId: required(teamId), stationId: required(stationId) },

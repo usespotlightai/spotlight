@@ -253,11 +253,16 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   }),
 }));
 
-const searchReasons = vi.fn<() => unknown[]>();
+const searchReasons =
+  vi.fn<() => { kind: string; blocking: boolean; says: string }[]>();
 
 vi.mock('@/hooks/api/useStationSearchability', () => ({
   useStationSearchability: () => ({
-    data: { searchable: true, calibration: null, reasons: searchReasons() },
+    data: {
+      searchable: !searchReasons().some((each) => each.blocking),
+      calibration: null,
+      reasons: searchReasons(),
+    },
     isPending: false,
     errorUpdateCount: 0,
     isFetching: false,
@@ -913,9 +918,26 @@ describe('Station', () => {
 
       renderAt('station_2');
 
-      expect(
-        within(sectionTitled('What needs attention')).getByText(says),
-      ).toBeInTheDocument();
+      const attention = sectionTitled('What needs attention');
+      expect(within(attention).getByText(says)).toBeInTheDocument();
+      expect(attention).toHaveTextContent('No signal got worse');
+      expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('still calls a station healthy when it only lacks a judge', () => {
+      searchReasons.mockReturnValue([
+        {
+          kind: 'no-judge',
+          blocking: false,
+          says: 'Searches tell less apart: the station has no judge — add a judge block with claims that a good run at this station makes true.',
+        },
+      ]);
+
+      renderAt('station_2');
+
+      expect(sectionTitled('What needs attention')).toHaveTextContent(
+        'All signals are healthy',
+      );
     });
 
     it('shows an open pattern about the station, linked, and does not call it healthy', () => {
