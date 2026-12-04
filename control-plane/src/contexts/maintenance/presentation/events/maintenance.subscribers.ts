@@ -14,6 +14,7 @@ import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-ju
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -436,6 +437,11 @@ export const maintenanceSubscribers = (
     'maintenance.notify-ended-pattern-search',
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
+  ),
+  subscribing<PatternSearchedAgain>(
+    'maintenance.notify-pattern-searched-again',
+    ['pattern.searched-again'],
+    (event) => reactions.onSearchedAgain(event),
   ),
   subscribing<PatternSearchEnded>(
     'maintenance.withdraw-left-pattern-search',

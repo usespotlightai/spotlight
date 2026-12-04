@@ -1,3 +1,4 @@
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
@@ -22,6 +23,17 @@ export interface SearchEndNotice {
   // The station the search tried to change, when the line still has it.
   readonly stationName: string | null;
   readonly reason: string;
+  readonly at: Date;
+}
+
+// Spotlight searches a pattern again by itself after its last search ended with a verdict, and why.
+export interface SearchedAgainNotice {
+  readonly patternId: PatternId;
+  readonly workspaceId: WorkspaceId;
+  readonly teamId: TeamId;
+  readonly stationName: string | null;
+  readonly why: SearchAgain;
+  readonly endedAt: Date;
   readonly at: Date;
 }
 
@@ -52,6 +64,7 @@ export interface RevertSuggestion {
 export interface PatternNoticesPort {
   surfaced(notice: PatternNotice): Promise<void>;
   searchEnded(notice: SearchEndNotice): Promise<void>;
+  searchedAgain(notice: SearchedAgainNotice): Promise<void>;
   fixReverted(notice: FixRevertNotice): Promise<void>;
   revertSuggested(notice: RevertSuggestion): Promise<void>;
   settled(patternId: PatternId, teamId: TeamId): Promise<void>;

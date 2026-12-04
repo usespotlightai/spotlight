@@ -187,6 +187,20 @@ const requestedAt = async (stationId: string) => {
   return latest;
 };
 
+// A search a person asked for at Polish, whose seed is the live config.
+const personsSearch = async (name: string) => {
+  await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
+  await freshRequests(POLISH);
+  expect(
+    await tested(await improving(POLISH), {
+      ...(await polishChange(name)),
+      mode: 'search',
+    }),
+  ).toMatchObject({ started: true });
+
+  return requestedAt(POLISH);
+};
+
 const noticesTo = async (searchId: string) =>
   db
     .select()
@@ -549,10 +563,8 @@ describe('the improve-station chat testing its change', () => {
     await turnedOff(last.id);
   }, 300_000);
 
-  it('keeps a station pattern waiting while a search of the station runs, since a pattern search starts afresh on its own tasks', async () => {
-    await freshRequests(POLISH);
-
-    const running = await startSearch({ iterations: 2, ceiling: 60 }, POLISH);
+  it('keeps a station pattern waiting while a search a person asked for runs at the station, since a pattern search starts afresh on its own tasks', async () => {
+    const running = await personsSearch('person-first');
     const waiting = await surfacedStationPattern(POLISH);
 
     await expect(
@@ -669,13 +681,10 @@ describe('the improve-station chat testing its change', () => {
     await searchingByItself();
 
     try {
-      await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
-      await freshRequests(POLISH);
-      const running = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+      const running = await personsSearch('person-running');
 
       await drained(() => ({ score: 2, cost: 0.1 }));
-      expect(await replayEnded(running.seedReplayId)).toBe('finished');
-      await leasedSearchRun(running.id, 1);
+      expect(await replayEnded(running.seedReplay.replayId)).toBe('finished');
 
       const pattern = await surfacedStationPattern(POLISH);
 
@@ -696,6 +705,50 @@ describe('the improve-station chat testing its change', () => {
       });
 
       await turnedOff(running.id);
+    } finally {
+      await searchingByItself(false);
+    }
+  }, 300_000);
+
+  it('gives the station to a pattern’s search from a scheduled search once that one measured its calibration, stopping it as superseded (DOP-34)', async () => {
+    await searchingByItself();
+
+    try {
+      await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
+      await freshRequests(POLISH);
+      const scheduled = await startSearch(
+        { iterations: 1, ceiling: 60 },
+        POLISH,
+      );
+
+      await drained(() => ({ score: 2, cost: 0.1 }));
+      expect(await replayEnded(scheduled.seedReplayId)).toBe('finished');
+      await leasedSearchRun(scheduled.id, 1);
+
+      const pattern = await surfacedStationPattern(POLISH);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      expect(await searchRow(scheduled.id)).toMatchObject({
+        state: 'stopped',
+        stopReason: 'superseded',
+      });
+
+      const search = await requestedAt(POLISH);
+
+      expect(search.asks).toEqual([
+        expect.objectContaining({ name: `pattern-${pattern.value}` }),
+      ]);
+      expect(
+        firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        ),
+      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
+
+      await turnedOff(search.id);
     } finally {
       await searchingByItself(false);
     }

@@ -1,5 +1,6 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
+import { searchAgainOf } from '@maintenance/domain/services/search-again';
 import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
@@ -74,7 +75,8 @@ export const filedNext = (
     canary: filing.searches && searchSlotFree(patterns, filing, now, true),
   };
   const searched = (pattern: Pattern): boolean =>
-    pattern.searchesAutomatically(now) &&
+    (pattern.searchesAutomatically(now) ||
+      searchAgainOf(pattern, now) !== null) &&
     searches[proposesForCanary(pattern) ? 'canary' : 'replay'];
   const lastForCanary = (pattern: Pattern): number =>
     pattern.filesTo === 'search' && proposesForCanary(pattern) ? 1 : 0;

@@ -1912,6 +1912,28 @@ export class Search extends EventRecorder {
     return stopped;
   }
 
+  // A scheduled search no person asked anything of gives the station to a pattern's search: at once, or once its seed measured the calibration it was started for, which the pattern's search then uses.
+  get givesWayToPattern(): 'now' | 'once-calibrated' | null {
+    const { trigger, calibrates, seed, asks } = this.state;
+
+    if (
+      trigger !== 'schedule' ||
+      !isStillSearching(this.state.stage.kind) ||
+      this.requested.length > 0 ||
+      asks.length > 0
+    ) {
+      return null;
+    }
+
+    return calibrates && !seed.replay.hasEnded ? 'once-calibrated' : 'now';
+  }
+
+  supersededByPattern(at: Date): Search {
+    return this.givesWayToPattern === 'now'
+      ? this.cutShort('superseded', at)
+      : this;
+  }
+
   // The candidates and asks of these names are no longer wanted. A search started only for them stops; one that searches for more goes on.
   withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
     const asked = [...this.requested, ...this.state.asks];
@@ -2239,9 +2261,7 @@ export class Search extends EventRecorder {
         ? { ...end, kind: SEARCH_LIFECYCLE.next(event, kind), pick: null }
         : { ...end, kind: SEARCH_LIFECYCLE.next(event, kind) };
     const runToCancel = this.activeRun;
-    const stopping = this.replays
-      .filter((each) => !each.hasEnded)
-      .map((each) => each.replayId);
+    const stopping = this.unendedReplays;
     const ended = this.with({ stage });
 
     ended.record(

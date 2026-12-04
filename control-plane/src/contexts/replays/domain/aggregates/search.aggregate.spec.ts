@@ -50,6 +50,7 @@ import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import { ATTEMPTS_PER_PROPOSAL } from '@replays/domain/value-objects/search-iteration.vo';
 import type { SearchObjective } from '@replays/domain/value-objects/search-objective';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
+import { isWithoutAVerdict } from '@replays/domain/value-objects/search-stop-reason';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
@@ -1783,6 +1784,57 @@ describe('Search', () => {
       expect(instanceOf(SearchEnded, stopped.pullEvents()[0]).stopping).toEqual(
         [SEED],
       );
+    });
+
+    it('gives the station to a pattern’s search once its seed measured the calibration it was started for, and only when it is scheduled and no one asked it anything (DOP-34)', () => {
+      const calibrating = aSearch({ calibrates: true });
+
+      expect(calibrating.givesWayToPattern).toBe('once-calibrated');
+      expect(calibrating.supersededByPattern(NOW)).toBe(calibrating);
+      expect(aSearch().givesWayToPattern).toBe('now');
+      expect(aSearch({ requestedBy: 'user_asking' }).givesWayToPattern).toBe(
+        null,
+      );
+
+      const calibrated = searching(aSearch({ calibrates: true }));
+
+      expect(calibrated.givesWayToPattern).toBe('now');
+
+      const asked = calibrated.ask(
+        SearchAsk.of({
+          id: CandidateId.of('ask_changelog'),
+          name: CandidateName.searched('changelog'),
+          hypothesis: Hypothesis.of('The agents keep skipping the CHANGELOG.'),
+          requestedBy: UserId.of('user_asking'),
+          from: calibrated.askIteration,
+        }),
+      );
+
+      expect(asked.givesWayToPattern).toBe(null);
+    });
+
+    it('stops without a verdict when a pattern’s search takes the station, cancelling its run and replays (DOP-34)', () => {
+      const search = proposing(searching(aSearch({ calibrates: true })), 1, [
+        'one',
+      ]);
+
+      search.pullEvents();
+
+      const superseded = search.supersededByPattern(later(5));
+
+      expect(superseded.stopReason).toBe('superseded');
+      expect(isWithoutAVerdict('superseded')).toBe(true);
+      expect(superseded.givesWayToPattern).toBe(null);
+      expect(superseded.pullEvents()).toEqual([
+        new SearchEnded(
+          SEARCH_ID,
+          superseded.workspaceId,
+          'stopped',
+          'superseded',
+          run(1),
+          [ReplayId.of('replay_one')],
+        ),
+      ]);
     });
 
     it('changes nothing once it ended', () => {

@@ -141,6 +141,8 @@ const inconclusiveOn = (compared: number): string =>
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
   requested: 'Someone stopped the search before it ended.',
+  superseded:
+    'A pattern’s search took the station from this scheduled search, once any calibration it was started for was measured. The next scheduled search runs on the station’s schedule.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
   'pattern-unmeasured':

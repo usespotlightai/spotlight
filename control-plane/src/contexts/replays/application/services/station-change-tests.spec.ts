@@ -2,6 +2,7 @@ import type {
   StationChangeTestOutcome,
   StationChangeTestRequest,
 } from '@replays/application/contracts/station-change-tests.contract';
+import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import {
   FakeSuppliers,
@@ -162,6 +163,12 @@ const tests = () => {
     clock,
     TRANSACTION,
     { of: async () => drift },
+    new CancelSearch(
+      memory.replayRepository,
+      suppliers.dispatch,
+      clock,
+      TRANSACTION,
+    ),
   );
 };
 
@@ -831,6 +838,103 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
     expect(await forCanary()).toMatchObject({ outcome: 'started' });
+  });
+
+  describe('a scheduled search at the station (DOP-34)', () => {
+    const canaryAsk = {
+      mode: 'search' as const,
+      name: 'pattern-unused-skill',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'The skill review is never used',
+        gate: 'no',
+        proof: 'canary',
+        tasks: [],
+        runs: [],
+      }),
+    };
+    const scheduled = (seeded: boolean): Search => {
+      const search = aSearch({
+        id: 'search_scheduled',
+        set: aSet(10),
+        calibrates: true,
+      });
+
+      if (!seeded) {
+        return search;
+      }
+
+      const searching = search.recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'finished',
+        { spent: Money.of(1, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      );
+
+      searching.pullEvents();
+
+      return searching;
+    };
+
+    it('keeps a pattern’s search waiting while its seed measures the calibration', async () => {
+      await memory.searchRepository.add(scheduled(false));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.current)).toEqual(['seeding']);
+    });
+
+    it('gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ outcome: 'started' });
+
+      const [superseded, started] = searches();
+
+      expect(superseded.stopReason).toBe('superseded');
+      expect(suppliers.dispatch.cancelledSearchRuns).toEqual(['search_run_1']);
+      expect(started.isActive).toBe(true);
+      expect(started.asks.map((each) => each.name.value)).toEqual([
+        'pattern-unused-skill',
+      ]);
+    });
+
+    it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      suppliers.dispatch.invalidAgent = {
+        field: 'harness',
+        reason: 'is unknown',
+      };
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'no-agent',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when the pattern’s search is refused before it would start', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      drift = {
+        kind: 'drifted',
+        repository: 'acme/platform',
+        path: 'teams/core/delivery.tf',
+        fields: ['prompt'],
+      };
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ code: 'source-drifted' });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
   });
 
   it('ignores the cooldown of the station', async () => {

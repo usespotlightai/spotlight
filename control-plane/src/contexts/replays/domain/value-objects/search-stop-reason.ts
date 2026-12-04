@@ -9,6 +9,7 @@ export const SEARCH_STOP_REASONS = [
   'replay-uncalibrated',
   'not-replay-provable',
   'pattern-unmeasured',
+  'superseded',
   'requested',
 ] as const;
 
@@ -29,9 +30,10 @@ export const isCutShort = (
 ): reason is SearchCutShort =>
   !(RAN_ITS_COURSE as readonly SearchStopReason[]).includes(reason);
 
-// Stopped before it could say anything of what it was asked: by a person, by turning searches off, or because its seed could not be measured.
+// Stopped before it could say anything of what it was asked: by a person, by turning searches off, for a pattern's search, or because its seed could not be measured.
 const WITHOUT_A_VERDICT = [
   'requested',
+  'superseded',
   'turned-off',
   'seed-failed',
   'replay-uncalibrated',

@@ -275,6 +275,7 @@ describe('where a station search request is', () => {
       ]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       reason:
         'Spotlight did not replay the candidate: the search reached its ceiling first.',
       waitsFor: 'team',
@@ -291,12 +292,14 @@ describe('where a station search request is', () => {
       ]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       reason:
         'No candidate did better than the live config on the held-out tasks.',
       waitsFor: 'team',
     });
     expect(await progressOf([aSearch({ stopReason: 'seed-failed' })])).toEqual({
       state: 'ended',
+      comparedOn: null,
       reason:
         'The replay of the live config failed. That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.',
       waitsFor: 'retry',
@@ -325,6 +328,7 @@ describe('where a station search request is', () => {
       await progressOf([aSearch({ stopReason: 'not-replay-provable', aim })]),
     ).toEqual({
       state: 'ended',
+      comparedOn: 'code',
       reason:
         'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 2 of 40 replays of the other tasks. It hits runs at random rather than recurring on its own tasks, so it waits for a canary on live tasks.',
       waitsFor: 'canary',
@@ -350,6 +354,7 @@ describe('where a station search request is', () => {
       await progressOf([aSearch({ stopReason: 'pattern-unmeasured', aim })]),
     ).toEqual({
       state: 'ended',
+      comparedOn: 'code',
       reason:
         'The search could not tell whether a replay can prove a fix for this pattern. No replay of the live config on the pattern’s tasks could be scored on its signal; it scored 12 replays of other tasks. Spotlight asks for another search after a day.',
       waitsFor: 'retry',
@@ -369,6 +374,7 @@ describe('where a station search request is', () => {
       await progressOf([aSearch({ ...declined, asking: { briefed: true } })]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       reason:
         'The search agent proposed no change to the config after it was asked, so Spotlight replayed nothing for it.',
       waitsFor: 'team',
@@ -377,6 +383,7 @@ describe('where a station search request is', () => {
       await progressOf([aSearch({ ...declined, asking: { briefed: false } })]),
     ).toEqual({
       state: 'ended',
+      comparedOn: null,
       reason:
         'The search agent never took it up: the search reached its ceiling first.',
       waitsFor: 'team',

@@ -206,6 +206,7 @@ describe('the routes of a pattern', () => {
             state: 'ended',
             reason: 'The station is no longer on the line.',
             waitsFor: 'team',
+            comparedOn: null,
           };
         },
       }),
@@ -223,6 +224,7 @@ describe('the routes of a pattern', () => {
       state: 'ended',
       reason: 'The station is no longer on the line.',
       waitsFor: 'team',
+      comparedOn: null,
     });
     expect(asked).toEqual([
       {

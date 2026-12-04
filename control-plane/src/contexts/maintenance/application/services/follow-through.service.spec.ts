@@ -163,7 +163,12 @@ describe('following maintenance through', () => {
       [ended, running],
       (ask) =>
         ask.patternId.equals(ended.id)
-          ? { state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }
+          ? {
+              state: 'ended',
+              reason: ENDED_BECAUSE,
+              waitsFor: 'team',
+              comparedOn: null,
+            }
           : { state: 'searching' },
       saved,
     );
@@ -207,6 +212,7 @@ describe('following maintenance through', () => {
           state: 'ended',
           reason: ENDED_BECAUSE,
           waitsFor: 'team',
+          comparedOn: null,
         }),
       }),
       partial<StationConfigChecks>({}),
@@ -252,7 +258,12 @@ describe('following maintenance through', () => {
         aSearchedPattern('pattern_stuck', FIXED_AT),
         aFixingPattern('pattern_task', FIXED_AT),
       ],
-      () => ({ state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }),
+      () => ({
+        state: 'ended',
+        reason: ENDED_BECAUSE,
+        waitsFor: 'team',
+        comparedOn: null,
+      }),
       saved,
     );
 
@@ -277,6 +288,7 @@ describe('following maintenance through', () => {
         state: 'ended',
         reason: ENDED_BECAUSE,
         waitsFor: 'team',
+        comparedOn: null,
       },
     };
     const saved: Pattern[] = [];
@@ -293,8 +305,40 @@ describe('following maintenance through', () => {
     ).toEqual([
       ['pattern_waiting', 'fixing', 'search'],
       ['pattern_picked', 'fixing', 'search'],
+      ['pattern_ended', 'surfaced', undefined],
     ]);
     expect(saved[1]?.searchEnd).toBeNull();
+  });
+
+  it('keeps what an ended search compared on, once, for a search that ended before Spotlight kept it (DOP-33)', async () => {
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      [
+        aSearchedPattern('pattern_ended', FIXED_AT).searchEnded(
+          ENDED_BECAUSE,
+          FIXED_AT,
+        ),
+        aSearchedPattern('pattern_known', FIXED_AT).searchEnded(
+          ENDED_BECAUSE,
+          FIXED_AT,
+          'team',
+          '{"mode":"judged-claim"}',
+        ),
+      ],
+      () => ({
+        state: 'ended',
+        reason: ENDED_BECAUSE,
+        waitsFor: 'team',
+        comparedOn: null,
+      }),
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(
+      saved.map((each) => [each.id.value, each.searchEnd?.comparedOn]),
+    ).toEqual([['pattern_ended', 'success']]);
   });
 
   it('takes up the merge of a config pull request its ended search opened after all (DOP-21)', async () => {

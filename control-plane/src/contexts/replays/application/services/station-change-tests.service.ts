@@ -14,6 +14,7 @@ import {
   type RefusalDetail,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
+import type { CancelSearch } from '@replays/application/services/cancel-search.service';
 import type {
   CheckSearchReadiness,
   SearchReadiness,
@@ -31,8 +32,12 @@ import type {
   ValidatedCandidate,
 } from '@replays/application/services/station-configs.service';
 import { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
-import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
+import type {
+  ReplayedStation,
+  ReplaySet,
+} from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchCandidateNameTakenError } from '@replays/domain/exceptions/search-candidate-name-taken.error';
@@ -142,6 +147,7 @@ export class StationChangeTests {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly drifts: StationSourceDrifts,
+    private readonly cancelling: CancelSearch,
   ) {}
 
   async request(
@@ -168,8 +174,12 @@ export class StationChangeTests {
     }
 
     const active = await this.searches.activeAtStation(stationId);
+    const givesWay = request.pattern ? active?.givesWayToPattern : null;
 
-    if (active) {
+    if (givesWay === 'once-calibrated') {
+      return this.refused('calibrating');
+    }
+    if (active && givesWay !== 'now') {
       return this.joinedOrEarlier(active, request, station, live.search);
     }
 
@@ -180,8 +190,14 @@ export class StationChangeTests {
     }
 
     return 'ask' in checked
-      ? this.started(request, live, station, { ask: checked.ask })
-      : this.started(request, live, station, { proposal: checked.proposal });
+      ? this.started(request, live, station, { ask: checked.ask }, active)
+      : this.started(
+          request,
+          live,
+          station,
+          { proposal: checked.proposal },
+          active,
+        );
   }
 
   private async joinedOrEarlier(
@@ -223,6 +239,8 @@ export class StationChangeTests {
     live: LiveConfig,
     station: StationView,
     opening: { readonly proposal: Proposal } | { readonly ask: Ask },
+    // A scheduled search that gives the station to this pattern's search.
+    givingWay: Search | null = null,
   ): Promise<StationChangeTestOutcome> {
     const stationId = request.stationId;
     const schedule = await this.schedules.ofStation(stationId);
@@ -273,6 +291,20 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
+    const readyFor = () =>
+      this.readyFor({ set, schedule, policy, live, request, aim });
+
+    if (givingWay) {
+      // Checked on the set as it is, so that a search that would be refused never stops the scheduled one.
+      const before = await readyFor();
+
+      if ('outcome' in before) {
+        return before.outcome;
+      }
+      if (!(await this.superseded(givingWay))) {
+        return this.refused('search-running');
+      }
+    }
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
     await this.refreshing.refreshBefore(
@@ -280,31 +312,13 @@ export class StationChangeTests {
       aim && !aim.provesOnCanary ? aim.tasks : [],
     );
 
-    const ready = await this.readiness.check({
-      set,
-      schedule,
-      policy,
-      stationAgent: live.agent,
-      // One agent iteration proposes the change a canary tries.
-      iterations: aim?.provesOnCanary ? 1 : policy.iterations,
-      agentless: request.mode === 'test',
-      aim,
-    });
+    const checked = await readyFor();
 
-    if (ready.kind === 'skip') {
-      return this.refused(ready.reason, ready);
+    if ('outcome' in checked) {
+      return checked.outcome;
     }
 
-    // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
-    const patternRefusal =
-      aim && !aim.provesOnCanary
-        ? await this.patternRefusalOf(aim, ready)
-        : null;
-
-    if (patternRefusal) {
-      return patternRefusal;
-    }
-
+    const { ready } = checked;
     const candidate =
       'proposal' in opening
         ? this.candidateOf(ready.id, ready.set.station, opening.proposal, 1)
@@ -341,6 +355,30 @@ export class StationChangeTests {
     } catch (error) {
       return this.afterFailedStart(error, request, station, policy);
     }
+  }
+
+  // Its replays stop here rather than after the event, so that the set can take the pattern's tasks in before the pattern's search starts.
+  private async superseded(seen: Search): Promise<boolean> {
+    const stopped = await this.transaction.inTransaction(async () => {
+      const search = await this.searches.locked(seen.id);
+
+      if (search?.givesWayToPattern !== 'now') {
+        return null;
+      }
+
+      await this.searches.save(search.supersededByPattern(this.clock.now()));
+
+      return search;
+    });
+
+    if (stopped) {
+      await this.cancelling.cancelled(
+        stopped.activeRun,
+        stopped.unendedReplays,
+      );
+    }
+
+    return stopped !== null;
   }
 
   private async afterFailedStart(
@@ -736,6 +774,42 @@ export class StationChangeTests {
   }
 
   // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
+  private async readyFor(input: {
+    readonly set: ReplaySet;
+    readonly schedule: StationSearchSchedule;
+    readonly policy: SearchPolicy;
+    readonly live: LiveConfig;
+    readonly request: StationChangeTestRequest;
+    readonly aim: PatternAim | null;
+  }): Promise<
+    | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
+    | { readonly outcome: StationChangeTestOutcome }
+  > {
+    const { aim } = input;
+    const ready = await this.readiness.check({
+      set: input.set,
+      schedule: input.schedule,
+      policy: input.policy,
+      stationAgent: input.live.agent,
+      // One agent iteration proposes the change a canary tries.
+      iterations: aim?.provesOnCanary ? 1 : input.policy.iterations,
+      agentless: input.request.mode === 'test',
+      aim,
+    });
+
+    if (ready.kind === 'skip') {
+      return { outcome: this.refused(ready.reason, ready) };
+    }
+
+    // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
+    const patternRefusal =
+      aim && !aim.provesOnCanary
+        ? await this.patternRefusalOf(aim, ready)
+        : null;
+
+    return patternRefusal ? { outcome: patternRefusal } : { ready };
+  }
+
   private async patternRefusalOf(
     aim: PatternAim,
     ready: Extract<SearchReadiness, { kind: 'go' }>,
