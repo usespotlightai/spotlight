@@ -494,4 +494,9 @@ body.resizing {
 :root {
   --sidebar-hover: color-mix(in oklab, var(--border) 50%, transparent);
   --sidebar-selected: var(--border);
+  --window-buttons-inset: 0px;
+}
+
+html[data-desktop='mac'] {
+  --window-buttons-inset: 5.75rem;
 }
