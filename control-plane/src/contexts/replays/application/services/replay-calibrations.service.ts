@@ -181,6 +181,20 @@ export class ReplayCalibrations {
     });
   }
 
+  // The set grew past the one whose replay read too few tasks, so a search's seed measures it again.
+  async remeasures(
+    set: ReplaySet,
+    status: CalibrationStatus | null,
+  ): Promise<boolean> {
+    if (status?.kind !== 'too-few') {
+      return false;
+    }
+
+    const read = await this.replays.find(status.calibration.replayId);
+
+    return read !== null && set.entries.length > read.originals.length;
+  }
+
   // The live config's own A/A discordance on the set, once its calibration pairs enough tasks.
   async measuredDiscordanceOn(set: ReplaySet): Promise<number | null> {
     return measuredDiscordanceOf(await this.statusOf(set), this.standard);

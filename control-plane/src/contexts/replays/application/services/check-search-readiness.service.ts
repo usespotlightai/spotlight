@@ -157,6 +157,7 @@ export class CheckSearchReadiness {
           calibration,
           this.calibrations.standard,
           set.entries.length,
+          await this.calibrations.remeasures(set, calibration),
         )
       : null;
     const verdict = setVerdict({

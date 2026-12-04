@@ -50,6 +50,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
                 status,
                 this.calibrations.standard,
                 set.entries.length,
+                await this.calibrations.remeasures(set, status),
               )
             : null,
       });
