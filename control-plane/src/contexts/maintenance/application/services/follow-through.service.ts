@@ -20,6 +20,8 @@ import {
   CHANGE_FOLLOWED_FOR_MS,
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
+  earlyChangeVerdictOf,
+  earlyWindowsOf,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
@@ -452,15 +454,20 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // Once the window after its search's change merged has passed: how often the pattern came back per run of its station, against the window before.
+  // How often the pattern came back per run of its station since its search's change merged, against the window before: early once it is clear, else at the window end.
   private async changeJudged(pattern: Pattern, now: Date): Promise<Pattern> {
     const mergedAt = pattern.searchFix?.mergedAt;
 
-    if (
-      !mergedAt ||
-      now.getTime() < mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS
-    ) {
+    if (!mergedAt) {
       return pattern;
+    }
+
+    const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
+
+    if (now.getTime() < ends.getTime()) {
+      return pattern.fixRemovedUnusedSkills
+        ? pattern
+        : this.changeJudgedEarly(pattern, mergedAt, now);
     }
 
     const windows = [
@@ -468,10 +475,7 @@ export class FollowThrough implements PendingJobsPort {
         from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
         to: mergedAt,
       },
-      {
-        from: mergedAt,
-        to: new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
-      },
+      { from: mergedAt, to: ends },
     ];
 
     if (pattern.fixRemovedUnusedSkills) {
@@ -508,6 +512,36 @@ export class FollowThrough implements PendingJobsPort {
     return pattern.changeJudged(
       changeVerdictOf(recurrences[0] ?? null, recurrences[1] ?? null, now),
     );
+  }
+
+  private async changeJudgedEarly(
+    pattern: Pattern,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const beforeCount = pattern.recurrencesBetween(
+      new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+      mergedAt,
+    );
+    const afterCount = pattern.recurrencesBetween(mergedAt, now);
+
+    if (beforeCount === null || afterCount === null) {
+      return pattern;
+    }
+
+    const [beforeRuns, settledRuns, reachingRuns] =
+      await this.runCounts.atStation(
+        pattern.searchedStation,
+        earlyWindowsOf(mergedAt, now),
+      );
+    const verdict = earlyChangeVerdictOf(
+      { count: beforeCount, runs: beforeRuns },
+      { count: afterCount, settledRuns, reachingRuns },
+      mergedAt,
+      now,
+    );
+
+    return verdict ? pattern.changeJudged(verdict) : pattern;
   }
 
   // The revert of a task's fix that the corrections recorded before Spotlight followed reverts through, or while no one heard it.

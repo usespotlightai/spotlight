@@ -80,6 +80,7 @@ export interface ChangeVerdictColumn {
   readonly pValue: number | null;
   readonly at: string;
   readonly counts?: 'station-corrections';
+  readonly afterDays?: number;
 }
 
 export interface CanaryVerdictColumn {

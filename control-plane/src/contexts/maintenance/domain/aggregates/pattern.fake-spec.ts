@@ -1,4 +1,7 @@
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  Pattern,
+  type PatternMember,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -7,7 +10,11 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-const memberOf = (id: string, task: string, at: Date) => ({
+export const memberOf = (
+  id: string,
+  task: string,
+  at: Date,
+): PatternMember => ({
   correctionId: CorrectionId.of(id),
   taskId: TaskId.of(task),
   stationId: StationId.of('station_build'),

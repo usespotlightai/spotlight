@@ -45,6 +45,8 @@ export interface RevertSuggestion {
   readonly after: string;
   // Undefined on an event recorded before the station's corrections were counted.
   readonly counts: 'pattern' | 'station-corrections' | undefined;
+  // Absent when the verdict read the whole window.
+  readonly afterDays: number | null | undefined;
 }
 
 export interface PatternNoticesPort {

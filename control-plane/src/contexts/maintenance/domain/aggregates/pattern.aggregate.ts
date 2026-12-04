@@ -1712,6 +1712,7 @@ export class Pattern extends EventRecorder {
           rate(verdict.after),
           verdict.at,
           verdict.counts ?? 'pattern',
+          verdict.afterDays,
         ),
       );
     }

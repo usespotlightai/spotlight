@@ -13,6 +13,7 @@ import {
 import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
 import {
   CANARY_PATTERNS,
   type CanaryPatternsPort,
@@ -54,6 +55,7 @@ import {
 } from '@shared-kernel/application/ports/logger.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
@@ -136,6 +138,51 @@ const aSearchedPattern = async (stationId: typeof BUILD): Promise<Pattern> => {
 
   return filed;
 };
+
+// A run of the station that ended then, as the insights read model counts it.
+const ranAt = (stationId: typeof BUILD, endedAt: Date) =>
+  db.insert(schema.runFact).values({
+    runId: `run_${randomUUID()}`,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    lineId: DELIVERY,
+    stationId,
+    taskId: `task_${randomUUID()}`,
+    harness: 'claude-code',
+    model: 'claude-sonnet-4-5',
+    effort: 'medium',
+    repositories: [],
+    skills: [],
+    fingerprint: 'fp',
+    agentFingerprint: 'fp',
+    startedAt: endedAt,
+    endedAt,
+    beganAt: endedAt,
+    queuedMs: 0,
+    runningMs: 0,
+    endedAs: 'completed',
+    ending: 'completed',
+    resolution: 'other',
+    ran: true,
+    ranAConfig: false,
+    runNumber: 1,
+    asked: false,
+    usageRecorded: true,
+    steps: 1,
+    errors: 0,
+    changedLines: 0,
+    tools: { servers: [], skillsRead: [] },
+    dismissals: [],
+    memories: {
+      briefed: [],
+      cut: [],
+      read: [],
+      recalled: [],
+      delivered: [],
+      cutThenRead: [],
+      used: false,
+    },
+  });
 
 const patternOf = async (pattern: Pattern): Promise<Pattern> => {
   const found = await patterns().find(pattern.id);
@@ -404,6 +451,87 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
         )?.rejected.includes(opened.proposing ?? '') ?? false,
       WITHIN,
     );
+  }, 300_000);
+
+  it('records a decisive drop on the hourly sweep days after the merge, per run of the station, rather than four weeks on (DOP-23)', async () => {
+    // Far enough ahead that no other run of the station falls in its windows.
+    const mergedAt = new Date(Date.now() + 120 * DAY_MS);
+    const seenAt = (at: Date) => ({
+      correctionId: CorrectionId.of(randomUUID()),
+      taskId: TaskId.of(`task_${randomUUID()}`),
+      stationId: StationId.of(BUILD),
+      at,
+    });
+    const now = new Date();
+    let seen = Pattern.ofCorrection({
+      id: PatternId.of(randomUUID()),
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: LineId.of(DELIVERY),
+      key: randomUUID(),
+      summary: 'Builds call a skill the station does not have',
+      type: 'station',
+      member: seenAt(new Date(mergedAt.getTime() - 2 * DAY_MS)),
+      surfaces: true,
+    });
+
+    for (let each = 1; each < 16; each += 1) {
+      seen = seen.joined(
+        seenAt(new Date(mergedAt.getTime() - 2 * DAY_MS + each * 60_000)),
+        true,
+      );
+    }
+
+    const merged = seen
+      .claimedForSearch(now)
+      .filedToSearch(now, new Date(now.getTime() + 1))
+      .configChangeMerged({
+        pullRequest: PullRequestUrl.of(
+          `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_252}`,
+        ),
+        files: null,
+        mergedAt,
+      });
+
+    await patterns().add(merged);
+
+    // Every run before the merge showed it; none of the 20 after it did.
+    for (let each = 0; each < 16; each += 1) {
+      await ranAt(
+        BUILD,
+        new Date(mergedAt.getTime() - 2 * DAY_MS + each * 60_000),
+      );
+    }
+    for (let each = 0; each < 20; each += 1) {
+      await ranAt(BUILD, new Date(mergedAt.getTime() + (each + 1) * 3_600_000));
+    }
+
+    const clock = app.get<{ now: () => Date }>(CLOCK);
+    const real = clock.now.bind(clock);
+    const sweptAt = async (at: Date) => {
+      clock.now = () => at;
+      try {
+        await app.get(FollowThrough).processDue();
+      } finally {
+        clock.now = real;
+      }
+    };
+
+    // Before the runs had a week to be corrected, nothing is decided.
+    await sweptAt(new Date(mergedAt.getTime() + 2 * DAY_MS));
+
+    expect((await patternOf(merged)).searchFix?.verdict).toBeNull();
+
+    await sweptAt(new Date(mergedAt.getTime() + 9 * DAY_MS));
+
+    expect((await patternOf(merged)).searchFix?.verdict).toMatchObject({
+      kind: 'helped',
+      confidence: 'medium',
+      before: { count: 16, runs: 16 },
+      after: { count: 0, runs: 20 },
+      pValue: null,
+      afterDays: 9,
+    });
   }, 300_000);
 
   it('goes back to the team with the reason once a person closes its search’s config pull request without merging it', async () => {

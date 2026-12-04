@@ -3,6 +3,10 @@ import type {
   CanaryAim,
   CanaryConfidence,
 } from '@replays/domain/value-objects/canary-state';
+import {
+  halfWidthOf,
+  smoothed,
+} from '@shared-kernel/domain/services/confidence-sequence';
 
 // The live comparison of a canary: a station's live config against the approved config it runs on a task-hash share of its tasks.
 // Each guard is a per-run rate, worse when higher. Every read uses an always-valid confidence sequence (Waudby-Smith et al.,
@@ -101,9 +105,6 @@ export const CANARY_LEAST_SETTLED = 20;
 // A run settles once a person labelled it, its task moved on, or the label wait ran out, so an arm that settles more slowly is read on fewer of its runs. Nothing is decided until most runs of each arm settled.
 const LEAST_SETTLED_SHARE = 0.8;
 
-// The run count the confidence sequence is tightest at.
-const TIGHTEST_AT = 200;
-
 const guarded = (run: CanaryRun, guard: CanaryGuard): boolean | null => {
   switch (guard) {
     case 'sent-back-or-held':
@@ -126,29 +127,6 @@ const tallyOf = (runs: readonly CanaryRun[], arm: CanaryArm): ArmTally => {
     spent: costed.reduce((sum, each) => sum + each, 0),
   };
 };
-
-// The half-width of the (1 - alpha) asymptotic confidence sequence for a mean of t terms of this variance, valid at every t at once.
-export const halfWidthOf = (
-  variance: number,
-  t: number,
-  alpha: number,
-): number => {
-  if (t === 0) {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  const rhoSquared =
-    (-2 * Math.log(alpha) + Math.log(-2 * Math.log(alpha) + 1)) / TIGHTEST_AT;
-  const spread = t * variance * rhoSquared + 1;
-
-  return Math.sqrt(
-    ((2 * spread) / (t * t * rhoSquared)) * Math.log(Math.sqrt(spread) / alpha),
-  );
-};
-
-// A rate that has seen no event, or only events, is not known to be 0 or 1: add one of each before taking its spread.
-export const smoothed = (count: number, of: number): number =>
-  (count + 1) / (of + 2);
 
 // The spread of the difference of two rates, per run read, with this share of the runs on the variant.
 export const differenceVarianceOf = (

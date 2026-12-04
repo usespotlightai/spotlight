@@ -183,6 +183,7 @@ describe('the notice of a surfaced pattern', () => {
       before: '1 in 100 runs',
       after: '9 in 100 runs',
       counts: 'pattern',
+      afterDays: undefined,
     });
 
     expect(created).toEqual([
@@ -196,7 +197,7 @@ describe('the notice of a surfaced pattern', () => {
         },
         headline: 'The config change in #7 looks worse: consider reverting it',
         points: [
-          'The pattern came back 9 in 100 runs in the 28 days after the merge, against 1 in 100 runs before it.',
+          'The pattern came back 9 in 100 runs in the 28 days after the merge, against 1 in 100 runs in the 28 days before it.',
           'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
         ],
       }),
@@ -219,10 +220,35 @@ describe('the notice of a surfaced pattern', () => {
       before: '3 in 700 runs',
       after: '30 in 700 runs',
       counts: 'station-corrections',
+      afterDays: undefined,
     });
 
     expect(created[0]?.points[0]).toBe(
       "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.",
+    );
+  });
+
+  it('says how many days after the merge an early verdict read (DOP-23)', async () => {
+    const created: NoticeOf[] = [];
+
+    await new PatternNotices(
+      partial<NoticesPort>({
+        create: async (each) => {
+          created.push(each);
+        },
+        allowsExternalLink: () => true,
+      }),
+    ).revertSuggested({
+      ...PLACE,
+      pullRequest: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+      before: '1 in 100 runs',
+      after: '30 in 40 runs',
+      counts: 'pattern',
+      afterDays: 1,
+    });
+
+    expect(created[0]?.points[0]).toBe(
+      'The pattern came back 30 in 40 runs in the 1 day after the merge, against 1 in 100 runs in the 28 days before it.',
     );
   });
 
