@@ -14,12 +14,17 @@ export class NotSearchableResponseDto {
   @ApiProperty({ enum: NOT_SEARCHABLE_KINDS })
   readonly kind: NotSearchable['kind'];
 
-  @ApiProperty({ example: 'the line has no replay_check' })
+  @ApiProperty({
+    description: 'What keeps the search back, as a sentence to show as a title',
+    example: 'The line has no replay_check block.',
+  })
   readonly reason: string;
 
   @ApiProperty({
+    description:
+      'What to do about it, with any figures, to show under the reason',
     example:
-      'add a replay_check block to the line, so a calibration can replay the station under its ceiling',
+      'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
   })
   readonly todo: string;
 
@@ -29,19 +34,11 @@ export class NotSearchableResponseDto {
   })
   readonly blocking: boolean;
 
-  @ApiProperty({
-    description: 'The reason and what to do, in one line to show as is',
-    example:
-      'Not searchable: the line has no replay_check — add a replay_check block to the line, so a calibration can replay the station under its ceiling.',
-  })
-  readonly says: string;
-
   constructor(reason: NotSearchableText) {
     this.kind = reason.kind;
     this.reason = reason.reason;
     this.todo = reason.todo;
     this.blocking = reason.blocking;
-    this.says = reason.says;
   }
 }
 

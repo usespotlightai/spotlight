@@ -1,28 +1,49 @@
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Info, TriangleAlert } from 'lucide-react';
 
+import {
+  ATTENTION_ICON,
+  AttentionRow,
+} from '@/components/features/stations/activity/AttentionRow';
+import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { useStationSearchability } from '@/hooks/api/useStationSearchability';
-import type { NotSearchableResponseDto } from '@/lib/api';
+import type {
+  NotSearchableResponseDto,
+  StationSearchabilityResponseDto,
+} from '@/lib/api';
+import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { failed } from '@/lib/query';
+import {
+  promptOf,
+  SEARCHABILITY_LABEL,
+  shownReasons,
+  warns,
+} from '@/lib/station-searchability';
 import { cn } from '@/lib/utils';
 
+type SearchabilityQuery = Pick<
+  UseQueryResult<StationSearchabilityResponseDto>,
+  'data' | 'isPending' | 'errorUpdateCount' | 'isFetching' | 'refetch'
+> & { error: unknown };
+
 type StationSearchabilityProps = {
+  searchability: SearchabilityQuery;
+  slug: string;
   teamId: string;
-  stationId: string;
+  targetStation: TargetStation;
 };
 
-// Nothing while loading, like the open work beside it; a 404 means the station has no live config to search yet.
 export function StationSearchability({
+  searchability,
+  slug,
   teamId,
-  stationId,
+  targetStation,
 }: StationSearchabilityProps) {
-  const searchability = useStationSearchability(teamId, stationId);
-
   if (failed(searchability)) {
     return notFound(searchability.error) ? null : (
       <CouldNotLoad
-        what="Whether searches can run here"
+        what="The station’s config search status"
         retrying={searchability.isFetching}
         onRetry={() => void searchability.refetch()}
         className="py-2"
@@ -30,7 +51,7 @@ export function StationSearchability({
     );
   }
 
-  const reasons = searchability.data?.reasons ?? [];
+  const reasons = shownReasons(searchability.data);
 
   if (reasons.length === 0) {
     return null;
@@ -38,39 +59,70 @@ export function StationSearchability({
 
   return (
     <ul
-      aria-label="Why searches can’t run or tell less apart"
-      className="flex flex-col gap-2 text-sm leading-6"
+      aria-label={SEARCHABILITY_LABEL}
+      className="flex flex-col gap-3 text-sm"
     >
-      {[...reasons]
-        .sort((a, b) => Number(b.blocking) - Number(a.blocking))
-        .map((reason) => (
-          <Reason key={reason.kind} reason={reason} />
-        ))}
+      {reasons.map((reason) => (
+        <Reason
+          key={reason.kind}
+          reason={reason}
+          slug={slug}
+          teamId={teamId}
+          targetStation={targetStation}
+        />
+      ))}
     </ul>
   );
 }
 
-function Reason({ reason }: { reason: NotSearchableResponseDto }) {
-  const Icon = reason.blocking ? TriangleAlert : Info;
+function Reason({
+  reason,
+  slug,
+  teamId,
+  targetStation,
+}: {
+  reason: NotSearchableResponseDto;
+  slug: string;
+  teamId: string;
+  targetStation: TargetStation;
+}) {
+  const warning = warns(reason);
+  const Icon = warning ? TriangleAlert : Info;
+  const prompt = promptOf(reason);
 
   return (
-    <li
-      data-blocking={reason.blocking}
-      className={cn(
-        'flex items-start gap-2',
-        reason.blocking ? 'text-foreground' : 'text-muted-foreground',
-      )}
-    >
-      <Icon
-        aria-hidden
-        className={cn(
-          'mt-1 size-3.5 shrink-0',
-          reason.blocking
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-muted-foreground',
-        )}
-      />
-      <p className="min-w-0 break-words">{reason.says}</p>
-    </li>
+    <AttentionRow
+      icon={
+        <Icon
+          aria-hidden
+          data-warning={warning}
+          className={cn(
+            ATTENTION_ICON,
+            warning
+              ? 'text-amber-600 dark:text-amber-400'
+              : 'text-muted-foreground',
+          )}
+        />
+      }
+      title={
+        <>
+          <span className="sr-only">
+            {warning ? 'Config search can’t run. ' : 'Config search note. '}
+          </span>
+          {reason.reason}
+        </>
+      }
+      detail={reason.todo}
+      action={
+        prompt !== null ? (
+          <ImproveStationLink
+            slug={slug}
+            teamId={teamId}
+            targetStation={targetStation}
+            prompt={prompt}
+          />
+        ) : undefined
+      }
+    />
   );
 }

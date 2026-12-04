@@ -10535,16 +10535,18 @@ export type StationCalibrationResponseDto = {
 
 export type NotSearchableResponseDto = {
   kind: 'searches-off' | 'no-judge' | 'no-replay-check' | 'no-runs-to-replay' | 'replay-off-live' | 'replay-uncalibrated';
+  /**
+   * What keeps the search back, as a sentence to show as a title
+   */
   reason: string;
+  /**
+   * What to do about it, with any figures, to show under the reason
+   */
   todo: string;
   /**
    * Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone
    */
   blocking: boolean;
-  /**
-   * The reason and what to do, in one line to show as is
-   */
-  says: string;
 };
 
 export type StationSearchabilityResponseDto = {

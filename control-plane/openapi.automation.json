@@ -11227,28 +11227,24 @@
           },
           "reason": {
             "type": "string",
-            "example": "the line has no replay_check"
+            "description": "What keeps the search back, as a sentence to show as a title",
+            "example": "The line has no replay_check block."
           },
           "todo": {
             "type": "string",
-            "example": "add a replay_check block to the line, so a calibration can replay the station under its ceiling"
+            "description": "What to do about it, with any figures, to show under the reason",
+            "example": "A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line."
           },
           "blocking": {
             "type": "boolean",
             "description": "Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone"
-          },
-          "says": {
-            "type": "string",
-            "description": "The reason and what to do, in one line to show as is",
-            "example": "Not searchable: the line has no replay_check — add a replay_check block to the line, so a calibration can replay the station under its ceiling."
           }
         },
         "required": [
           "kind",
           "reason",
           "todo",
-          "blocking",
-          "says"
+          "blocking"
         ]
       },
       "StationSearchabilityResponseDto": {

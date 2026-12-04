@@ -6,38 +6,32 @@ import { perWorld } from '@/mocks/world';
 
 const OFF_LIVE: NotSearchableResponseDto = {
   kind: 'replay-off-live',
-  reason:
-    'replays don’t track live: success 55% (at least 70%), A/A disagreement 30% (at most 20%)',
-  todo: 'fix what makes replays fail where live runs passed, then start a calibration again',
+  reason: 'Replays of the live config don’t track live runs.',
+  todo: 'Replays succeed on 55% of tasks. Minimum: 70%. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please fix what makes replays fail where live runs passed. Then start a calibration again.',
   blocking: true,
-  says: 'Not searchable: replays don’t track live: success 55% (at least 70%), A/A disagreement 30% (at most 20%) — fix what makes replays fail where live runs passed, then start a calibration again.',
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
   kind: 'searches-off',
-  reason: 'searches are off for this station',
-  todo: 'turn search on for the line or the station',
+  reason: 'Searches are off for this station.',
+  todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
   blocking: true,
-  says: 'Not searchable: searches are off for this station — turn search on for the line or the station.',
 };
 
 const TOO_FEW: NotSearchableResponseDto = {
   kind: 'replay-uncalibrated',
-  reason: 'too few tasks replayed twice to calibrate: 3, 8 needed',
-  todo: 'start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks',
+  reason: 'Too few tasks were replayed twice to calibrate.',
+  todo: 'Tasks replayed twice: 3 of 8 needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.',
   blocking: true,
-  says: 'Not searchable: too few tasks replayed twice to calibrate: 3, 8 needed — start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks.',
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
   kind: 'no-judge',
-  reason: 'the station has no judge',
-  todo: 'add a judge block with claims that a good run at this station makes true',
+  reason: 'The station has no judge.',
+  todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
   blocking: false,
-  says: 'Searches tell less apart: the station has no judge — add a judge block with claims that a good run at this station makes true.',
 };
 
-// Only Implementation has a judge; Triage's replays drift from live, and Spec has searches off and too few replays.
 const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
   station_triage: [OFF_LIVE, NO_JUDGE],
   station_spec: [SEARCHES_OFF, TOO_FEW, NO_JUDGE],

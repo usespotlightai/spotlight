@@ -82,7 +82,8 @@ interface SearchabilityRead {
   readonly reasons: readonly {
     readonly kind: string;
     readonly blocking: boolean;
-    readonly says: string;
+    readonly reason: string;
+    readonly todo: string;
   }[];
 }
 
@@ -397,9 +398,10 @@ describe('a station’s replay calibration', () => {
 
     expect(read).toMatchObject({ searchable: false, calibration: null });
     expect(kindsOf(read)).toEqual(['no-judge', 'no-runs-to-replay']);
-    expect(read.reasons[0]?.says).toBe(
-      'Searches tell less apart: the station has no judge — add a judge block with claims that a good run at this station makes true.',
-    );
+    expect(read.reasons[0]).toMatchObject({
+      reason: 'The station has no judge.',
+      todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+    });
     expect(read.reasons.map((each) => each.blocking)).toEqual([false, true]);
   });
 
@@ -544,8 +546,8 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
       'no-replay-check',
       'replay-off-live',
     ]);
-    expect(read.reasons[2]?.says).toMatch(
-      /^Not searchable: replays don’t track live: success 45% \(at least 70%\), A\/A disagreement 30% \(at most 20%\) — /,
+    expect(read.reasons[2]?.todo).toMatch(
+      /^Replays succeed on 45% of tasks\. Minimum: 70%\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. /,
     );
   });
 });

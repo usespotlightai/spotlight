@@ -71,6 +71,10 @@ export const ActivityCanaryCostlier: StoryObj<typeof meta> = {
 };
 
 export const ActivityNotSearchable: StoryObj<typeof meta> = {
+  args: { tab: 'activity', station: 'station_triage' },
+};
+
+export const ActivitySearchesOff: StoryObj<typeof meta> = {
   args: { tab: 'activity', station: 'station_spec' },
 };
 
