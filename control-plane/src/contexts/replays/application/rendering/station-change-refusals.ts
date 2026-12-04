@@ -33,7 +33,7 @@ export interface RefusalDetail {
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
   /** The tasks a search could split, when there were too few. */
-  readonly setTasks?: number | null;
+  readonly setTasks?: SplitTasks | null;
 }
 
 // What the line's searches, or its canary proposals and canaries, committed this month, against what a new one plans to spend.
@@ -52,6 +52,12 @@ interface PatternCost {
   readonly perRun: Money;
   readonly needed: Money;
   readonly ceiling: Money;
+}
+
+// The tasks of the set a search splits: all of them, or, proposing for a canary, those outside the pattern's.
+export interface SplitTasks {
+  readonly tasks: number;
+  readonly outsidePattern: boolean;
 }
 
 const NO_DETAIL: RefusalDetail = {};
@@ -114,10 +120,10 @@ const replayUncalibrated = (
     return advised('replay-uncalibrated');
   }
 
-  const [said, asked] = SKIP_ADVICE['replay-uncalibrated'];
+  const [said] = SKIP_ADVICE['replay-uncalibrated'];
 
   if (warning.tasks >= warning.minTasks) {
-    return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. ${asked}`;
+    return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.`;
   }
 
   const grow = capitalized(moreAcceptedTasks(warning.tasks, warning.minTasks));
@@ -131,12 +137,15 @@ const replayUncalibrated = (
 const capitalized = (text: string): string =>
   `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-const setTooSmall = (tasks: number | null | undefined): string => {
-  if (tasks === null || tasks === undefined) {
+const setTooSmall = (split: SplitTasks | null | undefined): string => {
+  if (!split) {
     return `${REASONS['set-too-small']} Please let more tasks be accepted at this station.`;
   }
 
-  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
+  const { tasks, outsidePattern } = split;
+  const which = outsidePattern ? ' outside the pattern’s own' : '';
+
+  return `The replay set of the station has ${tasks} ${tasks === 1 ? 'task' : 'tasks'}${which} to measure a change on; Spotlight needs at least ${FEWEST_SEARCH_TASKS}. ${capitalized(moreAcceptedTasks(tasks, FEWEST_SEARCH_TASKS))}. Once the set has ${FEWEST_SEARCH_TASKS}, searches can start again.`;
 };
 
 const money = (amount: {

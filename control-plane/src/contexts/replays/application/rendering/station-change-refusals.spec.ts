@@ -173,9 +173,18 @@ describe('stationChangeRefusalReason', () => {
 
   it('says how many tasks the set has and how many more must be accepted when it is too small to split', () => {
     expect(
-      stationChangeRefusalReason('set-too-small', NEXT_MONTH, { setTasks: 3 }),
+      stationChangeRefusalReason('set-too-small', NEXT_MONTH, {
+        setTasks: { tasks: 3, outsidePattern: false },
+      }),
     ).toBe(
       'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Let 2 more tasks be accepted at this station. Once the set has 5, searches can start again.',
+    );
+    expect(
+      stationChangeRefusalReason('set-too-small', NEXT_MONTH, {
+        setTasks: { tasks: 4, outsidePattern: true },
+      }),
+    ).toContain(
+      'The replay set of the station has 4 tasks outside the pattern’s own to measure a change on;',
     );
     expect(stationChangeRefusalReason('set-too-small', NEXT_MONTH)).toBe(
       'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please let more tasks be accepted at this station.',

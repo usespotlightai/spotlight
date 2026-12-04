@@ -1,4 +1,5 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
+import type { SplitTasks } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -54,7 +55,7 @@ export type SearchReadiness =
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
       readonly shortfall: CeilingShortfall | null;
-      readonly setTasks: number | null;
+      readonly setTasks: SplitTasks | null;
     }
   | {
       readonly kind: 'go';
@@ -224,8 +225,11 @@ export class CheckSearchReadiness {
     };
   }
 
-  private splitTasksOf(set: ReplaySet, aim: PatternAim | null): number {
-    return splitTasksIn(aim ? aim.splitOf(set.entries) : set.entries);
+  private splitTasksOf(set: ReplaySet, aim: PatternAim | null): SplitTasks {
+    return {
+      tasks: splitTasksIn(aim ? aim.splitOf(set.entries) : set.entries),
+      outsidePattern: aim?.provesOnCanary === true,
+    };
   }
 
   private splitOf(
