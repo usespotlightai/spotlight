@@ -1,4 +1,5 @@
 import type {
+  AwaitedHandBack,
   CompletedTask,
   CorrectedRun,
   CorrectedTask,
@@ -110,6 +111,10 @@ export class Work implements WorkPort {
           pullRequests: task.pullRequests,
         }
       : null;
+  }
+
+  handBackAwaited(taskId: TaskId): Promise<AwaitedHandBack | null> {
+    return this.lookup.awaitedSuggestion(taskId);
   }
 
   async taskNames(

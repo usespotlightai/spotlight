@@ -91,6 +91,10 @@ import {
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
 import {
+  TASK_TURN_AWAITED,
+  type TaskTurnAwaitedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
+import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/team-deleted.integration-event';
@@ -187,6 +191,14 @@ export const maintenanceSubscribers = (
         });
       }
     },
+  ),
+  subscribing<TaskTurnAwaitedIntegrationEvent>(
+    'maintenance.free-slot-of-task-put-to-a-person',
+    [TASK_TURN_AWAITED],
+    (event) =>
+      event.handsOver
+        ? following.turnAwaited(TaskId.of(event.taskId))
+        : Promise.resolve(),
   ),
   subscribing<TaskCompletedIntegrationEvent>(
     'maintenance.follow-through-on-completed-task',

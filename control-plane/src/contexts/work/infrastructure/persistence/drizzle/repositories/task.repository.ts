@@ -284,7 +284,16 @@ const toTask = (
       row.awaitedTurnAttempt !== null &&
       row.currentRunId !== null &&
       row.currentRunId !== ''
-        ? AwaitedTurn.of(RunId.of(row.currentRunId), row.awaitedTurnAttempt)
+        ? AwaitedTurn.of(
+            RunId.of(row.currentRunId),
+            row.awaitedTurnAttempt,
+            nonEmpty(row.awaitedTurnSuggestion)
+              ? {
+                  word: row.awaitedTurnSuggestion,
+                  note: row.awaitedTurnSuggestionNote ?? '',
+                }
+              : null,
+          )
         : null,
     answeredTurnAt: row.answeredTurnAt,
     revision: TaskRevision.of(row.revision),
@@ -499,6 +508,9 @@ export class DrizzleTaskRepository implements TaskRepository {
           unreadAsk: saved.hasUnreadAsk,
           draftGeneration: saved.draftGeneration.value,
           awaitedTurnAttempt: saved.awaitedTurn?.attempt ?? null,
+          awaitedTurnSuggestion: saved.awaitedTurn?.suggestion?.word ?? null,
+          awaitedTurnSuggestionNote:
+            saved.awaitedTurn?.suggestion?.note ?? null,
           answeredTurnAt: saved.answeredTurnAt,
           blockedBy: saved.blockedBy.map((each) => each.value),
           completedBlockers: saved.completedBlockers.map((each) => each.value),

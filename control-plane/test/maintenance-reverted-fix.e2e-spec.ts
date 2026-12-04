@@ -14,6 +14,7 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  type AwaitedHandBack,
   type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
@@ -93,6 +94,10 @@ class FakeWork implements WorkPort {
 
   async completedTask(taskId: TaskId): Promise<CompletedTask | null> {
     return this.completed.get(taskId.value) ?? null;
+  }
+
+  async handBackAwaited(): Promise<AwaitedHandBack | null> {
+    return null;
   }
 
   async taskWithPullRequest(

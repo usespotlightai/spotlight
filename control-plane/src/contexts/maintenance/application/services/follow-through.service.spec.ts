@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
+  AwaitedHandBack,
   CompletedTask,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -862,18 +863,30 @@ describe('following maintenance through', () => {
     filed: Pattern,
     pullRequests: CompletedTask['pullRequests'],
     saved: Pattern[],
+    awaited: AwaitedHandBack | null = null,
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
-        fixedIn: async (taskId) =>
-          filed.fixedIn?.equals(taskId) ? filed : null,
+        fixedIn: async (taskId) => {
+          const current = saved[saved.length - 1] ?? filed;
+
+          return current.fixedIn?.equals(taskId) ? current : null;
+        },
+        filedToTasks: async () => [filed],
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
+        fixing: async () => [],
+        afterEndedSearches: async () => [],
         save: async (pattern) => {
           saved.push(pattern);
         },
       }),
-      partial<CorrectionRepository>({}),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({
+        completedTask: async () => null,
+        handBackAwaited: async () => awaited,
         task: async (taskId) => ({
           id: taskId,
           workspaceId: filed.workspaceId,
@@ -981,6 +994,78 @@ describe('following maintenance through', () => {
     ).handedBack({ taskId, suggest: 'done', note: 'Done.' });
 
     expect(saved).toEqual([]);
+  });
+
+  describe('a task its agent put to a person with a suggestion (DOP-37)', () => {
+    const CONFIG_NOTE =
+      'No code change. Cause is the Implementation station prompt: line 20 tells the agent to run `npm test` three times in a row.';
+
+    it('takes the pattern to a station search once the task waits for the person, and keeps it there when the person dismisses the task later', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_elsewhere', FIXED_AT);
+      const taskId = filed.fixedIn ?? TaskId.of('none');
+      const following = followingHandBacks(filed, [], saved, {
+        suggest: 'elsewhere',
+        note: CONFIG_NOTE,
+      });
+
+      await following.turnAwaited(taskId);
+      await following.turnAwaited(taskId);
+      await following.taskDismissed(taskId);
+
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        type: 'station',
+        state: 'surfaced',
+        holdsSlot: false,
+        handBack: { taskId, reason: CONFIG_NOTE },
+      });
+      expect(saved[0]?.searchesAutomatically(LATER)).toBe(true);
+    });
+
+    it('watches the pattern as fixed once the task waits for the person, and a person’s later dismissal of the task leaves it fixing', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_done', FIXED_AT);
+      const taskId = filed.fixedIn ?? TaskId.of('none');
+      const following = followingHandBacks(filed, [], saved, {
+        suggest: 'done',
+        note: 'Fixed in the station check config, per the person.',
+      });
+
+      await following.turnAwaited(taskId);
+      await following.turnAwaited(taskId);
+      await following.taskDismissed(taskId);
+
+      expect(saved.map((each) => [each.state, each.holdsSlot])).toEqual([
+        ['fixing', false],
+      ]);
+      expect(saved[0]?.fixingSince).toEqual(LATER);
+    });
+
+    it('leaves the pattern filed when the agent suggested nothing', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_question', FIXED_AT);
+
+      await followingHandBacks(filed, [], saved, null).turnAwaited(
+        filed.fixedIn ?? TaskId.of('none'),
+      );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('catches up on its sweep a task that waits with a suggestion nothing applied, as ones from before this release', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_stuck', FIXED_AT);
+
+      await followingHandBacks(filed, [], saved, {
+        suggest: 'elsewhere',
+        note: CONFIG_NOTE,
+      }).processDue();
+
+      expect(
+        saved.map((each) => [each.id.value, each.state, each.type]),
+      ).toEqual([['pattern_awaited_stuck', 'surfaced', 'station']]);
+    });
   });
 
   const handFixSweep = (now: Date) => {
