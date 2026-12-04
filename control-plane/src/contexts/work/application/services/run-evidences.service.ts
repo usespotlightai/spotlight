@@ -26,6 +26,9 @@ import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
 const MAX_TEXT = 4_000;
 
+// A planning station's note is its work, and its last line is judged, so notes and commands keep far more.
+const MAX_NOTE = 12_000;
+
 const MAX_ROUND_ASKS = 6;
 
 interface TaskOfRun {
@@ -42,7 +45,7 @@ const evidencedHandover = (
   handover: RunHandover | null,
 ): EvidencedHandover | null =>
   handover && {
-    note: clipped(handover.note.value, MAX_TEXT),
+    note: clipped(handover.note.value, MAX_NOTE),
     to:
       handover.to.kind === 'station'
         ? { kind: 'station', name: handover.to.name?.value ?? null }
@@ -76,24 +79,66 @@ const MAX_TOOL_IO_CHARS = 2_000;
 
 const OUTPUT_HEAD_CHARS = 500;
 
+const COMMAND_HEAD_CHARS = 4_000;
+
 const clipped = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max)} …` : text;
 
 const clippedOrNone = (text: string | null): string | null =>
   text === null ? null : clipped(text, MAX_TOOL_IO_CHARS);
 
+const keepingEnds = (text: string, max: number, head: number): string =>
+  text.length <= max
+    ? text
+    : `${text.slice(0, head)}\n…\n${text.slice(head - max)}`;
+
 // Commands print their outcome last, so a long output keeps its end.
 const keepingEnd = (text: string | null): string | null =>
-  text === null || text.length <= MAX_TOOL_IO_CHARS
-    ? text
-    : `${text.slice(0, OUTPUT_HEAD_CHARS)}\n…\n${text.slice(OUTPUT_HEAD_CHARS - MAX_TOOL_IO_CHARS)}`;
+  text === null
+    ? null
+    : keepingEnds(text, MAX_TOOL_IO_CHARS, OUTPUT_HEAD_CHARS);
+
+const COMMAND_INPUT = /^\{\s*"command":\s*"((?:[^"\\]|\\.)*)/;
+
+/** The start of the command a tool input names, as far as the journal kept it. */
+const commandStartOf = (input: string): string | null => {
+  const found = COMMAND_INPUT.exec(input);
+
+  if (!found) {
+    return null;
+  }
+
+  try {
+    // The journal may have cut the input inside an escape.
+    const kept = found[1].replace(/\\u[0-9a-fA-F]{0,3}$/, '');
+    const command: unknown = JSON.parse(`"${kept}"`);
+
+    return typeof command === 'string' && command.length > 0 ? command : null;
+  } catch {
+    return null;
+  }
+};
+
+// A command step's text is the whole command; its input repeats it as JSON, cut shorter, and misleads a reader.
+const inputOf = (step: JournalStep): string | null => {
+  const start = step.input === null ? null : commandStartOf(step.input);
+
+  return step.kind === 'tool' && start !== null && step.text.startsWith(start)
+    ? null
+    : clippedOrNone(step.input);
+};
+
+const textOf = (step: JournalStep): string =>
+  step.kind === 'tool'
+    ? keepingEnds(step.text, MAX_NOTE, COMMAND_HEAD_CHARS)
+    : clipped(step.text, MAX_TEXT);
 
 const evidenced = (step: JournalStep, index: number): EvidencedStep => ({
   index,
   kind: step.kind,
   tool: step.tool,
-  text: clipped(step.text, MAX_TEXT),
-  input: clippedOrNone(step.input),
+  text: textOf(step),
+  input: inputOf(step),
   // What a command printed arrives as the tool step's detail, not its output.
   output: keepingEnd(
     step.output ?? (step.kind === 'tool' ? step.detail : null),

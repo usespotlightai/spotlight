@@ -135,7 +135,9 @@ const judged = (judging: EntryJudging | null): Part => {
   }
 
   const code = verdict.passes ? 'judged' : 'judge-failed';
-  const reasons = verdict.reasons.map((each) =>
+  const reasons = (
+    verdict.passes ? verdict.reasons : verdict.reasonsAgainst
+  ).map((each) =>
     reasonOf(code, each.text, { steps: each.steps, hunks: each.hunks }),
   );
 

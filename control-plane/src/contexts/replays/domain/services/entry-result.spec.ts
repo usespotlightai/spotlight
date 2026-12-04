@@ -116,7 +116,7 @@ describe('whether a replayed task succeeded', () => {
         .succeeded,
     ).toBe(true);
     expect(
-      resultOf(completed({ judging: verdict([true, false]) }), CHECKED),
+      resultOf(completed({ judging: verdict([false, true]) }), CHECKED),
     ).toMatchObject({
       succeeded: false,
       reasons: [
@@ -128,6 +128,41 @@ describe('whether a replayed task succeeded', () => {
         },
       ],
     });
+  });
+
+  it('gives as reasons for a failure only those of the answers that failed it, never those of a claim met or that does not apply', () => {
+    const judged = (reference: boolean) =>
+      resultOf(
+        completed({
+          judging: EntryJudging.judged(
+            JudgeVerdict.of({
+              reference,
+              claimResults: [true, false, false],
+              inapplicable: [2],
+              claims: ['Claim 0.', 'Claim 1.', 'Claim 2.'],
+              passThreshold: 1,
+              model: 'judge/model',
+              reasons: [
+                { text: 'Same plan.', steps: [5], hunks: [], claim: null },
+                { text: 'Names the files.', steps: [5], hunks: [], claim: 0 },
+                { text: 'No last line.', steps: [5], hunks: [], claim: 1 },
+                { text: 'No tests here.', steps: [5], hunks: [], claim: 2 },
+              ],
+              guidance: null,
+            }),
+          ),
+        }),
+        CHECKED,
+      ).reasons.map((each) => each.detail);
+
+    expect(judged(true)).toEqual(['No last line.']);
+    expect(judged(false)).toEqual(['Same plan.', 'No last line.']);
+  });
+
+  it('names no reason of a met answer for a failure whose failing answers gave none', () => {
+    expect(
+      resultOf(completed({ judging: verdict([true, false]) }), CHECKED).reasons,
+    ).toEqual([{ code: 'judge-failed', detail: null, steps: [], hunks: [] }]);
   });
 
   it('rests on the judge alone when the candidate checks nothing', () => {
