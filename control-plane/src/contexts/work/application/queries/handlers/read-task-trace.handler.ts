@@ -31,10 +31,7 @@ export class ReadTaskTraceHandler implements QueryHandlerPort<
 
       const [runs, journals] = await Promise.all([
         this.runs.listForTask(taskId),
-        this.access.shownInWorkspace(
-          await this.journals.listForTask(taskId),
-          viewerId,
-        ),
+        this.journalsShownTo(taskId, viewerId),
       ]);
 
       if (journals === null) {
@@ -53,5 +50,12 @@ export class ReadTaskTraceHandler implements QueryHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async journalsShownTo(taskId: TaskId, viewerId: UserId) {
+    return this.access.shownInWorkspace(
+      await this.journals.listForTask(taskId),
+      viewerId,
+    );
   }
 }
