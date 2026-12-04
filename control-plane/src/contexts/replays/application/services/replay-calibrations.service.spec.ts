@@ -20,6 +20,7 @@ import {
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -254,6 +255,73 @@ describe('ReplayCalibrations', () => {
         outcome: 'measuring',
         replayId: replay.id,
       });
+    });
+
+    it('refuses a set with fewer tasks than a calibration pairs, which could only read too few', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+
+      const small = aSet(7);
+
+      memory.sets.clear();
+      await memory.setRepository.add(small);
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(small, BY),
+      ).toEqual({ outcome: 'too-few-tasks', tasks: 7, minTasks: 10 });
+      expect(memory.replays.size).toBe(0);
+    });
+
+    it('refuses a replay_check ceiling that cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(2.08, 'USD'),
+        needed: Money.of(41.6, 'USD'),
+        ceiling: Money.ceiling(5, 'USD'),
+        minTasks: 10,
+      });
+      expect(memory.replays.size).toBe(1);
+    });
+
+    it('starts when the live config last cost little enough a run', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_cheap', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          0.2,
+        ),
+      );
+
+      expect(
+        (await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY))
+          .outcome,
+      ).toBe('started');
     });
 
     it('refuses while a search of the station runs, which measures it itself', async () => {

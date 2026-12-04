@@ -171,6 +171,15 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // The agent put the task to a person with a suggestion and the task waits for them: the hand-back applies at once, and the task stays for the person to read.
+  async turnAwaited(taskId: TaskId): Promise<void> {
+    const handBack = await this.work.handBackAwaited(taskId);
+
+    if (handBack) {
+      await this.handedBack({ taskId, ...handBack });
+    }
+  }
+
   taskDismissed(taskId: TaskId): Promise<void> {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
@@ -248,7 +257,7 @@ export class FollowThrough implements PendingJobsPort {
       }
     }
 
-    // Also frees the slots of patterns whose task completed while nothing heard it, as ones stuck since before this release.
+    // Also frees the slots of patterns whose task completed, or was handed back, while nothing heard it, as ones stuck since before this release.
     for (const pattern of await this.patterns.filedToTasks()) {
       try {
         const completion = await this.completionOf(pattern);
@@ -262,6 +271,8 @@ export class FollowThrough implements PendingJobsPort {
 
         if (next !== pattern) {
           await this.savedUnlessChanged(next);
+        } else if (pattern.fixedIn) {
+          await this.turnAwaited(pattern.fixedIn);
         }
       } catch (error) {
         this.logger.warn(

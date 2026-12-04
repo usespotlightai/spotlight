@@ -14,6 +14,7 @@ import {
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type CeilingShortfall,
+  calibrationShortfall,
   comparableShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
@@ -138,19 +139,27 @@ export class CheckSearchReadiness {
     const objective = objectiveFor(policy.objective, health);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
-    const shortfall =
+    const perRun =
       affords && standard.fingerprint !== null
-        ? comparableShortfall(
-            budget,
-            split,
-            calibrates,
-            await this.healths.liveCostPerRun(
-              set,
-              standard.fingerprint,
-              budget.ceiling.currency,
-            ),
+        ? await this.healths.liveCostPerRun(
+            set,
+            standard.fingerprint,
+            budget.ceiling.currency,
           )
         : null;
+    const shortfall = affords
+      ? (comparableShortfall(budget, split, calibrates, perRun) ??
+        (calibrates &&
+        this.calibrations.standard.refuses &&
+        aim?.provesOnCanary !== true
+          ? calibrationShortfall(
+              budget,
+              split,
+              perRun,
+              this.calibrations.standard.minTasks,
+            )
+          : null))
+      : null;
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration
       ? calibrationGateOf(

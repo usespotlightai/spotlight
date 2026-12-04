@@ -13,6 +13,7 @@ import type {
 import { WorkTaskLookup } from '@work/application/services/work-task-lookup.service';
 import { Task } from '@work/domain/aggregates/task.aggregate';
 import type { TaskRepository } from '@work/domain/repositories/task.repository';
+import { AwaitedTurn } from '@work/domain/value-objects/awaited-turn.vo';
 import { HeldMark } from '@work/domain/value-objects/held-mark.vo';
 import { deliveryLineOf } from '@work/domain/value-objects/line-map.fake-spec';
 import { Mark } from '@work/domain/value-objects/mark.vo';
@@ -177,5 +178,38 @@ describe('WorkTaskLookup, reading the notes of people on a task', () => {
       },
       { position: 2, by: 'world', author: null, text: 'Never retry on a 403.' },
     ]);
+  });
+});
+
+describe('WorkTaskLookup, what an agent suggested to the person its task waits for (DOP-37)', () => {
+  const lookingUpAwaited = (awaitedTurn: AwaitedTurn | null) =>
+    new WorkTaskLookup(
+      partial<TaskLookupReaderPort>({}),
+      partial<TaskRepository>({
+        find: async () => partial<Task>({ awaitedTurn }),
+      }),
+      partial<LineMapsPort>({}),
+    );
+
+  it('reads the suggestion recorded with the turn the task waits on', async () => {
+    const awaited = AwaitedTurn.of(RunId.of('run_1'), 2, {
+      word: 'elsewhere',
+      note: 'Cause is the Implementation station prompt.',
+    });
+
+    expect(
+      await lookingUpAwaited(awaited).awaitedSuggestion(TaskId.of('task_1')),
+    ).toEqual({
+      suggest: 'elsewhere',
+      note: 'Cause is the Implementation station prompt.',
+    });
+  });
+
+  it('has none while the task waits on no turn, or on one without a suggestion', async () => {
+    for (const awaited of [null, AwaitedTurn.of(RunId.of('run_1'), 2)]) {
+      expect(
+        await lookingUpAwaited(awaited).awaitedSuggestion(TaskId.of('task_1')),
+      ).toBeNull();
+    }
   });
 });

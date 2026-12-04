@@ -2291,12 +2291,16 @@ export class Pattern extends EventRecorder {
       );
     }
 
+    if (this.state === 'filed' && this.fixedIn) {
+      return this.dismissedAt('abandon', by, now, undefined, said);
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
       ({ from }) =>
         new InvalidPatternError(
-          `is dismissed only while it waits for the team, and this one is ${from}`,
+          `is dismissed only while it waits for the team or its maintenance task, and this one is ${from}`,
         ),
     );
 

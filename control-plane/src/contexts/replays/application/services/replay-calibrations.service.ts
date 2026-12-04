@@ -25,6 +25,10 @@ import {
   type SideRepeats,
 } from '@replays/domain/services/catastrophe-bound';
 import {
+  calibrationCost,
+  liveCostPerRunOf,
+} from '@replays/domain/services/comparable-sample';
+import {
   calibrationFiguresOf,
   calibrationPassRuleOf,
   measuredBy,
@@ -32,6 +36,7 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -51,6 +56,18 @@ export type CalibrationStart =
   | { readonly outcome: 'started' | 'measuring'; readonly replayId: ReplayId }
   | {
       readonly outcome: 'no-replay-check' | 'no-runs-to-replay' | 'searching';
+    }
+  | {
+      readonly outcome: 'too-few-tasks';
+      readonly tasks: number;
+      readonly minTasks: number;
+    }
+  | {
+      readonly outcome: 'ceiling-too-low';
+      readonly perRun: Money;
+      readonly needed: Money;
+      readonly ceiling: Money;
+      readonly minTasks: number;
     };
 
 const newestFirst = (one: Replay, other: Replay): number =>
@@ -247,6 +264,12 @@ export class ReplayCalibrations {
         return { outcome: 'measuring', replayId: measuring };
       }
 
+      const refusal = await this.refusalOfUnreadableStart(locked, ceiling);
+
+      if (refusal) {
+        return refusal;
+      }
+
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
 
@@ -265,6 +288,43 @@ export class ReplayCalibrations {
 
       return { outcome: 'started', replayId };
     });
+  }
+
+  private async refusalOfUnreadableStart(
+    set: ReplaySet,
+    ceiling: Money,
+  ): Promise<CalibrationStart | null> {
+    const { minTasks } = this.standard;
+
+    if (set.entries.length < minTasks) {
+      return { outcome: 'too-few-tasks', tasks: set.entries.length, minTasks };
+    }
+
+    const perRun = await this.livePriceOf(set, ceiling.currency);
+    const needed = perRun && calibrationCost(perRun, minTasks);
+
+    return perRun && needed && !needed.isWithin(ceiling)
+      ? { outcome: 'ceiling-too-low', perRun, needed, ceiling, minTasks }
+      : null;
+  }
+
+  private async livePriceOf(
+    set: ReplaySet,
+    currency: string,
+  ): Promise<Money | null> {
+    const key = await this.liveKeyOf(set);
+    const replays = await this.replays.ofSet(set.id);
+
+    return key
+      ? liveCostPerRunOf(
+          replays,
+          await this.candidates.findMany(
+            replays.map((each) => each.candidateId),
+          ),
+          key.fingerprint,
+          currency,
+        )
+      : null;
   }
 
   private async liveKeyOf(set: ReplaySet): Promise<LiveKey | null> {

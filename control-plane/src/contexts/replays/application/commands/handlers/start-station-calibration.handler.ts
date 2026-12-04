@@ -1,5 +1,6 @@
 import type { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import type { StationCalibrationStarted } from '@replays/application/dto/station-calibration.dto';
+import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
@@ -35,8 +36,13 @@ export class StartStationCalibrationHandler implements CommandHandlerPort<
         ChangeActor.of(command.actor, set.workspaceId),
       );
 
-      return 'replayId' in started
-        ? { outcome: started.outcome, id: started.replayId.value }
+      if ('replayId' in started) {
+        return { outcome: started.outcome, id: started.replayId.value };
+      }
+
+      return started.outcome === 'too-few-tasks' ||
+        started.outcome === 'ceiling-too-low'
+        ? { outcome: started.outcome, detail: calibrationStartRefusal(started) }
         : started;
     } catch (error) {
       rethrowAsApplicationError(error);

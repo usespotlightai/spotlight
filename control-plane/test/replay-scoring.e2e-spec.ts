@@ -721,8 +721,6 @@ describe('a replay at a station that checks and judges', () => {
       'judge-failed',
       'judge-failed',
       'judge-failed',
-      'judge-failed',
-      'judge-failed',
     ]);
     expect(steady?.verdict?.reference).toBe(true);
     expect(steady?.verdict?.value).toBe(1);

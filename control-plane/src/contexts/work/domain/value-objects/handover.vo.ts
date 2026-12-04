@@ -6,6 +6,7 @@ import {
 import type { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import type { Attachment } from '@work/domain/value-objects/attachment.vo';
+import type { TurnSuggestion } from '@work/domain/value-objects/awaited-turn.vo';
 
 export const MAX_HANDOVER_ATTACHMENTS = 10;
 
@@ -69,6 +70,13 @@ export class Handover {
     return (
       this.requestsReview() && this.suggest.toLowerCase() === HANDOVER_TO_FINISH
     );
+  }
+
+  // What the agent suggests to the person it hands over to; none once a hook sent it to review.
+  suggestion(): TurnSuggestion | null {
+    return this.requestsReview() && this.suggest !== ''
+      ? { word: this.suggest, note: this.note }
+      : null;
   }
 
   names(key: StationKey): boolean {

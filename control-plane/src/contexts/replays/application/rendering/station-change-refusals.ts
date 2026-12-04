@@ -4,6 +4,7 @@ import {
   SKIP_ADVICE,
   START_CALIBRATION,
 } from '@replays/application/rendering/skip-advice';
+import type { CalibrationStart } from '@replays/application/services/replay-calibrations.service';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import type { CeilingShortfall } from '@replays/domain/services/comparable-sample';
 import type { SpendPool } from '@replays/domain/services/search-month';
@@ -161,8 +162,25 @@ const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
 
   const [, asked] = SKIP_ADVICE['ceiling-too-low'];
 
-  return `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed. Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
+  const priced = `A run of the live config cost about ${money(shortfall.perRun)} when it was last replayed.`;
+  const needs =
+    shortfall.purpose === 'calibration'
+      ? `The search first calibrates the station, which replays at least ${shortfall.tasks} tasks twice; that needs a search ceiling of about ${money(shortfall.needed)}`
+      : `Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}`;
+
+  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
 };
+
+// Why a calibration started by hand could only end uncalibrated.
+export const calibrationStartRefusal = (
+  refusal: Extract<
+    CalibrationStart,
+    { readonly outcome: 'too-few-tasks' | 'ceiling-too-low' }
+  >,
+): string =>
+  refusal.outcome === 'too-few-tasks'
+    ? `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`
+    : `A run of the live config cost about ${money(refusal.perRun)} when it was last replayed. A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.`;
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
   cost

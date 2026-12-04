@@ -320,6 +320,12 @@ describe('Search', () => {
   });
 
   describe('seeding', () => {
+    it('replays the seed of a calibrating search at least twice a run, though the search repeats each run once', () => {
+      expect(
+        aSearch({ calibrates: true }).plannedReplay(SEED, null),
+      ).toMatchObject({ calibration: true, repeats: 3, runSubset: null });
+    });
+
     it('wants its first iteration once its seed replay finished', () => {
       const runIds = searchRunIds();
       const seeded = aSearch().recordReplayEndState(

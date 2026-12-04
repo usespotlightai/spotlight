@@ -131,7 +131,7 @@ export class TakeTurn {
     if (decision.kind === 'keep') {
       await this.tasks.save(
         task.awaitTurn({
-          turn: awaited,
+          turn: AwaitedTurn.of(runId, attempt, handover?.suggestion() ?? null),
           note: this.routing.questionOf(decision.handover, line, runId),
           session: RunsTranslation.session(turn.session),
           runner: turn.reportedBy,

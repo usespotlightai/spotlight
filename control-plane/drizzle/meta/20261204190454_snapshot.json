@@ -1,6 +1,6 @@
 {
-  "id": "896f093f-9c8f-45f4-824e-e507ec3e27dc",
-  "prevId": "8ab103cb-c4bf-4713-bc13-798300649da8",
+  "id": "5072cbb1-2df0-48a6-8fe5-48c3040fb08a",
+  "prevId": "cfba1f97-a33d-4c53-b2c1-ad2c76e26d31",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -23004,6 +23004,18 @@
         "awaited_turn_attempt": {
           "name": "awaited_turn_attempt",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "awaited_turn_suggestion": {
+          "name": "awaited_turn_suggestion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "awaited_turn_suggestion_note": {
+          "name": "awaited_turn_suggestion_note",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

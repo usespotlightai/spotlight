@@ -197,24 +197,24 @@ describe('JudgeEvidence', () => {
     expect(evidence.stepsLeftOut).toBe(5_000 - evidence.steps.length);
   });
 
-  it('gives the note the accepted run handed over with as the reference, clipped, and where it handed the task', () => {
-    const reference = evidenceOf().referenceOf({
+  it('gives the note the accepted run handed over with as the reference, whole where a planning note is long, clipped past that, and where it handed the task', () => {
+    const referenceOf = (note: string) =>
+      evidenceOf().referenceOf({
+        source: 'accepted-handover',
+        handover: { note, to: { kind: 'station', name: 'Spec' } },
+      });
+    const planned = `${'n'.repeat(6_000)}\nDecisions for a person: none.`;
+
+    expect(referenceOf(planned)).toEqual({
       source: 'accepted-handover',
-      handover: {
-        note: 'n'.repeat(10_000),
-        to: { kind: 'station', name: 'Spec' },
-      },
+      handover: { note: planned, to: { kind: 'station', name: 'Spec' } },
     });
 
-    expect(reference?.source).toBe('accepted-handover');
+    const long = referenceOf('n'.repeat(20_000));
+
     expect(
-      reference?.source === 'accepted-handover'
-        ? reference.handover.note.length
-        : null,
-    ).toBeLessThanOrEqual(4_002);
-    expect(
-      reference?.source === 'accepted-handover' ? reference.handover.to : null,
-    ).toEqual({ kind: 'station', name: 'Spec' });
+      long?.source === 'accepted-handover' ? long.handover.note.length : null,
+    ).toBeLessThanOrEqual(12_002);
   });
 });
 

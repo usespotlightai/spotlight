@@ -16810,6 +16810,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/dismiss": {
       "post": {
+        "description": "A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.",
         "operationId": "dismissPattern",
         "parameters": [
           {
@@ -16874,7 +16875,7 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "422": {
-            "description": "The pattern does not wait for the team, or the reason is too long"
+            "description": "The pattern neither waits for the team nor for its maintenance task, or the reason is too long"
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
@@ -22725,7 +22726,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the replay set has no runs, or a search of the station is running",
+            "description": "The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, or a search of the station is running",
             "content": {
               "application/problem+json": {
                 "schema": {

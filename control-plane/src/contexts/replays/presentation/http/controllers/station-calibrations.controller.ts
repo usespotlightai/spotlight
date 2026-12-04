@@ -48,6 +48,11 @@ const REFUSALS = {
   ],
 } as const;
 
+const UNREADABLE = {
+  'too-few-tasks': 'Replay set has too few tasks to calibrate',
+  'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
+} as const;
+
 @InAudience('automation')
 @ConventionalApiController('teams/:teamId', 'replays')
 @ApiParam({ name: 'teamId', type: String })
@@ -121,7 +126,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the replay set has no runs, or a search of the station is running',
+    'The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, or a search of the station is running',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -159,6 +164,14 @@ export class StationCalibrationsController {
           detail,
         });
       }
+      case 'too-few-tasks':
+      case 'ceiling-too-low':
+        throw ProblemException.of({
+          slug: started.outcome,
+          title: UNREADABLE[started.outcome],
+          status: HttpStatus.CONFLICT,
+          detail: started.detail,
+        });
     }
 
     return this.toResponse(teamId, stationId, actor.principal);

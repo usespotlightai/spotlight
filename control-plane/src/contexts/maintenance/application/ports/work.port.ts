@@ -67,11 +67,19 @@ export interface FiledMaintenanceTask {
   readonly agentCommands: readonly string[];
 }
 
+export interface AwaitedHandBack {
+  readonly suggest: string;
+  readonly note: string;
+}
+
 export interface WorkPort {
   task(taskId: TaskId): Promise<CorrectedTask | null>;
 
   // Null when the task is not completed, or is gone.
   completedTask(taskId: TaskId): Promise<CompletedTask | null>;
+
+  // What the agent suggested when it put the task to a person, while the task waits for them; null when it suggested nothing.
+  handBackAwaited(taskId: TaskId): Promise<AwaitedHandBack | null>;
 
   taskWithPullRequest(
     workspaceId: WorkspaceId,
