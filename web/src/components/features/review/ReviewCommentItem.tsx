@@ -2,9 +2,9 @@ import { useState } from 'react';
 
 import { ReviewCommentState } from '@/components/features/review/ReviewCommentState';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
+import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { Collapsible } from '@/components/shared/Collapsible';
 import { Composer } from '@/components/shared/form/Composer';
-import { Logo } from '@/components/shared/icons';
 import { useDeleteReviewComment } from '@/hooks/api/useDeleteReviewComment';
 import { useEditReviewComment } from '@/hooks/api/useEditReviewComment';
 import { nonEmpty } from '@/lib/non-empty';
@@ -57,7 +57,7 @@ export function ReviewCommentItem({
         <div className="flex gap-2.5">
           <div className="flex h-5 shrink-0 items-center">
             {comment.isAgentAuthored ? (
-              <Logo className="size-5 rounded" aria-label="Spotlight" />
+              <SpotlightAvatar />
             ) : (
               <PersonAvatar
                 person={{

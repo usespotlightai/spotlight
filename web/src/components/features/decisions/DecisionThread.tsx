@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { ReplyBox } from '@/components/features/review/ReplyBox';
 import { ThreadEntry } from '@/components/features/review/ThreadEntry';
 import { PersonAvatar } from '@/components/shared/avatar/PersonAvatar';
-import { Logo } from '@/components/shared/icons';
+import { SpotlightAvatar } from '@/components/shared/avatar/SpotlightAvatar';
 import { Tag } from '@/components/shared/Tag';
 import type { Decision } from '@/lib/decision';
 import type { Disputing } from '@/lib/decisions-context';
@@ -34,7 +34,7 @@ export function DecisionThread({
     >
       <ol className="flex flex-col">
         <ThreadEntry
-          avatar={<Logo className="size-5 rounded" aria-hidden />}
+          avatar={<SpotlightAvatar />}
           author="Spotlight"
           meta={<Tag size="compact">Decision</Tag>}
         >
