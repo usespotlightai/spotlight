@@ -5,7 +5,6 @@ import {
   moreAcceptedTasks,
   offLiveFixes,
   oneSidedReading,
-  sentBackSuccessOf,
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
@@ -23,35 +22,48 @@ export interface NotSearchableText {
   readonly reason: string;
   readonly todo: string;
   readonly blocking: boolean;
-  readonly says: string;
+}
+
+interface Words {
+  readonly reason: string;
+  readonly todo: string;
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
+const sentence = (clause: string): string =>
+  `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
+
 type OffLive = Extract<NotSearchable, { readonly kind: 'replay-off-live' }>;
 
-// Each figure the reading decided on, those that fell short first.
-const offLiveFigures = (reason: OffLive): string => {
-  const { shortfalls, sidesRead } = reason;
-  const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
-    success: shortfalls.includes('success')
-      ? judgeStricterThanTeam(reason)
-      : sidesRead.includes('accepted')
-        ? `success on accepted first runs ${percent(reason.success)} (at least ${percent(reason.minSuccess)})`
-        : null,
-    'sent-back': shortfalls.includes('sent-back')
-      ? judgeLooserThanTeam(reason)
-      : sidesRead.includes('sent-back')
-        ? `success on sent-back first runs ${percent(sentBackSuccessOf(reason))} (at most ${percent(reason.maxSentBackSuccess)})`
-        : null,
-    discordance: `A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`,
-  };
-  const oneSided = oneSidedReading(reason);
-  const said = shortfallsFirst(shortfalls)
-    .flatMap((each) => figures[each] ?? [])
-    .join(', ');
+const offLiveFigure = (
+  reason: OffLive,
+  shortfall: CalibrationShortfall,
+): string => {
+  switch (shortfall) {
+    case 'success':
+      return sentence(judgeStricterThanTeam(reason));
+    case 'sent-back':
+      return sentence(judgeLooserThanTeam(reason));
+    case 'discordance':
+      return `Two replays of a task disagree on ${percent(reason.discordance)} of tasks. Maximum: ${percent(reason.maxDiscordance)}.`;
+  }
+};
 
-  return oneSided === null ? said : `${said}; ${oneSided}`;
+const offLiveWords = (reason: OffLive): Words => {
+  const figures = shortfallsFirst(reason.shortfalls)
+    .filter((each) => reason.shortfalls.includes(each))
+    .map((each) => offLiveFigure(reason, each));
+  const oneSided = oneSidedReading(reason);
+
+  return {
+    reason: 'Replays of the live config don’t track live runs.',
+    todo: [
+      ...figures,
+      ...(oneSided === null ? [] : [sentence(oneSided)]),
+      `Please ${offLiveFixes(reason.shortfalls)}. Then start a calibration again.`,
+    ].join(' '),
+  };
 };
 
 type Uncalibrated = Extract<
@@ -59,9 +71,7 @@ type Uncalibrated = Extract<
   { readonly kind: 'replay-uncalibrated' }
 >;
 
-const uncalibratedWords = (
-  reason: Uncalibrated,
-): { readonly reason: string; readonly todo: string } => {
+const uncalibratedWords = (reason: Uncalibrated): Words => {
   const {
     tasks,
     minTasks,
@@ -74,83 +84,79 @@ const uncalibratedWords = (
 
   if (tasks < minTasks) {
     return {
-      reason: `too few accepted tasks to calibrate: ${tasks} in the replay set, ${minTasks} needed`,
-      todo: measured
-        ? `${moreAcceptedTasks(tasks, minTasks)}, then start a calibration of the station`
-        : `${moreAcceptedTasks(tasks, minTasks)}; once the replay set has ${minTasks}, the next search calibrates the station by itself`,
+      reason: 'The replay set has too few accepted tasks to calibrate.',
+      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. Please ${moreAcceptedTasks(tasks, minTasks)}. ${
+        measured
+          ? 'Then start a calibration of the station.'
+          : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`
+      }`,
     };
   }
   if (!readsEitherSide({ uncorrectedTasks, sentBackTasks }, reason)) {
     return {
-      reason: tooFewSides({
-        tasks,
-        uncorrected: uncorrectedTasks,
-        sentBack: sentBackTasks,
-        minTasks,
-        minSideTasks,
-      }),
-      todo: measured
-        ? `${MORE_DECIDED}, then start a calibration of the station`
-        : `${MORE_DECIDED}; the next search then calibrates the station by itself`,
+      reason: 'Too few first runs at the station were decided to calibrate.',
+      todo: `${sentence(
+        tooFewSides({
+          tasks,
+          uncorrected: uncorrectedTasks,
+          sentBack: sentBackTasks,
+          minTasks,
+          minSideTasks,
+        }),
+      )} Please ${MORE_DECIDED}. ${
+        measured
+          ? 'Then start a calibration of the station.'
+          : 'The next search then calibrates the station by itself.'
+      }`,
     };
   }
   if (measured && pairedTasks >= minTasks) {
     return {
-      reason: `the last calibration read too few first runs on either side, accepted as they were or sent back; the replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back`,
-      todo: 'start a calibration of the station',
+      reason:
+        'The last calibration read too few first runs on either side, accepted as they were or sent back.',
+      todo: `The replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back. Please start a calibration of the station.`,
     };
   }
 
   return {
-    reason: `too few tasks replayed twice to calibrate: ${pairedTasks}, ${minTasks} needed`,
-    todo: 'start a calibration of the station, or raise the replay_check ceiling so a replay reaches more tasks',
+    reason: 'Too few tasks were replayed twice to calibrate.',
+    todo: `Tasks replayed twice: ${pairedTasks} of ${minTasks} needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.`,
   };
 };
 
-const wordsOf = (
-  reason: NotSearchable,
-): { readonly reason: string; readonly todo: string } => {
+const wordsOf = (reason: NotSearchable): Words => {
   switch (reason.kind) {
     case 'searches-off':
       return {
-        reason: 'searches are off for this station',
-        todo: 'turn search on for the line or the station',
+        reason: 'Searches are off for this station.',
+        todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
       };
     case 'no-judge':
       return {
-        reason: 'the station has no judge',
-        todo: 'add a judge block with claims that a good run at this station makes true',
+        reason: 'The station has no judge.',
+        todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
       };
     case 'no-replay-check':
       return {
-        reason: 'the line has no replay_check',
-        todo: 'add a replay_check block to the line, so a calibration can replay the station under its ceiling',
+        reason: 'The line has no replay_check block.',
+        todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
       };
     case 'no-runs-to-replay':
       return {
-        reason: 'no accepted runs to replay yet',
-        todo: 'accept work done at this station: searches replay tasks people accepted',
+        reason: 'The station has no accepted runs to replay.',
+        todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
       };
     case 'replay-off-live':
-      return {
-        reason: `replays don’t track live: ${offLiveFigures(reason)}`,
-        todo: `${offLiveFixes(reason.shortfalls)}, then start a calibration again`,
-      };
+      return offLiveWords(reason);
     case 'replay-uncalibrated':
       return uncalibratedWords(reason);
   }
 };
 
-export const notSearchableText = (reason: NotSearchable): NotSearchableText => {
-  const words = wordsOf(reason);
-  const blocking = blocksSearch(reason);
-
-  return {
-    kind: reason.kind,
-    ...words,
-    blocking,
-    says: blocking
-      ? `Not searchable: ${words.reason} — ${words.todo}.`
-      : `Searches tell less apart: ${words.reason} — ${words.todo}.`,
-  };
-};
+export const notSearchableText = (
+  reason: NotSearchable,
+): NotSearchableText => ({
+  kind: reason.kind,
+  ...wordsOf(reason),
+  blocking: blocksSearch(reason),
+});

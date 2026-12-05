@@ -1,7 +1,11 @@
 import { CircleDot, FlaskConical } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
+import {
+  ATTENTION_ICON,
+  AttentionRow,
+} from '@/components/features/stations/activity/AttentionRow';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import type { LineMaintenance } from '@/lib/maintenance';
@@ -19,7 +23,7 @@ import {
   type StationRunningReplays,
 } from '@/lib/station-open-work';
 
-const ICON = 'mt-0.5 size-4 shrink-0 text-muted-foreground';
+const ICON = `${ATTENTION_ICON} text-muted-foreground`;
 
 type StationOpenWorkProps = {
   slug: string;
@@ -31,26 +35,6 @@ type StationOpenWorkProps = {
   retrying: boolean;
   onRetry: () => void;
 };
-
-function Row({
-  icon,
-  title,
-  detail,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  detail: string;
-}) {
-  return (
-    <li className="flex min-w-0 items-start gap-2">
-      {icon}
-      <span className="flex min-w-0 flex-col">
-        <span className="text-foreground break-words">{title}</span>
-        <span className="text-muted-foreground">{detail}</span>
-      </span>
-    </li>
-  );
-}
 
 export function StationOpenWork({
   slug,
@@ -129,7 +113,7 @@ function OpenWorkRow({
   switch (work.kind) {
     case 'search':
       return (
-        <Row
+        <AttentionRow
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={searchTitleOf(work.search)}
           detail={searchDetailOf(work.search)}
@@ -137,7 +121,7 @@ function OpenWorkRow({
       );
     case 'check':
       return (
-        <Row
+        <AttentionRow
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={checkTitleOf(work.check)}
           detail={checkDetailOf(work.check)}
@@ -145,7 +129,7 @@ function OpenWorkRow({
       );
     case 'pattern':
       return (
-        <Row
+        <AttentionRow
           icon={<CircleDot aria-hidden className={ICON} />}
           title={
             <Link

@@ -1,0 +1,171 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { type ComponentProps } from 'react';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+
+import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
+import type { NotSearchableResponseDto } from '@/lib/api';
+
+const SEARCHES_OFF: NotSearchableResponseDto = {
+  kind: 'searches-off',
+  reason: 'Searches are off for this station.',
+  todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
+  blocking: true,
+};
+
+const NO_RUNS: NotSearchableResponseDto = {
+  kind: 'no-runs-to-replay',
+  reason: 'The station has no accepted runs to replay.',
+  todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+  blocking: true,
+};
+
+const NO_REPLAY_CHECK: NotSearchableResponseDto = {
+  kind: 'no-replay-check',
+  reason: 'The line has no replay_check block.',
+  todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+  blocking: true,
+};
+
+const NO_JUDGE: NotSearchableResponseDto = {
+  kind: 'no-judge',
+  reason: 'The station has no judge.',
+  todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+  blocking: false,
+};
+
+type Query = ComponentProps<typeof StationSearchability>['searchability'];
+
+const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
+  data: {
+    stationId: 'station_1',
+    searchable: !reasons.some((each) => each.blocking),
+    calibration: 'tracks-live',
+    reasons,
+  },
+  isPending: false,
+  errorUpdateCount: 0,
+  error: null,
+  isFetching: false,
+  refetch: vi.fn(),
+});
+
+const failing = (error: unknown): Query => ({
+  data: undefined,
+  isPending: false,
+  errorUpdateCount: 1,
+  error,
+  isFetching: false,
+  refetch: vi.fn(),
+});
+
+const show = (searchability: Query) =>
+  render(
+    <MemoryRouter>
+      <StationSearchability
+        searchability={searchability}
+        slug="acme"
+        teamId="team_1"
+        targetStation={{
+          lineId: 'line_1',
+          lineKey: 'delivery',
+          lineName: 'Delivery',
+          stationId: 'station_1',
+          stationKey: 'build',
+          stationName: 'Build',
+        }}
+      />
+    </MemoryRouter>,
+  );
+
+const reasons = () =>
+  within(
+    screen.getByRole('list', { name: 'What keeps config search back' }),
+  ).getAllByRole('listitem');
+
+const warned = (item: HTMLElement) =>
+  item.querySelector('[data-warning]')?.getAttribute('data-warning');
+
+describe('StationSearchability', () => {
+  it('shows nothing for a searchable station', () => {
+    const { container } = show(loaded([]));
+
+    expect(container.textContent).toBe('');
+  });
+
+  it('shows the reason as a title and what to do under it, with no prefix', () => {
+    show(loaded([NO_REPLAY_CHECK]));
+
+    const [only] = reasons();
+    expect(reasons()).toHaveLength(1);
+    expect(within(only).getByText(NO_REPLAY_CHECK.reason)).toBeTruthy();
+    expect(within(only).getByText(NO_REPLAY_CHECK.todo)).toBeTruthy();
+    expect(warned(only)).toBe('true');
+    expect(only.textContent).not.toContain('Not searchable');
+  });
+
+  it('tells a screen reader whether the reason keeps search from running', () => {
+    show(loaded([NO_REPLAY_CHECK, NO_JUDGE]));
+
+    const [blocking, hint] = reasons();
+    expect(blocking.textContent).toMatch(/^Config search can’t run\. /);
+    expect(hint.textContent).toMatch(/^Config search note\. /);
+  });
+
+  it('offers the agent where an agent can make the fix, and not where only people can', () => {
+    show(loaded([NO_REPLAY_CHECK, NO_RUNS]));
+
+    const [replayCheck, runs] = reasons();
+    expect(
+      within(replayCheck).getByRole('link', { name: 'Ask the agent' }),
+    ).toBeTruthy();
+    expect(within(runs).queryByRole('link')).toBeNull();
+  });
+
+  it('lists several reasons, blocking ones first', () => {
+    show(loaded([NO_JUDGE, NO_REPLAY_CHECK, NO_RUNS]));
+
+    const [first, second, third] = reasons();
+    expect(first.textContent).toContain(NO_REPLAY_CHECK.reason);
+    expect(second.textContent).toContain(NO_RUNS.reason);
+    expect(third.textContent).toContain(NO_JUDGE.reason);
+    expect(reasons().map(warned)).toEqual(['true', 'true', 'false']);
+  });
+
+  it('reads a non-blocking reason as a quieter hint', () => {
+    show(loaded([NO_JUDGE]));
+
+    expect(warned(reasons()[0])).toBe('false');
+  });
+
+  it('shows only that searches are off, without a warning, when a person turned them off', () => {
+    show(loaded([SEARCHES_OFF, NO_RUNS, NO_JUDGE]));
+
+    const [only] = reasons();
+    expect(reasons()).toHaveLength(1);
+    expect(only.textContent).toContain(SEARCHES_OFF.reason);
+    expect(warned(only)).toBe('false');
+    expect(within(only).queryByRole('link')).toBeNull();
+  });
+
+  it('offers to try again when it could not load', async () => {
+    const query = failing({ status: 500 });
+
+    show(query);
+
+    expect(
+      screen.getByText(
+        'The station’s config search status could not be loaded.',
+      ),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(query.refetch).toHaveBeenCalled();
+  });
+
+  it('shows nothing when the station has no live config to search yet', () => {
+    const { container } = show(failing({ status: 404 }));
+
+    expect(container.textContent).toBe('');
+  });
+});

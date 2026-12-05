@@ -5,6 +5,7 @@ import { canariesOf, stopCanary } from '@/mocks/world/canaries';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
 import { stationRunningReplaysOf } from '@/mocks/world/station-running-replays';
+import { stationSearchabilityOf } from '@/mocks/world/station-searchability';
 
 const STATION = '/teams/:teamId/lines/:lineId/stations/:stationId';
 
@@ -53,6 +54,10 @@ export const stationHandlers: RequestHandler[] = [
       ? json(stationRunningReplaysOf(stationId))
       : notFound();
   }),
+
+  api.get('/teams/:teamId/stations/:stationId/searchability', ({ params }) =>
+    json(stationSearchabilityOf(param(params, 'stationId'))),
+  ),
 
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {
     const period = new URL(request.url).searchParams.get('period') ?? '30d';

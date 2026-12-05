@@ -253,6 +253,50 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   }),
 }));
 
+const searchReasons =
+  vi.fn<
+    () => { kind: string; blocking: boolean; reason: string; todo: string }[]
+  >();
+const searchabilityFailing = vi.fn<() => number | null>();
+const searchabilityPending = vi.fn<() => boolean>();
+
+vi.mock('@/hooks/api/useStationSearchability', () => ({
+  useStationSearchability: () => {
+    const status = searchabilityFailing();
+
+    if (searchabilityPending()) {
+      return {
+        data: undefined,
+        isPending: true,
+        errorUpdateCount: 0,
+        isFetching: true,
+        refetch: vi.fn(),
+      };
+    }
+
+    return status === null
+      ? {
+          data: {
+            searchable: !searchReasons().some((each) => each.blocking),
+            calibration: null,
+            reasons: searchReasons(),
+          },
+          isPending: false,
+          errorUpdateCount: 0,
+          isFetching: false,
+          refetch: vi.fn(),
+        }
+      : {
+          data: undefined,
+          error: { status },
+          isPending: false,
+          errorUpdateCount: 1,
+          isFetching: false,
+          refetch: vi.fn(),
+        };
+  },
+}));
+
 const NOTHING_RUNNING = { search: null, checks: [] };
 
 const COST_OUTLIER = {
@@ -404,6 +448,9 @@ beforeEach(() => {
   worthImproving.mockReturnValue([]);
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
+  searchReasons.mockReturnValue([]);
+  searchabilityFailing.mockReturnValue(null);
+  searchabilityPending.mockReturnValue(false);
   runningFailing.mockReturnValue(false);
   runningFetching.mockReturnValue(false);
   refetchRunning.mockResolvedValue(undefined);
@@ -889,6 +936,93 @@ describe('Station', () => {
       expect(sectionTitled('What needs attention')).toHaveTextContent(
         'All signals are healthy',
       );
+    });
+
+    it('says why config search can’t run where the station’s attention is', () => {
+      searchReasons.mockReturnValue([
+        {
+          kind: 'no-replay-check',
+          blocking: true,
+          reason: 'The line has no replay_check block.',
+          todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
+        },
+      ]);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(
+        within(attention).getByText('The line has no replay_check block.'),
+      ).toBeInTheDocument();
+      expect(attention).toHaveTextContent('No signal got worse');
+      expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('still calls a station healthy when it only lacks a judge, or when a person turned searches off', () => {
+      searchReasons.mockReturnValue([
+        {
+          kind: 'no-judge',
+          blocking: false,
+          reason: 'The station has no judge.',
+          todo: 'Please add a judge block.',
+        },
+      ]);
+
+      const { unmount } = renderAt('station_2');
+
+      expect(sectionTitled('What needs attention')).toHaveTextContent(
+        'All signals are healthy',
+      );
+      unmount();
+
+      searchReasons.mockReturnValue([
+        {
+          kind: 'searches-off',
+          blocking: true,
+          reason: 'Searches are off for this station.',
+          todo: 'Please turn search on for the line or the station.',
+        },
+        {
+          kind: 'no-runs-to-replay',
+          blocking: true,
+          reason: 'The station has no accepted runs to replay.',
+          todo: 'Please accept work done at this station.',
+        },
+      ]);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(attention).toHaveTextContent('All signals are healthy');
+      expect(attention).not.toHaveTextContent(
+        'The station has no accepted runs to replay.',
+      );
+    });
+
+    it('keeps the shape of the activity while its config search status loads, and says nothing about health', () => {
+      searchabilityPending.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      expect(
+        screen.getByRole('heading', { name: 'What needs attention' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No signal got worse')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('All signals are healthy'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('doesn’t call a station healthy while its config search status could not be loaded', () => {
+      searchabilityFailing.mockReturnValue(500);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(attention).toHaveTextContent(
+        'The station’s config search status could not be loaded.',
+      );
+      expect(attention).not.toHaveTextContent('All signals are healthy');
     });
 
     it('shows an open pattern about the station, linked, and does not call it healthy', () => {

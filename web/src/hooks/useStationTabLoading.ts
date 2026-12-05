@@ -1,6 +1,7 @@
 import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useInsightsOverview } from '@/hooks/api/useInsightsOverview';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
+import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import { DEFAULT_PERIOD } from '@/lib/insights';
 import { loading } from '@/lib/query';
 import type { StationTab } from '@/lib/station';
@@ -20,10 +21,14 @@ export function useStationTabLoading(
     tab === 'activity' ? teamId : undefined,
     DEFAULT_PERIOD,
   );
+  const searchability = useStationSearchability(
+    tab === 'activity' ? teamId : undefined,
+    stationId,
+  );
   const harnesses = useHarnesses();
 
   if (tab === 'activity') {
-    return [outcomes, overview].some(loading);
+    return [outcomes, overview, searchability].some(loading);
   }
   if (tab === 'config') {
     return [outcomes, harnesses].some(loading);

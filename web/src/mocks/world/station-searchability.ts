@@ -1,0 +1,58 @@
+import type {
+  NotSearchableResponseDto,
+  StationSearchabilityResponseDto,
+} from '@/lib/api';
+import { perWorld } from '@/mocks/world';
+
+const OFF_LIVE: NotSearchableResponseDto = {
+  kind: 'replay-off-live',
+  reason: 'Replays of the live config don’t track live runs.',
+  todo: 'Replays succeed on 55% of tasks. Minimum: 70%. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please fix what makes replays fail where live runs passed. Then start a calibration again.',
+  blocking: true,
+};
+
+const SEARCHES_OFF: NotSearchableResponseDto = {
+  kind: 'searches-off',
+  reason: 'Searches are off for this station.',
+  todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
+  blocking: true,
+};
+
+const TOO_FEW: NotSearchableResponseDto = {
+  kind: 'replay-uncalibrated',
+  reason: 'Too few tasks were replayed twice to calibrate.',
+  todo: 'Tasks replayed twice: 3 of 8 needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.',
+  blocking: true,
+};
+
+const NO_JUDGE: NotSearchableResponseDto = {
+  kind: 'no-judge',
+  reason: 'The station has no judge.',
+  todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+  blocking: false,
+};
+
+const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
+  station_triage: [OFF_LIVE, NO_JUDGE],
+  station_spec: [SEARCHES_OFF, TOO_FEW, NO_JUDGE],
+  station_review: [NO_JUDGE],
+});
+
+const reasons = perWorld((kind) => (kind === 'empty' ? {} : seed()));
+
+export const stationSearchabilityOf = (
+  stationId: string,
+): StationSearchabilityResponseDto => {
+  const held = reasons()[stationId] ?? [];
+
+  return {
+    stationId,
+    searchable: !held.some((each) => each.blocking),
+    calibration: held.includes(TOO_FEW)
+      ? 'too-few'
+      : held.includes(OFF_LIVE)
+        ? 'off-live'
+        : 'tracks-live',
+    reasons: [...held],
+  };
+};
