@@ -57,6 +57,8 @@ type Mount struct {
 	Target   string
 	ReadOnly bool
 	Volume   bool
+	// Existing refuses to start the sandbox when the volume is gone, where Docker would make an empty one.
+	Existing bool
 }
 
 type File struct {

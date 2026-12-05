@@ -38,8 +38,11 @@ type WorkingCopies interface {
 }
 
 type WorkingCopy interface {
-	// Dir is the working copy's directory, which the host mounts as the sandbox's workspace.
+	// Dir is the working copy's directory, which the host mounts as the sandbox's workspace; empty for a volume.
 	Dir() string
+	// Volume is the working copy's Docker volume, which the host mounts as the sandbox's workspace; empty for a
+	// directory.
+	Volume() string
 	// Sockets is the directory the host serves the sandbox's host socket in.
 	Sockets() string
 	Snapshot(ctx context.Context, name string) error
@@ -278,9 +281,16 @@ func (c *sandboxCopy) mounts() []sandbox.Mount {
 		return nil
 	}
 	return []sandbox.Mount{
-		{Source: c.copy.Dir(), Target: protocol.SandboxWorkspace},
+		c.workspace(),
 		{Source: c.copy.Sockets(), Target: protocol.SandboxHostDir},
 	}
+}
+
+func (c *sandboxCopy) workspace() sandbox.Mount {
+	if volume := c.copy.Volume(); volume != "" {
+		return sandbox.Mount{Source: volume, Target: protocol.SandboxWorkspace, Volume: true, Existing: true}
+	}
+	return sandbox.Mount{Source: c.copy.Dir(), Target: protocol.SandboxWorkspace}
 }
 
 func (c *sandboxCopy) env() []string {

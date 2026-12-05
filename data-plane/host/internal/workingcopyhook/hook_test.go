@@ -96,18 +96,18 @@ func TestOpensTheWorkingCopyFromTheSnapshotToRestore(t *testing.T) {
 	if !restored {
 		t.Error("the working copy did not open from the snapshot to restore")
 	}
-	if opened.Dir() != filepath.Join(f.dir, "copies", "runner_1") {
-		t.Errorf("opened %s", opened.Dir())
+	if opened.Dir() != filepath.Join(f.dir, "copies", "runner_1") || opened.Volume() != "" {
+		t.Errorf("opened %s, volume %q", opened.Dir(), opened.Volume())
 	}
 	if info, err := os.Stat(opened.Sockets()); err != nil || !info.IsDir() {
 		t.Errorf("no socket directory at %s", opened.Sockets())
 	}
 	got := f.events(t)[0]
-	want := map[string]any{
+	asked := map[string]any{
 		"event": "open", "version": float64(1), "store": "s3://team-a", "base": "base-v1",
 		"name": "runner_1", "from": "spotlight-archive_1",
 	}
-	for key, value := range want {
+	for key, value := range asked {
 		if got[key] != value {
 			t.Errorf("the hook got %s = %v, want %v", key, got[key], value)
 		}
@@ -294,5 +294,100 @@ func TestAsksTheHookOnlyForSnapshotsSpotlightGrants(t *testing.T) {
 	}
 	if events := f.events(t); len(events) != 1 {
 		t.Errorf("the hook got %d events, want only the first open", len(events))
+	}
+}
+
+// volumes keeps working copies as Docker volumes, as a hook over a volume plugin does.
+const volumes = `#!/bin/sh
+request=$(cat)
+echo "$1 $request" >> "$HOOK_LOG"
+case "$1" in
+open) echo '{"volume":"spotlight-runner_1"}' ;;
+*) echo '{}' ;;
+esac
+`
+
+func TestMountsTheVolumeTheHookOpened(t *testing.T) {
+	f := setUp(t, volumes)
+
+	opened, restored, err := f.hook.Open(context.Background(), store, "runner_1", "")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+
+	if opened.Volume() != "spotlight-runner_1" || opened.Dir() != "" || restored {
+		t.Errorf("opened %q %q, restored %v", opened.Volume(), opened.Dir(), restored)
+	}
+	if info, err := os.Stat(opened.Sockets()); err != nil || !info.IsDir() {
+		t.Errorf("no socket directory at %s", opened.Sockets())
+	}
+}
+
+func TestAdoptsTheVolumeAnEarlierHostOpened(t *testing.T) {
+	f := setUp(t, volumes)
+	if _, _, err := f.hook.Open(context.Background(), store, "runner_1", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	adopted, ok := workingcopyhook.New("/not/run", filepath.Join(f.dir, "state")).Adopt("runner_1")
+
+	if !ok || adopted.Volume() != "spotlight-runner_1" {
+		t.Errorf("adopted %v", ok)
+	}
+}
+
+func TestRefusesAnOpenedWorkspaceTheHostCannotMount(t *testing.T) {
+	for answered, says := range map[string]string{
+		`{"dir":"/tmp","volume":"spotlight-runner_1"}`: "both the directory /tmp and the volume spotlight-runner_1",
+		`{"volume":"../runner_1"}`:                     "not a name Docker takes",
+		`{"volume":"-runner_1"}`:                       "not a name Docker takes",
+		`{}`:                                           "not an absolute directory",
+	} {
+		t.Run(answered, func(t *testing.T) {
+			f := setUp(t, `#!/bin/sh
+request=$(cat)
+echo "$1 $request" >> "$HOOK_LOG"
+case "$1" in
+open) echo '`+answered+`' ;;
+*) echo '{}' ;;
+esac
+`)
+
+			_, _, err := f.hook.Open(context.Background(), store, "runner_1", "")
+
+			if err == nil || !strings.Contains(err.Error(), says) {
+				t.Errorf("open said %v", err)
+			}
+			if events := f.events(t); events[len(events)-1]["event"] != "close" {
+				t.Errorf("the hook did not close what it opened: %v", events)
+			}
+			if left := f.hook.Left(); len(left) != 0 {
+				t.Errorf("left %q", left)
+			}
+		})
+	}
+}
+
+func TestClosesWhatAFailedOpenMayHaveLeft(t *testing.T) {
+	f := setUp(t, `#!/bin/sh
+request=$(cat)
+echo "$1 $request" >> "$HOOK_LOG"
+case "$1" in
+open) echo '{"error":"the store did not answer"}'; exit 4 ;;
+*) echo '{}' ;;
+esac
+`)
+
+	_, _, err := f.hook.Open(context.Background(), store, "runner_1", "")
+
+	if err == nil || !strings.Contains(err.Error(), "the store did not answer") {
+		t.Errorf("open said %v", err)
+	}
+	events := f.events(t)
+	if len(events) != 2 || events[1]["event"] != "close" || events[1]["name"] != "runner_1" {
+		t.Errorf("the hook got %v", events)
+	}
+	if left := f.hook.Left(); len(left) != 0 {
+		t.Errorf("left %q", left)
 	}
 }

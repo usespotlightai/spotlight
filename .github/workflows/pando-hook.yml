@@ -1,0 +1,81 @@
+name: pando-hook
+
+# Runs data-plane/hooks/pando against a real pando volume plugin on the runner's systemd and
+# Docker, with pando built at PANDO_REF.
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - data-plane/hooks/**
+      - .github/workflows/pando-hook.yml
+  pull_request:
+    paths:
+      - data-plane/hooks/**
+      - .github/workflows/pando-hook.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PANDO_REF: 649026aca925672059064566829304d3686d0c14
+  MINIO_COMMIT: 9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
+
+jobs:
+  real-pando:
+    name: hook against a real pando volume plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: usespotlightai/pando
+          ref: ${{ env.PANDO_REF }}
+          path: pando
+          persist-credentials: false
+
+      - name: FUSE
+        run: |
+          uname -r
+          sudo modprobe fuse
+          sudo apt-get install -y -qq jq
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: actions/cache@v6
+        id: minio
+        with:
+          path: ~/minio-bin
+          key: minio-${{ runner.os }}-${{ env.MINIO_COMMIT }}
+
+      - name: Build MinIO
+        if: steps.minio.outputs.cache-hit != 'true'
+        run: CGO_ENABLED=0 GOBIN="$HOME/minio-bin" go install "github.com/minio/minio@$MINIO_COMMIT"
+
+      - name: Rust toolchain
+        working-directory: pando
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: pando
+
+      - name: Build pando
+        working-directory: pando
+        run: cargo build --release --locked -p pando
+
+      - name: Run the hook against pando
+        env:
+          PANDO: pando/target/release/pando
+          PANDO_SOURCE: pando
+        run: sudo --preserve-env=PANDO,PANDO_SOURCE MINIO="$HOME/minio-bin/minio" HOOK_USER="$USER" data-plane/hooks/pando-real.sh
