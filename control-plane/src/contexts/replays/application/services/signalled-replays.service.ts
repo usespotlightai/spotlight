@@ -1,6 +1,9 @@
 import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
-import { patternGateOf } from '@replays/domain/services/pattern-gate';
+import {
+  patternGateOf,
+  stationWideGateOf,
+} from '@replays/domain/services/pattern-gate';
 import {
   type PatternDrop,
   patternDropOf,
@@ -124,7 +127,8 @@ export class SignalledReplays {
   /**
    * For a pattern search's pick: how far each candidate's searched replay cut
    * the pattern (the screen), and gate (a) on its replay of the new gate tasks
-   * when the search gated on them, else on its held-out replay. Null when the
+   * when the search gated on them, else on its held-out replay: of every
+   * held-out task for a station-wide pattern. Null when the
    * runs could not be scored now.
    */
   async gatesOf(
@@ -155,14 +159,23 @@ export class SignalledReplays {
       return null;
     }
 
-    const gating = gate?.hasReplayed
+    const onNewTasks = gate?.hasReplayed ? gate : null;
+    const gating = onNewTasks
       ? {
-          tasks: { isPatternTask: (task: TaskId) => gate.isGateTask(task) },
+          tasks: {
+            isPatternTask: (task: TaskId) => onNewTasks.isGateTask(task),
+          },
           seed: gateSeed,
-          bar: gate.bar,
+          bar: onNewTasks.bar,
         }
-      : null;
-    const gatedReplays = gating ? (gate?.replays ?? []) : search.heldOut;
+      : stationWideGateOf({
+          aim,
+          heldOut: search.split.heldOut.map((each) => each.taskId),
+          seed,
+          repeats: search.budget.repeats,
+          candidates: search.heldOut.length,
+        });
+    const gatedReplays = onNewTasks?.replays ?? search.heldOut;
 
     for (const proposal of search.proposals) {
       const gated = gatedReplays.find((each) =>

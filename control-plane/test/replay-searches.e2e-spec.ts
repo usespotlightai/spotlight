@@ -14,6 +14,7 @@ import {
   aSearch,
   aSet,
   BY,
+  candidateOf,
   FINGERPRINT,
   HASHES,
   LIVE_FINGERPRINT,
@@ -460,6 +461,63 @@ describe('replays, candidates and sets a search stores', () => {
     ]);
     expect(found?.searchId).toEqual(SEARCH_ID);
     expect(await replays.ofSearch(SEARCH_ID)).toHaveLength(1);
+  });
+
+  it('finds the live config’s replays of a whole set that ended after a moment, and none still running (DOP-50)', async () => {
+    const set = aSet(2);
+    const endedOf = (
+      id: string,
+      candidate = candidateOf('live'),
+      runSubset?: readonly RunId[],
+    ) =>
+      replayedAs(
+        Replay.start({
+          id: ReplayId.of(id),
+          set: set.snapshot,
+          candidate: candidate.asReplayed,
+          baseline: false,
+          ceiling: Money.ceiling(3, 'USD'),
+          at: NOW,
+          by: BY,
+          runSubset,
+        }),
+        () => 'completed',
+      );
+    const done = endedOf('replay_done');
+
+    await replays.add(
+      Replay.start({
+        id: ReplayId.of('replay_running'),
+        set: set.snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: false,
+        ceiling: Money.ceiling(3, 'USD'),
+        at: NOW,
+        by: BY,
+      }),
+    );
+    await replays.add(done);
+
+    expect(
+      (await replays.liveEndedOfSetAfter(set.id, NOW)).map((each) => each.id),
+    ).toEqual([ReplayId.of('replay_done')]);
+    expect(
+      await replays.liveEndedOfSetAfter(set.id, present(done.endedAt)),
+    ).toEqual([]);
+    expect(
+      await replays.liveEndedOfSetAfter(ReplaySetId.of('set_other'), NOW),
+    ).toEqual([]);
+
+    // Each ended replay takes the same run slots, so one at a time.
+    for (const other of [
+      endedOf('replay_searched', candidateOf('searched')),
+      endedOf('replay_some', candidateOf('live'), [RunId.of('original_0')]),
+    ]) {
+      await database.db.execute('truncate replay cascade');
+      await replays.add(other);
+
+      expect(await replays.liveEndedOfSetAfter(set.id, NOW)).toEqual([]);
+    }
   });
 
   it('stores the one set kept per station and its last refresh, and finds it by when it was last refreshed', async () => {

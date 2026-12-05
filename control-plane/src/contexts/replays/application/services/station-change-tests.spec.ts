@@ -604,9 +604,30 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'ceiling-too-low',
     });
-    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
-      /A run of the live config cost about 3\.00 USD when it was last replayed\. Comparing it with the change on at least \d+ searched tasks needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
+    const reason = outcome.outcome === 'refused' ? outcome.reason : '';
+    expect(reason).toMatch(
+      /A run of the live config cost about 3\.00 USD when it was last replayed\. The search compares the change with the live config on at least \d+ searched tasks; that needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
     );
+    // The policy's 50 USD month cannot hold that ceiling either: one refusal names both (DOP-54).
+    expect(reason).toMatch(
+      /This month the line committed 0\.00 USD of its 50\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
+    );
+
+    // A month that refuses first names the search ceiling too, so a person does not raise the month and then meet this refusal.
+    policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+    await memory.searchRepository.add(
+      finished('search_spent', 5).picked({
+        outcome: 'declined',
+        reason: 'no-candidate',
+      }),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringMatching(
+        /A search here needs a search ceiling of about \d+\.\d\d USD, more than the 10\.00 USD planned, so it needs a monthly ceiling of at least \d+\.\d\d USD, and the search ceiling raised too\./,
+      ) as unknown,
+    });
   });
 
   it('refuses a station whose judge disagrees with itself, with how often it agreed and the claims that changed most', async () => {

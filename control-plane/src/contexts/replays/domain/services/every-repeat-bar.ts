@@ -3,7 +3,7 @@ import { alphaOf, upperTailOf } from '@replays/domain/services/sign-test';
 import type { SignTest } from '@replays/domain/value-objects/candidate-proof';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
-const LEAST_TASKS = 2;
+export const LEAST_TASKS = 2;
 
 interface TallyTasks {
   isPatternTask(taskId: TaskId): boolean;
@@ -29,7 +29,7 @@ export const signTestSizeOf = (tasks: number, candidates: number): number => {
 };
 
 // The live config shows the pattern on all `repeats` runs of a task and a candidate no better on none: p^r(1-p)^r, at most 4^-r.
-const everyRepeatChanceOf = (tasks: number, repeats: number): number =>
+export const everyRepeatChanceOf = (tasks: number, repeats: number): number =>
   0.25 ** (tasks * repeats);
 
 const barFor = (

@@ -18,6 +18,7 @@ const figures = (paired: number, succeeded = paired) =>
     runs: paired * 2,
     succeeded,
     pairedTasks: paired,
+    uncorrectedTasks: paired,
     discordantTasks: 0,
   });
 
@@ -153,6 +154,7 @@ describe('StationCalibration', () => {
           runs: 2,
           succeeded: 3,
           pairedTasks: 1,
+          uncorrectedTasks: 1,
           discordantTasks: 0,
         }),
         passRule: null,

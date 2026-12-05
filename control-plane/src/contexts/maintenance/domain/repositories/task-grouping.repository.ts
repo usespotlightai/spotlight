@@ -13,6 +13,8 @@ export interface TaskGroupingRepository {
   save(grouping: TaskGrouping): Promise<void>;
   ofLine(lineId: LineId): Promise<TaskGrouping[]>;
   ofTeam(teamId: TeamId): Promise<TaskGrouping[]>;
+  // The team's pending groupings that wait until the time given or later.
+  heldFrom(teamId: TeamId, at: Date): Promise<number>;
   ofWorkspace(workspaceId: WorkspaceId): Promise<TaskGrouping[]>;
   remove(grouping: TaskGrouping): Promise<void>;
 }

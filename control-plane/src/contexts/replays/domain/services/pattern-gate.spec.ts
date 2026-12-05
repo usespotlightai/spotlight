@@ -5,6 +5,7 @@ import {
   provenAimOf,
   signalDropOf,
   spentGateTasksOf,
+  stationWideGateOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -232,6 +233,158 @@ describe('gate (a) on prospective tasks', () => {
       passes: true,
       bar: { kind: 'sign', tasks: 6, probed: 2 },
     });
+  });
+});
+
+describe('gate (a) on a station-wide pattern (DOP-52)', () => {
+  const OWN = ['a', 'b', 'c'];
+  const wideAim = PatternAim.of({
+    code: '{"mode":"cost-outlier"}',
+    shows: 'The run costs over three times the station’s median',
+    gate: 'conditional',
+    tasks: OWN.map((each) => TaskId.of(each)),
+    runs: [],
+  });
+  const WIDE = wideAim.reproducedAs({
+    tasks: 3,
+    shown: 6,
+    scored: 6,
+    otherShown: 15,
+    otherScored: 15,
+    otherTasks: 5,
+  });
+  const heldOut = (count: number) =>
+    Array.from({ length: count }, (_, at) => TaskId.of(`h${at}`));
+  const everyRun = (tasks: readonly TaskId[], repeats: number) =>
+    tasks.flatMap((task) =>
+      runs(task.value, ...Array.from({ length: repeats }, () => true)),
+    );
+  const clean = (tasks: readonly TaskId[]) =>
+    tasks.flatMap((task) => runs(task.value, false));
+
+  it('counts no task for a pattern that is not station-wide', () => {
+    expect(
+      stationWideGateOf({
+        aim: wideAim.reproducedAs({
+          tasks: 3,
+          shown: 6,
+          scored: 6,
+          otherShown: 1,
+          otherScored: 15,
+        }),
+        heldOut: heldOut(3),
+        seed: everyRun(heldOut(3), 3),
+        repeats: 1,
+        candidates: 1,
+      }),
+    ).toBeNull();
+    expect(
+      stationWideGateOf({
+        aim: WIDE,
+        heldOut: [],
+        seed: [],
+        repeats: 1,
+        candidates: 1,
+      }),
+    ).toBeNull();
+  });
+
+  it('passes a candidate clean on 3 held-out tasks the live config showed it on every time, on the smaller bar, and fails it on one it showed', () => {
+    const tasks = heldOut(3);
+    const seed = [
+      ...everyRun(
+        OWN.map((each) => TaskId.of(each)),
+        2,
+      ),
+      ...everyRun(tasks, 3),
+    ];
+    const gate = stationWideGateOf({
+      aim: WIDE,
+      heldOut: tasks,
+      seed,
+      repeats: 1,
+      candidates: 1,
+    });
+
+    expect(gate?.bar).toEqual({
+      kind: 'every-repeat',
+      tasks: 3,
+      instead: 3,
+      repeats: 1,
+    });
+
+    const passed = patternGateOf({
+      aim: WIDE,
+      seed,
+      searched: [],
+      heldOut: clean(tasks),
+      candidates: 1,
+      gate,
+    });
+
+    expect(passed).toMatchObject({
+      wins: 3,
+      losses: 0,
+      ties: 0,
+      passes: true,
+      stationWide: true,
+    });
+    expect(passed.pValue).toBeCloseTo(1 / 64);
+    expect(
+      patternGateOf({
+        aim: WIDE,
+        seed,
+        searched: [],
+        heldOut: [...clean(tasks.slice(1)), ...runs('h0', true)],
+        candidates: 1,
+        gate,
+      }).passes,
+    ).toBe(false);
+  });
+
+  it('keeps the sign test on enough held-out tasks, on a single one, or when the live config was clean on a replay of one', () => {
+    const many = heldOut(6);
+    const wide = stationWideGateOf({
+      aim: WIDE,
+      heldOut: many,
+      seed: everyRun(many, 3),
+      repeats: 1,
+      candidates: 1,
+    });
+
+    expect(wide?.bar).toBeUndefined();
+    expect(
+      patternGateOf({
+        aim: WIDE,
+        seed: everyRun(many, 3),
+        searched: [],
+        heldOut: clean(many),
+        candidates: 1,
+        gate: wide,
+      }),
+    ).toMatchObject({ wins: 6, passes: true, stationWide: true });
+
+    expect(
+      stationWideGateOf({
+        aim: WIDE,
+        heldOut: heldOut(1),
+        seed: everyRun(heldOut(1), 3),
+        repeats: 2,
+        candidates: 1,
+      })?.bar,
+    ).toBeUndefined();
+
+    const few = heldOut(3);
+
+    expect(
+      stationWideGateOf({
+        aim: WIDE,
+        heldOut: few,
+        seed: [...runs('h0', false, true, true), ...everyRun(few.slice(1), 3)],
+        repeats: 1,
+        candidates: 1,
+      })?.bar,
+    ).toBeUndefined();
   });
 });
 

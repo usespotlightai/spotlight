@@ -2,7 +2,7 @@ import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -217,5 +217,145 @@ export const calibrationShortfall = (
     ),
     ceiling,
     tasks: minTasks,
+  };
+};
+
+// The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.
+const PATTERN_PAIR = 2;
+
+export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
+  tasks * Math.min(PATTERN_PAIR, seedRepeats);
+
+const RAISES = 5;
+
+const patternShortOnce = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  calibrates: boolean,
+  cost: Money,
+): Money | null => {
+  const { seedReplay } = budget.splitCeiling(split, calibrates);
+  const { ceiling } = budget;
+
+  return cost.isWithin(seedReplay)
+    ? null
+    : roundedUp(
+        (ceiling.amount * cost.amount) / Math.max(seedReplay.amount, 0.01),
+        ceiling.currency,
+      );
+};
+
+// The search ceiling whose seed share pays for the pattern's pairs, when this one's does not, read again at the raised ceiling.
+export const patternCeilingNeeded = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  calibrates: boolean,
+  cost: Money,
+): Money | null => {
+  let needed = patternShortOnce(budget, split, calibrates, cost);
+
+  for (
+    let raise = 0;
+    needed !== null && raise < RAISES && needed.amount <= MAX_CEILING;
+    raise += 1
+  ) {
+    const raised = budget.withCeiling(needed);
+    const more = raised.affords(split, calibrates)
+      ? patternShortOnce(raised, split, calibrates, cost)
+      : null;
+
+    if (more === null || more.isWithin(needed)) {
+      break;
+    }
+
+    needed = more;
+  }
+
+  return needed;
+};
+
+// Everything a search pays for before it can pick: a calibration first when it calibrates, the pattern's pairs, and comparing a change on enough tasks.
+export interface SearchShortfall {
+  readonly perRun: Money;
+  readonly pricedFrom: PricedFrom;
+  readonly needed: Money;
+  readonly ceiling: Money;
+  readonly comparedTasks: number;
+  readonly calibratedTasks: number | null;
+  readonly patternTasks: number;
+}
+
+// One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
+export const searchShortfall = (input: {
+  readonly budget: SearchBudget;
+  readonly split: HeldOutSplit;
+  readonly calibrates: boolean;
+  readonly price: ConfigPrice | null;
+  readonly calibrationTasks: number | null;
+  readonly patternTasks: number;
+}): SearchShortfall | null => {
+  const { budget, split, calibrates, price, calibrationTasks } = input;
+
+  if (price?.kind !== 'priced') {
+    return null;
+  }
+
+  const patternCost = price.perRun.scaled(
+    patternSeedRuns(input.patternTasks, budget.seedRepeats),
+    1,
+  );
+  const needs = (at: SearchBudget, withPattern: boolean): Money[] => {
+    if (!at.affords(split, calibrates)) {
+      return [];
+    }
+
+    const pattern =
+      withPattern && input.patternTasks > 0
+        ? patternCeilingNeeded(at, split, calibrates, patternCost)
+        : null;
+
+    return [
+      comparableShortfall(at, split, calibrates, price)?.needed ?? null,
+      calibrationTasks === null
+        ? null
+        : (calibrationShortfall(at, split, price, calibrationTasks)?.needed ??
+          null),
+      pattern,
+    ].filter((each): each is Money => each !== null);
+  };
+  const most = (amounts: readonly Money[], floor: Money): Money =>
+    amounts.reduce((top, each) => (top.isWithin(each) ? each : top), floor);
+
+  // The pattern's pairs alone refuse a search apart, as pattern-unaffordable.
+  const first = needs(budget, false);
+
+  if (first.length === 0) {
+    return null;
+  }
+
+  let needed = most([...first, ...needs(budget, true)], budget.ceiling);
+
+  for (
+    let raise = 0;
+    raise < RAISES && needed.amount <= MAX_CEILING;
+    raise += 1
+  ) {
+    const more = needs(budget.withCeiling(needed), true);
+
+    if (more.length === 0) {
+      break;
+    }
+
+    needed = most(more, needed);
+  }
+
+  return {
+    perRun: price.perRun,
+    pricedFrom: price.from,
+    needed,
+    ceiling: budget.ceiling,
+    comparedTasks: Math.min(MIN_PAIRED_TASKS, split.searched.length),
+    calibratedTasks: calibrationTasks,
+    patternTasks: input.patternTasks,
   };
 };

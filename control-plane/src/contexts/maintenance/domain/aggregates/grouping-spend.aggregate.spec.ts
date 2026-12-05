@@ -2,7 +2,8 @@ import {
   ESTIMATED,
   ESTIMATED_SESSION_USD,
   GroupingSpend,
-  MONTHLY_GROUPING_CAP_USD,
+  GROUPING_CAP_PER_LINE_USD,
+  groupingCapOf,
   nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
@@ -13,6 +14,8 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-11-20T10:00:00.000Z');
+
+const CAP = GROUPING_CAP_PER_LINE_USD;
 
 const none = () =>
   GroupingSpend.none({
@@ -25,7 +28,7 @@ const usd = (amount: number) => reported({ amount, currency: 'USD' });
 
 const refuses = (spend: GroupingSpend, session: string): boolean => {
   try {
-    spend.reserve(session);
+    spend.reserve(session, CAP);
     return false;
   } catch (error) {
     return error instanceof InvalidGroupingSpendError;
@@ -40,30 +43,32 @@ describe('a team’s grouping spend', () => {
 
   it('allows sessions until the cap is spent', () => {
     const near = none()
-      .reserve('a')
-      .settled('a', usd(MONTHLY_GROUPING_CAP_USD - 0.01));
+      .reserve('a', CAP)
+      .settled('a', usd(CAP - 0.01));
 
-    expect(near.allows).toBe(true);
-    expect(near.reserve('b').settled('b', usd(0.01)).allows).toBe(false);
+    expect(near.allows(CAP)).toBe(true);
+    expect(near.reserve('b', CAP).settled('b', usd(0.01)).allows(CAP)).toBe(
+      false,
+    );
     expect(near.sessions).toBe(1);
   });
 
   it('counts a reserved session towards the cap before it is priced', () => {
     const near = none()
-      .reserve('a')
-      .settled('a', usd(MONTHLY_GROUPING_CAP_USD - ESTIMATED_SESSION_USD));
+      .reserve('a', CAP)
+      .settled('a', usd(CAP - ESTIMATED_SESSION_USD));
 
-    const reserved = near.reserve('b');
+    const reserved = near.reserve('b', CAP);
 
     expect(reserved.spentUsd).toBe(near.spentUsd);
-    expect(reserved.allows).toBe(false);
-    expect(() => reserved.reserve('c')).toThrow(InvalidGroupingSpendError);
+    expect(reserved.allows(CAP)).toBe(false);
+    expect(() => reserved.reserve('c', CAP)).toThrow(InvalidGroupingSpendError);
   });
 
   it('reserves a session once and settles it once', () => {
-    const reserved = none().reserve('a');
+    const reserved = none().reserve('a', CAP);
 
-    expect(reserved.reserve('a')).toBe(reserved);
+    expect(reserved.reserve('a', CAP)).toBe(reserved);
     expect(() => reserved.settled('a', usd(1)).settled('a', usd(1))).toThrow(
       InvalidGroupingSpendError,
     );
@@ -74,8 +79,8 @@ describe('a team’s grouping spend', () => {
 
   it('charges a session that ran with no price in USD at the estimate and counts it unpriced', () => {
     const charged = none()
-      .reserve('a')
-      .reserve('b')
+      .reserve('a', CAP)
+      .reserve('b', CAP)
       .settled('a', reported({ amount: 900, currency: 'JPY' }))
       .settled('b', reported(null));
 
@@ -87,7 +92,7 @@ describe('a team’s grouping spend', () => {
   });
 
   it('charges a session whose cost was never reported at the estimate and counts it estimated, not unpriced', () => {
-    const charged = none().reserve('a').settled('a', ESTIMATED);
+    const charged = none().reserve('a', CAP).settled('a', ESTIMATED);
 
     expect(charged.spentUsd).toBe(ESTIMATED_SESSION_USD);
     expect(charged.estimated).toBe(1);
@@ -96,7 +101,7 @@ describe('a team’s grouping spend', () => {
   });
 
   it('charges a failed session its reported cost', () => {
-    const charged = none().reserve('a').settled('a', usd(0.03));
+    const charged = none().reserve('a', CAP).settled('a', usd(0.03));
 
     expect(charged.spentUsd).toBe(0.03);
     expect(charged.unpriced).toBe(0);
@@ -107,15 +112,42 @@ describe('a team’s grouping spend', () => {
     let spend = none();
     for (let session = 0; session < 20; session += 1) {
       spend = spend
-        .reserve(`s${session}`)
+        .reserve(`s${session}`, CAP)
         .settled(`s${session}`, reported({ amount: 1, currency: 'EUR' }));
     }
 
-    expect(spend.allows).toBe(false);
+    expect(spend.allows(CAP)).toBe(false);
+  });
+
+  it('caps a team at so much for each of its lines, and at one line’s worth with none', () => {
+    expect(groupingCapOf(0)).toBe(CAP);
+    expect(groupingCapOf(1)).toBe(CAP);
+    expect(groupingCapOf(7)).toBe(7 * CAP);
+
+    const spentOneLine = none().reserve('a', CAP).settled('a', usd(CAP));
+
+    expect(spentOneLine.allows(CAP)).toBe(false);
+    expect(spentOneLine.allows(groupingCapOf(2))).toBe(true);
+  });
+
+  it('holds a refused task until next month once the cap is spent, and only briefly while sessions are reserved', () => {
+    const spent = none().reserve('a', CAP).settled('a', usd(CAP));
+    const reservedOnly = Array.from({ length: 20 }, (_, at) => `s${at}`).reduce(
+      (spend, session) => spend.reserve(session, CAP),
+      none(),
+    );
+
+    expect(spent.spent(CAP)).toBe(true);
+    expect(spent.heldUntil(CAP, NOW)).toEqual(nextMonthStart(NOW));
+    expect(reservedOnly.allows(CAP)).toBe(false);
+    expect(reservedOnly.spent(CAP)).toBe(false);
+    expect(reservedOnly.heldUntil(CAP, NOW).getTime()).toBeLessThan(
+      NOW.getTime() + 60 * 60 * 1000,
+    );
   });
 
   it('counts only a cost of zero or more', () => {
-    expect(() => none().reserve('a').settled('a', usd(-1))).toThrow(
+    expect(() => none().reserve('a', CAP).settled('a', usd(-1))).toThrow(
       InvalidGroupingSpendError,
     );
   });
@@ -143,14 +175,12 @@ describe('a team’s grouping spend', () => {
 
         for (const each of steps) {
           if (each.kind === 'reserve') {
-            if (!spend.allows) {
+            if (!spend.allows(CAP)) {
               refusedPastCap.push(refuses(spend, `s${ordered}`));
               continue;
             }
-            orderedUnderCap.push(
-              spend.spentUsd + spend.reservedUsd < MONTHLY_GROUPING_CAP_USD,
-            );
-            spend = spend.reserve(`s${ordered}`);
+            orderedUnderCap.push(spend.spentUsd + spend.reservedUsd < CAP);
+            spend = spend.reserve(`s${ordered}`, CAP);
             ordered += 1;
             continue;
           }

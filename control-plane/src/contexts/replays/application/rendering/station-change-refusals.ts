@@ -1,20 +1,26 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
+  MORE_UNCORRECTED,
   moreAcceptedTasks,
+  offLiveFixes,
   SKIP_ADVICE,
   START_CALIBRATION,
+  tooFewUncorrected,
 } from '@replays/application/rendering/skip-advice';
 import type { CalibrationStart } from '@replays/application/services/replay-calibrations.service';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import type {
-  CeilingShortfall,
   PricedFrom,
+  SearchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
-import type { Money } from '@replays/domain/value-objects/money.vo';
+import {
+  MAX_CEILING,
+  type Money,
+} from '@replays/domain/value-objects/money.vo';
 import type { SetHolder } from '@replays/domain/value-objects/set-holder';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
@@ -35,7 +41,7 @@ export interface RefusalDetail {
   readonly requestLimit?: RequestLimit;
   readonly warning?: SearchWarning | null;
   readonly claimFlips?: readonly ClaimFlips[];
-  readonly shortfall?: CeilingShortfall | null;
+  readonly shortfall?: SearchShortfall | null;
   readonly patternCost?: PatternCost;
   readonly month?: MonthRoom;
   /** The tasks a search could split, when there were too few. */
@@ -57,15 +63,19 @@ export interface MonthRoom {
   readonly ceiling: Money;
   readonly planned: Money;
   readonly sizedFrom: Money | null;
+  // The search ceiling a search here needs, when the policy's is too low too.
+  readonly needs?: Money | null;
 }
 
-// What replaying a pattern's tasks first, in pairs, would cost the seed.
+// What replaying a pattern's tasks first, in pairs, would cost the seed, and the search ceiling whose seed share pays for it.
 interface PatternCost {
   readonly tasks: number;
   readonly runs: number;
   readonly perRun: Money;
   readonly needed: Money;
   readonly ceiling: Money;
+  readonly searchCeiling?: Money;
+  readonly searchCeilingNow?: Money;
 }
 
 // The tasks of the set a search splits: all of them, or, proposing for a canary, those outside the pattern's.
@@ -117,14 +127,28 @@ const judgeUnstable = (detail: RefusalDetail): string => {
   return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
 };
 
+type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
+
+const offLiveFigures = (warning: OffLive): readonly string[] => {
+  const success = warning.shortfalls.includes('success')
+    ? `People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}.`
+    : `Replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`;
+  const discordance = warning.shortfalls.includes('discordance')
+    ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
+    : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`;
+
+  return warning.shortfalls[0] === 'discordance'
+    ? [discordance, success]
+    : [success, discordance];
+};
+
 const replayOffLive = (warning: SearchWarning | null | undefined): string => {
-  if (warning?.kind !== 'replay-off-live') {
+  if (warning?.kind !== 'replay-off-live' || warning.shortfalls.length === 0) {
     return advised('replay-off-live');
   }
 
-  const [said, asked] = SKIP_ADVICE['replay-off-live'];
-
-  return `${said} People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}. Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}. ${asked}`;
+  const [said] = SKIP_ADVICE['replay-off-live'];
+  return `${said} ${offLiveFigures(warning).join(' ')} Please ${offLiveFixes(warning.shortfalls)}, then start a calibration again.`;
 };
 
 const replayUncalibrated = (
@@ -136,6 +160,23 @@ const replayUncalibrated = (
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
 
+  if (
+    warning.tasks >= warning.minTasks &&
+    warning.uncorrectedTasks < warning.minTasks
+  ) {
+    const then = warning.measured
+      ? 'then start a calibration of the station'
+      : 'once enough are, the next search calibrates the station by itself';
+
+    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: ${tooFewUncorrected(warning.tasks, warning.uncorrectedTasks, warning.minTasks)}. Please ${MORE_UNCORRECTED}; ${then}.`;
+  }
+  if (
+    warning.tasks >= warning.minTasks &&
+    warning.measured &&
+    warning.pairedTasks >= warning.minTasks
+  ) {
+    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: the last calibration read success on too few tasks people accepted without a correction, and the replay set now has ${warning.uncorrectedTasks}. Please start a calibration of the station.`;
+  }
   if (warning.tasks >= warning.minTasks) {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
   }
@@ -186,20 +227,70 @@ const awaitingLiveRuns = (live: LiveRunsAwaited | null | undefined): string =>
     ? `${awaitedText(live)} Once they have ended, the next search calibrates the station by itself.`
     : REASONS['awaiting-live-runs'];
 
-const ceilingTooLow = (shortfall: CeilingShortfall | null | undefined) => {
+const tasksOf = (count: number): string =>
+  `${count} ${count === 1 ? 'task' : 'tasks'}`;
+
+const stepsOf = (shortfall: SearchShortfall): string[] => [
+  ...(shortfall.calibratedTasks === null
+    ? []
+    : [
+        `first calibrates the station, which replays at least ${tasksOf(shortfall.calibratedTasks)} twice`,
+      ]),
+  ...(shortfall.patternTasks > 0
+    ? [`replays the pattern’s ${tasksOf(shortfall.patternTasks)} twice each`]
+    : []),
+  ...(shortfall.comparedTasks > 0
+    ? [
+        `compares the change with the live config on at least ${shortfall.comparedTasks} searched tasks`,
+      ]
+    : []),
+];
+
+const joined = (steps: readonly string[]): string =>
+  steps.length <= 1
+    ? steps.join('')
+    : `${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]}`;
+
+// A search ceiling raised to what the search needs must still fit what is left of the line's month.
+const monthAfterRaise = (
+  needed: Money,
+  month: MonthRoom | undefined,
+): string => {
+  if (!month) {
+    return '';
+  }
+
+  const least = month.committed.plus(needed);
+
+  if (least.isWithin(month.ceiling)) {
+    return '';
+  }
+
+  const setting =
+    month.pool === 'canary' ? 'canary_monthly_ceiling' : 'monthly_ceiling';
+
+  return ` This month the line committed ${money(month.committed)} of its ${money(month.ceiling)} ${setting}, so raise ${setting} to at least ${money(least)} too.`;
+};
+
+const ceilingTooLow = (
+  shortfall: SearchShortfall | null | undefined,
+  month: MonthRoom | undefined,
+) => {
   if (!shortfall) {
     return advised('ceiling-too-low');
   }
 
   const [, asked] = SKIP_ADVICE['ceiling-too-low'];
-
   const priced = pricedText(shortfall.perRun, shortfall.pricedFrom);
-  const needs =
-    shortfall.purpose === 'calibration'
-      ? `The search first calibrates the station, which replays at least ${shortfall.tasks} tasks twice; that needs a search ceiling of about ${money(shortfall.needed)}`
-      : `Comparing it with the change on at least ${shortfall.tasks} searched tasks needs a search ceiling of about ${money(shortfall.needed)}`;
+  const steps = stepsOf(shortfall);
+  const needs = `The search ${joined(steps)}; ${steps.length > 1 ? 'all of it needs' : 'that needs'} a search ceiling of about ${money(shortfall.needed)}`;
 
-  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}. ${asked}`;
+  const beyond =
+    shortfall.needed.amount > MAX_CEILING
+      ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
+      : '';
+
+  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}. ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
 // Why a calibration started by hand could only end uncalibrated.
@@ -216,7 +307,9 @@ export const calibrationStartRefusal = (
 ): string => {
   switch (refusal.outcome) {
     case 'too-few-tasks':
-      return `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
+      return refusal.tasks >= refusal.minTasks
+        ? `${capitalized(tooFewUncorrected(refusal.tasks, refusal.uncorrected, refusal.minTasks))}. Please ${MORE_UNCORRECTED}, then start the calibration again.`
+        : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':
@@ -224,9 +317,14 @@ export const calibrationStartRefusal = (
   }
 };
 
+const patternCeiling = (cost: PatternCost): string =>
+  cost.searchCeiling && cost.searchCeilingNow
+    ? `Raise the search ceiling of the station or the line in Terraform to about ${money(cost.searchCeiling)}; it is ${money(cost.searchCeilingNow)}.`
+    : 'Raise the search ceiling of the station or the line in Terraform.';
+
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
   cost
-    ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. Raise the search ceiling of the station or the line in Terraform.`
+    ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. ${patternCeiling(cost)}`
     : 'The search ceiling does not cover replaying the pattern’s tasks twice each. Raise the search ceiling of the station or the line in Terraform.';
 
 const HOLDERS: Readonly<Record<SetHolder['kind'], string>> = {
@@ -275,14 +373,23 @@ const monthlyCeiling = (
   }
 
   const plans = `${money(room.committed)} committed of ${money(room.ceiling)}, and the next one plans up to ${money(room.planned)}.`;
+  const planned =
+    room.needs && !room.needs.isWithin(room.planned)
+      ? room.needs
+      : room.planned;
+  const least = room.committed.plus(planned);
+  const raise =
+    planned === room.planned
+      ? ` It needs a monthly ceiling of at least ${money(least)}.`
+      : ` A search here needs a search ceiling of about ${money(planned)}, more than the ${money(room.planned)} planned, so it needs a monthly ceiling of at least ${money(least)}, and the search ceiling raised too.`;
 
   if (room.pool === 'canary') {
-    return `The line's change proposals for a canary and its canaries reached their monthly canary ceiling: ${plans} ${next} To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform.`;
+    return `The line's change proposals for a canary and its canaries reached their monthly canary ceiling: ${plans}${raise} ${next} To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform.`;
   }
 
   return room.sizedFrom
-    ? `The searches of the line reached their monthly ceiling: ${plans} ${sizing(room.sizedFrom)} ${next} To allow more, set monthly_ceiling in the search block of the line in Terraform.`
-    : `The searches of the line reached their monthly ceiling: ${plans} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`;
+    ? `The searches of the line reached their monthly ceiling: ${plans}${raise} ${sizing(room.sizedFrom)} ${next} To allow more, set monthly_ceiling in the search block of the line in Terraform.`
+    : `The searches of the line reached their monthly ceiling: ${plans}${raise} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`;
 };
 
 const REASONS: Readonly<
@@ -348,7 +455,7 @@ export const stationChangeRefusalReason = (
     return requestLimit(detail.requestLimit);
   }
   if (refusal === 'ceiling-too-low') {
-    return ceilingTooLow(detail.shortfall);
+    return ceilingTooLow(detail.shortfall, detail.month);
   }
   if (refusal === 'replay-off-live') {
     return replayOffLive(detail.warning);

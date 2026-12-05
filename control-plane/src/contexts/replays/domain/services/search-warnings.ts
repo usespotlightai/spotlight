@@ -1,3 +1,4 @@
+import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import {
   isNoisyAt,
@@ -27,6 +28,7 @@ export type SearchWarning =
     }
   | {
       readonly kind: 'replay-off-live';
+      readonly shortfalls: readonly CalibrationShortfall[];
       readonly success: number;
       readonly discordance: number;
       readonly runs: number;
@@ -39,6 +41,8 @@ export type SearchWarning =
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
+      /** Tasks of the set people accepted as their run left the work. */
+      readonly uncorrectedTasks: number;
       /** A replay already measured the live config on too few tasks; only a new calibration replaces that reading. */
       readonly measured: boolean;
     }

@@ -901,6 +901,7 @@ describe('DeleteReplays', () => {
           runs: 4,
           succeeded: 4,
           pairedTasks: 2,
+          uncorrectedTasks: 2,
           discordantTasks: 0,
         }),
         at: NOW,

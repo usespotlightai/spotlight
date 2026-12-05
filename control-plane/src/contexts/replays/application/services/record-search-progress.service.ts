@@ -46,6 +46,8 @@ export interface SearchRunEnded {
 
 interface PatternRead {
   readonly seedRuns: readonly SignalledRun[] | null;
+  // The seed had ended when its runs were read.
+  readonly seedEnded: boolean;
   readonly drops: ReadonlyMap<string, PatternDrop> | null;
 }
 
@@ -54,7 +56,11 @@ interface PatternWants {
   readonly drops: boolean;
 }
 
-const NO_PATTERN_READ: PatternRead = { seedRuns: null, drops: null };
+const NO_PATTERN_READ: PatternRead = {
+  seedRuns: null,
+  seedEnded: false,
+  drops: null,
+};
 
 export class RecordSearchProgress {
   constructor(
@@ -242,7 +248,7 @@ export class RecordSearchProgress {
     );
     const seed = outcomes.find((each) => seen.seed.replay.is(each.id)) ?? null;
 
-    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended. A conditional signal is weighed against the other tasks, so it waits for the whole seed. A judged claim waits for the marks of every run that ended, which the judge may still be working after a seed stopped at its ceiling.
+    // Known once the seed replayed the pattern's tasks, which it runs first, or once it ended. A conditional signal is weighed against the other tasks, so it waits for the whole seed; any other waits for it too when it recurs. A judged claim waits for the marks of every run that ended, which the judge may still be working after a seed stopped at its ceiling.
     const known =
       seed !== null &&
       !seed.entries.some((each) => each.hasEnded && each.claimMarking) &&
@@ -255,6 +261,7 @@ export class RecordSearchProgress {
         wants.seed && seen.aim.reproduction === null && known
           ? await this.signalled.of(seen, seed)
           : null,
+      seedEnded: seed !== null && seed.endedAt !== null,
       drops: wants.drops ? await this.signalled.dropsOf(seen, outcomes) : null,
     };
   }
@@ -268,9 +275,14 @@ export class RecordSearchProgress {
     }
 
     return search.reproduced(
-      reproductionOf(aim, read.seedRuns),
+      reproductionOf(
+        aim,
+        read.seedRuns,
+        search.split.heldOut.map((each) => each.taskId),
+      ),
       this.clock.now(),
       this.runIds,
+      read.seedEnded,
     );
   }
 

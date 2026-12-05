@@ -1221,4 +1221,7 @@ export const groupingSpendOf = (): GroupingSpendResponseDto => ({
   capUsd: 5,
   unpriced: 0,
   estimated: 0,
+  lines: 1,
+  heldTasks: 0,
+  heldUntil: null,
 });

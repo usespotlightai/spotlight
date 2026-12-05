@@ -107,13 +107,16 @@ export class PickSearchCandidates implements PendingJobsPort {
   }
 
   async reconsiderNow(): Promise<void> {
-    const undecided = (await this.searches.unprovenDeclines()).filter((each) =>
-      (each.pick?.proofs ?? []).some(
-        (proof) =>
-          proof.pattern !== null &&
-          !proof.pattern.passes &&
-          !gateDecides(proof.pattern),
-      ),
+    // A station-wide pattern gates on its held-out tasks by design, not from before gate (a) waited for new ones.
+    const undecided = (await this.searches.unprovenDeclines()).filter(
+      (each) =>
+        each.aim?.failureKind !== 'station-wide' &&
+        (each.pick?.proofs ?? []).some(
+          (proof) =>
+            proof.pattern !== null &&
+            !proof.pattern.passes &&
+            !gateDecides(proof.pattern),
+        ),
     );
 
     for (const search of undecided) {

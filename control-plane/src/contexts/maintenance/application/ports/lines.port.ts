@@ -36,4 +36,5 @@ export interface MaintainedLine {
 export interface LinesPort {
   line(lineId: LineId): Promise<MaintainedLine | null>;
   all(): Promise<readonly MaintainedLine[]>;
+  countOfTeam(teamId: TeamId): Promise<number>;
 }

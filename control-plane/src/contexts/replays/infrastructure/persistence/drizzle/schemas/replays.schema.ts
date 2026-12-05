@@ -113,6 +113,7 @@ interface StoredPatternGate {
   readonly heldOutDrop: number | null;
   readonly fitted: boolean;
   readonly bar?: GateBar;
+  readonly stationWide?: boolean;
 }
 
 interface StoredCatastropheBound {
@@ -317,6 +318,8 @@ export interface StoredPatternAim {
     readonly scored: number;
     readonly otherShown: number;
     readonly otherScored: number;
+    // Absent on reproductions kept before DOP-52.
+    readonly otherTasks?: number;
   } | null;
 }
 
@@ -1182,6 +1185,7 @@ export const stationCalibration = pgTable(
     succeeded: integer('succeeded').notNull(),
     pairedTasks: integer('paired_tasks').notNull(),
     discordantTasks: integer('discordant_tasks').notNull(),
+    uncorrectedTasks: integer('uncorrected_tasks').notNull(),
     passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
     version: integer('version').notNull().default(0),

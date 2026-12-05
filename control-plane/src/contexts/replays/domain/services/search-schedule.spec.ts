@@ -202,6 +202,7 @@ describe('setVerdict', () => {
             },
             {
               kind: 'replay-off-live',
+              shortfalls: ['success'],
               success: 0.3,
               discordance: 0.2,
               runs: 60,

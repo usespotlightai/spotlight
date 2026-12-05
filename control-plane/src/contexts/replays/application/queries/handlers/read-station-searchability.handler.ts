@@ -6,7 +6,6 @@ import type { ReplaysAccess } from '@replays/application/services/replays-access
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
-import { calibrationGateOf } from '@replays/domain/services/calibration-status';
 import {
   blocksSearch,
   notSearchableOf,
@@ -45,14 +44,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         replayCheck: live.threshold !== null,
         runsToReplay: set?.entries.length ?? 0,
         calibration:
-          set && status
-            ? calibrationGateOf(
-                status,
-                this.calibrations.standard,
-                set.entries.length,
-                await this.calibrations.remeasures(set, status),
-              )
-            : null,
+          set && status ? await this.calibrations.gateOf(set, status) : null,
       });
 
       return {

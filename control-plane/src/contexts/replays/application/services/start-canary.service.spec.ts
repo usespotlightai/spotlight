@@ -105,7 +105,7 @@ describe('StartCanary', () => {
       outcome: 'refused',
       reason: 'canary-month-spent',
       detail:
-        "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform",
+        "the line's canary proposals and canaries committed 12.00 USD of this month's canary ceiling, 20.00 USD, and a canary holds up to 10.00 USD. To allow it, raise canary_monthly_ceiling in the search block of the line in Terraform to at least 22.00 USD",
     });
   });
 });

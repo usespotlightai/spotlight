@@ -18,6 +18,7 @@ export interface CalibrationReadingDto {
   readonly runs: number;
   readonly succeeded: number;
   readonly success: number | null;
+  readonly uncorrectedTasks: number;
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;

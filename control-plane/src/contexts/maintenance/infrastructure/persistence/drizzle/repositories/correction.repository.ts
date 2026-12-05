@@ -37,6 +37,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   or,
@@ -260,6 +261,31 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
       .where(faultingAtStation(stationId, from, to));
 
     return firstOf(rows)?.runs ?? 0;
+  }
+
+  async runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .selectDistinct({ runId: correction.runId })
+      .from(correction)
+      .where(
+        and(
+          inArray(
+            correction.runId,
+            runIds.map((each) => each.value),
+          ),
+          or(
+            ne(correction.source, 'message'),
+            isNull(correction.verdict),
+            eq(correction.verdict, 'pattern'),
+          ),
+        ),
+      );
+
+    return rows.map((row) => RunId.of(row.runId));
   }
 
   async ofLine(lineId: LineId): Promise<Correction[]> {
