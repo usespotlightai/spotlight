@@ -1211,6 +1211,7 @@ export const stationCalibration = pgTable(
     stationId: text('station_id').notNull(),
     setId: text('set_id').notNull(),
     fingerprint: text('fingerprint').notNull(),
+    agentFingerprint: text('agent_fingerprint'),
     rubricVersion: text('rubric_version'),
     replayId: text('replay_id').notNull(),
     runs: integer('runs').notNull(),

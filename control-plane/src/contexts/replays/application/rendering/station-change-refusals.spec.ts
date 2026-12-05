@@ -485,4 +485,20 @@ describe('stationChangeRefusalReason', () => {
       'The replay set of the station has too few tasks to measure a change. Spotlight needs at least 5. Please let more tasks be accepted at this station.',
     );
   });
+
+  // DOP-72: the noise refusal reads A/A as calibration does, in the same words.
+  it('says how often two replays of the same task disagreed when it refuses a noisy set', () => {
+    expect(
+      stationChangeRefusalReason('noisy', NEXT_MONTH, {
+        warning: {
+          kind: 'noisy',
+          discordantTasks: 9,
+          pairedTasks: 18,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toBe(
+      'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Two replays of the same task disagreed on 50% of 18 tasks; Spotlight allows at most 20%. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
+    );
+  });
 });

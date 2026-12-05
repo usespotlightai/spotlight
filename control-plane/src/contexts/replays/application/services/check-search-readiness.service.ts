@@ -10,7 +10,10 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
+import {
+  type CalibrationStatus,
+  measuredAaOf,
+} from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   perRunOf,
@@ -167,7 +170,7 @@ export class CheckSearchReadiness {
       : null;
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration
-      ? await this.calibrations.gateOf(set, calibration)
+      ? await this.calibrations.gateOf(set, calibration, aim)
       : null;
     const verdictInput = {
       now: this.clock.now(),
@@ -175,7 +178,11 @@ export class CheckSearchReadiness {
       calibrating: gate?.kind === 'calibrating',
       awaitingLiveRuns: awaited !== null,
       warnings: [
-        ...searchWarningsOf(health, standard.minGain, budget.repeats),
+        ...searchWarningsOf(
+          health,
+          this.calibrations.standard,
+          measuredAaOf(calibration, this.calibrations.standard),
+        ),
         ...(gate?.kind === 'refused' ? [gate.warning] : []),
       ],
       objective,

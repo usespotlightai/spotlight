@@ -232,6 +232,7 @@ describe('StationCalibration', () => {
         station: STATION,
         setId: ReplaySetId.of('set_1'),
         fingerprint: LIVE_FINGERPRINT,
+        agentFingerprint: null,
         rubricVersion: null,
         replayId: ReplayId.of('replay_1'),
         figures: figuresOf({
@@ -254,6 +255,7 @@ describe('StationCalibration', () => {
         station: STATION,
         setId: ReplaySetId.of('set_1'),
         fingerprint: LIVE_FINGERPRINT,
+        agentFingerprint: null,
         rubricVersion: null,
         replayId: ReplayId.of('replay_1'),
         figures: figures(12),

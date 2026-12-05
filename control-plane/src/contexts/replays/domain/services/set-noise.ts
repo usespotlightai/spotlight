@@ -1,8 +1,8 @@
+import { replayPairsOf } from '@replays/domain/services/replay-calibration';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
-import { MAX_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
@@ -17,6 +17,9 @@ export interface SetNoise {
   readonly perRepeat: readonly number[];
   readonly spread: number;
   readonly flippedTasks: readonly string[];
+  // Tasks whose first two scored repeats were read, and those of them that disagreed: the A/A the noise gate reads.
+  readonly pairedTasks: number;
+  readonly discordantTasks: number;
   readonly measuredAt: Date;
 }
 
@@ -24,11 +27,8 @@ export interface SetNoiseReading extends SetNoise {
   readonly noisyInOneRepeat: boolean;
 }
 
-export const neededRepeatsFor = (spread: number, minGain: number): number =>
+const neededRepeatsFor = (spread: number, minGain: number): number =>
   Math.max(1, Math.ceil((spread / minGain) ** 2 - ROUNDING));
-
-export const suggestedRepeatsFor = (spread: number, minGain: number): number =>
-  Math.min(MAX_REPEATS, neededRepeatsFor(spread, minGain));
 
 export const isNoisyAt = (
   spread: number,
@@ -102,6 +102,8 @@ const noiseIn = (
     return null;
   }
 
+  const pairs = replayPairsOf(replay.entries);
+
   return {
     replayId: replay.id,
     fingerprint,
@@ -109,6 +111,8 @@ const noiseIn = (
     perRepeat,
     spread: Math.max(...perRepeat) - Math.min(...perRepeat),
     flippedTasks: flippedIn(replay),
+    pairedTasks: pairs.length,
+    discordantTasks: pairs.filter((each) => each.discordant).length,
     measuredAt: replay.endedAt,
   };
 };

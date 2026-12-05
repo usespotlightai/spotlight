@@ -5,6 +5,7 @@ import {
   replayFor,
 } from '@replays/domain/replays.fake-spec';
 import {
+  barReadingOf,
   borderlinesOf,
   calibrationFiguresOf,
   calibrationShortfallsOf,
@@ -13,6 +14,8 @@ import {
   grownEntriesOf,
   growthRunsOf,
   measuredBy,
+  patternNoiseOf,
+  replayPairsOf,
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
@@ -580,5 +583,76 @@ describe('CalibrationStandard', () => {
     expect(() => CalibrationStandard.of({ maxSentBackSuccess: 2 })).toThrow(
       'from 0 to 1',
     );
+  });
+});
+
+describe('barReadingOf (DOP-72)', () => {
+  const discordance = (count: number, of: number) =>
+    barReadingOf('discordance', { count, of, samples: of }, STANDARD);
+
+  it('reads A/A discordance by the rule every figure is read by: meets, within error, or misses', () => {
+    expect(discordance(3, 18)).toBe('meets');
+    // tp-a Implementation: 4 of 18 tasks disagreed.
+    expect(discordance(4, 18)).toBe('within-error');
+    expect(discordance(9, 18)).toBe('misses');
+    expect(
+      barReadingOf('success', { count: 12, of: 18, samples: 9 }, STANDARD),
+    ).toBe('within-error');
+  });
+});
+
+describe('replayPairsOf and patternNoiseOf (DOP-72)', () => {
+  const set = aSet(12);
+  const noisy = (failing: readonly string[]) =>
+    replayPairsOf(
+      replayedAs(
+        replayFor(set, 'replay_live', LIVE.id.value, null, true, 2, null),
+        (original, repeat) =>
+          repeat === 2 && failing.includes(original) ? 'failed' : 'completed',
+      ).outcome().entries,
+    );
+  const onTasks =
+    (tasks: readonly string[]) =>
+    (taskId: string): boolean =>
+      tasks.includes(taskId);
+
+  it('pairs the first two scored replays of each task', () => {
+    const pairs = noisy(['original_0']);
+
+    expect(pairs).toHaveLength(12);
+    expect(pairs.filter((each) => each.discordant)).toEqual([
+      { taskId: 'task_0', discordant: true },
+    ]);
+  });
+
+  it('gives the noise to a pattern only when it sits on its tasks and the others read no clear miss', () => {
+    const pairs = noisy(['original_0', 'original_1', 'original_2']);
+
+    expect(
+      patternNoiseOf(pairs, onTasks(['task_0', 'task_1', 'task_2']), STANDARD),
+    ).toEqual({ inside: { count: 3, of: 3 }, outside: { count: 0, of: 9 } });
+    expect(patternNoiseOf(pairs, onTasks(['task_9']), STANDARD)).toBeNull();
+    // Too few other tasks to tell where the noise sits.
+    expect(
+      patternNoiseOf(
+        pairs,
+        onTasks(Array.from({ length: 10 }, (_, at) => `task_${at}`)),
+        STANDARD,
+      ),
+    ).toBeNull();
+    expect(
+      patternNoiseOf(
+        noisy([
+          'original_0',
+          'original_1',
+          'original_2',
+          'original_3',
+          'original_4',
+          'original_5',
+        ]),
+        onTasks(['task_0']),
+        STANDARD,
+      ),
+    ).toBeNull();
   });
 });

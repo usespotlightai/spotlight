@@ -6,8 +6,10 @@ import {
   borderlinesOf,
   type CalibrationBorderline,
   type CalibrationShortfall,
+  type Counted,
   calibrationShortfallsOf,
   isEnoughToCalibrate,
+  type PatternNoise,
   readsEitherSide,
   type SideTasks,
   sidesReadOf,
@@ -15,6 +17,7 @@ import {
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 
 export const CALIBRATION_STATUSES = [
   'missing',
@@ -159,6 +162,86 @@ export const caveatOf = (
       }
     : null;
 
+export type CalibrationCaveat = Extract<
+  SearchWarning,
+  {
+    readonly kind:
+      | 'replay-borderline'
+      | 'replay-previous-judge'
+      | 'replay-unread'
+      | 'replay-noise-on-pattern';
+  }
+>;
+
+type NoiseOnPatternWarning = Extract<
+  SearchWarning,
+  { readonly kind: 'replay-noise-on-pattern' }
+>;
+
+export interface LiveConfigKey {
+  readonly fingerprint: StationFingerprint;
+  readonly agentFingerprint: StationFingerprint;
+}
+
+// What a search of the station says about its calibration, so that one
+// without a reading of the live config that tracks live never reads as
+// calibrated: a reading within sampling error of a bar, one taken under the
+// judge before the live one (DOP-73), or none that tracks live.
+export const searchCaveatOf = (
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+  live: LiveConfigKey | null,
+): CalibrationCaveat | null => {
+  if (status === null || live === null) {
+    return null;
+  }
+  if (status.kind === 'borderline') {
+    return caveatOf(status, standard);
+  }
+  if (
+    status.kind === 'stale' &&
+    status.calibration.isUnderPreviousJudgeOf(live)
+  ) {
+    return {
+      kind: 'replay-previous-judge',
+      measuredAt: status.calibration.measuredAt,
+    };
+  }
+
+  return status.kind === 'tracks-live' ? null : { kind: 'replay-unread' };
+};
+
+// A reading off live on A/A discordance alone, whose noise sits on a
+// pattern's own tasks, lets that pattern's search try a fix with the noise
+// stated: the fix may remove it.
+export const onlyNoiseMisses = (status: CalibrationStatus | null): boolean =>
+  status?.kind === 'off-live' &&
+  status.shortfalls.length === 1 &&
+  status.shortfalls[0] === 'discordance';
+
+export const noiseOnPatternOf = (
+  noise: PatternNoise,
+  standard: CalibrationStandard,
+): NoiseOnPatternWarning => ({
+  kind: 'replay-noise-on-pattern',
+  inside: noise.inside,
+  outside: noise.outside,
+  maxDiscordance: standard.maxDiscordance,
+});
+
+export const patternNoiseGateOf = (
+  gate: CalibrationGate,
+  noise: PatternNoise | null,
+  standard: CalibrationStandard,
+): CalibrationGate =>
+  gate.kind === 'refused' &&
+  gate.warning.kind === 'replay-off-live' &&
+  gate.warning.shortfalls.length === 1 &&
+  gate.warning.shortfalls[0] === 'discordance' &&
+  noise !== null
+    ? { kind: 'go', warning: noiseOnPatternOf(noise, standard) }
+    : gate;
+
 const warningOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
@@ -289,17 +372,27 @@ export const calibrationFrom = (
       : StationCalibration.measured({ ...config, ...measure });
   }, kept);
 
-// The live config's own A/A discordance, once its reading pairs enough tasks.
-export const measuredDiscordanceOf = (
+// The live config's own A/A pairs, once its reading pairs enough tasks.
+export const measuredAaOf = (
   status: CalibrationStatus | null,
   standard: CalibrationStandard,
-): number | null => {
+): Counted | null => {
   const measured =
     status && 'calibration' in status && status.kind !== 'stale'
       ? status.calibration.figures
       : null;
 
   return measured && isEnoughToCalibrate(measured, standard)
-    ? measured.discordance
+    ? { count: measured.discordantTasks, of: measured.pairedTasks }
     : null;
+};
+
+// The live config's own A/A discordance, once its reading pairs enough tasks.
+export const measuredDiscordanceOf = (
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+): number | null => {
+  const aa = measuredAaOf(status, standard);
+
+  return aa && aa.of > 0 ? aa.count / aa.of : null;
 };

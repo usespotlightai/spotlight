@@ -1,3 +1,4 @@
+import type { CalibrationCaveat } from '@replays/domain/services/calibration-status';
 import {
   CALIBRATION_SHORTFALLS,
   type CalibrationShortfall,
@@ -22,8 +23,8 @@ export const SKIP_ADVICE: Readonly<
     'Please set a harness for the station, or an agent in its search policy.',
   ],
   noisy: [
-    'Success moves too much between repeats of the same runs. Spotlight cannot tell configs apart on the replay set.',
-    'Please make the judge or the check of the station give the same result for the same work.',
+    'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set.',
+    'Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
   ],
   'judge-unstable': [
     'The judge of the station does not give the same verdict twice for the same run.',
@@ -176,6 +177,26 @@ const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
     'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
 };
 
+// How often two replays of the same task disagreed, against what A/A allows: one sentence wherever noise is read.
+export const discordanceSaid = (
+  count: number,
+  of: number,
+  maxDiscordance: number,
+): string =>
+  count / of > maxDiscordance
+    ? `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks; Spotlight allows at most ${percent(maxDiscordance)}.`
+    : `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks, within the ${percent(maxDiscordance)} Spotlight allows.`;
+
+type Noisy = Extract<SearchWarning, { readonly kind: 'noisy' }>;
+
+export const noisyReason = (warning: Noisy | null): string => {
+  const [said, fix] = SKIP_ADVICE.noisy;
+
+  return warning === null || warning.pairedTasks === 0
+    ? `${said} ${fix}`
+    : `${said} ${discordanceSaid(warning.discordantTasks, warning.pairedTasks, warning.maxDiscordance)} ${fix}`;
+};
+
 type Borderline = Extract<
   SearchWarning,
   { readonly kind: 'replay-borderline' }
@@ -204,6 +225,20 @@ export const calibratedWithCaveat = (warning: Borderline): string =>
     .join(
       ', and ',
     )}. Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.`;
+
+// What a search says about the calibration of its station, whenever that is not plainly calibrated.
+export const calibrationCaveatText = (caveat: CalibrationCaveat): string => {
+  switch (caveat.kind) {
+    case 'replay-borderline':
+      return calibratedWithCaveat(caveat);
+    case 'replay-previous-judge':
+      return `Calibrated under the previous judge: the station's judge changed since its last calibration on ${caveat.measuredAt.toISOString().slice(0, 10)}, and Spotlight has not calibrated the new judge yet, so replay scores may track live runs differently. Start a calibration of the station to read it again.`;
+    case 'replay-unread':
+      return "Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. Start a calibration of the station to read it.";
+    case 'replay-noise-on-pattern':
+      return `Calibrated with a caveat: two replays of the same task disagreed on ${percent(caveat.inside.count / caveat.inside.of)} of the pattern's ${caveat.inside.of} own tasks and ${percent(caveat.outside.count / caveat.outside.of)} of the ${caveat.outside.of} others; Spotlight allows at most ${percent(caveat.maxDiscordance)}. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.`;
+  }
+};
 
 export const offLiveFixes = (
   shortfalls: readonly CalibrationShortfall[],

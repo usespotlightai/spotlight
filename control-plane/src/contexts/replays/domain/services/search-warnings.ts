@@ -1,24 +1,22 @@
-import type {
-  CalibrationBorderline,
-  CalibrationShortfall,
-  CalibrationSide,
-  ClaimMiss,
+import {
+  barReadingOf,
+  type CalibrationBorderline,
+  type CalibrationShortfall,
+  type CalibrationSide,
+  type ClaimMiss,
+  type Counted,
 } from '@replays/domain/services/replay-calibration';
 import type { SetHealth } from '@replays/domain/services/set-health';
-import {
-  isNoisyAt,
-  neededRepeatsFor,
-  suggestedRepeatsFor,
-} from '@replays/domain/services/set-noise';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 
 export type SearchWarning =
   | { readonly kind: 'noise-unmeasured' }
   | {
+      // Two replays of the same task disagree clearly more often than A/A discordance allows.
       readonly kind: 'noisy';
-      readonly spread: number;
-      readonly minGain: number;
-      readonly neededRepeats: number;
-      readonly suggestedRepeats: number;
+      readonly discordantTasks: number;
+      readonly pairedTasks: number;
+      readonly maxDiscordance: number;
     }
   | { readonly kind: 'saturated'; readonly rate: number }
   | {
@@ -60,6 +58,22 @@ export type SearchWarning =
       readonly maxDiscordance: number;
     }
   | {
+      // A/A discordance misses its bar clearly, but the noise sits on the pattern's own tasks, which a fix for it may remove.
+      readonly kind: 'replay-noise-on-pattern';
+      readonly inside: Counted;
+      readonly outside: Counted;
+      readonly maxDiscordance: number;
+    }
+  | {
+      // The station's judge changed since its last calibration, which read the config before it.
+      readonly kind: 'replay-previous-judge';
+      readonly measuredAt: Date;
+    }
+  | {
+      // No reading of the live config that tracks live: none yet, one of too few tasks, or one off live a search went on anyway.
+      readonly kind: 'replay-unread';
+    }
+  | {
       readonly kind: 'replay-uncalibrated';
       readonly pairedTasks: number;
       readonly minTasks: number;
@@ -80,25 +94,41 @@ export type SearchWarning =
       readonly answered: number;
     };
 
+type NoiseStandard = Pick<
+  CalibrationStandard,
+  'minSuccess' | 'maxSentBackSuccess' | 'maxDiscordance' | 'refuses'
+>;
+
+// One noise rule: A/A discordance against its bar, by the rule calibration
+// reads it with, on the calibration's own pairs once it read them, else on
+// the set's repeats. A calibration that refuses answers for its noise itself.
 const noiseWarnings = (
   health: SetHealth,
-  minGain: number,
-  repeats: number,
+  standard: NoiseStandard,
+  calibrated: Counted | null,
 ): readonly SearchWarning[] => {
-  const { noise } = health;
+  if (calibrated && standard.refuses) {
+    return [];
+  }
 
-  if (!noise) {
+  const { noise } = health;
+  const aa =
+    calibrated ??
+    (noise && { count: noise.discordantTasks, of: noise.pairedTasks });
+
+  if (!aa) {
     return [{ kind: 'noise-unmeasured' }];
   }
 
-  return isNoisyAt(noise.spread, minGain, repeats)
+  return aa.of > 0 &&
+    barReadingOf('discordance', { ...aa, samples: aa.of }, standard) ===
+      'misses'
     ? [
         {
           kind: 'noisy',
-          spread: noise.spread,
-          minGain,
-          neededRepeats: neededRepeatsFor(noise.spread, minGain),
-          suggestedRepeats: suggestedRepeatsFor(noise.spread, minGain),
+          discordantTasks: aa.count,
+          pairedTasks: aa.of,
+          maxDiscordance: standard.maxDiscordance,
         },
       ]
     : [];
@@ -145,9 +175,9 @@ const healthWarnings = (health: SetHealth): readonly SearchWarning[] => {
 
 export const searchWarningsOf = (
   health: SetHealth,
-  minGain: number,
-  repeats: number,
+  standard: NoiseStandard,
+  calibrated: Counted | null,
 ): readonly SearchWarning[] => [
-  ...noiseWarnings(health, minGain, repeats),
+  ...noiseWarnings(health, standard, calibrated),
   ...healthWarnings(health),
 ];

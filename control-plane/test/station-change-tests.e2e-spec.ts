@@ -1003,7 +1003,7 @@ describe('the improve-station chat testing its change', () => {
     });
   });
 
-  it('refuses when success moves too much between repeats of the same runs', async () => {
+  it('refuses when two replays of the same task disagree clearly more often than A/A allows (DOP-72)', async () => {
     await polishSet(10);
     await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
     await freshRequests(POLISH);
@@ -1031,7 +1031,9 @@ describe('the improve-station chat testing its change', () => {
     expect(noisy).toMatchObject({
       started: false,
       refusal: 'noisy',
-      reason: expect.stringMatching(/^Success moves too much/) as unknown,
+      reason: expect.stringMatching(
+        /^Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set\. Two replays of the same task disagreed on 100% of 10 tasks; Spotlight allows at most 20%\./,
+      ) as unknown,
     });
   }, 300_000);
 

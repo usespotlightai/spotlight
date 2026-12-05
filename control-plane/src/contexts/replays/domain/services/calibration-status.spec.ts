@@ -1,5 +1,6 @@
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import {
+  FINGERPRINT,
   NOW,
   STATION,
   LIVE_FINGERPRINT,
@@ -7,6 +8,8 @@ import {
 import {
   calibrationGateOf,
   calibrationStatusOf,
+  patternNoiseGateOf,
+  searchCaveatOf,
   settledReadingOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
@@ -365,5 +368,87 @@ describe('the reading a judge proposal looks at (DOP-71)', () => {
       settledReadingOf(statusOf(measured(6, 2), measured(6, 2), MEASURING)),
     ).toBeNull();
     expect(settledReadingOf(statusOf(null, measured(20, 0)))).toBeNull();
+  });
+});
+
+describe('searchCaveatOf (DOP-73)', () => {
+  const AGENT = FINGERPRINT;
+  const live = { fingerprint: FINGERPRINT, agentFingerprint: AGENT };
+  const readUnder = (agentFingerprint: typeof AGENT | null) =>
+    StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      agentFingerprint,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: 20,
+        succeeded: 20,
+        pairedTasks: 10,
+        uncorrectedTasks: 10,
+        discordantTasks: 0,
+      }),
+      at: NOW,
+    });
+
+  it('says a reading of the same agent under another judge was taken under the previous judge', () => {
+    expect(
+      searchCaveatOf(statusOf(null, readUnder(AGENT)), REFUSING, live),
+    ).toEqual({ kind: 'replay-previous-judge', measuredAt: NOW });
+  });
+
+  it('says a config without a reading of its own that tracks live is not calibrated', () => {
+    expect(searchCaveatOf(statusOf(null, null), REFUSING, live)).toEqual({
+      kind: 'replay-unread',
+    });
+    expect(
+      searchCaveatOf(statusOf(null, readUnder(null)), REFUSING, live),
+    ).toEqual({ kind: 'replay-unread' });
+    expect(searchCaveatOf(statusOf(measured(9, 0, 9)), REFUSING, live)).toEqual(
+      { kind: 'replay-unread' },
+    );
+  });
+
+  it('keeps the borderline caveat, and says nothing of a reading that tracks live', () => {
+    expect(searchCaveatOf(statusOf(TP_A), REFUSING, live)).toMatchObject({
+      kind: 'replay-borderline',
+    });
+    expect(
+      searchCaveatOf(statusOf(measured(14, 2)), REFUSING, live),
+    ).toBeNull();
+  });
+});
+
+describe('patternNoiseGateOf (DOP-72)', () => {
+  const noise = { inside: { count: 4, of: 4 }, outside: { count: 0, of: 8 } };
+  const offOnNoise = calibrationGateOf(statusOf(measured(20, 5)), REFUSING, 10);
+
+  it('lets a pattern search go with the noise stated when it sits on the pattern’s tasks', () => {
+    expect(offOnNoise).toMatchObject({
+      kind: 'refused',
+      warning: { shortfalls: ['discordance'] },
+    });
+    expect(patternNoiseGateOf(offOnNoise, noise, REFUSING)).toEqual({
+      kind: 'go',
+      warning: {
+        kind: 'replay-noise-on-pattern',
+        ...noise,
+        maxDiscordance: 0.2,
+      },
+    });
+    expect(patternNoiseGateOf(offOnNoise, null, REFUSING)).toBe(offOnNoise);
+  });
+
+  it('refuses whatever the noise when another figure misses its bar', () => {
+    const offOnSuccess = calibrationGateOf(
+      statusOf(measured(6, 5)),
+      REFUSING,
+      10,
+    );
+
+    expect(patternNoiseGateOf(offOnSuccess, noise, REFUSING)).toBe(
+      offOnSuccess,
+    );
   });
 });

@@ -11,7 +11,7 @@ import {
   type SpentShare,
   type TaskScore,
 } from '@replays/application/rendering/search-result-notice';
-import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
+import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -311,10 +311,10 @@ export class NoticeSearchResults {
     const picked = scores.candidates.find((each) =>
       each.candidateId.equals(candidateId),
     );
-    const caveat = await this.calibrations.caveatAt(search.setId);
+    const caveat = await this.calibrations.caveatAt(search.setId, search.aim);
 
     return {
-      caveat: caveat && calibratedWithCaveat(caveat),
+      caveat: caveat && calibrationCaveatText(caveat),
       flags: flagsOf({
         hiding: candidate?.search?.hiding ?? [],
         observability: picked?.observability ?? null,

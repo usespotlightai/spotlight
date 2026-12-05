@@ -1,8 +1,10 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
+  discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
   MORE_DECIDED,
+  noisyReason,
   moreAcceptedTasks,
   offLiveFixes,
   oneSidedReading,
@@ -151,9 +153,11 @@ const offLiveFigures = (warning: OffLive): readonly string[] => {
       : sidesRead.includes('sent-back')
         ? `Replays of first runs people sent back succeeded in ${percent(sentBackSuccessOf(warning))} of ${runsOf(warning.sentBackRuns)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
         : null,
-    discordance: shortfalls.includes('discordance')
-      ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
-      : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`,
+    discordance: discordanceSaid(
+      Math.round(warning.discordance * warning.pairedTasks),
+      warning.pairedTasks,
+      warning.maxDiscordance,
+    ),
   };
   const oneSided = oneSidedReading(warning);
 
@@ -432,6 +436,7 @@ const REASONS: Readonly<
       | 'pattern-unaffordable'
       | 'replay-set-in-use'
       | 'source-drifted'
+      | 'noisy'
     >,
     string
   >
@@ -457,7 +462,6 @@ const REASONS: Readonly<
   'no-fresh-held-out':
     'Too few tasks of the replay set can be held out: a pattern’s own tasks, and those an earlier gate for it used, never are.',
   'ceiling-too-low': advised('ceiling-too-low'),
-  noisy: advised('noisy'),
   'flaky-checks': advised('flaky-checks'),
   'control-underpowered': advised('control-underpowered'),
   calibrating:
@@ -500,6 +504,11 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'replay-uncalibrated') {
     return replayUncalibrated(detail.warning);
+  }
+  if (refusal === 'noisy') {
+    return noisyReason(
+      detail.warning?.kind === 'noisy' ? detail.warning : null,
+    );
   }
   if (refusal === 'set-too-small') {
     return setTooSmall(detail.setTasks);

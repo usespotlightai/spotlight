@@ -309,6 +309,32 @@ const missedClaimsOf = (
   return [...most(true), ...most(false)];
 };
 
+// A task whose first two scored replays of one original ended alike or not: an A/A pair.
+export interface ReplayPair {
+  readonly taskId: string;
+  readonly discordant: boolean;
+}
+
+export const replayPairsOf = (
+  entries: readonly EntryOutcome[],
+): readonly ReplayPair[] =>
+  [...repeatsByOriginal(entries).values()].flatMap((repeats) => {
+    const judgedRepeats = repeats
+      .filter(scored)
+      .sort((one, other) => one.repeat - other.repeat);
+    const first = itemAt(judgedRepeats, 0);
+    const second = itemAt(judgedRepeats, 1);
+
+    return first && second
+      ? [
+          {
+            taskId: first.taskId.value,
+            discordant: first.succeeded !== second.succeeded,
+          },
+        ]
+      : [];
+  });
+
 export const calibrationFiguresOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
@@ -316,26 +342,16 @@ export const calibrationFiguresOf = (
 ): CalibrationFigures => {
   const judged = scoredAmong(replay, uncorrected);
   const sentBackJudged = scoredAmong(replay, sentBack);
-  const pairs = [
-    ...repeatsByOriginal(
-      replay.entries.filter((each) => firstRuns.has(each.original.value)),
-    ).values(),
-  ].flatMap((repeats) => {
-    const judgedRepeats = repeats
-      .filter(scored)
-      .sort((one, other) => one.repeat - other.repeat);
-    const first = itemAt(judgedRepeats, 0);
-    const second = itemAt(judgedRepeats, 1);
-
-    return first && second ? [first.succeeded !== second.succeeded] : [];
-  });
+  const pairs = replayPairsOf(
+    replay.entries.filter((each) => firstRuns.has(each.original.value)),
+  );
 
   return figuresOf({
     runs: judged.length,
     succeeded: succeededOf(judged),
     uncorrectedTasks: tasksOf(judged),
     pairedTasks: pairs.length,
-    discordantTasks: pairs.filter(Boolean).length,
+    discordantTasks: pairs.filter((each) => each.discordant).length,
     sentBackRuns: sentBackJudged.length,
     sentBackSucceeded: succeededOf(sentBackJudged),
     sentBackTasks: tasksOf(sentBackJudged),
@@ -442,6 +458,102 @@ const countsOf = (
   }
 };
 
+// Where a figure reads against its bar, by one rule for every figure (DOP-49):
+// it meets the bar, misses it within one standard error by Wilson's interval
+// (a caveat), or misses it clearly.
+export type BarReading = 'meets' | 'within-error' | 'misses';
+
+const barOf = (
+  figure: CalibrationShortfall,
+  standard: Pick<
+    CalibrationStandard,
+    'minSuccess' | 'maxSentBackSuccess' | 'maxDiscordance'
+  >,
+): number => {
+  switch (figure) {
+    case 'success':
+      return standard.minSuccess;
+    case 'sent-back':
+      return standard.maxSentBackSuccess;
+    case 'discordance':
+      return standard.maxDiscordance;
+  }
+};
+
+export const barReadingOf = (
+  figure: CalibrationShortfall,
+  { count, of, samples }: { count: number; of: number; samples: number },
+  standard: Pick<
+    CalibrationStandard,
+    'minSuccess' | 'maxSentBackSuccess' | 'maxDiscordance'
+  >,
+): BarReading => {
+  const bar = barOf(figure, standard);
+  const rate = count / of;
+  const lowIsGood = figure === 'success';
+
+  if (lowIsGood ? rate >= bar : rate <= bar) {
+    return 'meets';
+  }
+
+  const { low, high } = wilsonBoundsOf(count, of, samples);
+
+  return (lowIsGood ? high >= bar : low <= bar) ? 'within-error' : 'misses';
+};
+
+// How often two replays of the same task disagree, read against the bar A/A discordance has.
+const discordanceReadingOf = (
+  pairs: readonly ReplayPair[],
+  standard: Pick<
+    CalibrationStandard,
+    'minSuccess' | 'maxSentBackSuccess' | 'maxDiscordance'
+  >,
+): BarReading | null => {
+  const count = pairs.filter((each) => each.discordant).length;
+
+  return pairs.length === 0
+    ? null
+    : barReadingOf(
+        'discordance',
+        { count, of: pairs.length, samples: pairs.length },
+        standard,
+      );
+};
+
+export interface Counted {
+  readonly count: number;
+  readonly of: number;
+}
+
+// A/A discordance on a pattern's own tasks and on the others.
+export interface PatternNoise {
+  readonly inside: Counted;
+  readonly outside: Counted;
+}
+
+const countedOf = (pairs: readonly ReplayPair[]): Counted => ({
+  count: pairs.filter((each) => each.discordant).length,
+  of: pairs.length,
+});
+
+// Noise that sits on a pattern's own tasks: they miss the A/A bar clearly,
+// while enough of the others to read a side do not. A fix for the pattern may
+// remove it, so its search may try with the noise stated. Null otherwise.
+export const patternNoiseOf = (
+  pairs: readonly ReplayPair[],
+  isPatternTask: (taskId: string) => boolean,
+  standard: CalibrationStandard,
+): PatternNoise | null => {
+  const inside = pairs.filter((each) => isPatternTask(each.taskId));
+  const outside = pairs.filter((each) => !isPatternTask(each.taskId));
+
+  return outside.length >= standard.minSideTasks &&
+    discordanceReadingOf(inside, standard) === 'misses' &&
+    discordanceReadingOf(outside, standard) !== 'misses'
+    ? { inside: countedOf(inside), outside: countedOf(outside) }
+    : null;
+};
+
 // The figures that miss their bar but whose bar lies within one standard error
 // of them, by Wilson's interval; the others miss it clearly.
 export const borderlinesOf = (
@@ -449,17 +561,11 @@ export const borderlinesOf = (
   standard: CalibrationStandard,
 ): readonly CalibrationBorderline[] =>
   calibrationShortfallsOf(figures, standard).flatMap((figure) => {
-    const { count, of, samples } = countsOf(figures, figure);
-    const { low, high } = wilsonBoundsOf(count, of, samples);
-    const within =
-      figure === 'success'
-        ? high >= standard.minSuccess
-        : low <=
-          (figure === 'sent-back'
-            ? standard.maxSentBackSuccess
-            : standard.maxDiscordance);
+    const counts = countsOf(figures, figure);
 
-    return within ? [{ figure, count, of }] : [];
+    return barReadingOf(figure, counts, standard) === 'within-error'
+      ? [{ figure, count: counts.count, of: counts.of }]
+      : [];
   });
 
 export const calibrationShortfallsOf = (

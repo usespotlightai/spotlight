@@ -28,6 +28,10 @@ const toCalibration = (row: CalibrationRow): StationCalibration =>
     },
     setId: ReplaySetId.of(row.setId),
     fingerprint: StationFingerprint.of(row.fingerprint),
+    agentFingerprint:
+      row.agentFingerprint === null
+        ? null
+        : StationFingerprint.of(row.agentFingerprint),
     rubricVersion: RubricVersion.optional(row.rubricVersion),
     replayId: ReplayId.of(row.replayId),
     figures: figuresOf(row),
@@ -119,6 +123,7 @@ export class DrizzleStationCalibrationRepository implements StationCalibrationRe
         lineId: station.lineId.value,
         stationId: station.stationId.value,
         fingerprint: added.fingerprint.value,
+        agentFingerprint: added.agentFingerprint?.value ?? null,
         rubricVersion: added.rubricVersion,
         ...measureOf(added),
         version: added.version,
