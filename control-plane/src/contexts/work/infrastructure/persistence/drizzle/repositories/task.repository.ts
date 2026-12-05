@@ -94,6 +94,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -1048,13 +1049,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         and(
           isNull(task.currentRunId),
           // A task finished at the end of its line still waits on its pull request.
-          notInArray(
-            task.stationId,
-            this.context.db
-              .select({ id: workStation.stationId })
-              .from(workStation)
-              .where(eq(workStation.kind, 'completed')),
-          ),
+          notInArray(task.stationId, this.completedStations()),
           inArray(
             task.id,
             this.context.db
@@ -1074,6 +1069,51 @@ export class DrizzleTaskRepository implements TaskRepository {
       .limit(max);
 
     return this.whole(found);
+  }
+
+  async pushedWithoutPullRequestBetween(
+    since: Date,
+    before: Date,
+    max: number,
+  ): Promise<readonly Task[]> {
+    const found = await this.context.db
+      .select()
+      .from(task)
+      .where(
+        and(
+          isNull(task.currentRunId),
+          notInArray(task.stationId, this.completedStations()),
+          inArray(
+            task.id,
+            this.context.db
+              .select({ id: taskPushedHead.taskId })
+              .from(taskPushedHead)
+              .where(
+                and(
+                  gte(taskPushedHead.pushedAt, since),
+                  lt(taskPushedHead.pushedAt, before),
+                ),
+              ),
+          ),
+          notInArray(
+            task.id,
+            this.context.db
+              .select({ id: taskPullRequest.taskId })
+              .from(taskPullRequest),
+          ),
+        ),
+      )
+      .orderBy(sql`random()`)
+      .limit(max);
+
+    return this.whole(found);
+  }
+
+  private completedStations() {
+    return this.context.db
+      .select({ id: workStation.stationId })
+      .from(workStation)
+      .where(eq(workStation.kind, 'completed'));
   }
 
   async awaitingConnection(

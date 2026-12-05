@@ -308,6 +308,8 @@ const pullRequests: PullRequestPort = {
       ...(github.statuses.get(at.number) ?? { state: 'open', closedAt: null }),
     };
   },
+  snapshotOf: async () => null,
+  newestFromBranch: async () => null,
   mergeabilityOf: async () => ({
     state: 'open',
     mergeable: true,

@@ -147,6 +147,7 @@ const tasks = (found: Task | null = taskAt()) =>
     withTurnAnsweredBetween: vi.fn(async () => []),
     awaitingConnection: vi.fn(async () => []),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
+    pushedWithoutPullRequestBetween: vi.fn(async () => []),
     startingFrom: vi.fn(async () => []),
     linkedTo: vi.fn(async () => []),
     blockersAmong: vi.fn(async () => []),

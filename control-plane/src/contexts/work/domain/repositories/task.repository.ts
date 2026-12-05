@@ -69,6 +69,13 @@ export interface TaskRepository {
     max: number,
   ): Promise<readonly Task[]>;
 
+  // The tasks with no run, outside a completed station, that pushed their branch in the window and know no pull request of their own.
+  pushedWithoutPullRequestBetween(
+    since: Date,
+    before: Date,
+    max: number,
+  ): Promise<readonly Task[]>;
+
   awaitingConnection(
     teamId: TeamId,
     personId: UserId,

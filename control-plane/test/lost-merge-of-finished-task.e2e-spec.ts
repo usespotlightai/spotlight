@@ -7,8 +7,8 @@ import {
 import {
   PULL_REQUESTS,
   type PullRequestPort,
-  type PullRequestStatusDto,
 } from '@github/application/ports/pull-request.port';
+import { pullRequestSnapshotOf } from '@github/infrastructure/webhooks/github-webhook.parser';
 import { Line } from '@lines/domain/aggregates/line.aggregate';
 import { BUILT_IN_LINES } from '@lines/domain/services/built-in-lines';
 import { LineRepositoryConfig } from '@lines/domain/value-objects/line-repository-config.vo';
@@ -61,13 +61,7 @@ let tasks: DrizzleTaskRepository;
 let team: Awaited<ReturnType<typeof createTeam>>;
 let line: LineMap;
 let repository: string;
-let onGitHub: PullRequestStatusDto = {
-  state: 'open',
-  closedAt: null,
-  gitHubId: 3700,
-  mergeCommit: null,
-  head: null,
-};
+let onGitHub: Record<string, unknown> = {};
 let asked = 0;
 
 const urlOf = () => `https://github.com/${repository}/pull/${NUMBER}`;
@@ -154,9 +148,12 @@ beforeAll(async () => {
   app = await openApp((module) =>
     module.overrideProvider(PULL_REQUESTS).useValue(
       partial<PullRequestPort>({
-        statusOf: async () => {
+        snapshotOf: async () => {
           asked += 1;
-          return onGitHub;
+          return pullRequestSnapshotOf({
+            ...pull(onGitHub),
+            base: { repo: { full_name: repository } },
+          });
         },
       }),
     ),
@@ -246,10 +243,11 @@ describe('a merge whose webhook never came, of a task finished at the end of its
 
     // GitHub merges the pull request, and its webhook never comes.
     onGitHub = {
-      ...onGitHub,
-      state: 'merged',
-      closedAt: new Date(NOW - HOUR),
-      mergeCommit: MERGE_COMMIT,
+      state: 'closed',
+      merged: true,
+      merged_at: ago(1),
+      closed_at: ago(1),
+      merge_commit_sha: MERGE_COMMIT,
     };
 
     expect(await reconciling.reconcile()).toBe(1);

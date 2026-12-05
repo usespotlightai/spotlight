@@ -12,6 +12,7 @@ import {
   REPOSITORY_ACCESS,
   type RepositoryAccessPort,
 } from '@github/application/ports/repository-access.port';
+import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
 import { pullRequestStateOf } from '@github/domain/value-objects/pull-request-state.vo';
 import {
   answered,
@@ -19,9 +20,14 @@ import {
   callRetrying,
   sending,
 } from '@github/infrastructure/github/github.rest';
+import {
+  type PullRequestPayload,
+  pullRequestSnapshotOf,
+} from '@github/infrastructure/webhooks/github-webhook.parser';
 import { Inject, Injectable } from '@nestjs/common';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import { InvalidPullRequestError } from '@shared-kernel/domain/exceptions/invalid-pull-request.error';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -161,6 +167,36 @@ export class GitHubPullRequests implements PullRequestPort {
     return state === 'closed'
       ? { state, closedAt: dateOf(found.closed_at), ...known }
       : { state, closedAt: null, ...known };
+  }
+
+  async snapshotOf(at: PullRequestAt): Promise<PullRequestSnapshot | null> {
+    return pullRequestSnapshotOf(
+      await answered<PullRequestPayload>(
+        await callRetrying(
+          `${this.at(at.repository)}/pulls/${at.number}`,
+          await this.tokenFor(at.workspaceId),
+        ),
+        `GitHub would not return ${at.repository.value}#${at.number}`,
+      ),
+    );
+  }
+
+  async newestFromBranch(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<PullRequestSnapshot | null> {
+    const found = await answered<PullRequestPayload[]>(
+      await callRetrying(
+        `${this.at(repository)}/pulls?state=all&sort=created&direction=desc&per_page=1&head=${encodeURIComponent(`${repository.owner}:${branch}`)}`,
+        await this.tokenFor(workspaceId),
+      ),
+      `GitHub would not list the pull requests from ${branch}`,
+    );
+
+    const newest = firstOf(found);
+
+    return newest === undefined ? null : pullRequestSnapshotOf(newest);
   }
 
   async mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto> {

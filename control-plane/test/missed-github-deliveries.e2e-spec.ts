@@ -10,6 +10,11 @@ import { RecoverMissedDeliveries } from '@integrations/application/services/reco
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { SystemClock } from '@platform/time/system-clock';
+import {
+  CLOCK,
+  type ClockPort,
+} from '@shared-kernel/application/ports/clock.port';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -161,9 +166,20 @@ describe('a GitHub delivery that another server answered (e2e)', () => {
       .from(schema.inboundDelivery)
       .where(eq(schema.inboundDelivery.id, guid));
 
+  // Spotlight's clock moved a month ahead, as QA moves it; GitHub stamps its log in real time.
+  const ahead: ClockPort = {
+    now: () => new Date(Date.now() + 29 * 24 * 60 * 60_000),
+    sleep: (ms, cancelled) => new SystemClock().sleep(ms, cancelled),
+  };
+
   beforeAll(async () => {
     app = await openApp(
-      (module) => module.overrideProvider(APP_HOOK_DELIVERIES).useValue(github),
+      (module) =>
+        module
+          .overrideProvider(APP_HOOK_DELIVERIES)
+          .useValue(github)
+          .overrideProvider(CLOCK)
+          .useValue(ahead),
       { env: { GITHUB_WEBHOOK_SECRET: SECRET } },
     );
     db = app.get<DrizzleDatabase>(DRIZZLE);
@@ -173,7 +189,7 @@ describe('a GitHub delivery that another server answered (e2e)', () => {
     await app.close();
   });
 
-  it('is taken from the delivery log once, while one that arrived here is left alone', async () => {
+  it('is taken from the delivery log once, while one that arrived here is left alone, even with Spotlight’s clock moved ahead', async () => {
     await served(app)
       .post('/api/webhooks/github')
       .set(arrived.headers)

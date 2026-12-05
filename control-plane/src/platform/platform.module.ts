@@ -79,6 +79,7 @@ import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 import {
   CLOCK,
   type ClockPort,
+  WALL_CLOCK,
 } from '@shared-kernel/application/ports/clock.port';
 import { DOMAIN_EVENT_DISPATCHER } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
 import { EFFECT_SCOPE } from '@shared-kernel/application/ports/effect-scope.port';
@@ -289,6 +290,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     },
     { provide: ID_GENERATOR, useClass: CryptoIdGenerator },
     { provide: CLOCK, useClass: SystemClock },
+    { provide: WALL_CLOCK, useClass: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },
@@ -342,6 +344,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     EventDelivery,
     ID_GENERATOR,
     CLOCK,
+    WALL_CLOCK,
     EXPRESSION_ENGINE,
     RandomTokenIssuer,
     TOKEN_ISSUER,
