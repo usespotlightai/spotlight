@@ -4,13 +4,17 @@ import type {
   PatternExample,
   SameMistake,
 } from '@maintenance/application/ports/correction-grouper.port';
+import type { GroupingNoticesPort } from '@maintenance/application/ports/grouping-notices.port';
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type {
   ProducingRun,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
-import { nextMonthStart } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  type GroupingSpend,
+  groupingCapOf,
+} from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { TaskGrouping } from '@maintenance/domain/aggregates/task-grouping.aggregate';
 import { TaskGroupingVersionConflictError } from '@maintenance/domain/exceptions/task-grouping-version-conflict.error';
@@ -119,6 +123,7 @@ export class GroupCorrections implements PendingJobsPort {
     private readonly grouper: CorrectionGrouperPort,
     private readonly lines: LinesPort,
     private readonly work: WorkPort,
+    private readonly notices: GroupingNoticesPort,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly logger: LoggerPort,
@@ -194,11 +199,16 @@ export class GroupCorrections implements PendingJobsPort {
     });
   }
 
-  private async reserved(grouping: TaskGrouping, now: Date): Promise<boolean> {
+  // The month's spend when it refuses the session, else null once the session is reserved.
+  private async refusing(
+    grouping: TaskGrouping,
+    now: Date,
+    capUsd: number,
+  ): Promise<GroupingSpend | null> {
     const session = grouping.session;
 
     if (await this.spends.holding(grouping.teamId, session)) {
-      return true;
+      return null;
     }
 
     const spend = await this.spends.month({
@@ -207,12 +217,50 @@ export class GroupCorrections implements PendingJobsPort {
       at: now,
     });
 
-    if (!spend.allows) {
-      return false;
+    if (!spend.allows(capUsd)) {
+      return spend;
     }
 
-    await this.spends.save(spend.reserve(session));
-    return true;
+    await this.spends.save(spend.reserve(session, capUsd));
+    return null;
+  }
+
+  private async held(
+    grouping: TaskGrouping,
+    spend: GroupingSpend,
+    lines: number,
+    now: Date,
+  ): Promise<TaskGrouping> {
+    const capUsd = groupingCapOf(lines);
+    const until = spend.heldUntil(capUsd, now);
+    const about = {
+      teamId: grouping.teamId.value,
+      taskId: grouping.taskId.value,
+    };
+
+    if (!spend.spent(capUsd)) {
+      this.logger.info(
+        about,
+        'Correction grouping: reserved sessions fill the monthly cap; the task looks again once they may have settled',
+      );
+      return grouping.heldUntil(until);
+    }
+
+    this.logger.warn(
+      about,
+      'Correction grouping: the team spent its monthly cap; the task waits for next month',
+    );
+    await this.notices.held({
+      workspaceId: grouping.workspaceId,
+      teamId: grouping.teamId,
+      month: spend.month,
+      spentUsd: spend.spentUsd,
+      capUsd,
+      lines,
+      until,
+    });
+
+    return grouping.heldUntil(until);
   }
 
   private async grouped(grouping: TaskGrouping): Promise<TaskGrouping> {
@@ -239,29 +287,33 @@ export class GroupCorrections implements PendingJobsPort {
       ? await this.work.producingRuns(grouping.taskId)
       : [];
 
-    const answer = await this.transaction.inTransaction(async () => {
-      if (!(await this.reserved(grouping, now))) {
-        return null;
+    const lines = await this.lines.countOfTeam(grouping.teamId);
+    const outcome = await this.transaction.inTransaction(async () => {
+      const refused = await this.refusing(grouping, now, groupingCapOf(lines));
+
+      if (refused) {
+        return { kind: 'refused', spend: refused } as const;
       }
 
-      return this.grouper.group({
-        workspaceId: grouping.workspaceId,
-        taskId: grouping.taskId,
-        round: grouping.round,
-        basedOnRun: open[open.length - 1].runId,
-        taskTitle: task.title,
-        corrections: open.map(groupedOf),
-        patterns: await this.knownWithExamples(known),
-      });
+      return {
+        kind: 'ordered',
+        answer: await this.grouper.group({
+          workspaceId: grouping.workspaceId,
+          taskId: grouping.taskId,
+          round: grouping.round,
+          basedOnRun: open[open.length - 1].runId,
+          taskTitle: task.title,
+          corrections: open.map(groupedOf),
+          patterns: await this.knownWithExamples(known),
+        }),
+      } as const;
     });
 
-    if (!answer) {
-      this.logger.warn(
-        { teamId: grouping.teamId.value, taskId: grouping.taskId.value },
-        'Correction grouping: the team spent or reserved its monthly cap; the task waits for next month',
-      );
-      return grouping.heldUntil(nextMonthStart(now));
+    if (outcome.kind === 'refused') {
+      return this.held(grouping, outcome.spend, lines, now);
     }
+
+    const { answer } = outcome;
 
     if (answer.status === 'waiting') {
       return grouping.mayWaitAgain(now)

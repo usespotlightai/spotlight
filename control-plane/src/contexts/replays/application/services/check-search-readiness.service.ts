@@ -13,10 +13,9 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
-  type CeilingShortfall,
-  calibrationShortfall,
-  comparableShortfall,
   perRunOf,
+  type SearchShortfall,
+  searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
   gatedTasksOf,
@@ -56,7 +55,7 @@ export type SearchReadiness =
       readonly checkAfter: Date;
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
-      readonly shortfall: CeilingShortfall | null;
+      readonly shortfall: SearchShortfall | null;
       readonly setTasks: SplitTasks | null;
       readonly liveRuns: LiveRunsAwaited | null;
     }
@@ -150,15 +149,21 @@ export class CheckSearchReadiness {
         ? { runs: price.runs, needed: price.needed }
         : null;
     const shortfall = affords
-      ? (comparableShortfall(budget, split, calibrates, price) ??
-        (seedPriced
-          ? calibrationShortfall(
-              budget,
-              split,
-              price,
-              this.calibrations.standard.minTasks,
-            )
-          : null))
+      ? searchShortfall({
+          budget,
+          split,
+          calibrates,
+          price,
+          calibrationTasks: seedPriced
+            ? this.calibrations.standard.minTasks
+            : null,
+          // Proposing for a canary replays none of the pattern's tasks.
+          patternTasks:
+            aim && !aim.provesOnCanary
+              ? set.entries.filter((each) => aim.isPatternTask(each.taskId))
+                  .length
+              : 0,
+        })
       : null;
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration

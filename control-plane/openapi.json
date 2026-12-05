@@ -40111,7 +40111,25 @@
           },
           "capUsd": {
             "type": "number",
-            "example": 5
+            "example": 10,
+            "description": "The team's monthly cap: 5 USD for each of its lines, at least one"
+          },
+          "lines": {
+            "type": "number",
+            "example": 2,
+            "description": "The lines of the team"
+          },
+          "heldTasks": {
+            "type": "number",
+            "example": 0,
+            "description": "Tasks whose corrections wait for next month to be grouped, because the team spent its cap"
+          },
+          "heldUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null,
+            "description": "When held tasks are grouped: the start of next month, or null when none waits"
           },
           "unpriced": {
             "type": "number",
@@ -40128,6 +40146,9 @@
           "month",
           "spentUsd",
           "capUsd",
+          "lines",
+          "heldTasks",
+          "heldUntil",
           "unpriced",
           "estimated"
         ]

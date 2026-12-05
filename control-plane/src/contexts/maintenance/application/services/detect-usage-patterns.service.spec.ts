@@ -284,6 +284,7 @@ const detection = (input: {
   const lines: LinesPort = {
     line: async () => line,
     all: async () => [line],
+    countOfTeam: async () => 1,
   };
   let id = 0;
 

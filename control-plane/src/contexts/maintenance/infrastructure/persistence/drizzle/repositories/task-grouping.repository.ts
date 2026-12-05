@@ -10,7 +10,7 @@ import { PendingJob } from '@shared-kernel/domain/value-objects/pending-job.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, lte, or } from 'drizzle-orm';
 
 type Row = typeof taskGrouping.$inferSelect;
 
@@ -91,6 +91,21 @@ export class DrizzleTaskGroupingRepository implements TaskGroupingRepository {
       .where(eq(taskGrouping.teamId, teamId.value));
 
     return rows.map(groupingOf);
+  }
+
+  async heldFrom(teamId: TeamId, at: Date): Promise<number> {
+    const rows = await this.context.db
+      .select({ held: count() })
+      .from(taskGrouping)
+      .where(
+        and(
+          eq(taskGrouping.teamId, teamId.value),
+          eq(taskGrouping.pending, true),
+          gte(taskGrouping.jobDueAt, at),
+        ),
+      );
+
+    return firstOf(rows)?.held ?? 0;
   }
 
   async ofWorkspace(workspaceId: WorkspaceId): Promise<TaskGrouping[]> {

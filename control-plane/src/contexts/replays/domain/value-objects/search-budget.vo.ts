@@ -108,6 +108,17 @@ export class SearchBudget {
     });
   }
 
+  withCeiling(ceiling: Money): SearchBudget {
+    return new SearchBudget(
+      this.iterations,
+      this.perIteration,
+      Money.ceiling(ceiling.amount, ceiling.currency),
+      this.concurrency,
+      this.repeats,
+      this.agentRuns,
+    );
+  }
+
   get seedRepeats(): number {
     return baselineRepeatsFor(this.repeats);
   }

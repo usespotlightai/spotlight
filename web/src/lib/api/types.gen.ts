@@ -5812,7 +5812,22 @@ export type UsageSweepResponseDto = {
 export type GroupingSpendResponseDto = {
   month: string;
   spentUsd: number;
+  /**
+   * The team's monthly cap: 5 USD for each of its lines, at least one
+   */
   capUsd: number;
+  /**
+   * The lines of the team
+   */
+  lines: number;
+  /**
+   * Tasks whose corrections wait for next month to be grouped, because the team spent its cap
+   */
+  heldTasks: number;
+  /**
+   * When held tasks are grouped: the start of next month, or null when none waits
+   */
+  heldUntil: string | null;
   /**
    * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
    */

@@ -264,6 +264,9 @@ export interface GroupingSpendDto {
   readonly unpriced: number;
   readonly estimated: number;
   readonly capUsd: number;
+  readonly lines: number;
+  readonly heldTasks: number;
+  readonly heldUntil: string | null;
 }
 
 export interface LineMaintenanceDto {
