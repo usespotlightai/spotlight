@@ -5,10 +5,13 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 export const LIVE_CONFIG_RUNS = Symbol('REPLAYS_LIVE_CONFIG_RUNS');
 
 export interface LiveConfigRunsPort {
-  // The station's live runs on the config and on others, and what its latest runs on it priced in the currency cost.
+  // The station's live runs on the config's agent (the config without its judge) and on others, and what its latest runs on it priced in the currency cost.
   of(
     station: ReplayedStation,
-    fingerprint: StationFingerprint,
+    config: {
+      readonly fingerprint: StationFingerprint;
+      readonly agentFingerprint: StationFingerprint;
+    },
     currency: string,
   ): Promise<LiveRunsOfConfig>;
 }

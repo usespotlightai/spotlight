@@ -13,14 +13,14 @@ export interface StationConfigRuns {
 }
 
 export interface StationConfigRunsPort {
-  // The station's task runs that ran and count for it, on the config and on any other known one.
+  // The station's task runs that ran and count for it, on the agent config (the config without its judge) and on any other known one; a run recorded before agent configs were kept counts by its whole config.
   of(
     place: {
       readonly workspaceId: string;
       readonly teamId: string;
       readonly stationId: string;
     },
-    fingerprint: string,
+    config: { readonly fingerprint: string; readonly agentFingerprint: string },
     priced: { readonly currency: string; readonly latest: number },
   ): Promise<StationConfigRuns>;
 }

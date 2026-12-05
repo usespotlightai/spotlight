@@ -4,6 +4,7 @@ import {
   attribute,
   type HclAttribute,
   HclExpression,
+  HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
 import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
@@ -201,6 +202,15 @@ const indentAt = (text: string, at: number): string => {
 
 const levelOf = (indent: string): number =>
   Math.round(indent.replace(/\t/g, '  ').length / 2);
+
+// A list of several texts goes one per line, unless the file kept it on one.
+const laidOut = (value: HclLiteral, was: string | null): HclValue =>
+  Array.isArray(value) &&
+  value.length > 1 &&
+  value.every((each) => typeof each === 'string') &&
+  (was === null || was.includes('\n'))
+    ? HclLines.of(value)
+    : value;
 
 const restOfLine = (text: string, at: number): string => {
   const end = text.indexOf('\n', at);
@@ -821,7 +831,7 @@ class Editing {
 
       // Left out, it reads as unset: write it in.
       if (!existing && guarded.unset && name in guarded.unset) {
-        inserted.push(attribute(name, desired));
+        inserted.push(attribute(name, laidOut(desired, null)));
         changes.push({ type: guarded.type, name, desired });
         continue;
       }
@@ -846,7 +856,7 @@ class Editing {
         end: existing.value.end,
         text: this.lined(
           formatHclValue(
-            desired,
+            oneLine ? desired : laidOut(desired, existing.sourceText),
             levelOf(indentAt(this.text, existing.span.start)),
             !oneLine,
           ),

@@ -30,6 +30,8 @@ export interface ClaimSetChange {
   readonly removed: readonly string[];
   // The claims that must hold once changed, among the kept and the added ones.
   readonly mustHold: readonly string[];
+  // Read only the runs marked on the proposal's added claims, so every part of it reads the same runs.
+  readonly onMarkedRuns?: boolean;
 }
 
 // A run failed for this whatever the judge says.
@@ -92,7 +94,7 @@ const rejudgedEntry = (
   if (entry.succeeded === null || !verdict) {
     return entry;
   }
-  if (change.added.length > 0 && !marks) {
+  if ((change.added.length > 0 || change.onMarkedRuns) && !marks) {
     return { ...entry, succeeded: null };
   }
   if (
@@ -173,9 +175,23 @@ const better = (
   (higherIsBetter ? after > before + LEEWAY : after + LEEWAY < before);
 
 /**
- * Whether the candidate claims move the reading toward on-live: no side the
- * reading decides on gets worse, A/A discordance does not grow, and a side it
- * fell short on gets better.
+ * Whether no side gets worse with the candidate claims: a side too thin to
+ * decide on counts too, so a change never trades it away; nor does A/A
+ * discordance grow, nor a side read before go unread.
+ */
+export const noSideWorse = (
+  before: CalibrationFigures,
+  after: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  noWorse(before.success, after.success, true) &&
+  noWorse(before.sentBackSuccess, after.sentBackSuccess, false) &&
+  noWorse(before.discordance, after.discordance, false) &&
+  sidesReadOf(after, standard).length >= sidesReadOf(before, standard).length;
+
+/**
+ * Whether the candidate claims move the reading toward on-live: no side gets
+ * worse, and a side it fell short on gets better.
  */
 export const readingMoveOf = (
   before: CalibrationFigures,
@@ -187,12 +203,6 @@ export const readingMoveOf = (
   const shortAfter = calibrationShortfallsOf(after, standard);
   const accepted = sides.includes('accepted');
   const sentBack = sides.includes('sent-back');
-  const holds =
-    (!accepted || noWorse(before.success, after.success, true)) &&
-    (!sentBack ||
-      noWorse(before.sentBackSuccess, after.sentBackSuccess, false)) &&
-    noWorse(before.discordance, after.discordance, false) &&
-    sidesReadOf(after, standard).length >= sides.length;
   const improves =
     (shortBefore.includes('success') &&
       better(before.success, after.success, true)) ||
@@ -202,7 +212,7 @@ export const readingMoveOf = (
       better(before.discordance, after.discordance, false));
 
   return {
-    toward: holds && improves,
+    toward: noSideWorse(before, after, standard) && improves,
     acceptedBetter: accepted && better(before.success, after.success, true),
     sentBackBetter:
       sentBack && better(before.sentBackSuccess, after.sentBackSuccess, false),

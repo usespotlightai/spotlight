@@ -221,6 +221,24 @@ describe('whether the candidate claims move the reading toward on-live', () => {
     ).toBe(false);
   });
 
+  it('does not when a side too thin to decide on gets worse (DOP-67)', () => {
+    // One accepted task, replayed twice: the reading decides on the sent-back side alone.
+    const thin = (accepted: number, sentBack: number) =>
+      figuresOf({
+        runs: 2,
+        succeeded: accepted,
+        uncorrectedTasks: 1,
+        sentBackRuns: 18,
+        sentBackSucceeded: sentBack,
+        sentBackTasks: 9,
+        pairedTasks: 10,
+        discordantTasks: 0,
+      });
+
+    expect(readingMoveOf(thin(2, 16), thin(0, 0), STANDARD).toward).toBe(false);
+    expect(readingMoveOf(thin(2, 16), thin(2, 0), STANDARD).toward).toBe(true);
+  });
+
   it('does when the accepted side gets better and the sent-back side stays', () => {
     expect(
       readingMoveOf(

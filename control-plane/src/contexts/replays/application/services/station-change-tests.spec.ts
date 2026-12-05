@@ -313,6 +313,7 @@ beforeEach(async () => {
     lineKey: 'delivery',
     block: StationBlock.of(liveBlock),
     fingerprint: LIVE_FINGERPRINT,
+    agentFingerprint: LIVE_FINGERPRINT,
     scoring,
     hashes: LIVE_HASHES,
     threshold: null,

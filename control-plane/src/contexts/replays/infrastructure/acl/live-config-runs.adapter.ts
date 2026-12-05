@@ -13,7 +13,10 @@ export class LiveConfigRuns implements LiveConfigRunsPort {
 
   async of(
     station: ReplayedStation,
-    fingerprint: StationFingerprint,
+    config: {
+      readonly fingerprint: StationFingerprint;
+      readonly agentFingerprint: StationFingerprint;
+    },
     currency: string,
   ): Promise<LiveRunsOfConfig> {
     const read = await this.runs.of(
@@ -22,7 +25,10 @@ export class LiveConfigRuns implements LiveConfigRunsPort {
         teamId: station.teamId.value,
         stationId: station.stationId.value,
       },
-      fingerprint.value,
+      {
+        fingerprint: config.fingerprint.value,
+        agentFingerprint: config.agentFingerprint.value,
+      },
       { currency, latest: PRICED_LIVE_RUNS },
     );
 

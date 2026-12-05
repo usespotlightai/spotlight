@@ -48,6 +48,7 @@ import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable
 import type {
   StoredAddedClaim,
   StoredCalibrationFigures,
+  StoredClaimEffect,
   StoredHardenedClaim,
   StoredKeptClaim,
   StoredProposalMark,
@@ -1278,6 +1279,10 @@ export const judgeProposal = pgTable(
       .notNull()
       .default([]),
     marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),
+    effects: jsonb('effects')
+      .$type<StoredClaimEffect[]>()
+      .notNull()
+      .default([]),
     estimateAmount: amount('estimate_amount').notNull(),
     estimateCurrency: text('estimate_currency').notNull(),
     stage: judgeProposalStage('stage').notNull(),

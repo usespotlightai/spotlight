@@ -1,0 +1,1 @@
+ALTER TABLE "judge_proposal" ADD COLUMN "effects" jsonb DEFAULT '[]'::jsonb NOT NULL;

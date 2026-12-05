@@ -371,6 +371,7 @@ beforeEach(() => {
       diffs: true,
     }),
     fingerprint: LIVE_FINGERPRINT,
+    agentFingerprint: LIVE_FINGERPRINT,
     scoring: CHECKED,
     hashes: LIVE_HASHES,
     threshold: suppliers.lines.threshold,
