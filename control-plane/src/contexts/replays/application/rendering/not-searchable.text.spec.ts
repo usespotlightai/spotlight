@@ -54,4 +54,30 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       'let 1 more task be accepted at this station, then start a calibration of the station',
     );
   });
+
+  it('names the figure that fell short first, and what fixes it (DOP-50)', () => {
+    const offLive = {
+      kind: 'replay-off-live',
+      success: 0.75,
+      discordance: 0.5,
+      runs: 20,
+      pairedTasks: 10,
+      minSuccess: 0.7,
+      maxDiscordance: 0.2,
+    } as const;
+
+    expect(
+      notSearchableText({ ...offLive, shortfalls: ['discordance'] }),
+    ).toMatchObject({
+      reason:
+        'replays don’t track live: A/A disagreement 50% (at most 20%), success 75% (at least 70%)',
+      todo: 'make two replays of the same task end alike: the judge and the check must give the same result for the same work, then start a calibration again',
+    });
+    expect(
+      notSearchableText({ ...offLive, success: 0.5, shortfalls: ['success'] })
+        .todo,
+    ).toBe(
+      'fix what makes replays fail where live runs passed, then start a calibration again',
+    );
+  });
 });

@@ -11,6 +11,7 @@ const READY = {
 
 const OFF_LIVE = {
   kind: 'replay-off-live',
+  shortfalls: ['success', 'discordance'],
   success: 0.21,
   discordance: 0.36,
   runs: 24,

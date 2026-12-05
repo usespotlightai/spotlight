@@ -551,6 +551,15 @@ export class InMemoryReplays {
       [...this.replays.values()].find((each) => each.ran(run)) ?? null,
     ofSet: async (setId) =>
       [...this.replays.values()].filter((each) => each.setId.equals(setId)),
+    liveEndedOfSetAfter: async (setId, at) =>
+      [...this.replays.values()].filter(
+        (each) =>
+          each.setId.equals(setId) &&
+          each.liveCandidate &&
+          each.runSubset === null &&
+          each.endedAt !== null &&
+          each.endedAt > at,
+      ),
     healthSamplesOfSets: async (setIds) =>
       [...this.replays.values()].filter(
         (each) =>

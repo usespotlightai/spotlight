@@ -1,4 +1,5 @@
 import { moreAcceptedTasks } from '@replays/application/rendering/skip-advice';
+import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import {
   blocksSearch,
   type NotSearchable,
@@ -13,6 +14,29 @@ export interface NotSearchableText {
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+type OffLive = Extract<NotSearchable, { readonly kind: 'replay-off-live' }>;
+
+// The figure that fell short goes first, so people fix the right one.
+const offLiveFigures = (reason: OffLive): string => {
+  const success = `success ${percent(reason.success)} (at least ${percent(reason.minSuccess)})`;
+  const discordance = `A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`;
+  const [first, second] =
+    reason.shortfalls[0] === 'discordance'
+      ? [discordance, success]
+      : [success, discordance];
+
+  return `${first}, ${second}`;
+};
+
+const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
+  success: 'fix what makes replays fail where live runs passed',
+  discordance:
+    'make two replays of the same task end alike: the judge and the check must give the same result for the same work',
+};
+
+const offLiveFixes = (reason: OffLive): string =>
+  reason.shortfalls.map((each) => OFF_LIVE_FIXES[each]).join(', and ');
 
 const wordsOf = (
   reason: NotSearchable,
@@ -40,8 +64,8 @@ const wordsOf = (
       };
     case 'replay-off-live':
       return {
-        reason: `replays don’t track live: success ${percent(reason.success)} (at least ${percent(reason.minSuccess)}), A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`,
-        todo: 'fix what makes replays fail where live runs passed, then start a calibration again',
+        reason: `replays don’t track live: ${offLiveFigures(reason)}`,
+        todo: `${offLiveFixes(reason)}, then start a calibration again`,
       };
     case 'replay-uncalibrated':
       return reason.tasks < reason.minTasks

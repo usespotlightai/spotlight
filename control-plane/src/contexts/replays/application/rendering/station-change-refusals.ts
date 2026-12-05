@@ -10,6 +10,7 @@ import type {
   CeilingShortfall,
   PricedFrom,
 } from '@replays/domain/services/comparable-sample';
+import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -117,14 +118,37 @@ const judgeUnstable = (detail: RefusalDetail): string => {
   return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
 };
 
+type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
+
+const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
+  success: 'fix what makes replays fail where live runs passed',
+  discordance:
+    'make two replays of the same task end alike, for example by making the judge and the check of the station give the same result for the same work',
+};
+
+// The figure that fell short first, the one that held after, so people fix the right one.
+const offLiveFigures = (warning: OffLive): readonly string[] => {
+  const success = warning.shortfalls.includes('success')
+    ? `People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}.`
+    : `Replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`;
+  const discordance = warning.shortfalls.includes('discordance')
+    ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
+    : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`;
+
+  return warning.shortfalls[0] === 'discordance'
+    ? [discordance, success]
+    : [success, discordance];
+};
+
 const replayOffLive = (warning: SearchWarning | null | undefined): string => {
-  if (warning?.kind !== 'replay-off-live') {
+  if (warning?.kind !== 'replay-off-live' || warning.shortfalls.length === 0) {
     return advised('replay-off-live');
   }
 
-  const [said, asked] = SKIP_ADVICE['replay-off-live'];
+  const [said] = SKIP_ADVICE['replay-off-live'];
+  const fixes = warning.shortfalls.map((each) => OFF_LIVE_FIXES[each]);
 
-  return `${said} People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}. Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}. ${asked}`;
+  return `${said} ${offLiveFigures(warning).join(' ')} Please ${fixes.join(', and ')}, then start a calibration again.`;
 };
 
 const replayUncalibrated = (
