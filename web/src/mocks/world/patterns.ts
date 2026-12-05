@@ -45,6 +45,11 @@ export const WASTED_ORDER_PATTERN_ID = 'pattern_build_wasted_order';
 export const MEMORY_PATTERN_ID = 'pattern_billing_memory';
 const SLOW_SETUP_PATTERN_ID = 'pattern_build_slow_setup';
 
+// Removed unused skills whose harm watch runs, and whose harm watch ended with no run after the change.
+export const WATCHED_REMOVAL_PATTERN_ID = 'pattern_build_unused_runbook';
+
+export const UNEXERCISED_REMOVAL_PATTERN_ID = 'pattern_review_unused_style';
+
 const BUILD_STATION_ID = 'station_implementation';
 
 const REVIEW_STATION_ID = 'station_review';
@@ -156,6 +161,41 @@ const usagePattern = (
   stationIds: [over.stationId],
   ...over,
 });
+
+const removedSkill = (
+  over: Pick<
+    PatternFromUsageResponseDto,
+    'id' | 'stationId' | 'verdictWait' | 'changeVerdict'
+  > & { skill: string; station: string },
+): PatternFromUsageResponseDto =>
+  usagePattern({
+    id: over.id,
+    key: `usage:unused-skill:${over.stationId}:${over.skill}`,
+    detector: 'unused-skill',
+    summary: `${over.station} had the skill ${over.skill} on 30 runs in a row, and none of them read it`,
+    stationId: over.stationId,
+    state: 'resolved',
+    rank: 1,
+    seen: 30,
+    tasks: 8,
+    route: {
+      kind: 'search',
+      taskId: null,
+      memoryId: null,
+      upkeepId: null,
+      by: null,
+    },
+    verdictWait: over.verdictWait,
+    changeVerdict: over.changeVerdict,
+    finding: {
+      proposal: null,
+      facts: [
+        { label: 'Skill', value: over.skill },
+        { label: 'Runs that read it', value: '0 of 30' },
+      ],
+      examples: [],
+    },
+  });
 
 const correction = (
   over: Pick<CorrectionResponseDto, 'id' | 'taskId' | 'source'> &
@@ -1089,6 +1129,44 @@ const seed = (): Record<string, PatternRecord> => ({
             failedTests: [],
           },
         ],
+      },
+    }),
+    corrections: [],
+  },
+  [WATCHED_REMOVAL_PATTERN_ID]: {
+    pattern: removedSkill({
+      id: WATCHED_REMOVAL_PATTERN_ID,
+      stationId: BUILD_STATION_ID,
+      station: 'Implementation',
+      skill: 'deploy-runbook',
+      verdictWait: {
+        pullRequest: 'https://github.com/acme/delivery-config/pull/384',
+        mergedAt: daysAgo(8),
+        verdictBy: daysAgo(-20),
+        says: "Spotlight cannot count this pattern on each run, so it watches how often the station's runs are corrected after the change, for up to 28 days, to catch harm.",
+      },
+      changeVerdict: null,
+    }),
+    corrections: [],
+  },
+  [UNEXERCISED_REMOVAL_PATTERN_ID]: {
+    pattern: removedSkill({
+      id: UNEXERCISED_REMOVAL_PATTERN_ID,
+      stationId: REVIEW_STATION_ID,
+      station: 'Code Review',
+      skill: 'small-pull-requests',
+      verdictWait: null,
+      changeVerdict: {
+        pullRequest: 'https://github.com/acme/delivery-config/pull/462',
+        mergedAt: daysAgo(30),
+        endedAt: daysAgo(2),
+        outcome: 'not-exercised',
+        confidence: 'low',
+        counts: 'station-corrections',
+        before: { count: 1, runs: 206 },
+        after: { count: 0, runs: 0 },
+        afterDays: 28,
+        says: 'Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.',
       },
     }),
     corrections: [],

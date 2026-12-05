@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { patternOf, viewOf } from '@/lib/insights';
 import {
   causeOf,
+  changeVerdictOf,
   configFixUnappliedOf,
   historyCheckOf,
   patternIdOfLink,
@@ -13,6 +14,8 @@ import {
 import {
   FIXING_PATTERN_ID,
   UNAPPLIED_FIX_PATTERN_ID,
+  UNEXERCISED_REMOVAL_PATTERN_ID,
+  WATCHED_REMOVAL_PATTERN_ID,
   patternRecords,
 } from '@/mocks/world/patterns';
 
@@ -126,6 +129,26 @@ describe('a fix that changed the station config', () => {
         configFix: { ...fix, files: null, unappliedParts: null },
       }),
     ).toContain('still use the config from before it.');
+  });
+});
+
+describe('the verdict on the merged change of a pattern’s search (DOP-51)', () => {
+  const recorded = (id: string) => patternRecords()[id].pattern;
+
+  it('says what it waits for while the verdict is due', () => {
+    expect(changeVerdictOf(recorded(WATCHED_REMOVAL_PATTERN_ID))).toMatch(
+      /^Spotlight cannot count this pattern on each run, .* to catch harm\. Due by .+\.$/,
+    );
+  });
+
+  it('keeps saying what an ended watch found, even one no run tried', () => {
+    expect(changeVerdictOf(recorded(UNEXERCISED_REMOVAL_PATTERN_ID))).toMatch(
+      /^Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing\. Ended .+\.$/,
+    );
+  });
+
+  it('says nothing for a pattern whose search changed nothing', () => {
+    expect(changeVerdictOf(recorded(FIXING_PATTERN_ID))).toBeNull();
   });
 });
 
