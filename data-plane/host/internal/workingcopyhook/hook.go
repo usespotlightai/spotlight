@@ -1,6 +1,6 @@
 // Package workingcopyhook keeps the workspaces of sandboxes in a store that an operator's program, the working copy
 // hook, reaches. Spotlight knows nothing of the store: a hook can keep working copies as branches of a block store,
-// as file system snapshots, or as anything that opens a directory and freezes it under a name.
+// as file system snapshots, or as anything that opens a directory or a Docker volume and freezes it under a name.
 //
 // The host runs the hook once for each event, as `<hook> <event>`, with one JSON object on standard input. The hook
 // answers with one JSON object on standard output and exits 0, or exits with another status and may print
@@ -9,10 +9,13 @@
 //	check    {store}                       can this host serve the store? Answers {}.
 //	open     {store, base, name, from}     open the working copy of sandbox name from snapshot from, else from the
 //	                                       snapshot base, else as the hook sees fit. Answers {"dir": "<absolute
-//	                                       directory>", "restored": true when it opened from from}.
+//	                                       directory>"} or {"volume": "<Docker volume>"}, never both, and
+//	                                       "restored": true when it opened from from.
 //	snapshot {store, name, snapshot}       freeze everything written to the working copy as snapshot. A snapshot
 //	                                       never changes: refuse a name the store already holds. Answers {}.
-//	close    {store, name}                 release the working copy; its snapshots stay. Answers {}.
+//	close    {store, name}                 release the working copy, and remove the volume it opened, if any;
+//	                                       its snapshots stay. Also comes after an open that failed: a name
+//	                                       that is not open is closed already. Answers {}.
 //	remove   {store, snapshot}             delete a snapshot of a removed archive. Answers {}.
 //
 // base and from are null or absent when there is none. The hook runs with only PATH, HOME and LANG of the host's
@@ -28,6 +31,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -45,6 +49,9 @@ const (
 	socketDir = "socket"
 )
 
+// volumeName is a name Docker takes for a volume.
+var volumeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$`)
+
 // Hook runs the working copy hook at path, and keeps what the host needs of each working copy under root.
 type Hook struct {
 	path string
@@ -55,16 +62,17 @@ func New(path, root string) *Hook {
 	return &Hook{path: path, root: root}
 }
 
-// WorkingCopy is the workspace the hook opened for one sandbox.
+// WorkingCopy is the workspace the hook opened for one sandbox: a directory of the host, or a Docker volume.
 type WorkingCopy struct {
 	hook  *Hook
 	state state
 }
 
 type state struct {
-	Name  string `json:"name"`
-	Store string `json:"store"`
-	Dir   string `json:"dir"`
+	Name   string `json:"name"`
+	Store  string `json:"store"`
+	Dir    string `json:"dir,omitempty"`
+	Volume string `json:"volume,omitempty"`
 }
 
 type request struct {
@@ -78,6 +86,7 @@ type request struct {
 
 type answer struct {
 	Dir      string `json:"dir"`
+	Volume   string `json:"volume"`
 	Restored bool   `json:"restored"`
 	Error    string `json:"error"`
 }
@@ -111,18 +120,15 @@ func (h *Hook) Open(ctx context.Context, store protocol.WorkingCopyStore, name, 
 
 	answered, err := h.call(ctx, longWait, "open", asked)
 	if err != nil {
+		_, _ = h.call(context.WithoutCancel(ctx), quickWait, "close", request{Store: store.Store, Name: name})
 		_ = os.RemoveAll(filepath.Join(h.root, name))
 		return nil, false, fmt.Errorf("open the working copy: %w", err)
 	}
 
-	opened := &WorkingCopy{hook: h, state: state{Name: name, Store: store.Store, Dir: answered.Dir}}
-	if !filepath.IsAbs(answered.Dir) {
+	opened := &WorkingCopy{hook: h, state: state{Name: name, Store: store.Store, Dir: answered.Dir, Volume: answered.Volume}}
+	if err := answered.workspace(); err != nil {
 		_ = opened.Close(context.WithoutCancel(ctx))
-		return nil, false, fmt.Errorf("the working copy hook opened %q, which is not an absolute directory", answered.Dir)
-	}
-	if info, err := os.Stat(answered.Dir); err != nil || !info.IsDir() {
-		_ = opened.Close(context.WithoutCancel(ctx))
-		return nil, false, fmt.Errorf("the working copy hook opened %s, which is not a directory", answered.Dir)
+		return nil, false, err
 	}
 
 	if err := opened.save(); err != nil {
@@ -145,7 +151,7 @@ func (h *Hook) Adopt(name string) (*WorkingCopy, bool) {
 	}
 
 	var kept state
-	if err := json.Unmarshal(body, &kept); err != nil || kept.Dir == "" || kept.Store == "" || kept.Name != name {
+	if err := json.Unmarshal(body, &kept); err != nil || (kept.Dir == "") == (kept.Volume == "") || kept.Store == "" || kept.Name != name {
 		return nil, false
 	}
 	return &WorkingCopy{hook: h, state: kept}, true
@@ -178,8 +184,11 @@ func (h *Hook) RemoveSnapshot(ctx context.Context, store protocol.WorkingCopySto
 	return nil
 }
 
-// Dir is the directory the hook opened, for the sandbox's workspace.
+// Dir is the directory the hook opened for the sandbox's workspace, empty when it opened a volume.
 func (w *WorkingCopy) Dir() string { return w.state.Dir }
+
+// Volume is the Docker volume the hook opened for the sandbox's workspace, empty when it opened a directory.
+func (w *WorkingCopy) Volume() string { return w.state.Volume }
 
 // Sockets is the directory of the sandbox's host socket.
 func (w *WorkingCopy) Sockets() string { return filepath.Join(w.hook.root, w.state.Name, socketDir) }
@@ -213,6 +222,25 @@ func (w *WorkingCopy) save() error {
 		return err
 	}
 	return os.Rename(path+".new", path)
+}
+
+// workspace says why the hook's answer to open names no workspace the host can mount.
+func (a answer) workspace() error {
+	switch {
+	case a.Dir != "" && a.Volume != "":
+		return fmt.Errorf("the working copy hook opened both the directory %s and the volume %s", a.Dir, a.Volume)
+	case a.Volume != "":
+		if !volumeName.MatchString(a.Volume) {
+			return fmt.Errorf("the working copy hook opened the volume %q, which is not a name Docker takes", a.Volume)
+		}
+		return nil
+	case !filepath.IsAbs(a.Dir):
+		return fmt.Errorf("the working copy hook opened %q, which is not an absolute directory", a.Dir)
+	}
+	if info, err := os.Stat(a.Dir); err != nil || !info.IsDir() {
+		return fmt.Errorf("the working copy hook opened %s, which is not a directory", a.Dir)
+	}
+	return nil
 }
 
 // call runs the hook for one event. It passes on only PATH, HOME and LANG, so the hook sees no credential of the host.

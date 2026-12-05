@@ -338,6 +338,11 @@ func (e *Engine) Start(ctx context.Context, spec sandbox.Spec) (string, error) {
 		},
 	}
 	for _, each := range spec.Mounts {
+		if each.Volume && each.Existing {
+			if err := e.volumeExists(ctx, each.Source); err != nil {
+				return "", err
+			}
+		}
 		kind := "bind"
 		if each.Volume {
 			kind = "volume"
@@ -736,6 +741,18 @@ func (e *Engine) Attached(ctx context.Context, network string) ([]string, error)
 	}
 
 	return ids, nil
+}
+
+// volumeExists says why the sandbox cannot mount the volume name: Docker would make an empty one in its place.
+func (e *Engine) volumeExists(ctx context.Context, name string) error {
+	status, err := e.call(ctx, http.MethodGet, "/volumes/"+url.PathEscape(name), nil, nil)
+	switch {
+	case status == http.StatusNotFound:
+		return fmt.Errorf("the volume %s is gone, so the sandbox would start on an empty workspace", name)
+	case err != nil:
+		return fmt.Errorf("inspect the volume %s: %w", name, err)
+	}
+	return nil
 }
 
 func (e *Engine) call(ctx context.Context, method, path string, in, out any) (int, error) {

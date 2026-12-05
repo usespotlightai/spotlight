@@ -20,7 +20,7 @@ import (
 	"usespotlight.ai/data-plane/protocol"
 )
 
-// workingCopies keeps working copies as directories, and records what the host asks of the store.
+// workingCopies keeps working copies as directories, or as Docker volumes when volumes is set, and records what the host asks of the store.
 type workingCopies struct {
 	mu        sync.Mutex
 	root      string
@@ -34,6 +34,7 @@ type workingCopies struct {
 	left      []string
 	checks    int
 	openFails error
+	volumes   bool
 }
 
 type workingCopy struct {
@@ -105,7 +106,19 @@ func (w *workingCopies) closes() []string {
 	return slices.Clone(w.closed)
 }
 
-func (c *workingCopy) Dir() string     { return filepath.Join(c.dir, "workspace") }
+func (c *workingCopy) Dir() string {
+	if c.store.volumes {
+		return ""
+	}
+	return filepath.Join(c.dir, "workspace")
+}
+
+func (c *workingCopy) Volume() string {
+	if c.store.volumes {
+		return "spotlight-" + c.name
+	}
+	return ""
+}
 func (c *workingCopy) Sockets() string { return filepath.Join(c.dir, "socket") }
 
 func (c *workingCopy) Snapshot(_ context.Context, name string) error {
@@ -131,6 +144,28 @@ func continuing(runner string) protocol.Assignment {
 	work := assignment(runner)
 	work.Work.Run.Spec.Resume.Key = "task-task_1"
 	return work
+}
+
+func TestMountsAVolumeWorkingCopyAsTheWorkspace(t *testing.T) {
+	engine, pool, copies := harnessed(), newPool(), newWorkingCopies(t)
+	inStore(pool)
+	copies.volumes = true
+	opts := options(t)
+	opts.WorkingCopies = copies
+	serving(t, opts, engine, pool)
+
+	pool.work <- continuing("runner_1")
+	eventually(t, "a sandbox", func() bool { return len(engine.workSandboxes()) == 1 })
+	started := engine.sandbox(engine.workSandboxes()[0])
+
+	for _, mount := range []sandbox.Mount{
+		{Source: "spotlight-runner_1", Target: protocol.SandboxWorkspace, Volume: true, Existing: true},
+		{Source: filepath.Join(copies.root, "runner_1", "socket"), Target: protocol.SandboxHostDir},
+	} {
+		if !slices.Contains(started.Mounts, mount) {
+			t.Errorf("mounted %+v, without %+v", started.Mounts, mount)
+		}
+	}
 }
 
 func TestMountsTheWorkingCopyItRestoresAsTheWorkspace(t *testing.T) {

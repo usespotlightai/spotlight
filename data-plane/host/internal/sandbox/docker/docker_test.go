@@ -86,6 +86,11 @@ func recording(t *testing.T) (*Engine, <-chan []byte) {
 			bodies <- body
 			w.WriteHeader(http.StatusCreated)
 			w.Write([]byte(`{"Id":"c1"}`))
+		case r.URL.Path == "/volumes/gone":
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"message":"get gone: no such volume"}`))
+		case r.URL.Path == "/volumes/kept":
+			w.Write([]byte(`{"Name":"kept"}`))
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
@@ -580,5 +585,31 @@ func TestABuildTagsAnImageFromADockerfileAndItsArguments(t *testing.T) {
 	err = engine.Build(ctx, sandbox.Build{Tag: tag, Dockerfile: []byte("FROM busybox:1.35\nRUN exit 3\n")}, nil)
 	if err == nil {
 		t.Error("a failing step built")
+	}
+}
+
+func TestASandboxDoesNotStartOnAnEmptyVolumeInPlaceOfOneThatIsGone(t *testing.T) {
+	engine, bodies := recording(t)
+	mounting := func(name string) sandbox.Spec {
+		return sandbox.Spec{Image: "runner", Mounts: []sandbox.Mount{{Source: name, Target: "/workspace", Volume: true, Existing: true}}}
+	}
+
+	_, err := engine.Start(context.Background(), mounting("gone"))
+
+	if err == nil || !strings.Contains(err.Error(), "the volume gone is gone") {
+		t.Errorf("start said %v", err)
+	}
+	if len(bodies) != 0 {
+		t.Error("created the sandbox")
+	}
+	if _, err := engine.Start(context.Background(), mounting("kept")); err != nil {
+		t.Errorf("start said %v", err)
+	}
+	var started created
+	if err := json.Unmarshal(<-bodies, &started); err != nil {
+		t.Fatal(err)
+	}
+	if mounts := started.HostConfig.Mounts; len(mounts) != 1 || mounts[0].Type != "volume" || mounts[0].Source != "kept" {
+		t.Errorf("mounted %+v", mounts)
 	}
 }

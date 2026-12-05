@@ -1,0 +1,143 @@
+#!/bin/sh
+# Working copy hook for Pando: keeps each sandbox's workspace as a Docker volume of the pando volume plugin,
+# and its snapshots as checkpoints of the store. Set working-copy-hook to this file's absolute path.
+#
+# The host needs the pando volume plugin and a pando-serve@<store> unit for each store the pool or trust names
+# (see Pando's docs/hosts.md), jq, and a user in the group of the plugin's control socket, docker by default.
+# Settings, all optional, in /etc/pando/spotlight-hook.env:
+#   PANDO_HOOK_SIZE  size of a working copy with neither a snapshot nor a base, default 50G
+#   PANDO_HOOK_WAIT  seconds close waits for the volume's branch to publish, default 540, within the
+#                    host's 10 minutes
+set -u
+
+settings=/etc/pando/spotlight-hook.env
+if [ -r "$settings" ]; then
+  # shellcheck disable=SC1090
+  . "$settings"
+fi
+size=${PANDO_HOOK_SIZE:-50G}
+wait=${PANDO_HOOK_WAIT:-540}
+
+fail() {
+  if command -v jq >/dev/null 2>&1; then
+    jq -cn --arg error "$1" '{error: $error}'
+  else
+    printf '{"error":"%s"}\n' "$(printf '%s' "$1" | tr -d '"\\')"
+  fi
+  exit 1
+}
+
+command -v jq >/dev/null 2>&1 || fail "the pando working copy hook needs jq on this host"
+command -v pando >/dev/null 2>&1 || fail "the pando working copy hook needs pando on this host's PATH"
+command -v docker >/dev/null 2>&1 || fail "the pando working copy hook needs docker on this host's PATH"
+
+request=$(cat)
+field() { printf '%s' "$request" | jq -r --arg key "$1" '.[$key] // empty'; }
+
+store=$(field store)
+[ -n "$store" ] || fail "the request names no store"
+
+volume_of() { printf 'spotlight-%s' "$1"; }
+
+pando_json() {
+  out=$(pando --json "$@" 2>/dev/null)
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    message=$(printf '%s\n' "$out" | jq -r 'select(.event == "error") | .message' 2>/dev/null | tail -n 1)
+    printf '%s' "${message:-pando $1 $2 exited with status $status}"
+    return "$status"
+  fi
+  printf '%s' "$out"
+}
+
+checkpoints() { pando_json volume checkpoints --store "$store"; }
+
+holds() {
+  printf '%s\n' "$listed" | jq -e -s --arg name "$1" 'any(.[]; .event == "checkpoint" and .checkpoint == $name)' >/dev/null 2>&1
+}
+
+create() {
+  branch="$volume-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+  docker volume create -d pando -o store="$store" -o branch="$branch" "$@" "$volume" 2>&1
+}
+
+exists() {
+  inspected=$(docker volume inspect "$1" 2>&1) && return 0
+  case "$inspected" in
+  *[Nn]o\ such\ volume*) return 1 ;;
+  esac
+  fail "docker cannot inspect the volume $1: $inspected"
+}
+
+release() {
+  deadline=$(($(date +%s) + $2))
+  while exists "$1"; do
+    removed=$(docker volume rm "$1" 2>&1) && return 0
+    [ "$(date +%s)" -lt "$deadline" ] || fail "remove the volume $1: $removed"
+    sleep 2
+  done
+}
+
+case "${1:-}" in
+check)
+  listed=$(checkpoints) || fail "pando cannot reach the store $store: $listed"
+  echo '{}'
+  ;;
+
+open)
+  name=$(field name)
+  [ -n "$name" ] || fail "the request names no working copy"
+  volume=$(volume_of "$name")
+  from=$(field from)
+  base=$(field base)
+
+  listed=$(checkpoints) || fail "pando cannot reach the store $store: $listed"
+  release "$volume" 0
+  if [ -n "$from" ] && holds "$from"; then
+    if create -o checkpoint="$from" >/dev/null; then
+      jq -cn --arg volume "$volume" '{volume: $volume, restored: true}'
+      exit 0
+    fi
+    release "$volume" 0
+  fi
+
+  if [ -n "$base" ]; then
+    holds "$base" || fail "the store $store holds no checkpoint $base, the base the pool or trust names"
+    made=$(create -o checkpoint="$base") || fail "open $volume from $base: $made"
+  else
+    made=$(create -o size="$size") || fail "open $volume: $made"
+  fi
+  jq -cn --arg volume "$volume" '{volume: $volume, restored: false}'
+  ;;
+
+snapshot)
+  name=$(field name)
+  snapshot=$(field snapshot)
+  [ -n "$name" ] && [ -n "$snapshot" ] || fail "the request names no working copy or no snapshot"
+  listed=$(checkpoints) || fail "pando cannot reach the store $store: $listed"
+  holds "$snapshot" && fail "the store $store already holds the checkpoint $snapshot"
+  made=$(pando_json volume checkpoint "$(volume_of "$name")" "$snapshot") || fail "checkpoint $snapshot: $made"
+  echo '{}'
+  ;;
+
+close)
+  name=$(field name)
+  [ -n "$name" ] || fail "the request names no working copy"
+  release "$(volume_of "$name")" "$wait"
+  echo '{}'
+  ;;
+
+remove)
+  snapshot=$(field snapshot)
+  [ -n "$snapshot" ] || fail "the request names no snapshot"
+  listed=$(checkpoints) || fail "pando cannot reach the store $store: $listed"
+  if holds "$snapshot"; then
+    deleted=$(pando_json volume delete-checkpoint --store "$store" "$snapshot") || fail "delete $snapshot: $deleted"
+  fi
+  echo '{}'
+  ;;
+
+*)
+  fail "no such event: ${1:-none}"
+  ;;
+esac
