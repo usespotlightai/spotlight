@@ -168,6 +168,7 @@ describe('stationChangeRefusalReason', () => {
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
         warning: {
           kind: 'replay-off-live',
+          shortfalls: ['success'],
           success: 19 / 62,
           discordance: 0.2,
           runs: 62,
@@ -177,7 +178,45 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks; Spotlight allows at most 20%. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+    );
+  });
+
+  it('leads with the A/A disagreement and asks to fix it when only that fell short (DOP-50)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          kind: 'replay-off-live',
+          shortfalls: ['discordance'],
+          success: 0.75,
+          discordance: 0.5,
+          runs: 20,
+          pairedTasks: 10,
+          minSuccess: 0.7,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toBe(
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of the live config succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
+    );
+  });
+
+  it('asks to fix both when success and the A/A disagreement fell short (DOP-50)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          kind: 'replay-off-live',
+          shortfalls: ['success', 'discordance'],
+          success: 0.5,
+          discordance: 0.5,
+          runs: 20,
+          pairedTasks: 10,
+          minSuccess: 0.7,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toContain(
+      'Please fix what makes replays fail where live runs passed, and make two replays of the same task end alike',
     );
   });
 

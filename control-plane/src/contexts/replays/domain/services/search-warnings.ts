@@ -1,3 +1,4 @@
+import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import {
   isNoisyAt,
@@ -27,6 +28,7 @@ export type SearchWarning =
     }
   | {
       readonly kind: 'replay-off-live';
+      readonly shortfalls: readonly CalibrationShortfall[];
       readonly success: number;
       readonly discordance: number;
       readonly runs: number;

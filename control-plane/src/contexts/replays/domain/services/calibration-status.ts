@@ -82,6 +82,7 @@ const warningOf = (
 
     return {
       kind: 'replay-off-live',
+      shortfalls: status.shortfalls,
       success: figures.success ?? 0,
       discordance: figures.discordance ?? 0,
       runs: figures.runs,
@@ -148,8 +149,8 @@ export const stopsSearch = (
     standard,
   }).kind !== 'tracks-live';
 
-// A reading folded from replays that ended before readings were kept, oldest
-// first.
+// A reading folded from replays, oldest first, onto the one kept: replays
+// that ended before readings were kept, or after the kept one was written.
 export const calibrationFrom = (
   config: Omit<
     Parameters<typeof StationCalibration.measured>[0],
@@ -157,13 +158,14 @@ export const calibrationFrom = (
   >,
   measures: readonly CalibrationMeasure[],
   standard: CalibrationStandard,
+  kept: StationCalibration | null = null,
 ): StationCalibration | null =>
   measures.reduce<StationCalibration | null>(
     (current, measure) =>
       current
         ? current.remeasured(measure, standard)
         : StationCalibration.measured({ ...config, ...measure }),
-    null,
+    kept,
   );
 
 // The live config's own A/A discordance, once its reading pairs enough tasks.

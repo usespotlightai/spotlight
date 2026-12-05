@@ -65,7 +65,17 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, exists, inArray, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 
 type ReplayRow = typeof replay.$inferSelect;
 
@@ -426,6 +436,20 @@ export class DrizzleReplayRepository implements ReplayRepository {
 
   ofSet(setId: ReplaySetId): Promise<readonly Replay[]> {
     return this.withEntries(eq(replay.setId, setId.value));
+  }
+
+  liveEndedOfSetAfter(
+    setId: ReplaySetId,
+    at: Date,
+  ): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(
+        eq(replay.setId, setId.value),
+        eq(replay.liveCandidate, true),
+        isNull(replay.runSubset),
+        gt(replay.endedAt, at),
+      ),
+    );
   }
 
   async healthSamplesOfSets(

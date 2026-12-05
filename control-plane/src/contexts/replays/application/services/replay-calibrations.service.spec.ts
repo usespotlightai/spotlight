@@ -193,6 +193,48 @@ describe('ReplayCalibrations', () => {
     });
   });
 
+  it('reads a replay that ended after the kept reading before its reading is kept, so a refusal cites it (DOP-50)', async () => {
+    await memory.calibrationRepository.add(
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint: LIVE.fingerprint,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_before'),
+        figures: figuresOf({
+          runs: 33,
+          succeeded: 22,
+          pairedTasks: 11,
+          discordantTasks: 1,
+        }),
+        at: new Date(NOW.getTime() - 86_400_000),
+      }),
+    );
+    await memory.replayRepository.add(
+      replayedAs(
+        replayFor(SET, 'replay_after', LIVE.id.value, null, true, 2, null),
+        (original, repeat) =>
+          repeat === 2 && Number(original.split('_')[1]) < 6
+            ? 'failed'
+            : 'completed',
+      ),
+    );
+
+    const status = await calibrationsFor(memory, suppliers, REFUSING).statusOf(
+      SET,
+    );
+
+    expect(status).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['discordance'],
+      calibration: {
+        replayId: ReplayId.of('replay_after'),
+        figures: { runs: 24, succeeded: 18, discordantTasks: 6 },
+      },
+    });
+    expect(memory.calibrations.size).toBe(1);
+  });
+
   it('says a seed leaves the station uncalibrated only when the standard refuses and the reading falls short', async () => {
     const search = aSearch({ set: SET });
     const low = await ended(

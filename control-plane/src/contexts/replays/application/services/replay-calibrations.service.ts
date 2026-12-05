@@ -84,6 +84,10 @@ const newestFirst = (one: Replay, other: Replay): number =>
   (other.endedAt ?? other.startedAt).getTime() -
   (one.endedAt ?? one.startedAt).getTime();
 
+const uniqueById = (replays: readonly Replay[]): Replay[] => [
+  ...new Map(replays.map((each) => [each.id.value, each])).values(),
+];
+
 export class ReplayCalibrations {
   constructor(
     private readonly calibrations: StationCalibrationRepository,
@@ -185,21 +189,25 @@ export class ReplayCalibrations {
       key.rubricVersion,
     );
     const replays = stored
-      ? (await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>
-          each.setId.equals(set.id),
-        )
+      ? uniqueById([
+          ...(await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>
+            each.setId.equals(set.id),
+          ),
+          ...(
+            await this.replays.liveEndedOfSetAfter(set.id, stored.measuredAt)
+          ).filter((each) => !each.id.equals(stored.replayId)),
+        ]).sort(newestFirst)
       : [...(await this.replays.ofSet(set.id))].sort(newestFirst);
     const live = await this.liveReplaysOf(replays, key);
-    const current =
-      stored ??
-      calibrationFrom(
-        { station: set.station, setId: set.id, ...key },
-        live
-          .filter((each) => measuredBy(each.outcome(), { isLive: true }))
-          .reverse()
-          .map((each) => this.measureOf(each)),
-        this.standard,
-      );
+    const current = calibrationFrom(
+      { station: set.station, setId: set.id, ...key },
+      live
+        .filter((each) => measuredBy(each.outcome(), { isLive: true }))
+        .reverse()
+        .map((each) => this.measureOf(each)),
+      this.standard,
+      stored,
+    );
 
     return calibrationStatusOf({
       current,

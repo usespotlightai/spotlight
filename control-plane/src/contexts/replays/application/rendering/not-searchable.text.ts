@@ -1,4 +1,7 @@
-import { moreAcceptedTasks } from '@replays/application/rendering/skip-advice';
+import {
+  moreAcceptedTasks,
+  offLiveFixes,
+} from '@replays/application/rendering/skip-advice';
 import {
   blocksSearch,
   type NotSearchable,
@@ -13,6 +16,19 @@ export interface NotSearchableText {
 }
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+type OffLive = Extract<NotSearchable, { readonly kind: 'replay-off-live' }>;
+
+const offLiveFigures = (reason: OffLive): string => {
+  const success = `success ${percent(reason.success)} (at least ${percent(reason.minSuccess)})`;
+  const discordance = `A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`;
+  const [first, second] =
+    reason.shortfalls[0] === 'discordance'
+      ? [discordance, success]
+      : [success, discordance];
+
+  return `${first}, ${second}`;
+};
 
 const wordsOf = (
   reason: NotSearchable,
@@ -40,8 +56,8 @@ const wordsOf = (
       };
     case 'replay-off-live':
       return {
-        reason: `replays don’t track live: success ${percent(reason.success)} (at least ${percent(reason.minSuccess)}), A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`,
-        todo: 'fix what makes replays fail where live runs passed, then start a calibration again',
+        reason: `replays don’t track live: ${offLiveFigures(reason)}`,
+        todo: `${offLiveFixes(reason.shortfalls)}, then start a calibration again`,
       };
     case 'replay-uncalibrated':
       return reason.tasks < reason.minTasks

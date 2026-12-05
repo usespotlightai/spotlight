@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
   moreAcceptedTasks,
+  offLiveFixes,
   SKIP_ADVICE,
   START_CALIBRATION,
 } from '@replays/application/rendering/skip-advice';
@@ -117,14 +118,28 @@ const judgeUnstable = (detail: RefusalDetail): string => {
   return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
 };
 
+type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
+
+const offLiveFigures = (warning: OffLive): readonly string[] => {
+  const success = warning.shortfalls.includes('success')
+    ? `People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}.`
+    : `Replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`;
+  const discordance = warning.shortfalls.includes('discordance')
+    ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
+    : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`;
+
+  return warning.shortfalls[0] === 'discordance'
+    ? [discordance, success]
+    : [success, discordance];
+};
+
 const replayOffLive = (warning: SearchWarning | null | undefined): string => {
-  if (warning?.kind !== 'replay-off-live') {
+  if (warning?.kind !== 'replay-off-live' || warning.shortfalls.length === 0) {
     return advised('replay-off-live');
   }
 
-  const [said, asked] = SKIP_ADVICE['replay-off-live'];
-
-  return `${said} People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}. Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}. ${asked}`;
+  const [said] = SKIP_ADVICE['replay-off-live'];
+  return `${said} ${offLiveFigures(warning).join(' ')} Please ${offLiveFixes(warning.shortfalls)}, then start a calibration again.`;
 };
 
 const replayUncalibrated = (
