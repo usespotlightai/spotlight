@@ -2,6 +2,7 @@ import { InvalidStationJudgeError } from '@lines/domain/exceptions/invalid-stati
 import { WrittenText } from '@lines/domain/value-objects/written-text';
 import {
   ALL_CLAIMS,
+  inClaimOrder,
   isMustHoldAmong,
   isPassThreshold,
 } from '@shared-kernel/domain/value-objects/claim-share';
@@ -50,9 +51,7 @@ export class StationJudge {
   }): StationJudge {
     const claims = claimsOf(input.claims);
     const passThreshold = input.passThreshold ?? ALL_CLAIMS;
-    const mustHold = (input.mustHold ?? []).map((each) =>
-      typeof each === 'string' ? each.trim() : each,
-    );
+    const mustHold = (input.mustHold ?? []).map((each) => each.trim());
 
     if (!isPassThreshold(passThreshold)) {
       throw new InvalidStationJudgeError(
@@ -60,13 +59,17 @@ export class StationJudge {
         'must be above 0, up to 1',
       );
     }
-    if (!Array.isArray(mustHold) || !isMustHoldAmong(claims, mustHold)) {
+    if (!isMustHoldAmong(claims, mustHold)) {
       throw new InvalidStationJudgeError(
         'mustHold',
         'must each be one of the claims, once',
       );
     }
-    return new StationJudge(claims, passThreshold, mustHold);
+    return new StationJudge(
+      claims,
+      passThreshold,
+      inClaimOrder(claims, mustHold),
+    );
   }
 
   // Must-hold claims are written only where there are any, so a judge without them keeps its rubric version.

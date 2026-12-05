@@ -217,6 +217,9 @@ describe('a judge proposal with must-hold claims (DOP-66)', () => {
     expect(() =>
       started({ hardened: ['Adds a test.'], removed: true }),
     ).toThrow(InconsistentStateError);
+    expect(() => started({ mustHold: ['Not a claim.'] })).toThrow(
+      InconsistentStateError,
+    );
   });
 
   it('changes the claims by making one must-hold, asking for no marks, and only when that fails more sent-back work', () => {

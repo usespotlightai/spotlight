@@ -295,4 +295,26 @@ describe('HclStationSourceEdits', () => {
       'must_hold',
     );
   });
+
+  it('says so when it cannot add must-hold claims to a judge written on one line (DOP-66)', async () => {
+    const judge = { claims: ['It adds a test.'] };
+    const file = LINE.replace(
+      '    skills  = []\n',
+      '    skills  = []\n\n    judge { claims = ["It adds a test."] }\n',
+    );
+
+    const result = await edited(
+      { judge: { ...judge, mustHold: ['It adds a test.'] } },
+      file,
+      { ...SEED, judge },
+    );
+
+    expect(!result.ok && result.failure).toMatchObject({
+      code: 'edit-failed',
+      attribute: 'judge.must_hold',
+    });
+    expect(!result.ok && result.failure.message).toContain(
+      'The `judge` block is written on one line',
+    );
+  });
 });

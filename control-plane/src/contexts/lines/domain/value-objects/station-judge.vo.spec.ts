@@ -95,6 +95,17 @@ describe('StationJudge', () => {
       plain.rubricVersion(sha),
     );
     expect(holding.mustHold).toEqual(['It touches one file.']);
+    expect(
+      StationJudge.of({
+        ...JUDGE,
+        mustHold: ['It touches one file.', 'It adds a test.'],
+      }).criteria,
+    ).toBe(
+      StationJudge.of({
+        ...JUDGE,
+        mustHold: ['It adds a test.', 'It touches one file.'],
+      }).criteria,
+    );
     expect(holding.rubricVersion(sha)).not.toBe(plain.rubricVersion(sha));
     expect(holding.equals(plain)).toBe(false);
   });

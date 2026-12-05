@@ -69,6 +69,12 @@ export const isMustHoldAmong = (
   mustHold.every((each) => claims.includes(each)) &&
   new Set(mustHold).size === mustHold.length;
 
+/** Must-hold claims in the order of the claims, so the same judge reads the same however they were listed. */
+export const inClaimOrder = (
+  claims: readonly string[],
+  mustHold: readonly string[],
+): readonly string[] => claims.filter((each) => mustHold.includes(each));
+
 /** The positions of the must-hold claims among claims; a claim worded twice is must-hold at both. */
 export const mustHoldAt = (
   claims: readonly string[],

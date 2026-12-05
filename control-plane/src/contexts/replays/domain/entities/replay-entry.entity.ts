@@ -37,6 +37,7 @@ const CLAIM_MARKS = CLAIM_ATTEMPTS.length;
 
 // A pattern claim must hold; met where the judge found it does not apply to the task: the run did not make the mistake.
 const claimMet = (verdict: JudgeVerdict): boolean =>
+  verdict.claimResults.length > 0 &&
   claimsHold(
     {
       results: verdict.claimResults.slice(0, 1),

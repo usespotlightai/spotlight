@@ -1,6 +1,7 @@
 import { InvalidJudgeCriteriaError } from '@shared-kernel/domain/exceptions/invalid-judge-criteria.error';
 import {
   ALL_CLAIMS,
+  inClaimOrder,
   isMustHoldAmong,
   isPassThreshold,
 } from '@shared-kernel/domain/value-objects/claim-share';
@@ -78,7 +79,11 @@ export class JudgeCriteria {
       );
     }
 
-    return new JudgeCriteria(claims, passThreshold, mustHold);
+    return new JudgeCriteria(
+      claims,
+      passThreshold,
+      inClaimOrder(claims, mustHold),
+    );
   }
 
   static readable(input: {

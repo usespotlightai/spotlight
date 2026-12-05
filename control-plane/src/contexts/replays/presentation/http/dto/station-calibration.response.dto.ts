@@ -162,7 +162,7 @@ export class CalibrationReadingResponseDto {
   @ApiProperty({
     type: [CalibrationClaimMissResponseDto],
     description:
-      'The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team',
+      'The claims the judge failed most on replays of first runs people accepted as they were, most first: up to 3 must-hold claims, then up to 3 others. A claim near the top may be stricter than the team',
   })
   readonly missedClaims: readonly CalibrationClaimMissResponseDto[];
 

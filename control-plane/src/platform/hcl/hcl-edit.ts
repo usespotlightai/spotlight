@@ -858,13 +858,31 @@ class Editing {
     const { attributes } = nested.body;
     const last = itemAt(attributes, attributes.length - 1);
 
-    if (inserted.length > 0 && last) {
+    if (inserted.length === 0) {
+      return changes;
+    }
+
+    try {
+      if (!last) {
+        throw new OneLineBlock();
+      }
+
       edits.push(
         this.insertion(
           nested.body,
           indentAt(this.text, last.span.start),
           formatHclAttributes(inserted),
         ),
+      );
+    } catch (error) {
+      if (!(error instanceof OneLineBlock)) {
+        throw error;
+      }
+
+      return fail(
+        'edit-failed',
+        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Please change it by hand.`,
+        { attribute: `${guarded.type}.${firstOf(inserted)?.name ?? ''}` },
       );
     }
 

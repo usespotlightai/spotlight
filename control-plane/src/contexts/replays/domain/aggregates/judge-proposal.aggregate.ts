@@ -177,17 +177,26 @@ export class JudgeProposal {
     ) {
       throw new InconsistentStateError(HOLDER, 'changes or keeps a claim');
     }
+    if (state.mustHold.some((each) => !state.claims.includes(each))) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'holds only claims of the station’s judge',
+      );
+    }
+    // A claim accepted work fails on keeps its kind: removing or keeping it decides.
     if (
       state.hardened.some(
         (each) =>
           !state.claims.includes(each.claim) ||
           state.mustHold.includes(each.claim) ||
-          state.removed.some((removed) => removed.claim === each.claim),
+          [...state.removed, ...state.kept].some(
+            (other) => other.claim === each.claim,
+          ),
       )
     ) {
       throw new InconsistentStateError(
         HOLDER,
-        'makes must-hold only a claim of the judge it keeps that need not hold yet',
+        'makes must-hold only a claim of the judge that need not hold yet, and that it neither removes nor keeps',
       );
     }
     if ((state.stage === 'proposed') !== (state.pullRequestId !== null)) {
