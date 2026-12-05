@@ -16,6 +16,8 @@ interface State {
   readonly station: ReplayedStation;
   readonly setId: ReplaySetId;
   readonly fingerprint: StationFingerprint;
+  // The config without its judge; null on readings from before it was kept.
+  readonly agentFingerprint: StationFingerprint | null;
   readonly rubricVersion: RubricVersion | null;
   readonly replayId: ReplayId;
   readonly figures: CalibrationFigures;
@@ -47,14 +49,22 @@ export class StationCalibration {
   static measured(
     input: Omit<
       State,
-      'replayId' | 'figures' | 'passRule' | 'measuredAt' | 'version'
+      | 'agentFingerprint'
+      | 'replayId'
+      | 'figures'
+      | 'passRule'
+      | 'measuredAt'
+      | 'version'
     > &
-      CalibrationMeasure,
+      CalibrationMeasure & {
+        readonly agentFingerprint?: StationFingerprint | null;
+      },
   ): StationCalibration {
     return StationCalibration.rehydrate({
       station: input.station,
       setId: input.setId,
       fingerprint: input.fingerprint,
+      agentFingerprint: input.agentFingerprint ?? null,
       rubricVersion: input.rubricVersion,
       replayId: input.replayId,
       figures: input.figures,
@@ -114,6 +124,21 @@ export class StationCalibration {
 
   get fingerprint(): StationFingerprint {
     return this.state.fingerprint;
+  }
+
+  get agentFingerprint(): StationFingerprint | null {
+    return this.state.agentFingerprint;
+  }
+
+  // Read under the same agent as a config whose judge alone differs from the one it read.
+  isUnderPreviousJudgeOf(live: {
+    readonly fingerprint: StationFingerprint;
+    readonly agentFingerprint: StationFingerprint;
+  }): boolean {
+    return (
+      !this.state.fingerprint.equals(live.fingerprint) &&
+      this.state.agentFingerprint?.equals(live.agentFingerprint) === true
+    );
   }
 
   get rubricVersion(): RubricVersion | null {

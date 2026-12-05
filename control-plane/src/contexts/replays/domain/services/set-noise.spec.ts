@@ -10,7 +10,6 @@ import {
   isNoisyAt,
   noiseReadingOf,
   setNoiseOf,
-  suggestedRepeatsFor,
 } from '@replays/domain/services/set-noise';
 import { describe, expect, it } from 'vitest';
 
@@ -84,16 +83,6 @@ describe('setNoiseOf', () => {
       setNoiseOf([running.outcome(), older.outcome()], [LIVE], LIVE.fingerprint)
         ?.replayId.value,
     ).toBe('replay_older');
-  });
-});
-
-describe('suggestedRepeatsFor', () => {
-  it('requests enough repeats to bring the noise under the min gain, from 1 to 5', () => {
-    expect(suggestedRepeatsFor(0, 0.05)).toBe(1);
-    expect(suggestedRepeatsFor(0.05, 0.05)).toBe(1);
-    expect(suggestedRepeatsFor(0.1, 0.05)).toBe(4);
-    expect(suggestedRepeatsFor(0.08, 0.05)).toBe(3);
-    expect(suggestedRepeatsFor(0.5, 0.05)).toBe(5);
   });
 });
 

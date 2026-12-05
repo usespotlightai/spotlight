@@ -195,10 +195,9 @@ describe('setVerdict', () => {
           warnings: [
             {
               kind: 'noisy',
-              spread: 0.2,
-              minGain: 0.05,
-              neededRepeats: 4,
-              suggestedRepeats: 4,
+              discordantTasks: 10,
+              pairedTasks: 20,
+              maxDiscordance: 0.2,
             },
             {
               kind: 'replay-off-live',
@@ -238,10 +237,9 @@ describe('setVerdict', () => {
           warnings: [
             {
               kind: 'noisy',
-              spread: 0.2,
-              minGain: 0.05,
-              neededRepeats: 4,
-              suggestedRepeats: 4,
+              discordantTasks: 10,
+              pairedTasks: 20,
+              maxDiscordance: 0.2,
             },
           ],
         },

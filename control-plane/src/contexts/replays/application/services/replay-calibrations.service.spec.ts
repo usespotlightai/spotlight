@@ -10,6 +10,7 @@ import {
   aSet,
   BY,
   candidateOf,
+  FINGERPRINT,
   LIVE_FINGERPRINT,
   NOW,
   replayedAs,
@@ -21,11 +22,13 @@ import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SET = aSet(12);
@@ -82,6 +85,7 @@ describe('ReplayCalibrations', () => {
 
     expect(memory.calibrations.size).toBe(1);
     expect(kept.fingerprint.equals(LIVE.fingerprint)).toBe(true);
+    expect(kept.agentFingerprint?.equals(FINGERPRINT)).toBe(true);
     expect(kept.rubricVersion).toBeNull();
     expect(kept.figures).toMatchObject({
       runs: 24,
@@ -554,6 +558,143 @@ describe('ReplayCalibrations', () => {
 
       expect((await calibrations.statusOf(SET))?.kind).toBe('off-live');
       expect(await calibrations.grow(SET)).toBeNull();
+    });
+  });
+
+  // DOP-73: a search of a station whose live config has no reading of its own never reads as calibrated.
+  describe('caveatAt', () => {
+    const readingOf = (agentFingerprint: StationFingerprint | null) =>
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint: LIVE_FINGERPRINT,
+        agentFingerprint,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_before'),
+        figures: figuresOf({
+          runs: 20,
+          succeeded: 20,
+          pairedTasks: 10,
+          uncorrectedTasks: 10,
+          discordantTasks: 0,
+        }),
+        at: NOW,
+      });
+
+    it('says a station whose judge alone changed since its last calibration was calibrated under the previous judge', async () => {
+      await memory.calibrationRepository.add(readingOf(FINGERPRINT));
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).caveatAt(SET.id),
+      ).toEqual({ kind: 'replay-previous-judge', measuredAt: NOW });
+    });
+
+    it('says a station is not calibrated when its last reading was of another agent, or there is none', async () => {
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect(await calibrations.caveatAt(SET.id)).toEqual({
+        kind: 'replay-unread',
+      });
+
+      await memory.calibrationRepository.add(readingOf(null));
+
+      expect(await calibrations.caveatAt(SET.id)).toEqual({
+        kind: 'replay-unread',
+      });
+    });
+
+    it('says nothing of a station whose live config tracks live', async () => {
+      await ended('replay_live', ['original_0', 'original_1']);
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).caveatAt(SET.id),
+      ).toBeNull();
+    });
+  });
+
+  // DOP-72: a pattern search may try a fix when the A/A noise that refuses others sits on the pattern's own tasks.
+  describe('noise on a pattern', () => {
+    const NOISY = ['original_0', 'original_1', 'original_2', 'original_3'];
+
+    const aimAt = (tasks: readonly string[]) =>
+      PatternAim.of({
+        code: 'code',
+        shows: 'The run leaves the docs behind its change',
+        gate: 'yes',
+        tasks: tasks.map((each) => TaskId.of(each)),
+        runs: [],
+      });
+
+    beforeEach(async () => {
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_live', LIVE.id.value, null, true, 2, null),
+          (original, repeat) =>
+            repeat === 2 && NOISY.includes(original) ? 'failed' : 'completed',
+        ),
+      );
+    });
+
+    it('refuses an unaimed search, and one whose pattern holds none of the noise, with the A/A reading', async () => {
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const status = present(await calibrations.statusOf(SET));
+
+      expect(status).toMatchObject({
+        kind: 'off-live',
+        shortfalls: ['discordance'],
+      });
+      expect(await calibrations.gateOf(SET, status)).toMatchObject({
+        kind: 'refused',
+        warning: { kind: 'replay-off-live', shortfalls: ['discordance'] },
+      });
+      expect(
+        await calibrations.gateOf(SET, status, aimAt(['task_8', 'task_9'])),
+      ).toMatchObject({ kind: 'refused' });
+    });
+
+    it('lets a search for the pattern go, with the noise stated, when the noise sits on its tasks', async () => {
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const status = present(await calibrations.statusOf(SET));
+      const aim = aimAt(['task_0', 'task_1', 'task_2', 'task_3']);
+      const noise = {
+        kind: 'replay-noise-on-pattern',
+        inside: { count: 4, of: 4 },
+        outside: { count: 0, of: 8 },
+        maxDiscordance: 0.2,
+      };
+
+      expect(await calibrations.gateOf(SET, status, aim)).toEqual({
+        kind: 'go',
+        warning: noise,
+      });
+      expect(await calibrations.caveatAt(SET.id, aim)).toEqual(noise);
+    });
+
+    it('goes on with the search for the pattern when its seed reads that noise, and stops another', async () => {
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const seed = replayedAs(
+        replayFor(SET, 'replay_seed', LIVE.id.value, null, true, 2, SEARCH_ID),
+        (original, repeat) =>
+          repeat === 2 && NOISY.includes(original) ? 'failed' : 'completed',
+      );
+      const { seed: seeded } = aSearch({ set: SET });
+
+      await memory.replayRepository.add(seed);
+
+      expect(
+        await calibrations.seedUncalibrated(
+          {
+            seed: seeded,
+            aim: aimAt(['task_0', 'task_1', 'task_2', 'task_3']),
+          },
+          [seed],
+        ),
+      ).toBe(false);
+      expect(
+        await calibrations.seedUncalibrated({ seed: seeded, aim: null }, [
+          seed,
+        ]),
+      ).toBe(true);
     });
   });
 

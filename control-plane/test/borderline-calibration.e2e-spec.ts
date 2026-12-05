@@ -28,6 +28,7 @@ import {
   type Original,
   openSearchFlow,
   owner,
+  POLISH,
   searchedAt,
   team,
   tenTasks,
@@ -35,8 +36,17 @@ import {
 
 openSearchFlow(undefined, { SPOTLIGHT_REPLAY_CALIBRATION: 'refuse' });
 
-const calibrationPath = () =>
-  `/api/teams/${team.teamId.value}/stations/${BUILD}/calibration`;
+const calibrationPath = (stationId = BUILD) =>
+  `/api/teams/${team.teamId.value}/stations/${stationId}/calibration`;
+
+const searchabilityOf = async (stationId: string) =>
+  bodyOf<{ searchable: boolean; caveat: string | null }>(
+    await owner()
+      .get(
+        `/api/teams/${team.teamId.value}/stations/${stationId}/searchability`,
+      )
+      .expect(200),
+  );
 
 const requests = (): StationSearchRequestsPort =>
   app.get<StationSearchRequestsPort>(STATION_SEARCH_REQUESTS);
@@ -44,11 +54,12 @@ const requests = (): StationSearchRequestsPort =>
 const asked = (
   name: string,
   patternTasks: readonly Original[],
+  stationId = BUILD,
 ): StationSearchRequest => ({
   workspaceId: team.workspaceId.value,
   teamId: team.teamId.value,
   lineId: DELIVERY,
-  stationId: BUILD,
+  stationId,
   requester: null,
   name,
   hypothesis: 'The runs at this station call bash, which the harness lacks.',
@@ -259,5 +270,88 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
       outcome: 'started',
     });
     expect((await activeSearchAt(searchedAt()))?.aim).not.toBeNull();
+  }, 180_000);
+});
+
+describe('one noise rule, and a judge changed since the last calibration (DOP-72, DOP-73)', () => {
+  it('searches a station whose A/A is within sampling error of its bar however much success moves between repeats, then says a changed judge was not calibrated', async () => {
+    await policyAt(searchedAt(POLISH), {
+      iterations: 1,
+      ceiling: 60,
+      requestsPerDay: 10,
+    });
+    // A wide margin, so gate (b) is powered on this small set.
+    await db
+      .update(schema.line)
+      .set({
+        search: sql`${schema.line.search} || '{"catastropheMargin": 0.6}'::jsonb`,
+      })
+      .where(eq(schema.line.id, DELIVERY));
+
+    const tasks: Original[] = [];
+
+    while (tasks.length < 20) {
+      tasks.push(await anOriginal(POLISH));
+    }
+
+    await createSet(tasks, POLISH);
+
+    const measuring = bodyOf<{ measuringReplayId: string }>(
+      await owner().post(calibrationPath(POLISH)).expect(201),
+    ).measuringReplayId;
+    const runs = tasks.map((each) => each.runId);
+
+    // Five of twenty tasks fail their first replay only: success moves 25 points between repeats, and A/A reads 5 of 20.
+    await endReplay(
+      measuring,
+      (original, repeat) => !(runs.indexOf(original) < 5 && repeat === 1),
+    );
+
+    expect(
+      bodyOf<{ status: string; borderlines: unknown[] }>(
+        await owner().get(calibrationPath(POLISH)).expect(200),
+      ),
+    ).toMatchObject({
+      status: 'borderline',
+      borderlines: [{ figure: 'discordance', count: 5, of: 20 }],
+    });
+    expect(await searchabilityOf(POLISH)).toMatchObject({
+      searchable: true,
+      caveat: expect.stringMatching(
+        /^Calibrated with a caveat: A\/A discordance sits within sampling error of its bar/,
+      ) as unknown,
+    });
+
+    const requested = await requests().request(
+      asked(`pattern-${randomUUID()}`, tasks.slice(10, 13), POLISH),
+    );
+
+    expect(requested, JSON.stringify(requested)).toEqual({
+      outcome: 'started',
+    });
+
+    const [kept] = await db
+      .select({ agentFingerprint: schema.stationCalibration.agentFingerprint })
+      .from(schema.stationCalibration)
+      .where(eq(schema.stationCalibration.stationId, POLISH));
+
+    expect(kept.agentFingerprint).toMatch(/^[0-9a-f]{64}$/);
+
+    await db
+      .update(schema.station)
+      .set({
+        judge: {
+          claims: ['Does the task.', 'Updates the docs it changes.'],
+          passThreshold: 1,
+        },
+      })
+      .where(eq(schema.station.id, POLISH));
+
+    expect(await searchabilityOf(POLISH)).toMatchObject({
+      searchable: true,
+      caveat: expect.stringMatching(
+        /^Calibrated under the previous judge: the station's judge changed since its last calibration on \d{4}-\d{2}-\d{2}/,
+      ) as unknown,
+    });
   }, 180_000);
 });

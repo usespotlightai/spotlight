@@ -1,0 +1,1 @@
+ALTER TABLE "station_calibration" ADD COLUMN "agent_fingerprint" text;

@@ -535,6 +535,7 @@ export class InMemoryReplays {
           station: calibration.station,
           setId: calibration.setId,
           fingerprint: calibration.fingerprint,
+          agentFingerprint: calibration.agentFingerprint,
           rubricVersion: calibration.rubricVersion,
           replayId: calibration.replayId,
           figures: calibration.figures,

@@ -323,6 +323,8 @@ describe('a search for a better station config, ranking and picking its candidat
           expect.stringMatching(
             /^Gate \(b\), success on \d+ control tasks?: .*: (held|too few tasks to tell)\.$/,
           ),
+          // Replays here do not track live acceptance, and calibration only warns (DOP-73).
+          expect.stringMatching(/^Not calibrated: /),
         ],
         link: `lines/${DELIVERY}/stations/${BUILD}`,
         linkLabel: 'Open the station',

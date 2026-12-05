@@ -869,6 +869,13 @@
       "when": 1796511512826,
       "tag": "20261205225832_dop_71_tightened_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796513403429,
+      "tag": "20261205233003_dop_73_calibration_agent_fingerprint",
+      "breakpoints": true
     }
   ]
 }

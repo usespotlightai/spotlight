@@ -16,14 +16,17 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import {
-  type BorderlineWarning,
+  type CalibrationCaveat,
   type CalibrationGate,
   type CalibrationStatus,
-  caveatOf,
   calibrationFrom,
   calibrationGateOf,
   calibrationStatusOf,
   measuredDiscordanceOf,
+  noiseOnPatternOf,
+  onlyNoiseMisses,
+  patternNoiseGateOf,
+  searchCaveatOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
 import {
@@ -47,13 +50,17 @@ import {
   MOST_GROWTHS,
   measuredBy,
   measuresCalibration,
+  type PatternNoise,
+  patternNoiseOf,
   readOriginalsOf,
   readsEitherSide,
+  replayPairsOf,
   type SideTasks,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -63,6 +70,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const TRACKING_REPEATS = 2;
 
@@ -203,6 +211,13 @@ export class ReplayCalibrations {
       ),
     );
 
+    const live = kept
+      ? null
+      : await this.configs.live(
+          replay.station.lineId,
+          replay.station.stationId,
+        );
+
     return {
       kept,
       next: kept
@@ -211,6 +226,10 @@ export class ReplayCalibrations {
             station: replay.station,
             setId: replay.setId,
             fingerprint: candidate.fingerprint,
+            // Only the live config's agent is known; a replay of another config leaves it unread.
+            agentFingerprint: live?.fingerprint.equals(candidate.fingerprint)
+              ? live.agentFingerprint
+              : null,
             rubricVersion: replay.rubricVersion,
             ...measure,
           }),
@@ -220,13 +239,27 @@ export class ReplayCalibrations {
   // Whether the search's seed, just ended, leaves a reading that stops the
   // search. The replay.ended reaction keeps that reading.
   async seedUncalibrated(
-    search: Search,
+    search: Pick<Search, 'seed' | 'aim'>,
     replays: readonly Replay[],
   ): Promise<boolean> {
     const seed = replays.find((each) => search.seed.replay.is(each.id));
     const reading = seed ? await this.readingAfter(seed) : null;
 
-    return reading !== null && stopsSearch(reading.next, this.standard);
+    if (reading === null || !stopsSearch(reading.next, this.standard)) {
+      return false;
+    }
+
+    const status = calibrationStatusOf({
+      current: reading.next,
+      newest: reading.next,
+      measuring: null,
+      standard: this.standard,
+    });
+
+    return (
+      !onlyNoiseMisses(status) ||
+      (await this.patternNoiseIn(reading.next, search.aim)) === null
+    );
   }
 
   async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {
@@ -308,14 +341,53 @@ export class ReplayCalibrations {
   async gateOf(
     set: ReplaySet,
     status: CalibrationStatus,
+    aim: PatternAim | null = null,
   ): Promise<CalibrationGate> {
-    return calibrationGateOf(
+    const gate = calibrationGateOf(
       status,
       this.standard,
       set.entries.length,
       await this.remeasures(set, status),
       await this.sideTasksOf(set),
       (await this.growthOf(set, status)).length > 0,
+    );
+
+    return gate.kind === 'refused' &&
+      onlyNoiseMisses(status) &&
+      'calibration' in status
+      ? patternNoiseGateOf(
+          gate,
+          await this.patternNoiseIn(status.calibration, aim),
+          this.standard,
+        )
+      : gate;
+  }
+
+  // How a reading's A/A pairs split between a pattern's own tasks and the others, when the noise is the pattern's.
+  private async patternNoiseIn(
+    calibration: StationCalibration,
+    aim: PatternAim | null,
+  ): Promise<PatternNoise | null> {
+    const read = aim ? await this.replays.find(calibration.replayId) : null;
+    const chain = read ? await this.chainOf(read) : null;
+
+    if (!aim || !chain) {
+      return null;
+    }
+
+    const outcomes = replaysOf(chain).map((each) => each.outcome());
+    const { firstRuns } = await this.uncorrected.among(
+      uniqueRuns(outcomes.flatMap((each) => each.originals)),
+    );
+
+    return patternNoiseOf(
+      replayPairsOf(
+        outcomes
+          .flatMap((each) => each.entries)
+          .filter((each) => firstRuns.has(each.original.value)),
+      ),
+      (taskId) => aim.isPatternTask(TaskId.of(taskId)),
+      this.standard,
     );
   }
 
@@ -425,11 +497,26 @@ export class ReplayCalibrations {
     return { grown, replay };
   }
 
-  // The caveat of a station calibrated within sampling error of a bar, for what its searches say.
-  async caveatAt(setId: ReplaySetId): Promise<BorderlineWarning | null> {
+  // What a search of the station, for a pattern or not, says about its calibration.
+  async caveatAt(
+    setId: ReplaySetId,
+    aim: PatternAim | null = null,
+  ): Promise<CalibrationCaveat | null> {
     const set = await this.sets.find(setId);
 
-    return set ? caveatOf(await this.statusOf(set), this.standard) : null;
+    if (!set) {
+      return null;
+    }
+
+    const status = await this.statusOf(set);
+    const noise =
+      status && onlyNoiseMisses(status) && 'calibration' in status
+        ? await this.patternNoiseIn(status.calibration, aim)
+        : null;
+
+    return noise
+      ? noiseOnPatternOf(noise, this.standard)
+      : searchCaveatOf(status, this.standard, await this.liveKeyOf(set));
   }
 
   // The live config's own A/A discordance on the set, once its calibration pairs enough tasks.
