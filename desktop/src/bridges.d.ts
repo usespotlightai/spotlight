@@ -6,6 +6,7 @@ export interface DesktopBridge {
   authorize(url: string): void;
   signIn?(callbackURL: string): void;
   openWindow(path: string): void;
+  forward(task: string, port: number): Promise<string | null>;
   setTheme(theme: string): void;
   close(): void;
   changeAddress(): void;

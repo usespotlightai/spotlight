@@ -4,14 +4,14 @@ import type { CommandHandlerPort } from '@shared-kernel/application/ports/comman
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { ConnectEditorCommand } from '@work/application/commands/connect-editor.command';
 import type { EditorConnectionDto } from '@work/application/dto/editor-connection.dto';
-import type { EditorTargets } from '@work/application/services/editor-targets.service';
+import type { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 
 export class ConnectEditorHandler implements CommandHandlerPort<
   ConnectEditorCommand,
   EditorConnectionDto | null
 > {
   constructor(
-    private readonly targets: EditorTargets,
+    private readonly targets: WorkingCopyTargets,
     private readonly leases: EditorLeasesPort,
   ) {}
 

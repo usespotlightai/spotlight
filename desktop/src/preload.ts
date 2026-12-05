@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('spotlightDesktop', {
       ipcRenderer.send('spotlight:sign-in', callbackURL),
   }),
   openWindow: (path: string) => ipcRenderer.send('spotlight:open-window', path),
+  forward: (task: string, port: number) =>
+    ipcRenderer.invoke('spotlight:forward', task, port),
   setTheme: (theme: string) => ipcRenderer.send('spotlight:theme', theme),
   close: () => ipcRenderer.send('spotlight:close'),
   changeAddress: () => ipcRenderer.send('spotlight:change-address'),

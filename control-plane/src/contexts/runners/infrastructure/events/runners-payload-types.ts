@@ -16,6 +16,7 @@ import { RunnerTrustUpdated } from '@runners/domain/events/runner-trust-updated.
 import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
 import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
 import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
+import { SandboxPortsChanged } from '@runners/domain/events/sandbox-ports-changed.event';
 import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
 import { WorkspaceRunnersCreated } from '@runners/domain/events/workspace-runners-created.event';
 import { WorkspaceRunnersDeleted } from '@runners/domain/events/workspace-runners-deleted.event';
@@ -37,6 +38,7 @@ import { HostRelease } from '@runners/domain/value-objects/host-release.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { InstalledHarness } from '@runners/domain/value-objects/installed-harness.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
+import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
 import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import {
   PlatformAccess,
@@ -98,6 +100,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   SandboxLease,
   SandboxReport,
   LeaseHolder,
+  ListeningPort,
   TokenHolder,
   TokenUsage,
   TrustKey,
@@ -116,6 +119,7 @@ export const RUNNERS_PAYLOAD_TYPES = [
   SandboxBecameIdle,
   SandboxDrained,
   SandboxLost,
+  SandboxPortsChanged,
   SandboxRequested,
   RunnerPoolCreated,
   RunnerPoolUpdated,

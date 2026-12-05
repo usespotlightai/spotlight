@@ -291,6 +291,8 @@ export const hostOutage = pgTable(
 export interface SandboxLeaseRecord {
   readonly kind: string;
   readonly holder: string;
+  readonly person?: string;
+  readonly port?: number;
   readonly renewedAt: string;
   readonly attempt?: number;
 }
@@ -368,3 +370,18 @@ export const sandbox = pgTable(
     ),
   ],
 );
+
+export interface ListeningPortRecord {
+  readonly port: number;
+  readonly address: string;
+  readonly process: string;
+  readonly command: readonly string[];
+  readonly cwd: string;
+}
+
+export const sandboxPorts = pgTable('sandbox_ports', {
+  sandboxId: text('sandbox_id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  ports: jsonb('ports').$type<ListeningPortRecord[]>().notNull(),
+  version: integer('version').notNull().default(0),
+});

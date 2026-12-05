@@ -19,6 +19,12 @@ import { autoUpdater } from 'electron-updater';
 import { type Command, tabMenu } from './commands';
 import { withContextMenu } from './context-menu';
 import { saveDownloadsToDownloads } from './downloads';
+import {
+  type Forward,
+  forwardPathOf,
+  FORWARDS_PATH,
+  LocalForwards,
+} from './forwards';
 import { FRAME_CSS, TRAFFIC_LIGHTS } from './frame';
 import {
   authorizable,
@@ -159,6 +165,72 @@ const redeemed = ({ code, verifier }: SignedIn, at: string) =>
     request.on('error', () => resolve(false));
     request.end(JSON.stringify({ code, verifier }));
   });
+
+const forwardOf = (body: unknown): Forward | null => {
+  if (typeof body !== 'object' || body === null) {
+    return null;
+  }
+
+  if (!('sandboxId' in body) || !('holder' in body) || !('port' in body)) {
+    return null;
+  }
+
+  const { sandboxId, holder, port } = body;
+
+  return typeof sandboxId === 'string' &&
+    typeof holder === 'string' &&
+    typeof port === 'number'
+    ? { sandboxId, holder, port }
+    : null;
+};
+
+const granted = (task: string, port: number, at: string) =>
+  new Promise<Forward | null>((resolve) => {
+    const request = net.request({
+      method: 'POST',
+      url: new URL(FORWARDS_PATH, at).toString(),
+      session: session.defaultSession,
+      useSessionCookies: true,
+    });
+    const chunks: Buffer[] = [];
+
+    request.setHeader('Content-Type', 'application/json');
+    request.on('response', (response) => {
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => {
+        try {
+          resolve(
+            response.statusCode === 201
+              ? forwardOf(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+              : null,
+          );
+        } catch {
+          resolve(null);
+        }
+      });
+      response.on('error', () => resolve(null));
+    });
+    request.on('error', () => resolve(null));
+    request.end(JSON.stringify({ task, port }));
+  });
+
+const dialed = async (forward: Forward, at: string): Promise<WebSocket> => {
+  const cookies = await session.defaultSession.cookies.get({ url: at });
+  const url = new URL(forwardPathOf(forward), at);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  return new WebSocket(url, {
+    headers: {
+      cookie: cookies.map((each) => `${each.name}=${each.value}`).join('; '),
+      origin: new URL(at).origin,
+    },
+  });
+};
+
+const forwards = new LocalForwards({
+  grant: (task, port) => granted(task, port, origin),
+  dial: (forward) => dialed(forward, origin),
+});
 
 const finishSignIn = async (link: string) => {
   const signedIn = browserSignIn.waiting(link);
@@ -622,6 +694,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     quitting = true;
+    void forwards.closeAll();
   });
 
   app.on('activate', (_event, hasVisibleWindows) => {
@@ -705,6 +778,28 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  ipcMain.handle(
+    'spotlight:forward',
+    async (event, task: unknown, port: unknown) => {
+      if (
+        !fromSpotlight(event.senderFrame) ||
+        typeof task !== 'string' ||
+        typeof port !== 'number' ||
+        !Number.isInteger(port)
+      ) {
+        return null;
+      }
+
+      const url = await forwards.forward(task, port);
+
+      if (url !== null) {
+        void shell.openExternal(url);
+      }
+
+      return url;
+    },
+  );
+
   ipcMain.handle('spotlight:address', (event) =>
     fromConnect(event.sender) ? origin : null,
   );
@@ -721,6 +816,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     origin = saved;
+    void forwards.closeAll();
     connect?.close();
     for (const window of spotlightWindows()) {
       void window.loadURL(origin).catch(ignored);

@@ -12560,6 +12560,55 @@
         ]
       }
     },
+    "/sandboxes/{sandboxId}/ports": {
+      "put": {
+        "description": "The bearer is the sandbox token. Send the full list each time it changes, and again now and then: the last report wins.",
+        "operationId": "reportSandboxPorts",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxPortsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The list of ports is malformed"
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          },
+          "422": {
+            "description": "A port is outside 1 to 65535, named twice, or the list is too long"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report every TCP port that a process of the agent user listens on in the sandbox",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/runs/{runId}/messages": {
       "get": {
         "operationId": "pendingMessages",
@@ -14495,6 +14544,55 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/servers": {
+      "get": {
+        "operationId": "listTaskServers",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskServerResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          }
+        },
+        "summary": "List the TCP ports that processes listen on in the task’s live sandbox",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/runs": {
       "get": {
         "operationId": "listTaskRuns",
@@ -16045,6 +16143,50 @@
         "summary": "Hold the sandbox of a task or a chat for an editor, and get the lease that opens its socket",
         "tags": [
           "editor-connections"
+        ]
+      }
+    },
+    "/server-forwards": {
+      "post": {
+        "operationId": "forwardServer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForwardServerRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerForwardResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No task, or the port is not a whole number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task that the caller may forward from, or no server of its live sandbox listens on the port"
+          }
+        },
+        "summary": "Hold the sandbox of a task for a forward of one of its servers, and get the lease that opens its sockets",
+        "tags": [
+          "server-forwards"
         ]
       }
     },
@@ -32438,6 +32580,64 @@
           "allowsReviewWork"
         ]
       },
+      "ListeningPortRequestDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd"
+        ]
+      },
+      "SandboxPortsRequestDto": {
+        "type": "object",
+        "properties": {
+          "ports": {
+            "description": "Every port that a process of the agent user listens on now, in full: a port left out is closed",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListeningPortRequestDto"
+            }
+          }
+        },
+        "required": [
+          "ports"
+        ]
+      },
       "RunAttachmentResponseDto": {
         "type": "object",
         "properties": {
@@ -36912,6 +37112,49 @@
           "checks"
         ]
       },
+      "TaskServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd"
+        ]
+      },
       "TaskRunResponseDto": {
         "type": "object",
         "properties": {
@@ -38078,6 +38321,50 @@
         "required": [
           "sandboxId",
           "holder"
+        ]
+      },
+      "ForwardServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "example": "4f1d2b9e-7c3a-4e8b-a6d5-0b9c8e7f6a51",
+            "description": "The task whose sandbox runs the server"
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port the server listens on in the sandbox"
+          }
+        },
+        "required": [
+          "task",
+          "port"
+        ]
+      },
+      "ServerForwardResponseDto": {
+        "type": "object",
+        "properties": {
+          "sandboxId": {
+            "type": "string",
+            "example": "sandbox_01HZX",
+            "description": "The sandbox that runs the server"
+          },
+          "holder": {
+            "type": "string",
+            "example": "01HZX8Y2K4",
+            "description": "The forward lease. Open /api/sandboxes/forward?sandbox=&holder=&port= once for each TCP connection."
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port of the server"
+          }
+        },
+        "required": [
+          "sandboxId",
+          "holder",
+          "port"
         ]
       },
       "SetupStepResponseDto": {

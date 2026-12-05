@@ -1,4 +1,4 @@
-import type { EditorSandboxesPort } from '@runners/application/ports/editor-sandboxes.port';
+import type { AttachedSandboxesPort } from '@runners/application/ports/attached-sandboxes.port';
 import type { SandboxTunnelsPort } from '@runners/application/ports/sandbox-tunnels.port';
 import { SandboxEditors } from '@runners/application/services/sandbox-editors.service';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -10,14 +10,14 @@ const setUp = (input: { held?: boolean[] } = {}) => {
   const held = [...(input.held ?? [true])];
   const sandboxes = {
     open: vi.fn(async () => ({ id: 'sandbox_1', state: 'starting' as const })),
-    holdForEditor: vi.fn(async () =>
+    holdAttached: vi.fn(async () =>
       (held.shift() ?? true) ? { open: true, ready: false } : null,
     ),
     heldByAnEditor: vi.fn(async () => true),
   };
   let next = 0;
   const editors = new SandboxEditors(
-    partial<EditorSandboxesPort>(sandboxes),
+    partial<AttachedSandboxesPort>(sandboxes),
     partial<SandboxTunnelsPort>({}),
     { generate: () => `conn_${++next}` },
     { now: () => NOW, sleep: async () => {} },
@@ -35,9 +35,9 @@ describe('SandboxEditors', () => {
       holder: 'conn_1',
     });
     expect(sandboxes.open).toHaveBeenCalledWith('ws_1', 'task-task_1', NOW);
-    expect(sandboxes.holdForEditor).toHaveBeenCalledWith(
+    expect(sandboxes.holdAttached).toHaveBeenCalledWith(
       'sandbox_1',
-      'conn_1',
+      { kind: 'editor', holder: 'conn_1' },
       NOW,
     );
   });
@@ -64,7 +64,7 @@ describe('SandboxEditors', () => {
     const { editors } = setUp({ held: [false, false, false] });
 
     await expect(editors.hold('ws_1', 'task-task_1')).rejects.toThrow(
-      'The sandbox of task-task_1 drained each time an editor tried to hold it',
+      'The sandbox of task-task_1 drained each time a person tried to hold it',
     );
   });
 });

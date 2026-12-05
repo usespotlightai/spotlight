@@ -58,6 +58,7 @@ const setUp = (input: {
   workspaceId?: string;
 }) => {
   const sandbox: AuthenticatedSandbox = {
+    open: true,
     id: 'sandbox_1',
     workspaceId: input.workspaceId ?? 'ws_1',
     key: 'requester/subject-task_1',

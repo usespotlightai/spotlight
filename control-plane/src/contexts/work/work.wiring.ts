@@ -98,10 +98,12 @@ import {
   RUNNER_READINESS,
   type RunnerReadinessPort,
 } from '@runners/application/ports/runner-readiness.port';
+import { SANDBOX_FORWARDS } from '@runners/application/ports/sandbox-forwards.port';
 import {
   SANDBOX_RETIREMENT,
   type SandboxRetirementPort,
 } from '@runners/application/ports/sandbox-retirement.port';
+import { SANDBOX_SERVERS } from '@runners/application/ports/sandbox-servers.port';
 import {
   WORKING_COPY_STORES,
   type WorkingCopyStoresPort,
@@ -207,6 +209,7 @@ import {
   RestoreTaskProposalCommand,
 } from '@work/application/commands/decide-task-proposal.command';
 import { DeleteTaskCommand } from '@work/application/commands/delete-task.command';
+import { ForwardServerCommand } from '@work/application/commands/forward-server.command';
 import { GrantAttachmentUploadCommand } from '@work/application/commands/grant-attachment-upload.command';
 import { GrantRunAttachmentUploadCommand } from '@work/application/commands/grant-run-attachment-upload.command';
 import { AcceptProposalHandler } from '@work/application/commands/handlers/accept-proposal.handler';
@@ -222,6 +225,7 @@ import { ConnectEditorHandler } from '@work/application/commands/handlers/connec
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
 import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
+import { ForwardServerHandler } from '@work/application/commands/handlers/forward-server.handler';
 import { GrantAttachmentUploadHandler } from '@work/application/commands/handlers/grant-attachment-upload.handler';
 import { GrantRunAttachmentUploadHandler } from '@work/application/commands/handlers/grant-run-attachment-upload.handler';
 import { KeepTaskDraftHandler } from '@work/application/commands/handlers/keep-task-draft.handler';
@@ -558,6 +562,7 @@ import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-ta
 import { ListTaskProposalsHandler } from '@work/application/queries/handlers/list-task-proposals.handler';
 import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
+import { ListTaskServersHandler } from '@work/application/queries/handlers/list-task-servers.handler';
 import {
   ListTasksHandler,
   ReadTaskHandler,
@@ -590,6 +595,7 @@ import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.qu
 import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
+import { ListTaskServersQuery } from '@work/application/queries/list-task-servers.query';
 import {
   ListTasksQuery,
   ReadTaskQuery,
@@ -635,7 +641,6 @@ import { CreateTask } from '@work/application/services/create-task';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
 import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
-import { EditorTargets } from '@work/application/services/editor-targets.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
@@ -703,6 +708,7 @@ import { WorkAccess } from '@work/application/services/work-access.service';
 import { WorkRunLabels } from '@work/application/services/work-run-labels';
 import { WorkRunLookup } from '@work/application/services/work-run-lookup.service';
 import { WorkTaskLookup } from '@work/application/services/work-task-lookup.service';
+import { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 import {
   CHAT_REPOSITORY,
   type ChatRepository,
@@ -791,6 +797,7 @@ import { GitController } from '@work/presentation/http/controllers/git.controlle
 import { InboxController } from '@work/presentation/http/controllers/inbox.controller';
 import { OnboardingController } from '@work/presentation/http/controllers/onboarding.controller';
 import { RunWorkController } from '@work/presentation/http/controllers/run-work.controller';
+import { ServerForwardController } from '@work/presentation/http/controllers/server-forward.controller';
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
@@ -810,6 +817,7 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   TaskController,
   ChatController,
   EditorConnectionController,
+  ServerForwardController,
   OnboardingController,
 ];
 
@@ -2486,6 +2494,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
   ]),
 
+  ...bindQueryHandler(ListTaskServersQuery, ListTaskServersHandler, [
+    TASK_READER,
+    SANDBOX_SERVERS,
+    WorkAccess,
+  ]),
+
   ...bindQueryHandler(ListTaskRunsQuery, ListTaskRunsHandler, [
     RUN_READER,
     RunAccess,
@@ -2686,22 +2700,27 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ]),
 
   {
-    provide: EditorTargets,
+    provide: WorkingCopyTargets,
     inject: [TASK_WORKSPACES, CHAT_REPOSITORY, WorkAccess],
     useFactory: (
       tasks: TaskWorkspacesPort,
       chats: ChatRepository,
       access: WorkAccess,
-    ) => new EditorTargets(tasks, chats, access),
+    ) => new WorkingCopyTargets(tasks, chats, access),
   },
 
+  ...bindCommandHandler(ForwardServerCommand, ForwardServerHandler, [
+    WorkingCopyTargets,
+    SANDBOX_FORWARDS,
+  ]),
+
   ...bindCommandHandler(ConnectEditorCommand, ConnectEditorHandler, [
-    EditorTargets,
+    WorkingCopyTargets,
     EDITOR_LEASES,
   ]),
 
   ...bindQueryHandler(ReadEditorConnectionQuery, ReadEditorConnectionHandler, [
-    EditorTargets,
+    WorkingCopyTargets,
     EDITOR_LEASES,
   ]),
 

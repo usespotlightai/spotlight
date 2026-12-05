@@ -12,8 +12,10 @@ import { RunHeader } from '@/components/features/runs/RunHeader';
 import { RunRunnerNotice } from '@/components/features/runs/RunRunnerNotice';
 import { RunSidePanel } from '@/components/features/runs/RunSidePanel';
 import { StepAnchorsProvider } from '@/components/features/runs/StepAnchorsProvider';
+import { SandboxServerPills } from '@/components/features/sandbox/SandboxServerPills';
 import { FileDropZone } from '@/components/shared/attachment/FileDropZone';
 import { useTaskPullRequests } from '@/hooks/api/useTaskPullRequests';
+import { useTaskServers } from '@/hooks/api/useTaskServers';
 import { useRunDeciding } from '@/hooks/useRunDeciding';
 import { useRunThread } from '@/hooks/useRunThread';
 import { useRunTrail } from '@/hooks/useRunTrail';
@@ -71,8 +73,14 @@ export function RunPage({
   const followedOn = followedOnAfter(notes, run.id) !== null;
 
   const { data: pullRequests = [] } = useTaskPullRequests(teamId, run.taskId);
-  const pills = pullRequests.length > 0 && (
-    <TaskPullRequestPills pullRequests={pullRequests} />
+  const { data: servers = [] } = useTaskServers(teamId, run.taskId);
+  const pills = (pullRequests.length > 0 || servers.length > 0) && (
+    <>
+      <TaskPullRequestPills pullRequests={pullRequests} />
+      {run.taskId !== null && (
+        <SandboxServerPills taskId={run.taskId} servers={servers} />
+      )}
+    </>
   );
 
   const footer = (

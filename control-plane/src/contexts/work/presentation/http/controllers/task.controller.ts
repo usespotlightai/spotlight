@@ -62,12 +62,14 @@ import type {
   TaskRunDto,
   TeamRunDto,
 } from '@work/application/dto/task-run.dto';
+import type { TaskServerDto } from '@work/application/dto/task-server.dto';
 import type { TaskTraceDto } from '@work/application/dto/task-trace.dto';
 import type { TaskDto } from '@work/application/dto/task.dto';
 import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.query';
 import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
+import { ListTaskServersQuery } from '@work/application/queries/list-task-servers.query';
 import {
   ListTasksQuery,
   ReadTaskQuery,
@@ -102,6 +104,7 @@ import {
   TeamRunPageResponseDto,
   TeamRunResponseDto,
 } from '@work/presentation/http/dto/task-run.response.dto';
+import { TaskServerResponseDto } from '@work/presentation/http/dto/task-server.response.dto';
 import { TaskTraceResponseDto } from '@work/presentation/http/dto/task-trace.response.dto';
 import {
   TaskPageResponseDto,
@@ -446,6 +449,32 @@ export class TaskController {
     }
 
     return found.map((each) => new TaskPullRequestResponseDto(each));
+  }
+
+  @Get('tasks/:taskId/servers')
+  @ApiOperation({
+    operationId: 'listTaskServers',
+    summary:
+      'List the TCP ports that processes listen on in the task’s live sandbox',
+  })
+  @ApiParam({ name: 'taskId', type: String })
+  @ApiOkResponse({ type: TaskServerResponseDto, isArray: true })
+  @ApiNotFoundResponse({ description: 'No such task for this caller' })
+  async servers(
+    @Param('teamId') teamId: string,
+    @Param('taskId') taskId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<TaskServerResponseDto[]> {
+    const found = await this.queryBus.execute<
+      ListTaskServersQuery,
+      TaskServerDto[] | null
+    >(new ListTaskServersQuery(teamId, taskId, user.id));
+
+    if (!found) {
+      throw new NotFoundException();
+    }
+
+    return found.map((each) => new TaskServerResponseDto(each));
   }
 
   @Get('tasks/:taskId/runs')

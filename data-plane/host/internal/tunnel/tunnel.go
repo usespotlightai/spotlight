@@ -34,7 +34,7 @@ const (
 
 var errUnknownStream = errors.New("the control plane has no editor that waits for this stream")
 
-type Open func(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error)
+type Open func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error)
 
 type Tunnel struct {
 	base       *url.URL
@@ -56,7 +56,7 @@ func New(baseURL, hostID string, credential control.Credential, log *slog.Logger
 	return &Tunnel{base: base, hostID: hostID, credential: credential, log: log}, nil
 }
 
-func (t *Tunnel) Serve(ctx context.Context, open func(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error)) {
+func (t *Tunnel) Serve(ctx context.Context, open func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error)) {
 	floor := t.RetryFloor
 	if floor <= 0 {
 		floor = retryFloor
@@ -148,45 +148,45 @@ func (t *Tunnel) ping(ctx context.Context, conn *websocket.Conn, disconnect cont
 }
 
 func (t *Tunnel) stream(ctx context.Context, asked protocol.TunnelStream, open Open) {
-	log := t.log.With("sandboxId", asked.SandboxID, "stream", asked.Stream)
+	log := t.log.With("sandboxId", asked.SandboxID, "stream", asked.Stream, "port", asked.Port)
 
 	streaming, stop := context.WithCancel(ctx)
 	defer stop()
 
 	conn, err := t.dialBack(streaming, asked.Stream)
 	if err != nil {
-		log.Warn("could not join an editor stream", "error", err)
+		log.Warn("could not join a stream", "error", err)
 		return
 	}
 	defer conn.CloseNow()
 
-	ssh, opened := open(streaming, asked.SandboxID)
+	sandbox, opened := open(streaming, asked)
 	if opened == nil {
-		defer ssh.Close()
+		defer sandbox.Close()
 	}
 	if opened != nil {
-		log.Warn("could not open SSH in the sandbox for an editor", "error", opened)
+		log.Warn("could not open a stream in the sandbox", "error", opened)
 		_ = conn.Close(protocol.TunnelNoSandbox, "The sandbox does not run on this host.")
 		return
 	}
 
-	log.Info("an editor connected to the sandbox")
+	log.Info("a connection reached the sandbox")
 	piped := websocket.NetConn(streaming, conn, websocket.MessageBinary)
 
 	var done sync.WaitGroup
 	done.Go(func() {
-		_, _ = io.Copy(piped, ssh)
+		_, _ = io.Copy(piped, sandbox)
 		stop()
 	})
 	done.Go(func() {
-		_, _ = io.Copy(ssh, piped)
+		_, _ = io.Copy(sandbox, piped)
 		stop()
 	})
 	<-streaming.Done()
-	_ = ssh.Close()
+	_ = sandbox.Close()
 	_ = piped.Close()
 	done.Wait()
-	log.Info("an editor left the sandbox")
+	log.Info("a connection left the sandbox")
 }
 
 func (t *Tunnel) dialBack(ctx context.Context, stream string) (*websocket.Conn, error) {

@@ -1,7 +1,8 @@
 import type {
-  EditorSandbox,
-  EditorSandboxesPort,
-} from '@runners/application/ports/editor-sandboxes.port';
+  Attachment,
+  AttachedSandbox,
+  AttachedSandboxesPort,
+} from '@runners/application/ports/attached-sandboxes.port';
 import type { SandboxPlacementsPort } from '@runners/application/ports/sandbox-placements.port';
 import type { SandboxRetirementPort } from '@runners/application/ports/sandbox-retirement.port';
 import type { SandboxUpkeepPort } from '@runners/application/ports/sandbox-upkeep.port';
@@ -48,19 +49,27 @@ const REQUESTS_PER_CLAIM = 20;
 
 const GONE_PURGE_BATCH = 500;
 
-const editorSandboxOf = (
+const attachedSandboxOf = (
   sandbox: Sandbox,
   host: RunnerHost | null,
   now: Date,
-): EditorSandbox => ({
+): AttachedSandbox => ({
   open: sandbox.isOpen,
   ready: sandbox.isReadyOn(host, now),
 });
 
+const leaseHolderOf = (attachment: Attachment): LeaseHolder =>
+  attachment.kind === 'editor'
+    ? LeaseHolder.editor(attachment.holder)
+    : LeaseHolder.forward(attachment.holder, {
+        person: attachment.person,
+        port: attachment.port,
+      });
+
 export class Sandboxes
   implements
     SandboxesPort,
-    EditorSandboxesPort,
+    AttachedSandboxesPort,
     SandboxUpkeepPort,
     SandboxRetirementPort
 {
@@ -552,37 +561,58 @@ export class Sandboxes
     return leased?.archivedAttemptOf(run, at) === attempt;
   }
 
-  async holdForEditor(
+  async holdAttached(
     sandboxId: string,
-    holder: string,
+    attachment: Attachment,
     at: Date,
-  ): Promise<EditorSandbox | null> {
+  ): Promise<AttachedSandbox | null> {
     const found = await this.sandboxes.find(SandboxId.of(sandboxId));
 
     if (!found?.isOpen) {
       return null;
     }
 
-    const editor = LeaseHolder.editor(holder);
+    const holder = leaseHolderOf(attachment);
     const held = await reviseSandbox(this.sandboxes, found, (sandbox) =>
-      sandbox.holdEditor(editor, at),
+      sandbox.holdAttached(holder, at),
     );
 
-    return held?.holdsEditor(editor)
-      ? editorSandboxOf(held, await this.hostOf(held), at)
+    return held?.holdsAttached(holder)
+      ? attachedSandboxOf(held, await this.hostOf(held), at)
       : null;
   }
 
-  async heldByEditor(
+  async renewAttached(
     sandboxId: string,
-    holder: string,
+    attachment: Attachment,
+    at: Date,
+  ): Promise<AttachedSandbox | null> {
+    const found = await this.sandboxes.find(SandboxId.of(sandboxId));
+
+    if (!found?.isOpen) {
+      return null;
+    }
+
+    const holder = leaseHolderOf(attachment);
+    const renewed = await reviseSandbox(this.sandboxes, found, (sandbox) =>
+      sandbox.renewAttached(holder, at),
+    );
+
+    return renewed?.withoutExpiredLeases(at).holdsAttached(holder)
+      ? attachedSandboxOf(renewed, await this.hostOf(renewed), at)
+      : null;
+  }
+
+  async heldBy(
+    sandboxId: string,
+    attachment: Attachment,
     at: Date,
   ): Promise<boolean> {
     const found = await this.sandboxes.find(SandboxId.of(sandboxId));
 
     return (
       found?.isOpen === true &&
-      found.withoutExpiredLeases(at).holdsEditor(LeaseHolder.editor(holder))
+      found.withoutExpiredLeases(at).holdsAttached(leaseHolderOf(attachment))
     );
   }
 
@@ -599,32 +629,32 @@ export class Sandboxes
     return !!open && open.holdsAnEditorAt(at);
   }
 
-  async releaseEditor(
+  async releaseAttached(
     sandboxId: string,
-    holder: string,
+    attachment: Attachment,
     at: Date,
   ): Promise<void> {
     const found = await this.sandboxes.find(SandboxId.of(sandboxId));
 
     if (found) {
-      const editor = LeaseHolder.editor(holder);
+      const holder = leaseHolderOf(attachment);
 
       await reviseSandbox(this.sandboxes, found, (sandbox) =>
-        sandbox.releaseEditor(editor, at),
+        sandbox.releaseAttached(holder, at),
       );
     }
   }
 
-  async stateOf(sandboxId: string): Promise<EditorSandbox | null> {
+  async stateOf(sandboxId: string): Promise<AttachedSandbox | null> {
     const found = await this.sandboxes.find(SandboxId.of(sandboxId));
 
     return found
-      ? editorSandboxOf(found, await this.hostOf(found), this.clock.now())
+      ? attachedSandboxOf(found, await this.hostOf(found), this.clock.now())
       : null;
   }
 
   renewEvery(): number {
-    return SandboxLease.editorRenewalMs();
+    return SandboxLease.attachedRenewalMs();
   }
 
   async readyOn(sandboxId: string): Promise<string | null> {
@@ -653,6 +683,7 @@ export class Sandboxes
           id: found.id.value,
           workspaceId: found.workspaceId.value,
           key: found.key?.value ?? null,
+          open: found.isOpen,
         }
       : null;
   }

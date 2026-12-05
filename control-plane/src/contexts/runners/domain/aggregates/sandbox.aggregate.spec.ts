@@ -23,7 +23,7 @@ import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import {
   ARCHIVE_LEASE_MS,
-  EDITOR_LEASE_MS,
+  ATTACHED_LEASE_MS,
   SandboxLease,
 } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
@@ -58,6 +58,9 @@ const stopping = aHost({
 });
 
 const editor = (connection: string) => LeaseHolder.editor(connection);
+
+const forward = (connection: string, port = 5173) =>
+  LeaseHolder.forward(connection, { person: 'user_ada', port });
 
 const started = () =>
   aSandbox({
@@ -197,7 +200,7 @@ describe('Sandbox', () => {
   });
 
   it('stays ready when a run retires it while an editor holds it', () => {
-    const edited = started().holdEditor(editor('conn_1'), later(500));
+    const edited = started().holdAttached(editor('conn_1'), later(500));
 
     expect(
       edited
@@ -424,7 +427,7 @@ describe('Sandbox', () => {
 
     it('stays for a run, an editor, or a host that does not report it', () => {
       const held = started();
-      const edited = idle().holdEditor(editor('conn_1'), NOW);
+      const edited = idle().holdAttached(editor('conn_1'), NOW);
 
       expect(held.drainedForQueuedRun(reporting, NOW)).toBe(held);
       expect(edited.drainedForQueuedRun(reporting, NOW)).toBe(edited);
@@ -470,33 +473,33 @@ describe('Sandbox', () => {
 
     it('waits for its editors, and drains when the last one leaves or its lease expires', () => {
       const edited = idle()
-        .holdEditor(editor('conn_1'), later(1_500))
-        .holdEditor(editor('conn_2'), later(1_500))
+        .holdAttached(editor('conn_1'), later(1_500))
+        .holdAttached(editor('conn_2'), later(1_500))
         .retire(later(2_000));
 
       expect(edited.current).toBe('open');
 
-      const oneLeft = edited.releaseEditor(editor('conn_1'), later(3_000));
+      const oneLeft = edited.releaseAttached(editor('conn_1'), later(3_000));
 
       expect(oneLeft.current).toBe('open');
       expect(
-        oneLeft.releaseEditor(editor('conn_2'), later(4_000)).current,
+        oneLeft.releaseAttached(editor('conn_2'), later(4_000)).current,
       ).toBe('draining');
       expect(
-        edited.withoutExpiredLeases(later(1_500 + EDITOR_LEASE_MS)).current,
+        edited.withoutExpiredLeases(later(1_500 + ATTACHED_LEASE_MS)).current,
       ).toBe('draining');
     });
 
     it('stops retiring when a new run takes it', () => {
       const reopened = idle()
-        .holdEditor(editor('conn_1'), later(1_500))
+        .holdAttached(editor('conn_1'), later(1_500))
         .retire(later(2_000))
         .holdRun(RunId.of('run_2'), later(3_000));
 
       expect(reopened.isRetiring).toBe(false);
 
       const released = reopened
-        .releaseEditor(editor('conn_1'), later(4_000))
+        .releaseAttached(editor('conn_1'), later(4_000))
         .releaseRun(RunId.of('run_2'), later(5_000));
 
       expect(released.current).toBe('open');
@@ -648,8 +651,8 @@ describe('Sandbox', () => {
 
     it('takes one lease per connection, renewed in place, and stays idle for runs', () => {
       const held = idle()
-        .holdEditor(editor('conn_1'), later(1_000))
-        .holdEditor(editor('conn_1'), later(31_000));
+        .holdAttached(editor('conn_1'), later(1_000))
+        .holdAttached(editor('conn_1'), later(31_000));
 
       expect(held.leases).toEqual([
         SandboxLease.of(editor('conn_1'), later(31_000)),
@@ -660,50 +663,50 @@ describe('Sandbox', () => {
 
     it('gives an editor lease to editors only', () => {
       expect(() =>
-        idle().holdEditor(LeaseHolder.run(RunId.of('run_2')), later(1_000)),
+        idle().holdAttached(LeaseHolder.run(RunId.of('run_2')), later(1_000)),
       ).toThrow(InconsistentStateError);
-      expect(idle().holdsEditor(LeaseHolder.run(RunId.of('run_1')))).toBe(
+      expect(idle().holdsAttached(LeaseHolder.run(RunId.of('run_1')))).toBe(
         false,
       );
     });
 
     it('keeps its editors while a run holds it, and drops editor leases that expired', () => {
       const shared = started()
-        .holdEditor(editor('conn_1'), later(0))
-        .holdEditor(editor('conn_2'), later(EDITOR_LEASE_MS));
+        .holdAttached(editor('conn_1'), later(0))
+        .holdAttached(editor('conn_2'), later(ATTACHED_LEASE_MS));
 
-      const live = shared.withoutExpiredLeases(later(EDITOR_LEASE_MS));
+      const live = shared.withoutExpiredLeases(later(ATTACHED_LEASE_MS));
 
       expect(live.holdsRun(RunId.of('run_1'))).toBe(true);
-      expect(live.holdsEditor(editor('conn_1'))).toBe(false);
-      expect(live.holdsEditor(editor('conn_2'))).toBe(true);
+      expect(live.holdsAttached(editor('conn_1'))).toBe(false);
+      expect(live.holdsAttached(editor('conn_2'))).toBe(true);
       expect(
         shared
           .releaseRun(RunId.of('run_1'), later(1))
-          .holdsEditor(editor('conn_2')),
+          .holdsAttached(editor('conn_2')),
       ).toBe(true);
     });
 
     it('counts the grace from the moment its last editor leaves', () => {
       const left = idle()
-        .holdEditor(editor('conn_1'), later(1_000))
-        .releaseEditor(editor('conn_1'), later(GRACE_MS * 3));
+        .holdAttached(editor('conn_1'), later(1_000))
+        .releaseAttached(editor('conn_1'), later(GRACE_MS * 3));
 
       expect(left.leases).toEqual([]);
       expect(left.idleSince).toEqual(later(GRACE_MS * 3));
       expect(left.drainDue(DRAIN_POLICY, later(GRACE_MS * 4 - 1))).toBe(false);
       expect(left.drainDue(DRAIN_POLICY, later(GRACE_MS * 4))).toBe(true);
-      expect(left.releaseEditor(editor('conn_1'), later(GRACE_MS * 5))).toBe(
+      expect(left.releaseAttached(editor('conn_1'), later(GRACE_MS * 5))).toBe(
         left,
       );
     });
 
     it('drops an editor lease nobody renewed, and then drains after the grace', () => {
-      const forgotten = idle().holdEditor(editor('conn_1'), later(0));
-      const expiry = later(EDITOR_LEASE_MS);
+      const forgotten = idle().holdAttached(editor('conn_1'), later(0));
+      const expiry = later(ATTACHED_LEASE_MS);
 
       expect(
-        forgotten.drainedWhenDue(DRAIN_POLICY, later(EDITOR_LEASE_MS - 1)),
+        forgotten.drainedWhenDue(DRAIN_POLICY, later(ATTACHED_LEASE_MS - 1)),
       ).toBe(forgotten);
 
       const dropped = forgotten.drainedWhenDue(DRAIN_POLICY, expiry);
@@ -720,7 +723,7 @@ describe('Sandbox', () => {
     });
 
     it('drains at the editor limit even while an editor renews its lease', () => {
-      const renewed = idle().holdEditor(
+      const renewed = idle().holdAttached(
         editor('conn_1'),
         later(EDITOR_LIMIT_MS - 1),
       );
@@ -736,9 +739,9 @@ describe('Sandbox', () => {
         workspaceId: WorkspaceId.of('ws_1'),
         key: SandboxKey.of('task-task_1'),
         at: STARTED_AT,
-      }).holdEditor(editor('conn_1'), later(1_000));
+      }).holdAttached(editor('conn_1'), later(1_000));
 
-      expect(requested.holdsEditor(editor('conn_1'))).toBe(true);
+      expect(requested.holdsAttached(editor('conn_1'))).toBe(true);
       expect(
         Sandbox.rehydrate({
           id: requested.id,
@@ -749,14 +752,126 @@ describe('Sandbox', () => {
           idleSince: requested.idleSince,
           startedAt: requested.startedAt,
           version: 0,
-        }).holdsEditor(editor('conn_1')),
+        }).holdsAttached(editor('conn_1')),
       ).toBe(true);
     });
 
     it('takes no editor once it drains', () => {
       const drained = idle().drain();
 
-      expect(drained.holdEditor(editor('conn_1'), later(1_000))).toBe(drained);
+      expect(drained.holdAttached(editor('conn_1'), later(1_000))).toBe(
+        drained,
+      );
+    });
+  });
+
+  describe('held by forwards', () => {
+    const idle = () => started().releaseRun(RunId.of('run_1'), later(0));
+
+    it('ties a forward lease to the person who took it and the port it forwards', () => {
+      const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
+
+      expect(
+        forwarded.holdsAttached(
+          LeaseHolder.forward('fwd_1', { person: 'user_bea', port: 5173 }),
+        ),
+      ).toBe(false);
+      expect(forwarded.holdsAttached(forward('fwd_1', 6006))).toBe(false);
+      expect(() => LeaseHolder.of('forward', 'fwd_1')).toThrow(
+        InconsistentStateError,
+      );
+      expect(() =>
+        LeaseHolder.of('editor', 'conn_1', { person: 'user_ada', port: 5173 }),
+      ).toThrow(InconsistentStateError);
+      expect(() =>
+        LeaseHolder.forward('fwd_1', { person: '  ', port: 5173 }),
+      ).toThrow(InconsistentStateError);
+      expect(() =>
+        LeaseHolder.forward('fwd_1', { person: 'user_ada', port: 0 }),
+      ).toThrow(InconsistentStateError);
+    });
+
+    it('finds the live forward of a person and a port, and none once it expired', () => {
+      const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
+
+      expect(forwarded.liveForwardOf('user_ada', 5173, later(2_000))?.id).toBe(
+        'fwd_1',
+      );
+      expect(
+        forwarded.liveForwardOf('user_ada', 6006, later(2_000)),
+      ).toBeNull();
+      expect(
+        forwarded.liveForwardOf('user_bea', 5173, later(2_000)),
+      ).toBeNull();
+      expect(
+        forwarded.liveForwardOf(
+          'user_ada',
+          5173,
+          later(1_000 + ATTACHED_LEASE_MS),
+        ),
+      ).toBeNull();
+    });
+
+    it('renews a live lease, and does not bring back one that expired or was never taken', () => {
+      const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
+      const renewed = forwarded.renewAttached(forward('fwd_1'), later(61_000));
+
+      expect(renewed.leases).toEqual([
+        SandboxLease.of(forward('fwd_1'), later(61_000)),
+      ]);
+
+      const lapsed = later(1_000 + ATTACHED_LEASE_MS);
+      expect(forwarded.renewAttached(forward('fwd_1'), lapsed)).toBe(forwarded);
+      expect(
+        idle().renewAttached(forward('fwd_2'), later(1_000)).leases,
+      ).toEqual([]);
+    });
+
+    it('keeps a forward lease like an editor lease, but does not count it as an editor', () => {
+      const forwarded = idle().holdAttached(forward('fwd_1'), later(1_000));
+
+      expect(forwarded.holdsAttached(forward('fwd_1'))).toBe(true);
+      expect(forwarded.holdsAttached(editor('fwd_1'))).toBe(false);
+      expect(forwarded.holdsAnEditorAt(later(1_000))).toBe(false);
+      expect(forwarded.isAttachedAt(later(1_000))).toBe(true);
+      expect(forwarded.isAttachedAt(later(1_000 + ATTACHED_LEASE_MS))).toBe(
+        false,
+      );
+    });
+
+    it('stays for a queued run while a forward holds it', () => {
+      const forwarded = idle().holdAttached(forward('fwd_1'), NOW);
+
+      expect(forwarded.waitsForFollowUpOn(reporting, NOW)).toBe(false);
+      expect(forwarded.drainedForQueuedRun(reporting, NOW)).toBe(forwarded);
+    });
+
+    it('waits for its forward when retired, and drains when the lease expires', () => {
+      const retiring = idle()
+        .holdAttached(forward('fwd_1'), later(1_500))
+        .retire(later(2_000));
+
+      expect(retiring.current).toBe('open');
+      expect(
+        retiring.withoutExpiredLeases(later(1_500 + ATTACHED_LEASE_MS)).current,
+      ).toBe('draining');
+    });
+
+    it('drains after the editor limit while a forward is renewed', () => {
+      const forwarded = idle().holdAttached(
+        forward('fwd_1'),
+        later(DRAIN_POLICY.attachedLimitMs),
+      );
+
+      expect(
+        forwarded.drainDue(
+          DRAIN_POLICY,
+          later(DRAIN_POLICY.attachedLimitMs - 1),
+        ),
+      ).toBe(false);
+      expect(
+        forwarded.drainDue(DRAIN_POLICY, later(DRAIN_POLICY.attachedLimitMs)),
+      ).toBe(true);
     });
   });
 
@@ -891,7 +1006,7 @@ describe('Sandbox', () => {
 
     it('stays ready for an editor when a retiring run leaves it to its archive and an editor', () => {
       const edited = started()
-        .holdEditor(editor('conn_1'), later(200))
+        .holdAttached(editor('conn_1'), later(200))
         .holdArchiveOf(RUN, 1, later(500))
         .retireRun(RUN, later(1_000));
 
@@ -1082,7 +1197,7 @@ describe('Sandbox', () => {
     it('takes no editor while it waits for its first run', () => {
       const sandbox = placed();
 
-      expect(sandbox.holdEditor(editor('conn_1'), NOW)).toBe(sandbox);
+      expect(sandbox.holdAttached(editor('conn_1'), NOW)).toBe(sandbox);
     });
 
     it('stays past the idle grace, and drains at the warm age counted from its start', () => {

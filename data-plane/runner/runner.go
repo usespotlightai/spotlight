@@ -26,6 +26,7 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/harness"
 	"usespotlight.ai/data-plane/runner/internal/hostsocket"
 	"usespotlight.ai/data-plane/runner/internal/localproxy"
+	"usespotlight.ai/data-plane/runner/internal/ports"
 	"usespotlight.ai/data-plane/runner/internal/session"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 	"usespotlight.ai/data-plane/telemetry"
@@ -33,6 +34,22 @@ import (
 
 // Main runs one run. agentCommands names each agent command, as in "maintenance check", that this binary has.
 func Main(args []string, version string, agentCommands []string) int {
+	if len(args) > 0 && args[0] == "dial" {
+		if err := serveDial(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner dial:", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) > 0 && args[0] == "ports" {
+		if err := servePorts(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner ports:", err)
+			return 1
+		}
+		return 0
+	}
+
 	if len(args) > 0 && args[0] == "ssh" {
 		if err := serveSSH(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "spotlight runner ssh:", err)
@@ -169,6 +186,8 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 	log.Info("supervising the sandbox")
 
 	archives := r.openSandbox(ctx, assigned, log)
+	stopWatching := r.watchPorts(ctx, assigned, log)
+	defer stopWatching()
 	if warm := assigned.Work.Warm; assigned.StartsSandboxOnly() && warm != nil {
 		if err := r.sandbox.Warm(ctx, *warm, session.WarmOptions{
 			Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"), AgentUser: r.agentUser, ProxyEnv: r.proxyEnv, Log: log,
@@ -209,6 +228,39 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 		if err := cacerts.Install(protocol.SandboxAuthority, protocol.SandboxBundle); err != nil {
 			log.Warn("could not trust the egress authority of the next run, so TLS through egress may fail", "error", err)
 		}
+	}
+}
+
+func (r runner) watchPorts(ctx context.Context, assigned protocol.Assignment, log *slog.Logger) func() {
+	if r.agentUser == nil {
+		return func() {}
+	}
+	reports, err := control.ForSandbox(r.cfg.URL, assigned.SandboxID, assigned.SandboxToken)
+	if err != nil {
+		log.Warn("could not act for the sandbox, so it reports no listening ports", "error", err)
+		return func() {}
+	}
+	report := func(ctx context.Context, found []protocol.SandboxPort) error {
+		if transport := trustingTheSandbox(log); transport != nil {
+			reports.Through(transport)
+		}
+		return reports.ReportPorts(ctx, found)
+	}
+
+	watching, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ports.Watcher{
+			Scan:   scanAs(watching, r.agentUser),
+			Report: report,
+			Log:    log,
+		}.Run(watching)
+	}()
+
+	return func() {
+		stop()
+		<-done
 	}
 }
 

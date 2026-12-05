@@ -68,4 +68,29 @@ var proxyHelp = help.Command{
 	Docs: docs + "#spotlight-ssh-proxy",
 }
 
-var Commands = []help.Command{sshHelp, setupHelp, proxyHelp}
+var forwardHelp = help.Command{
+	Path:    "forward",
+	Summary: "Open a server that an agent runs in the sandbox of a task on a port of this computer.",
+	Usage:   []string{"spotlight forward [--url <address>] [--local-port <port>] <task-id> <port>"},
+	Flags: []help.Flag{
+		urlFlag,
+		{Name: "local-port", Value: "<port>", Usage: "The port of this computer to listen on. Default: the same port, else a free one."},
+	},
+	Env: []help.Flag{{Name: credentials.URLVar, Usage: "The Spotlight address, if --url is not set."}},
+	Examples: []help.Example{
+		{Command: "spotlight forward 0d6c1f9e-1b7e-4c55-9a51-1f0f6b8d2c3a 5173"},
+		{Comment: "On another port of this computer", Command: "spotlight forward --local-port 8080 0d6c1f9e-1b7e-4c55-9a51-1f0f6b8d2c3a 5173"},
+	},
+	Notes: []string{
+		"Listens on 127.0.0.1 only. Each connection to it opens one connection to the server in the sandbox.",
+		"The sandbox stays up while connections are open, for at most 12 hours.",
+		"Uses the login from spotlight login. If there is no login, or the login expired, it opens the login page in the browser and waits for your approval.",
+	},
+	Exits: []help.Exit{
+		{Code: 1, Means: "Spotlight refused the forward, or no server of the sandbox listens on the port."},
+		{Code: 130, Means: "Stopped on SIGINT or SIGTERM."},
+	},
+	Docs: docs + "#spotlight-forward",
+}
+
+var Commands = []help.Command{sshHelp, setupHelp, proxyHelp, forwardHelp}
