@@ -71,7 +71,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({
       reason:
         'replays don’t track live: A/A disagreement 50% (at most 20%), success 75% (at least 70%)',
-      todo: 'make two replays of the same task end alike: the judge and the check must give the same result for the same work, then start a calibration again',
+      todo: 'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again',
     });
     expect(
       notSearchableText({ ...offLive, success: 0.5, shortfalls: ['success'] })

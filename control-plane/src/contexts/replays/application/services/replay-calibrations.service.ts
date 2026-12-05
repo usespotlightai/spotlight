@@ -188,7 +188,6 @@ export class ReplayCalibrations {
       key.fingerprint,
       key.rubricVersion,
     );
-    // A replay that just ended may not have its reading kept yet.
     const replays = stored
       ? uniqueById([
           ...(await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>

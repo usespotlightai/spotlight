@@ -197,7 +197,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of the live config succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Please make two replays of the same task end alike, for example by making the judge and the check of the station give the same result for the same work, then start a calibration again.',
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of the live config succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
     );
   });
 

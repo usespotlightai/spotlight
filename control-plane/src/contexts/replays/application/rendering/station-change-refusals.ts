@@ -1,6 +1,7 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
   moreAcceptedTasks,
+  offLiveFixes,
   SKIP_ADVICE,
   START_CALIBRATION,
 } from '@replays/application/rendering/skip-advice';
@@ -10,7 +11,6 @@ import type {
   CeilingShortfall,
   PricedFrom,
 } from '@replays/domain/services/comparable-sample';
-import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -120,13 +120,6 @@ const judgeUnstable = (detail: RefusalDetail): string => {
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
-const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
-  success: 'fix what makes replays fail where live runs passed',
-  discordance:
-    'make two replays of the same task end alike, for example by making the judge and the check of the station give the same result for the same work',
-};
-
-// The figure that fell short first, the one that held after, so people fix the right one.
 const offLiveFigures = (warning: OffLive): readonly string[] => {
   const success = warning.shortfalls.includes('success')
     ? `People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}.`
@@ -146,9 +139,7 @@ const replayOffLive = (warning: SearchWarning | null | undefined): string => {
   }
 
   const [said] = SKIP_ADVICE['replay-off-live'];
-  const fixes = warning.shortfalls.map((each) => OFF_LIVE_FIXES[each]);
-
-  return `${said} ${offLiveFigures(warning).join(' ')} Please ${fixes.join(', and ')}, then start a calibration again.`;
+  return `${said} ${offLiveFigures(warning).join(' ')} Please ${offLiveFixes(warning.shortfalls)}, then start a calibration again.`;
 };
 
 const replayUncalibrated = (
