@@ -1,5 +1,9 @@
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
-import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
+import type {
+  CalibrationShortfall,
+  CalibrationSide,
+  ClaimMiss,
+} from '@replays/domain/services/replay-calibration';
 
 export interface CalibrationPassRuleDto {
   readonly claims: number;
@@ -19,6 +23,11 @@ export interface CalibrationReadingDto {
   readonly succeeded: number;
   readonly success: number | null;
   readonly uncorrectedTasks: number;
+  readonly sentBackRuns: number;
+  readonly sentBackSucceeded: number;
+  readonly sentBackSuccess: number | null;
+  readonly sentBackTasks: number;
+  readonly missedClaims: readonly ClaimMiss[];
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;
@@ -30,12 +39,15 @@ export interface StationCalibrationDto {
   readonly setId: string;
   readonly status: CalibrationStatus['kind'];
   readonly shortfalls: readonly CalibrationShortfall[];
+  readonly sidesRead: readonly CalibrationSide[];
   readonly reading: CalibrationReadingDto | null;
   readonly measuringReplayId: string | null;
   readonly refuses: boolean;
   readonly minSuccess: number;
+  readonly maxSentBackSuccess: number;
   readonly maxDiscordance: number;
   readonly minTasks: number;
+  readonly minSideTasks: number;
 }
 
 export type StationCalibrationStarted =

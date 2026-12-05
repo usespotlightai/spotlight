@@ -52253,6 +52253,23 @@
           "replayRunsAtOnce"
         ]
       },
+      "CalibrationClaimMissResponseDto": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "description": "A claim of the judge, as worded"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Replays of first runs people accepted as they were that failed it"
+          }
+        },
+        "required": [
+          "claim",
+          "failed"
+        ]
+      },
       "CalibrationPassRuleResponseDto": {
         "type": "object",
         "properties": {
@@ -52334,7 +52351,32 @@
           },
           "uncorrectedTasks": {
             "type": "number",
-            "description": "Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them"
+            "description": "Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minSideTasks of them"
+          },
+          "sentBackRuns": {
+            "type": "number",
+            "description": "Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed"
+          },
+          "sentBackSucceeded": {
+            "type": "number",
+            "description": "Of those, the ones that succeeded"
+          },
+          "sentBackSuccess": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.2,
+            "description": "sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0"
+          },
+          "sentBackTasks": {
+            "type": "number",
+            "description": "Tasks scored whose replayed first run people sent back or corrected. That side is read once there are minSideTasks of them"
+          },
+          "missedClaims": {
+            "description": "The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationClaimMissResponseDto"
+            }
           },
           "pairedTasks": {
             "type": "number",
@@ -52370,6 +52412,11 @@
           "succeeded",
           "success",
           "uncorrectedTasks",
+          "sentBackRuns",
+          "sentBackSucceeded",
+          "sentBackSuccess",
+          "sentBackTasks",
+          "missedClaims",
           "pairedTasks",
           "discordantTasks",
           "discordance",
@@ -52394,7 +52441,7 @@
               "off-live",
               "tracks-live"
             ],
-            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores"
+            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores"
           },
           "shortfalls": {
             "type": "array",
@@ -52403,7 +52450,19 @@
               "type": "string",
               "enum": [
                 "success",
+                "sent-back",
                 "discordance"
+              ]
+            }
+          },
+          "sidesRead": {
+            "type": "array",
+            "description": "The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks",
+            "items": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "sent-back"
               ]
             }
           },
@@ -52430,6 +52489,10 @@
             "type": "number",
             "example": 0.7
           },
+          "maxSentBackSuccess": {
+            "type": "number",
+            "example": 0.3
+          },
           "maxDiscordance": {
             "type": "number",
             "example": 0.2
@@ -52437,6 +52500,10 @@
           "minTasks": {
             "type": "number",
             "example": 10
+          },
+          "minSideTasks": {
+            "type": "number",
+            "example": 5
           }
         },
         "required": [
@@ -52444,12 +52511,15 @@
           "setId",
           "status",
           "shortfalls",
+          "sidesRead",
           "reading",
           "measuringReplayId",
           "refuses",
           "minSuccess",
+          "maxSentBackSuccess",
           "maxDiscordance",
-          "minTasks"
+          "minTasks",
+          "minSideTasks"
         ]
       },
       "NotSearchableResponseDto": {

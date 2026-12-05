@@ -133,7 +133,7 @@ export class CheckSearchReadiness {
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
-    const objective = objectiveFor(policy.objective, health);
+    const objective = objectiveFor(policy.objective, health, aim !== null);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const price =

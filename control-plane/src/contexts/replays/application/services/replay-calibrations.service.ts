@@ -41,6 +41,8 @@ import {
   calibrationPassRuleOf,
   measuredBy,
   measuresCalibration,
+  readsEitherSide,
+  type SideTasks,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
@@ -70,7 +72,9 @@ export type CalibrationStart =
       readonly outcome: 'too-few-tasks';
       readonly tasks: number;
       readonly uncorrected: number;
+      readonly sentBack: number;
       readonly minTasks: number;
+      readonly minSideTasks: number;
     }
   | {
       readonly outcome: 'awaiting-live-runs';
@@ -257,7 +261,7 @@ export class ReplayCalibrations {
       this.standard,
       set.entries.length,
       await this.remeasures(set, status),
-      await this.uncorrectedTasksOf(set),
+      await this.sideTasksOf(set),
     );
   }
 
@@ -343,12 +347,19 @@ export class ReplayCalibrations {
     set: ReplaySet,
     ceiling: Money,
   ): Promise<CalibrationStart | null> {
-    const { minTasks } = this.standard;
+    const { minTasks, minSideTasks } = this.standard;
     const tasks = set.entries.length;
-    const uncorrected = await this.uncorrectedTasksOf(set);
+    const sides = await this.sideTasksOf(set);
 
-    if (uncorrected < minTasks) {
-      return { outcome: 'too-few-tasks', tasks, uncorrected, minTasks };
+    if (tasks < minTasks || !readsEitherSide(sides, this.standard)) {
+      return {
+        outcome: 'too-few-tasks',
+        tasks,
+        uncorrected: sides.uncorrectedTasks,
+        sentBack: sides.sentBackTasks,
+        minTasks,
+        minSideTasks,
+      };
     }
 
     const price = await this.priceOf(set, ceiling.currency);
@@ -437,14 +448,20 @@ export class ReplayCalibrations {
     });
   }
 
-  private async uncorrectedTasksOf(set: ReplaySet): Promise<number> {
-    const { uncorrected } = await this.uncorrected.among(set.runs);
+  // The set's tasks whose first run people accepted as it was, and those they sent back or corrected.
+  private async sideTasksOf(set: ReplaySet): Promise<SideTasks> {
+    const { uncorrected, sentBack } = await this.uncorrected.among(set.runs);
+    const tasksIn = (runs: ReadonlySet<string>): number =>
+      new Set(
+        set.entries
+          .filter((each) => runs.has(each.runId.value))
+          .map((each) => each.taskId.value),
+      ).size;
 
-    return new Set(
-      set.entries
-        .filter((each) => uncorrected.has(each.runId.value))
-        .map((each) => each.taskId.value),
-    ).size;
+    return {
+      uncorrectedTasks: tasksIn(uncorrected),
+      sentBackTasks: tasksIn(sentBack),
+    };
   }
 
   // A reading keeps the corrections known when it is measured; later ones count from the next.
@@ -456,15 +473,12 @@ export class ReplayCalibrations {
     const verdicts = new Map(
       replay.entries.map((each) => [each.position, each.verdict]),
     );
+    const verdictAt = (position: number) => verdicts.get(position) ?? null;
 
     return {
       replayId: replay.id,
-      figures: calibrationFiguresOf(outcome, originals),
-      passRule: calibrationPassRuleOf(
-        outcome,
-        originals,
-        (position) => verdicts.get(position) ?? null,
-      ),
+      figures: calibrationFiguresOf(outcome, originals, verdictAt),
+      passRule: calibrationPassRuleOf(outcome, originals, verdictAt),
       at: replay.endedAt ?? this.clock.now(),
     };
   }

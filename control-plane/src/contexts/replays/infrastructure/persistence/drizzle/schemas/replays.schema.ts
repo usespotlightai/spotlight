@@ -1188,6 +1188,12 @@ export const stationCalibration = pgTable(
     pairedTasks: integer('paired_tasks').notNull(),
     discordantTasks: integer('discordant_tasks').notNull(),
     uncorrectedTasks: integer('uncorrected_tasks').notNull(),
+    sentBackRuns: integer('sent_back_runs').notNull(),
+    sentBackSucceeded: integer('sent_back_succeeded').notNull(),
+    sentBackTasks: integer('sent_back_tasks').notNull(),
+    missedClaims: jsonb('missed_claims')
+      .$type<readonly { readonly claim: string; readonly failed: number }[]>()
+      .notNull(),
     passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
     version: integer('version').notNull().default(0),

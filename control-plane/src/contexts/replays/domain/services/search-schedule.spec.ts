@@ -207,8 +207,17 @@ describe('setVerdict', () => {
               discordance: 0.2,
               runs: 60,
               pairedTasks: 25,
+              succeeded: 18,
+              sentBackRuns: 0,
+              sentBackSucceeded: 0,
+              uncorrectedTasks: 25,
+              sentBackTasks: 0,
+              sidesRead: ['accepted'],
+              missedClaims: [],
               minSuccess: 0.7,
+              maxSentBackSuccess: 0.3,
               maxDiscordance: 0.2,
+              minSideTasks: 5,
             },
           ],
         },
@@ -305,6 +314,10 @@ describe('setVerdict', () => {
     expect(
       setVerdict(set({ ...noHeadroom, objective: 'success' })),
     ).toMatchObject({ kind: 'skip', reason: 'no-headroom' });
+    expect(setVerdict(set({ ...noHeadroom, objective: 'pattern' }))).toEqual({
+      kind: 'go',
+      agent: AGENT,
+    });
   });
 
   it('skips a cost search for the health warnings that make any comparison unsafe', () => {

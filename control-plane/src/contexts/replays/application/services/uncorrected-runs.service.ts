@@ -13,10 +13,14 @@ export class UncorrectedRuns {
     private readonly corrections: CorrectedRunsPort,
   ) {}
 
-  // Of these replayed runs, the station's first runs, and those people accepted as they left the work.
+  // Of these replayed runs, the station's first runs, those people accepted as they left the work, and those they sent back or corrected.
   async among(runs: readonly RunId[]): Promise<CalibrationOriginals> {
     if (runs.length === 0) {
-      return { firstRuns: new Set(), uncorrected: new Set() };
+      return {
+        firstRuns: new Set(),
+        uncorrected: new Set(),
+        sentBack: new Set(),
+      };
     }
 
     return calibrationOriginalsOf(

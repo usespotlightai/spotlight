@@ -238,6 +238,11 @@ export const envSchema = databaseSchema
       .min(0)
       .max(1)
       .default(0.2),
+    SPOTLIGHT_REPLAY_CALIBRATION_MAX_SENT_BACK_SUCCESS: z.coerce
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.3),
   })
   .refine(
     (env) =>

@@ -2,6 +2,7 @@ import {
   type PassRule,
   passRuleOf,
 } from '@replays/domain/services/accepted-pass-rule';
+import type { OriginalOutcome } from '@replays/domain/services/composition';
 import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -14,6 +15,12 @@ import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
+/** A claim of the judge and how many replays of accepted work failed it. */
+export interface ClaimMiss {
+  readonly claim: string;
+  readonly failed: number;
+}
+
 export interface CalibrationFigures {
   readonly runs: number;
   readonly succeeded: number;
@@ -23,31 +30,73 @@ export interface CalibrationFigures {
   readonly discordance: number | null;
   // Tasks, judged at least once, whose replayed run people accepted as it left the work: success is read on these alone.
   readonly uncorrectedTasks: number;
+  // Replays of first runs people sent back or corrected: these should not succeed.
+  readonly sentBackRuns: number;
+  readonly sentBackSucceeded: number;
+  readonly sentBackSuccess: number | null;
+  readonly sentBackTasks: number;
+  // The claims failed replays of accepted work missed most, most first.
+  readonly missedClaims: readonly ClaimMiss[];
 }
 
-export const CALIBRATION_SHORTFALLS = ['success', 'discordance'] as const;
+export const CALIBRATION_SHORTFALLS = [
+  'success',
+  'sent-back',
+  'discordance',
+] as const;
 
 export type CalibrationShortfall = (typeof CALIBRATION_SHORTFALLS)[number];
 
+// The two directions a reading checks replay against people's decision on a first run.
+export const CALIBRATION_SIDES = ['accepted', 'sent-back'] as const;
+
+export type CalibrationSide = (typeof CALIBRATION_SIDES)[number];
+
+const MOST_MISSED_CLAIMS = 3;
+
+const shareOf = (count: number, of: number): number | null =>
+  of > 0 ? count / of : null;
+
+type SentBackCounts = Pick<
+  CalibrationFigures,
+  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks' | 'missedClaims'
+>;
+
+const NONE_SENT_BACK: SentBackCounts = {
+  sentBackRuns: 0,
+  sentBackSucceeded: 0,
+  sentBackTasks: 0,
+  missedClaims: [],
+};
+
 export const figuresOf = (
-  counts: Pick<
+  read: Pick<
     CalibrationFigures,
     | 'runs'
     | 'succeeded'
     | 'pairedTasks'
     | 'discordantTasks'
     | 'uncorrectedTasks'
-  >,
-): CalibrationFigures => ({
-  runs: counts.runs,
-  uncorrectedTasks: counts.uncorrectedTasks,
-  succeeded: counts.succeeded,
-  pairedTasks: counts.pairedTasks,
-  discordantTasks: counts.discordantTasks,
-  success: counts.runs > 0 ? counts.succeeded / counts.runs : null,
-  discordance:
-    counts.pairedTasks > 0 ? counts.discordantTasks / counts.pairedTasks : null,
-});
+  > &
+    Partial<SentBackCounts>,
+): CalibrationFigures => {
+  const counts = { ...NONE_SENT_BACK, ...read };
+
+  return {
+    runs: counts.runs,
+    uncorrectedTasks: counts.uncorrectedTasks,
+    succeeded: counts.succeeded,
+    pairedTasks: counts.pairedTasks,
+    discordantTasks: counts.discordantTasks,
+    success: shareOf(counts.succeeded, counts.runs),
+    discordance: shareOf(counts.discordantTasks, counts.pairedTasks),
+    sentBackRuns: counts.sentBackRuns,
+    sentBackSucceeded: counts.sentBackSucceeded,
+    sentBackSuccess: shareOf(counts.sentBackSucceeded, counts.sentBackRuns),
+    sentBackTasks: counts.sentBackTasks,
+    missedClaims: counts.missedClaims.map((each) => ({ ...each })),
+  };
+};
 
 const MEASURED_STATES: readonly ReplayState[] = [
   'finished',
@@ -59,7 +108,8 @@ const scored = (entry: EntryOutcome): boolean =>
   entry.hasEnded && entry.concluded && entry.succeeded !== null;
 
 // A replay of the whole set by the live config, every run at least twice: its
-// set holds only tasks people accepted, so its success is replay against live.
+// set holds the first runs of tasks people accepted, so it reads replay against
+// people's decision on each.
 export const measuresCalibration = (
   replay: ReplayOutcome,
   candidate: Pick<ScoredCandidate, 'isLive'>,
@@ -74,10 +124,12 @@ export const measuredBy = (
   MEASURED_STATES.includes(replay.current);
 
 // What a calibration reads: replays of the station's first run of a task
-// alone, and success only on those people accepted as they left the work.
+// alone, success on those people accepted as they left the work, and failure
+// on those people sent back or corrected.
 export interface CalibrationOriginals {
   readonly firstRuns: ReadonlySet<string>;
   readonly uncorrected: ReadonlySet<string>;
+  readonly sentBack: ReadonlySet<string>;
 }
 
 // The first runs whose own change is the one people accepted at the station,
@@ -87,37 +139,89 @@ export const calibrationOriginalsOf = (
   acceptedRunOf: ReadonlyMap<string, RunId>,
   corrected: ReadonlySet<string>,
   firstRuns: ReadonlySet<string>,
-): CalibrationOriginals => ({
-  firstRuns,
-  uncorrected: new Set(
-    originals
-      .filter(
-        (each) =>
-          firstRuns.has(each.value) &&
-          acceptedRunOf.get(each.value)?.equals(each) === true &&
-          !corrected.has(each.value),
-      )
-      .map((each) => each.value),
-  ),
-});
+): CalibrationOriginals => {
+  const known = originals.filter(
+    (each) => firstRuns.has(each.value) && acceptedRunOf.has(each.value),
+  );
+  const isUncorrected = (each: RunId): boolean =>
+    acceptedRunOf.get(each.value)?.equals(each) === true &&
+    !corrected.has(each.value);
 
-// A run people accepted only after correcting it was judged against the
-// corrected change, which its replay cannot see: success counts only replays
-// of `uncorrected` originals. Discordance counts every first run.
-const uncorrectedAmong = (
+  return {
+    firstRuns,
+    uncorrected: new Set(known.filter(isUncorrected).map((each) => each.value)),
+    // People accepted a later round, or corrected this one.
+    sentBack: new Set(
+      known.filter((each) => !isUncorrected(each)).map((each) => each.value),
+    ),
+  };
+};
+
+// A set balances first runs by the side of a calibration they read on, so a
+// station that sends most back still holds the few it accepted, and the
+// other way round.
+export const calibrationOutcomesOf = (
+  outcomes: ReadonlyMap<string, OriginalOutcome>,
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+): ReadonlyMap<string, OriginalOutcome> =>
+  new Map([
+    ...outcomes,
+    ...[...uncorrected].map((run) => [run, 'accepted'] as const),
+    ...[...sentBack].map((run) => [run, 'sent-back'] as const),
+  ]);
+
+// A replay cannot see a correction, so it should succeed on an `uncorrected`
+// original and fail on a `sentBack` one. Discordance counts every first run.
+const scoredAmong = (
   replay: ReplayOutcome,
-  uncorrected: ReadonlySet<string>,
+  originals: ReadonlySet<string>,
 ): readonly EntryOutcome[] =>
   replay.entries.filter(
-    (each) => scored(each) && uncorrected.has(each.original.value),
+    (each) => scored(each) && originals.has(each.original.value),
   );
+
+const tasksOf = (entries: readonly EntryOutcome[]): number =>
+  new Set(entries.map((each) => each.taskId.value)).size;
+
+const succeededOf = (entries: readonly EntryOutcome[]): number =>
+  entries.filter((each) => each.succeeded === true).length;
+
+const missedClaimsOf = (
+  judged: readonly EntryOutcome[],
+  verdictAt: (position: number) => JudgeVerdict | null,
+): readonly ClaimMiss[] => {
+  const failed = new Map<string, number>();
+
+  for (const entry of judged.filter((each) => each.succeeded === false)) {
+    const verdict = verdictAt(entry.position);
+    const missed = new Set(
+      verdict?.claims.filter(
+        (_, at) =>
+          !verdict.claimResults[at] && !verdict.inapplicable.includes(at),
+      ),
+    );
+
+    for (const claim of missed) {
+      failed.set(claim, (failed.get(claim) ?? 0) + 1);
+    }
+  }
+
+  return [...failed]
+    .map(([claim, count]) => ({ claim, failed: count }))
+    .sort((one, other) => other.failed - one.failed)
+    .slice(0, MOST_MISSED_CLAIMS);
+};
 
 export const calibrationFiguresOf = (
   replay: ReplayOutcome,
-  { firstRuns, uncorrected }: CalibrationOriginals,
+  { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
+  verdictAt: (position: number) => JudgeVerdict | null = () => null,
 ): CalibrationFigures => {
-  const judged = uncorrectedAmong(replay, uncorrected);
-  const succeeded = judged.filter((each) => each.succeeded === true).length;
+  const judged = scoredAmong(replay, uncorrected);
+  const sentBackJudged = scoredAmong(replay, sentBack);
   const pairs = [
     ...repeatsByOriginal(
       replay.entries.filter((each) => firstRuns.has(each.original.value)),
@@ -134,10 +238,14 @@ export const calibrationFiguresOf = (
 
   return figuresOf({
     runs: judged.length,
-    succeeded,
-    uncorrectedTasks: new Set(judged.map((each) => each.taskId.value)).size,
+    succeeded: succeededOf(judged),
+    uncorrectedTasks: tasksOf(judged),
     pairedTasks: pairs.length,
     discordantTasks: pairs.filter(Boolean).length,
+    sentBackRuns: sentBackJudged.length,
+    sentBackSucceeded: succeededOf(sentBackJudged),
+    sentBackTasks: tasksOf(sentBackJudged),
+    missedClaims: missedClaimsOf(judged, verdictAt),
   });
 };
 
@@ -145,31 +253,60 @@ export const calibrationPassRuleOf = (
   replay: ReplayOutcome,
   { uncorrected }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null,
-): PassRule | null =>
-  passRuleOf(uncorrectedAmong(replay, uncorrected), verdictAt);
+): PassRule | null => passRuleOf(scoredAmong(replay, uncorrected), verdictAt);
 
 export const isEnoughToCalibrate = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
 ): boolean => figures.pairedTasks >= standard.minTasks;
 
-// Enough tasks people accepted without a correction to read success on.
-export const readsSuccess = (
-  figures: Pick<CalibrationFigures, 'uncorrectedTasks'>,
-  standard: CalibrationStandard,
-): boolean => figures.uncorrectedTasks >= standard.minTasks;
+export interface SideTasks {
+  readonly uncorrectedTasks: number;
+  readonly sentBackTasks: number;
+}
+
+// The sides with enough tasks to read, once both together reach the minimum: a
+// reading decides on these, and says so when one is left out.
+export const sidesReadOf = (
+  tasks: SideTasks,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): readonly CalibrationSide[] =>
+  tasks.uncorrectedTasks + tasks.sentBackTasks < standard.minTasks
+    ? []
+    : [
+        ...(tasks.uncorrectedTasks >= standard.minSideTasks
+          ? ['accepted' as const]
+          : []),
+        ...(tasks.sentBackTasks >= standard.minSideTasks
+          ? ['sent-back' as const]
+          : []),
+      ];
+
+export const readsEitherSide = (
+  tasks: SideTasks,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): boolean => sidesReadOf(tasks, standard).length > 0;
 
 export const calibrationShortfallsOf = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
-): readonly CalibrationShortfall[] => [
-  ...(readsSuccess(figures, standard) &&
-  figures.success !== null &&
-  figures.success < standard.minSuccess
-    ? ['success' as const]
-    : []),
-  ...(figures.discordance !== null &&
-  figures.discordance > standard.maxDiscordance
-    ? ['discordance' as const]
-    : []),
-];
+): readonly CalibrationShortfall[] => {
+  const sides = sidesReadOf(figures, standard);
+
+  return [
+    ...(sides.includes('accepted') &&
+    figures.success !== null &&
+    figures.success < standard.minSuccess
+      ? ['success' as const]
+      : []),
+    ...(sides.includes('sent-back') &&
+    figures.sentBackSuccess !== null &&
+    figures.sentBackSuccess > standard.maxSentBackSuccess
+      ? ['sent-back' as const]
+      : []),
+    ...(figures.discordance !== null &&
+    figures.discordance > standard.maxDiscordance
+      ? ['discordance' as const]
+      : []),
+  ];
+};

@@ -6,6 +6,7 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import { successAtThresholdOf } from '@replays/domain/services/accepted-pass-rule';
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
+import { sidesReadOf } from '@replays/domain/services/replay-calibration';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -22,6 +23,7 @@ const calibrationView = (
     setId: set.id.value,
     status: status.kind,
     shortfalls: status.kind === 'off-live' ? status.shortfalls : [],
+    sidesRead: calibration ? sidesReadOf(calibration.figures, standard) : [],
     reading: calibration && {
       replayId: calibration.replayId.value,
       fingerprint: calibration.fingerprint.value,
@@ -39,8 +41,10 @@ const calibrationView = (
     measuringReplayId: status.measuring?.value ?? null,
     refuses: standard.refuses,
     minSuccess: standard.minSuccess,
+    maxSentBackSuccess: standard.maxSentBackSuccess,
     maxDiscordance: standard.maxDiscordance,
     minTasks: standard.minTasks,
+    minSideTasks: standard.minSideTasks,
   };
 };
 

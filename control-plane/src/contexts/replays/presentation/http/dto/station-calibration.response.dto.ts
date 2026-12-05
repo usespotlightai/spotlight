@@ -10,8 +10,27 @@ import {
 } from '@replays/domain/services/calibration-status';
 import {
   CALIBRATION_SHORTFALLS,
+  CALIBRATION_SIDES,
   type CalibrationShortfall,
+  type CalibrationSide,
+  type ClaimMiss,
 } from '@replays/domain/services/replay-calibration';
+
+export class CalibrationClaimMissResponseDto {
+  @ApiProperty({ description: 'A claim of the judge, as worded' })
+  readonly claim: string;
+
+  @ApiProperty({
+    description:
+      'Replays of first runs people accepted as they were that failed it',
+  })
+  readonly failed: number;
+
+  constructor(miss: ClaimMiss) {
+    this.claim = miss.claim;
+    this.failed = miss.failed;
+  }
+}
 
 export class CalibrationPassRuleResponseDto {
   @ApiProperty({ description: 'Claims the judge checks on each run' })
@@ -105,9 +124,40 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
-      'Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them',
+      'Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minSideTasks of them',
   })
   readonly uncorrectedTasks: number;
+
+  @ApiProperty({
+    description:
+      'Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed',
+  })
+  readonly sentBackRuns: number;
+
+  @ApiProperty({ description: 'Of those, the ones that succeeded' })
+  readonly sentBackSucceeded: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    example: 0.2,
+    description:
+      'sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0',
+  })
+  readonly sentBackSuccess: number | null;
+
+  @ApiProperty({
+    description:
+      'Tasks scored whose replayed first run people sent back or corrected. That side is read once there are minSideTasks of them',
+  })
+  readonly sentBackTasks: number;
+
+  @ApiProperty({
+    type: [CalibrationClaimMissResponseDto],
+    description:
+      'The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team',
+  })
+  readonly missedClaims: readonly CalibrationClaimMissResponseDto[];
 
   @ApiProperty({
     description: 'Tasks scored in two repeats of the same config: the A/A',
@@ -144,6 +194,13 @@ export class CalibrationReadingResponseDto {
     this.succeeded = reading.succeeded;
     this.success = reading.success;
     this.uncorrectedTasks = reading.uncorrectedTasks;
+    this.sentBackRuns = reading.sentBackRuns;
+    this.sentBackSucceeded = reading.sentBackSucceeded;
+    this.sentBackSuccess = reading.sentBackSuccess;
+    this.sentBackTasks = reading.sentBackTasks;
+    this.missedClaims = reading.missedClaims.map(
+      (each) => new CalibrationClaimMissResponseDto(each),
+    );
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;
@@ -162,7 +219,7 @@ export class StationCalibrationResponseDto {
   @ApiProperty({
     enum: CALIBRATION_STATUSES,
     description:
-      'missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores',
+      'missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores',
   })
   readonly status: CalibrationStatus['kind'];
 
@@ -172,6 +229,14 @@ export class StationCalibrationResponseDto {
     description: 'What falls short when off-live',
   })
   readonly shortfalls: readonly CalibrationShortfall[];
+
+  @ApiProperty({
+    enum: CALIBRATION_SIDES,
+    isArray: true,
+    description:
+      'The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks',
+  })
+  readonly sidesRead: readonly CalibrationSide[];
 
   @ApiProperty({
     nullable: true,
@@ -198,24 +263,33 @@ export class StationCalibrationResponseDto {
   @ApiProperty({ example: 0.7 })
   readonly minSuccess: number;
 
+  @ApiProperty({ example: 0.3 })
+  readonly maxSentBackSuccess: number;
+
   @ApiProperty({ example: 0.2 })
   readonly maxDiscordance: number;
 
   @ApiProperty({ example: 10 })
   readonly minTasks: number;
 
+  @ApiProperty({ example: 5 })
+  readonly minSideTasks: number;
+
   constructor(calibration: StationCalibrationDto) {
     this.stationId = calibration.stationId;
     this.setId = calibration.setId;
     this.status = calibration.status;
     this.shortfalls = calibration.shortfalls;
+    this.sidesRead = calibration.sidesRead;
     this.reading =
       calibration.reading &&
       new CalibrationReadingResponseDto(calibration.reading);
     this.measuringReplayId = calibration.measuringReplayId;
     this.refuses = calibration.refuses;
     this.minSuccess = calibration.minSuccess;
+    this.maxSentBackSuccess = calibration.maxSentBackSuccess;
     this.maxDiscordance = calibration.maxDiscordance;
     this.minTasks = calibration.minTasks;
+    this.minSideTasks = calibration.minSideTasks;
   }
 }
