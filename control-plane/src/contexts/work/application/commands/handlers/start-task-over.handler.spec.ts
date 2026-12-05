@@ -114,6 +114,7 @@ const tasks = (found: Task | null) =>
     blockersAmong: vi.fn(async () => []),
     onBranch: vi.fn(async () => null),
     waitingOnPullRequestsOpenedBefore: vi.fn(async () => []),
+    pushedWithoutPullRequestBetween: vi.fn(async () => []),
   }) satisfies TaskRepository;
 
 const lines = {

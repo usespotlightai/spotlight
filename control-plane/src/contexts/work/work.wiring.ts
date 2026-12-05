@@ -1439,6 +1439,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TASK_REPOSITORY,
       LINE_MAPS,
       PULL_REQUEST_RECONCILIATION,
+      TRANSACTION,
       CLOCK,
       LOGGER,
     ],
@@ -1446,6 +1447,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tasks: TaskRepository,
       lines: LineMapsPort,
       reconciliation: PullRequestReconciliationPort,
+      transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
     ) =>
@@ -1453,6 +1455,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         tasks,
         lines,
         reconciliation,
+        transaction,
         clock,
         logger,
       ),

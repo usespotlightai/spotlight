@@ -165,7 +165,8 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
     const applied = await new ReconcileTaskPullRequests(
       tasks,
       partial<LineMapsPort>({ findByStation: async () => line }),
-      { reconcile },
+      { reconcile, newestFromBranch: vi.fn(async () => null) },
+      { inTransaction: async (work) => work() },
       partial<ClockPort>({ now: () => NOW }),
       silent,
     ).reconcile();
@@ -174,5 +175,90 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
     expect(reconcile).toHaveBeenCalledTimes(2);
     expect(reconcile).toHaveBeenCalledWith(line.workspaceId, waiting);
     expect(reconcile).toHaveBeenCalledWith(line.workspaceId, finished);
+  });
+
+  it('finds the tasks that pushed their branch in the window, know no pull request, have no run and are not completed', async () => {
+    const SINCE = new Date('2026-11-28T23:15:00.000Z');
+    const pushedAt = async (at: Date, task: Task) => {
+      await tasks.add(task);
+      await database.db.insert(schema.taskPushedHead).values({
+        workspaceId: line.workspaceId.value,
+        taskId: task.id.value,
+        repository: 'acme/api',
+        commit: 'c'.repeat(40),
+        pushedAt: at,
+        holdsOthersCommits: false,
+      });
+
+      return task.id.value;
+    };
+    const implementation = line.stationKeyed(StationKey.of('implementation'));
+
+    if (!implementation) {
+      throw new Error('the delivery line has no implementation station');
+    }
+
+    const fresh = (title: string) =>
+      Task.add({
+        line,
+        at: implementation.id,
+        title: TaskTitle.of(title),
+        rank: TaskRank.of('i'),
+        createdBy: owner,
+        now: LONG_AGO,
+        newId: () => randomUUID(),
+      });
+    const run = RunId.of(randomUUID());
+
+    const pushed = await pushedAt(LONG_AGO, fresh('Pushed a while ago'));
+    // Three hours before the tick: asked in the first ten minutes of the hour.
+    const hourly = await pushedAt(
+      new Date('2026-11-30T20:00:00.000Z'),
+      fresh('Pushed hours ago'),
+    );
+    await pushedAt(
+      new Date('2026-11-30T20:30:00.000Z'),
+      fresh('Pushed hours ago, not due'),
+    );
+    await pushedAt(JUST_NOW, fresh('Pushed just now'));
+    await pushedAt(
+      new Date(SINCE.getTime() - 1),
+      fresh('Pushed before the window'),
+    );
+    await pushedAt(LONG_AGO, fresh('Still running').assignRun(run, line));
+    await pushedAt(
+      LONG_AGO,
+      fresh('Completed').moveTo(
+        line,
+        line.completed.id,
+        TaskRank.of('i'),
+        {
+          line: null,
+          body: TaskNoteBody.of('Done by hand.'),
+          at: LONG_AGO,
+          voice: Voice.station(run),
+        },
+        { mover: owner },
+      ),
+    );
+    const withPr = fresh('Knows its pull request');
+    await pushedAt(LONG_AGO, withPr);
+    await database.db.insert(schema.taskPullRequest).values({
+      workspaceId: line.workspaceId.value,
+      taskId: withPr.id.value,
+      url: 'https://github.com/acme/api/pull/99',
+      openedAt: LONG_AGO,
+      closedAt: LONG_AGO,
+    });
+
+    const found = await tasks.pushedWithoutPullRequestBetween(
+      SINCE,
+      new Date('2026-11-30T23:05:00.000Z'),
+      100,
+    );
+
+    expect(found.map((each) => each.id.value).sort()).toEqual(
+      [pushed, hourly].sort(),
+    );
   });
 });

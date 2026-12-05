@@ -140,6 +140,8 @@ const setUp = (
         open: vi.fn(),
         edit: vi.fn(),
         statusOf: vi.fn(),
+        snapshotOf: vi.fn(),
+        newestFromBranch: vi.fn(),
         mergeabilityOf: vi.fn(),
         close: vi.fn(),
         merge: vi.fn(),

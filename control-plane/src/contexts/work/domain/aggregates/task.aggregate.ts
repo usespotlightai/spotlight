@@ -1354,6 +1354,15 @@ export class Task extends EventRecorder {
     });
   }
 
+  // A pull request from the task's branch that Spotlight found by asking GitHub is taken as its lost webhook would have reported it while open, so its close then reaches the task.
+  recordFoundBranchPullRequest(
+    url: PullRequestUrl,
+    at: Date,
+    line: LineMap,
+  ): Task {
+    return this.recordBranchPullRequest({ url, open: true }, at, line);
+  }
+
   private ownedPullRequest(url: PullRequestUrl, at: Date, line: LineMap): Task {
     if (
       this.ownsPullRequest(url) ||
@@ -1454,6 +1463,30 @@ export class Task extends EventRecorder {
     return this.ownedPullRequests
       .filter((each) => each.open && each.openedAt.getTime() < before.getTime())
       .map((each) => each.url);
+  }
+
+  // The repositories the task pushed its branch to in the window, while it knows no pull request of its own and waits with no run until it is completed. A pull request opened from the branch whose webhook never came leaves it waiting.
+  branchPushesAwaitingPullRequest(
+    window: { readonly since: Date; readonly before: Date },
+    line: LineMap,
+  ): readonly Repository[] {
+    if (
+      this.running ||
+      this.reviewing ||
+      this.ownedPullRequests.length > 0 ||
+      this.completedOn(line)
+    ) {
+      return [];
+    }
+
+    return this.pushedHeads
+      .filter(
+        (each) =>
+          each.pushedAt.getTime() >= window.since.getTime() &&
+          each.pushedAt.getTime() < window.before.getTime() &&
+          line.names(each.repository),
+      )
+      .map((each) => each.repository);
   }
 
   ownsPullRequest(url: PullRequestUrl): boolean {

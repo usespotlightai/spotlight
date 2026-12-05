@@ -45,6 +45,7 @@ import { UnreviewablePullRequestError } from '@work/domain/exceptions/unreviewab
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
@@ -57,6 +58,7 @@ import {
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
+import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
@@ -3698,5 +3700,92 @@ describe('the pull requests a task waits on', () => {
       .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
 
     expect(closed.pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
+  });
+});
+
+describe('the branch pushes a task waits on a pull request for', () => {
+  const WIDGETS = Repository.of('acme/widgets');
+  const URL_7 = PullRequestUrl.of('https://github.com/acme/widgets/pull/7');
+  const SINCE = new Date(NOW.getTime() - 60 * 60_000);
+  const BEFORE = new Date(NOW.getTime() + 15 * 60_000);
+  const ON_WIDGETS = lineMapOf({
+    id: LINE.id,
+    workspaceId: LINE.workspaceId,
+    teamId: LINE.teamId,
+    key: LINE.key,
+    name: LINE.name,
+    stations: LINE.stations,
+    repositories: [repositoryOf(WIDGETS)],
+  });
+  const pushed = (task: Task, at = NOW) =>
+    Task.rehydrate({
+      ...task,
+      pushedHeads: [
+        PushedHead.of(WIDGETS, CommitSha.of('a'.repeat(40)), at, false),
+      ],
+    });
+
+  it('names a repository the branch was pushed to in the window, with no pull request known and no run', () => {
+    expect(
+      pushed(added()).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        ON_WIDGETS,
+      ),
+    ).toEqual([WIDGETS]);
+    expect(
+      pushed(
+        added(),
+        new Date(SINCE.getTime() - 1),
+      ).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        ON_WIDGETS,
+      ),
+    ).toEqual([]);
+    expect(
+      pushed(added()).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        LINE,
+      ),
+    ).toEqual([]);
+  });
+
+  it('names none while a run works the task, once it knows a pull request, or once it is completed', () => {
+    const window = { since: SINCE, before: BEFORE };
+
+    expect(
+      pushed(added().assignRun(RUN, LINE)).branchPushesAwaitingPullRequest(
+        window,
+        ON_WIDGETS,
+      ),
+    ).toEqual([]);
+    expect(
+      pushed(added())
+        .recordFoundBranchPullRequest(URL_7, NOW, ON_WIDGETS)
+        .branchPushesAwaitingPullRequest(window, ON_WIDGETS),
+    ).toEqual([]);
+    expect(
+      pushed(
+        added().moveTo(
+          LINE,
+          StationId.of('completed_1'),
+          TaskRank.of('m'),
+          newNote,
+          { mover: UserId.of('user_2') },
+        ),
+      ).branchPushesAwaitingPullRequest(window, ON_WIDGETS),
+    ).toEqual([]);
+  });
+
+  it('takes a pull request found on its branch as open, once, even when GitHub has closed it since', () => {
+    const took = pushed(added()).recordFoundBranchPullRequest(
+      URL_7,
+      NOW,
+      ON_WIDGETS,
+    );
+
+    expect(took.openPullRequests).toEqual([URL_7]);
+    expect(took.recordFoundBranchPullRequest(URL_7, NOW, ON_WIDGETS)).toBe(
+      took,
+    );
   });
 });

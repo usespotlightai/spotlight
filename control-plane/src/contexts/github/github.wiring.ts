@@ -128,6 +128,7 @@ import { Leadership } from '@platform/redis/leadership';
 import {
   CLOCK,
   type ClockPort,
+  WALL_CLOCK,
 } from '@shared-kernel/application/ports/clock.port';
 import {
   LOGGER,
@@ -189,14 +190,21 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: PULL_REQUEST_RECONCILIATION,
-    inject: [DrizzlePullRequests, PULL_REQUESTS, TRANSACTION, LOGGER],
+    inject: [DrizzlePullRequests, PULL_REQUESTS, TRANSACTION, CLOCK, LOGGER],
     useFactory: (
       pullRequests: DrizzlePullRequests,
       github: PullRequestPort,
       transaction: TransactionPort,
+      clock: ClockPort,
       logger: LoggerPort,
     ) =>
-      new PullRequestReconciliation(pullRequests, github, transaction, logger),
+      new PullRequestReconciliation(
+        pullRequests,
+        github,
+        transaction,
+        clock,
+        logger,
+      ),
   },
 
   {
@@ -261,7 +269,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HookRedeliveries,
-    inject: [APP_HOOK_DELIVERIES, CLOCK, LOGGER, TELEMETRY],
+    inject: [APP_HOOK_DELIVERIES, WALL_CLOCK, LOGGER, TELEMETRY],
     useFactory: (
       deliveries: AppHookDeliveriesPort,
       clock: ClockPort,

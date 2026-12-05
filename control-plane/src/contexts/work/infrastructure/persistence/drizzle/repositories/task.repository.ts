@@ -94,16 +94,19 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
   lt,
   not,
+  notExists,
   notInArray,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 type Row = typeof task.$inferSelect;
 type NoteRow = typeof taskNote.$inferSelect;
@@ -385,6 +388,14 @@ const assembled = (
       pushed.get(each.id) ?? [],
     ),
   );
+
+// A branch is asked about on each tick for its first hour, then hourly for a day, then every six hours, so branches that never get a pull request do not spend the rate limit.
+const askedAboutNow = (pushedAt: AnyPgColumn, at: Date): SQL => {
+  const age = sql`(${at.toISOString()}::timestamptz - ${pushedAt})`;
+  const minutes = sql`floor(extract(epoch from ${age}) / 60)::int`;
+
+  return sql`(${age} < interval '50 minutes' or mod(${minutes}, case when ${age} < interval '1 day' then 60 else 360 end) < 10)`;
+};
 
 @Injectable()
 export class DrizzleTaskRepository implements TaskRepository {
@@ -1048,13 +1059,7 @@ export class DrizzleTaskRepository implements TaskRepository {
         and(
           isNull(task.currentRunId),
           // A task finished at the end of its line still waits on its pull request.
-          notInArray(
-            task.stationId,
-            this.context.db
-              .select({ id: workStation.stationId })
-              .from(workStation)
-              .where(eq(workStation.kind, 'completed')),
-          ),
+          notInArray(task.stationId, this.completedStations()),
           inArray(
             task.id,
             this.context.db
@@ -1074,6 +1079,53 @@ export class DrizzleTaskRepository implements TaskRepository {
       .limit(max);
 
     return this.whole(found);
+  }
+
+  async pushedWithoutPullRequestBetween(
+    since: Date,
+    before: Date,
+    max: number,
+  ): Promise<readonly Task[]> {
+    const found = await this.context.db
+      .select()
+      .from(task)
+      .where(
+        and(
+          isNull(task.currentRunId),
+          isNull(task.reviewedPullRequest),
+          notInArray(task.stationId, this.completedStations()),
+          inArray(
+            task.id,
+            this.context.db
+              .select({ id: taskPushedHead.taskId })
+              .from(taskPushedHead)
+              .where(
+                and(
+                  gte(taskPushedHead.pushedAt, since),
+                  lt(taskPushedHead.pushedAt, before),
+                  askedAboutNow(taskPushedHead.pushedAt, before),
+                ),
+              ),
+          ),
+          notExists(
+            this.context.db
+              .select({ one: sql`1` })
+              .from(taskPullRequest)
+              .where(eq(taskPullRequest.taskId, task.id)),
+          ),
+        ),
+      )
+      .orderBy(sql`random()`)
+      .limit(max);
+
+    return this.whole(found);
+  }
+
+  private completedStations() {
+    return this.context.db
+      .select({ id: workStation.stationId })
+      .from(workStation)
+      .where(eq(workStation.kind, 'completed'));
   }
 
   async awaitingConnection(
