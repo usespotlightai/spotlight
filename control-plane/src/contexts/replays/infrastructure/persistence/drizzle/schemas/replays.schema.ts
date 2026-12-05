@@ -312,6 +312,8 @@ export interface StoredPatternAim {
   readonly countsToolErrors?: boolean;
   // Absent on aims kept before a pattern of corrections could be searched for.
   readonly claim?: string | null;
+  // Absent on aims kept before DOP-59.
+  readonly quiet?: boolean;
   readonly reproduction: {
     readonly tasks: number;
     readonly shown: number;

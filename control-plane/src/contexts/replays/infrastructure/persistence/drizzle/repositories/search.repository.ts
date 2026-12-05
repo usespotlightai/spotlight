@@ -252,6 +252,7 @@ const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
     countsToolErrors: stored.countsToolErrors ?? false,
     unusedSkills: stored.unusedSkills ?? [],
     claim: stored.claim ?? null,
+    quiet: stored.quiet ?? false,
   });
 
 const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
@@ -270,6 +271,7 @@ const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
     countsToolErrors: aim.countsToolErrors,
     unusedSkills: [...aim.unusedSkills],
     claim: aim.claim,
+    quiet: aim.quiet,
   };
 
 const gateTaskOf = (stored: StoredGateTask): GateTask => ({

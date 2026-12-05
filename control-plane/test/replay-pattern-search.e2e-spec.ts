@@ -579,41 +579,183 @@ describe('a station search asked to fix a pattern', () => {
     });
   }, 300_000);
 
-  it('goes to a canary, not a wait it cannot fill, for a pattern that came too rarely', async () => {
-    await createSet(await twentyTasks());
+  // A pattern that came too rarely for new tasks to gate its fix in time: its seed classes it before a canary is chosen (DOP-59).
+  const quietlyAsked = async (
+    name: string,
+    patternTasks: readonly Original[],
+  ) => {
     await policyAt(searchedAt(), {
       iterations: 1,
       ceiling: 60,
       requestsPerDay: 20,
     });
 
-    const rare = asked(`rare-${randomUUID()}`, tenTasks.slice(0, 2));
+    const rare = asked(name, patternTasks);
 
     expect(
       await requests().request({
         ...rare,
         pattern: rare.pattern && {
           ...rare.pattern,
-          recent: { tasks: 2, days: 28 },
+          recent: { tasks: 7, days: 30 },
         },
       }),
     ).toEqual({ outcome: 'started' });
 
     const started = await activeSearchAt(searchedAt());
 
-    expect(started?.aim).toMatchObject({ proof: 'canary' });
-    expect(started?.gate).toBeNull();
+    if (!started) {
+      throw new Error('Spotlight started no search for the pattern');
+    }
 
-    await requests().withdraw({
-      workspaceId: team.workspaceId.value,
-      stationId: BUILD,
-      names: [rare.name],
-    });
-    await eventually(
-      async () => (await activeSearchAt(searchedAt())) === undefined,
-      WITHIN,
+    expect(started.aim).toMatchObject({ proof: 'replay', quiet: true });
+    expect(started.gate).toBeNull();
+    showing.seedCandidateId = started.seedCandidateId;
+    showing.live = new Set();
+
+    return started;
+  };
+
+  const proposedOnce = async (searchId: string) => {
+    await drained(() => ({ score: 3, cost: 0.1 }));
+
+    const agent = await leasedSearchRun(searchId, 1);
+    const block = await liveBlock();
+
+    await proposing(agent, {
+      name: 'call-bash',
+      hypothesis: 'Telling the agent the tool is Bash stops the failing call.',
+      station: { ...block, prompt: 'Build it. The shell tool is Bash.' },
+    }).expect(201);
+    await endedSearchRun(agent);
+    await eventually(async () => {
+      await app.get(AdvanceSearches).processDue();
+      await drained(() => ({ score: 3, cost: 0.1 }));
+      await judged();
+      return (await searchState(searchId)) === 'finished';
+    }, WITHIN);
+  };
+
+  // A station has one config pull request open at a time: a person closes the one a pick opened.
+  const pullRequestClosed = async () => {
+    await eventually(async () => {
+      await app.get(OpenConfigPullRequests).processDue();
+
+      return (
+        await db
+          .select({ state: schema.configPullRequest.state })
+          .from(schema.configPullRequest)
+          .where(eq(schema.configPullRequest.stationId, BUILD))
+      ).every((each) => each.state !== 'opening');
+    }, WITHIN);
+    await db
+      .update(schema.configPullRequest)
+      .set({ state: 'closed', open: false, closedBecause: 'by-person' })
+      .where(
+        and(
+          eq(schema.configPullRequest.stationId, BUILD),
+          eq(schema.configPullRequest.open, true),
+        ),
+      );
+  };
+
+  const seedReplaysOf = async (searchId: string, seedCandidateId: string) =>
+    db
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(
+        and(
+          eq(schema.replay.searchId, searchId),
+          eq(schema.replay.candidateId, seedCandidateId),
+        ),
+      );
+
+  it('classes a pattern that came too rarely to wait for by its seed first, and proves the fix of one on every task on the held-out tasks, with no canary (DOP-59)', async () => {
+    const twenty = await twentyTasks();
+
+    await createSet(twenty);
+
+    const started = await quietlyAsked(
+      `rare-${randomUUID()}`,
+      twenty.slice(0, 4),
     );
-  }, 120_000);
+    const heldOut = (await searchRow(started.id))?.split.heldOut ?? [];
+
+    expect(heldOut.length).toBeGreaterThanOrEqual(5);
+    expect(
+      heldOut.some((entry) =>
+        twenty.slice(0, 2).some((each) => each.taskId === entry.taskId),
+      ),
+    ).toBe(false);
+
+    // The plant is in the station prompt: the live config shows it on every run of every task.
+    showing.tasks = new Set(twenty.map((each) => each.taskId));
+    await proposedOnce(started.id);
+
+    const row = await searchRow(started.id);
+
+    expect(row?.aim).toMatchObject({ proof: 'replay', quiet: true });
+    expect(row?.aim?.reproduction?.shown).toBe(row?.aim?.reproduction?.scored);
+    expect(row?.aim?.reproduction?.otherShown).toBe(
+      row?.aim?.reproduction?.otherScored,
+    );
+    expect(row?.gate).toBeNull();
+    expect(
+      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+    ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
+    expect((await searchRow(started.id))?.pick).not.toHaveProperty('forCanary');
+    expect(
+      firstOf((await searchRow(started.id))?.pick?.proofs ?? [])?.pattern,
+    ).toMatchObject({
+      wins: heldOut.length,
+      losses: 0,
+      passes: true,
+      stationWide: true,
+    });
+    expect(
+      await seedReplaysOf(started.id, started.seedCandidateId),
+    ).toHaveLength(1);
+    await pullRequestClosed();
+  }, 300_000);
+
+  it('goes on as a change for a canary on the same seed when that seed finds a rare pattern hits runs at random (DOP-59)', async () => {
+    const twenty = await twentyTasks();
+
+    await createSet(twenty);
+
+    const patternTasks = twenty.slice(0, 4);
+    const started = await quietlyAsked(`rare-${randomUUID()}`, patternTasks);
+
+    showing.tasks = new Set();
+    await drained(() => ({ score: 3, cost: 0.1 }));
+    await eventually(async () => {
+      const aim = (await searchRow(started.id))?.aim;
+
+      return aim?.proof === 'canary' ? aim : null;
+    }, WITHIN);
+    await proposedOnce(started.id);
+
+    const row = await searchRow(started.id);
+
+    expect(row?.stopReason).not.toBe('not-replay-provable');
+    expect(row?.aim).toMatchObject({
+      proof: 'canary',
+      quiet: true,
+      reproduction: { shown: 0 },
+    });
+    expect(
+      await seedReplaysOf(started.id, started.seedCandidateId),
+    ).toHaveLength(1);
+    const seeded = await originalsOf(started.seedReplay.replayId);
+
+    expect(patternTasks.every((each) => seeded.includes(each.runId))).toBe(
+      true,
+    );
+    expect(
+      await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
+    ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
+    await pullRequestClosed();
+  }, 300_000);
 
   it('briefs the agent on the pattern once the seed reproduces it, waits without a slot for new failing tasks, and picks the candidate the sign test on them proves, showing the gates', async () => {
     const twenty = await twentyTasks();

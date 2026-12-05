@@ -8,9 +8,10 @@ import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 // Replay searches spend from the line's monthly search ceiling; a change proposed for a canary, and what the line's canaries cost over live, from its canary ceiling.
 export type SpendPool = 'search' | 'canary';
 
+// A quiet station's search its seed sent on to a canary spends as the replay search it started as.
 export const poolOf = (
-  aim: { readonly provesOnCanary: boolean } | null | undefined,
-): SpendPool => (aim?.provesOnCanary ? 'canary' : 'search');
+  aim: { readonly replaysPatternTasks: boolean } | null | undefined,
+): SpendPool => (aim && !aim.replaysPatternTasks ? 'canary' : 'search');
 
 // The share of the month's search ceiling that, once committed, warns the team.
 const NEARLY_SPENT = 0.8;

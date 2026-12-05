@@ -11,7 +11,10 @@ import type {
   PatternGate,
   SignTally,
 } from '@replays/domain/value-objects/candidate-proof';
-import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import {
+  LEAST_WIDE_TASKS,
+  type PatternAim,
+} from '@replays/domain/value-objects/pattern-aim.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // The tasks a tally counts: the pattern's own, or the gate tasks recorded after its evidence pack was frozen.
@@ -111,24 +114,57 @@ interface GatedTasks {
   readonly stationWide?: boolean;
 }
 
+// The held-out tasks gate (a) counts: every one for a station-wide pattern, the pattern's own for a task-bound one at a quiet station.
+const heldOutGateTasksOf = (
+  aim: PatternAim,
+  heldOut: readonly TaskId[],
+): readonly TaskId[] => {
+  const tasks = heldOut.filter(
+    (task, at, all) => all.findIndex((other) => other.equals(task)) === at,
+  );
+
+  if (aim.failureKind === 'station-wide') {
+    return tasks;
+  }
+
+  return aim.quiet && aim.failureKind === 'task-bound'
+    ? tasks.filter((task) => aim.isPatternTask(task))
+    : [];
+};
+
+// Whether so many held-out tasks could decide gate (a) for one candidate: by the sign test, or by the smaller bar should the live config show the pattern on every repeat.
+export const heldOutCouldGate = (input: {
+  readonly aim: PatternAim;
+  readonly heldOut: readonly TaskId[];
+  readonly repeats: number;
+}): boolean => {
+  const tasks = heldOutGateTasksOf(input.aim, input.heldOut).length;
+
+  return (
+    tasks > 0 &&
+    (signTestOf({ wins: tasks, losses: 0, ties: 0 }, 1).passes ||
+      (tasks >= LEAST_TASKS &&
+        everyRepeatChanceOf(tasks, input.repeats) <= alphaOf(1)))
+  );
+};
+
 /**
  * A station-wide pattern shows on every task, so gate (a) counts every
- * held-out task, which no proposer saw, and waits for no new ones. When the
- * sign test could not pass on so few and the live config showed the pattern
- * on every repeat of each, the smaller bar on all of them instead.
+ * held-out task, which no proposer saw, and waits for no new ones; at a quiet
+ * station, a task-bound one counts its held-out own tasks. When the sign test
+ * could not pass on so few and the live config showed the pattern on every
+ * repeat of each, the smaller bar on all of them instead.
  */
-export const stationWideGateOf = (input: {
+export const heldOutGateOf = (input: {
   readonly aim: PatternAim;
   readonly heldOut: readonly TaskId[];
   readonly seed: readonly SignalledRun[];
   readonly repeats: number;
   readonly candidates: number;
 }): GatedTasks | null => {
-  const tasks = input.heldOut.filter(
-    (task, at, all) => all.findIndex((other) => other.equals(task)) === at,
-  );
+  const tasks = heldOutGateTasksOf(input.aim, input.heldOut);
 
-  if (input.aim.failureKind !== 'station-wide' || tasks.length === 0) {
+  if (tasks.length === 0) {
     return null;
   }
 
@@ -143,7 +179,7 @@ export const stationWideGateOf = (input: {
   return {
     tasks: { isPatternTask: (task) => tasks.some((each) => each.equals(task)) },
     seed: input.seed,
-    stationWide: true,
+    ...(input.aim.failureKind === 'station-wide' ? { stationWide: true } : {}),
     ...(smaller
       ? {
           bar: {
@@ -239,23 +275,34 @@ export const spentGateTasksOf = (
   );
 };
 
-// A search that proves a pattern's fix by replay gates it on new tasks, so proposers may see every one of the pattern's own.
+// A search that proves a pattern's fix by replay gates it on new tasks, so proposers may see every one of the pattern's own; at a quiet station on the tasks it holds out.
 export const gatesOnNewTasks = (aim: PatternAim | null | undefined): boolean =>
-  aim !== null && aim !== undefined && !aim.provesOnCanary;
+  aim !== null && aim !== undefined && !aim.provesOnCanary && !aim.quiet;
 
-// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones.
+// The tasks a split holds out none of: all of the pattern's, when gate (a) waits for new ones; at a quiet station the first few the set holds, so the seed classes the pattern on tasks its gate does not count.
 export const gatedTasksOf = (
   aim: PatternAim | null | undefined,
-): readonly TaskId[] => (aim && gatesOnNewTasks(aim) ? aim.tasks : []);
+  entries: readonly { readonly taskId: TaskId }[],
+): readonly TaskId[] => {
+  if (!aim || aim.provesOnCanary) {
+    return [];
+  }
 
-// Decided before the search starts: a pattern that came too rarely to show on enough new tasks within the wait goes to a canary instead.
+  return aim.quiet
+    ? aim.tasks
+        .filter((task) => entries.some((each) => each.taskId.equals(task)))
+        .slice(0, LEAST_WIDE_TASKS)
+    : aim.tasks;
+};
+
+// Decided before the search starts: a pattern that came too rarely to show on enough new tasks within the wait is gated at a quiet station, on held-out tasks once its seed classed it, else by a canary.
 export const provenAimOf = (
   aim: PatternAim,
   gate: { readonly needed: number; readonly waitDays: number },
 ): PatternAim =>
   gatesOnNewTasks(aim) &&
   (aim.tasksExpectedIn(gate.waitDays) ?? Number.POSITIVE_INFINITY) < gate.needed
-    ? aim.forCanary()
+    ? aim.atQuietStation()
     : aim;
 
 // Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet. On the smaller bar, a task the candidate showed the pattern on decides.

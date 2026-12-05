@@ -93,6 +93,13 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
+// Why a pattern search could not take the pattern's tasks in, or pay for replaying them.
+const SET_REFUSALS: ReadonlySet<StationChangeRefusal> = new Set([
+  'replay-set-in-use',
+  'pattern-tasks-unreplayable',
+  'pattern-unaffordable',
+]);
+
 interface ReadinessAsk {
   readonly set: ReplaySet;
   readonly schedule: StationSearchSchedule;
@@ -273,12 +280,22 @@ export class StationChangeTests {
     }
 
     const asked = 'ask' in opening ? (request.pattern ?? null) : null;
-    const aim =
+    const proven =
       asked &&
       provenAimOf(asked, {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
       });
+    let aim =
+      proven?.quiet === true
+        ? await this.quietAimOf(proven, {
+            set,
+            schedule,
+            policy,
+            live,
+            request,
+          })
+        : proven;
     const pool = poolOf(aim);
     const room = await this.roomOf(request.lineId, policy, pool);
     const refusal = requestRefusalOf({
@@ -346,9 +363,34 @@ export class StationChangeTests {
     }
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
-    const checked = await readyFor(
-      await this.refreshed(set.id, aim && !aim.provesOnCanary ? aim.tasks : []),
+    const refresh = await this.refreshed(
+      set.id,
+      aim && !aim.provesOnCanary ? aim.tasks : [],
     );
+    let checked = await readyFor(refresh);
+
+    // A quiet station's pattern whose tasks the set could not take in or pay for is proposed for a canary, as before its seed could class it.
+    if (
+      'outcome' in checked &&
+      checked.outcome.outcome === 'refused' &&
+      SET_REFUSALS.has(checked.outcome.code) &&
+      aim?.quiet === true &&
+      !aim.provesOnCanary
+    ) {
+      const canary = aim.forCanary();
+      const canaryRoom = await this.roomOf(
+        request.lineId,
+        policy,
+        poolOf(canary),
+      );
+
+      if (!canaryRoom.fits) {
+        return this.refused('monthly-ceiling', { month: canaryRoom.month });
+      }
+
+      aim = canary;
+      checked = await readyFor(refresh);
+    }
 
     if ('outcome' in checked) {
       return checked.outcome;
@@ -803,6 +845,33 @@ export class StationChangeTests {
         sizedFrom: pool === 'search' ? ceilings.sizedFrom : null,
       },
     };
+  }
+
+  // At a quiet station the seed first classes the pattern, as a replay search would; where none could start, a change is proposed for a canary as before.
+  private async quietAimOf(
+    quiet: PatternAim,
+    input: Omit<ReadinessAsk, 'aim'>,
+  ): Promise<PatternAim> {
+    const room = await this.roomOf(
+      input.request.lineId,
+      input.policy,
+      'search',
+    );
+    const opens =
+      room.fits &&
+      input.schedule.takesRequestOn(
+        this.clock.now(),
+        input.policy.requestsPerDay,
+      ) &&
+      'ready' in
+        (await this.readyFor({
+          ...input,
+          aim: quiet,
+          refresh: { kind: 'before' },
+          month: room.month,
+        }));
+
+    return opens ? quiet : quiet.forCanary();
   }
 
   private limitOf(perDay: number, resetsAt: Date): RefusalDetail {
