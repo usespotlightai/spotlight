@@ -284,7 +284,6 @@ export class GroupCorrections implements PendingJobsPort {
         throw new TaskGroupingVersionConflictError();
       }
 
-      // Holds the line's patterns, so groupings of its tasks fold twins one at a time.
       await this.patterns.ofLineLocked(grouping.lineId);
       const absorbedInto = await this.absorbedSameMistakes(
         grouping.lineId,
@@ -395,7 +394,6 @@ export class GroupCorrections implements PendingJobsPort {
     return absorbedInto;
   }
 
-  // Sessions ordered side by side cannot see each other's patterns, so the same words may land in several.
   private async foldedTwins(
     lineId: LineId,
     now: Date,
@@ -404,6 +402,11 @@ export class GroupCorrections implements PendingJobsPort {
     const known = (await this.patterns.ofLine(lineId)).filter(
       (each) => each.source === 'corrections',
     );
+
+    if (!known.some((each) => each.absorbable)) {
+      return;
+    }
+
     const ids = known.flatMap((each) =>
       each.members.map((member) => member.correctionId),
     );

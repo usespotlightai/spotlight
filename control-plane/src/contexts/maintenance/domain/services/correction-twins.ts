@@ -1,7 +1,6 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { patternAbsorptionOf } from '@maintenance/domain/services/pattern-absorption';
 
-// Fewer words than this say too little ("nit", "same here") to name one mistake by their words alone.
 const MIN_TWIN_WORDS = 6;
 
 export interface TwinFold {
@@ -9,7 +8,6 @@ export interface TwinFold {
   readonly into: string;
 }
 
-// The words of a correction with case and punctuation left out, or null when too short to compare.
 export const twinTextOf = (text: string | null): string | null => {
   if (text === null) {
     return null;
@@ -38,8 +36,6 @@ const onlyOneOf = (keys: ReadonlySet<string>, other: ReadonlySet<string>) => {
   return left.length === 1 ? left[0] : null;
 };
 
-// Patterns of corrections that say the same thing in the same words, folded into one: the oldest, unless absorption keeps another.
-// Two such corrections pair up only when each names exactly one pattern the other does not.
 export const twinFoldsOf = (
   patterns: readonly Pattern[],
   texts: ReadonlyMap<string, string | null>,

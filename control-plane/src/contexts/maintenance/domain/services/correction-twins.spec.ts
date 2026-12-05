@@ -122,6 +122,23 @@ describe('folding patterns the same words were sorted into', () => {
     ).toEqual([]);
   });
 
+  it('folds nothing when one twin names a second mistake besides the pattern both share', () => {
+    const texts = new Map([
+      ['c1', TEST_ASK],
+      ['c2', TEST_ASK],
+    ]);
+
+    expect(
+      twinFoldsOf(
+        [
+          watching('change-without-test', ['c1', 1], ['c2', 2]),
+          watching('branch-conflicts', ['c2', 2]),
+        ],
+        texts,
+      ),
+    ).toEqual([]);
+  });
+
   it('keeps apart twins when one names two mistakes the other does not', () => {
     const texts = new Map([
       ['c1', TEST_ASK],
