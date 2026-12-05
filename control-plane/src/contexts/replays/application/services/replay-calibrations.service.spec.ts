@@ -115,6 +115,29 @@ describe('ReplayCalibrations', () => {
     });
   });
 
+  it('reads neither figure on a later round of a task at the station, which an old replay of the set still holds (DOP-60)', async () => {
+    suppliers.insights.laterRuns.set('original_0', 2);
+    suppliers.insights.laterRuns.set('original_1', 4);
+    await ended('replay_live', ['original_0', 'original_1']);
+
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const folded = await calibrations.statusOf(SET);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const [kept] = memory.calibrations.values();
+    const figures = {
+      runs: 20,
+      succeeded: 20,
+      uncorrectedTasks: 10,
+      pairedTasks: 10,
+      discordantTasks: 0,
+    };
+
+    expect(kept.figures).toMatchObject(figures);
+    expect(folded).toMatchObject({ calibration: { figures } });
+  });
+
   it('reads too few rather than off live when too few tasks were accepted without a correction (DOP-56)', async () => {
     for (const each of [0, 1, 2]) {
       suppliers.corrections.corrected.add(`original_${each}`);

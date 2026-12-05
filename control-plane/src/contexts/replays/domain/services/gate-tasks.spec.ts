@@ -58,6 +58,11 @@ describe('the new tasks a waiting pattern search may gate on', () => {
         live('task_stuck', 6, { unreplayable: true }),
         live(null, 6),
       ],
+      firstRuns: new Set([
+        'run_task_new_5',
+        'run_task_new_3',
+        'run_task_other_4',
+      ]),
       spent: [TaskId.of('task_spent')],
     });
 
@@ -65,6 +70,22 @@ describe('the new tasks a waiting pattern search may gate on', () => {
       ['task_new', 'run_task_new_5'],
       ['task_other', 'run_task_other_4'],
     ]);
+  });
+
+  it('take the station’s first run of a task, not the send-back or rebase round after it (DOP-60)', () => {
+    const found = newGateTasksOf({
+      search: waiting(),
+      runs: [
+        live('task_new', 5),
+        live('task_new', 3),
+        live('task_new', 1),
+        live('task_retried', 2),
+      ],
+      firstRuns: new Set(['run_task_new_1']),
+      spent: [],
+    });
+
+    expect(found.map((each) => each.runId.value)).toEqual(['run_task_new_1']);
   });
 
   it('leave out the tasks the gate holds already, and are none before it is frozen', () => {
@@ -78,6 +99,7 @@ describe('the new tasks a waiting pattern search may gate on', () => {
       newGateTasksOf({
         search: waiting(gate),
         runs: [live('task_new', 5)],
+        firstRuns: new Set(['run_task_new_5']),
         spent: [],
       }),
     ).toEqual([]);
@@ -85,6 +107,7 @@ describe('the new tasks a waiting pattern search may gate on', () => {
       newGateTasksOf({
         search: waiting(SearchGate.of({ needed: 6, waitDays: 21 })),
         runs: [live('task_new', 5)],
+        firstRuns: new Set(['run_task_new_5']),
         spent: [],
       }),
     ).toEqual([]);

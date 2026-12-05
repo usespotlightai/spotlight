@@ -4,8 +4,10 @@ import type { INestApplication } from '@nestjs/common';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -20,7 +22,7 @@ import { decidedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
-import { keptSet } from './support/kept-sets';
+import { keptSet, runEnded } from './support/kept-sets';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
 import { insertStations } from './support/stations';
@@ -28,6 +30,7 @@ import { createTeam } from './support/team';
 
 const DELIVERY = randomUUID();
 const BUILD = randomUUID();
+const REBUILD = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -40,8 +43,8 @@ const taskOf = new Map<string, string>();
 
 const http = () => served(app);
 
-const calibrationPath = () =>
-  `/api/teams/${team.teamId.value}/stations/${BUILD}/calibration`;
+const calibrationPath = (stationId = BUILD) =>
+  `/api/teams/${team.teamId.value}/stations/${stationId}/calibration`;
 
 const bearing = (token: string) => ({
   get: (path: string) =>
@@ -54,7 +57,7 @@ const bearing = (token: string) => ({
       .send({}),
 });
 
-const aTask = async (): Promise<string> => {
+const aTask = async (stationId = BUILD): Promise<string> => {
   const taskId = randomUUID();
   const at = new Date();
 
@@ -63,10 +66,10 @@ const aTask = async (): Promise<string> => {
     branch: `feat/test-${taskId}`,
     openedFrom: 'person',
     workspaceId: team.workspaceId.value,
-    stationId: BUILD,
+    stationId,
     title: `Drain queue ${taskId.slice(0, 4)}`,
     description: 'It stalls on restart.',
-    originStationId: BUILD,
+    originStationId: stationId,
     createdById: team.owner.value,
     assigneeId: team.owner.value,
     finishedAt: at,
@@ -76,10 +79,12 @@ const aTask = async (): Promise<string> => {
   return taskId;
 };
 
+// `runNumber` above 1 is a later round at the station: a send-back, rebase or retry.
 const aRun = async (
   taskId: string,
   accepted: boolean,
   at = new Date(),
+  { stationId = BUILD, runNumber = 1 } = {},
 ): Promise<string> => {
   const runId = randomUUID();
   const archiveId = randomUUID();
@@ -116,9 +121,9 @@ const aRun = async (
       runId,
       workspaceId: team.workspaceId.value,
       taskId,
-      stationId: BUILD,
+      stationId,
       briefedTask: BriefedTask.of({
-        stationId: StationId.of(BUILD),
+        stationId: StationId.of(stationId),
         title: 'Drain the queue',
         description: 'It stalls on restart.',
         reviewing: null,
@@ -149,12 +154,13 @@ const aRun = async (
       workspaceId: team.workspaceId,
       teamId: team.teamId,
       lineId: DELIVERY,
-      stationId: BUILD,
+      stationId,
       taskId,
       runId,
     },
     accepted ? 'accepted' : 'sent-back',
     at,
+    runNumber,
   );
 
   return runId;
@@ -322,12 +328,25 @@ beforeAll(async () => {
       diffs: true,
     },
     {
+      id: REBUILD,
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'rebuild',
+      name: 'Rebuild',
+      position: 2,
+      kind: 'work',
+      harness: 'claude-code',
+      agentPrompt: 'Build it again.',
+      check: 'npm test',
+      diffs: true,
+    },
+    {
       id: randomUUID(),
       workspaceId: team.workspaceId.value,
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 2,
+      position: 3,
       kind: 'completed',
     },
   ]);
@@ -413,7 +432,96 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
 
     expect(refused.type).toBe('urn:spotlight:problem:too-few-tasks');
     expect(refused.detail).toBe(
-      'The replay set of the station has 16 tasks, but people accepted only 9 of them as their run left the work; the others were corrected first, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted without a correction. Please let more tasks be accepted at this station without a correction, then start the calibration again.',
+      "The replay set of the station has 16 tasks, but people accepted only 9 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction, then start the calibration again.",
     );
   });
+});
+
+describe('a replay set of a station that sends tasks round again (DOP-60)', () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+  const firstRuns: string[] = [];
+  const acceptedRounds: string[] = [];
+
+  it('keeps the station’s first run of each task, never the send-back or rebase round people accepted', async () => {
+    for (let at = 0; at < 3; at += 1) {
+      const task = await aTask(REBUILD);
+
+      firstRuns.push(
+        await aRun(task, false, minutesAgo(30), { stationId: REBUILD }),
+      );
+      await aRun(task, false, minutesAgo(20), {
+        stationId: REBUILD,
+        runNumber: 2,
+      });
+      acceptedRounds.push(
+        await aRun(task, true, minutesAgo(10), {
+          stationId: REBUILD,
+          runNumber: 3,
+        }),
+      );
+    }
+
+    await runEnded(app, {
+      workspaceId: team.workspaceId.value,
+      stationId: REBUILD,
+    });
+    const set = present(
+      await app
+        .get(DrizzleReplaySetRepository)
+        .ofStation(StationId.of(REBUILD)),
+    );
+
+    expect(await app.get(RefreshReplaySets).refreshBefore(set.id)).toBe(true);
+
+    const refreshed = present(
+      await app.get(DrizzleReplaySetRepository).find(set.id),
+    );
+
+    expect(refreshed.runs.map((each) => each.value).sort()).toEqual(
+      [...firstRuns].sort(),
+    );
+  }, 120_000);
+
+  it('reads neither figure on the later rounds an older set still holds', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(await aTask(REBUILD), true, new Date(), {
+          stationId: REBUILD,
+        }),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: REBUILD },
+      [...accepted, ...acceptedRounds],
+    );
+
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath(REBUILD)).expect(201),
+    );
+
+    await endReplay(
+      present(started.measuringReplayId),
+      new Set(acceptedRounds),
+    );
+
+    const read = bodyOf<{
+      status: string;
+      reading: Record<string, unknown>;
+    }>(await bearing(planToken).get(calibrationPath(REBUILD)).expect(200));
+
+    expect(read.status).toBe('tracks-live');
+    expect(read.reading).toMatchObject({
+      runs: 20,
+      succeeded: 20,
+      success: 1,
+      uncorrectedTasks: 10,
+      pairedTasks: 10,
+      discordantTasks: 0,
+    });
+  }, 180_000);
 });

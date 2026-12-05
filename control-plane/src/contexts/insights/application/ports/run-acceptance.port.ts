@@ -13,4 +13,7 @@ export interface RunAcceptancePort {
   dispositions(
     runIds: readonly string[],
   ): Promise<ReadonlyMap<string, RunDisposition>>;
+
+  // Each run's number among its task's runs at its station; 1 for the station's first run of the task.
+  runNumbers(runIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
 }

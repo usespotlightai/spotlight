@@ -27,13 +27,15 @@ interface LiveRun {
 
 /**
  * The live runs that may give a waiting search a gate task, newest first, one
- * per task: at its station, after the evidence pack was frozen, of a task no
+ * per task and only the station's first run of it, which a replay reproduces:
+ * at its station, after the evidence pack was frozen, of a task no
  * proposer saw (not the pattern's, not the set's split) and no earlier gate for
  * the pattern spent. Whether the pattern shows on it is read afterwards.
  */
 export const newGateTasksOf = (input: {
   readonly search: WaitingSearch;
   readonly runs: readonly LiveRun[];
+  readonly firstRuns: ReadonlySet<string>;
   readonly spent: readonly TaskId[];
 }): readonly GateTask[] => {
   const { search } = input;
@@ -62,6 +64,7 @@ export const newGateTasksOf = (input: {
     if (
       task === null ||
       run.unreplayableReason !== null ||
+      !input.firstRuns.has(run.runId.value) ||
       !(run.stationId?.equals(search.station.stationId) ?? false) ||
       run.endedAt.getTime() <= from.getTime() ||
       seen.has(task.value)

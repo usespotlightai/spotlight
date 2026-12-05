@@ -41,7 +41,7 @@ export type SearchWarning =
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
-      /** Tasks of the set people accepted as their run left the work. */
+      /** Tasks of the set people accepted as the station’s first run left the work. */
       readonly uncorrectedTasks: number;
       /** A replay already measured the live config on too few tasks; only a new calibration replaces that reading. */
       readonly measured: boolean;

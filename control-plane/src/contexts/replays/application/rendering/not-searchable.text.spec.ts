@@ -55,8 +55,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       }),
     ).toMatchObject({
       reason:
-        'too few tasks accepted without a correction to read replay success: 6, 10 needed',
-      todo: 'let more tasks be accepted at this station without a correction, then start a calibration of the station',
+        'too few tasks accepted on their first run without a correction to read replay success: 6, 10 needed',
+      todo: 'let more tasks be accepted at this station on their first run, without a correction, then start a calibration of the station',
     });
   });
 

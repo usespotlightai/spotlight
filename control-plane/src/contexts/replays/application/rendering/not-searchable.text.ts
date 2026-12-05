@@ -51,7 +51,7 @@ const uncalibratedWords = (
   }
   if (uncorrectedTasks < minTasks) {
     return {
-      reason: `too few tasks accepted without a correction to read replay success: ${uncorrectedTasks}, ${minTasks} needed`,
+      reason: `too few tasks accepted on their first run without a correction to read replay success: ${uncorrectedTasks}, ${minTasks} needed`,
       todo: measured
         ? `${MORE_UNCORRECTED}, then start a calibration of the station`
         : `${MORE_UNCORRECTED}; the next search then calibrates the station by itself`,
@@ -59,7 +59,7 @@ const uncalibratedWords = (
   }
   if (measured && pairedTasks >= minTasks) {
     return {
-      reason: `the last calibration read success on too few tasks accepted without a correction; the replay set now has ${uncorrectedTasks}`,
+      reason: `the last calibration read success on too few tasks accepted on their first run without a correction; the replay set now has ${uncorrectedTasks}`,
       todo: 'start a calibration of the station',
     };
   }

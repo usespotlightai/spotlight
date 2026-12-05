@@ -72,6 +72,7 @@ describe('a refresh for a pattern search', () => {
       ],
       tasks: tasks('p1', 'p2', 'p3'),
       taskCaused: new Set(),
+      firstRuns: new Set(['p1_new', 'p1_old', 'p2', 'p3']),
       at: NOW,
     });
 
@@ -87,6 +88,28 @@ describe('a refresh for a pattern search', () => {
     ).toEqual(['kept_task_0', 'kept_task_1', 'kept_task_2', 'p1', 'p2']);
   });
 
+  it('brings in the station’s first run of a pattern task, not a later round of it (DOP-60)', () => {
+    const changes = withPatternTasks({
+      set: setOf(0),
+      changes: {
+        add: [],
+        remove: [],
+        references: referencesOf(['p1_round_2', 'p1_first', 'p2_round_2']),
+      },
+      newestFirst: [
+        ran('p1_round_2', 'p1'),
+        ran('p2_round_2', 'p2'),
+        ran('p1_first', 'p1', daysAgo(2)),
+      ],
+      tasks: tasks('p1', 'p2'),
+      taskCaused: new Set(),
+      firstRuns: new Set(['p1_first']),
+      at: NOW,
+    });
+
+    expect(changes.add.map((each) => each.runId.value)).toEqual(['p1_first']);
+  });
+
   it('makes room in a full set by leaving out other additions first, then the oldest other entries', () => {
     const set = setOf(REPLAY_SET_SIZE - 1);
     const changes = withPatternTasks({
@@ -99,6 +122,7 @@ describe('a refresh for a pattern search', () => {
       newestFirst: [ran('p1', 'p1'), ran('p2', 'p2')],
       tasks: tasks('p1', 'p2'),
       taskCaused: new Set(),
+      firstRuns: new Set(['p1', 'p2']),
       at: NOW,
     });
 
@@ -119,6 +143,7 @@ describe('a refresh for a pattern search', () => {
         newestFirst: many.map((each) => ran(each, each)),
         tasks: tasks(...many),
         taskCaused: new Set(),
+        firstRuns: new Set(many),
         at: NOW,
       }).add,
     ).toHaveLength(MOST_PATTERN_ENTRIES);
