@@ -1,6 +1,6 @@
 {
-  "id": "0d32a607-8c88-4e74-a33b-3a14d973c2b4",
-  "prevId": "f8d07f0b-d7cb-4924-86c4-270c82727b40",
+  "id": "b6ffab6f-12b6-4014-b0b5-c682217d875e",
+  "prevId": "99a1e99e-87e6-4499-bef9-11d4949442e7",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -17071,6 +17071,12 @@
         },
         "discordant_tasks": {
           "name": "discordant_tasks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "uncorrected_tasks": {
+          "name": "uncorrected_tasks",
           "type": "integer",
           "primaryKey": false,
           "notNull": true
