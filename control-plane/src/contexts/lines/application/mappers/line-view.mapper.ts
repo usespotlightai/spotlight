@@ -81,6 +81,7 @@ const stationOf = (
   judge: station.judge && {
     claims: [...station.judge.claims],
     passThreshold: station.judge.passThreshold,
+    mustHold: [...station.judge.mustHold],
     rubricVersion: station.judge.rubricVersion((text) => hash.sha256(text)),
   },
   alerts: station.alerts.map((each) => ({

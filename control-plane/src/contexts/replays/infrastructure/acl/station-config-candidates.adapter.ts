@@ -34,6 +34,7 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
       ? {
           lineKey: live.lineKey,
           fingerprint: StationFingerprint.of(live.config.fingerprint),
+          agentFingerprint: StationFingerprint.of(live.agentFingerprint),
           scoring: candidateScoringOf(live.config),
           hashes: this.hashesOf(live.config),
         }

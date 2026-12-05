@@ -60,6 +60,7 @@ const TRACKING_REPEATS = 2;
 
 interface LiveKey {
   readonly fingerprint: StationFingerprint;
+  readonly agentFingerprint: StationFingerprint;
   readonly rubricVersion: RubricVersion | null;
 }
 
@@ -407,7 +408,8 @@ export class ReplayCalibrations {
 
     return configPriceOf(
       replayed,
-      await this.liveRuns.of(set.station, key.fingerprint, currency),
+      // Live runs of the same agent price it: a judge-only change leaves runs as they were.
+      await this.liveRuns.of(set.station, key, currency),
       currency,
     );
   }
@@ -421,6 +423,7 @@ export class ReplayCalibrations {
     return config
       ? {
           fingerprint: config.fingerprint,
+          agentFingerprint: config.agentFingerprint,
           rubricVersion: config.scoring.rubricVersion,
         }
       : null;

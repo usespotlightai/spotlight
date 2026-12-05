@@ -100,7 +100,13 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
     evidence: row.evidence,
     claims: [...row.claims],
     passThreshold: row.passThreshold,
+    mustHold: [...row.mustHold],
     added: row.added.map((each) => ({
+      claim: each.claim,
+      themes: each.themes.map(themeOf),
+      mustHold: each.mustHold ?? false,
+    })),
+    hardened: row.hardened.map((each) => ({
       claim: each.claim,
       themes: each.themes.map(themeOf),
     })),
@@ -111,6 +117,12 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
       since: new Date(each.since),
     })),
     marks: row.marks.map(markOf),
+    effects: row.effects.map((each) => ({
+      claim: each.claim,
+      change: each.change,
+      after: figuresOf(each.after),
+      taken: each.taken,
+    })),
     estimate: Money.of(row.estimateAmount, row.estimateCurrency),
     stage: row.stage,
     before: figuresOf(row.before),
@@ -129,6 +141,12 @@ const changingOf = (proposal: JudgeProposal) => ({
   marks: proposal.marks.map(storedMarkOf),
   stage: proposal.stage,
   after: proposal.after && storedFiguresOf(proposal.after),
+  effects: proposal.effects.map((each) => ({
+    claim: each.claim,
+    change: each.change,
+    after: storedFiguresOf(each.after),
+    taken: each.taken,
+  })),
   declined: proposal.declined,
   pullRequestId: proposal.pullRequestId?.value ?? null,
   concludedAt: proposal.concludedAt,
@@ -244,7 +262,13 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
       evidence: proposal.evidence,
       claims: [...proposal.claims],
       passThreshold: proposal.passThreshold,
+      mustHold: [...proposal.mustHold],
       added: proposal.added.map((each) => ({
+        claim: each.claim,
+        themes: [...each.themes],
+        mustHold: each.mustHold,
+      })),
+      hardened: proposal.hardened.map((each) => ({
         claim: each.claim,
         themes: [...each.themes],
       })),

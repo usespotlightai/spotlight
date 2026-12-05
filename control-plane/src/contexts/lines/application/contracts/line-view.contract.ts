@@ -21,6 +21,7 @@ export type StationKindView = 'backlog' | 'work' | 'completed';
 interface StationJudgeView {
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
   readonly rubricVersion: string;
 }
 

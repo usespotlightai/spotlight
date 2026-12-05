@@ -484,6 +484,7 @@ beforeEach(async () => {
     lineKey: 'delivery',
     block: StationBlock.of(SEED_BLOCK),
     fingerprint: LIVE_FINGERPRINT,
+    agentFingerprint: LIVE_FINGERPRINT,
     scoring: UNSCORED,
     hashes: LIVE_HASHES,
     threshold: null,

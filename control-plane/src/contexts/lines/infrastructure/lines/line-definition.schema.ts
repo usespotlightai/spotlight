@@ -35,6 +35,7 @@ const identifier = (make: (raw: string) => unknown, refused?: string) =>
 const judgeSchema = z.object({
   claims: z.array(z.string()),
   passThreshold: z.number().optional(),
+  mustHold: z.array(z.string()).optional(),
 });
 
 const alertSchema = z.object({

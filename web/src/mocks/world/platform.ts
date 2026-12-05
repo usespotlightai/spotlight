@@ -93,6 +93,7 @@ const DELIVERY_STATIONS: StationResponseDto[] = [
         'The note says what the run could not do',
       ],
       passThreshold: 1,
+      mustHold: [],
     },
     search: {
       ...LINE_SEARCH,

@@ -40,6 +40,7 @@ const STATIONS: StationResponseDto[] = [
         'The design sets a stop rule now, not later',
       ],
       passThreshold: 1,
+      mustHold: [],
     },
   }),
   station({

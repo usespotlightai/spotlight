@@ -25,7 +25,7 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
       readonly teamId: string;
       readonly stationId: string;
     },
-    fingerprint: string,
+    config: { readonly fingerprint: string; readonly agentFingerprint: string },
     priced: { readonly currency: string; readonly latest: number },
   ): Promise<StationConfigRuns> {
     const atStation = and(
@@ -35,12 +35,14 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
       ran,
       countsForItsStation,
     );
+    const { fingerprint, agentFingerprint } = config;
+    const onConfig = sql`(${runFact.agentFingerprint} = ${agentFingerprint} or (${runFact.agentFingerprint} is null and ${runFact.fingerprint} = ${fingerprint}))`;
     const counts = firstOf(
       await this.context.db
         .select({
-          onConfig: sql<number>`${counted(sql`${runFact.fingerprint} = ${fingerprint}`)}`,
+          onConfig: sql<number>`${counted(onConfig)}`,
           onOtherConfigs: sql<number>`${counted(
-            sql`${runFact.fingerprint} is not null and ${runFact.fingerprint} <> ${fingerprint}`,
+            sql`(${runFact.agentFingerprint} is not null and ${runFact.agentFingerprint} <> ${agentFingerprint}) or (${runFact.agentFingerprint} is null and ${runFact.fingerprint} is not null and ${runFact.fingerprint} <> ${fingerprint})`,
           )}`,
         })
         .from(runFact)
@@ -55,7 +57,7 @@ export class DrizzleStationConfigRuns implements StationConfigRunsPort {
       .where(
         and(
           atStation,
-          eq(runFact.fingerprint, fingerprint),
+          onConfig,
           pricedRun,
           eq(runFact.harnessCurrency, priced.currency),
         ),

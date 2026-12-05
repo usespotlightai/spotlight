@@ -197,7 +197,10 @@ const summaryOf = (
   model: row.stationModel,
   effort: row.stationEffort,
   agentPrompt: row.stationAgentPrompt,
-  judge: row.stationJudge,
+  judge: row.stationJudge && {
+    ...row.stationJudge,
+    mustHold: row.stationJudge.mustHold ?? [],
+  },
   alerts: row.stationAlerts,
   search: LineMapper.searchToSummary(
     search.resolvedFor({

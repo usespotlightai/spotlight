@@ -2,6 +2,7 @@ import { distinct } from '@shared-kernel/domain/distinct';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import type { ContentHashPort } from '@work/application/ports/content-hash.port';
 import type {
   LiveStationConfig,
   StationConfigCandidatesPort,
@@ -15,7 +16,7 @@ import {
   toolsForATrial,
 } from '@work/domain/services/enabled-for-run';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
-import type { StationConfig } from '@work/domain/value-objects/station-config.vo';
+import { StationConfig } from '@work/domain/value-objects/station-config.vo';
 import type { Station } from '@work/domain/value-objects/station.vo';
 
 const UNSTARTABLE: ValidatedStationConfig = {
@@ -48,6 +49,7 @@ const factsOf = (
   judge: station.judge && {
     claims: station.judge.claims,
     passThreshold: station.judge.passThreshold,
+    mustHold: station.judge.mustHold,
   },
   rubricHash: config.parts.judge?.rubricHash ?? null,
   trialTools: tools.trial,
@@ -67,6 +69,7 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
   constructor(
     private readonly candidates: CandidateLines,
     private readonly integrations: TeamIntegrations,
+    private readonly hash: ContentHashPort,
   ) {}
 
   async validate(
@@ -131,6 +134,10 @@ export class StationConfigCandidates implements StationConfigCandidatesPort {
             current.station,
             config,
             await this.toolsOf(current.line, config),
+          ),
+          agentFingerprint: StationConfig.agentFingerprintOf(
+            config.parts,
+            (text) => this.hash.sha256(text),
           ),
         }
       : null;

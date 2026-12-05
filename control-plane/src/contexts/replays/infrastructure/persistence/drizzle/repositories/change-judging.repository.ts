@@ -58,6 +58,7 @@ const toChangeJudging = (row: Row): ChangeJudging =>
     criteria: JudgeCriteria.of({
       claims: row.claims,
       passThreshold: row.passThreshold,
+      mustHold: row.mustHold,
     }),
     reference: RunId.of(row.referenceRunId),
     referenceStacks: row.referenceStacks,
@@ -112,6 +113,7 @@ export class DrizzleChangeJudgingRepository implements ChangeJudgingRepository {
           teamId: added.teamId.value,
           claims: [...added.criteria.claims],
           passThreshold: added.criteria.passThreshold,
+          mustHold: [...added.criteria.mustHold],
           referenceRunId: added.reference.value,
           referenceStacks: [...added.referenceStacks],
           queuedAt: added.queuedAt,

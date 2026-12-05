@@ -7,6 +7,7 @@ type LineDefinitionStationKind = 'backlog' | 'work' | 'completed';
 export type LineDefinitionJudge = {
   readonly claims: readonly string[];
   readonly passThreshold?: number;
+  readonly mustHold?: readonly string[];
 };
 
 export type LineDefinitionAlert = {

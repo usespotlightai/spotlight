@@ -406,6 +406,14 @@ const line = (
           terraformAttributeOf('passThreshold'),
           set.passThreshold === ALL_CLAIMS ? undefined : set.passThreshold,
         ),
+        ...(set.mustHold && set.mustHold.length > 0
+          ? [
+              attribute(
+                terraformAttributeOf('mustHold'),
+                HclLines.of(set.mustHold),
+              ),
+            ]
+          : []),
       ],
     );
 

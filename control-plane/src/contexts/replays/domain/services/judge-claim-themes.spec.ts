@@ -2,6 +2,7 @@ import {
   type CorrectionTheme,
   claimCovers,
   claimOfTheme,
+  claimsToHoldOf,
   enforcementOf,
   missingClaimsOf,
 } from '@replays/domain/services/judge-claim-themes';
@@ -173,5 +174,48 @@ describe('whether the team enforces a claim the judge fails accepted work on', (
         [day(2)],
       ),
     ).toEqual({ keep: false });
+  });
+});
+
+describe('the claims a station’s judge checks but should hold (DOP-66)', () => {
+  const NO_TEST = theme(
+    'The agent submitted a code change without adding or updating a test that fails without it.',
+    [
+      ['t4', 1],
+      ['t5', 2],
+      ['t6', 3],
+    ],
+  );
+
+  it('proposes the claim that checks a recurring theme, once for its themes', () => {
+    const holding = claimsToHoldOf(
+      [
+        NO_TEST,
+        { ...NO_TEST, key: 'other-key' },
+        theme(CHANGELOG, [['t1', 1]]),
+      ],
+      CLAIMS,
+      [],
+    );
+
+    expect(holding.map((each) => each.claim)).toEqual([TESTS_CLAIM]);
+    expect(holding[0]?.themes).toHaveLength(2);
+  });
+
+  it('leaves a claim that already must hold, and a theme no claim checks', () => {
+    expect(claimsToHoldOf([NO_TEST], CLAIMS, [TESTS_CLAIM])).toEqual([]);
+    expect(
+      claimsToHoldOf(
+        [
+          theme(CHANGELOG, [
+            ['t1', 1],
+            ['t2', 2],
+            ['t3', 3],
+          ]),
+        ],
+        CLAIMS,
+        [],
+      ),
+    ).toEqual([]);
   });
 });

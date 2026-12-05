@@ -136,6 +136,7 @@ import type { ReplayThreshold } from '@replays/domain/value-objects/replay-thres
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
@@ -222,6 +223,8 @@ export class InMemoryReplays {
     onOtherConfigs: 0,
     latestCosts: [],
   };
+
+  liveRunsAskedOf: StationFingerprint | null = null;
 
   startsPlannedReplays = false;
 
@@ -387,10 +390,13 @@ export class InMemoryReplays {
           evidence: proposal.evidence,
           claims: proposal.claims,
           passThreshold: proposal.passThreshold,
+          mustHold: proposal.mustHold,
           added: proposal.added,
           removed: proposal.removed,
           kept: proposal.kept,
+          hardened: proposal.hardened,
           marks: proposal.marks,
+          effects: proposal.effects,
           estimate: proposal.estimate,
           stage: proposal.stage,
           before: proposal.before,
@@ -898,6 +904,7 @@ export class FakeStationConfigCandidates implements StationConfigCandidatesPort 
   live = async (): Promise<LiveStationConfig | null> => ({
     lineKey: 'delivery',
     fingerprint: FINGERPRINT,
+    agentFingerprint: FINGERPRINT,
     scoring: UNSCORED,
     hashes: LIVE_HASHES,
   });
@@ -1328,7 +1335,12 @@ export const calibrationsFor = (
     memory.setRepository,
     suppliers.configs,
     snapshotsFor(memory, suppliers),
-    { of: async () => memory.liveRunsOfConfig },
+    {
+      of: async (_station, config) => {
+        memory.liveRunsAskedOf = config.agentFingerprint;
+        return memory.liveRunsOfConfig;
+      },
+    },
     new UncorrectedRuns(
       acceptedAsReplayed(suppliers.insights.laterRuns),
       suppliers.corrections,

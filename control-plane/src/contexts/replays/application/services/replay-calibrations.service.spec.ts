@@ -24,6 +24,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SET = aSet(12);
@@ -550,6 +551,31 @@ describe('ReplayCalibrations', () => {
       expect(
         refused.outcome === 'ceiling-too-low' ? refused.needed.amount : null,
       ).toBeCloseTo(41.6);
+    });
+
+    it('reads the live runs of the config’s agent, so a judge-only change waits for no runs (DOP-69)', async () => {
+      const agent = StationFingerprint.of('c'.repeat(64));
+      const live = await suppliers.candidates.live();
+
+      suppliers.candidates.live = async () =>
+        live && { ...live, agentFingerprint: agent };
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 12,
+        onOtherConfigs: 0,
+        latestCosts: [Money.of(0.2, 'USD')],
+      };
+
+      expect(
+        (await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY))
+          .outcome,
+      ).toBe('started');
+      expect(memory.liveRunsAskedOf).toEqual(agent);
     });
 
     it('prices from a replay of the live config once there is one, whatever its live runs', async () => {

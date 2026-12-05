@@ -448,7 +448,11 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       return { liveMovedOn: true };
     }
 
-    const candidate = withClaims(live.block, proposal.proposedClaims);
+    const candidate = withClaims(
+      live.block,
+      proposal.proposedClaims,
+      proposal.proposedMustHold,
+    );
     const validated = await this.stationConfigs.validate(
       pullRequest.station.lineId,
       pullRequest.station.stationId,
@@ -501,14 +505,18 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         body: JudgeProposalBody.of({
           stationKey: station.key,
           lineKey: station.lineKey,
-          added: proposal.added,
-          removed: proposal.removed,
+          added: proposal.takenAdded,
+          removed: proposal.takenRemoved,
           kept: proposal.kept,
+          hardened: proposal.takenHardened,
+          effects: proposal.effects,
           before: proposal.before,
           after: proposal.after,
           standard: this.calibrations.standard,
-          marked: proposal.marks.filter((each) => each.state === 'marked')
-            .length,
+          marked:
+            proposal.takenAdded.length > 0
+              ? proposal.marks.filter((each) => each.state === 'marked').length
+              : 0,
           spent:
             spent > 0
               ? `${spent.toFixed(2)} ${proposal.estimate.currency}`

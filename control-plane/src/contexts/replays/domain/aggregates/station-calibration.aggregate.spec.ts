@@ -113,7 +113,7 @@ describe('StationCalibration', () => {
 
     expect(missed).not.toBe(calibration);
     expect(missed.figures.missedClaims).toEqual([
-      { claim: 'Adds a test.', failed: 12 },
+      { claim: 'Adds a test.', failed: 12, mustHold: false },
     ]);
     expect(() =>
       missed.remeasured(

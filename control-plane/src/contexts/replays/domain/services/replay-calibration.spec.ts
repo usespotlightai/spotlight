@@ -160,8 +160,9 @@ describe('calibrationFiguresOf', () => {
 });
 
 describe('calibrationFiguresOf, both ways (DOP-61)', () => {
-  const verdictOf = (met: readonly boolean[]) =>
+  const verdictOf = (met: readonly boolean[], mustHold: string[] = []) =>
     JudgeVerdict.of({
+      mustHold,
       reference: true,
       claimResults: met,
       claims: [
@@ -233,8 +234,40 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
         (position) => verdicts.get(position) ?? null,
       ).missedClaims,
     ).toEqual([
-      { claim: 'Adds tests that fail without it.', failed: 3 },
-      { claim: 'Does the task.', failed: 1 },
+      { claim: 'Adds tests that fail without it.', failed: 3, mustHold: false },
+      { claim: 'Does the task.', failed: 1, mustHold: false },
+    ]);
+  });
+
+  it('names the must-hold claims failed replays of accepted work missed apart from, and before, the others (DOP-66)', () => {
+    const outcome = liveReplay(3, 2, [
+      'original_0#1',
+      'original_0#2',
+      'original_1#1',
+    ]).outcome();
+    const holding = ['Does the task.'];
+    const verdicts = new Map(
+      outcome.entries.map((each) => [
+        each.position,
+        each.original.value === 'original_0' && each.repeat === 1
+          ? verdictOf([false, false, true], holding)
+          : verdictOf([false, true, true], holding),
+      ]),
+    );
+
+    expect(
+      calibrationFiguresOf(
+        outcome,
+        {
+          firstRuns: allOf(outcome).firstRuns,
+          uncorrected: new Set(['original_0', 'original_1']),
+          sentBack: new Set(),
+        },
+        (position) => verdicts.get(position) ?? null,
+      ).missedClaims,
+    ).toEqual([
+      { claim: 'Does the task.', failed: 3, mustHold: true },
+      { claim: 'Adds tests that fail without it.', failed: 1, mustHold: false },
     ]);
   });
 });

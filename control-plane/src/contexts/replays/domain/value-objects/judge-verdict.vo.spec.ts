@@ -109,3 +109,62 @@ describe('JudgeVerdict', () => {
     ).toThrow(InvalidReplayError);
   });
 });
+
+describe('JudgeVerdict with must-hold claims (DOP-66)', () => {
+  const of = (
+    claimResults: boolean[],
+    mustHold: string[],
+    passThreshold = 0.8,
+    reasons: { text: string; claim: number | null }[] = [],
+  ) =>
+    JudgeVerdict.of({
+      reference: true,
+      claimResults,
+      claims: claimResults.map((_, at) => `Claim ${at}.`),
+      passThreshold,
+      mustHold,
+      model: 'judge/model',
+      reasons: reasons.map((each) => ({ ...each, steps: [], hunks: [] })),
+      guidance: null,
+    });
+
+  it('fails a run that fails a must-hold claim, though the others reach the threshold', () => {
+    const met = [false, true, true, true, true, true];
+
+    expect(of(met, []).passes).toBe(true);
+    expect(of(met, ['Claim 0.']).passes).toBe(false);
+    expect(of(met, ['Claim 0.']).failedMustHold).toEqual(['Claim 0.']);
+  });
+
+  it('reads the threshold on the other claims once every must-hold claim is met', () => {
+    expect(of([true, true, true, true, false], ['Claim 0.'], 0.75).passes).toBe(
+      true,
+    );
+    expect(
+      of([true, true, true, false, false], ['Claim 0.'], 0.75).passes,
+    ).toBe(false);
+  });
+
+  it('names the must-hold claim it failed first among its reasons', () => {
+    const verdict = of([false, false, true, true, true], ['Claim 0.'], 0.5, [
+      { text: 'No CHANGELOG line.', claim: 0 },
+      { text: 'Scope crept.', claim: 1 },
+    ]);
+
+    expect(verdict.reasonsAgainst.map((each) => each.text)).toEqual([
+      'failed must-hold claim: “Claim 0.”',
+      'No CHANGELOG line.',
+      'Scope crept.',
+    ]);
+    expect(
+      of([false, true], ['Claim 0.']).reasonsAgainst.map((each) => each.text),
+    ).toEqual(['failed must-hold claim: “Claim 0.”']);
+  });
+
+  it('takes as must-hold only claims it marks, and tells verdicts apart by them', () => {
+    expect(() => of([true], ['Claim 9.'])).toThrow(InvalidReplayError);
+    expect(of([true, false], []).equals(of([true, false], ['Claim 1.']))).toBe(
+      false,
+    );
+  });
+});

@@ -48,6 +48,8 @@ import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable
 import type {
   StoredAddedClaim,
   StoredCalibrationFigures,
+  StoredClaimEffect,
+  StoredHardenedClaim,
   StoredKeptClaim,
   StoredProposalMark,
   StoredRemovedClaim,
@@ -221,6 +223,8 @@ export interface StoredEntryVerdict {
   readonly inapplicable?: readonly number[];
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  /** Absent where no claim must hold, as on verdicts stored before claims could. */
+  readonly mustHold?: readonly string[];
   readonly model: string;
   readonly reasons: readonly {
     readonly text: string;
@@ -502,6 +506,7 @@ export const replayCandidate = pgTable(
     checksChanges: boolean('checks_changes').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
+    mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     rubricVersion: text('rubric_version'),
     changedFrom: text('changed_from').notNull(),
     changes: jsonb('changes').$type<StoredStationChange[]>().notNull(),
@@ -1103,6 +1108,7 @@ export const changeJudging = pgTable(
     teamId: text('team_id').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
+    mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
     queuedAt: timestamptz('queued_at').notNull(),
@@ -1137,6 +1143,7 @@ export const sideBySideJudging = pgTable(
     teamId: text('team_id').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
+    mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
     shownOrder: pairOrder('shown_order').notNull(),
@@ -1212,7 +1219,13 @@ export const stationCalibration = pgTable(
     sentBackSucceeded: integer('sent_back_succeeded').notNull(),
     sentBackTasks: integer('sent_back_tasks').notNull(),
     missedClaims: jsonb('missed_claims')
-      .$type<readonly { readonly claim: string; readonly failed: number }[]>()
+      .$type<
+        readonly {
+          readonly claim: string;
+          readonly failed: number;
+          readonly mustHold?: boolean;
+        }[]
+      >()
       .notNull(),
     passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
@@ -1257,10 +1270,19 @@ export const judgeProposal = pgTable(
     evidence: text('evidence').notNull(),
     claims: jsonb('claims').$type<string[]>().notNull(),
     passThreshold: doublePrecision('pass_threshold').notNull(),
+    mustHold: jsonb('must_hold').$type<string[]>().notNull().default([]),
     added: jsonb('added').$type<StoredAddedClaim[]>().notNull(),
     removed: jsonb('removed').$type<StoredRemovedClaim[]>().notNull(),
     kept: jsonb('kept').$type<StoredKeptClaim[]>().notNull(),
+    hardened: jsonb('hardened')
+      .$type<StoredHardenedClaim[]>()
+      .notNull()
+      .default([]),
     marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),
+    effects: jsonb('effects')
+      .$type<StoredClaimEffect[]>()
+      .notNull()
+      .default([]),
     estimateAmount: amount('estimate_amount').notNull(),
     estimateCurrency: text('estimate_currency').notNull(),
     stage: judgeProposalStage('stage').notNull(),

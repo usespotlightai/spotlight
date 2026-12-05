@@ -75,6 +75,31 @@ describe('ChangeJudging', () => {
     );
   });
 
+  it('records the verdict with its criteria’s must-hold claims (DOP-66)', () => {
+    const judging = ChangeJudging.requested({
+      runId: RUN,
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      criteria: JudgeCriteria.of({
+        claims: CLAIMS,
+        passThreshold: 0.5,
+        mustHold: ['It has a test.'],
+      }),
+      reference: ACCEPTED,
+      referenceStacks: ['cs_1'],
+      now: NOW,
+    })
+      .leaseJob(NOW)
+      .recordJudgment(
+        { ...judged(null, [true, true, false]), reference: true },
+        NOW,
+      );
+    const { verdict } = instanceOf(ChangeJudged, judging.pullEvents()[0]);
+
+    expect(verdict.mustHold).toEqual(['It has a test.']);
+    expect(verdict.passes).toBe(false);
+  });
+
   it('requests guidance only on the first attempt, and hands on none from the second', () => {
     const again = judgedOnce(null).requeued(NOW);
     again.pullEvents();

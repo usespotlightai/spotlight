@@ -15,8 +15,8 @@ import type {
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import {
-  applicableResultsOf,
-  claimsPass,
+  claimsHold,
+  mustHoldAt,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
 // The judge's marks of the added claims on one replayed run; null where the judging failed.
@@ -28,6 +28,10 @@ export interface AddedMarks {
 export interface ClaimSetChange {
   readonly added: readonly string[];
   readonly removed: readonly string[];
+  // The claims that must hold once changed, among the kept and the added ones.
+  readonly mustHold: readonly string[];
+  // Read only the runs marked on the proposal's added claims, so every part of it reads the same runs.
+  readonly onMarkedRuns?: boolean;
 }
 
 // A run failed for this whatever the judge says.
@@ -37,29 +41,47 @@ const FAILS_WITHOUT_THE_JUDGE: readonly EntryReasonCode[] = [
   'check-failed',
 ];
 
-// Whether a run passes the candidate claims: its verdict without the removed claims, with the added marks.
+// Whether a run passes the candidate claims: its verdict without the removed claims, with the added marks, and the candidate's must-hold claims.
 export const passesWith = (
   verdict: JudgeVerdict,
   change: ClaimSetChange,
   marks: AddedMarks | null,
 ): boolean => {
   const kept = verdict.claims.flatMap((claim, at) =>
-    change.removed.includes(claim) || verdict.inapplicable.includes(at)
+    change.removed.includes(claim)
       ? []
-      : [itemAt(verdict.claimResults, at) === true],
+      : [
+          {
+            claim,
+            met: itemAt(verdict.claimResults, at) === true,
+            applies: !verdict.inapplicable.includes(at),
+          },
+        ],
   );
   const added = marks
-    ? applicableResultsOf(marks.results, marks.inapplicable)
+    ? change.added.map((claim, at) => ({
+        claim,
+        met: itemAt(marks.results, at) === true,
+        applies: !marks.inapplicable.includes(at),
+      }))
     : [];
-  const results = [...kept, ...added];
+  const all = [...kept, ...added];
 
   return (
     verdict.reference &&
-    (results.length === 0 || claimsPass(results, verdict.passThreshold))
+    claimsHold(
+      {
+        results: all.map((each) => each.met),
+        inapplicable: all.flatMap((each, at) => (each.applies ? [] : [at])),
+        mustHold: mustHoldAt(
+          all.map((each) => each.claim),
+          change.mustHold,
+        ),
+      },
+      verdict.passThreshold,
+    )
   );
 };
-
-const UNCHANGED: ClaimSetChange = { added: [], removed: [] };
 
 // The outcome of a run judged with the claims: a run that failed apart from the judge stays failed, and one whose added claims could not be marked tells nothing on either reading.
 const rejudgedEntry = (
@@ -72,7 +94,7 @@ const rejudgedEntry = (
   if (entry.succeeded === null || !verdict) {
     return entry;
   }
-  if (change.added.length > 0 && !marks) {
+  if ((change.added.length > 0 || change.onMarkedRuns) && !marks) {
     return { ...entry, succeeded: null };
   }
   if (
@@ -85,7 +107,7 @@ const rejudgedEntry = (
     ...entry,
     succeeded: apply
       ? passesWith(verdict, change, marks ?? null)
-      : passesWith(verdict, UNCHANGED, null),
+      : verdict.passes,
   };
 };
 
@@ -153,9 +175,23 @@ const better = (
   (higherIsBetter ? after > before + LEEWAY : after + LEEWAY < before);
 
 /**
- * Whether the candidate claims move the reading toward on-live: no side the
- * reading decides on gets worse, A/A discordance does not grow, and a side it
- * fell short on gets better.
+ * Whether no side gets worse with the candidate claims: a side too thin to
+ * decide on counts too, so a change never trades it away; nor does A/A
+ * discordance grow, nor a side read before go unread.
+ */
+export const noSideWorse = (
+  before: CalibrationFigures,
+  after: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  noWorse(before.success, after.success, true) &&
+  noWorse(before.sentBackSuccess, after.sentBackSuccess, false) &&
+  noWorse(before.discordance, after.discordance, false) &&
+  sidesReadOf(after, standard).length >= sidesReadOf(before, standard).length;
+
+/**
+ * Whether the candidate claims move the reading toward on-live: no side gets
+ * worse, and a side it fell short on gets better.
  */
 export const readingMoveOf = (
   before: CalibrationFigures,
@@ -167,12 +203,6 @@ export const readingMoveOf = (
   const shortAfter = calibrationShortfallsOf(after, standard);
   const accepted = sides.includes('accepted');
   const sentBack = sides.includes('sent-back');
-  const holds =
-    (!accepted || noWorse(before.success, after.success, true)) &&
-    (!sentBack ||
-      noWorse(before.sentBackSuccess, after.sentBackSuccess, false)) &&
-    noWorse(before.discordance, after.discordance, false) &&
-    sidesReadOf(after, standard).length >= sides.length;
   const improves =
     (shortBefore.includes('success') &&
       better(before.success, after.success, true)) ||
@@ -182,7 +212,7 @@ export const readingMoveOf = (
       better(before.discordance, after.discordance, false));
 
   return {
-    toward: holds && improves,
+    toward: noSideWorse(before, after, standard) && improves,
     acceptedBetter: accepted && better(before.success, after.success, true),
     sentBackBetter:
       sentBack && better(before.sentBackSuccess, after.sentBackSuccess, false),

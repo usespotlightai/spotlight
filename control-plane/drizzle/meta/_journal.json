@@ -834,6 +834,20 @@
       "when": 1796484377738,
       "tag": "20261205152617_dop_65_judge_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1796490217176,
+      "tag": "20261205170337_dop_66_must_hold_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796495022520,
+      "tag": "20261205182342_dop_67_claim_effects",
+      "breakpoints": true
     }
   ]
 }

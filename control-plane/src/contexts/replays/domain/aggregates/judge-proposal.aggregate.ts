@@ -1,7 +1,13 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
 import {
-  type AddedMarks,
-  readingMoveOf,
+  type ClaimEffect,
+  type ClaimRef,
+  movesTowardLiveWith,
+  sameRef,
+} from '@replays/domain/services/claim-change-selection';
+import type {
+  AddedMarks,
+  ClaimSetChange,
 } from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationFigures } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -14,6 +20,7 @@ import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export const JUDGE_PROPOSAL_STAGES = [
@@ -40,7 +47,15 @@ export interface ThemeRef {
   readonly tasks: number;
 }
 
+// A claim for what people send work back for; such a claim is a deal-breaker, so it must hold.
 export interface AddedClaim {
+  readonly claim: string;
+  readonly themes: readonly ThemeRef[];
+  readonly mustHold: boolean;
+}
+
+// A claim of the judge that checks what people send work back for, proposed to hold whatever the threshold.
+export interface HardenedClaim {
   readonly claim: string;
   readonly themes: readonly ThemeRef[];
 }
@@ -97,10 +112,14 @@ interface State {
   readonly evidence: string;
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
   readonly added: readonly AddedClaim[];
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
+  readonly hardened: readonly HardenedClaim[];
   readonly marks: readonly ProposalMark[];
+  // Each change read alone, once concluded; empty before, or on proposals made before changes were read one by one.
+  readonly effects: readonly ClaimEffect[];
   readonly estimate: Money;
   readonly stage: JudgeProposalStage;
   readonly before: CalibrationFigures;
@@ -113,6 +132,32 @@ interface State {
 }
 
 const HOLDER = 'judge proposal';
+
+const changesOf = (
+  state: Pick<State, 'added' | 'hardened' | 'removed'>,
+): readonly ClaimRef[] => [
+  ...state.added.map((each) => ({ claim: each.claim, change: 'add' as const })),
+  ...state.hardened.map((each) => ({
+    claim: each.claim,
+    change: 'harden' as const,
+  })),
+  ...state.removed.map((each) => ({
+    claim: each.claim,
+    change: 'remove' as const,
+  })),
+];
+
+// The marks of the chosen added claims, out of those of all of them.
+const marksOfSome = (
+  marks: AddedMarks | null | undefined,
+  at: readonly number[],
+): AddedMarks | null | undefined =>
+  marks && {
+    results: at.map((each) => itemAt(marks.results, each) === true),
+    inapplicable: at.flatMap((each, to) =>
+      marks.inapplicable.includes(each) ? [to] : [],
+    ),
+  };
 
 // Read on, once at least this share of the runs asked to be marked came back.
 const MARKED_ENOUGH = 0.5;
@@ -127,6 +172,7 @@ export class JudgeProposal {
     input: Omit<
       State,
       | 'marks'
+      | 'effects'
       | 'stage'
       | 'after'
       | 'declined'
@@ -149,6 +195,7 @@ export class JudgeProposal {
               state: 'pending',
             }))
           : [],
+      effects: [],
       stage: 'proving',
       after: null,
       declined: null,
@@ -162,9 +209,56 @@ export class JudgeProposal {
     if (
       state.added.length === 0 &&
       state.removed.length === 0 &&
-      state.kept.length === 0
+      state.kept.length === 0 &&
+      state.hardened.length === 0
     ) {
       throw new InconsistentStateError(HOLDER, 'changes or keeps a claim');
+    }
+    if (state.mustHold.some((each) => !state.claims.includes(each))) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'holds only claims of the station’s judge',
+      );
+    }
+    // A claim accepted work fails on keeps its kind: removing or keeping it decides.
+    if (
+      state.hardened.some(
+        (each) =>
+          !state.claims.includes(each.claim) ||
+          state.mustHold.includes(each.claim) ||
+          [...state.removed, ...state.kept].some(
+            (other) => other.claim === each.claim,
+          ),
+      )
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'makes must-hold only a claim of the judge that need not hold yet, and that it neither removes nor keeps',
+      );
+    }
+    const changes = changesOf(state);
+
+    if (
+      state.effects.length > 0 &&
+      (state.effects.length !== changes.length ||
+        changes.some(
+          (each) => !state.effects.some((other) => sameRef(other, each)),
+        ))
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'reads each of its changes, and only those, on its own',
+      );
+    }
+    if (
+      state.stage === 'proposed' &&
+      state.effects.length > 0 &&
+      !state.effects.some((each) => each.taken)
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'takes a change when it proposes one',
+      );
     }
     if ((state.stage === 'proposed') !== (state.pullRequestId !== null)) {
       throw new InconsistentStateError(
@@ -226,6 +320,14 @@ export class JudgeProposal {
     return this.state.passThreshold;
   }
 
+  get mustHold(): readonly string[] {
+    return this.state.mustHold;
+  }
+
+  get hardened(): readonly HardenedClaim[] {
+    return this.state.hardened;
+  }
+
   get added(): readonly AddedClaim[] {
     return this.state.added;
   }
@@ -240,6 +342,39 @@ export class JudgeProposal {
 
   get marks(): readonly ProposalMark[] {
     return this.state.marks;
+  }
+
+  get effects(): readonly ClaimEffect[] {
+    return this.state.effects;
+  }
+
+  get changes(): readonly ClaimRef[] {
+    return changesOf(this.state);
+  }
+
+  // Every change until the proposal concluded on which it takes.
+  takes(change: ClaimRef): boolean {
+    const effect = this.state.effects.find((each) => sameRef(each, change));
+
+    return effect?.taken ?? this.state.effects.length === 0;
+  }
+
+  get takenAdded(): readonly AddedClaim[] {
+    return this.state.added.filter((each) =>
+      this.takes({ claim: each.claim, change: 'add' }),
+    );
+  }
+
+  get takenHardened(): readonly HardenedClaim[] {
+    return this.state.hardened.filter((each) =>
+      this.takes({ claim: each.claim, change: 'harden' }),
+    );
+  }
+
+  get takenRemoved(): readonly RemovedClaim[] {
+    return this.state.removed.filter((each) =>
+      this.takes({ claim: each.claim, change: 'remove' }),
+    );
   }
 
   get estimate(): Money {
@@ -284,16 +419,69 @@ export class JudgeProposal {
 
   // The claims the judge would check: the station's without the removed ones, then the added ones.
   get proposedClaims(): readonly string[] {
-    const removed = new Set(this.state.removed.map((each) => each.claim));
+    const removed = new Set(this.takenRemoved.map((each) => each.claim));
 
     return [
       ...this.state.claims.filter((each) => !removed.has(each)),
-      ...this.state.added.map((each) => each.claim),
+      ...this.takenAdded.map((each) => each.claim),
     ];
   }
 
+  // The claims that would hold whatever the threshold: the station's that stay, those made must-hold, and the added must-hold ones.
+  get proposedMustHold(): readonly string[] {
+    return this.changeWith(
+      changesOf({
+        added: this.takenAdded,
+        hardened: this.takenHardened,
+        removed: this.takenRemoved,
+      }),
+    ).mustHold;
+  }
+
+  // The claim set with only these changes, read on the runs marked on all the added claims.
+  changeWith(changes: readonly ClaimRef[]): ClaimSetChange {
+    const { removed, mustHold, hardened, added } = this.state;
+    const has = (claim: string, change: ClaimRef['change']): boolean =>
+      changes.some((each) => sameRef(each, { claim, change }));
+    const gone = new Set(
+      removed
+        .filter((each) => has(each.claim, 'remove'))
+        .map((each) => each.claim),
+    );
+    const adding = added.filter((each) => has(each.claim, 'add'));
+
+    return {
+      added: adding.map((each) => each.claim),
+      removed: [...gone],
+      mustHold: [
+        ...new Set([
+          ...mustHold.filter((each) => !gone.has(each)),
+          ...hardened
+            .filter((each) => has(each.claim, 'harden'))
+            .map((each) => each.claim),
+          ...adding.filter((each) => each.mustHold).map((each) => each.claim),
+        ]),
+      ],
+      onMarkedRuns: added.length > 0,
+    };
+  }
+
+  // The marks of the added claims among these changes.
+  marksWith(
+    changes: readonly ClaimRef[],
+    position: number,
+  ): AddedMarks | null | undefined {
+    const at = this.state.added.flatMap((each, index) =>
+      changes.some((one) => sameRef(one, { claim: each.claim, change: 'add' }))
+        ? [index]
+        : [],
+    );
+
+    return marksOfSome(this.marksAt(position), at);
+  }
+
   get changesClaims(): boolean {
-    return this.state.added.length > 0 || this.state.removed.length > 0;
+    return this.changes.length > 0;
   }
 
   get allMarked(): boolean {
@@ -311,14 +499,13 @@ export class JudgeProposal {
     );
   }
 
-  // Toward live, and on the side each change is for: added claims fail more sent-back work, removed ones pass more accepted work.
   movesTowardLive(reading: Reading, standard: CalibrationStandard): boolean {
-    const move = readingMoveOf(reading.before, reading.after, standard);
-
-    return (
-      move.toward &&
-      (this.state.added.length === 0 || move.sentBackBetter) &&
-      (this.state.removed.length === 0 || move.acceptedBetter)
+    return movesTowardLiveWith(
+      this.state.effects.length > 0
+        ? this.state.effects.filter((each) => each.taken)
+        : this.changes,
+      reading,
+      standard,
     );
   }
 
@@ -358,23 +545,26 @@ export class JudgeProposal {
     });
   }
 
-  // Both readings come from the runs it could mark, so its before replaces the calibration's.
+  // Both readings come from the runs it could mark, so its before replaces the calibration's; the reading is of the changes it takes.
   proposed(
     reading: Reading,
+    effects: readonly ClaimEffect[],
     standard: CalibrationStandard,
     pullRequestId: ConfigPullRequestId,
     at: Date,
   ): JudgeProposal {
     this.mustProve();
 
-    if (!this.movesTowardLive(reading, standard)) {
+    const taken = this.with({ effects });
+
+    if (!taken.movesTowardLive(reading, standard)) {
       throw new InconsistentStateError(
         HOLDER,
         'is proposed only when it moves the reading toward live',
       );
     }
 
-    return this.with({
+    return taken.with({
       stage: 'proposed',
       ...reading,
       pullRequestId,
@@ -386,6 +576,7 @@ export class JudgeProposal {
     reason: JudgeProposalDecline,
     reading: Reading | null,
     at: Date,
+    effects: readonly ClaimEffect[] = [],
   ): JudgeProposal {
     this.mustProve();
 
@@ -393,6 +584,7 @@ export class JudgeProposal {
       stage: 'declined',
       declined: reason,
       ...reading,
+      effects,
       concludedAt: at,
     });
   }

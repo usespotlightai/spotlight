@@ -85,6 +85,7 @@ const toCandidate = (row: CandidateRow): Candidate =>
       judge: JudgeCriteria.of({
         claims: row.claims,
         passThreshold: row.passThreshold,
+        mustHold: row.mustHold,
       }),
       rubricVersion: RubricVersion.optional(row.rubricVersion),
     }),
@@ -180,6 +181,7 @@ export class DrizzleCandidateRepository implements CandidateRepository {
           checksChanges: added.scoring.checksChanges,
           claims: [...added.scoring.judge.claims],
           passThreshold: added.scoring.judge.passThreshold,
+          mustHold: [...added.scoring.judge.mustHold],
           rubricVersion: added.scoring.rubricVersion,
           changedFrom: added.changedFrom.from.value,
           changes: added.changedFrom.changes.map((each) => ({ ...each })),

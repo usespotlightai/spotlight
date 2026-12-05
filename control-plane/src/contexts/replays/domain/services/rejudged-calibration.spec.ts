@@ -21,12 +21,16 @@ const CLAIMS = ['Does the task.', 'Adds a test.'];
 
 const CHANGELOG = 'Adds a CHANGELOG entry.';
 
-const verdictOf = (results: readonly boolean[]): JudgeVerdict =>
+const verdictOf = (
+  results: readonly boolean[],
+  passThreshold = 1,
+  claims: readonly string[] = CLAIMS,
+): JudgeVerdict =>
   JudgeVerdict.of({
     reference: true,
     claimResults: results,
-    claims: CLAIMS,
-    passThreshold: 1,
+    claims,
+    passThreshold,
     model: 'stub/judge',
     reasons: [],
     guidance: null,
@@ -49,10 +53,16 @@ interface Run {
 const reading = (
   runs: readonly Run[],
   sentBack: readonly number[],
-  change = { added: [CHANGELOG], removed: [] as string[] },
+  change = {
+    added: [CHANGELOG],
+    removed: [] as string[],
+    mustHold: [] as string[],
+  },
+  passThreshold = 1,
+  claims: readonly string[] = CLAIMS,
 ) => {
   const entries = runs.map((run, position): EntryOutcome => {
-    const verdict = verdictOf(run.results);
+    const verdict = verdictOf(run.results, passThreshold, claims);
 
     return partial<EntryOutcome>({
       position,
@@ -75,7 +85,8 @@ const reading = (
       uncorrected: new Set([...all].filter((each) => !sent.has(each))),
       sentBack: sent,
     },
-    (position) => verdictOf(runs[position]?.results ?? []),
+    (position) =>
+      verdictOf(runs[position]?.results ?? [], passThreshold, claims),
     change,
     (position) => {
       const run = itemAt(runs, position);
@@ -100,12 +111,16 @@ describe('a run judged with other claims', () => {
   it('passes once a claim it failed is removed, and fails on an added claim it does not meet', () => {
     expect(verdict.passes).toBe(false);
     expect(
-      passesWith(verdict, { added: [], removed: ['Adds a test.'] }, null),
+      passesWith(
+        verdict,
+        { added: [], removed: ['Adds a test.'], mustHold: [] },
+        null,
+      ),
     ).toBe(true);
     expect(
       passesWith(
         verdictOf([true, true]),
-        { added: [CHANGELOG], removed: [] },
+        { added: [CHANGELOG], removed: [], mustHold: [] },
         marked(false),
       ),
     ).toBe(false);
@@ -162,7 +177,7 @@ describe('the calibration read again with an added claim', () => {
           : each,
       ),
       [6, 7, 8, 9, 10, 11],
-      { added: [], removed: ['Adds a test.'] },
+      { added: [], removed: ['Adds a test.'], mustHold: [] },
     );
 
     expect(after.succeeded).toBe(11);
@@ -206,6 +221,24 @@ describe('whether the candidate claims move the reading toward on-live', () => {
     ).toBe(false);
   });
 
+  it('does not when a side too thin to decide on gets worse (DOP-67)', () => {
+    // One accepted task, replayed twice: the reading decides on the sent-back side alone.
+    const thin = (accepted: number, sentBack: number) =>
+      figuresOf({
+        runs: 2,
+        succeeded: accepted,
+        uncorrectedTasks: 1,
+        sentBackRuns: 18,
+        sentBackSucceeded: sentBack,
+        sentBackTasks: 9,
+        pairedTasks: 10,
+        discordantTasks: 0,
+      });
+
+    expect(readingMoveOf(thin(2, 16), thin(0, 0), STANDARD).toward).toBe(false);
+    expect(readingMoveOf(thin(2, 16), thin(2, 0), STANDARD).toward).toBe(true);
+  });
+
   it('does when the accepted side gets better and the sent-back side stays', () => {
     expect(
       readingMoveOf(
@@ -214,5 +247,75 @@ describe('whether the candidate claims move the reading toward on-live', () => {
         STANDARD,
       ),
     ).toMatchObject({ toward: true, before: ['success', 'discordance'] });
+  });
+});
+
+describe('a re-judged reading with must-hold claims (DOP-66)', () => {
+  // Five claims at a threshold of 0.8: a run passes failing one of them.
+  const FIVE = ['A.', 'B.', 'C.', 'D.', 'E.'];
+  const allMet = [true, true, true, true, true];
+  const missesA = [false, true, true, true, true];
+
+  it('fails a run on an added must-hold claim the threshold would have let through', () => {
+    const verdict = verdictOf(allMet, 0.8, FIVE);
+
+    expect(
+      passesWith(
+        verdict,
+        { added: [CHANGELOG], removed: [], mustHold: [] },
+        marked(false),
+      ),
+    ).toBe(true);
+    expect(
+      passesWith(
+        verdict,
+        { added: [CHANGELOG], removed: [], mustHold: [CHANGELOG] },
+        marked(false),
+      ),
+    ).toBe(false);
+  });
+
+  it('fails a run on a claim made must-hold, and passes it once that claim is gone', () => {
+    const verdict = verdictOf(missesA, 0.8, FIVE);
+
+    expect(verdict.passes).toBe(true);
+    expect(
+      passesWith(verdict, { added: [], removed: [], mustHold: ['A.'] }, null),
+    ).toBe(false);
+    expect(
+      passesWith(verdict, { added: [], removed: ['A.'], mustHold: [] }, null),
+    ).toBe(true);
+  });
+
+  it('reads the sent-back side on-live where only a must-hold claim fails what people sent back', () => {
+    const runs = [
+      ...[0, 1, 2, 3, 4, 5].flatMap((task) => twice(task, allMet, true)),
+      ...[6, 7, 8, 9, 10, 11].flatMap((task) => twice(task, allMet, false)),
+    ];
+    const sentBack = [6, 7, 8, 9, 10, 11];
+    const ordinary = reading(
+      runs,
+      sentBack,
+      { added: [CHANGELOG], removed: [], mustHold: [] },
+      0.8,
+      FIVE,
+    );
+    const holding = reading(
+      runs,
+      sentBack,
+      { added: [CHANGELOG], removed: [], mustHold: [CHANGELOG] },
+      0.8,
+      FIVE,
+    );
+
+    expect(ordinary.after.sentBackSucceeded).toBe(12);
+    expect(holding.before.sentBackSucceeded).toBe(12);
+    expect(holding.after).toMatchObject({
+      succeeded: 12,
+      sentBackSucceeded: 0,
+    });
+    expect(
+      readingMoveOf(holding.before, holding.after, STANDARD),
+    ).toMatchObject({ toward: true, sentBackBetter: true, onLive: true });
   });
 });

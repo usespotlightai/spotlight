@@ -4,6 +4,7 @@ import {
   attribute,
   type HclAttribute,
   HclExpression,
+  HclLines,
   type HclValue,
 } from '@platform/hcl/hcl';
 import { formatHclAttributes, formatHclValue } from '@platform/hcl/hcl.format';
@@ -17,7 +18,7 @@ import {
   type ParsedValue,
   parsedHcl,
 } from '@platform/hcl/hcl.parse';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface HclFile {
@@ -201,6 +202,15 @@ const indentAt = (text: string, at: number): string => {
 
 const levelOf = (indent: string): number =>
   Math.round(indent.replace(/\t/g, '  ').length / 2);
+
+// A list of several texts goes one per line, unless the file kept it on one.
+const laidOut = (value: HclLiteral, was: string | null): HclValue =>
+  Array.isArray(value) &&
+  value.length > 1 &&
+  value.every((each) => typeof each === 'string') &&
+  (was === null || was.includes('\n'))
+    ? HclLines.of(value)
+    : value;
 
 const restOfLine = (text: string, at: number): string => {
   const end = text.indexOf('\n', at);
@@ -810,20 +820,28 @@ class Editing {
     edits: TextEdit[],
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
+    const inserted: HclAttribute[] = [];
 
     for (const name of changingIn(guarded)) {
       const desired = guarded.desired?.[name] ?? null;
-      const attribute = `${guarded.type}.${name}`;
+      const path = `${guarded.type}.${name}`;
       const existing = nested.body.attributes.find(
         (each) => each.name === name,
       );
 
+      // Left out, it reads as unset: write it in.
+      if (!existing && guarded.unset && name in guarded.unset) {
+        inserted.push(attribute(name, laidOut(desired, null)));
+        changes.push({ type: guarded.type, name, desired });
+        continue;
+      }
+
       if (!existing || existing.read.kind !== 'literal') {
         return fail(
           'edit-failed',
-          `\`${attribute}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
+          `\`${path}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
           {
-            attribute,
+            attribute: path,
             expression: existing?.sourceText ?? null,
             wanted: desired,
           },
@@ -838,13 +856,44 @@ class Editing {
         end: existing.value.end,
         text: this.lined(
           formatHclValue(
-            desired,
+            oneLine ? desired : laidOut(desired, existing.sourceText),
             levelOf(indentAt(this.text, existing.span.start)),
             !oneLine,
           ),
         ),
       });
       changes.push({ type: guarded.type, name, desired });
+    }
+
+    const { attributes } = nested.body;
+    const last = itemAt(attributes, attributes.length - 1);
+
+    if (inserted.length === 0) {
+      return changes;
+    }
+
+    try {
+      if (!last) {
+        throw new OneLineBlock();
+      }
+
+      edits.push(
+        this.insertion(
+          nested.body,
+          indentAt(this.text, last.span.start),
+          formatHclAttributes(inserted),
+        ),
+      );
+    } catch (error) {
+      if (!(error instanceof OneLineBlock)) {
+        throw error;
+      }
+
+      return fail(
+        'edit-failed',
+        `The \`${guarded.type}\` block is written on one line, so Spotlight cannot add \`${inserted.map((each) => each.name).join('`, `')}\` to it. Please change it by hand.`,
+        { attribute: `${guarded.type}.${firstOf(inserted)?.name ?? ''}` },
+      );
     }
 
     return changes;

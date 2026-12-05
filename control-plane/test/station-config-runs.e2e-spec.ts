@@ -26,13 +26,15 @@ let database: TestDatabase;
 
 const ranAt = async (
   endedAt: Date,
-  fingerprint: string | null,
+  agentFingerprint: string | null,
   {
+    fingerprint = agentFingerprint,
     cost = null,
     currency = 'USD',
     leftOut = null,
     stationId = PLACE.stationId,
   }: {
+    readonly fingerprint?: string | null;
     readonly cost?: number | null;
     readonly currency?: string;
     readonly leftOut?: LeftOutCause | null;
@@ -47,6 +49,7 @@ const ranAt = async (
     stationId,
     taskId: `task_${randomUUID()}`,
     fingerprint,
+    agentFingerprint,
     harness: 'claude-code',
     repositories: [],
     skills: [],
@@ -85,6 +88,50 @@ afterAll(async () => {
 });
 
 describe('the live runs of a station config (DOP-43, e2e)', () => {
+  it('counts runs whose config differed only in its judge as runs of the config, and older runs by their whole config (DOP-69)', async () => {
+    const place = { ...PLACE, stationId: 'station_judged' };
+    const agent = 'c'.repeat(64);
+
+    await ranAt(ago(3), agent, {
+      fingerprint: 'd'.repeat(64),
+      cost: 0.5,
+      stationId: place.stationId,
+    });
+    await ranAt(ago(2), agent, {
+      fingerprint: 'e'.repeat(64),
+      cost: 0.7,
+      stationId: place.stationId,
+    });
+    // Recorded before agent configs were kept: counted by the whole config.
+    await ranAt(ago(1), null, {
+      fingerprint: 'e'.repeat(64),
+      cost: 0.9,
+      stationId: place.stationId,
+    });
+    await ranAt(ago(1), null, {
+      fingerprint: 'f'.repeat(64),
+      stationId: place.stationId,
+    });
+
+    const runs = new DrizzleStationConfigRuns(new DrizzleContext(database.db));
+
+    expect(
+      await runs.of(
+        place,
+        { fingerprint: 'e'.repeat(64), agentFingerprint: agent },
+        USD_20,
+      ),
+    ).toEqual({
+      onConfig: 3,
+      onOtherConfigs: 1,
+      latestCosts: [
+        { amount: 0.9, currency: 'USD' },
+        { amount: 0.7, currency: 'USD' },
+        { amount: 0.5, currency: 'USD' },
+      ],
+    });
+  }, 60_000);
+
   it('counts the runs on the config apart from those on others, and reads the costs of its latest ones priced in the currency', async () => {
     await ranAt(ago(30), OLD, { cost: 0.14 });
     await ranAt(ago(29), OLD, { cost: 0.13 });
@@ -98,8 +145,9 @@ describe('the live runs of a station config (DOP-43, e2e)', () => {
     await ranAt(ago(1), LIVE, { cost: 5, stationId: 'station_review' });
 
     const runs = new DrizzleStationConfigRuns(new DrizzleContext(database.db));
+    const live = { fingerprint: LIVE, agentFingerprint: LIVE };
 
-    expect(await runs.of(PLACE, LIVE, USD_20)).toEqual({
+    expect(await runs.of(PLACE, live, USD_20)).toEqual({
       onConfig: 4,
       onOtherConfigs: 2,
       latestCosts: [
@@ -108,10 +156,10 @@ describe('the live runs of a station config (DOP-43, e2e)', () => {
       ],
     });
     expect(
-      (await runs.of(PLACE, LIVE, { currency: 'USD', latest: 1 })).latestCosts,
+      (await runs.of(PLACE, live, { currency: 'USD', latest: 1 })).latestCosts,
     ).toEqual([{ amount: 1.9, currency: 'USD' }]);
     expect(
-      await runs.of({ ...PLACE, stationId: 'station_none' }, LIVE, USD_20),
+      await runs.of({ ...PLACE, stationId: 'station_none' }, live, USD_20),
     ).toEqual({ onConfig: 0, onOtherConfigs: 0, latestCosts: [] });
   }, 60_000);
 });

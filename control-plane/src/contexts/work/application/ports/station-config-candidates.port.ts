@@ -6,6 +6,7 @@ export const STATION_CONFIG_CANDIDATES = Symbol('STATION_CONFIG_CANDIDATES');
 interface StationConfigJudge {
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
 }
 
 interface StationDependsOn {
@@ -38,6 +39,8 @@ export type ValidatedStationConfig =
 export interface LiveStationConfig {
   readonly lineKey: string;
   readonly config: StationConfigFacts;
+  // The config without its judge: what decides how its runs behave and cost.
+  readonly agentFingerprint: string;
 }
 
 export interface StationConfigCandidatesPort {
