@@ -1,13 +1,12 @@
 import type { PullRequestReconciliationPort } from '@github/application/ports/pull-request-reconciliation.port';
 import type { PullRequestPort } from '@github/application/ports/pull-request.port';
 import {
+  closingOf,
   PullRequest,
-  type PullRequestClosing,
   type PullRequestSnapshot,
 } from '@github/domain/aggregates/pull-request.aggregate';
 import { PullRequestVersionConflictError } from '@github/domain/exceptions/pull-request-version-conflict.error';
 import type { PullRequestRepository } from '@github/domain/repositories/pull-request.repository';
-import { mergeOf } from '@github/domain/value-objects/pull-request-merge.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -18,28 +17,6 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 const ATTEMPTS = 3;
 
 type Applied = 'closed' | 'taken-in' | null;
-
-// GitHub reports a merge without its commit only for a moment; the next check reads it.
-const closingOf = (
-  snapshot: PullRequestSnapshot,
-): PullRequestClosing | null | 'unproven' => {
-  if (snapshot.state === 'open') {
-    return null;
-  }
-
-  const merge = mergeOf(snapshot.state === 'merged', snapshot.mergeCommit);
-
-  if (merge.outcome === 'unproven') {
-    return 'unproven';
-  }
-
-  return {
-    repository: snapshot.repository,
-    gitHubId: snapshot.gitHubId,
-    merge: merge.outcome === 'merged' ? merge.merge : null,
-    closedAt: snapshot.closedAt,
-  };
-};
 
 export class PullRequestReconciliation implements PullRequestReconciliationPort {
   constructor(
@@ -79,10 +56,21 @@ export class PullRequestReconciliation implements PullRequestReconciliationPort 
     repository: Repository,
     branch: string,
   ): Promise<PullRequestUrl | null> {
-    return (
-      (await this.github.newestFromBranch(workspaceId, repository, branch))
-        ?.url ?? null
+    const newest = await this.github.newestFromBranch(
+      workspaceId,
+      repository,
+      branch,
     );
+    const held =
+      newest &&
+      (await this.pullRequests.numbered(
+        workspaceId,
+        newest.repository,
+        newest.number,
+      ));
+
+    // One Spotlight holds came with its webhooks, which linked it to the task already.
+    return newest && !held ? newest.url : null;
   }
 
   private async applied(

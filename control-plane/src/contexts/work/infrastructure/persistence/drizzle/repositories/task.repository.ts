@@ -1082,6 +1082,7 @@ export class DrizzleTaskRepository implements TaskRepository {
       .where(
         and(
           isNull(task.currentRunId),
+          isNull(task.reviewedPullRequest),
           notInArray(task.stationId, this.completedStations()),
           inArray(
             task.id,

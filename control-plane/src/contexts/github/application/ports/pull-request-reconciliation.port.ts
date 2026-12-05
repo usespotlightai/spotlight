@@ -13,7 +13,7 @@ export interface PullRequestReconciliationPort {
     pullRequest: PullRequestUrl,
   ): Promise<boolean>;
 
-  // Asks GitHub for the pull request last opened from the branch, open or closed.
+  // Asks GitHub for the pull request last opened from the branch, open or closed, and names it if Spotlight never heard of it.
   newestFromBranch(
     workspaceId: WorkspaceId,
     repository: Repository,

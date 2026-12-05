@@ -81,6 +81,7 @@ const reconciling = (
   const service = new PullRequestReconciliation(
     partial<PullRequestRepository>({
       lockedAt: async () => held(),
+      numbered: async () => held(),
       save: async (each: PullRequest) => {
         saved.push(each);
       },
@@ -219,6 +220,18 @@ describe('PullRequestReconciliation', () => {
       )?.value,
     ).toBe(URL_66.value);
     expect(added).toEqual([]);
+  });
+
+  it('names nothing from a branch whose pull request Spotlight already holds, as its webhooks linked it', async () => {
+    const { service } = reconciling(null, open, merged);
+
+    expect(
+      await service.newestFromBranch(
+        WORKSPACE,
+        REPOSITORY,
+        'spotlight/task_66',
+      ),
+    ).toBeNull();
   });
 
   it('names nothing when GitHub lists no pull request from the branch', async () => {

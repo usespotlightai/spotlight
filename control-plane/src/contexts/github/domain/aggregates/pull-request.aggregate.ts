@@ -124,6 +124,28 @@ export interface PullRequestClosing {
   readonly closedAt: Date | null;
 }
 
+// The close GitHub reports in a snapshot: none while open, and 'unproven' for a merge it does not name the commit of yet, which the next read gives.
+export const closingOf = (
+  snapshot: PullRequestSnapshot,
+): PullRequestClosing | null | 'unproven' => {
+  if (snapshot.state === 'open') {
+    return null;
+  }
+
+  const merge = mergeOf(snapshot.state === 'merged', snapshot.mergeCommit);
+
+  if (merge.outcome === 'unproven') {
+    return 'unproven';
+  }
+
+  return {
+    repository: snapshot.repository,
+    gitHubId: snapshot.gitHubId,
+    merge: merge.outcome === 'merged' ? merge.merge : null,
+    closedAt: snapshot.closedAt,
+  };
+};
+
 export interface PullRequestReopening {
   readonly repository: Repository;
   readonly gitHubId: number | null;
