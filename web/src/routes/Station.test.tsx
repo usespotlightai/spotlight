@@ -258,10 +258,21 @@ const searchReasons =
     () => { kind: string; blocking: boolean; reason: string; todo: string }[]
   >();
 const searchabilityFailing = vi.fn<() => number | null>();
+const searchabilityPending = vi.fn<() => boolean>();
 
 vi.mock('@/hooks/api/useStationSearchability', () => ({
   useStationSearchability: () => {
     const status = searchabilityFailing();
+
+    if (searchabilityPending()) {
+      return {
+        data: undefined,
+        isPending: true,
+        errorUpdateCount: 0,
+        isFetching: true,
+        refetch: vi.fn(),
+      };
+    }
 
     return status === null
       ? {
@@ -439,6 +450,7 @@ beforeEach(() => {
   running.mockReturnValue(NOTHING_RUNNING);
   searchReasons.mockReturnValue([]);
   searchabilityFailing.mockReturnValue(null);
+  searchabilityPending.mockReturnValue(false);
   runningFailing.mockReturnValue(false);
   runningFetching.mockReturnValue(false);
   refetchRunning.mockResolvedValue(undefined);
@@ -985,6 +997,20 @@ describe('Station', () => {
       expect(attention).not.toHaveTextContent(
         'The station has no accepted runs to replay.',
       );
+    });
+
+    it('keeps the shape of the activity while its config search status loads, and says nothing about health', () => {
+      searchabilityPending.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      expect(
+        screen.getByRole('heading', { name: 'What needs attention' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No signal got worse')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('All signals are healthy'),
+      ).not.toBeInTheDocument();
     });
 
     it('doesn’t call a station healthy while its config search status could not be loaded', () => {
