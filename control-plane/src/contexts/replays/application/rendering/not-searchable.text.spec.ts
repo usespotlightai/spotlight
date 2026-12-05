@@ -132,12 +132,33 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         succeeded: 8,
         discordance: 0.3,
         missedClaims: [
-          { claim: 'Adds tests that fail without it.', failed: 14 },
-          { claim: 'Typecheck and tests pass.', failed: 6 },
+          {
+            claim: 'Adds tests that fail without it.',
+            failed: 14,
+            mustHold: false,
+          },
+          { claim: 'Typecheck and tests pass.', failed: 6, mustHold: false },
         ],
       }).todo,
     ).toBe(
       'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claims “Adds tests that fail without it.” (failed in 14) and “Typecheck and tests pass.” (failed in 6) may be stricter than the team. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, and make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
+    );
+  });
+
+  it('names a must-hold claim the judge fails accepted work on apart from the others (DOP-66)', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['success'],
+        success: 0.5,
+        succeeded: 10,
+        missedClaims: [
+          { claim: 'Adds a CHANGELOG entry.', failed: 9, mustHold: true },
+          { claim: 'Typecheck and tests pass.', failed: 3, mustHold: false },
+        ],
+      }).todo,
+    ).toBe(
+      'The judge fails work people accepted (10 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the must-hold claim “Adds a CHANGELOG entry.” (failed in 9) fails a run on its own; the claim “Typecheck and tests pass.” (failed in 3) may be stricter than the team. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
     );
   });
 

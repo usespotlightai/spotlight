@@ -39,11 +39,20 @@ const SENT_BACK = randomUUID();
 const STRICT = randomUUID();
 const RELAXED = randomUUID();
 const NO_BETTER = randomUUID();
+const HOLD = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
 const CHANGELOG_CLAIM = 'The change adds a CHANGELOG.md entry describing it.';
 const DAY_MS = 24 * 60 * 60_000;
+// A judge that passes a run failing one claim in five: it checks the CHANGELOG, but cannot fail a run on it alone.
+const FIVE_CLAIMS = [
+  'Does the task.',
+  'Adds a test.',
+  'Keeps the API.',
+  'Notes what it tested.',
+  CHANGELOG_CLAIM,
+];
 
 let app: INestApplication;
 let db: DrizzleDatabase;
@@ -194,10 +203,17 @@ const replayEnded = (replayId: string) =>
     'finished',
   );
 
-// Ends a calibration replay as the judge marked each run: every run passes the task, and a run fails "Adds a test." where its original is in `untested`.
-const endedReplay = async (
+interface StationJudge {
+  readonly claims: readonly string[];
+  readonly passThreshold: number;
+  readonly mustHold: readonly string[];
+}
+
+// Ends a calibration replay as the judge marked each run, each run succeeding as its verdict passes.
+const judgedReplay = async (
   replayId: string,
-  untested: ReadonlySet<string>,
+  judge: StationJudge,
+  marksOf: (original: string) => readonly boolean[],
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     const entries = await tx
@@ -209,7 +225,16 @@ const endedReplay = async (
       .where(eq(schema.replayEntry.replayId, replayId));
 
     for (const { position, original } of entries) {
-      const tested = !untested.has(original);
+      const verdict = JudgeVerdict.of({
+        reference: true,
+        claimResults: marksOf(original),
+        claims: judge.claims,
+        passThreshold: judge.passThreshold,
+        mustHold: judge.mustHold,
+        model: 'stub/judge',
+        reasons: [],
+        guidance: null,
+      });
 
       await tx
         .update(schema.replayEntry)
@@ -234,26 +259,25 @@ const endedReplay = async (
           judging: {
             verdict: {
               reference: true,
-              claimResults: [true, tested],
-              claims: CLAIMS,
-              passThreshold: 1,
+              claimResults: [...verdict.claimResults],
+              claims: [...judge.claims],
+              passThreshold: judge.passThreshold,
+              ...(judge.mustHold.length > 0
+                ? { mustHold: [...judge.mustHold] }
+                : {}),
               model: 'stub/judge',
               reasons: [],
               guidance: null,
             },
             unjudged: null,
           },
-          succeeded: tested,
-          reasons: tested
-            ? []
-            : [
-                {
-                  code: 'judge-failed',
-                  detail: 'no test',
-                  steps: [],
-                  hunks: [],
-                },
-              ],
+          succeeded: verdict.passes,
+          reasons: verdict.reasonsAgainst.map((each) => ({
+            code: 'judge-failed',
+            detail: each.text,
+            steps: [],
+            hunks: [],
+          })),
         })
         .where(
           sql`${schema.replayEntry.replayId} = ${replayId} and ${schema.replayEntry.position} = ${position}`,
@@ -279,6 +303,17 @@ const endedReplay = async (
     anOutboxRecord(),
   );
 };
+
+// Ends a calibration replay: every run passes the task, and a run fails "Adds a test." where its original is in `untested`.
+const endedReplay = (
+  replayId: string,
+  untested: ReadonlySet<string>,
+): Promise<void> =>
+  judgedReplay(
+    replayId,
+    { claims: CLAIMS, passThreshold: 1, mustHold: [] },
+    (original) => [true, !untested.has(original)],
+  );
 
 const proposalsAt = (stationId: string) =>
   db
@@ -310,8 +345,13 @@ const judgeMarked = async (runId: string, met: boolean): Promise<void> => {
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
 
-// Six tasks people accepted on their first run, six they sent back for a missing CHANGELOG entry; replays pass them all.
-const sentBackForChangelog = async (stationId: string) => {
+// Six tasks people accepted on their first run, six they sent back for a missing CHANGELOG entry; replays pass them all unless ended otherwise.
+const sentBackForChangelog = async (
+  stationId: string,
+  ending: (replayId: string, sentBack: readonly string[]) => Promise<void> = (
+    replayId,
+  ) => endedReplay(replayId, new Set()),
+) => {
   const accepted: string[] = [];
   const sentBack: string[] = [];
   const sentBackTasks: string[] = [];
@@ -344,7 +384,7 @@ const sentBackForChangelog = async (stationId: string) => {
 
   const replayId = await startedCalibration(stationId);
 
-  await endedReplay(replayId, new Set());
+  await ending(replayId, sentBack);
 
   return { replayId, sentBack };
 };
@@ -425,6 +465,12 @@ beforeAll(async () => {
       { id: STRICT, key: 'strict', name: 'Strict' },
       { id: RELAXED, key: 'relaxed', name: 'Relaxed' },
       { id: NO_BETTER, key: 'no-better', name: 'No better' },
+      {
+        id: HOLD,
+        key: 'hold',
+        name: 'Hold',
+        judge: { claims: FIVE_CLAIMS, passThreshold: 0.8 },
+      },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -436,6 +482,7 @@ beforeAll(async () => {
       check: 'npm test',
       diffs: true,
       judge: { claims: CLAIMS, passThreshold: 1 },
+      ...each,
     })),
     {
       id: randomUUID(),
@@ -443,7 +490,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 5,
+      position: 6,
       kind: 'completed',
     },
   ]);
@@ -473,9 +520,12 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         {
           claim: CHANGELOG_CLAIM,
           themes: [{ key: 'missing-changelog-entry', tasks: 6 }],
+          mustHold: true,
         },
       ],
       removed: [],
+      hardened: [],
+      mustHold: [],
       before: { sentBackRuns: 12, sentBackSucceeded: 12 },
     });
 
@@ -651,4 +701,118 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         .where(eq(schema.configPullRequest.stationId, NO_BETTER)),
     ).toEqual([]);
   }, 180_000);
+});
+
+describe('must-hold claims (DOP-66)', () => {
+  const sentBackWithoutChangelog =
+    (judge: StationJudge) => (replayId: string, sentBack: readonly string[]) =>
+      judgedReplay(replayId, judge, (original) =>
+        FIVE_CLAIMS.map(
+          (claim) => claim !== CHANGELOG_CLAIM || !sentBack.includes(original),
+        ),
+      );
+
+  it('makes a claim people send work back for must-hold when the threshold lets that work through, and the station calibrates on-live once it is', async () => {
+    const ordinary = {
+      claims: FIVE_CLAIMS,
+      passThreshold: 0.8,
+      mustHold: [],
+    };
+    const { sentBack } = await sentBackForChangelog(
+      HOLD,
+      sentBackWithoutChangelog(ordinary),
+    );
+
+    const [proposed] = await proposalsAt(HOLD);
+
+    // Proved from the verdicts it has: no judge marks.
+    expect(proposed).toMatchObject({
+      stage: 'proposed',
+      added: [],
+      removed: [],
+      hardened: [
+        {
+          claim: CHANGELOG_CLAIM,
+          themes: [{ key: 'missing-changelog-entry', tasks: 6 }],
+        },
+      ],
+      marks: [],
+      before: { runs: 12, succeeded: 12, sentBackSucceeded: 12 },
+      after: { runs: 12, succeeded: 12, sentBackSucceeded: 0 },
+    });
+    expect(
+      await db
+        .select({ proposal: schema.configPullRequest.judgeProposalId })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, HOLD)),
+    ).toEqual([{ proposal: present(proposed).id }]);
+
+    // A person merges the pull request: the station's judge now holds the claim.
+    await db
+      .update(schema.station)
+      .set({
+        judge: {
+          claims: FIVE_CLAIMS,
+          passThreshold: 0.8,
+          mustHold: [CHANGELOG_CLAIM],
+        },
+      })
+      .where(eq(schema.station.id, HOLD));
+    await db
+      .delete(schema.configPullRequest)
+      .where(eq(schema.configPullRequest.stationId, HOLD));
+
+    const measuring = await startedCalibration(HOLD);
+    const [candidate] = await db
+      .select({ mustHold: schema.replayCandidate.mustHold })
+      .from(schema.replay)
+      .innerJoin(
+        schema.replayCandidate,
+        eq(schema.replayCandidate.id, schema.replay.candidateId),
+      )
+      .where(eq(schema.replay.id, measuring));
+
+    expect(candidate).toEqual({ mustHold: [CHANGELOG_CLAIM] });
+
+    await sentBackWithoutChangelog({
+      ...ordinary,
+      mustHold: [CHANGELOG_CLAIM],
+    })(measuring, sentBack);
+
+    const read = bodyOf<{
+      status: string;
+      reading: Record<string, unknown>;
+    }>(
+      await http()
+        .get(calibrationPath(HOLD))
+        .set('Authorization', `Bearer ${planToken}`)
+        .set('Spotlight-Client', 'cli/1.2.3')
+        .expect(200),
+    );
+
+    expect(read).toMatchObject({
+      status: 'tracks-live',
+      reading: {
+        runs: 12,
+        succeeded: 12,
+        sentBackRuns: 12,
+        sentBackSucceeded: 0,
+      },
+    });
+
+    const [failed] = await db
+      .select({ reasons: schema.replayEntry.reasons })
+      .from(schema.replayEntry)
+      .where(
+        and(
+          eq(schema.replayEntry.replayId, measuring),
+          eq(schema.replayEntry.succeeded, false),
+        ),
+      );
+
+    expect(present(failed).reasons[0]).toMatchObject({
+      code: 'judge-failed',
+      detail: `failed must-hold claim: “${CHANGELOG_CLAIM}”`,
+    });
+  }, 240_000);
 });

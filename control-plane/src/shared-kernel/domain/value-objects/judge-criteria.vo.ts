@@ -1,6 +1,7 @@
 import { InvalidJudgeCriteriaError } from '@shared-kernel/domain/exceptions/invalid-judge-criteria.error';
 import {
   ALL_CLAIMS,
+  isMustHoldAmong,
   isPassThreshold,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
@@ -37,14 +38,18 @@ export class JudgeCriteria {
   private constructor(
     readonly claims: readonly string[],
     readonly passThreshold: number,
+    // Claims a run must meet whatever the threshold; the threshold is read on the others.
+    readonly mustHold: readonly string[],
   ) {}
 
   static of(input: {
     claims: readonly string[];
     passThreshold?: number;
+    mustHold?: readonly string[];
   }): JudgeCriteria {
     const claims = input.claims.map((each) => each.trim());
     const passThreshold = input.passThreshold ?? ALL_CLAIMS;
+    const mustHold = (input.mustHold ?? []).map((each) => each.trim());
 
     if (claims.length > MAX_CLAIMS) {
       throw new InvalidJudgeCriteriaError(
@@ -67,12 +72,19 @@ export class JudgeCriteria {
       );
     }
 
-    return new JudgeCriteria(claims, passThreshold);
+    if (!isMustHoldAmong(claims, mustHold)) {
+      throw new InvalidJudgeCriteriaError(
+        'must-hold claims must each be one of the claims, once',
+      );
+    }
+
+    return new JudgeCriteria(claims, passThreshold, mustHold);
   }
 
   static readable(input: {
     claims: readonly string[];
     passThreshold?: number;
+    mustHold?: readonly string[];
   }): JudgeCriteria | null {
     try {
       return JudgeCriteria.of(input);
@@ -88,7 +100,8 @@ export class JudgeCriteria {
     return (
       this.passThreshold === other.passThreshold &&
       this.claims.length === other.claims.length &&
-      this.claims.every((each, at) => each === other.claims[at])
+      this.claims.every((each, at) => each === other.claims[at]) &&
+      JSON.stringify(this.mustHold) === JSON.stringify(other.mustHold)
     );
   }
 }

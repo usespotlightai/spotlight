@@ -211,5 +211,6 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.missedClaims.every(
     (each, at) =>
       each.claim === other.missedClaims[at]?.claim &&
-      each.failed === other.missedClaims[at]?.failed,
+      each.failed === other.missedClaims[at]?.failed &&
+      each.mustHold === other.missedClaims[at]?.mustHold,
   );

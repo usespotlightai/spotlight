@@ -12,6 +12,7 @@ import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggrega
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import {
   type AddedClaim,
+  type HardenedClaim,
   JudgeProposal,
   type KeptClaim,
   type Reading,
@@ -31,6 +32,7 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
   type CorrectionTheme,
+  claimsToHoldOf,
   enforcementOf,
   missingClaimsOf,
 } from '@replays/domain/services/judge-claim-themes';
@@ -83,6 +85,7 @@ interface Plan {
   readonly added: readonly AddedClaim[];
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
+  readonly hardened: readonly HardenedClaim[];
 }
 
 // Proposes judge claims from what people correct, proves them on the station's calibration replays, and opens a config pull request when they move the reading toward live.
@@ -199,7 +202,7 @@ export class JudgeProposals implements PendingJobsPort {
       return null;
     }
 
-    const { claims, passThreshold } = live.scoring.judge;
+    const { claims, passThreshold, mustHold } = live.scoring.judge;
     const themes = await this.themes.at(station.lineId, station.stationId);
     const outcome = replay.outcome();
     const originals = await this.uncorrected.among(outcome.originals);
@@ -207,6 +210,7 @@ export class JudgeProposals implements PendingJobsPort {
       status.shortfalls,
       calibration.figures.missedClaims,
       claims,
+      mustHold,
       themes,
       replay,
       set,
@@ -215,7 +219,11 @@ export class JudgeProposals implements PendingJobsPort {
 
     // A search at the station, its pick, or a change open there, goes first.
     if (
-      plan.added.length + plan.removed.length + plan.kept.length === 0 ||
+      plan.added.length +
+        plan.removed.length +
+        plan.kept.length +
+        plan.hardened.length ===
+        0 ||
       (await this.searches.activeAtStation(station.stationId)) ||
       (await resultPendingAt(
         station.stationId,
@@ -240,6 +248,10 @@ export class JudgeProposals implements PendingJobsPort {
         ]),
         removed: plan.removed.map((each) => each.claim),
         kept: plan.kept.map((each) => [each.claim, each.theme.key]),
+        hardened: plan.hardened.map((each) => [
+          each.claim,
+          each.themes.map((theme) => theme.key),
+        ]),
       }),
     );
     const now = this.clock.now();
@@ -281,6 +293,7 @@ export class JudgeProposals implements PendingJobsPort {
       evidence,
       claims,
       passThreshold,
+      mustHold,
       ...plan,
       toMark: toMark.map(({ run, position }) => ({ run, position })),
       estimate,
@@ -365,26 +378,20 @@ export class JudgeProposals implements PendingJobsPort {
     shortfalls: readonly string[],
     missed: readonly { readonly claim: string; readonly failed: number }[],
     claims: readonly string[],
+    mustHold: readonly string[],
     themes: readonly CorrectionTheme[],
     replay: Replay,
     set: ReplaySet,
     originals: CalibrationOriginals,
   ): Plan {
-    const added = shortfalls.includes('sent-back')
-      ? missingClaimsOf(themes, claims).map((each) => ({
-          claim: each.claim,
-          themes: each.themes.map(themeRefOf),
-        }))
-      : [];
-
-    if (!shortfalls.includes('success')) {
-      return { added, removed: [], kept: [] };
-    }
-
+    const sentBack = shortfalls.includes('sent-back');
     const removed: RemovedClaim[] = [];
     const kept: KeptClaim[] = [];
+    const missedHere = shortfalls.includes('success')
+      ? missed.filter((each) => claims.includes(each.claim))
+      : [];
 
-    for (const miss of missed.filter((each) => claims.includes(each.claim))) {
+    for (const miss of missedHere) {
       const enforced = enforcementOf(
         miss.claim,
         themes,
@@ -405,7 +412,27 @@ export class JudgeProposals implements PendingJobsPort {
       }
     }
 
-    return { added, removed, kept };
+    // A send-back reason is a deal-breaker: its claim must hold whatever the threshold.
+    const added = sentBack
+      ? missingClaimsOf(themes, claims).map((each) => ({
+          claim: each.claim,
+          themes: each.themes.map(themeRefOf),
+          mustHold: true,
+        }))
+      : [];
+    // A claim accepted work fails on keeps its kind: removing or keeping it decides.
+    const hardened = sentBack
+      ? claimsToHoldOf(themes, claims, mustHold)
+          .filter(
+            (each) => !missedHere.some((miss) => miss.claim === each.claim),
+          )
+          .map((each) => ({
+            claim: each.claim,
+            themes: each.themes.map(themeRefOf),
+          }))
+      : [];
+
+    return { added, removed, kept, hardened };
   }
 
   // When the accepted first runs ended whose replays failed on the claim.
@@ -508,6 +535,7 @@ export class JudgeProposals implements PendingJobsPort {
     const change: ClaimSetChange = {
       added: proposal.added.map((each) => each.claim),
       removed: proposal.removed.map((each) => each.claim),
+      mustHold: proposal.proposedMustHold,
     };
     const reading = rejudgedReadingOf(
       outcome,
@@ -597,10 +625,15 @@ export class JudgeProposals implements PendingJobsPort {
   ): Promise<void> {
     const changes = proposed ? [...proposal.added] : [];
     const removals = proposed ? [...proposal.removed] : [];
+    const hardenings = proposed ? [...proposal.hardened] : [];
     const points = [
       ...changes.map(
         (each) =>
-          `Add “${each.claim}”: people sent work back for it (${each.themes.map((theme) => theme.key).join(', ')}).`,
+          `Add “${each.claim}”${each.mustHold ? ' as a must-hold claim' : ''}: people sent work back for it (${each.themes.map((theme) => theme.key).join(', ')}).`,
+      ),
+      ...hardenings.map(
+        (each) =>
+          `Make “${each.claim}” must-hold: people sent work back for it (${each.themes.map((theme) => theme.key).join(', ')}).`,
       ),
       ...removals.map(
         (each) =>

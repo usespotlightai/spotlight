@@ -4,6 +4,7 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
+import { itemAt } from '@shared-kernel/domain/item-at';
 
 // What helps once the replay set has enough tasks but too few were replayed twice.
 export const START_CALIBRATION =
@@ -87,22 +88,43 @@ const MAX_CLAIM = 120;
 const quoted = (claim: string): string =>
   `“${claim.length > MAX_CLAIM ? `${claim.slice(0, MAX_CLAIM - 1)}…` : claim}”`;
 
-// The judge fails replays of work people accepted: the claims it failed most may ask more than the team does.
-export const judgeStricterThanTeam = (warning: OffLive): string => {
-  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
-  const claims = warning.missedClaims.map(
-    (each) => `${quoted(each.claim)} (failed in ${each.failed})`,
-  );
-
-  const last = claims.pop();
+// "the claim A", or "the claims A, B and C", of a kind.
+const listed = (kind: string, claims: readonly string[]): string | null => {
+  const last = itemAt(claims, claims.length - 1);
 
   if (last === undefined) {
-    return said;
+    return null;
   }
 
-  return claims.length === 0
-    ? `${said} — the claim ${last} may be stricter than the team`
-    : `${said} — the claims ${claims.join(', ')} and ${last} may be stricter than the team`;
+  return claims.length === 1
+    ? `the ${kind} ${last}`
+    : `the ${kind}s ${claims.slice(0, -1).join(', ')} and ${last}`;
+};
+
+// The judge fails replays of work people accepted: the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
+export const judgeStricterThanTeam = (warning: OffLive): string => {
+  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
+  const named = (mustHold: boolean): readonly string[] =>
+    warning.missedClaims
+      .filter((each) => each.mustHold === mustHold)
+      .map((each) => `${quoted(each.claim)} (failed in ${each.failed})`);
+  const mustHold = named(true);
+  const mustHoldSaid = listed('must-hold claim', mustHold);
+  const othersSaid = listed('claim', named(false));
+  const parts = [
+    ...(mustHoldSaid === null
+      ? []
+      : [
+          mustHold.length === 1
+            ? `${mustHoldSaid} fails a run on its own`
+            : `${mustHoldSaid} each fail a run on their own`,
+        ]),
+    ...(othersSaid === null
+      ? []
+      : [`${othersSaid} may be stricter than the team`]),
+  ];
+
+  return parts.length === 0 ? said : `${said} — ${parts.join('; ')}`;
 };
 
 export const sentBackSuccessOf = (

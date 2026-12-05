@@ -348,7 +348,11 @@ describe('stationChangeRefusalReason', () => {
           pairedTasks: 10,
           uncorrectedTasks: 10,
           missedClaims: [
-            { claim: 'Adds tests that fail without it.', failed: 17 },
+            {
+              claim: 'Adds tests that fail without it.',
+              failed: 17,
+              mustHold: false,
+            },
           ],
         },
       }),

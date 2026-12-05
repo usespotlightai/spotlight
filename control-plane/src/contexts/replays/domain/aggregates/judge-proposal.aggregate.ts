@@ -40,7 +40,15 @@ export interface ThemeRef {
   readonly tasks: number;
 }
 
+// A claim for what people send work back for; such a claim is a deal-breaker, so it must hold.
 export interface AddedClaim {
+  readonly claim: string;
+  readonly themes: readonly ThemeRef[];
+  readonly mustHold: boolean;
+}
+
+// A claim of the judge that checks what people send work back for, proposed to hold whatever the threshold.
+export interface HardenedClaim {
   readonly claim: string;
   readonly themes: readonly ThemeRef[];
 }
@@ -97,9 +105,11 @@ interface State {
   readonly evidence: string;
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
   readonly added: readonly AddedClaim[];
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
+  readonly hardened: readonly HardenedClaim[];
   readonly marks: readonly ProposalMark[];
   readonly estimate: Money;
   readonly stage: JudgeProposalStage;
@@ -162,9 +172,23 @@ export class JudgeProposal {
     if (
       state.added.length === 0 &&
       state.removed.length === 0 &&
-      state.kept.length === 0
+      state.kept.length === 0 &&
+      state.hardened.length === 0
     ) {
       throw new InconsistentStateError(HOLDER, 'changes or keeps a claim');
+    }
+    if (
+      state.hardened.some(
+        (each) =>
+          !state.claims.includes(each.claim) ||
+          state.mustHold.includes(each.claim) ||
+          state.removed.some((removed) => removed.claim === each.claim),
+      )
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'makes must-hold only a claim of the judge it keeps that need not hold yet',
+      );
     }
     if ((state.stage === 'proposed') !== (state.pullRequestId !== null)) {
       throw new InconsistentStateError(
@@ -224,6 +248,14 @@ export class JudgeProposal {
 
   get passThreshold(): number {
     return this.state.passThreshold;
+  }
+
+  get mustHold(): readonly string[] {
+    return this.state.mustHold;
+  }
+
+  get hardened(): readonly HardenedClaim[] {
+    return this.state.hardened;
   }
 
   get added(): readonly AddedClaim[] {
@@ -292,8 +324,26 @@ export class JudgeProposal {
     ];
   }
 
+  // The claims that would hold whatever the threshold: the station's that stay, those made must-hold, and the added must-hold ones.
+  get proposedMustHold(): readonly string[] {
+    const { removed, mustHold, hardened, added } = this.state;
+    const gone = new Set(removed.map((each) => each.claim));
+
+    return [
+      ...new Set([
+        ...mustHold.filter((each) => !gone.has(each)),
+        ...hardened.map((each) => each.claim),
+        ...added.filter((each) => each.mustHold).map((each) => each.claim),
+      ]),
+    ];
+  }
+
   get changesClaims(): boolean {
-    return this.state.added.length > 0 || this.state.removed.length > 0;
+    return (
+      this.state.added.length > 0 ||
+      this.state.removed.length > 0 ||
+      this.state.hardened.length > 0
+    );
   }
 
   get allMarked(): boolean {
@@ -311,13 +361,14 @@ export class JudgeProposal {
     );
   }
 
-  // Toward live, and on the side each change is for: added claims fail more sent-back work, removed ones pass more accepted work.
+  // Toward live, and on the side each change is for: added and must-hold claims fail more sent-back work, removed ones pass more accepted work.
   movesTowardLive(reading: Reading, standard: CalibrationStandard): boolean {
     const move = readingMoveOf(reading.before, reading.after, standard);
 
     return (
       move.toward &&
-      (this.state.added.length === 0 || move.sentBackBetter) &&
+      (this.state.added.length + this.state.hardened.length === 0 ||
+        move.sentBackBetter) &&
       (this.state.removed.length === 0 || move.acceptedBetter)
     );
   }

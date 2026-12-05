@@ -173,12 +173,21 @@ const fieldsOf = (request: StationSourceEditRequest): readonly HclField[] => {
 const claimsOf = (judge: unknown): HclLiteral =>
   isBlock(judge) ? literalIn(judge, 'claims', null) : null;
 
+const NO_MUST_HOLD: HclLiteral = [];
+
 const desiredClaimsOf = (
   candidate: StationSourceBlock,
 ): Record<string, HclLiteral> => {
   const claims = claimsOf(candidate.judge);
 
-  return claims === null ? {} : { [terraformAttributeOf('claims')]: claims };
+  return claims === null
+    ? {}
+    : {
+        [terraformAttributeOf('claims')]: claims,
+        [terraformAttributeOf('mustHold')]: isBlock(candidate.judge)
+          ? literalIn(candidate.judge, 'mustHold', NO_MUST_HOLD)
+          : NO_MUST_HOLD,
+      };
 };
 
 const judgeOf = (
@@ -192,6 +201,7 @@ const judgeOf = (
   }
 
   const passThreshold = terraformAttributeOf('passThreshold');
+  const mustHold = terraformAttributeOf('mustHold');
 
   return {
     type: 'judge',
@@ -201,8 +211,9 @@ const judgeOf = (
         literalIn(judge, field, null),
       ]),
       [passThreshold, literalIn(judge, 'passThreshold', ALL_CLAIMS)],
+      [mustHold, literalIn(judge, 'mustHold', NO_MUST_HOLD)],
     ]),
-    unset: { [passThreshold]: ALL_CLAIMS },
+    unset: { [passThreshold]: ALL_CLAIMS, [mustHold]: NO_MUST_HOLD },
     desired: desiredClaimsOf(candidate),
   };
 };

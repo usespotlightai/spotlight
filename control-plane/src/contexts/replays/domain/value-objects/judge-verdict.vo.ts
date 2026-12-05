@@ -4,10 +4,16 @@ import { itemAt } from '@shared-kernel/domain/item-at';
 import {
   ALL_CLAIMS,
   applicableResultsOf,
+  type ClaimMarks,
   claimShareOf,
-  claimsPass,
+  claimsHold,
+  failedMustHoldOf,
+  isMustHoldAmong,
   isPassThreshold,
+  mustHoldAt,
 } from '@shared-kernel/domain/value-objects/claim-share';
+
+const MUST_HOLD_FAILED = 'failed must-hold claim';
 
 export interface CitedReason {
   readonly text: string;
@@ -27,6 +33,8 @@ export class JudgeVerdict {
     readonly guidance: string | null,
     // Undefined on a verdict in an event written before claims could be inapplicable.
     private readonly inapplicableClaims: readonly number[] | undefined,
+    // Undefined on a verdict in an event written before claims could be must-hold.
+    private readonly mustHoldClaims: readonly string[] | undefined,
   ) {}
 
   static of(input: {
@@ -38,11 +46,13 @@ export class JudgeVerdict {
     reasons: readonly CitedReason[];
     guidance: string | null;
     inapplicable?: readonly number[];
+    mustHold?: readonly string[];
   }): JudgeVerdict {
     const { claimResults, passThreshold } = input;
     const inapplicable = [...new Set(input.inapplicable ?? [])].sort(
       (one, other) => one - other,
     );
+    const mustHold = [...(input.mustHold ?? [])];
 
     if (claimResults.length !== input.claims.length) {
       throw new InvalidReplayError(
@@ -69,6 +79,11 @@ export class JudgeVerdict {
         'judge pass threshold applies only to claims',
       );
     }
+    if (!isMustHoldAmong(input.claims, mustHold)) {
+      throw new InvalidReplayError(
+        'must-hold claims must each be one of the judge’s claims, once',
+      );
+    }
 
     const verdict = new JudgeVerdict(
       input.reference,
@@ -84,6 +99,7 @@ export class JudgeVerdict {
       })),
       null,
       inapplicable,
+      mustHold,
     );
 
     return verdict.passes
@@ -97,6 +113,7 @@ export class JudgeVerdict {
           verdict.reasons,
           judgeGuidanceOf(input.guidance),
           inapplicable,
+          mustHold,
         );
   }
 
@@ -105,25 +122,56 @@ export class JudgeVerdict {
     return this.inapplicableClaims ?? [];
   }
 
+  /** The claims a run must meet whatever the pass threshold. */
+  get mustHold(): readonly string[] {
+    return this.mustHoldClaims ?? [];
+  }
+
+  /** The judge's marks, with which claims apply and which must hold. */
+  get marks(): ClaimMarks {
+    return {
+      results: this.claimResults,
+      inapplicable: this.inapplicable,
+      mustHold: mustHoldAt(this.claims, this.mustHold),
+    };
+  }
+
+  /** The must-hold claims that apply and were not met, as worded. */
+  get failedMustHold(): readonly string[] {
+    return failedMustHoldOf(this.marks).map((at) => this.claims[at] ?? '');
+  }
+
   /** The results of the claims that apply to the task, in order. */
   get applicableResults(): readonly boolean[] {
     return applicableResultsOf(this.claimResults, this.inapplicable);
   }
 
-  /** The reasons of the answers that failed it: the reference's where it was not met, and each failed claim's that applies; a failed claim the judge gave no reason for stands for itself. */
+  /** The reasons of the answers that failed it: a failed must-hold claim first, named; the reference's where it was not met; and each failed claim's that applies; a failed claim the judge gave no reason for stands for itself. */
   get reasonsAgainst(): readonly CitedReason[] {
+    const mustFail = failedMustHoldOf(this.marks);
     const failed = (claim: number) =>
       itemAt(this.claimResults, claim) === false &&
       !this.inapplicable.includes(claim);
     const stated = this.reasons.filter((each) =>
       each.claim === null ? !this.reference : failed(each.claim),
     );
+    const named = mustFail.map((claim) => ({
+      text: `${MUST_HOLD_FAILED}: “${this.claims[claim] ?? ''}”`,
+      steps: [],
+      hunks: [],
+      claim,
+    }));
 
-    return stated.length > 0
-      ? stated
-      : this.claims.flatMap((text, claim) =>
-          failed(claim) ? [{ text, steps: [], hunks: [], claim }] : [],
-        );
+    return [
+      ...named,
+      ...(stated.length > 0
+        ? stated
+        : this.claims.flatMap((text, claim) =>
+            failed(claim) && !mustFail.includes(claim)
+              ? [{ text, steps: [], hunks: [], claim }]
+              : [],
+          )),
+    ];
   }
 
   get value(): number {
@@ -134,13 +182,9 @@ export class JudgeVerdict {
     return this.passesAt(this.passThreshold);
   }
 
-  /** Whether the verdict passes at another threshold: on the reference alone where no claim applies. */
+  /** Whether the verdict passes at another threshold: every must-hold claim met, the others at the threshold; on the reference alone where no claim applies. */
   passesAt(passThreshold: number): boolean {
-    return (
-      this.reference &&
-      (this.applicableResults.length === 0 ||
-        claimsPass(this.applicableResults, passThreshold))
-    );
+    return this.reference && claimsHold(this.marks, passThreshold);
   }
 
   equals(other: JudgeVerdict): boolean {
@@ -153,7 +197,9 @@ export class JudgeVerdict {
       this.model === other.model &&
       JSON.stringify(this.reasons) === JSON.stringify(other.reasons) &&
       this.guidance === other.guidance &&
-      JSON.stringify(this.inapplicable) === JSON.stringify(other.inapplicable)
+      JSON.stringify(this.inapplicable) ===
+        JSON.stringify(other.inapplicable) &&
+      JSON.stringify(this.mustHold) === JSON.stringify(other.mustHold)
     );
   }
 }

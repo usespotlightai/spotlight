@@ -100,7 +100,7 @@ func TestReadPlanSendsTheStationAsTheProviderWouldApplyIt(t *testing.T) {
 		"runners":  []any{},
 		"passesTo": []any{"review"},
 		"ends":     false,
-		"judge":    map[string]any{"claims": []any{"The run drains the queue."}, "passThreshold": float64(1)},
+		"judge":    map[string]any{"claims": []any{"The run drains the queue."}, "mustHold": []any{"The run drains the queue."}, "passThreshold": float64(1)},
 		"alerts":   []any{map[string]any{"measure": "sent_back_rate", "risesBy": 0.2, "over": float64(20)}},
 	}
 

@@ -50,7 +50,13 @@ const THEME = {
 };
 
 const started = (
-  over: { added?: boolean; removed?: boolean; marked?: boolean } = {},
+  over: {
+    added?: boolean;
+    removed?: boolean;
+    marked?: boolean;
+    hardened?: string[];
+    mustHold?: string[];
+  } = {},
 ) =>
   JudgeProposal.start({
     id: JudgeProposalId.of('proposal_1'),
@@ -69,10 +75,21 @@ const started = (
     evidence: 'evidence_1',
     claims: ['Does the task.', 'Adds a test.'],
     passThreshold: 1,
+    mustHold: over.mustHold ?? [],
+    hardened: (over.hardened ?? []).map((claim) => ({
+      claim,
+      themes: [THEME],
+    })),
     added:
       over.added === false
         ? []
-        : [{ claim: 'The change adds a CHANGELOG.md entry.', themes: [THEME] }],
+        : [
+            {
+              claim: 'The change adds a CHANGELOG.md entry.',
+              themes: [THEME],
+              mustHold: true,
+            },
+          ],
     removed: over.removed ? [{ claim: 'Adds a test.', failed: 4 }] : [],
     kept: [],
     toMark:
@@ -173,5 +190,48 @@ describe('a judge proposal', () => {
 
   it('cannot propose nothing', () => {
     expect(() => started({ added: false })).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a judge proposal with must-hold claims (DOP-66)', () => {
+  it('proposes its added claims as must-hold, with the station’s that stay and those it makes must-hold', () => {
+    expect(
+      started({ removed: true, mustHold: ['Adds a test.'] }).proposedMustHold,
+    ).toEqual(['The change adds a CHANGELOG.md entry.']);
+    expect(
+      started({ added: false, hardened: ['Adds a test.'] }).proposedMustHold,
+    ).toEqual(['Adds a test.']);
+    expect(started({ mustHold: ['Does the task.'] }).proposedMustHold).toEqual([
+      'Does the task.',
+      'The change adds a CHANGELOG.md entry.',
+    ]);
+  });
+
+  it('makes must-hold only a claim of the station that need not hold yet and stays', () => {
+    expect(() => started({ hardened: ['Not a claim.'] })).toThrow(
+      InconsistentStateError,
+    );
+    expect(() =>
+      started({ hardened: ['Adds a test.'], mustHold: ['Adds a test.'] }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      started({ hardened: ['Adds a test.'], removed: true }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('changes the claims by making one must-hold, asking for no marks, and only when that fails more sent-back work', () => {
+    const hardening = started({ added: false, hardened: ['Adds a test.'] });
+
+    expect(hardening.changesClaims).toBe(true);
+    expect(hardening.marks).toEqual([]);
+    expect(
+      hardening.movesTowardLive(
+        { before: FIGURES, after: TOWARD_LIVE },
+        STANDARD,
+      ),
+    ).toBe(true);
+    expect(
+      hardening.movesTowardLive({ before: FIGURES, after: FIGURES }, STANDARD),
+    ).toBe(false);
   });
 });

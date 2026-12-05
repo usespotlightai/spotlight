@@ -14,8 +14,10 @@ const verdictOf = (
   missed: readonly number[],
   reference = true,
   inapplicable: readonly number[] = [],
+  mustHold: readonly string[] = [],
 ) =>
   JudgeVerdict.of({
+    mustHold,
     reference,
     claimResults: CLAIMS.map(
       (_, at) => !missed.includes(at) && !inapplicable.includes(at),
@@ -110,5 +112,29 @@ describe('passRuleOf', () => {
 
   it('has nothing to say without a verdict', () => {
     expect(ruleOf([{ verdict: null, checkFailed: true }])).toBeNull();
+  });
+
+  it('reads the share on the claims that need not hold, and passes no run that fails a must-hold one (DOP-66)', () => {
+    const holding = ['Claim 0.'];
+    const rule = ruleOf([
+      ...times(18, { verdict: verdictOf([], true, [], holding) }),
+      ...times(2, { verdict: verdictOf([1], true, [], holding) }),
+      ...times(4, { verdict: verdictOf([0], true, [], holding) }),
+    ]);
+
+    // 18 of 24 runs meet every claim, short of 85%; a share of 8 of 9 others adds 2, still short; the run that fails claim 0 reaches no share.
+    expect(rule?.passThreshold).toBeNull();
+
+    const reaching = ruleOf([
+      ...times(19, { verdict: verdictOf([], true, [], holding) }),
+      ...times(2, { verdict: verdictOf([1], true, [], holding) }),
+      ...times(2, { verdict: verdictOf([0], true, [], holding) }),
+    ]);
+
+    expect(reaching).toMatchObject({
+      matchedRuns: 23,
+      passThreshold: 8 / 9,
+      succeededAtThreshold: 21,
+    });
   });
 });

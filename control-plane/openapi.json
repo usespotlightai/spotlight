@@ -27139,11 +27139,20 @@
             "type": "number",
             "example": 1,
             "description": "The share of claims a run must meet to pass, above 0, up to 1. 1 means every claim"
+          },
+          "mustHold": {
+            "example": [],
+            "description": "The claims a run must meet whatever the pass threshold, each one of the claims; the threshold is read on the others",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "claims",
-          "passThreshold"
+          "passThreshold",
+          "mustHold"
         ]
       },
       "StationAlertResponseDto": {
@@ -52263,11 +52272,16 @@
           "failed": {
             "type": "number",
             "description": "Replays of first runs people accepted as they were that failed it"
+          },
+          "mustHold": {
+            "type": "boolean",
+            "description": "Whether the claim must hold: a run that fails it fails whatever the pass threshold"
           }
         },
         "required": [
           "claim",
-          "failed"
+          "failed",
+          "mustHold"
         ]
       },
       "CalibrationPassRuleResponseDto": {

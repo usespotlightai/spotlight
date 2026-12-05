@@ -19,6 +19,8 @@ import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 export interface ClaimMiss {
   readonly claim: string;
   readonly failed: number;
+  // A must-hold claim fails a run on its own.
+  readonly mustHold: boolean;
 }
 
 export interface CalibrationFigures {
@@ -35,7 +37,7 @@ export interface CalibrationFigures {
   readonly sentBackSucceeded: number;
   readonly sentBackSuccess: number | null;
   readonly sentBackTasks: number;
-  // The claims failed replays of accepted work missed most, most first.
+  // The claims failed replays of accepted work missed most, most first: the must-hold ones, then the others.
   readonly missedClaims: readonly ClaimMiss[];
 }
 
@@ -59,8 +61,13 @@ const shareOf = (count: number, of: number): number | null =>
 
 type SentBackCounts = Pick<
   CalibrationFigures,
-  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks' | 'missedClaims'
->;
+  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks'
+> & {
+  // Misses read before claims could be must-hold have no flag.
+  readonly missedClaims: readonly (Omit<ClaimMiss, 'mustHold'> & {
+    readonly mustHold?: boolean;
+  })[];
+};
 
 const NONE_SENT_BACK: SentBackCounts = {
   sentBackRuns: 0,
@@ -94,7 +101,11 @@ export const figuresOf = (
     sentBackSucceeded: counts.sentBackSucceeded,
     sentBackSuccess: shareOf(counts.sentBackSucceeded, counts.sentBackRuns),
     sentBackTasks: counts.sentBackTasks,
-    missedClaims: counts.missedClaims.map((each) => ({ ...each })),
+    missedClaims: counts.missedClaims.map((each) => ({
+      claim: each.claim,
+      failed: each.failed,
+      mustHold: each.mustHold ?? false,
+    })),
   };
 };
 
@@ -193,7 +204,7 @@ const missedClaimsOf = (
   judged: readonly EntryOutcome[],
   verdictAt: (position: number) => JudgeVerdict | null,
 ): readonly ClaimMiss[] => {
-  const failed = new Map<string, number>();
+  const failed = new Map<string, { failed: number; mustHold: boolean }>();
 
   for (const entry of judged.filter((each) => each.succeeded === false)) {
     const verdict = verdictAt(entry.position);
@@ -205,14 +216,24 @@ const missedClaimsOf = (
     );
 
     for (const claim of missed) {
-      failed.set(claim, (failed.get(claim) ?? 0) + 1);
+      const was = failed.get(claim);
+
+      failed.set(claim, {
+        failed: (was?.failed ?? 0) + 1,
+        mustHold:
+          (was?.mustHold ?? false) || !!verdict?.mustHold.includes(claim),
+      });
     }
   }
 
-  return [...failed]
-    .map(([claim, count]) => ({ claim, failed: count }))
-    .sort((one, other) => other.failed - one.failed)
-    .slice(0, MOST_MISSED_CLAIMS);
+  const most = (mustHold: boolean): readonly ClaimMiss[] =>
+    [...failed]
+      .filter(([, each]) => each.mustHold === mustHold)
+      .map(([claim, each]) => ({ claim, ...each }))
+      .sort((one, other) => other.failed - one.failed)
+      .slice(0, MOST_MISSED_CLAIMS);
+
+  return [...most(true), ...most(false)];
 };
 
 export const calibrationFiguresOf = (

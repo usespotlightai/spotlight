@@ -99,6 +99,9 @@ export const renderLine = (line: Line): LineDefinition => {
         ? {
             claims: [...station.judge.claims],
             passThreshold: station.judge.passThreshold,
+            ...(station.judge.mustHold.length > 0
+              ? { mustHold: [...station.judge.mustHold] }
+              : {}),
           }
         : null,
     ),

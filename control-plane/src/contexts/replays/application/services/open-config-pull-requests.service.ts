@@ -448,7 +448,11 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       return { liveMovedOn: true };
     }
 
-    const candidate = withClaims(live.block, proposal.proposedClaims);
+    const candidate = withClaims(
+      live.block,
+      proposal.proposedClaims,
+      proposal.proposedMustHold,
+    );
     const validated = await this.stationConfigs.validate(
       pullRequest.station.lineId,
       pullRequest.station.stationId,
@@ -504,6 +508,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           added: proposal.added,
           removed: proposal.removed,
           kept: proposal.kept,
+          hardened: proposal.hardened,
           before: proposal.before,
           after: proposal.after,
           standard: this.calibrations.standard,

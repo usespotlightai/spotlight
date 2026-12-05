@@ -17,7 +17,7 @@ import {
   type ParsedValue,
   parsedHcl,
 } from '@platform/hcl/hcl.parse';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 
 interface HclFile {
@@ -810,20 +810,28 @@ class Editing {
     edits: TextEdit[],
   ): readonly GuardedChange[] {
     const changes: GuardedChange[] = [];
+    const inserted: HclAttribute[] = [];
 
     for (const name of changingIn(guarded)) {
       const desired = guarded.desired?.[name] ?? null;
-      const attribute = `${guarded.type}.${name}`;
+      const path = `${guarded.type}.${name}`;
       const existing = nested.body.attributes.find(
         (each) => each.name === name,
       );
 
+      // Left out, it reads as unset: write it in.
+      if (!existing && guarded.unset && name in guarded.unset) {
+        inserted.push(attribute(name, desired));
+        changes.push({ type: guarded.type, name, desired });
+        continue;
+      }
+
       if (!existing || existing.read.kind !== 'literal') {
         return fail(
           'edit-failed',
-          `\`${attribute}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
+          `\`${path}\` is not a plain value in the file. Spotlight changes only plain values. Please change it by hand.`,
           {
-            attribute,
+            attribute: path,
             expression: existing?.sourceText ?? null,
             wanted: desired,
           },
@@ -845,6 +853,19 @@ class Editing {
         ),
       });
       changes.push({ type: guarded.type, name, desired });
+    }
+
+    const { attributes } = nested.body;
+    const last = itemAt(attributes, attributes.length - 1);
+
+    if (inserted.length > 0 && last) {
+      edits.push(
+        this.insertion(
+          nested.body,
+          indentAt(this.text, last.span.start),
+          formatHclAttributes(inserted),
+        ),
+      );
     }
 
     return changes;

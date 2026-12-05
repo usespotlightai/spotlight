@@ -89,6 +89,7 @@ const toStation = (row: StationRow, ways: Ways): Station =>
       ? StationJudge.of({
           claims: row.judge.claims,
           passThreshold: row.judge.passThreshold,
+          mustHold: row.judge.mustHold ?? [],
         })
       : null,
     alerts: row.alerts.map((each) => StationAlert.of(each)),

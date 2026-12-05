@@ -120,6 +120,10 @@ export type StationJudgeResponseDto = {
    * The share of claims a run must meet to pass, above 0, up to 1. 1 means every claim
    */
   passThreshold: number;
+  /**
+   * The claims a run must meet whatever the pass threshold, each one of the claims; the threshold is read on the others
+   */
+  mustHold: Array<string>;
 };
 
 export type StationAlertResponseDto = {
@@ -10765,6 +10769,10 @@ export type CalibrationClaimMissResponseDto = {
    * Replays of first runs people accepted as they were that failed it
    */
   failed: number;
+  /**
+   * Whether the claim must hold: a run that fails it fails whatever the pass threshold
+   */
+  mustHold: boolean;
 };
 
 export type CalibrationPassRuleResponseDto = {

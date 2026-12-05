@@ -674,6 +674,8 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
       evidence: 'evidence_1',
       claims: live.scoring.judge.claims,
       passThreshold: live.scoring.judge.passThreshold,
+      mustHold: [],
+      hardened: [],
       added: [
         {
           claim: 'The change adds a CHANGELOG.md entry describing it.',
@@ -686,6 +688,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
               tasks: 6,
             },
           ],
+          mustHold: true,
         },
       ],
       removed: [],
@@ -759,12 +762,16 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
           ...live.scoring.judge.claims,
           'The change adds a CHANGELOG.md entry describing it.',
         ],
+        mustHold: ['The change adds a CHANGELOG.md entry describing it.'],
       }) as unknown,
     });
     expect(configs.openings[0]).toMatchObject({
       title: 'build: judge claims the team checks',
     });
     expect(configs.openings[0]?.body).toContain('## Claims to add');
+    expect(configs.openings[0]?.body).toContain(
+      '“The change adds a CHANGELOG.md entry describing it.” (must hold)',
+    );
     expect(configs.openings[0]?.body).toContain(
       '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
     );

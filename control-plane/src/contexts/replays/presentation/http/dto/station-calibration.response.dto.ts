@@ -26,9 +26,16 @@ export class CalibrationClaimMissResponseDto {
   })
   readonly failed: number;
 
+  @ApiProperty({
+    description:
+      'Whether the claim must hold: a run that fails it fails whatever the pass threshold',
+  })
+  readonly mustHold: boolean;
+
   constructor(miss: ClaimMiss) {
     this.claim = miss.claim;
     this.failed = miss.failed;
+    this.mustHold = miss.mustHold;
   }
 }
 

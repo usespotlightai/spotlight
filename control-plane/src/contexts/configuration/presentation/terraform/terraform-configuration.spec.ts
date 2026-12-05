@@ -325,7 +325,7 @@ describe('workspaceTerraform', () => {
     ).toBe('Implement the task.\n\n');
   });
 
-  it('writes a judge’s claims one to a line and its pass threshold, with no judge file', () => {
+  it('writes a judge’s claims one to a line, its pass threshold and must-hold claims, with no judge file', () => {
     const line = resourceOf('line');
     const claimsOnly: ExportableConfigurationDto = {
       ...CONFIGURATION,
@@ -345,6 +345,7 @@ describe('workspaceTerraform', () => {
                             'It touches only what the task names.',
                           ],
                           passThreshold: 0.5,
+                          mustHold: ['It adds a test.'],
                         },
                       }
                     : station,
@@ -358,7 +359,7 @@ describe('workspaceTerraform', () => {
     const main = mainOf(claimsOnly);
 
     expect(main).toMatch(
-      /judge \{\n\s+claims = \[\n\s+"It adds a test\.",\n\s+"It touches only what the task names\.",\n\s+\]\n\s+pass_threshold = 0\.5\n\s+\}/,
+      /judge \{\n\s+claims = \[\n\s+"It adds a test\.",\n\s+"It touches only what the task names\.",\n\s+\]\n\s+pass_threshold = 0\.5\n\s+must_hold = \[\n\s+"It adds a test\.",\n\s+\]\n\s+\}/,
     );
     expect(
       workspaceTerraform(claimsOnly).some((each) =>

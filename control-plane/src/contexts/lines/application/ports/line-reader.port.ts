@@ -5,6 +5,7 @@ import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 export interface StationJudgeSummary {
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
 }
 
 export interface StationAlertSummary {

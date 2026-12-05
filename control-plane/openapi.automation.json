@@ -11028,11 +11028,16 @@
           "failed": {
             "type": "number",
             "description": "Replays of first runs people accepted as they were that failed it"
+          },
+          "mustHold": {
+            "type": "boolean",
+            "description": "Whether the claim must hold: a run that fails it fails whatever the pass threshold"
           }
         },
         "required": [
           "claim",
-          "failed"
+          "failed",
+          "mustHold"
         ]
       },
       "CalibrationPassRuleResponseDto": {

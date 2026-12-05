@@ -345,7 +345,8 @@
                 "harness": "claude-code",
                 "judge": {
                   "claims": ["The run drains the queue."],
-                  "pass_threshold": 1
+                  "pass_threshold": 1,
+                  "must_hold": ["The run drains the queue."]
                 },
                 "key": "build",
                 "kind": "work",
@@ -847,7 +848,8 @@
               "harness": "claude-code",
               "judge": {
                 "claims": ["The run drains the queue."],
-                "pass_threshold": 1
+                "pass_threshold": 1,
+                "must_hold": ["The run drains the queue."]
               },
               "key": "build",
               "kind": "work",

@@ -65,6 +65,8 @@ describe('StationJudge', () => {
     ['passThreshold', { passThreshold: 1.5 }],
     ['passThreshold', { passThreshold: 0 }],
     ['passThreshold', { passThreshold: -0.5 }],
+    ['mustHold', { mustHold: ['It is not a claim.'] }],
+    ['mustHold', { mustHold: ['It adds a test.', 'It adds a test.'] }],
   ] as const)('rejects a %s it cannot judge by, naming it', (field, over) => {
     const error = errorOf(over);
 
@@ -73,5 +75,27 @@ describe('StationJudge', () => {
       throw new Error('expected InvalidStationJudgeError');
     }
     expect(error.field).toBe(field);
+  });
+
+  it('changes its rubric version with must-hold claims, and keeps it without them (DOP-66)', () => {
+    const sha = (text: string) => text;
+    const plain = StationJudge.of(JUDGE);
+    const holding = StationJudge.of({
+      ...JUDGE,
+      mustHold: [' It touches one file. '],
+    });
+
+    expect(plain.criteria).toBe(
+      JSON.stringify({
+        claims: ['It adds a test.', 'It touches one file.'],
+        passThreshold: 1,
+      }),
+    );
+    expect(StationJudge.of({ ...JUDGE, mustHold: [] }).rubricVersion(sha)).toBe(
+      plain.rubricVersion(sha),
+    );
+    expect(holding.mustHold).toEqual(['It touches one file.']);
+    expect(holding.rubricVersion(sha)).not.toBe(plain.rubricVersion(sha));
+    expect(holding.equals(plain)).toBe(false);
   });
 });

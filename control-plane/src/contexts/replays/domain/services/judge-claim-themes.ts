@@ -278,6 +278,33 @@ export const missingClaimsOf = (
   return missing;
 };
 
+// The claims that check a recurring theme but need not hold yet: what people send work back for is a deal-breaker, so each should hold.
+export const claimsToHoldOf = (
+  themes: readonly CorrectionTheme[],
+  claims: readonly string[],
+  mustHold: readonly string[],
+): readonly MissingClaim[] => {
+  const holding: MissingClaim[] = [];
+
+  for (const theme of themes.filter(isRecurring)) {
+    const claim = claims.find((each) => claimCovers(each, theme.summary));
+
+    if (claim === undefined || mustHold.includes(claim)) {
+      continue;
+    }
+
+    const same = holding.find((each) => each.claim === claim);
+
+    if (same) {
+      same.themes.push(theme);
+    } else {
+      holding.push({ claim, themes: [theme] });
+    }
+  }
+
+  return holding;
+};
+
 export type ClaimEnforcement =
   | {
       readonly keep: true;

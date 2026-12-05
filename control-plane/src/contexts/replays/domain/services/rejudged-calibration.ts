@@ -15,8 +15,8 @@ import type {
 } from '@replays/domain/value-objects/replay-outcome.vo';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import {
-  applicableResultsOf,
-  claimsPass,
+  claimsHold,
+  mustHoldAt,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
 // The judge's marks of the added claims on one replayed run; null where the judging failed.
@@ -28,6 +28,8 @@ export interface AddedMarks {
 export interface ClaimSetChange {
   readonly added: readonly string[];
   readonly removed: readonly string[];
+  // The claims that must hold once changed, among the kept and the added ones.
+  readonly mustHold: readonly string[];
 }
 
 // A run failed for this whatever the judge says.
@@ -37,29 +39,47 @@ const FAILS_WITHOUT_THE_JUDGE: readonly EntryReasonCode[] = [
   'check-failed',
 ];
 
-// Whether a run passes the candidate claims: its verdict without the removed claims, with the added marks.
+// Whether a run passes the candidate claims: its verdict without the removed claims, with the added marks, and the candidate's must-hold claims.
 export const passesWith = (
   verdict: JudgeVerdict,
   change: ClaimSetChange,
   marks: AddedMarks | null,
 ): boolean => {
   const kept = verdict.claims.flatMap((claim, at) =>
-    change.removed.includes(claim) || verdict.inapplicable.includes(at)
+    change.removed.includes(claim)
       ? []
-      : [itemAt(verdict.claimResults, at) === true],
+      : [
+          {
+            claim,
+            met: itemAt(verdict.claimResults, at) === true,
+            applies: !verdict.inapplicable.includes(at),
+          },
+        ],
   );
   const added = marks
-    ? applicableResultsOf(marks.results, marks.inapplicable)
+    ? change.added.map((claim, at) => ({
+        claim,
+        met: itemAt(marks.results, at) === true,
+        applies: !marks.inapplicable.includes(at),
+      }))
     : [];
-  const results = [...kept, ...added];
+  const all = [...kept, ...added];
 
   return (
     verdict.reference &&
-    (results.length === 0 || claimsPass(results, verdict.passThreshold))
+    claimsHold(
+      {
+        results: all.map((each) => each.met),
+        inapplicable: all.flatMap((each, at) => (each.applies ? [] : [at])),
+        mustHold: mustHoldAt(
+          all.map((each) => each.claim),
+          change.mustHold,
+        ),
+      },
+      verdict.passThreshold,
+    )
   );
 };
-
-const UNCHANGED: ClaimSetChange = { added: [], removed: [] };
 
 // The outcome of a run judged with the claims: a run that failed apart from the judge stays failed, and one whose added claims could not be marked tells nothing on either reading.
 const rejudgedEntry = (
@@ -85,7 +105,7 @@ const rejudgedEntry = (
     ...entry,
     succeeded: apply
       ? passesWith(verdict, change, marks ?? null)
-      : passesWith(verdict, UNCHANGED, null),
+      : verdict.passes,
   };
 };
 
