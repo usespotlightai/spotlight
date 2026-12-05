@@ -68,7 +68,6 @@ export type CalibrationStart =
   | {
       readonly outcome: 'too-few-tasks';
       readonly tasks: number;
-      // Of those, the ones people accepted as their run left the work.
       readonly uncorrected: number;
       readonly minTasks: number;
     }
@@ -437,7 +436,6 @@ export class ReplayCalibrations {
     });
   }
 
-  // Tasks of the set people accepted as their run left the work.
   private async uncorrectedTasksOf(set: ReplaySet): Promise<number> {
     const uncorrected = await this.uncorrected.among(set.runs);
 
