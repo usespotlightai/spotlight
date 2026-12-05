@@ -204,6 +204,28 @@ export class PatternFiling {
     await this.fillSlots(lineId);
   }
 
+  // The same, for the station patterns of one station, once a replay let go of the station's replay set.
+  async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
+    const refusedAt = (each: Pattern) =>
+      each.type === 'station' &&
+      each.searchRefusal !== null &&
+      each.searchedStation.equals(stationId);
+
+    if (!(await this.patterns.ofLine(lineId)).some(refusedAt)) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      for (const each of await this.patterns.ofLineLocked(lineId)) {
+        if (refusedAt(each)) {
+          await this.patterns.save(each.searchRefusalLifted());
+        }
+      }
+    });
+
+    await this.fillSlots(lineId);
+  }
+
   // A line that files patterns itself files the highest ranked waiting ones into its free slots, each in its own transaction so that one that fails leaves the slot to the next.
   // The lock on the line's patterns keeps two fillings from filing one twice. A station pattern goes to a station search that Spotlight asks for, when the line searches by itself.
   async fillSlots(lineId: LineId): Promise<void> {

@@ -1891,6 +1891,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       TRANSACTION,
       SourceDrifts,
       CancelSearch,
+      SetUsage,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -1912,6 +1913,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
       drifts: SourceDrifts,
       cancelling: CancelSearch,
+      usage: SetUsage,
     ) =>
       new StationChangeTests(
         lines,
@@ -1933,6 +1935,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         drifts,
         cancelling,
+        usage,
       ),
   },
   {

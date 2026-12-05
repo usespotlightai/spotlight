@@ -15,6 +15,7 @@ import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { SetHolder } from '@replays/domain/value-objects/set-holder';
 import type { SourceDrift } from '@replays/domain/value-objects/source-drift';
 import { SIZED_SEARCH_MONTH } from '@shared-kernel/domain/sized-search-month';
 
@@ -40,6 +41,7 @@ export interface RefusalDetail {
   /** The tasks a search could split, when there were too few. */
   readonly setTasks?: SplitTasks | null;
   readonly liveRuns?: LiveRunsAwaited | null;
+  readonly holder?: SetHolder | null;
 }
 
 // The live runs a new live config has had, and needs before its calibration is priced from them.
@@ -227,6 +229,19 @@ const patternUnaffordable = (cost: PatternCost | undefined): string =>
     ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. Raise the search ceiling of the station or the line in Terraform.`
     : 'The search ceiling does not cover replaying the pattern’s tasks twice each. Raise the search ceiling of the station or the line in Terraform.';
 
+const HOLDERS: Readonly<Record<SetHolder['kind'], string>> = {
+  search: 'search',
+  replay: 'replay',
+  check: 'the replay check',
+};
+
+const replaySetInUse = (holder: SetHolder | null | undefined): string => {
+  const by = holder ? ` by ${HOLDERS[holder.kind]} ${holder.id.value}` : '';
+  const who = holder ? `the ${holder.kind}` : 'its holder';
+
+  return `The replay set of the station is still in use${by}, so it cannot take in the pattern’s tasks yet. Once ${who} lets go of the set, a line that searches by itself asks for the search again; otherwise, file the pattern again then.`;
+};
+
 const sourceDrifted = (drift: SourceDriftDetail | undefined): string => {
   const [said, asked] = SKIP_ADVICE['source-drifted'];
 
@@ -279,6 +294,7 @@ const REASONS: Readonly<
       | 'replay-off-live'
       | 'replay-uncalibrated'
       | 'pattern-unaffordable'
+      | 'replay-set-in-use'
       | 'source-drifted'
     >,
     string
@@ -342,6 +358,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'source-drifted') {
     return sourceDrifted(detail.drift);
+  }
+  if (refusal === 'replay-set-in-use') {
+    return replaySetInUse(detail.holder);
   }
   if (refusal === 'replay-uncalibrated') {
     return replayUncalibrated(detail.warning);

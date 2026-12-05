@@ -3304,6 +3304,26 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     );
   });
 
+  it('reopens a recurred pattern on a not-exercised verdict unmarked, so lessons learn from the recurrence (DOP-51)', () => {
+    const recurred = merged().joined(member('task_3', at(4)), true);
+    recurred.pullEvents();
+
+    const events = recurred
+      .changeJudged({
+        kind: 'not-exercised',
+        confidence: 'low',
+        before: { count: 1, runs: 100 },
+        after: { count: 0, runs: 0 },
+        pValue: null,
+        at: at(31),
+      })
+      .pullEvents();
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened', byVerdict: false }),
+    );
+  });
+
   it('waits for its search, and its search ends, only until the change merged', () => {
     expect(searching().waitsForSearch(NOW)).toBe(true);
     expect(merged().waitsForSearch(NOW)).toBe(false);

@@ -47,6 +47,10 @@ import {
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
 import {
+  REPLAY_LET_GO_OF_SET,
+  type ReplayLetGoOfSetIntegrationEvent,
+} from '@shared-kernel/application/integration-events/replay-let-go-of-set.integration-event';
+import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
@@ -513,6 +517,16 @@ export const maintenanceSubscribers = (
         await reactions.onLineChanged(LineId.of(event.lineId));
       }
     },
+    { callsOut: true },
+  ),
+  subscribing<ReplayLetGoOfSetIntegrationEvent>(
+    'maintenance.ask-again-at-released-station',
+    [REPLAY_LET_GO_OF_SET],
+    (event) =>
+      reactions.onReplayLetGoOfSet(
+        LineId.of(event.lineId),
+        StationId.of(event.stationId),
+      ),
     { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(

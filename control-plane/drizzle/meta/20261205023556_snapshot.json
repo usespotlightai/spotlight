@@ -1,6 +1,6 @@
 {
-  "id": "89768d20-134a-4e8f-a5fe-953e00be3506",
-  "prevId": "ec38219e-c1b3-4e65-8fb6-a45c10e7d5d1",
+  "id": "0d32a607-8c88-4e74-a33b-3a14d973c2b4",
+  "prevId": "f8d07f0b-d7cb-4924-86c4-270c82727b40",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -17559,6 +17559,52 @@
           "value": "(\"host_outage\".\"pool_id\" is null) <> (\"host_outage\".\"trust_id\" is null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.kept_servers": {
+      "name": "kept_servers",
+      "schema": "",
+      "columns": {
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sandbox_key": {
+          "name": "sandbox_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "servers": {
+          "name": "servers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "kept_servers_pkey": {
+          "name": "kept_servers_pkey",
+          "columns": [
+            "workspace_id",
+            "sandbox_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.runner": {

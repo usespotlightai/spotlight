@@ -24,6 +24,7 @@ import type { PendingSearchSteps } from '@replays/application/services/pending-s
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { StationSourceDrifts } from '@replays/application/services/source-drifts.service';
 import type { StartSearch } from '@replays/application/services/start-search.service';
 import type {
@@ -70,10 +71,12 @@ import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { KeptFinding } from '@replays/domain/value-objects/hiding-finding';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
+import type { SetHolder } from '@replays/domain/value-objects/set-holder';
 import { StationPath } from '@replays/domain/value-objects/station-path.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -83,10 +86,16 @@ import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 // A pattern's tasks are replayed in pairs to tell whether the seed shows it.
 const PATTERN_PAIR = 2;
+
+// Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason.
+type SetRefresh =
+  | { readonly kind: 'before' | 'refreshed' | 'not-refreshed' }
+  | { readonly kind: 'held'; readonly holder: SetHolder };
 
 const NAME_TAKEN = 'names another candidate of the running search already';
 
@@ -148,6 +157,7 @@ export class StationChangeTests {
     private readonly transaction: TransactionPort,
     private readonly drifts: StationSourceDrifts,
     private readonly cancelling: CancelSearch,
+    private readonly usage: SetUsage,
   ) {}
 
   async request(
@@ -291,12 +301,12 @@ export class StationChangeTests {
     if (drift.kind === 'drifted' || drift.kind === 'unwritable') {
       return this.refused('source-drifted', { drift });
     }
-    const readyFor = (refreshed: boolean) =>
-      this.readyFor({ set, schedule, policy, live, request, aim, refreshed });
+    const readyFor = (refresh: SetRefresh) =>
+      this.readyFor({ set, schedule, policy, live, request, aim, refresh });
 
     if (givingWay) {
       // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
-      const before = await readyFor(false);
+      const before = await readyFor({ kind: 'before' });
 
       if ('outcome' in before) {
         return before.outcome;
@@ -307,12 +317,9 @@ export class StationChangeTests {
     }
 
     // Proposing for a canary replays none of the pattern's tasks, so the set takes none in.
-    await this.refreshing.refreshBefore(
-      set.id,
-      aim && !aim.provesOnCanary ? aim.tasks : [],
+    const checked = await readyFor(
+      await this.refreshed(set.id, aim && !aim.provesOnCanary ? aim.tasks : []),
     );
-
-    const checked = await readyFor(true);
 
     if ('outcome' in checked) {
       return checked.outcome;
@@ -781,7 +788,7 @@ export class StationChangeTests {
     readonly live: LiveConfig;
     readonly request: StationChangeTestRequest;
     readonly aim: PatternAim | null;
-    readonly refreshed: boolean;
+    readonly refresh: SetRefresh;
   }): Promise<
     | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
     | { readonly outcome: StationChangeTestOutcome }
@@ -805,7 +812,7 @@ export class StationChangeTests {
     // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
     const patternRefusal =
       aim && !aim.provesOnCanary
-        ? await this.patternRefusalOf(aim, ready, input.refreshed)
+        ? await this.patternRefusalOf(aim, ready, input.refresh)
         : null;
 
     return patternRefusal ? { outcome: patternRefusal } : { ready };
@@ -814,14 +821,20 @@ export class StationChangeTests {
   private async patternRefusalOf(
     aim: PatternAim,
     ready: Extract<SearchReadiness, { kind: 'go' }>,
-    refreshed = true,
+    refresh: SetRefresh,
   ): Promise<StationChangeTestOutcome | null> {
     const tasks = ready.set.entries.filter((each) =>
       aim.isPatternTask(each.taskId),
     ).length;
 
     if (tasks === 0) {
-      return refreshed ? this.refused('pattern-tasks-unreplayable') : null;
+      if (refresh.kind === 'before') {
+        return null;
+      }
+
+      return refresh.kind === 'held'
+        ? this.refused('replay-set-in-use', { holder: refresh.holder })
+        : this.refused('pattern-tasks-unreplayable');
     }
 
     const ceiling = ready.budget.splitCeiling(
@@ -840,6 +853,31 @@ export class StationChangeTests {
           patternCost: { tasks, runs, perRun, needed, ceiling },
         })
       : null;
+  }
+
+  // A set in use takes no pattern tasks in, which matters only when the tasks ran. A holder may let go between the refresh and the question who holds it: the set is then refreshed again.
+  private async refreshed(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+  ): Promise<SetRefresh> {
+    if (await this.refreshing.refreshBefore(setId, patternTasks)) {
+      return { kind: 'refreshed' };
+    }
+    if (patternTasks.length === 0) {
+      return { kind: 'not-refreshed' };
+    }
+
+    const holder = await this.usage.holderOf(setId);
+
+    if (holder) {
+      return (await this.refreshing.ranPatternTasks(setId, patternTasks))
+        ? { kind: 'held', holder }
+        : { kind: 'not-refreshed' };
+    }
+
+    return (await this.refreshing.refreshBefore(setId, patternTasks))
+      ? { kind: 'refreshed' }
+      : { kind: 'not-refreshed' };
   }
 
   private refused(

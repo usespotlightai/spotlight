@@ -32,6 +32,7 @@ export type StationChangeRefusal =
   | 'no-replay-set'
   | 'search-running'
   | 'pattern-tasks-unreplayable'
+  | 'replay-set-in-use'
   | 'pattern-unaffordable'
   | 'source-drifted'
   | RequestRefusal
@@ -45,6 +46,7 @@ export const STATION_CHANGE_REFUSALS = [
   'result-pending',
   'search-running',
   'pattern-tasks-unreplayable',
+  'replay-set-in-use',
   'pattern-unaffordable',
   'source-drifted',
   'request-limit',
