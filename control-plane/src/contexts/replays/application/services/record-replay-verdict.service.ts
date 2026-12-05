@@ -36,6 +36,7 @@ export class RecordReplayVerdict {
         );
       // A judge proposal's marks, which JudgeProposals records.
       case 5:
+      case 6:
         return Promise.resolve();
     }
   }
@@ -61,6 +62,7 @@ export class RecordReplayVerdict {
           ),
         );
       case 5:
+      case 6:
         return Promise.resolve();
     }
   }

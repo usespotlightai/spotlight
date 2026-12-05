@@ -9,6 +9,7 @@ import {
   type ClaimAttempt,
   type JudgingAttempt,
   PROPOSAL_ATTEMPT,
+  type ProposalAttempt,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
@@ -90,9 +91,10 @@ export class ChangeJudging
     return new ChangeJudging({ ...first.state, attempt: input.attempt });
   }
 
-  // The claims a judge proposal would add, marked on a replayed run against the same accepted change as the run itself.
+  // The claims a judge proposal would add or rewrite, marked on a replayed run against the same accepted change as the run itself.
   static proposalMarking(input: {
     runId: RunId;
+    attempt?: ProposalAttempt;
     workspaceId: WorkspaceId;
     teamId: TeamId;
     claims: readonly string[];
@@ -105,7 +107,10 @@ export class ChangeJudging
       criteria: JudgeCriteria.of({ claims: input.claims }),
     });
 
-    return new ChangeJudging({ ...first.state, attempt: PROPOSAL_ATTEMPT });
+    return new ChangeJudging({
+      ...first.state,
+      attempt: input.attempt ?? PROPOSAL_ATTEMPT,
+    });
   }
 
   static rehydrate(state: State): ChangeJudging {

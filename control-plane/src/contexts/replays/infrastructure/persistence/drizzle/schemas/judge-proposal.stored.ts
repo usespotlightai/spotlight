@@ -31,19 +31,31 @@ export interface StoredKeptClaim {
   readonly runs: number;
 }
 
-export type StoredProposalMark =
+export interface StoredTightenedClaim {
+  readonly claim: string;
+  readonly rewrite: string;
+  readonly flipped: number;
+}
+
+export type StoredProposalMark = {
+  readonly run: string;
+  readonly position: number;
+  /** The second mark of a run is 1; absent on the first, and on marks made before runs were marked twice. */
+  readonly mark?: 1;
+} & (
+  | { readonly state: 'pending' | 'failed' }
   | {
-      readonly run: string;
-      readonly position: number;
-      readonly state: 'pending' | 'failed';
-    }
-  | {
-      readonly run: string;
-      readonly position: number;
       readonly state: 'marked';
       readonly results: readonly boolean[];
       readonly inapplicable: readonly number[];
-    };
+    }
+);
+
+export interface StoredSelfAgreement {
+  readonly before: { readonly compared: number; readonly agreed: number };
+  readonly after: { readonly compared: number; readonly agreed: number };
+  readonly flips: { readonly before: number; readonly after: number };
+}
 
 export interface StoredCalibrationFigures {
   readonly runs: number;
@@ -63,7 +75,9 @@ export interface StoredCalibrationFigures {
 
 export interface StoredClaimEffect {
   readonly claim: string;
-  readonly change: 'add' | 'harden' | 'remove';
+  readonly change: 'add' | 'harden' | 'remove' | 'tighten';
   readonly after: StoredCalibrationFigures;
   readonly taken: boolean;
+  /** Absent where the change was not marked twice. */
+  readonly agreement?: StoredSelfAgreement;
 }

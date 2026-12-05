@@ -77,7 +77,10 @@ import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays
 import type { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import type { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import type { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
-import { PROPOSAL_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import {
+  isProposalAttempt,
+  proposalMarkOf,
+} from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import {
@@ -319,16 +322,24 @@ export const replaysSubscribers = (
     'replays.record-judge-proposal-mark',
     ['change-judging.judged'],
     (event) =>
-      event.attempt === PROPOSAL_ATTEMPT
-        ? reactions.proposingJudgeClaims.marked(event.runId, event.verdict)
+      isProposalAttempt(event.attempt)
+        ? reactions.proposingJudgeClaims.marked(
+            event.runId,
+            event.verdict,
+            proposalMarkOf(event.attempt),
+          )
         : Promise.resolve(),
   ),
   subscribing<ChangeJudgingFailed>(
     'replays.record-judge-proposal-mark-failure',
     ['change-judging.failed'],
     (event) =>
-      event.attempt === PROPOSAL_ATTEMPT
-        ? reactions.proposingJudgeClaims.marked(event.runId, null)
+      isProposalAttempt(event.attempt)
+        ? reactions.proposingJudgeClaims.marked(
+            event.runId,
+            null,
+            proposalMarkOf(event.attempt),
+          )
         : Promise.resolve(),
   ),
   subscribing<ChangeJudgingFailed>(

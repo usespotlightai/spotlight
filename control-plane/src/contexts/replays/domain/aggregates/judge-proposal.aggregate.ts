@@ -2,9 +2,10 @@ import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggr
 import {
   type ClaimEffect,
   type ClaimRef,
-  movesTowardLiveWith,
+  provesWith,
   sameRef,
 } from '@replays/domain/services/claim-change-selection';
+import type { SelfAgreementReading } from '@replays/domain/services/judge-self-agreement';
 import type {
   AddedMarks,
   ClaimSetChange,
@@ -14,6 +15,7 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import type { ProposalMarkIndex } from '@replays/domain/value-objects/judging-attempt';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -76,27 +78,27 @@ export interface KeptClaim {
   readonly runs: number;
 }
 
-export type ProposalMark =
-  | {
-      readonly run: string;
-      readonly position: number;
-      readonly state: 'pending';
-    }
-  | {
-      readonly run: string;
-      readonly position: number;
-      readonly state: 'failed';
-    }
-  | {
-      readonly run: string;
-      readonly position: number;
-      readonly state: 'marked';
-      readonly marks: AddedMarks;
-    };
+// A claim the judge marks differently when it judges the same run twice, with a rewrite that says what decides it.
+export interface TightenedClaim {
+  readonly claim: string;
+  readonly rewrite: string;
+  readonly flipped: number;
+}
+
+// Each run is marked once, or twice where the proposal rewrites claims; mark tells which.
+export type ProposalMark = {
+  readonly run: string;
+  readonly position: number;
+  readonly mark: ProposalMarkIndex;
+} & (
+  | { readonly state: 'pending' | 'failed' }
+  | { readonly state: 'marked'; readonly marks: AddedMarks }
+);
 
 export interface Reading {
   readonly before: CalibrationFigures;
   readonly after: CalibrationFigures;
+  readonly agreement?: SelfAgreementReading | null;
 }
 
 interface State {
@@ -117,6 +119,7 @@ interface State {
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
   readonly hardened: readonly HardenedClaim[];
+  readonly tightened: readonly TightenedClaim[];
   readonly marks: readonly ProposalMark[];
   // Each change read alone, once concluded; empty before, or on proposals made before changes were read one by one.
   readonly effects: readonly ClaimEffect[];
@@ -124,6 +127,8 @@ interface State {
   readonly stage: JudgeProposalStage;
   readonly before: CalibrationFigures;
   readonly after: CalibrationFigures | null;
+  // How often the judge agreed with itself, read where the proposal rewrites claims.
+  readonly agreement: SelfAgreementReading | null;
   readonly declined: JudgeProposalDecline | null;
   readonly pullRequestId: ConfigPullRequestId | null;
   readonly createdAt: Date;
@@ -134,7 +139,7 @@ interface State {
 const HOLDER = 'judge proposal';
 
 const changesOf = (
-  state: Pick<State, 'added' | 'hardened' | 'removed'>,
+  state: Pick<State, 'added' | 'hardened' | 'removed' | 'tightened'>,
 ): readonly ClaimRef[] => [
   ...state.added.map((each) => ({ claim: each.claim, change: 'add' as const })),
   ...state.hardened.map((each) => ({
@@ -144,6 +149,10 @@ const changesOf = (
   ...state.removed.map((each) => ({
     claim: each.claim,
     change: 'remove' as const,
+  })),
+  ...state.tightened.map((each) => ({
+    claim: each.claim,
+    change: 'tighten' as const,
   })),
 ];
 
@@ -158,6 +167,14 @@ const marksOfSome = (
       marks.inapplicable.includes(each) ? [to] : [],
     ),
   };
+
+const readOf = (
+  reading: Reading,
+): Pick<State, 'before' | 'after' | 'agreement'> => ({
+  before: reading.before,
+  after: reading.after,
+  agreement: reading.agreement ?? null,
+});
 
 // Read on, once at least this share of the runs asked to be marked came back.
 const MARKED_ENOUGH = 0.5;
@@ -175,29 +192,48 @@ export class JudgeProposal {
       | 'effects'
       | 'stage'
       | 'after'
+      | 'agreement'
       | 'declined'
       | 'pullRequestId'
       | 'concludedAt'
       | 'version'
     > & {
-      readonly toMark: readonly { run: RunId; position: number }[];
+      // judgedTwice: a run the judge judged twice, marked twice where the proposal rewrites claims.
+      readonly toMark: readonly {
+        run: RunId;
+        position: number;
+        judgedTwice?: boolean;
+      }[];
     },
   ): JudgeProposal {
     const { toMark, ...rest } = input;
+    const pending =
+      (mark: ProposalMarkIndex) =>
+      (each: (typeof toMark)[number]): ProposalMark => ({
+        run: each.run.value,
+        position: each.position,
+        mark,
+        state: 'pending',
+      });
 
     return JudgeProposal.rehydrate({
       ...rest,
       marks:
-        input.added.length > 0
-          ? toMark.map((each) => ({
-              run: each.run.value,
-              position: each.position,
-              state: 'pending',
-            }))
+        input.added.length + input.tightened.length > 0
+          ? [
+              ...toMark.map(pending(0)),
+              // A rewrite is marked twice, to read whether the judge agrees with itself on it.
+              ...(input.tightened.length > 0
+                ? toMark
+                    .filter((each) => each.judgedTwice === true)
+                    .map(pending(1))
+                : []),
+            ]
           : [],
       effects: [],
       stage: 'proving',
       after: null,
+      agreement: null,
       declined: null,
       pullRequestId: null,
       concludedAt: null,
@@ -210,7 +246,8 @@ export class JudgeProposal {
       state.added.length === 0 &&
       state.removed.length === 0 &&
       state.kept.length === 0 &&
-      state.hardened.length === 0
+      state.hardened.length === 0 &&
+      state.tightened.length === 0
     ) {
       throw new InconsistentStateError(HOLDER, 'changes or keeps a claim');
     }
@@ -234,6 +271,28 @@ export class JudgeProposal {
       throw new InconsistentStateError(
         HOLDER,
         'makes must-hold only a claim of the judge that need not hold yet, and that it neither removes nor keeps',
+      );
+    }
+    const touched = [
+      ...state.added,
+      ...state.removed,
+      ...state.kept,
+      ...state.hardened,
+    ].map((each) => each.claim);
+
+    if (
+      state.tightened.some(
+        (each) =>
+          !state.claims.includes(each.claim) ||
+          state.claims.includes(each.rewrite) ||
+          touched.includes(each.claim),
+      ) ||
+      new Set(state.tightened.map((each) => each.claim)).size !==
+        state.tightened.length
+    ) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'rewrites only claims of the judge it does not otherwise change, each once, into words the judge does not have',
       );
     }
     const changes = changesOf(state);
@@ -340,6 +399,18 @@ export class JudgeProposal {
     return this.state.kept;
   }
 
+  get tightened(): readonly TightenedClaim[] {
+    return this.state.tightened;
+  }
+
+  // What each marking session asks the judge: the added claims, then the rewrites.
+  get markedClaims(): readonly string[] {
+    return [
+      ...this.state.added.map((each) => each.claim),
+      ...this.state.tightened.map((each) => each.rewrite),
+    ];
+  }
+
   get marks(): readonly ProposalMark[] {
     return this.state.marks;
   }
@@ -377,6 +448,12 @@ export class JudgeProposal {
     );
   }
 
+  get takenTightened(): readonly TightenedClaim[] {
+    return this.state.tightened.filter((each) =>
+      this.takes({ claim: each.claim, change: 'tighten' }),
+    );
+  }
+
   get estimate(): Money {
     return this.state.estimate;
   }
@@ -391,6 +468,10 @@ export class JudgeProposal {
 
   get after(): CalibrationFigures | null {
     return this.state.after;
+  }
+
+  get agreement(): SelfAgreementReading | null {
+    return this.state.agreement;
   }
 
   get declined(): JudgeProposalDecline | null {
@@ -417,12 +498,17 @@ export class JudgeProposal {
     return this.state.stage === 'proving';
   }
 
-  // The claims the judge would check: the station's without the removed ones, then the added ones.
+  // The claims the judge would check: the station's without the removed ones and with the rewrites in place, then the added ones.
   get proposedClaims(): readonly string[] {
     const removed = new Set(this.takenRemoved.map((each) => each.claim));
+    const rewrites = new Map(
+      this.takenTightened.map((each) => [each.claim, each.rewrite]),
+    );
 
     return [
-      ...this.state.claims.filter((each) => !removed.has(each)),
+      ...this.state.claims
+        .filter((each) => !removed.has(each))
+        .map((each) => rewrites.get(each) ?? each),
       ...this.takenAdded.map((each) => each.claim),
     ];
   }
@@ -434,13 +520,14 @@ export class JudgeProposal {
         added: this.takenAdded,
         hardened: this.takenHardened,
         removed: this.takenRemoved,
+        tightened: this.takenTightened,
       }),
     ).mustHold;
   }
 
-  // The claim set with only these changes, read on the runs marked on all the added claims.
+  // The claim set with only these changes, read on the runs marked on all the added and rewritten claims.
   changeWith(changes: readonly ClaimRef[]): ClaimSetChange {
-    const { removed, mustHold, hardened, added } = this.state;
+    const { removed, mustHold, hardened, added, tightened } = this.state;
     const has = (claim: string, change: ClaimRef['change']): boolean =>
       changes.some((each) => sameRef(each, { claim, change }));
     const gone = new Set(
@@ -449,35 +536,59 @@ export class JudgeProposal {
         .map((each) => each.claim),
     );
     const adding = added.filter((each) => has(each.claim, 'add'));
+    const rewriting = tightened.filter((each) => has(each.claim, 'tighten'));
+    const rewrites = new Map(
+      rewriting.map((each) => [each.claim, each.rewrite]),
+    );
 
     return {
-      added: adding.map((each) => each.claim),
-      removed: [...gone],
+      added: [
+        ...adding.map((each) => each.claim),
+        ...rewriting.map((each) => each.rewrite),
+      ],
+      removed: [...gone, ...rewriting.map((each) => each.claim)],
+      ...(rewriting.length > 0
+        ? {
+            tightened: rewriting.map(({ claim, rewrite }) => ({
+              claim,
+              rewrite,
+            })),
+          }
+        : {}),
       mustHold: [
         ...new Set([
-          ...mustHold.filter((each) => !gone.has(each)),
+          ...mustHold
+            .filter((each) => !gone.has(each))
+            .map((each) => rewrites.get(each) ?? each),
           ...hardened
             .filter((each) => has(each.claim, 'harden'))
             .map((each) => each.claim),
           ...adding.filter((each) => each.mustHold).map((each) => each.claim),
         ]),
       ],
-      onMarkedRuns: added.length > 0,
+      onMarkedRuns: added.length + tightened.length > 0,
     };
   }
 
-  // The marks of the added claims among these changes.
+  // The marks of the added and rewritten claims among these changes, in the order changeWith adds them.
   marksWith(
     changes: readonly ClaimRef[],
     position: number,
+    mark: ProposalMarkIndex = 0,
   ): AddedMarks | null | undefined {
-    const at = this.state.added.flatMap((each, index) =>
-      changes.some((one) => sameRef(one, { claim: each.claim, change: 'add' }))
-        ? [index]
-        : [],
-    );
+    const { added, tightened } = this.state;
+    const chosen = (claim: string, change: ClaimRef['change']): boolean =>
+      changes.some((one) => sameRef(one, { claim, change }));
+    const at = [
+      ...added.flatMap((each, index) =>
+        chosen(each.claim, 'add') ? [index] : [],
+      ),
+      ...tightened.flatMap((each, index) =>
+        chosen(each.claim, 'tighten') ? [added.length + index] : [],
+      ),
+    ];
 
-    return marksOfSome(this.marksAt(position), at);
+    return marksOfSome(this.marksAt(position, mark), at);
   }
 
   get changesClaims(): boolean {
@@ -488,19 +599,19 @@ export class JudgeProposal {
     return this.state.marks.every((each) => each.state !== 'pending');
   }
 
-  // Too few runs came back marked to read the added claims on.
+  // Too few runs came back marked to read the added or rewritten claims on.
   get markedTooFew(): boolean {
-    const { marks, added } = this.state;
+    const { marks, added, tightened } = this.state;
 
     return (
-      added.length > 0 &&
+      added.length + tightened.length > 0 &&
       marks.filter((each) => each.state === 'marked').length <
         Math.max(1, marks.length * MARKED_ENOUGH)
     );
   }
 
   movesTowardLive(reading: Reading, standard: CalibrationStandard): boolean {
-    return movesTowardLiveWith(
+    return provesWith(
       this.state.effects.length > 0
         ? this.state.effects.filter((each) => each.taken)
         : this.changes,
@@ -509,39 +620,57 @@ export class JudgeProposal {
     );
   }
 
-  marksAt(position: number): AddedMarks | null | undefined {
-    const mark = this.state.marks.find((each) => each.position === position);
+  marksAt(
+    position: number,
+    mark: ProposalMarkIndex = 0,
+  ): AddedMarks | null | undefined {
+    const found = this.state.marks.find(
+      (each) => each.position === position && each.mark === mark,
+    );
 
-    if (!mark) {
+    if (!found) {
       return undefined;
     }
 
-    return mark.state === 'marked' ? mark.marks : null;
+    return found.state === 'marked' ? found.marks : null;
+  }
+
+  // The marks a run is asked for, the first one first.
+  marksOf(run: RunId): readonly ProposalMarkIndex[] {
+    return this.state.marks
+      .filter((each) => each.run === run.value)
+      .map((each) => each.mark);
   }
 
   holds(run: RunId): boolean {
     return this.state.marks.some((each) => each.run === run.value);
   }
 
-  // Marks that do not answer each added claim count as failed.
-  marked(run: RunId, answer: AddedMarks | null): JudgeProposal {
+  // Marks that do not answer each marked claim count as failed.
+  marked(
+    run: RunId,
+    answer: AddedMarks | null,
+    mark: ProposalMarkIndex = 0,
+  ): JudgeProposal {
     const pending = (each: ProposalMark): boolean =>
-      each.run === run.value && each.state === 'pending';
+      each.run === run.value && each.mark === mark && each.state === 'pending';
     const marks =
-      answer?.results.length === this.state.added.length ? answer : null;
+      answer?.results.length === this.markedClaims.length ? answer : null;
 
     if (!this.isProving || !this.state.marks.some(pending)) {
       return this;
     }
 
     return this.with({
-      marks: this.state.marks.map((each): ProposalMark =>
-        !pending(each)
+      marks: this.state.marks.map((each): ProposalMark => {
+        const { run: at, position } = each;
+
+        return !pending(each)
           ? each
           : marks
-            ? { run: each.run, position: each.position, state: 'marked', marks }
-            : { run: each.run, position: each.position, state: 'failed' },
-      ),
+            ? { run: at, position, mark, state: 'marked', marks }
+            : { run: at, position, mark, state: 'failed' };
+      }),
     });
   }
 
@@ -560,13 +689,13 @@ export class JudgeProposal {
     if (!taken.movesTowardLive(reading, standard)) {
       throw new InconsistentStateError(
         HOLDER,
-        'is proposed only when it moves the reading toward live',
+        'is proposed only when it moves the reading toward live, or makes the judge agree with itself more often',
       );
     }
 
     return taken.with({
       stage: 'proposed',
-      ...reading,
+      ...readOf(reading),
       pullRequestId,
       concludedAt: at,
     });
@@ -583,7 +712,7 @@ export class JudgeProposal {
     return this.with({
       stage: 'declined',
       declined: reason,
-      ...reading,
+      ...(reading ? readOf(reading) : {}),
       effects,
       concludedAt: at,
     });

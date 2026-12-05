@@ -95,6 +95,38 @@ export const calibrationStatusOf = (input: {
     : { kind: 'too-few', calibration: current, measuring };
 };
 
+export interface SettledReading {
+  readonly calibration: StationCalibration;
+  // What the reading falls short on; none on a station that tracks live or reads too few tasks.
+  readonly shortfalls: readonly CalibrationShortfall[];
+}
+
+/**
+ * A reading of the live config nothing is measuring again: off live, within
+ * sampling error of it, or one that tracks live or reads too few tasks to
+ * judge either side, whose judge may still disagree with itself.
+ */
+export const settledReadingOf = (
+  status: CalibrationStatus | null,
+): SettledReading | null => {
+  switch (status?.kind) {
+    case 'off-live':
+    case 'borderline':
+    case 'tracks-live':
+    case 'too-few':
+      return status.measuring
+        ? null
+        : {
+            calibration: status.calibration,
+            shortfalls: 'shortfalls' in status ? status.shortfalls : [],
+          };
+    case 'missing':
+    case 'stale':
+    case undefined:
+      return null;
+  }
+};
+
 export type CalibrationGate =
   | { readonly kind: 'go'; readonly warning: SearchWarning | null }
   | { readonly kind: 'calibrating' }

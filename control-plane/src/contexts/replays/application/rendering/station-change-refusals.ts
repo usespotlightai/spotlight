@@ -19,6 +19,7 @@ import type {
   PricedFrom,
   SearchShortfall,
 } from '@replays/domain/services/comparable-sample';
+import { MOST_FLIPPED } from '@replays/domain/services/judge-claim-tightening';
 import {
   type CalibrationShortfall,
   readsEitherSide,
@@ -95,8 +96,6 @@ export interface SplitTasks {
 }
 
 const NO_DETAIL: RefusalDetail = {};
-
-const MOST_FLIPPED = 3;
 
 const MAX_CLAIM = 120;
 

@@ -676,6 +676,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
       passThreshold: live.scoring.judge.passThreshold,
       mustHold: [],
       hardened: [],
+      tightened: [],
       added: [
         {
           claim: 'The change adds a CHANGELOG.md entry describing it.',

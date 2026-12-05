@@ -8,12 +8,19 @@ import type {
   KeptClaim,
   RemovedClaim,
   ThemeRef,
+  TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { ClaimEffect } from '@replays/domain/services/claim-change-selection';
+import {
+  agreementOf,
+  type SelfAgreement,
+  type SelfAgreementReading,
+} from '@replays/domain/services/judge-self-agreement';
 import {
   type CalibrationFigures,
   sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
+import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 
 const MAX_CLAIM = 400;
@@ -28,10 +35,13 @@ export interface JudgeProposalFacts {
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
   readonly hardened: readonly HardenedClaim[];
+  readonly tightened: readonly TightenedClaim[];
   // Each change read alone; those not taken are left out.
   readonly effects: readonly ClaimEffect[];
   readonly before: CalibrationFigures;
   readonly after: CalibrationFigures;
+  // How often the judge agreed with itself, where the proposal rewrites claims.
+  readonly agreement: SelfAgreementReading | null;
   readonly standard: CalibrationStandard;
   readonly marked: number;
   readonly spent: string | null;
@@ -129,20 +139,69 @@ const CHANGE_VERBS: Readonly<Record<ClaimEffect['change'], string>> = {
   add: 'Add',
   harden: 'Make must-hold',
   remove: 'Remove',
+  tighten: 'Reword',
 };
+
+const agreed = (agreement: SelfAgreement): string =>
+  `${percent(agreementOf(agreement))} (${agreement.agreed} of ${agreement.compared})`;
 
 const leftOutLine = (
   effect: ClaimEffect,
   before: CalibrationFigures,
 ): string => {
   const worse = worseSidesOf(before, effect.after);
+  const steadiness =
+    effect.change === 'tighten'
+      ? 'the judge does not agree with itself more often with it, on its own or with the rewrites proposed'
+      : 'it does not move the reading toward live, on its own or with the changes proposed';
 
   return `- ${CHANGE_VERBS[effect.change]} ${quoted(effect.claim)}: ${
     worse.length > 0
       ? `on its own it reads worse on ${worse.join(' and ')}`
-      : 'it does not move the reading toward live, on its own or with the changes proposed'
-  } (${flipsOf(before, effect.after)}).`;
+      : steadiness
+  } (${flipsOf(before, effect.after)}${
+    effect.agreement
+      ? `; it changed its result on ${effect.agreement.flips.before} → ${effect.agreement.flips.after} runs judged twice`
+      : ''
+  }).`;
 };
+
+const SHORT_CLAIM = 80;
+
+const share = (count: number, of: number): string =>
+  of > 0 ? percent(count / of) : 'not read';
+
+// One row per rewrite, each read alone on the runs judged twice and marked twice.
+const rewriteRows = (
+  facts: Pick<JudgeProposalFacts, 'tightened' | 'effects' | 'before'>,
+): string => {
+  const rows = facts.tightened.flatMap((each) => {
+    const effect = effectOf(facts, each.claim, 'tighten');
+    const agreement = effect?.agreement;
+
+    if (!effect || !agreement) {
+      return [];
+    }
+
+    const { before } = facts;
+    const { after } = effect;
+
+    return [
+      `| “${markdownText(clippedText(each.claim, SHORT_CLAIM))}” | ${agreement.flips.before} → ${agreement.flips.after} of ${agreement.before.compared} | ${agreed(agreement.before)} → ${agreed(agreement.after)} | ${share(before.succeeded, before.runs)} → ${share(after.succeeded, after.runs)} | ${share(before.sentBackSucceeded, before.sentBackRuns)} → ${share(after.sentBackSucceeded, after.sentBackRuns)} | ${share(before.discordantTasks, before.pairedTasks)} → ${share(after.discordantTasks, after.pairedTasks)} |`,
+    ];
+  });
+
+  return rows.length > 0
+    ? [
+        '| Claim | Runs on which its result changed between two judgings | Judge gives the same verdict twice | Accepted first runs that succeed | Sent-back first runs that succeed | A/A discordance |',
+        '|---|---|---|---|---|---|',
+        ...rows,
+      ].join('\n')
+    : '';
+};
+
+const agreementLine = (agreement: SelfAgreementReading): string =>
+  `The judge gave the same verdict twice for ${agreed(agreement.before)} of the runs it judged twice with the station's claims, and for ${agreed(agreement.after)} with the proposed ones; Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.`;
 
 const SIDE_TASKS = [
   {
@@ -193,6 +252,7 @@ export const JudgeProposalBody = {
   of(facts: JudgeProposalFacts): string {
     const leftOut = facts.effects.filter((each) => !each.taken);
     const thin = thinLines(facts.before, facts.standard);
+    const rewrites = rewriteRows(facts);
 
     return [
       `Spotlight compared the \`${facts.stationKey}\` station's judge on the \`${facts.lineKey}\` line with what people decided on its first runs, and proposes these changes to the judge's claims. A person decides: merge to take them, or close to keep the judge as it is.`,
@@ -226,6 +286,16 @@ export const JudgeProposalBody = {
               .join('\n')}`,
           ]
         : []),
+      ...(facts.tightened.length > 0
+        ? [
+            `## Claims to reword\n\nThe judge does not give the same verdict twice for the same run often enough, and these claims changed their result most often between two judgings of the same run. Each rewrite says what exactly must be present, and where, so the judge reads it the same way each time. Spotlight judged every run twice again with each rewrite on its own; the table reads each rewrite alone, before → after.\n\n${facts.tightened
+              .map(
+                (each) =>
+                  `- ${quoted(each.claim)} becomes ${quoted(each.rewrite)}`,
+              )
+              .join('\n')}${rewrites ? `\n\n${rewrites}` : ''}`,
+          ]
+        : []),
       ...(leftOut.length > 0
         ? [
             `## Left out\n\nSpotlight proved these too, and leaves them out: a proposal makes no side worse, and takes a change only when it helps on its own.\n\n${leftOut.map((each) => leftOutLine(each, facts.before)).join('\n')}`,
@@ -236,7 +306,11 @@ export const JudgeProposalBody = {
             `## Claims kept\n\n${facts.kept.map((each) => `- ${keptLine(each)}`).join('\n')}`,
           ]
         : []),
-      `## Evidence\n\nSpotlight judged the station's existing calibration replays again with the proposed claims: judge sessions only, no new agent runs${facts.marked > 0 ? `, ${facts.marked} runs marked on the added claims` : ''}${facts.spent === null ? '' : ` for ${facts.spent}`}. With the proposed changes, the reading moves toward live and no side gets worse:\n\n${readingRows(facts.before, facts.after, facts.standard)}${thin.length > 0 ? `\n\n${thin.join('\n\n')}` : ''}`,
+      `## Evidence\n\nSpotlight judged the station's existing calibration replays again with the proposed claims: judge sessions only, no new agent runs${facts.marked > 0 ? `, ${facts.marked} marks of the ${facts.tightened.length > 0 ? 'added and reworded' : 'added'} claims` : ''}${facts.spent === null ? '' : ` for ${facts.spent}`}. With the proposed changes, ${
+        facts.added.length + facts.hardened.length + facts.removed.length > 0
+          ? 'the reading moves toward live and no side gets worse'
+          : 'no side of the reading gets worse'
+      }:\n\n${readingRows(facts.before, facts.after, facts.standard)}${facts.agreement ? `\n\n${agreementLine(facts.agreement)}` : ''}${thin.length > 0 ? `\n\n${thin.join('\n\n')}` : ''}`,
       '## After merge\n\nThe judge changes, so the station calibrates again as usual, on new replays of the live config.',
     ].join('\n\n');
   },

@@ -41,10 +41,14 @@ const RELAXED = randomUUID();
 const NO_BETTER = randomUUID();
 const HOLD = randomUUID();
 const MIXED = randomUUID();
+const STEADY = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
 const CHANGELOG_CLAIM = 'The change adds a CHANGELOG.md entry describing it.';
+// A claim the fake judge marks one way, then the other, when it judges the same run twice.
+const VAGUE_CLAIM =
+  'The note says how the team will know when the change fails in production.';
 const DAY_MS = 24 * 60 * 60_000;
 // A judge that passes a run failing one claim in five: it checks the CHANGELOG, but cannot fail a run on it alone.
 const FIVE_CLAIMS = [
@@ -210,11 +214,29 @@ interface StationJudge {
   readonly mustHold: readonly string[];
 }
 
-// Ends a calibration replay as the judge marked each run, each run succeeding as its verdict passes.
+const storedVerdictOf = (
+  judge: StationJudge,
+  claimResults: readonly boolean[],
+) => ({
+  verdict: {
+    reference: true,
+    claimResults: [...claimResults],
+    claims: [...judge.claims],
+    passThreshold: judge.passThreshold,
+    ...(judge.mustHold.length > 0 ? { mustHold: [...judge.mustHold] } : {}),
+    model: 'stub/judge',
+    reasons: [],
+    guidance: null,
+  },
+  unjudged: null,
+});
+
+// Ends a calibration replay as the judge marked each run, each run succeeding as its verdict passes; judged again where secondMarksOf answers.
 const judgedReplay = async (
   replayId: string,
   judge: StationJudge,
   marksOf: (original: string) => readonly boolean[],
+  secondMarksOf?: (position: number) => readonly boolean[],
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     await tx
@@ -262,21 +284,12 @@ const judgedReplay = async (
           harnessCostAmount: 0.25,
           harnessCostCurrency: 'USD',
           checks: { state: 'passed', failedAt: [], why: null },
-          judging: {
-            verdict: {
-              reference: true,
-              claimResults: [...verdict.claimResults],
-              claims: [...judge.claims],
-              passThreshold: judge.passThreshold,
-              ...(judge.mustHold.length > 0
-                ? { mustHold: [...judge.mustHold] }
-                : {}),
-              model: 'stub/judge',
-              reasons: [],
-              guidance: null,
-            },
-            unjudged: null,
-          },
+          judging: storedVerdictOf(judge, verdict.claimResults),
+          ...(secondMarksOf
+            ? {
+                secondJudging: storedVerdictOf(judge, secondMarksOf(position)),
+              }
+            : {}),
           succeeded: verdict.passes,
           reasons: verdict.reasonsAgainst.map((each) => ({
             code: 'judge-failed',
@@ -327,16 +340,17 @@ const proposalsAt = (stationId: string) =>
     .from(schema.judgeProposal)
     .where(eq(schema.judgeProposal.stationId, stationId));
 
-// The fake judge marks the added claims on a run: met, or not.
+// The fake judge marks the added claims on a run: met, or not; attempt 6 is a second mark of reworded claims.
 const judgeMarked = async (
   runId: string,
   met: boolean | readonly boolean[],
   claims: readonly string[] = [CHANGELOG_CLAIM],
+  attempt: 5 | 6 = 5,
 ): Promise<void> => {
   await subscriber('replays.record-judge-proposal-mark').handle(
     new ChangeJudged(
       RunId.of(runId),
-      5,
+      attempt,
       WorkspaceId.of(team.workspaceId.value),
       JudgeVerdict.of({
         reference: true,
@@ -481,6 +495,12 @@ beforeAll(async () => {
       { id: NO_BETTER, key: 'no-better', name: 'No better' },
       { id: MIXED, key: 'mixed', name: 'Mixed' },
       {
+        id: STEADY,
+        key: 'steady',
+        name: 'Steady',
+        judge: { claims: [CLAIMS[0], VAGUE_CLAIM], passThreshold: 1 },
+      },
+      {
         id: HOLD,
         key: 'hold',
         name: 'Hold',
@@ -505,7 +525,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 7,
+      position: 8,
       kind: 'completed',
     },
   ]);
@@ -888,5 +908,108 @@ describe('proposing only the claims that help (DOP-67)', () => {
         },
       ],
     });
+  }, 180_000);
+});
+
+describe('rewording the claims a judge marks differently twice (DOP-71)', () => {
+  it('rewrites the claim that flips, proves the rewrite steady on runs judged twice, and opens a config pull request', async () => {
+    const judge = {
+      claims: [CLAIMS[0] ?? '', VAGUE_CLAIM],
+      passThreshold: 1,
+      mustHold: [],
+    };
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(STEADY, await aTask(STEADY), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: STEADY },
+      accepted,
+    );
+
+    const replayId = await startedCalibration(STEADY);
+
+    // The second judging fails the vague claim on six of the twenty runs: the judge agrees with itself on 70%.
+    await judgedReplay(
+      replayId,
+      judge,
+      () => [true, true],
+      (position) => [true, position >= 6],
+    );
+    await expect
+      .poll(async () => (await proposalsAt(STEADY))[0]?.stage)
+      .toBe('proving');
+
+    const [proving] = await proposalsAt(STEADY);
+    const rewrite = present(present(proving).tightened[0]).rewrite;
+
+    expect(proving).toMatchObject({
+      added: [],
+      removed: [],
+      hardened: [],
+      tightened: [{ claim: VAGUE_CLAIM, flipped: 6 }],
+    });
+    expect(rewrite).toBe(
+      `${VAGUE_CLAIM.slice(0, -1)}. It is met only when the note says so in so many words; anything implied, partial or left for the reader to infer does not meet it.`,
+    );
+
+    const marks = await db
+      .select({
+        attempt: schema.changeJudging.attempt,
+        claims: schema.changeJudging.claims,
+      })
+      .from(schema.changeJudging)
+      .innerJoin(
+        schema.replayEntry,
+        eq(schema.replayEntry.runId, schema.changeJudging.runId),
+      )
+      .where(
+        and(
+          eq(schema.replayEntry.replayId, replayId),
+          sql`${schema.changeJudging.attempt} >= 5`,
+        ),
+      );
+
+    expect(marks).toHaveLength(40);
+    expect(new Set(marks.map((each) => each.attempt))).toEqual(new Set([5, 6]));
+    expect(marks.every((each) => each.claims[0] === rewrite)).toBe(true);
+
+    // The rewrite reads the same both times.
+    for (const { run } of await replayedRuns(replayId)) {
+      await judgeMarked(present(run), true, [rewrite], 5);
+      await judgeMarked(present(run), true, [rewrite], 6);
+    }
+
+    const [proposed] = await proposalsAt(STEADY);
+
+    expect(proposed).toMatchObject({
+      stage: 'proposed',
+      before: { runs: 20, succeeded: 20 },
+      after: { runs: 20, succeeded: 20 },
+      agreement: {
+        before: { compared: 20, agreed: 14 },
+        after: { compared: 20, agreed: 20 },
+        flips: { before: 6, after: 0 },
+      },
+      effects: [
+        {
+          claim: VAGUE_CLAIM,
+          change: 'tighten',
+          taken: true,
+          agreement: { flips: { before: 6, after: 0 } },
+        },
+      ],
+    });
+    expect(
+      await db
+        .select({ proposal: schema.configPullRequest.judgeProposalId })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, STEADY)),
+    ).toEqual([{ proposal: present(proposed).id }]);
   }, 180_000);
 });
