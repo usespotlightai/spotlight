@@ -1,6 +1,6 @@
-export const STARTING_CHECK_SECONDS = 2;
+const STARTING_CHECK_SECONDS = 2;
 
-export const STARTING_HEADER = 'X-Spotlight-Starting';
+const STARTING_HEADER = 'X-Spotlight-Starting';
 
 const checksForServer = `<script>
 const check = async () => {
