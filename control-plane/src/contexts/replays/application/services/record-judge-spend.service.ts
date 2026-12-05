@@ -7,7 +7,7 @@ import type {
 } from '@replays/domain/repositories/judge-proposal.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
-import { PROPOSAL_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import { isProposalAttempt } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -33,7 +33,7 @@ export class RecordJudgeSpend {
   async spent(session: JudgeSessionSpent): Promise<void> {
     const round = this.changeJudge.roundOf(session);
 
-    if (round?.judging === PROPOSAL_ATTEMPT) {
+    if (round && isProposalAttempt(round.judging)) {
       await this.proposalSpent(session, round.runId);
       return;
     }

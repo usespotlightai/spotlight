@@ -510,12 +510,15 @@ export class OpenConfigPullRequests implements PendingJobsPort {
           removed: proposal.takenRemoved,
           kept: proposal.kept,
           hardened: proposal.takenHardened,
+          tightened: proposal.takenTightened,
           effects: proposal.effects,
           before: proposal.before,
           after: proposal.after,
+          agreement:
+            proposal.takenTightened.length > 0 ? proposal.agreement : null,
           standard: this.calibrations.standard,
           marked:
-            proposal.takenAdded.length > 0
+            proposal.takenAdded.length + proposal.takenTightened.length > 0
               ? proposal.marks.filter((each) => each.state === 'marked').length
               : 0,
           spent:

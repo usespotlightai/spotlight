@@ -35,12 +35,14 @@ const body = JudgeProposalBody.of({
   removed: [],
   kept: [],
   hardened: [],
+  tightened: [],
   effects: [
     { claim: DOCS, change: 'add', after: figures(2, 0), taken: true },
     { claim: REBASE, change: 'add', after: figures(0, 0), taken: false },
   ],
   before: figures(2, 16),
   after: figures(2, 0),
+  agreement: null,
   standard: CalibrationStandard.of({}),
   marked: 20,
   spent: null,
@@ -72,6 +74,67 @@ describe('the body of a judge proposal (DOP-67)', () => {
     );
     expect(body).toContain(
       '| Replays of first runs people accepted that succeed | 100% (2 of 2) | 100% (2 of 2) | at least 70% |',
+    );
+  });
+});
+
+describe('the body of a judge proposal that rewords claims (DOP-71)', () => {
+  const FINDINGS =
+    'The note lists each finding with its severity, its file and line, what goes wrong and what would fix it, or says plainly that it found nothing.';
+  const REWRITE = `${FINDINGS} It is met only when the note says so in so many words.`;
+  const before = figuresOf({
+    runs: 18,
+    succeeded: 12,
+    uncorrectedTasks: 9,
+    sentBackRuns: 26,
+    sentBackSucceeded: 11,
+    sentBackTasks: 9,
+    pairedTasks: 19,
+    discordantTasks: 5,
+  });
+  const agreement = {
+    before: { compared: 57, agreed: 43 },
+    after: { compared: 57, agreed: 47 },
+    flips: { before: 5, after: 1 },
+  };
+  const reworded = JudgeProposalBody.of({
+    stationKey: 'code-review',
+    lineKey: 'tp-a',
+    added: [],
+    removed: [],
+    kept: [],
+    hardened: [],
+    tightened: [{ claim: FINDINGS, rewrite: REWRITE, flipped: 5 }],
+    effects: [
+      {
+        claim: FINDINGS,
+        change: 'tighten',
+        after: before,
+        taken: true,
+        agreement,
+      },
+    ],
+    before,
+    after: before,
+    agreement,
+    standard: CalibrationStandard.of({}),
+    marked: 114,
+    spent: '17.10 USD',
+  });
+
+  it('gives each rewrite with its before and after, read alone', () => {
+    expect(reworded).toContain(`- “${FINDINGS}” becomes “${REWRITE}”`);
+    expect(reworded).toContain(
+      '| “The note lists each finding with its severity, its file and line, what goes wro…” | 5 → 1 of 57 | 75% (43 of 57) → 82% (47 of 57) | 67% → 67% | 42% → 42% | 26% → 26% |',
+    );
+  });
+
+  it('says how often the judge agrees with itself, against its bar', () => {
+    expect(reworded).toContain(
+      "The judge gave the same verdict twice for 75% (43 of 57) of the runs it judged twice with the station's claims, and for 82% (47 of 57) with the proposed ones; Spotlight needs at least 80%.",
+    );
+    expect(reworded).toContain(
+      '114 marks of the added and reworded claims for 17.10 USD. With the proposed changes, no side of the reading gets worse',
     );
   });
 });

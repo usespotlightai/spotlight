@@ -32,6 +32,11 @@ export interface ClaimSetChange {
   readonly mustHold: readonly string[];
   // Read only the runs marked on the proposal's added claims, so every part of it reads the same runs.
   readonly onMarkedRuns?: boolean;
+  // Claims reworded: each is removed and its rewrite added, so their results are told apart.
+  readonly tightened?: readonly {
+    readonly claim: string;
+    readonly rewrite: string;
+  }[];
 }
 
 // A run failed for this whatever the judge says.

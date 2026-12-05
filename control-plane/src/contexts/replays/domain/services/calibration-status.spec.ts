@@ -7,6 +7,7 @@ import {
 import {
   calibrationGateOf,
   calibrationStatusOf,
+  settledReadingOf,
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
@@ -338,5 +339,31 @@ describe('stopsSearch', () => {
       ),
     ).toBe(true);
     expect(stopsSearch(measured(6, 2), WARNING)).toBe(false);
+  });
+});
+
+describe('the reading a judge proposal looks at (DOP-71)', () => {
+  it('reads a borderline station’s shortfalls, as an off-live one’s', () => {
+    expect(settledReadingOf(statusOf(TP_A))?.shortfalls).toEqual([
+      'success',
+      'discordance',
+    ]);
+    expect(settledReadingOf(statusOf(measured(6, 2)))?.shortfalls).toEqual([
+      'success',
+    ]);
+  });
+
+  it('reads no shortfall on a station that tracks live or reads too few tasks, whose judge may still disagree with itself', () => {
+    expect(settledReadingOf(statusOf(measured(14, 2)))?.shortfalls).toEqual([]);
+    expect(settledReadingOf(statusOf(measured(9, 0, 9)))?.shortfalls).toEqual(
+      [],
+    );
+  });
+
+  it('waits while the station is measured again, and reads nothing without a current reading', () => {
+    expect(
+      settledReadingOf(statusOf(measured(6, 2), measured(6, 2), MEASURING)),
+    ).toBeNull();
+    expect(settledReadingOf(statusOf(null, measured(20, 0)))).toBeNull();
   });
 });

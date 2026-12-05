@@ -88,3 +88,114 @@ describe('the changes a judge proposal takes (DOP-67)', () => {
     expect(selection.reading.after).toEqual(figures(0, 0));
   });
 });
+
+const FINDINGS: ClaimRef = {
+  claim: 'The note lists each finding with its severity, its file and line.',
+  change: 'tighten',
+};
+
+const PRODUCTION: ClaimRef = {
+  claim: 'The note says how the team will know when the change fails.',
+  change: 'tighten',
+};
+
+// tp-a Code Review: the judge agreed with itself on 43 of 57 runs judged twice.
+const agreement = (
+  agreed: number,
+  flipsBefore: number,
+  flipsAfter: number,
+) => ({
+  before: { compared: 57, agreed: 43 },
+  after: { compared: 57, agreed },
+  flips: { before: flipsBefore, after: flipsAfter },
+});
+
+describe('rewrites of claims the judge marks differently twice (DOP-71)', () => {
+  it('takes each rewrite that flips less and makes no side worse, and leaves out one that fails accepted work', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS, PRODUCTION],
+      (changes) => ({
+        before: BEFORE,
+        after: has(changes, PRODUCTION) ? figures(0, 16) : BEFORE,
+        agreement: has(changes, PRODUCTION)
+          ? agreement(47, changes.length + 3, changes.length - 1)
+          : agreement(46, 5, 1),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([FINDINGS]);
+    expect(selection.reading.agreement?.after).toEqual({
+      compared: 57,
+      agreed: 46,
+    });
+    expect(
+      selection.effects.map((each) => [
+        each.claim,
+        each.taken,
+        each.agreement?.flips,
+      ]),
+    ).toEqual([
+      [FINDINGS.claim, true, { before: 5, after: 1 }],
+      [PRODUCTION.claim, false, { before: 4, after: 0 }],
+    ]);
+  });
+
+  it('takes rewrites that only together make the judge agree with itself more often', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS, PRODUCTION],
+      (changes) => ({
+        before: BEFORE,
+        after: BEFORE,
+        agreement: agreement(changes.length === 2 ? 45 : 43, 4, 2),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([FINDINGS, PRODUCTION]);
+  });
+
+  it('keeps an added claim and drops rewrites that, together, do not raise how often the judge agrees with itself', () => {
+    const selection = claimSelectionOf(
+      [DOCS, FINDINGS],
+      (changes) => ({
+        before: BEFORE,
+        after: has(changes, DOCS) ? figures(2, 0) : BEFORE,
+        agreement: agreement(43, 5, has(changes, FINDINGS) ? 3 : 5),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([DOCS]);
+    expect(selection.effects.map((each) => each.taken)).toEqual([true, false]);
+  });
+
+  it('keeps an added claim and drops a rewrite when no run came back marked twice', () => {
+    const none = {
+      before: { compared: 0, agreed: 0 },
+      after: { compared: 0, agreed: 0 },
+      flips: { before: 0, after: 0 },
+    };
+    const selection = claimSelectionOf(
+      [DOCS, FINDINGS],
+      (changes) => ({
+        before: BEFORE,
+        after: has(changes, DOCS) ? figures(2, 0) : BEFORE,
+        agreement: none,
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([DOCS]);
+  });
+
+  it('reads no rewrite as steadier without marks of it twice', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS],
+      () => ({ before: BEFORE, after: BEFORE, agreement: null }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([]);
+  });
+});
