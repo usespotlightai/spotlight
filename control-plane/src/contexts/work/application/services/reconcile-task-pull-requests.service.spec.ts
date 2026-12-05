@@ -164,6 +164,37 @@ describe('ReconcileTaskPullRequests', () => {
     expect(order).toEqual(['take', 'reconcile']);
   });
 
+  it('keeps the pull request the task took when reconciling it fails, so the next tick asks about it as one the task waits on', async () => {
+    const found = PullRequestUrl.of('https://github.com/acme/api/pull/91');
+    const took = partial<Task>({});
+    const save = vi.fn(async () => {});
+    const logger = partial<LoggerPort>({ warn: vi.fn() });
+
+    const applied = await new ReconcileTaskPullRequests(
+      partial<TaskRepository>({
+        waitingOnPullRequestsOpenedBefore: async () => [],
+        pushedWithoutPullRequestBetween: async () => [pushedTo('task_8', API)],
+        find: async (id) =>
+          partial<Task>({ id, recordFoundBranchPullRequest: () => took }),
+        save,
+      }),
+      linesOf('review').lines,
+      {
+        reconcile: async () => {
+          throw new Error('GitHub sent no answer');
+        },
+        newestFromBranch: async () => found,
+      },
+      INLINE,
+      partial<ClockPort>({ now: () => NOW }),
+      logger,
+    ).reconcile();
+
+    expect(applied).toBe(0);
+    expect(save).toHaveBeenCalledExactlyOnceWith(took);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
   it('stops asking for this tick once GitHub rate-limits it', async () => {
     const reconcile = vi.fn(async () => {
       throw new UpstreamError('GitHub would not return', 'rate limit', 403);

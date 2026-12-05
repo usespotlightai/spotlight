@@ -211,6 +211,15 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
     const run = RunId.of(randomUUID());
 
     const pushed = await pushedAt(LONG_AGO, fresh('Pushed a while ago'));
+    // Three hours before the tick: asked in the first ten minutes of the hour.
+    const hourly = await pushedAt(
+      new Date('2026-11-30T20:00:00.000Z'),
+      fresh('Pushed hours ago'),
+    );
+    await pushedAt(
+      new Date('2026-11-30T20:30:00.000Z'),
+      fresh('Pushed hours ago, not due'),
+    );
     await pushedAt(JUST_NOW, fresh('Pushed just now'));
     await pushedAt(
       new Date(SINCE.getTime() - 1),
@@ -248,6 +257,8 @@ describe('reconciling the pull requests that tasks wait on (e2e)', () => {
       100,
     );
 
-    expect(found.map((each) => each.id.value)).toEqual([pushed]);
+    expect(found.map((each) => each.id.value).sort()).toEqual(
+      [pushed, hourly].sort(),
+    );
   });
 });

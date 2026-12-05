@@ -315,7 +315,7 @@ describe('a pull request none of whose webhooks came (e2e)', () => {
       taskId: task.id.value,
       repository,
       commit: 'f'.repeat(40),
-      pushedAt: new Date(NOW - 2 * HOUR),
+      pushedAt: new Date(NOW - HOUR / 2),
       holdsOthersCommits: false,
     });
     // A person opened the pull request from the task's branch and merged it; GitHub sent no webhook.

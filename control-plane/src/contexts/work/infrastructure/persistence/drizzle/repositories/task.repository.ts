@@ -100,11 +100,13 @@ import {
   isNull,
   lt,
   not,
+  notExists,
   notInArray,
   or,
   type SQL,
   sql,
 } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 type Row = typeof task.$inferSelect;
 type NoteRow = typeof taskNote.$inferSelect;
@@ -386,6 +388,14 @@ const assembled = (
       pushed.get(each.id) ?? [],
     ),
   );
+
+// A branch is asked about on each tick for its first hour, then hourly for a day, then every six hours, so branches that never get a pull request do not spend the rate limit.
+const askedAboutNow = (pushedAt: AnyPgColumn, at: Date): SQL => {
+  const age = sql`(${at.toISOString()}::timestamptz - ${pushedAt})`;
+  const minutes = sql`floor(extract(epoch from ${age}) / 60)::int`;
+
+  return sql`(${age} < interval '50 minutes' or mod(${minutes}, case when ${age} < interval '1 day' then 60 else 360 end) < 10)`;
+};
 
 @Injectable()
 export class DrizzleTaskRepository implements TaskRepository {
@@ -1093,14 +1103,15 @@ export class DrizzleTaskRepository implements TaskRepository {
                 and(
                   gte(taskPushedHead.pushedAt, since),
                   lt(taskPushedHead.pushedAt, before),
+                  askedAboutNow(taskPushedHead.pushedAt, before),
                 ),
               ),
           ),
-          notInArray(
-            task.id,
+          notExists(
             this.context.db
-              .select({ id: taskPullRequest.taskId })
-              .from(taskPullRequest),
+              .select({ one: sql`1` })
+              .from(taskPullRequest)
+              .where(eq(taskPullRequest.taskId, task.id)),
           ),
         ),
       )
