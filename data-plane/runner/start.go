@@ -21,6 +21,10 @@ import (
 
 const listeningCheck = time.Second
 
+const startingLimit = time.Minute
+
+var now = time.Now
+
 const startScript = `umask 022; log=$1; shift; exec "$@" >"$log" 2>&1 </dev/null`
 
 var keptServersPath = keptservers.Path
@@ -64,7 +68,7 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	switch {
 	case listens(port):
 		return protocol.ServerStart{Running: true}
-	case stillStarting(lock):
+	case stillStarting(lock, now()):
 		return protocol.ServerStart{Started: true}
 	}
 
@@ -86,7 +90,7 @@ func startKept(port int, agentUser *account.User, workspace string) protocol.Ser
 	}
 	go func() { _ = cmd.Wait() }()
 	if err := lock.Truncate(0); err == nil {
-		_, _ = lock.WriteAt([]byte(strconv.Itoa(cmd.Process.Pid)), 0)
+		_, _ = fmt.Fprintf(lock, "%d %d", cmd.Process.Pid, now().Unix())
 	}
 
 	return protocol.ServerStart{Started: true}
@@ -96,11 +100,22 @@ func startLockPath(port int) string {
 	return filepath.Join(filepath.Dir(keptServersPath), "start-"+strconv.Itoa(port))
 }
 
-func stillStarting(lock *os.File) bool {
-	raw := make([]byte, 32)
+func stillStarting(lock *os.File, at time.Time) bool {
+	raw := make([]byte, 64)
 	n, _ := lock.ReadAt(raw, 0)
-	pid, err := strconv.Atoi(strings.TrimSpace(string(raw[:n])))
-	return err == nil && pid > 0 && syscall.Kill(pid, 0) == nil
+	fields := strings.Fields(string(raw[:n]))
+	if len(fields) != 2 {
+		return false
+	}
+	pid, err := strconv.Atoi(fields[0])
+	if err != nil || pid <= 0 {
+		return false
+	}
+	since, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || at.Sub(time.Unix(since, 0)) >= startingLimit {
+		return false
+	}
+	return syscall.Kill(pid, 0) == nil
 }
 
 func serverLog(port int) string {

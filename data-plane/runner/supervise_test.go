@@ -196,6 +196,7 @@ type sandboxPlane struct {
 	calls    []string
 	uploaded []byte
 	kept     []protocol.KeptServer
+	failures int
 }
 
 func (p *sandboxPlane) serve(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +205,9 @@ func (p *sandboxPlane) serve(w http.ResponseWriter, r *http.Request) {
 	p.calls = append(p.calls, r.Method+" "+r.URL.Path)
 
 	switch {
+	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/servers") && p.failures > 0:
+		p.failures--
+		w.WriteHeader(http.StatusServiceUnavailable)
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/servers"):
 		_ = json.NewEncoder(w).Encode(protocol.KeptServers{Servers: p.kept})
 	case r.Method == http.MethodGet:
@@ -294,5 +298,38 @@ func TestASandboxKeepsTheServersEarlierSandboxesOfItsTaskKept(t *testing.T) {
 	}
 	if !slices.Contains(plane.called(), "PUT /api/sandboxes/sandbox_a/servers") {
 		t.Errorf("did not record the kept servers: %v", plane.called())
+	}
+}
+
+func TestASandboxKeepsTryingToKeepTheServersEarlierSandboxesKept(t *testing.T) {
+	pause, longest := keepEarlierPause, keepEarlierLongest
+	keepEarlierPause, keepEarlierLongest = time.Millisecond, 5*time.Millisecond
+	t.Cleanup(func() { keepEarlierPause, keepEarlierLongest = pause, longest })
+
+	files := protocol.KeptServer{SandboxPort: protocol.SandboxPort{Port: 8000, Command: []string{"python3", "-m", "http.server"}, Cwd: "/workspace"}}
+	plane := &sandboxPlane{kept: []protocol.KeptServer{files}, failures: keepEarlierAttempts + 3}
+	plane.server = httptest.NewServer(http.HandlerFunc(plane.serve))
+	t.Cleanup(plane.server.Close)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	store := &keptservers.Store{Path: filepath.Join(t.TempDir(), "kept-servers.json")}
+	r := runner{
+		cfg:     config.Config{URL: plane.server.URL, Workspace: t.TempDir(), AssignmentFile: filepath.Join(t.TempDir(), "assignment.json")},
+		log:     quiet,
+		sandbox: new(session.Sandbox),
+		servers: store,
+	}
+	r.openSandbox(ctx, protocol.Assignment{SandboxID: "sandbox_a", SandboxToken: "sandbox-token"}, quiet)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, ok, _ := store.Find(8000); ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never kept the earlier server: %v", plane.called())
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

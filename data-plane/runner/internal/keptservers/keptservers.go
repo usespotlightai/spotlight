@@ -58,7 +58,7 @@ func (s *Store) Keep(servers []protocol.KeptServer) ([]protocol.KeptServer, erro
 
 	kept := make([]protocol.KeptServer, 0, len(servers)+len(before))
 	seen := map[int]bool{}
-	for _, each := range append(servers, before...) {
+	for _, each := range slices.Concat(servers, before) {
 		if seen[each.Port] {
 			continue
 		}
@@ -70,6 +70,27 @@ func (s *Store) Keep(servers []protocol.KeptServer) ([]protocol.KeptServer, erro
 	}
 	if len(kept) > Most {
 		kept = kept[:Most]
+	}
+
+	return kept, s.write(kept)
+}
+
+func (s *Store) KeepEarlier(earlier []protocol.KeptServer) ([]protocol.KeptServer, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	kept, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+
+	for _, each := range earlier {
+		if len(kept) >= Most {
+			break
+		}
+		if !slices.ContainsFunc(kept, func(other protocol.KeptServer) bool { return other.Port == each.Port }) {
+			kept = append(kept, each)
+		}
 	}
 
 	return kept, s.write(kept)

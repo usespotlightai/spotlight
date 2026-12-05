@@ -1,8 +1,10 @@
 package runner
 
 import (
+	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -92,11 +94,35 @@ func TestStartsAServerOnceWhileItsFirstStartHasNotListenedYet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid, _ := strconv.Atoi(string(raw))
+	var pid int
+	var since int64
+	if _, err := fmt.Sscanf(string(raw), "%d %d", &pid, &since); err != nil {
+		t.Fatalf("lock %q: %v", raw, err)
+	}
 	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 
 	time.Sleep(200 * time.Millisecond)
 	if written, _ := os.ReadFile(filepath.Join(folder, "starts")); string(written) != "x\n" {
+		t.Errorf("started %q times", written)
+	}
+}
+
+func TestStartsAgainOnceTheFirstStartIsAMinuteOld(t *testing.T) {
+	folder := t.TempDir()
+	keeping(t, kept(40127, folder, "sh", "-c", "echo x >> starts; sleep 60"))
+
+	first := startKept(40127, nil, "/")
+	before := now
+	now = func() time.Time { return time.Now().Add(startingLimit) }
+	t.Cleanup(func() { now = before })
+	second := startKept(40127, nil, "/")
+	if !first.Started || !second.Started {
+		t.Fatalf("started %+v then %+v", first, second)
+	}
+	t.Cleanup(func() { _ = exec.Command("pkill", "-f", "echo x >> starts; sleep 60").Run() })
+
+	time.Sleep(200 * time.Millisecond)
+	if written, _ := os.ReadFile(filepath.Join(folder, "starts")); string(written) != "x\nx\n" {
 		t.Errorf("started %q times", written)
 	}
 }

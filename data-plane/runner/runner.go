@@ -321,9 +321,11 @@ func (r runner) openSandbox(ctx context.Context, assigned protocol.Assignment, l
 	return archives
 }
 
-const (
-	keepEarlierAttempts = 5
-	keepEarlierPause    = 2 * time.Second
+const keepEarlierAttempts = 5
+
+var (
+	keepEarlierPause   = 2 * time.Second
+	keepEarlierLongest = 30 * time.Second
 )
 
 func (r runner) keepEarlierServers(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
@@ -349,7 +351,26 @@ func (r runner) keepEarlierServers(ctx context.Context, archives *control.Sandbo
 			return
 		}
 	}
-	log.Warn("could not keep the servers earlier sandboxes kept, so they cannot start here", "error", err)
+	log.Warn("could not keep the servers earlier sandboxes kept yet, so it keeps trying", "error", err)
+	go r.keepEarlierLater(ctx, archives, log)
+}
+
+func (r runner) keepEarlierLater(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
+	pause := keepEarlierPause
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+
+		kept, err := r.keepEarlier(ctx, archives)
+		if err == nil {
+			log.Info("kept the servers earlier sandboxes kept", "count", kept)
+			return
+		}
+		pause = min(pause*2, keepEarlierLongest)
+	}
 }
 
 func (r runner) keepEarlier(ctx context.Context, archives *control.Sandbox) (int, error) {
@@ -358,7 +379,7 @@ func (r runner) keepEarlier(ctx context.Context, archives *control.Sandbox) (int
 		return 0, err
 	}
 
-	kept, err := r.servers.Keep(earlier)
+	kept, err := r.servers.KeepEarlier(earlier)
 	if err != nil {
 		return 0, err
 	}

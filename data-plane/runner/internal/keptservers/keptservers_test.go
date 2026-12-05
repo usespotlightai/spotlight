@@ -103,3 +103,19 @@ func TestAnotherServerOnThePortDoesNotTakeTheLabel(t *testing.T) {
 		t.Errorf("label %q", kept[0].Label)
 	}
 }
+
+func TestKeepsEarlierServersAfterTheOnesThisSandboxKept(t *testing.T) {
+	store := &Store{Path: filepath.Join(t.TempDir(), "kept.json")}
+
+	if _, err := store.Keep([]protocol.KeptServer{server(5173, "Web app", "vite")}); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := store.KeepEarlier([]protocol.KeptServer{server(5173, "Old", "storybook"), server(8000, "Files", "python3")})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(portsOf(kept), []int{5173, 8000}) || kept[0].Label != "Web app" {
+		t.Errorf("kept %+v", kept)
+	}
+}
