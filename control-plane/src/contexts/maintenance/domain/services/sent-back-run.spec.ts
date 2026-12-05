@@ -1,5 +1,6 @@
 import {
   passedBackWordsOf,
+  passesOn,
   sentBackRunOf,
 } from '@maintenance/domain/services/sent-back-run';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -82,5 +83,14 @@ describe('a person’s words a station passed back up the line', () => {
         },
       ),
     ).toBeNull();
+  });
+});
+
+describe('what a station can pass on of what a person said', () => {
+  it('is a message or a send-back, not a hold or review feedback', () => {
+    expect(passesOn('message')).toBe(true);
+    expect(passesOn('sent-back')).toBe(true);
+    expect(passesOn('held')).toBe(false);
+    expect(passesOn('review-comment')).toBe(false);
   });
 });

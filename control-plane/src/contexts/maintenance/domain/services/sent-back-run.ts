@@ -2,6 +2,7 @@ import {
   type StationPass,
   sendsBack,
 } from '@maintenance/domain/services/agent-review';
+import type { CorrectionSource } from '@maintenance/domain/value-objects/correction-source';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -38,3 +39,7 @@ export const passedBackWordsOf = (
   trigger.kind === 'said' && sendsBack(stations, pass)
     ? trigger.notePosition
     : null;
+
+// What a person says that a station can pass on: a message or a send-back by message, not a hold.
+export const passesOn = (source: CorrectionSource): boolean =>
+  source === 'sent-back' || source === 'message';

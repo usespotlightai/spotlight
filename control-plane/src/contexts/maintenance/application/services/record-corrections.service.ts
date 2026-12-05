@@ -18,6 +18,7 @@ import {
 } from '@maintenance/domain/services/producing-run';
 import {
   passedBackWordsOf,
+  passesOn,
   sentBackRunOf,
 } from '@maintenance/domain/services/sent-back-run';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -399,7 +400,11 @@ export class RecordCorrections {
   ): Promise<void> {
     const found = await this.corrections.withKey(task.id, noteKey(position));
 
-    if (!found || !found.stationId.equals(pass.from)) {
+    if (
+      !found ||
+      !passesOn(found.source) ||
+      !found.stationId.equals(pass.from)
+    ) {
       return;
     }
 
