@@ -54,7 +54,14 @@ describe('how often replays show a pattern', () => {
         ],
         [TaskId.of('y')],
       ),
-    ).toEqual({ tasks: 2, shown: 3, scored: 4, otherShown: 1, otherScored: 3 });
+    ).toEqual({
+      tasks: 2,
+      shown: 3,
+      scored: 4,
+      otherShown: 1,
+      otherScored: 3,
+      otherTasks: 1,
+    });
   });
 
   it('compares a candidate with the seed on the pattern tasks both replayed, each task recurring in at least half its replays', () => {

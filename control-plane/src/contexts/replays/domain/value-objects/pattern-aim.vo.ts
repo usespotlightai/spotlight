@@ -18,6 +18,8 @@ export interface PatternReproduction {
   readonly scored: number;
   readonly otherShown: number;
   readonly otherScored: number;
+  // The other tasks scored; absent on reproductions kept before it was counted.
+  readonly otherTasks?: number;
 }
 
 // How often the pattern came before the search: the tasks it was found on, over how many days.
@@ -43,6 +45,9 @@ export type PatternRateCause = 'rare' | 'unbound';
 
 // The one-sided exact test that a rate is above one half, at 0.05: 5 of 5 replays pass it, 4 of 4 do not.
 const MOSTLY_ALPHA = 0.05;
+
+// Repeats of one task are alike, so a station-wide pattern shows on at least this many tasks on each side.
+const LEAST_WIDE_TASKS = 2;
 
 const rateOf = (shown: number, scored: number): number =>
   scored === 0 ? 0 : shown / scored;
@@ -149,10 +154,12 @@ export class PatternAim {
         reproduction.scored,
         reproduction.otherShown,
         reproduction.otherScored,
+        reproduction.otherTasks ?? 0,
       ].every(counted) ||
         reproduction.shown > reproduction.scored ||
         reproduction.otherShown > reproduction.otherScored ||
-        reproduction.tasks > reproduction.scored)
+        reproduction.tasks > reproduction.scored ||
+        (reproduction.otherTasks ?? 0) > reproduction.otherScored)
     ) {
       throw new InvalidSearchError(
         'counts no more replays showing its pattern than it scored',
@@ -246,6 +253,8 @@ export class PatternAim {
       return 'unmeasured';
     }
     if (
+      found.tasks >= LEAST_WIDE_TASKS &&
+      (found.otherTasks ?? 0) >= LEAST_WIDE_TASKS &&
       showsOnMost(found.shown, found.scored) &&
       showsOnMost(found.otherShown, found.otherScored)
     ) {

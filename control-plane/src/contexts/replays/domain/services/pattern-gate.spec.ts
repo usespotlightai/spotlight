@@ -251,6 +251,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
     scored: 6,
     otherShown: 15,
     otherScored: 15,
+    otherTasks: 5,
   });
   const heldOut = (count: number) =>
     Array.from({ length: count }, (_, at) => TaskId.of(`h${at}`));

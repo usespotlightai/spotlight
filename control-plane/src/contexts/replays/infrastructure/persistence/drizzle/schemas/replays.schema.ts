@@ -318,6 +318,8 @@ export interface StoredPatternAim {
     readonly scored: number;
     readonly otherShown: number;
     readonly otherScored: number;
+    // Absent on reproductions kept before DOP-52.
+    readonly otherTasks?: number;
   } | null;
 }
 

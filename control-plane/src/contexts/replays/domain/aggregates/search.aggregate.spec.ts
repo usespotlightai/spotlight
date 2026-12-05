@@ -2755,7 +2755,14 @@ describe('a pattern search that gates on new tasks', () => {
   it('gates a station-wide pattern on its held-out tasks: it drops its gate for new tasks and finishes after holding out (DOP-52)', () => {
     const runIds = searchRunIds();
     const wide = searching(started(), runIds).reproduced(
-      { tasks: 3, shown: 6, scored: 6, otherShown: 15, otherScored: 15 },
+      {
+        tasks: 3,
+        shown: 6,
+        scored: 6,
+        otherShown: 15,
+        otherScored: 15,
+        otherTasks: 5,
+      },
       later(1),
       runIds,
     );

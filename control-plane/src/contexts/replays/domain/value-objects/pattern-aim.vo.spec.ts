@@ -20,7 +20,14 @@ const seen = (
   scored: number,
   otherShown = 0,
   otherScored = 10,
-) => ({ tasks: Math.min(2, scored), shown, scored, otherShown, otherScored });
+) => ({
+  tasks: Math.min(2, scored),
+  shown,
+  scored,
+  otherShown,
+  otherScored,
+  otherTasks: Math.min(5, otherScored),
+});
 
 describe('the pattern a search aims at', () => {
   it('is task-bound when the seed shows it in at least half its replays of the pattern’s tasks, and a rate failure below', () => {
@@ -71,6 +78,13 @@ describe('the pattern a search aims at', () => {
     expect(aim().reproducedAs(seen(6, 6, 10, 15)).failureKind).toBe(
       'task-bound',
     );
+    expect(
+      aim().reproducedAs({ ...seen(6, 6, 15, 15), otherTasks: 1 }).failureKind,
+    ).toBe('task-bound');
+    expect(
+      aim().reproducedAs({ ...seen(6, 6, 15, 15), otherTasks: undefined })
+        .failureKind,
+    ).toBe('task-bound');
   });
 
   it('says why a rate failure is one: rare on its own tasks, or no more often on them than on the others', () => {

@@ -159,11 +159,14 @@ export class SignalledReplays {
       return null;
     }
 
-    const gating = gate?.hasReplayed
+    const onNewTasks = gate?.hasReplayed ? gate : null;
+    const gating = onNewTasks
       ? {
-          tasks: { isPatternTask: (task: TaskId) => gate.isGateTask(task) },
+          tasks: {
+            isPatternTask: (task: TaskId) => onNewTasks.isGateTask(task),
+          },
           seed: gateSeed,
-          bar: gate.bar,
+          bar: onNewTasks.bar,
         }
       : stationWideGateOf({
           aim,
@@ -172,7 +175,7 @@ export class SignalledReplays {
           repeats: search.budget.repeats,
           candidates: search.heldOut.length,
         });
-    const gatedReplays = gate?.hasReplayed ? gate.replays : search.heldOut;
+    const gatedReplays = onNewTasks?.replays ?? search.heldOut;
 
     for (const proposal of search.proposals) {
       const gated = gatedReplays.find((each) =>

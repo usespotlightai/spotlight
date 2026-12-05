@@ -50,6 +50,7 @@ export const reproductionOf = (
     scored: own.length,
     otherShown: other.filter((each) => each.shown).length,
     otherScored: other.length,
+    otherTasks: new Set(other.map((each) => each.taskId.value)).size,
   };
 };
 
