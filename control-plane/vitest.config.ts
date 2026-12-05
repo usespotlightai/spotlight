@@ -28,6 +28,8 @@ const E2E_ENV = {
   SPOTLIGHT_LONG_POLL_MS: String(E2E_LONG_POLL_MS),
   // Flows that do not test calibration run whatever replays score.
   SPOTLIGHT_REPLAY_CALIBRATION: 'warn',
+  // Flows that do not test judge proposals keep their stub judges' claims.
+  SPOTLIGHT_JUDGE_PROPOSALS: 'off',
 };
 
 const shared = {

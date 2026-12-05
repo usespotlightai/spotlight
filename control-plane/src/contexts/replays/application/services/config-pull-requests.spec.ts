@@ -64,6 +64,7 @@ import {
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -717,6 +718,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
           sentBackTasks: 6,
         }),
       },
+      CalibrationStandard.of({}),
       ConfigPullRequestId.of('pr_judge'),
       NOW,
     );

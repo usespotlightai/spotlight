@@ -37,6 +37,8 @@ import { createTeam } from './support/team';
 const DELIVERY = randomUUID();
 const SENT_BACK = randomUUID();
 const STRICT = randomUUID();
+const RELAXED = randomUUID();
+const NO_BETTER = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -306,6 +308,56 @@ const judgeMarked = async (runId: string, met: boolean): Promise<void> => {
   );
 };
 
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+// Six tasks people accepted on their first run, six they sent back for a missing CHANGELOG entry; replays pass them all.
+const sentBackForChangelog = async (stationId: string) => {
+  const accepted: string[] = [];
+  const sentBack: string[] = [];
+  const sentBackTasks: string[] = [];
+
+  for (let at = 0; at < 6; at += 1) {
+    accepted.push(
+      await aRun(stationId, await aTask(stationId), true, minutesAgo(30)),
+    );
+  }
+  for (let at = 0; at < 6; at += 1) {
+    const task = await aTask(stationId);
+
+    sentBackTasks.push(task);
+    sentBack.push(await aRun(stationId, task, false, minutesAgo(30)));
+    await aRun(stationId, task, true, minutesAgo(10), 2);
+  }
+
+  themes.set(stationId, [
+    aTheme(
+      'missing-changelog-entry',
+      'The change was made without adding a CHANGELOG.md entry describing it.',
+      sentBackTasks,
+      minutesAgo(5),
+    ),
+  ]);
+  await keptSet(app, { workspaceId: team.workspaceId.value, stationId }, [
+    ...accepted,
+    ...sentBack,
+  ]);
+
+  const replayId = await startedCalibration(stationId);
+
+  await endedReplay(replayId, new Set());
+
+  return { replayId, sentBack };
+};
+
+const replayedRuns = (replayId: string) =>
+  db
+    .select({
+      run: schema.replayEntry.runId,
+      original: schema.replayEntry.originalRunId,
+    })
+    .from(schema.replayEntry)
+    .where(eq(schema.replayEntry.replayId, replayId));
+
 const aTheme = (
   key: string,
   summary: string,
@@ -319,8 +371,9 @@ const aTheme = (
 });
 
 beforeAll(async () => {
-  app = await openApp((module) =>
-    module.overrideProvider(STATION_THEMES).useValue(stationThemes),
+  app = await openApp(
+    (module) => module.overrideProvider(STATION_THEMES).useValue(stationThemes),
+    { env: { SPOTLIGHT_JUDGE_PROPOSALS: 'on' } },
   );
   db = app.get(DRIZZLE);
   team = await createTeam(
@@ -370,6 +423,8 @@ beforeAll(async () => {
     ...[
       { id: SENT_BACK, key: 'build', name: 'Build' },
       { id: STRICT, key: 'strict', name: 'Strict' },
+      { id: RELAXED, key: 'relaxed', name: 'Relaxed' },
+      { id: NO_BETTER, key: 'no-better', name: 'No better' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -388,7 +443,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 3,
+      position: 5,
       kind: 'completed',
     },
   ]);
@@ -408,42 +463,7 @@ afterAll(async () => {
 
 describe('the judge learns what the team sends work back for (DOP-65)', () => {
   it('proposes a claim for a theme the judge passes, proves it on the calibration replays, and opens a config pull request for a person', async () => {
-    const minutesAgo = (minutes: number) =>
-      new Date(Date.now() - minutes * 60_000);
-    const accepted: string[] = [];
-    const sentBack: string[] = [];
-    const sentBackTasks: string[] = [];
-
-    for (let at = 0; at < 6; at += 1) {
-      accepted.push(
-        await aRun(SENT_BACK, await aTask(SENT_BACK), true, minutesAgo(30)),
-      );
-    }
-    for (let at = 0; at < 6; at += 1) {
-      const task = await aTask(SENT_BACK);
-
-      sentBackTasks.push(task);
-      sentBack.push(await aRun(SENT_BACK, task, false, minutesAgo(30)));
-      await aRun(SENT_BACK, task, true, minutesAgo(10), 2);
-    }
-
-    themes.set(SENT_BACK, [
-      aTheme(
-        'missing-changelog-entry',
-        'The change was made without adding a CHANGELOG.md entry describing it.',
-        sentBackTasks,
-        minutesAgo(5),
-      ),
-    ]);
-    await keptSet(
-      app,
-      { workspaceId: team.workspaceId.value, stationId: SENT_BACK },
-      [...accepted, ...sentBack],
-    );
-
-    const replayId = await startedCalibration(SENT_BACK);
-
-    await endedReplay(replayId, new Set());
+    const { replayId, sentBack } = await sentBackForChangelog(SENT_BACK);
 
     const [proving] = await proposalsAt(SENT_BACK);
 
@@ -474,15 +494,7 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       true,
     );
 
-    const ran = await db
-      .select({
-        run: schema.replayEntry.runId,
-        original: schema.replayEntry.originalRunId,
-      })
-      .from(schema.replayEntry)
-      .where(eq(schema.replayEntry.replayId, replayId));
-
-    for (const { run, original } of ran) {
+    for (const { run, original } of await replayedRuns(replayId)) {
       await judgeMarked(present(run), !sentBack.includes(original));
     }
 
@@ -579,6 +591,64 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
         .select()
         .from(schema.configPullRequest)
         .where(eq(schema.configPullRequest.stationId, STRICT)),
+    ).toEqual([]);
+  }, 180_000);
+
+  it('removes a claim the judge fails accepted work on that no one corrects work for, proved from the verdicts it has', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(RELAXED, await aTask(RELAXED), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: RELAXED },
+      accepted,
+    );
+    await endedReplay(
+      await startedCalibration(RELAXED),
+      new Set(accepted.slice(0, 6)),
+    );
+
+    const [relaxed] = await proposalsAt(RELAXED);
+
+    expect(relaxed).toMatchObject({
+      stage: 'proposed',
+      removed: [{ claim: 'Adds a test.', failed: 12 }],
+      marks: [],
+      before: { runs: 20, succeeded: 8 },
+      after: { runs: 20, succeeded: 20 },
+    });
+    expect(
+      await db
+        .select({ proposal: schema.configPullRequest.judgeProposalId })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, RELAXED)),
+    ).toEqual([{ proposal: present(relaxed).id }]);
+  }, 180_000);
+
+  it('declines a claim whose marks move the reading away from live, and opens nothing', async () => {
+    const { replayId } = await sentBackForChangelog(NO_BETTER);
+
+    for (const { run } of await replayedRuns(replayId)) {
+      await judgeMarked(present(run), false);
+    }
+
+    const [declined] = await proposalsAt(NO_BETTER);
+
+    expect(declined).toMatchObject({
+      stage: 'declined',
+      declined: 'no-better',
+      after: { succeeded: 0, sentBackSucceeded: 0 },
+    });
+    expect(
+      await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, NO_BETTER)),
     ).toEqual([]);
   }, 180_000);
 });

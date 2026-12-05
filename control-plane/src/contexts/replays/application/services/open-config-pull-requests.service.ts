@@ -124,7 +124,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     >,
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
-    private readonly stationConfigs: Pick<StationConfigs, 'live'>,
+    private readonly stationConfigs: Pick<StationConfigs, 'live' | 'validate'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -448,6 +448,20 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       return { liveMovedOn: true };
     }
 
+    const candidate = withClaims(live.block, proposal.proposedClaims);
+    const validated = await this.stationConfigs.validate(
+      pullRequest.station.lineId,
+      pullRequest.station.stationId,
+      candidate.value,
+    );
+
+    if (!validated?.ok) {
+      return goneAs(
+        'edit-failed',
+        'The station does not take the proposed claims as its judge.',
+      );
+    }
+
     const written = await this.written(pullRequest, {
       repository,
       path,
@@ -455,7 +469,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       lineKey: station.lineKey,
       stationKey: station.key,
       seed: live.block,
-      candidate: withClaims(live.block, proposal.proposedClaims),
+      candidate,
     });
 
     if ('reason' in written) {
@@ -510,7 +524,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         hostId: opened.hostId,
         repository: Repository.of(opened.repository),
         basedOn: proposal.fingerprint,
-        proposing: proposal.fingerprint,
+        proposing: validated.fingerprint,
       },
       canaryRoute: null,
     };

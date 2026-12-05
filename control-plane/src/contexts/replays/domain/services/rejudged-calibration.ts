@@ -124,6 +124,9 @@ export const rejudgedReadingOf = (
 
 export interface ReadingMove {
   readonly toward: boolean;
+  // The side a change is for: added claims should fail what people sent back, removed ones pass what they accepted.
+  readonly acceptedBetter: boolean;
+  readonly sentBackBetter: boolean;
   readonly onLive: boolean;
   readonly before: readonly CalibrationShortfall[];
   readonly after: readonly CalibrationShortfall[];
@@ -180,6 +183,9 @@ export const readingMoveOf = (
 
   return {
     toward: holds && improves,
+    acceptedBetter: accepted && better(before.success, after.success, true),
+    sentBackBetter:
+      sentBack && better(before.sentBackSuccess, after.sentBackSuccess, false),
     onLive: shortAfter.length === 0 && sidesReadOf(after, standard).length > 0,
     before: shortBefore,
     after: shortAfter,

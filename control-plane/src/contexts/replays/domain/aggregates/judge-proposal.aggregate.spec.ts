@@ -1,5 +1,6 @@
 import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
@@ -28,6 +29,19 @@ const FIGURES = figuresOf({
   sentBackTasks: 5,
 });
 
+const TOWARD_LIVE = figuresOf({
+  runs: 10,
+  succeeded: 9,
+  uncorrectedTasks: 5,
+  pairedTasks: 10,
+  discordantTasks: 0,
+  sentBackRuns: 10,
+  sentBackSucceeded: 1,
+  sentBackTasks: 5,
+});
+
+const STANDARD = CalibrationStandard.of({});
+
 const THEME = {
   key: 'missing-changelog-entry',
   summary: 'The change was made without adding a CHANGELOG.md entry.',
@@ -35,7 +49,9 @@ const THEME = {
   tasks: 3,
 };
 
-const started = (over: { added?: boolean; removed?: boolean } = {}) =>
+const started = (
+  over: { added?: boolean; removed?: boolean; marked?: boolean } = {},
+) =>
   JudgeProposal.start({
     id: JudgeProposalId.of('proposal_1'),
     station: {
@@ -59,10 +75,13 @@ const started = (over: { added?: boolean; removed?: boolean } = {}) =>
         : [{ claim: 'The change adds a CHANGELOG.md entry.', themes: [THEME] }],
     removed: over.removed ? [{ claim: 'Adds a test.', failed: 4 }] : [],
     kept: [],
-    toMark: [
-      { run: RunId.of('run_1'), position: 0 },
-      { run: RunId.of('run_2'), position: 1 },
-    ],
+    toMark:
+      over.marked === false
+        ? []
+        : [
+            { run: RunId.of('run_1'), position: 0 },
+            { run: RunId.of('run_2'), position: 1 },
+          ],
     estimate: Money.of(0.3, 'USD'),
     before: FIGURES,
     createdAt: AT,
@@ -90,6 +109,16 @@ describe('a judge proposal', () => {
     expect(done.allMarked).toBe(true);
     expect(done.marksAt(1)).toBeNull();
     expect(done.markedTooFew).toBe(false);
+    expect(
+      started().marked(RunId.of('run_1'), {
+        results: [true, true],
+        inapplicable: [],
+      }).marks[0],
+    ).toMatchObject({ state: 'failed' });
+  });
+
+  it('reads too few marks when an added claim could mark no run', () => {
+    expect(started({ marked: false }).markedTooFew).toBe(true);
   });
 
   it('asks for no marks when it only removes a claim', () => {
@@ -99,9 +128,38 @@ describe('a judge proposal', () => {
     expect(proposal.allMarked).toBe(true);
   });
 
+  it('is proposed only when the reading moves toward live', () => {
+    expect(() =>
+      started().proposed(
+        { before: FIGURES, after: FIGURES },
+        STANDARD,
+        ConfigPullRequestId.of('pr_1'),
+        AT,
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('removes a claim only when that passes more work people accepted', () => {
+    const removing = started({ added: false, removed: true });
+
+    expect(
+      removing.movesTowardLive(
+        { before: FIGURES, after: TOWARD_LIVE },
+        STANDARD,
+      ),
+    ).toBe(false);
+    expect(
+      started().movesTowardLive(
+        { before: FIGURES, after: TOWARD_LIVE },
+        STANDARD,
+      ),
+    ).toBe(true);
+  });
+
   it('names its pull request once proposed, and concludes only once', () => {
     const proposed = started().proposed(
-      { before: FIGURES, after: FIGURES },
+      { before: FIGURES, after: TOWARD_LIVE },
+      STANDARD,
       ConfigPullRequestId.of('pr_1'),
       AT,
     );

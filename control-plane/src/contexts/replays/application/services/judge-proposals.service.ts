@@ -37,7 +37,6 @@ import {
 import {
   type AddedMarks,
   type ClaimSetChange,
-  readingMoveOf,
   rejudgedReadingOf,
 } from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
@@ -63,6 +62,9 @@ const SWEEP_MS = 60 * 60_000;
 
 const DAY_MS = 24 * 60 * 60_000;
 
+// A proposal whose marks have not all come back by then is read as unjudged.
+const PROVING_FOR_MS = 2 * DAY_MS;
+
 const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
   key: theme.key,
   summary: theme.summary,
@@ -83,14 +85,7 @@ interface Plan {
   readonly kept: readonly KeptClaim[];
 }
 
-/**
- * Teaches a station's judge what the team checks. When a calibration reads
- * off-live, it proposes claims for what people keep sending work back for, and
- * the removal of claims the team does not enforce, keeping a claim people
- * started to correct for. It proves the change on the station's calibration
- * replays by judging them again, judge sessions only, and opens a config pull
- * request only when the reading moves toward live.
- */
+// Proposes judge claims from what people correct, proves them on the station's calibration replays, and opens a config pull request when they move the reading toward live.
 export class JudgeProposals implements PendingJobsPort {
   readonly name = 'Proposing judge claims';
 
@@ -118,13 +113,17 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly enabled: boolean,
   ) {}
 
-  // Looks at every station once an hour, so a pattern that surfaced or a pull request that closed is seen.
+  // Hourly, so a pattern that surfaced or a pull request that closed is seen.
   async processDue(): Promise<void> {
     const now = this.clock.now().getTime();
 
-    if (this.#sweptAt !== null && now - this.#sweptAt < SWEEP_MS) {
+    if (
+      !this.enabled ||
+      (this.#sweptAt !== null && now - this.#sweptAt < SWEEP_MS)
+    ) {
       return;
     }
 
@@ -136,7 +135,7 @@ export class JudgeProposals implements PendingJobsPort {
   }
 
   async replayEnded(event: ReplayEnded): Promise<void> {
-    if (event.state === 'deleted') {
+    if (!this.enabled || event.state === 'deleted') {
       return;
     }
 
@@ -158,7 +157,13 @@ export class JudgeProposals implements PendingJobsPort {
 
   private async considered(set: ReplaySet): Promise<void> {
     try {
-      await this.consider(set);
+      const proving = await this.proposals.provingAt(set.station.stationId);
+
+      if (proving) {
+        await this.settled(proving);
+      } else {
+        await this.consider(set);
+      }
     } catch (error) {
       this.logger.warn(
         { err: error, stationId: set.station.stationId.value },
@@ -223,16 +228,18 @@ export class JudgeProposals implements PendingJobsPort {
       return null;
     }
 
+    // What the proposal rests on, not how many corrections it counted, so one more correction asks nothing again.
     const evidence = this.hash.sha256(
       JSON.stringify({
         replay: replay.id.value,
         fingerprint: calibration.fingerprint.value,
         rubric: calibration.rubricVersion,
-        plan: {
-          added: plan.added.map((each) => [each.claim, each.themes]),
-          removed: plan.removed,
-          kept: plan.kept.map((each) => [each.claim, each.theme]),
-        },
+        added: plan.added.map((each) => [
+          each.claim,
+          each.themes.map((theme) => theme.key),
+        ]),
+        removed: plan.removed.map((each) => each.claim),
+        kept: plan.kept.map((each) => [each.claim, each.theme.key]),
       }),
     );
     const now = this.clock.now();
@@ -306,6 +313,18 @@ export class JudgeProposals implements PendingJobsPort {
     });
 
     return toMark.length === 0 ? this.concluded(started) : started;
+  }
+
+  // A proposal still proving concludes once its marks are in, or as unjudged once it waited too long for them.
+  private async settled(proving: JudgeProposal): Promise<void> {
+    if (proving.allMarked) {
+      await this.concluded(proving);
+    } else if (
+      this.clock.now().getTime() - proving.createdAt.getTime() >=
+      PROVING_FOR_MS
+    ) {
+      await this.saved(proving.declinedAs('unjudged', null, this.clock.now()));
+    }
   }
 
   async marked(run: RunId, verdict: JudgeVerdict | null): Promise<void> {
@@ -453,7 +472,19 @@ export class JudgeProposals implements PendingJobsPort {
     return marked;
   }
 
+  // Two last marks can both conclude; the one that saves second finds it concluded.
   private async concluded(proposal: JudgeProposal): Promise<JudgeProposal> {
+    try {
+      return await this.conclusionOf(proposal);
+    } catch (error) {
+      if (error instanceof JudgeProposalVersionConflictError) {
+        return proposal;
+      }
+      throw error;
+    }
+  }
+
+  private async conclusionOf(proposal: JudgeProposal): Promise<JudgeProposal> {
     const replay = await this.replays.find(proposal.replayId);
     const now = this.clock.now();
 
@@ -485,14 +516,15 @@ export class JudgeProposals implements PendingJobsPort {
       change,
       (position) => proposal.marksAt(position),
     );
-    const move = readingMoveOf(
-      reading.before,
-      reading.after,
-      this.calibrations.standard,
-    );
+    if (!proposal.movesTowardLive(reading, this.calibrations.standard)) {
+      const declined = await this.saved(
+        proposal.declinedAs('no-better', reading, now),
+      );
 
-    if (!move.toward) {
-      return this.saved(proposal.declinedAs('no-better', reading, now));
+      if (declined.kept.length > 0) {
+        await this.noticed(declined, false);
+      }
+      return declined;
     }
 
     const proposed = await this.withPullRequest(proposal, reading, now);
@@ -515,13 +547,21 @@ export class JudgeProposals implements PendingJobsPort {
     );
 
     if (!view) {
-      return this.saved(proposal.declinedAs('no-better', reading, now));
+      return proposal;
     }
 
     const id = ConfigPullRequestId.of(this.ids.generate());
 
     try {
       return await this.transaction.inTransaction(async () => {
+        const proposed = proposal.proposed(
+          reading,
+          this.calibrations.standard,
+          id,
+          now,
+        );
+
+        await this.proposals.save(proposed);
         await this.pullRequests.add(
           ConfigPullRequest.proposeJudge({
             id,
@@ -535,13 +575,10 @@ export class JudgeProposals implements PendingJobsPort {
           }),
         );
 
-        const proposed = proposal.proposed(reading, id, now);
-
-        await this.proposals.save(proposed);
         return proposed;
       });
     } catch (error) {
-      // Another change is open at the station: the proposal waits for the next look at the station.
+      // Another change opened at the station first: the proposal concludes on a later look.
       if (error instanceof PullRequestOpenAtStationError) {
         return proposal;
       }
@@ -558,12 +595,14 @@ export class JudgeProposals implements PendingJobsPort {
     proposal: JudgeProposal,
     proposed: boolean,
   ): Promise<void> {
+    const changes = proposed ? [...proposal.added] : [];
+    const removals = proposed ? [...proposal.removed] : [];
     const points = [
-      ...proposal.added.map(
+      ...changes.map(
         (each) =>
           `Add “${each.claim}”: people sent work back for it (${each.themes.map((theme) => theme.key).join(', ')}).`,
       ),
-      ...proposal.removed.map(
+      ...removals.map(
         (each) =>
           `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`,
       ),

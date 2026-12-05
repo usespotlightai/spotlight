@@ -1243,6 +1243,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      ENV,
     ],
     useFactory: (
       proposals: DrizzleJudgeProposalRepository,
@@ -1263,6 +1264,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      env: Env,
     ) =>
       new JudgeProposals(
         proposals,
@@ -1283,6 +1285,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
       ),
   },
   {

@@ -1,6 +1,10 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
-import type { AddedMarks } from '@replays/domain/services/rejudged-calibration';
+import {
+  type AddedMarks,
+  readingMoveOf,
+} from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationFigures } from '@replays/domain/services/replay-calibration';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
@@ -20,7 +24,7 @@ export const JUDGE_PROPOSAL_STAGES = [
 
 export type JudgeProposalStage = (typeof JUDGE_PROPOSAL_STAGES)[number];
 
-// no-better: the candidate claims did not move the reading toward live; unjudged: too few marks came back to read it; kept: every claim the judge is stricter on, the team enforces.
+// kept: the team enforces every claim the judge is stricter on.
 export const JUDGE_PROPOSAL_DECLINES = [
   'no-better',
   'unjudged',
@@ -296,14 +300,25 @@ export class JudgeProposal {
     return this.state.marks.every((each) => each.state !== 'pending');
   }
 
-  // Too few runs came back marked to read the candidate claims on.
+  // Too few runs came back marked to read the added claims on.
   get markedTooFew(): boolean {
-    const { marks } = this.state;
+    const { marks, added } = this.state;
 
     return (
-      marks.length > 0 &&
+      added.length > 0 &&
       marks.filter((each) => each.state === 'marked').length <
-        marks.length * MARKED_ENOUGH
+        Math.max(1, marks.length * MARKED_ENOUGH)
+    );
+  }
+
+  // Toward live, and on the side each change is for: added claims fail more sent-back work, removed ones pass more accepted work.
+  movesTowardLive(reading: Reading, standard: CalibrationStandard): boolean {
+    const move = readingMoveOf(reading.before, reading.after, standard);
+
+    return (
+      move.toward &&
+      (this.state.added.length === 0 || move.sentBackBetter) &&
+      (this.state.removed.length === 0 || move.acceptedBetter)
     );
   }
 
@@ -321,9 +336,12 @@ export class JudgeProposal {
     return this.state.marks.some((each) => each.run === run.value);
   }
 
-  marked(run: RunId, marks: AddedMarks | null): JudgeProposal {
+  // Marks that do not answer each added claim count as failed.
+  marked(run: RunId, answer: AddedMarks | null): JudgeProposal {
     const pending = (each: ProposalMark): boolean =>
       each.run === run.value && each.state === 'pending';
+    const marks =
+      answer?.results.length === this.state.added.length ? answer : null;
 
     if (!this.isProving || !this.state.marks.some(pending)) {
       return this;
@@ -340,13 +358,21 @@ export class JudgeProposal {
     });
   }
 
-  // Both readings come from the runs the proposal could mark, so its before replaces the calibration's.
+  // Both readings come from the runs it could mark, so its before replaces the calibration's.
   proposed(
     reading: Reading,
+    standard: CalibrationStandard,
     pullRequestId: ConfigPullRequestId,
     at: Date,
   ): JudgeProposal {
     this.mustProve();
+
+    if (!this.movesTowardLive(reading, standard)) {
+      throw new InconsistentStateError(
+        HOLDER,
+        'is proposed only when it moves the reading toward live',
+      );
+    }
 
     return this.with({
       stage: 'proposed',
