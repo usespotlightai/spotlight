@@ -15,6 +15,8 @@ export const STATION_CONFIG_CANDIDATES = Symbol(
 export interface LiveStationConfig {
   readonly lineKey: string;
   readonly fingerprint: StationFingerprint;
+  // Without the judge: a judge-only change leaves it, and how runs behave and cost, as they were.
+  readonly agentFingerprint: StationFingerprint;
   readonly scoring: CandidateScoring;
   readonly hashes: StationHashes;
 }

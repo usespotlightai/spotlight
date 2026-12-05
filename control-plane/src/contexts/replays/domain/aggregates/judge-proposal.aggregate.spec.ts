@@ -49,6 +49,10 @@ const THEME = {
   tasks: 3,
 };
 
+const CHANGELOG = 'The change adds a CHANGELOG.md entry.';
+
+const REBASE = 'The branch is rebased on the latest main before hand-off.';
+
 const started = (
   over: {
     added?: boolean;
@@ -56,6 +60,7 @@ const started = (
     marked?: boolean;
     hardened?: string[];
     mustHold?: string[];
+    rebase?: boolean;
   } = {},
 ) =>
   JudgeProposal.start({
@@ -89,6 +94,15 @@ const started = (
               themes: [THEME],
               mustHold: true,
             },
+            ...(over.rebase
+              ? [
+                  {
+                    claim: REBASE,
+                    themes: [THEME],
+                    mustHold: true,
+                  },
+                ]
+              : []),
           ],
     removed: over.removed ? [{ claim: 'Adds a test.', failed: 4 }] : [],
     kept: [],
@@ -149,6 +163,7 @@ describe('a judge proposal', () => {
     expect(() =>
       started().proposed(
         { before: FIGURES, after: FIGURES },
+        [],
         STANDARD,
         ConfigPullRequestId.of('pr_1'),
         AT,
@@ -176,6 +191,7 @@ describe('a judge proposal', () => {
   it('names its pull request once proposed, and concludes only once', () => {
     const proposed = started().proposed(
       { before: FIGURES, after: TOWARD_LIVE },
+      [],
       STANDARD,
       ConfigPullRequestId.of('pr_1'),
       AT,
@@ -236,5 +252,76 @@ describe('a judge proposal with must-hold claims (DOP-66)', () => {
     expect(
       hardening.movesTowardLive({ before: FIGURES, after: FIGURES }, STANDARD),
     ).toBe(false);
+  });
+});
+
+describe('a judge proposal that takes only some of its changes (DOP-67)', () => {
+  const effect = (claim: string, taken: boolean) => ({
+    claim,
+    change: 'add' as const,
+    after: TOWARD_LIVE,
+    taken,
+  });
+  const twoAdded = () =>
+    started({ rebase: true })
+      .marked(RunId.of('run_1'), { results: [true, false], inapplicable: [1] })
+      .marked(RunId.of('run_2'), null);
+
+  it('reads the marks of the chosen added claims only, on the runs marked on all of them', () => {
+    const proposal = twoAdded();
+
+    expect(proposal.marksWith([{ claim: REBASE, change: 'add' }], 0)).toEqual({
+      results: [false],
+      inapplicable: [0],
+    });
+    expect(proposal.marksWith([], 0)).toEqual({
+      results: [],
+      inapplicable: [],
+    });
+    expect(proposal.marksWith([], 1)).toBeNull();
+    expect(proposal.changeWith([{ claim: CHANGELOG, change: 'add' }])).toEqual({
+      added: [CHANGELOG],
+      removed: [],
+      mustHold: [CHANGELOG],
+      onMarkedRuns: true,
+    });
+  });
+
+  it('proposes only the changes it takes', () => {
+    const proposed = twoAdded().proposed(
+      { before: FIGURES, after: TOWARD_LIVE },
+      [effect(CHANGELOG, true), effect(REBASE, false)],
+      STANDARD,
+      ConfigPullRequestId.of('pr_1'),
+      AT,
+    );
+
+    expect(proposed.proposedClaims).toEqual([
+      'Does the task.',
+      'Adds a test.',
+      CHANGELOG,
+    ]);
+    expect(proposed.proposedMustHold).toEqual([CHANGELOG]);
+    expect(proposed.takenAdded.map((each) => each.claim)).toEqual([CHANGELOG]);
+  });
+
+  it('takes a change when it proposes one, and reads each change, and only those', () => {
+    expect(() =>
+      twoAdded().proposed(
+        { before: FIGURES, after: TOWARD_LIVE },
+        [effect(CHANGELOG, false), effect(REBASE, false)],
+        STANDARD,
+        ConfigPullRequestId.of('pr_1'),
+        AT,
+      ),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      twoAdded().declinedAs(
+        'no-better',
+        { before: FIGURES, after: FIGURES },
+        AT,
+        [effect(CHANGELOG, false)],
+      ),
+    ).toThrow(InconsistentStateError);
   });
 });

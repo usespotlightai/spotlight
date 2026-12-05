@@ -721,6 +721,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
           sentBackTasks: 6,
         }),
       },
+      [],
       CalibrationStandard.of({}),
       ConfigPullRequestId.of('pr_judge'),
       NOW,
@@ -783,6 +784,7 @@ describe('opening the pull request of a judge proposal (DOP-65)', () => {
     suppliers.candidates.live = async () => ({
       lineKey: 'delivery',
       fingerprint: StationFingerprint.of('f'.repeat(64)),
+      agentFingerprint: StationFingerprint.of('f'.repeat(64)),
       scoring: live.scoring,
       hashes: live.hashes,
     });

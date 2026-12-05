@@ -40,6 +40,7 @@ const STRICT = randomUUID();
 const RELAXED = randomUUID();
 const NO_BETTER = randomUUID();
 const HOLD = randomUUID();
+const MIXED = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -321,8 +322,12 @@ const proposalsAt = (stationId: string) =>
     .from(schema.judgeProposal)
     .where(eq(schema.judgeProposal.stationId, stationId));
 
-// The fake judge marks the added claim on a run: met, or not.
-const judgeMarked = async (runId: string, met: boolean): Promise<void> => {
+// The fake judge marks the added claims on a run: met, or not.
+const judgeMarked = async (
+  runId: string,
+  met: boolean | readonly boolean[],
+  claims: readonly string[] = [CHANGELOG_CLAIM],
+): Promise<void> => {
   await subscriber('replays.record-judge-proposal-mark').handle(
     new ChangeJudged(
       RunId.of(runId),
@@ -330,8 +335,8 @@ const judgeMarked = async (runId: string, met: boolean): Promise<void> => {
       WorkspaceId.of(team.workspaceId.value),
       JudgeVerdict.of({
         reference: true,
-        claimResults: [met],
-        claims: [CHANGELOG_CLAIM],
+        claimResults: typeof met === 'boolean' ? [met] : [...met],
+        claims: [...claims],
         passThreshold: 1,
         model: 'stub/judge',
         reasons: [],
@@ -351,6 +356,9 @@ const sentBackForChangelog = async (
   ending: (replayId: string, sentBack: readonly string[]) => Promise<void> = (
     replayId,
   ) => endedReplay(replayId, new Set()),
+  moreThemes: (
+    sentBackTasks: readonly string[],
+  ) => readonly StationTheme[] = () => [],
 ) => {
   const accepted: string[] = [];
   const sentBack: string[] = [];
@@ -376,6 +384,7 @@ const sentBackForChangelog = async (
       sentBackTasks,
       minutesAgo(5),
     ),
+    ...moreThemes(sentBackTasks),
   ]);
   await keptSet(app, { workspaceId: team.workspaceId.value, stationId }, [
     ...accepted,
@@ -465,6 +474,7 @@ beforeAll(async () => {
       { id: STRICT, key: 'strict', name: 'Strict' },
       { id: RELAXED, key: 'relaxed', name: 'Relaxed' },
       { id: NO_BETTER, key: 'no-better', name: 'No better' },
+      { id: MIXED, key: 'mixed', name: 'Mixed' },
       {
         id: HOLD,
         key: 'hold',
@@ -490,7 +500,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 6,
+      position: 7,
       kind: 'completed',
     },
   ]);
@@ -618,6 +628,10 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
     const replayId = await startedCalibration(STRICT);
 
     await endedReplay(replayId, new Set(accepted));
+    // The hourly sweep may have started it first, and concludes it on its own.
+    await expect
+      .poll(async () => (await proposalsAt(STRICT))[0]?.stage)
+      .toBe('declined');
 
     const [kept] = await proposalsAt(STRICT);
 
@@ -662,6 +676,9 @@ describe('the judge learns what the team sends work back for (DOP-65)', () => {
       await startedCalibration(RELAXED),
       new Set(accepted.slice(0, 6)),
     );
+    await expect
+      .poll(async () => (await proposalsAt(RELAXED))[0]?.stage)
+      .toBe('proposed');
 
     const [relaxed] = await proposalsAt(RELAXED);
 
@@ -815,4 +832,56 @@ describe('must-hold claims (DOP-66)', () => {
       detail: `failed must-hold claim: “${CHANGELOG_CLAIM}”`,
     });
   }, 240_000);
+});
+
+describe('proposing only the claims that help (DOP-67)', () => {
+  it('leaves out a claim that fails work people accepted, and proposes the one that helps alone', async () => {
+    const { replayId, sentBack } = await sentBackForChangelog(
+      MIXED,
+      (replayId) => endedReplay(replayId, new Set()),
+      (sentBackTasks) => [
+        aTheme(
+          'unrebased-branch-conflicts-with-main',
+          'The branch was handed off for review without rebasing on the latest main, so it conflicted with main again.',
+          sentBackTasks,
+          minutesAgo(5),
+        ),
+      ],
+    );
+    const [proving] = await proposalsAt(MIXED);
+    const added = present(proving).added.map((each) => each.claim);
+
+    expect(added).toHaveLength(2);
+    expect(added[0]).toBe(CHANGELOG_CLAIM);
+
+    // The CHANGELOG claim fails only sent-back work; the other fails every run.
+    for (const { run, original } of await replayedRuns(replayId)) {
+      await judgeMarked(
+        present(run),
+        [!sentBack.includes(original), false],
+        added,
+      );
+    }
+
+    const [proposed] = await proposalsAt(MIXED);
+
+    expect(proposed).toMatchObject({
+      stage: 'proposed',
+      after: { runs: 12, succeeded: 12, sentBackSucceeded: 0 },
+      effects: [
+        {
+          claim: CHANGELOG_CLAIM,
+          change: 'add',
+          taken: true,
+          after: { succeeded: 12, sentBackSucceeded: 0 },
+        },
+        {
+          claim: added[1],
+          change: 'add',
+          taken: false,
+          after: { succeeded: 0, sentBackSucceeded: 0 },
+        },
+      ],
+    });
+  }, 180_000);
 });

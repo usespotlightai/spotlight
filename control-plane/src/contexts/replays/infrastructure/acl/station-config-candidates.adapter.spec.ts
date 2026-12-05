@@ -23,6 +23,7 @@ const LIVE: LiveStationConfig = {
     trialTools: ['sentry.get-latest-event'],
     dependsOn: { harnessProfile: null, skills: [], tools: [] },
   },
+  agentFingerprint: 'b'.repeat(64),
 };
 
 const sha256 = (text: string): string =>

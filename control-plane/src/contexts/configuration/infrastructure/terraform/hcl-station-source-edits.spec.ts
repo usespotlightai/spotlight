@@ -278,6 +278,34 @@ describe('HclStationSourceEdits', () => {
     );
   });
 
+  it('keeps claims written one per line that way, and writes several must-hold claims one per line (DOP-67)', async () => {
+    const judge = {
+      claims: ['It adds a test.', 'It keeps the API.'],
+      passThreshold: 0.5,
+    };
+    const file = LINE.replace(
+      '    skills  = []\n',
+      '    skills  = []\n\n    judge {\n      claims = [\n        "It adds a test.",\n        "It keeps the API.",\n      ]\n      pass_threshold = 0.5\n    }\n',
+    );
+    const added = ['It updates the docs.', 'It adds a CHANGELOG entry.'];
+
+    const result = await edited(
+      {
+        judge: {
+          ...judge,
+          claims: [...judge.claims, ...added],
+          mustHold: added,
+        },
+      },
+      file,
+      { ...SEED, judge },
+    );
+
+    expect(result.ok ? result.files[0]?.content : '').toContain(
+      '      claims = [\n        "It adds a test.",\n        "It keeps the API.",\n        "It updates the docs.",\n        "It adds a CHANGELOG entry.",\n      ]\n      pass_threshold = 0.5\n\n      must_hold = [\n        "It updates the docs.",\n        "It adds a CHANGELOG entry.",\n      ]\n    }',
+    );
+  });
+
   it('leaves a judge without must-hold claims as it was (DOP-66)', async () => {
     const judge = { claims: ['It adds a test.'] };
     const file = LINE.replace(

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
@@ -54,8 +56,11 @@ const lineWith = (tools: readonly Tool[]): LineMap =>
     ],
   });
 
-const configWith = (tools: readonly Tool[]): StationConfig =>
-  StationConfig.rehydrate(
+const configWith = (
+  tools: readonly Tool[],
+  rubricHash: string | null = null,
+): StationConfig =>
+  StationConfig.of(
     {
       prompt: null,
       harness: 'dev',
@@ -68,8 +73,9 @@ const configWith = (tools: readonly Tool[]): StationConfig =>
       tools: tools.map((each) => each.value),
       decisions: false,
       memories: false,
+      ...(rubricHash === null ? {} : { judge: { rubricHash } }),
     },
-    'f'.repeat(64),
+    sha256,
   );
 
 const declaration = (
@@ -93,10 +99,14 @@ const DECLARED: readonly ToolDeclaration[] = [
   declaration('sentry.get-issue', true, { because: 'It reads private data.' }),
 ];
 
-const trialToolsOf = async (
+const sha256 = (text: string): string =>
+  createHash('sha256').update(text).digest('hex');
+
+const liveOf = async (
   stationTools: readonly Tool[],
   onAnyMark: readonly string[],
-): Promise<readonly string[] | undefined> => {
+  rubricHash: string | null = null,
+) => {
   const line = lineWith(stationTools);
   const station = line.stationAt(BUILD);
 
@@ -106,7 +116,7 @@ const trialToolsOf = async (
 
   const candidates = partial<CandidateLines>({
     live: async () => ({ line, station }),
-    configOf: async () => configWith(stationTools),
+    configOf: async () => configWith(stationTools, rubricHash),
   });
   const integrations = new TeamIntegrations({
     provided: async (_team, tools) =>
@@ -115,13 +125,16 @@ const trialToolsOf = async (
     toolsOnAnyMark: async () => onAnyMark,
   });
 
-  return (
-    await new StationConfigCandidates(candidates, integrations).live(
-      'line_1',
-      BUILD.value,
-    )
-  )?.config.trialTools;
+  return new StationConfigCandidates(candidates, integrations, {
+    sha256,
+  }).live('line_1', BUILD.value);
 };
+
+const trialToolsOf = async (
+  stationTools: readonly Tool[],
+  onAnyMark: readonly string[],
+): Promise<readonly string[] | undefined> =>
+  (await liveOf(stationTools, onAnyMark))?.config.trialTools;
 
 describe('StationConfigCandidates', () => {
   it('names the integration tools a replay of the station can call: its own and those on any mark, that change nothing, sorted', async () => {
@@ -140,5 +153,16 @@ describe('StationConfigCandidates', () => {
 
   it('names no tools for a station whose tools all change data', async () => {
     expect(await trialToolsOf([Tool.of('linear.comment')], [])).toEqual([]);
+  });
+
+  it('names the config without its judge apart, so a judge-only change keeps it (DOP-69)', async () => {
+    const before = await liveOf([], [], 'a'.repeat(64));
+    const after = await liveOf([], [], 'b'.repeat(64));
+
+    expect(after?.config.fingerprint).not.toBe(before?.config.fingerprint);
+    expect(after?.agentFingerprint).toBe(before?.agentFingerprint);
+    expect(after?.agentFingerprint).toBe(
+      (await liveOf([], []))?.agentFingerprint,
+    );
   });
 });

@@ -441,6 +441,7 @@ describe('a station’s replay calibration', () => {
         stationId: BUILD,
         taskId: `task_${randomUUID()}`,
         fingerprint: 'e'.repeat(64),
+        agentFingerprint: 'e'.repeat(64),
         harness: 'claude-code',
         repositories: [],
         skills: [],

@@ -2159,9 +2159,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: STATION_CONFIG_CANDIDATES,
-    inject: [CandidateLines, TeamIntegrations],
-    useFactory: (candidates: CandidateLines, integrations: TeamIntegrations) =>
-      new StationConfigCandidates(candidates, integrations),
+    inject: [CandidateLines, TeamIntegrations, CONTENT_HASH],
+    useFactory: (
+      candidates: CandidateLines,
+      integrations: TeamIntegrations,
+      hash: ContentHashPort,
+    ) => new StationConfigCandidates(candidates, integrations, hash),
   },
 
   {

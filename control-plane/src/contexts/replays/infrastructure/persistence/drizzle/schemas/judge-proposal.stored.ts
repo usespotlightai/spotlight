@@ -60,3 +60,10 @@ export interface StoredCalibrationFigures {
     readonly mustHold?: boolean;
   }[];
 }
+
+export interface StoredClaimEffect {
+  readonly claim: string;
+  readonly change: 'add' | 'harden' | 'remove';
+  readonly after: StoredCalibrationFigures;
+  readonly taken: boolean;
+}

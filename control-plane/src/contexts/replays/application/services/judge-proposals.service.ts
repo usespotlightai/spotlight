@@ -31,6 +31,10 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
+  type ClaimEffect,
+  claimSelectionOf,
+} from '@replays/domain/services/claim-change-selection';
+import {
   type CorrectionTheme,
   claimsToHoldOf,
   enforcementOf,
@@ -38,7 +42,6 @@ import {
 } from '@replays/domain/services/judge-claim-themes';
 import {
   type AddedMarks,
-  type ClaimSetChange,
   rejudgedReadingOf,
 } from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
@@ -538,21 +541,25 @@ export class JudgeProposals implements PendingJobsPort {
     const verdicts = new Map(
       replay.entries.map((each) => [each.position, each.verdict]),
     );
-    const change: ClaimSetChange = {
-      added: proposal.added.map((each) => each.claim),
-      removed: proposal.removed.map((each) => each.claim),
-      mustHold: proposal.proposedMustHold,
-    };
-    const reading = rejudgedReadingOf(
-      outcome,
-      await this.uncorrected.among(outcome.originals),
-      (position) => verdicts.get(position) ?? null,
-      change,
-      (position) => proposal.marksAt(position),
+    const originals = await this.uncorrected.among(outcome.originals);
+    // Each change is read alone, and only those that help without making a side worse are proposed.
+    const selection = claimSelectionOf(
+      proposal.changes,
+      (changes) =>
+        rejudgedReadingOf(
+          outcome,
+          originals,
+          (position) => verdicts.get(position) ?? null,
+          proposal.changeWith(changes),
+          (position) => proposal.marksWith(changes, position),
+        ),
+      this.calibrations.standard,
     );
-    if (!proposal.movesTowardLive(reading, this.calibrations.standard)) {
+    const { reading, effects } = selection;
+
+    if (selection.taken.length === 0) {
       const declined = await this.saved(
-        proposal.declinedAs('no-better', reading, now),
+        proposal.declinedAs('no-better', reading, now, effects),
       );
 
       if (declined.kept.length > 0) {
@@ -561,7 +568,12 @@ export class JudgeProposals implements PendingJobsPort {
       return declined;
     }
 
-    const proposed = await this.withPullRequest(proposal, reading, now);
+    const proposed = await this.withPullRequest(
+      proposal,
+      reading,
+      effects,
+      now,
+    );
 
     if (proposed.stage === 'proposed') {
       await this.noticed(proposed, true);
@@ -573,6 +585,7 @@ export class JudgeProposals implements PendingJobsPort {
   private async withPullRequest(
     proposal: JudgeProposal,
     reading: Reading,
+    effects: readonly ClaimEffect[],
     now: Date,
   ): Promise<JudgeProposal> {
     const view = await this.lines.station(
@@ -590,6 +603,7 @@ export class JudgeProposals implements PendingJobsPort {
       return await this.transaction.inTransaction(async () => {
         const proposed = proposal.proposed(
           reading,
+          effects,
           this.calibrations.standard,
           id,
           now,
@@ -629,9 +643,9 @@ export class JudgeProposals implements PendingJobsPort {
     proposal: JudgeProposal,
     proposed: boolean,
   ): Promise<void> {
-    const changes = proposed ? [...proposal.added] : [];
-    const removals = proposed ? [...proposal.removed] : [];
-    const hardenings = proposed ? [...proposal.hardened] : [];
+    const changes = proposed ? [...proposal.takenAdded] : [];
+    const removals = proposed ? [...proposal.takenRemoved] : [];
+    const hardenings = proposed ? [...proposal.takenHardened] : [];
     const points = [
       ...changes.map(
         (each) =>
