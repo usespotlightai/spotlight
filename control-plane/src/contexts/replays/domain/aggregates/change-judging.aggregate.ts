@@ -304,6 +304,7 @@ export class ChangeJudging
       inapplicable: judgment.inapplicable,
       claims: criteria.claims,
       passThreshold: criteria.passThreshold,
+      mustHold: criteria.mustHold,
       model: judgment.model,
       reasons: judgment.reasons,
       guidance: this.guidanceRequested ? judgment.guidance : null,

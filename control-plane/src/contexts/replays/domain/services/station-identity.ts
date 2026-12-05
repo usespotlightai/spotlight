@@ -12,6 +12,7 @@ export interface StationIdentityFacts {
   readonly judge: {
     readonly claims: readonly string[];
     readonly passThreshold: number;
+    readonly mustHold: readonly string[];
   } | null;
   readonly rubricHash: string | null;
   readonly trialTools: readonly string[];

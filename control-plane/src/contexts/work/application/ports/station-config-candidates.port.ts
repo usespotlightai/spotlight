@@ -6,6 +6,7 @@ export const STATION_CONFIG_CANDIDATES = Symbol('STATION_CONFIG_CANDIDATES');
 interface StationConfigJudge {
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  readonly mustHold: readonly string[];
 }
 
 interface StationDependsOn {

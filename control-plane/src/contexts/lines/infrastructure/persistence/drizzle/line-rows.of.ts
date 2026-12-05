@@ -132,6 +132,7 @@ export const stationColumnsOf = (
     ? {
         claims: [...each.judge.claims],
         passThreshold: each.judge.passThreshold,
+        mustHold: [...each.judge.mustHold],
       }
     : null,
   alerts: each.alerts.map((alert) => ({

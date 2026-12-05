@@ -196,6 +196,9 @@ const judgingRow = (judging: EntryJudging | null): StoredEntryJudging | null =>
       inapplicable: [...judging.verdict.inapplicable],
       claims: [...judging.verdict.claims],
       passThreshold: judging.verdict.passThreshold,
+      ...(judging.verdict.mustHold.length > 0
+        ? { mustHold: [...judging.verdict.mustHold] }
+        : {}),
       model: judging.verdict.model,
       reasons: judging.verdict.reasons.map((each) => ({
         text: each.text,

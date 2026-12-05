@@ -4,6 +4,7 @@ import {
 } from '@replays/application/rendering/markdown-text';
 import type {
   AddedClaim,
+  HardenedClaim,
   KeptClaim,
   RemovedClaim,
   ThemeRef,
@@ -13,12 +14,16 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 
 const MAX_CLAIM = 400;
 
+const MUST_HOLD_WHY =
+  'A reason people send work back for is a deal-breaker, so a must-hold claim fails a run on its own, whatever the pass threshold; the threshold is read on the other claims.';
+
 export interface JudgeProposalFacts {
   readonly stationKey: string;
   readonly lineKey: string;
   readonly added: readonly AddedClaim[];
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
+  readonly hardened: readonly HardenedClaim[];
   readonly before: CalibrationFigures;
   readonly after: CalibrationFigures;
   readonly standard: CalibrationStandard;
@@ -61,7 +66,17 @@ export const JudgeProposalBody = {
       `Spotlight compared the \`${facts.stationKey}\` station's judge on the \`${facts.lineKey}\` line with what people decided on its first runs, and proposes these changes to the judge's claims. A person decides: merge to take them, or close to keep the judge as it is.`,
       ...(facts.added.length > 0
         ? [
-            `## Claims to add\n\nThe judge passes work people sent back for these, and no claim checks them:\n\n${facts.added
+            `## Claims to add\n\nThe judge passes work people sent back for these, and no claim checks them. ${MUST_HOLD_WHY}\n\n${facts.added
+              .map(
+                (each) =>
+                  `- ${quoted(each.claim)}${each.mustHold ? ' (must hold)' : ''}\n${each.themes.map((theme) => `  - from ${themeLine(theme)}`).join('\n')}`,
+              )
+              .join('\n')}`,
+          ]
+        : []),
+      ...(facts.hardened.length > 0
+        ? [
+            `## Claims to make must-hold\n\nThe judge checks these, but a run can fail one and still pass the threshold, and people send work back for them. ${MUST_HOLD_WHY}\n\n${facts.hardened
               .map(
                 (each) =>
                   `- ${quoted(each.claim)}\n${each.themes.map((theme) => `  - from ${themeLine(theme)}`).join('\n')}`,

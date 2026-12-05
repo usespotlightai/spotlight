@@ -2,6 +2,8 @@ import { InvalidStationJudgeError } from '@lines/domain/exceptions/invalid-stati
 import { WrittenText } from '@lines/domain/value-objects/written-text';
 import {
   ALL_CLAIMS,
+  inClaimOrder,
+  isMustHoldAmong,
   isPassThreshold,
 } from '@shared-kernel/domain/value-objects/claim-share';
 import {
@@ -38,14 +40,18 @@ export class StationJudge {
   private constructor(
     readonly claims: readonly string[],
     readonly passThreshold: number,
+    // Claims a run must meet whatever the threshold; the threshold is read on the others.
+    readonly mustHold: readonly string[],
   ) {}
 
   static of(input: {
     claims: readonly string[];
     passThreshold?: number | null;
+    mustHold?: readonly string[] | null;
   }): StationJudge {
     const claims = claimsOf(input.claims);
     const passThreshold = input.passThreshold ?? ALL_CLAIMS;
+    const mustHold = (input.mustHold ?? []).map((each) => each.trim());
 
     if (!isPassThreshold(passThreshold)) {
       throw new InvalidStationJudgeError(
@@ -53,13 +59,25 @@ export class StationJudge {
         'must be above 0, up to 1',
       );
     }
-    return new StationJudge(claims, passThreshold);
+    if (!isMustHoldAmong(claims, mustHold)) {
+      throw new InvalidStationJudgeError(
+        'mustHold',
+        'must each be one of the claims, once',
+      );
+    }
+    return new StationJudge(
+      claims,
+      passThreshold,
+      inClaimOrder(claims, mustHold),
+    );
   }
 
+  // Must-hold claims are written only where there are any, so a judge without them keeps its rubric version.
   get criteria(): string {
     return JSON.stringify({
       claims: this.claims,
       passThreshold: this.passThreshold,
+      ...(this.mustHold.length > 0 ? { mustHold: this.mustHold } : {}),
     });
   }
 

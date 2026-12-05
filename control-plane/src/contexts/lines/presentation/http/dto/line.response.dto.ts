@@ -34,9 +34,18 @@ export class StationJudgeResponseDto {
   })
   readonly passThreshold: number;
 
+  @ApiProperty({
+    type: [String],
+    example: [],
+    description:
+      'The claims a run must meet whatever the pass threshold, each one of the claims; the threshold is read on the others',
+  })
+  readonly mustHold: string[];
+
   constructor(judge: StationJudgeSummary) {
     this.claims = [...judge.claims];
     this.passThreshold = judge.passThreshold;
+    this.mustHold = [...judge.mustHold];
   }
 }
 

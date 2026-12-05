@@ -8,6 +8,13 @@ export interface StoredThemeRef {
 export interface StoredAddedClaim {
   readonly claim: string;
   readonly themes: readonly StoredThemeRef[];
+  /** Absent on claims proposed before claims could be must-hold. */
+  readonly mustHold?: boolean;
+}
+
+export interface StoredHardenedClaim {
+  readonly claim: string;
+  readonly themes: readonly StoredThemeRef[];
 }
 
 export interface StoredRemovedClaim {
@@ -50,5 +57,6 @@ export interface StoredCalibrationFigures {
   readonly missedClaims: readonly {
     readonly claim: string;
     readonly failed: number;
+    readonly mustHold?: boolean;
   }[];
 }

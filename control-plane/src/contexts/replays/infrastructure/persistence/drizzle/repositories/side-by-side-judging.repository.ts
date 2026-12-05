@@ -43,6 +43,7 @@ const toSideBySideJudging = (row: Row): SideBySideJudging =>
     criteria: JudgeCriteria.of({
       claims: row.claims,
       passThreshold: row.passThreshold,
+      mustHold: row.mustHold,
     }),
     reference: RunId.of(row.referenceRunId),
     referenceStacks: row.referenceStacks,
@@ -104,6 +105,7 @@ export class DrizzleSideBySideJudgingRepository implements SideBySideJudgingRepo
           teamId: added.teamId.value,
           claims: [...added.criteria.claims],
           passThreshold: added.criteria.passThreshold,
+          mustHold: [...added.criteria.mustHold],
           referenceRunId: added.reference.value,
           referenceStacks: [...added.referenceStacks],
           shownOrder: added.order,

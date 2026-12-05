@@ -242,4 +242,79 @@ describe('HclStationSourceEdits', () => {
 
     expect(!result.ok && result.failure.code).toBe('edit-failed');
   });
+
+  it('writes must-hold claims into a judge that left them out, and rewrites ones it set (DOP-66)', async () => {
+    const judge = { claims: ['It adds a test.'], passThreshold: 0.5 };
+    const file = LINE.replace(
+      '    skills  = []\n',
+      '    skills  = []\n\n    judge {\n      claims         = ["It adds a test."]\n      pass_threshold = 0.5\n    }\n',
+    );
+    const holding = {
+      ...judge,
+      claims: ['It adds a test.', 'It adds a CHANGELOG entry.'],
+      mustHold: ['It adds a CHANGELOG entry.'],
+    };
+
+    const added = await edited({ judge: holding }, file, {
+      ...SEED,
+      judge,
+    });
+
+    expect(added.ok).toBe(true);
+    const content = added.ok ? (added.files[0]?.content ?? '') : '';
+    expect(content).toContain(
+      '      pass_threshold = 0.5\n\n      must_hold = ["It adds a CHANGELOG entry."]\n    }',
+    );
+
+    const rewritten = await edited(
+      { judge: { ...holding, mustHold: ['It adds a test.'] } },
+      content,
+      { ...SEED, judge: holding },
+    );
+
+    expect(rewritten.ok).toBe(true);
+    expect(rewritten.ok ? rewritten.files[0]?.content : '').toContain(
+      'must_hold = ["It adds a test."]',
+    );
+  });
+
+  it('leaves a judge without must-hold claims as it was (DOP-66)', async () => {
+    const judge = { claims: ['It adds a test.'] };
+    const file = LINE.replace(
+      '    skills  = []\n',
+      '    skills  = []\n\n    judge {\n      claims = ["It adds a test."]\n    }\n',
+    );
+
+    const result = await edited(
+      { judge: { claims: ['It adds two tests.'] } },
+      file,
+      { ...SEED, judge },
+    );
+
+    expect(result.ok ? result.files[0]?.content : '').not.toContain(
+      'must_hold',
+    );
+  });
+
+  it('says so when it cannot add must-hold claims to a judge written on one line (DOP-66)', async () => {
+    const judge = { claims: ['It adds a test.'] };
+    const file = LINE.replace(
+      '    skills  = []\n',
+      '    skills  = []\n\n    judge { claims = ["It adds a test."] }\n',
+    );
+
+    const result = await edited(
+      { judge: { ...judge, mustHold: ['It adds a test.'] } },
+      file,
+      { ...SEED, judge },
+    );
+
+    expect(!result.ok && result.failure).toMatchObject({
+      code: 'edit-failed',
+      attribute: 'judge.must_hold',
+    });
+    expect(!result.ok && result.failure.message).toContain(
+      'The `judge` block is written on one line',
+    );
+  });
 });

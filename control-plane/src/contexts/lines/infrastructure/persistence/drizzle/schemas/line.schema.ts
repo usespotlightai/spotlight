@@ -95,6 +95,8 @@ export interface ConfigSourceRow {
 export interface StationJudgeRow {
   readonly claims: readonly string[];
   readonly passThreshold: number;
+  /** Absent on judges stored before claims could be must-hold. */
+  readonly mustHold?: readonly string[];
 }
 
 export interface StationAlertRow {

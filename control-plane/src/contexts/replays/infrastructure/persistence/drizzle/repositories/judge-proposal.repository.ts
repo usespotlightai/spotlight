@@ -100,7 +100,13 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
     evidence: row.evidence,
     claims: [...row.claims],
     passThreshold: row.passThreshold,
+    mustHold: [...row.mustHold],
     added: row.added.map((each) => ({
+      claim: each.claim,
+      themes: each.themes.map(themeOf),
+      mustHold: each.mustHold ?? false,
+    })),
+    hardened: row.hardened.map((each) => ({
       claim: each.claim,
       themes: each.themes.map(themeOf),
     })),
@@ -244,7 +250,13 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
       evidence: proposal.evidence,
       claims: [...proposal.claims],
       passThreshold: proposal.passThreshold,
+      mustHold: [...proposal.mustHold],
       added: proposal.added.map((each) => ({
+        claim: each.claim,
+        themes: [...each.themes],
+        mustHold: each.mustHold,
+      })),
+      hardened: proposal.hardened.map((each) => ({
         claim: each.claim,
         themes: [...each.themes],
       })),

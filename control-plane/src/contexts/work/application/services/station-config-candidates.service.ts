@@ -48,6 +48,7 @@ const factsOf = (
   judge: station.judge && {
     claims: station.judge.claims,
     passThreshold: station.judge.passThreshold,
+    mustHold: station.judge.mustHold,
   },
   rubricHash: config.parts.judge?.rubricHash ?? null,
   trialTools: tools.trial,

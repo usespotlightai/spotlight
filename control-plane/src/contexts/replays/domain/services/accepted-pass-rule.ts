@@ -3,7 +3,7 @@ import type { EntryOutcome } from '@replays/domain/value-objects/replay-outcome.
 import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 import {
   claimShareOf,
-  passesAt,
+  thresholdResultsOf,
 } from '@shared-kernel/domain/value-objects/claim-share';
 
 // Runs that did what the accepted change did are what people accepted, done
@@ -49,20 +49,20 @@ const thresholdOf = (matched: readonly Judged[]): number | null => {
     return null;
   }
 
-  const shares = matched.map((each) =>
-    each.verdict.applicableResults.length === 0
-      ? 1
-      : claimShareOf(each.verdict.applicableResults),
-  );
+  const shares = matched.map((each) => {
+    const others = thresholdResultsOf(each.verdict.marks);
 
-  // Shares count only the claims that apply, so the steps are the shares runs reached.
+    return others.length === 0 ? 1 : claimShareOf(others);
+  });
+
+  // Shares count only the claims that apply and need not hold, so the steps are the shares runs reached; a run that fails a must-hold claim reaches none.
   const steps = [...new Set(shares)]
     .filter((share) => share > 0)
     .sort((one, other) => other - one);
 
   for (const threshold of steps) {
-    const reaching = shares.filter((share) =>
-      passesAt(share, threshold),
+    const reaching = matched.filter((each) =>
+      each.verdict.passesAt(threshold),
     ).length;
 
     if (reaching >= ACCEPTED_RUNS_REACHING * matched.length) {

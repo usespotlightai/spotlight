@@ -22,7 +22,11 @@ import { SkippedHook } from '@replays/domain/value-objects/skipped-hook.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import {
+  ALL_CLAIMS,
+  claimsHold,
+} from '@shared-kernel/domain/value-objects/claim-share';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -31,9 +35,17 @@ export const MAX_QUEUE_ATTEMPTS = 10;
 // A judge marks a search's pattern claim on a run this many times; the run counts on it only where all marks agree.
 const CLAIM_MARKS = CLAIM_ATTEMPTS.length;
 
-// Met where the judge found the claim does not apply to the task: the run did not make the mistake.
+// A pattern claim must hold; met where the judge found it does not apply to the task: the run did not make the mistake.
 const claimMet = (verdict: JudgeVerdict): boolean =>
-  verdict.inapplicable.includes(0) || firstOf(verdict.claimResults) === true;
+  verdict.claimResults.length > 0 &&
+  claimsHold(
+    {
+      results: verdict.claimResults.slice(0, 1),
+      inapplicable: verdict.inapplicable,
+      mustHold: [0],
+    },
+    ALL_CLAIMS,
+  );
 
 const isConclusive = (checks: ChangeChecks | null): boolean =>
   checks?.state === 'passed' || checks?.state === 'failed';
