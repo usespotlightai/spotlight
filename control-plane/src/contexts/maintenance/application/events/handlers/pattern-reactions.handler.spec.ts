@@ -185,6 +185,30 @@ describe('filing into a freed maintenance slot', () => {
 
     expect(lineChanged).toHaveBeenCalledWith(LineId.of('line_lab'));
   });
+
+  it('asks again for the searches a station refused once a replay let go of its replay set (DOP-46)', async () => {
+    const stationReleased = vi.fn(async () => {});
+    const reactions = new PatternReactions(
+      partial<PatternNoticesPort>({}),
+      partial<PatternFiling>({ stationReleased }),
+      partial<WorkPort>({}),
+      partial<LinesPort>({}),
+      partial<FixChecksPort>({}),
+      partial<PatternRepository>({}),
+      partial<RoutesPort>({}),
+      partial<LoggerPort>({}),
+    );
+
+    await reactions.onReplayLetGoOfSet(
+      LineId.of('line_lab'),
+      StationId.of('station_build'),
+    );
+
+    expect(stationReleased).toHaveBeenCalledWith(
+      LineId.of('line_lab'),
+      StationId.of('station_build'),
+    );
+  });
 });
 
 describe('leaving a station search', () => {

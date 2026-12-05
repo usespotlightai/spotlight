@@ -16,6 +16,7 @@ import {
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -26,6 +27,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aReplay,
   aSearch,
   aSet,
   BY,
@@ -63,6 +65,8 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -169,6 +173,7 @@ const tests = () => {
       clock,
       TRANSACTION,
     ),
+    usageFor(memory),
   );
 };
 
@@ -788,6 +793,68 @@ describe('StationChangeTests', () => {
     expect(
       memory.schedules.get(STATION.stationId.value)?.requests?.counted,
     ).toEqual(full.requests?.counted);
+  });
+
+  describe('a pattern whose tasks the replay set does not hold (DOP-46)', () => {
+    const patternAsk = {
+      mode: 'search' as const,
+      name: 'pattern-polish',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: 'code',
+        shows: 'Agents polish out of order',
+        gate: 'yes',
+        tasks: [TaskId.of('task_unreplayed')],
+        runs: [],
+      }),
+    };
+
+    const heldByEarlier = () =>
+      memory.replayRepository.add(
+        aReplay({ searchId: SearchId.of('search_earlier') }),
+      );
+
+    it('is refused as in use, naming the search, while an earlier search’s replay still holds the set', async () => {
+      await heldByEarlier();
+      suppliers.trialableRuns.recent = [
+        {
+          runId: RunId.of('run_of_pattern'),
+          taskId: TaskId.of('task_unreplayed'),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        },
+      ];
+      unchanged();
+
+      expect(await asked(patternAsk)).toEqual({
+        outcome: 'refused',
+        code: 'replay-set-in-use',
+        reason:
+          'The replay set of the station is still in use by search search_earlier, so it cannot take in the pattern’s tasks yet. Once the search lets go of the set, a line that searches by itself asks for the search again; otherwise, file the pattern again then.',
+      });
+    });
+
+    it('is refused as unreplayable while the set is held when none of its tasks ran at the station', async () => {
+      await heldByEarlier();
+      unchanged();
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'pattern-tasks-unreplayable',
+      });
+    });
+
+    it('is refused as unreplayable once the set is free and still holds none of them', async () => {
+      unchanged();
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'pattern-tasks-unreplayable',
+      });
+    });
   });
 
   it('proposes a change for a canary from the canary ceiling once the searches spent the month (DOP-14)', async () => {

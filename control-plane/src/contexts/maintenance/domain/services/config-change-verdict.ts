@@ -31,6 +31,7 @@ export const CHANGE_VERDICT_KINDS = [
   'no-effect',
   'worse',
   'inconclusive',
+  'not-exercised',
   'unmeasured',
 ] as const;
 
@@ -213,7 +214,8 @@ export const earlyChangeVerdictOf = (
  * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
- * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
+ * - inconclusive: lower but not significantly, or no runs before or recurrences to compare.
+ * - not-exercised: no run at the station after the change, so nothing tried it.
  */
 export const changeVerdictOf = (
   before: Recurrences | null,
@@ -232,9 +234,20 @@ export const changeVerdictOf = (
     };
   }
 
+  if (after.runs === 0) {
+    return {
+      kind: 'not-exercised',
+      confidence: 'low',
+      before,
+      after,
+      pValue: null,
+      at,
+    };
+  }
+
   const n = before.count + after.count;
 
-  if (before.runs === 0 || after.runs === 0 || n === 0) {
+  if (before.runs === 0 || n === 0) {
     return {
       kind: 'inconclusive',
       confidence: 'low',
@@ -278,7 +291,7 @@ export const stationHarmOf = (
 ): ChangeVerdict => {
   const verdict = changeVerdictOf(before, after, at);
 
-  return verdict.kind === 'worse'
+  return verdict.kind === 'worse' || verdict.kind === 'not-exercised'
     ? { ...verdict, counts: 'station-corrections' }
     : {
         kind: 'inconclusive',
@@ -303,4 +316,25 @@ export const earlyStationHarmOf = (
   return verdict?.kind === 'worse'
     ? { ...verdict, counts: 'station-corrections' }
     : null;
+};
+
+export const CHANGE_OUTCOMES = [
+  ...CHANGE_VERDICT_KINDS,
+  'harm',
+  'no-harm',
+] as const;
+
+export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
+
+/** What an ended verdict found. A watch on the station's corrections finds harm or none, given runs before to compare with; it never says the change helped. */
+export const changeOutcomeOf = (verdict: ChangeVerdict): ChangeOutcome => {
+  if (
+    verdict.counts !== 'station-corrections' ||
+    verdict.kind === 'not-exercised' ||
+    verdict.before?.runs === 0
+  ) {
+    return verdict.kind;
+  }
+
+  return verdict.kind === 'worse' ? 'harm' : 'no-harm';
 };

@@ -6,6 +6,7 @@ import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySideBySideJudgingRequested } from '@replays/domain/events/replay-side-by-side-judging-requested.event';
@@ -146,15 +147,18 @@ const PAIRING_STATE = 'finished' satisfies ReplayState;
 
 const OTHER_RUBRIC: Unpaired = 'other-rubric';
 
-// The entries of the given tasks first, each group in the set's order.
+// The entries of the given tasks first, in the order given, then the others in the set's order.
 const firstOf = (
   entries: readonly ReplaySetEntry[],
   tasks: readonly TaskId[],
 ): readonly ReplaySetEntry[] => {
-  const first = (entry: ReplaySetEntry): boolean =>
-    tasks.some((task) => task.equals(entry.taskId));
+  const rankOf = (entry: ReplaySetEntry): number => {
+    const at = tasks.findIndex((task) => task.equals(entry.taskId));
 
-  return [...entries.filter(first), ...entries.filter((each) => !first(each))];
+    return at === -1 ? tasks.length : at;
+  };
+
+  return [...entries].sort((one, other) => rankOf(one) - rankOf(other));
 };
 
 const repeatsOf = (
@@ -209,7 +213,7 @@ export class Replay extends EventRecorder {
     pairwiseReferenceId?: ReplayId | null;
     searchId?: SearchId;
     unpricedRate?: Money;
-    // Tasks to replay before the others, as a pattern search's own tasks are.
+    // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
   }): Replay {
@@ -1157,12 +1161,23 @@ export class Replay extends EventRecorder {
     deleted.record(
       new ReplayDeleted(this.id, this.workspaceId, this.teamId, toCancel),
     );
-
     if (this.isDispatching) {
       deleted.record(this.endedAs('deleted'));
     }
+    if (this.isInProgress) {
+      deleted.record(this.letGoOfSet());
+    }
 
     return deleted;
+  }
+
+  private letGoOfSet(): ReplayLetGoOfSet {
+    return new ReplayLetGoOfSet(
+      this.id,
+      this.workspaceId,
+      this.station.lineId,
+      this.station.stationId,
+    );
   }
 
   private endedAs(state: ReplayEndState): ReplayEnded {
@@ -1367,6 +1382,9 @@ export class Replay extends EventRecorder {
     const next = new Replay({ ...this.state, ...part }, this.isDeleted);
 
     next.inheritEvents(this);
+    if (this.isInProgress && !next.isInProgress) {
+      next.record(this.letGoOfSet());
+    }
 
     return next;
   }
