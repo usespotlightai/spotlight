@@ -44,9 +44,16 @@ export const journaledChange = async (
   );
 };
 
-export const acceptedByAPerson = async (
+export const acceptedByAPerson = (
   app: INestApplication,
   run: AcceptedRun,
+  at = new Date(),
+): Promise<void> => decidedByAPerson(app, run, 'accepted', at);
+
+export const decidedByAPerson = async (
+  app: INestApplication,
+  run: AcceptedRun,
+  action: 'accepted' | 'sent-back',
   at = new Date(),
 ): Promise<void> => {
   const taskId = TaskId.of(run.taskId);
@@ -81,6 +88,6 @@ export const acceptedByAPerson = async (
           runningMs: 0,
         }),
       )
-      .recordAction(PersonAction.of('accepted', at, UserId.of('user_actor'))),
+      .recordAction(PersonAction.of(action, at, UserId.of('user_actor'))),
   );
 };

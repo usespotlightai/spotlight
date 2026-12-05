@@ -6,6 +6,7 @@ import {
   type CalibrationShortfall,
   calibrationShortfallsOf,
   isEnoughToCalibrate,
+  readsSuccess,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -62,9 +63,13 @@ export const calibrationStatusOf = (input: {
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
 
-  return shortfalls.length > 0
-    ? { kind: 'off-live', calibration: current, shortfalls, measuring }
-    : { kind: 'tracks-live', calibration: current, measuring };
+  if (shortfalls.length > 0) {
+    return { kind: 'off-live', calibration: current, shortfalls, measuring };
+  }
+
+  return readsSuccess(current.figures, standard)
+    ? { kind: 'tracks-live', calibration: current, measuring }
+    : { kind: 'too-few', calibration: current, measuring };
 };
 
 export type CalibrationGate =
@@ -76,6 +81,7 @@ const warningOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
+  uncorrected: number,
 ): SearchWarning | null => {
   if (status.kind === 'off-live') {
     const { figures } = status.calibration;
@@ -91,14 +97,20 @@ const warningOf = (
       maxDiscordance: standard.maxDiscordance,
     };
   }
-  if (status.kind === 'too-few' || tasks < standard.minTasks) {
+  if (
+    status.kind === 'too-few' ||
+    tasks < standard.minTasks ||
+    uncorrected < standard.minTasks
+  ) {
+    const measured = status.kind === 'too-few' ? status.calibration : null;
+
     return {
       kind: 'replay-uncalibrated',
-      pairedTasks:
-        status.kind === 'too-few' ? status.calibration.figures.pairedTasks : 0,
+      pairedTasks: measured?.figures.pairedTasks ?? 0,
       minTasks: standard.minTasks,
       tasks,
-      measured: status.kind === 'too-few',
+      uncorrectedTasks: uncorrected,
+      measured: measured !== null,
     };
   }
 
@@ -108,24 +120,28 @@ const warningOf = (
 // Without a reading for the config, the search's own seed measures one, once;
 // while another replay measures, the search waits for it. A reading of too few
 // tasks is measured again by the seed once the set grew past the one it read
-// and has enough tasks (remeasures).
+// and has enough tasks (remeasures). A seed never measures a set with too few
+// tasks people accepted without a correction (uncorrected): its success could
+// not be read.
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
   remeasures = false,
+  uncorrected = tasks,
 ): CalibrationGate => {
   if (
     status.kind === 'tracks-live' ||
     (status.kind === 'too-few' &&
       remeasures &&
       !status.measuring &&
-      tasks >= standard.minTasks)
+      tasks >= standard.minTasks &&
+      uncorrected >= standard.minTasks)
   ) {
     return { kind: 'go', warning: null };
   }
 
-  const warning = warningOf(status, standard, tasks);
+  const warning = warningOf(status, standard, tasks, uncorrected);
 
   if (!standard.refuses) {
     return { kind: 'go', warning };

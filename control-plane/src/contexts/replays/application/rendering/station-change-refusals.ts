@@ -1,9 +1,11 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
+  MORE_UNCORRECTED,
   moreAcceptedTasks,
   offLiveFixes,
   SKIP_ADVICE,
   START_CALIBRATION,
+  tooFewUncorrected,
 } from '@replays/application/rendering/skip-advice';
 import type { CalibrationStart } from '@replays/application/services/replay-calibrations.service';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
@@ -151,6 +153,23 @@ const replayUncalibrated = (
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
 
+  if (
+    warning.tasks >= warning.minTasks &&
+    warning.uncorrectedTasks < warning.minTasks
+  ) {
+    const then = warning.measured
+      ? 'then start a calibration of the station'
+      : 'once enough are, the next search calibrates the station by itself';
+
+    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: ${tooFewUncorrected(warning.tasks, warning.uncorrectedTasks, warning.minTasks)}. Please ${MORE_UNCORRECTED}; ${then}.`;
+  }
+  if (
+    warning.tasks >= warning.minTasks &&
+    warning.measured &&
+    warning.pairedTasks >= warning.minTasks
+  ) {
+    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: the last calibration read success on too few tasks people accepted without a correction, and the replay set now has ${warning.uncorrectedTasks}. Please start a calibration of the station.`;
+  }
   if (warning.tasks >= warning.minTasks) {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
   }
@@ -231,7 +250,9 @@ export const calibrationStartRefusal = (
 ): string => {
   switch (refusal.outcome) {
     case 'too-few-tasks':
-      return `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
+      return refusal.tasks >= refusal.minTasks
+        ? `${capitalized(tooFewUncorrected(refusal.tasks, refusal.uncorrected, refusal.minTasks))}. Please ${MORE_UNCORRECTED}, then start the calibration again.`
+        : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':

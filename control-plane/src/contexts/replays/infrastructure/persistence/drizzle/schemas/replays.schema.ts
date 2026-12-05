@@ -1185,6 +1185,7 @@ export const stationCalibration = pgTable(
     succeeded: integer('succeeded').notNull(),
     pairedTasks: integer('paired_tasks').notNull(),
     discordantTasks: integer('discordant_tasks').notNull(),
+    uncorrectedTasks: integer('uncorrected_tasks').notNull(),
     passRule: jsonb('pass_rule').$type<StoredPassRule>(),
     measuredAt: timestamptz('measured_at').notNull(),
     version: integer('version').notNull().default(0),

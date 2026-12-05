@@ -89,6 +89,46 @@ describe('ReplayCalibrations', () => {
     });
   });
 
+  it('reads success only on tasks people accepted without a correction, in the kept reading and the fold alike (DOP-56)', async () => {
+    suppliers.corrections.corrected.add('original_0');
+    suppliers.corrections.corrected.add('original_1');
+    await ended('replay_live', ['original_0', 'original_1']);
+
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const folded = await calibrations.statusOf(SET);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const [kept] = memory.calibrations.values();
+    const figures = {
+      runs: 20,
+      succeeded: 20,
+      uncorrectedTasks: 10,
+      pairedTasks: 12,
+      discordantTasks: 0,
+    };
+
+    expect(kept.figures).toMatchObject(figures);
+    expect(folded).toMatchObject({
+      kind: 'tracks-live',
+      calibration: { figures },
+    });
+  });
+
+  it('reads too few rather than off live when too few tasks were accepted without a correction (DOP-56)', async () => {
+    for (const each of [0, 1, 2]) {
+      suppliers.corrections.corrected.add(`original_${each}`);
+    }
+    await ended('replay_live', ['original_0', 'original_1', 'original_2']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'too-few',
+      calibration: { figures: { uncorrectedTasks: 9, success: 1 } },
+    });
+  });
+
   it('keeps the pass threshold the verdicts on the accepted tasks point to, beside the one the judge used', async () => {
     const claims = ['Does the task.', 'Says what it tested.'];
 
@@ -176,6 +216,7 @@ describe('ReplayCalibrations', () => {
           runs: 20,
           succeeded: 20,
           pairedTasks: 10,
+          uncorrectedTasks: 10,
           discordantTasks: 0,
         }),
         at: NOW,
@@ -205,6 +246,7 @@ describe('ReplayCalibrations', () => {
           runs: 33,
           succeeded: 22,
           pairedTasks: 11,
+          uncorrectedTasks: 11,
           discordantTasks: 1,
         }),
         at: new Date(NOW.getTime() - 86_400_000),
@@ -314,7 +356,34 @@ describe('ReplayCalibrations', () => {
 
       expect(
         await calibrationsFor(memory, suppliers, REFUSING).start(small, BY),
-      ).toEqual({ outcome: 'too-few-tasks', tasks: 7, minTasks: 10 });
+      ).toEqual({
+        outcome: 'too-few-tasks',
+        tasks: 7,
+        uncorrected: 7,
+        minTasks: 10,
+      });
+      expect(memory.replays.size).toBe(0);
+    });
+
+    it('refuses a set with too few tasks people accepted without a correction, whose success it could not read (DOP-56)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of [0, 1, 2]) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({
+        outcome: 'too-few-tasks',
+        tasks: 12,
+        uncorrected: 9,
+        minTasks: 10,
+      });
       expect(memory.replays.size).toBe(0);
     });
 

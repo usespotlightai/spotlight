@@ -10594,7 +10594,7 @@ export type CalibrationReadingResponseDto = {
   rubricVersion: string | null;
   measuredAt: string;
   /**
-   * Replay runs scored
+   * Replay runs scored of tasks people accepted as their run left the work; a run accepted only after a person corrected it is left out
    */
   runs: number;
   /**
@@ -10602,9 +10602,13 @@ export type CalibrationReadingResponseDto = {
    */
   succeeded: number;
   /**
-   * succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1
+   * succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1
    */
   success: number | null;
+  /**
+   * Tasks scored whose replayed run people accepted without a correction. Success is read once there are minTasks of them
+   */
+  uncorrectedTasks: number;
   /**
    * Tasks scored in two repeats of the same config: the A/A
    */

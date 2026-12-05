@@ -778,6 +778,20 @@
       "when": 1796435212023,
       "tag": "20261205014652_dop_51_not_exercised_verdicts",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796456421432,
+      "tag": "20261205074021_dop_56_remeasure_calibrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796456424729,
+      "tag": "20261205074024_dop_56_uncorrected_tasks",
+      "breakpoints": true
     }
   ]
 }
