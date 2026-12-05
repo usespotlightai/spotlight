@@ -5,7 +5,7 @@ import type { SearchObjective } from '@replays/domain/value-objects/search-objec
 export const objectiveFor = (
   requested: SearchObjective | null,
   health: SetHealth,
-  aimed = false,
+  aimed: boolean,
 ): SearchObjective =>
   aimed
     ? 'pattern'

@@ -24,8 +24,8 @@ describe('objectiveFor', () => {
   });
 
   it('keeps the line’s objective, else cost once the set saturates', () => {
-    expect(objectiveFor('success', saturated)).toBe('success');
-    expect(objectiveFor(null, saturated)).toBe('cost');
-    expect(objectiveFor(null, UNREAD_HEALTH)).toBe('success');
+    expect(objectiveFor('success', saturated, false)).toBe('success');
+    expect(objectiveFor(null, saturated, false)).toBe('cost');
+    expect(objectiveFor(null, UNREAD_HEALTH, false)).toBe('success');
   });
 });
