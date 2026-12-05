@@ -1,4 +1,5 @@
 import {
+  changeOutcomeOf,
   changeVerdictOf,
   earlyChangeVerdictOf,
   earlyStationHarmOf,
@@ -44,6 +45,16 @@ describe('the before/after verdict on a merged config change (B2)', () => {
     expect(verdictOf([1, 10], [399, 90]).kind).toBe('worse');
     expect(verdictOf([399, 10], [1, 90]).kind).toBe('helped');
     expect(verdictOf([40, 100], [360, 900]).kind).toBe('no-effect');
+  });
+
+  it('says not exercised when no run at the station came after the change, whatever came before (DOP-51)', () => {
+    expect(verdictOf([3, 364], [0, 0])).toMatchObject({
+      kind: 'not-exercised',
+      confidence: 'low',
+      pValue: null,
+      after: { count: 0, runs: 0 },
+    });
+    expect(verdictOf([0, 0], [0, 0]).kind).toBe('not-exercised');
   });
 
   it('is inconclusive when fewer recurrences are not enough to tell, or there is nothing to compare', () => {
@@ -133,6 +144,35 @@ describe('the station’s corrected runs after a change whose pattern Spotlight 
       });
     }
     expect(harmOf([30, 700], [1, 700]).kind).toBe('inconclusive');
+  });
+
+  it('says not exercised, not inconclusive, when no run came after the change (DOP-51)', () => {
+    expect(harmOf([1, 206], [0, 0])).toMatchObject({
+      kind: 'not-exercised',
+      counts: 'station-corrections',
+    });
+  });
+});
+
+describe('what an ended verdict found (DOP-51)', () => {
+  const harmOf = (before: [number, number], after: [number, number]) =>
+    stationHarmOf(
+      { count: before[0], runs: before[1] },
+      { count: after[0], runs: after[1] },
+      AT,
+    );
+
+  it('reads a harm watch as harm, no harm or not exercised', () => {
+    expect(changeOutcomeOf(harmOf([3, 700], [30, 700]))).toBe('harm');
+    expect(changeOutcomeOf(harmOf([0, 36], [0, 24]))).toBe('no-harm');
+    expect(changeOutcomeOf(harmOf([1, 206], [0, 0]))).toBe('not-exercised');
+    expect(changeOutcomeOf(harmOf([0, 0], [0, 24]))).toBe('inconclusive');
+  });
+
+  it('reads a verdict on the pattern as its kind', () => {
+    expect(changeOutcomeOf(verdictOf([12, 200], [1, 200]))).toBe('helped');
+    expect(changeOutcomeOf(verdictOf([3, 364], [0, 0]))).toBe('not-exercised');
+    expect(changeOutcomeOf(changeVerdictOf(null, null, AT))).toBe('unmeasured');
   });
 });
 

@@ -1,6 +1,7 @@
 import type {
   CheckCorrectionDto,
   CorrectionDto,
+  PatternChangeVerdictDto,
   PatternDetailDto,
   PatternDto,
   PatternFromCorrectionsDto,
@@ -31,6 +32,10 @@ import {
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { AddressedCorrections } from '@maintenance/domain/services/addressed-corrections';
+import {
+  changeOutcomeOf,
+  type Recurrences,
+} from '@maintenance/domain/services/config-change-verdict';
 import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
@@ -41,6 +46,7 @@ import {
   conclusionOf,
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
+import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   DAY_MS,
   everyRunCountsAt,
@@ -163,6 +169,66 @@ const verdictWaitOf = (pattern: Pattern): PatternVerdictWaitDto | null => {
     says: pattern.watchesStationHarm
       ? `Spotlight cannot count this pattern on each run, so it watches how often the station's runs are corrected after the change, for up to ${CHANGE_VERDICT_DAYS} days, to catch harm${vouched}.`
       : `Watching live runs to confirm the fix. Narrow patterns can take up to ${CHANGE_VERDICT_DAYS} days, because the check counts every run at the station${vouched}.`,
+  };
+};
+
+const seenOver = ({ count, runs }: Recurrences): string =>
+  `${counted(count, 'time', 'times')} over ${counted(runs, 'run', 'runs')}`;
+
+// An ended verdict stays on the view, so that a watch that saw no run reads as not exercised rather than vanishing.
+const changeVerdictViewOf = (
+  pattern: Pattern,
+): PatternChangeVerdictDto | null => {
+  const fix = pattern.searchFix;
+  const verdict = fix?.verdict;
+
+  if (!fix || !verdict) {
+    return null;
+  }
+
+  const { before, after } = verdict;
+  const outcome = changeOutcomeOf(verdict);
+  const afterDays = verdict.afterDays ?? CHANGE_VERDICT_DAYS;
+  const afterWindow = `in the ${counted(afterDays, 'day', 'days')} after the change`;
+  const beforeWindow = `in the ${CHANGE_VERDICT_DAYS} days before`;
+  const compared =
+    before && after
+      ? `the pattern was seen ${seenOver(after)} ${afterWindow}, against ${seenOver(before)} ${beforeWindow}`
+      : '';
+  const corrected =
+    before && after
+      ? `${after.count} of ${counted(after.runs, 'run', 'runs')} corrected ${afterWindow}, against ${before.count} of ${counted(before.runs, 'run', 'runs')} ${beforeWindow}`
+      : '';
+
+  const says: Record<typeof outcome, string> = {
+    helped: `Helped: ${compared}.`,
+    worse: `Worse: ${compared}. Spotlight suggested reverting it.`,
+    'no-effect': `No effect: ${compared}.`,
+    inconclusive:
+      before?.runs === 0
+        ? `Inconclusive: no run at the station ${beforeWindow} the change to compare with.`
+        : `Inconclusive: too few recurrences to tell; ${compared}.`,
+    'not-exercised':
+      verdict.counts === 'station-corrections'
+        ? `Not exercised: no run at the station ${afterWindow}, so the harm watch checked nothing.`
+        : `Not exercised: no run at the station ${afterWindow}, so Spotlight could not tell whether it helped.`,
+    unmeasured:
+      'Unmeasured: Spotlight cannot count this pattern on each run, so it could not compare before and after the change.',
+    harm: `Harm found: ${corrected}. Spotlight suggested reverting it.`,
+    'no-harm': `No harm found: ${corrected}.`,
+  };
+
+  return {
+    pullRequest: fix.pullRequest.value,
+    mergedAt: fix.mergedAt.toISOString(),
+    endedAt: verdict.at.toISOString(),
+    outcome,
+    confidence: verdict.confidence,
+    counts: verdict.counts ?? 'pattern',
+    before,
+    after,
+    afterDays,
+    says: says[outcome],
   };
 };
 
@@ -446,6 +512,7 @@ export class PatternViews {
       dismissedUntil: iso(pattern.dismissal?.until ?? null),
       dismissedReason: pattern.dismissal?.reason ?? null,
       verdictWait: verdictWaitOf(pattern),
+      changeVerdict: changeVerdictViewOf(pattern),
       route: route
         ? {
             kind: route.kind,

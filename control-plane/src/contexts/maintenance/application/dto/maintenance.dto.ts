@@ -1,4 +1,8 @@
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
+import type {
+  ChangeOutcome,
+  ChangeVerdictConfidence,
+} from '@maintenance/domain/services/config-change-verdict';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type {
@@ -98,6 +102,24 @@ export interface PatternVerdictWaitDto {
   readonly says: string;
 }
 
+export interface PatternChangeRunsDto {
+  readonly count: number;
+  readonly runs: number;
+}
+
+export interface PatternChangeVerdictDto {
+  readonly pullRequest: string;
+  readonly mergedAt: string;
+  readonly endedAt: string;
+  readonly outcome: ChangeOutcome;
+  readonly confidence: ChangeVerdictConfidence;
+  readonly counts: 'pattern' | 'station-corrections';
+  readonly before: PatternChangeRunsDto | null;
+  readonly after: PatternChangeRunsDto | null;
+  readonly afterDays: number;
+  readonly says: string;
+}
+
 export interface PatternHandBackDto {
   readonly at: string;
   readonly taskId: string;
@@ -148,6 +170,7 @@ interface PatternBaseDto {
   readonly dismissedUntil: string | null;
   readonly dismissedReason: string | null;
   readonly verdictWait: PatternVerdictWaitDto | null;
+  readonly changeVerdict: PatternChangeVerdictDto | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];

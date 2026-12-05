@@ -270,6 +270,14 @@ describe('the update rules of the lessons store', () => {
     expect(beforeAfterEvidence(PR, { ...verdict, kind: 'unmeasured' })).toBe(
       null,
     );
+    // No run came after the change, so it says nothing about it (DOP-51).
+    expect(
+      beforeAfterEvidence(PR, {
+        ...verdict,
+        after: { count: 0, runs: 0 },
+        kind: 'not-exercised',
+      }),
+    ).toBeNull();
     expect(
       beforeAfterEvidence(PR, {
         ...verdict,
