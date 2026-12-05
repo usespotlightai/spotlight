@@ -1,3 +1,4 @@
+import type { CalibrationShortfall } from '@replays/domain/services/replay-calibration';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 
 // What helps once the replay set has enough tasks but too few were replayed twice.
@@ -51,3 +52,25 @@ export const moreAcceptedTasks = (has: number, needs: number): string => {
 
   return `let ${more} more ${more === 1 ? 'task' : 'tasks'} be accepted at this station`;
 };
+
+// A replay cannot see a person's correction or another round at the station, so success is read only on tasks accepted as the station's first run left the work.
+export const tooFewUncorrected = (
+  tasks: number,
+  uncorrected: number,
+  needs: number,
+): string =>
+  `the replay set of the station has ${tasks} tasks, but people accepted only ${uncorrected} of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least ${needs} accepted that way`;
+
+export const MORE_UNCORRECTED =
+  'let more tasks be accepted at this station on their first run, without a correction';
+
+// What fixes each figure of a calibration that fell short of the standard.
+const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
+  success: 'fix what makes replays fail where live runs passed',
+  discordance:
+    'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
+};
+
+export const offLiveFixes = (
+  shortfalls: readonly CalibrationShortfall[],
+): string => shortfalls.map((each) => OFF_LIVE_FIXES[each]).join(', and ');

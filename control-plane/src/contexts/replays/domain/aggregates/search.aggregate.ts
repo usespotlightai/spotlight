@@ -27,6 +27,7 @@ import {
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { heldOutCouldGate } from '@replays/domain/services/pattern-gate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
@@ -525,10 +526,12 @@ export class Search extends EventRecorder {
     );
   }
 
+  // whole: read from the whole seed. Read from its pattern tasks only, it settles a pattern that does not recur on them; one that does waits for the other tasks, which may show it station-wide.
   reproduced(
     reproduction: PatternReproduction,
     at: Date,
     runIds: () => RunId,
+    whole = true,
   ): Search {
     const { aim } = this.state;
 
@@ -538,12 +541,44 @@ export class Search extends EventRecorder {
 
     const measured = aim.reproducedAs(reproduction);
     const noted = this.with({ aim: measured });
+    const kind = measured.failureKind;
 
-    switch (measured.failureKind) {
+    if (!whole && (kind === 'task-bound' || kind === 'station-wide')) {
+      return this;
+    }
+    // At a quiet station, where no new tasks come in time: proven on the held-out tasks when they could gate a fix, else proposed for a canary on the same seed.
+    if (
+      measured.quiet &&
+      !(
+        (kind === 'task-bound' || kind === 'station-wide') &&
+        heldOutCouldGate({
+          aim: measured,
+          heldOut: this.state.split.heldOut.map((each) => each.taskId),
+          repeats: this.state.budget.repeats,
+          candidates: this.state.budget.perIteration,
+        })
+      )
+    ) {
+      const canary = noted.with({ aim: measured.forCanary() });
+
+      return this.state.seed.replay.hasEnded
+        ? canary.searchingAt(at, runIds)
+        : canary;
+    }
+
+    switch (kind) {
       case 'task-bound':
         return this.state.seed.replay.hasEnded
           ? noted.searchingAt(at, runIds)
           : noted;
+      // It shows on every task, so the held-out tasks gate a fix and it waits for no new ones.
+      case 'station-wide': {
+        const wide = noted.with({ gate: null });
+
+        return this.state.seed.replay.hasEnded
+          ? wide.searchingAt(at, runIds)
+          : wide;
+      }
       case 'rate':
         return noted.cutShort('not-replay-provable', at);
       case 'unmeasured':
@@ -1166,7 +1201,7 @@ export class Search extends EventRecorder {
 
     if (seed.replay.is(replayId)) {
       // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
-      const partOfSet = this.state.aim?.provesOnCanary === true;
+      const partOfSet = this.state.aim?.replaysPatternTasks === false;
 
       return {
         replayId,
@@ -2121,7 +2156,7 @@ export class Search extends EventRecorder {
     if (last.reflects) {
       return this.reflectedAt(last, at, runIds);
     }
-    if (this.state.iterations.length >= this.state.budget.iterations) {
+    if (this.state.iterations.length >= this.iterationLimit) {
       return this.ranItsCourse('iterations-spent', at);
     }
     if (this.hasRequests) {
@@ -2137,6 +2172,11 @@ export class Search extends EventRecorder {
     }
 
     return this.wantingIteration(runIds, 'propose');
+  }
+
+  // One agent iteration proposes the change a canary tries, also once a quiet station's seed found only a canary can prove it.
+  private get iterationLimit(): number {
+    return this.state.aim?.provesOnCanary ? 1 : this.state.budget.iterations;
   }
 
   private get hasRequests(): boolean {
@@ -2175,7 +2215,7 @@ export class Search extends EventRecorder {
           ? 'did-not-run'
           : 'no-config-cause');
     const next =
-      this.state.iterations.length >= this.state.budget.iterations
+      this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
         : this.hasRequests
           ? this.wantingIteration(runIds, 'propose')

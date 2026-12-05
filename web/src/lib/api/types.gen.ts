@@ -6001,7 +6001,22 @@ export type UsageSweepResponseDto = {
 export type GroupingSpendResponseDto = {
   month: string;
   spentUsd: number;
+  /**
+   * The team's monthly cap: 5 USD for each of its lines, at least one
+   */
   capUsd: number;
+  /**
+   * The lines of the team
+   */
+  lines: number;
+  /**
+   * Tasks whose corrections wait for next month to be grouped, because the team spent its cap
+   */
+  heldTasks: number;
+  /**
+   * When held tasks are grouped: the start of next month, or null when none waits
+   */
+  heldUntil: string | null;
   /**
    * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
    */
@@ -10783,7 +10798,7 @@ export type CalibrationReadingResponseDto = {
   rubricVersion: string | null;
   measuredAt: string;
   /**
-   * Replay runs scored
+   * Replay runs scored of tasks people accepted as the station’s first run left the work; a run accepted only after a person corrected it, or after another round at the station, is left out
    */
   runs: number;
   /**
@@ -10791,9 +10806,13 @@ export type CalibrationReadingResponseDto = {
    */
   succeeded: number;
   /**
-   * succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1
+   * succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1
    */
   success: number | null;
+  /**
+   * Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them
+   */
+  uncorrectedTasks: number;
   /**
    * Tasks scored in two repeats of the same config: the A/A
    */

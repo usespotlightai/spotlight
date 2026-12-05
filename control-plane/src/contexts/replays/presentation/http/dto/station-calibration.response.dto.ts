@@ -85,7 +85,10 @@ export class CalibrationReadingResponseDto {
   @ApiProperty({ format: 'date-time' })
   readonly measuredAt: string;
 
-  @ApiProperty({ description: 'Replay runs scored' })
+  @ApiProperty({
+    description:
+      'Replay runs scored of tasks people accepted as the station’s first run left the work; a run accepted only after a person corrected it, or after another round at the station, is left out',
+  })
   readonly runs: number;
 
   @ApiProperty({ description: 'Of those, the ones that succeeded' })
@@ -96,9 +99,15 @@ export class CalibrationReadingResponseDto {
     type: Number,
     example: 0.31,
     description:
-      'succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1',
+      'succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1',
   })
   readonly success: number | null;
+
+  @ApiProperty({
+    description:
+      'Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them',
+  })
+  readonly uncorrectedTasks: number;
 
   @ApiProperty({
     description: 'Tasks scored in two repeats of the same config: the A/A',
@@ -134,6 +143,7 @@ export class CalibrationReadingResponseDto {
     this.runs = reading.runs;
     this.succeeded = reading.succeeded;
     this.success = reading.success;
+    this.uncorrectedTasks = reading.uncorrectedTasks;
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;

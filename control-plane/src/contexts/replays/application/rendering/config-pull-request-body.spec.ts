@@ -244,6 +244,24 @@ describe('ConfigPullRequestBody', () => {
       ).toContain('Spotlight merges it once it opens');
     });
 
+    it('says what the seed showed when a quiet station’s seed sent the pattern on to a canary (DOP-59)', () => {
+      const body = proposed(
+        { kind: 'person', because: 'undecidable', days: null },
+        {
+          forCanary: {
+            shows: SHOWS,
+            route: { kind: 'person', because: 'undecidable', days: null },
+            seeded: 'The live config’s replays showed the pattern in 1 of 4.',
+          },
+        },
+      );
+
+      expect(body).toContain(
+        `No replay can prove a fix for the pattern it was asked to fix (${SHOWS}) at this station's volume. The live config’s replays showed the pattern in 1 of 4. Too few new tasks come here in time`,
+      );
+      expect(body).not.toContain('replayed the change only on');
+    });
+
     it('says no canary runs and asks a person to judge any other change (DOP-16)', () => {
       const undecidable = proposed({
         kind: 'person',

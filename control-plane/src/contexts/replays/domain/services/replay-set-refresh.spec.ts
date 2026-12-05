@@ -77,6 +77,7 @@ const refreshing = (
   at: Date,
   taskCaused?: ReadonlySet<string>,
   unreferenced: readonly string[] = [],
+  laterRuns: readonly string[] = [],
 ) =>
   refreshOf(
     set,
@@ -88,9 +89,21 @@ const refreshing = (
           .filter((run) => !unreferenced.includes(run.value))
           .map((run) => [run.value, acceptedOf(run)]),
       ),
+      firstRuns: firstRunsAmong(
+        [...runs.map((each) => each.runId), ...set.runs],
+        laterRuns,
+      ),
     },
     at,
     taskCaused,
+  );
+
+const firstRunsAmong = (
+  runs: readonly RunId[],
+  laterRuns: readonly string[] = [],
+): ReadonlySet<string> =>
+  new Set(
+    runs.map((each) => each.value).filter((each) => !laterRuns.includes(each)),
   );
 
 const added = (changes: ReturnType<typeof refreshOf>) =>
@@ -117,6 +130,41 @@ describe('refreshOf', () => {
 
     expect(added(changes)).toEqual(['run_3', 'run_2']);
     expect(removed(changes)).toEqual([]);
+  });
+
+  it('picks the station’s first run of each task, never a send-back, rebase or retry round (DOP-60)', () => {
+    const changes = refreshing(
+      setOf(),
+      [
+        recent('rebase_round', 'task_a'),
+        recent('send_back_round', 'task_a'),
+        recent('first_of_b', 'task_b'),
+        recent('retry_round', 'task_c'),
+        recent('first_of_a', 'task_a'),
+      ],
+      NO_OUTCOMES,
+      NOW,
+      undefined,
+      [],
+      ['rebase_round', 'send_back_round', 'retry_round'],
+    );
+
+    expect(added(changes)).toEqual(['first_of_b', 'first_of_a']);
+  });
+
+  it('lets a later round of a task go from the set and takes the task’s first run instead (DOP-60)', () => {
+    const changes = refreshing(
+      setOf([entry('kept', NOW), entry('send_back_round', NOW, 'task_a')]),
+      [recent('first_of_a', 'task_a', daysAgo(1))],
+      NO_OUTCOMES,
+      NOW,
+      undefined,
+      [],
+      ['send_back_round'],
+    );
+
+    expect(removed(changes)).toEqual(['send_back_round']);
+    expect(added(changes)).toEqual(['first_of_a']);
   });
 
   it('evens out how the runs of the set turned out, accepted ones first', () => {
@@ -188,6 +236,7 @@ describe('refreshOf', () => {
           ['kept', acceptedOf(RunId.of('kept'))],
           ['repinned', acceptedOf(RunId.of('repinned'), ['cs_own'])],
         ]),
+        firstRuns: firstRunsAmong(set.runs),
         unresolved: new Set(['repinned', 'dropped']),
       },
       NOW,
@@ -219,6 +268,7 @@ describe('refreshOf', () => {
           ['kept', acceptedOf(RunId.of('kept'))],
           ['stackless', acceptedOf(RunId.of('stackless'), ['cs_own'])],
         ]),
+        firstRuns: firstRunsAmong(set.runs),
       },
       NOW,
     );
@@ -242,7 +292,11 @@ describe('refreshOf', () => {
     const changes = refreshOf(
       set,
       [],
-      { outcomes: NO_OUTCOMES, references: new Map([['run_1', fresh]]) },
+      {
+        outcomes: NO_OUTCOMES,
+        references: new Map([['run_1', fresh]]),
+        firstRuns: firstRunsAmong(set.runs),
+      },
       NOW,
     );
 

@@ -72,6 +72,7 @@ const lines: LinesPort = {
   line: async (lineId) =>
     maintained?.id.equals(lineId) === true ? maintained : null,
   all: async () => (maintained ? [maintained] : []),
+  countOfTeam: async () => 1,
 };
 
 let app: INestApplication;

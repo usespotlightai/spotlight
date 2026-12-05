@@ -20,6 +20,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 describe('recording a pattern search’s replay that ended', () => {
@@ -77,6 +78,7 @@ describe('recording a pattern search’s replay that ended', () => {
     const search: Search = partial<Search>({
       id: SearchId.of('search_1'),
       wantsReproduction: true,
+      split: partial<Search['split']>({ heldOut: [] }),
       reproduced: (): Search => search,
       seed: partial<Search['seed']>({
         replay: partial<Search['seed']['replay']>({
@@ -136,5 +138,77 @@ describe('recording a pattern search’s replay that ended', () => {
     marking.current = false;
     await progress.entryConcluded(concluded);
     expect(read).toEqual(['seed']);
+  });
+
+  it('tells the search whether it read the whole seed, so a pattern recurring on its own tasks waits for the others (DOP-52)', async () => {
+    const seedId = ReplayId.of('replay_seed');
+    const own = TaskId.of('task_own');
+    const wholes: boolean[] = [];
+    const search: Search = partial<Search>({
+      id: SearchId.of('search_1'),
+      wantsReproduction: true,
+      split: partial<Search['split']>({ heldOut: [] }),
+      reproduced: (...args: Parameters<Search['reproduced']>): Search => {
+        wholes.push(args[3] ?? true);
+        return search;
+      },
+      seed: partial<Search['seed']>({
+        replay: partial<Search['seed']['replay']>({
+          is: (other: ReplayId) => other.equals(seedId),
+        }),
+      }),
+      aim: partial<NonNullable<Search['aim']>>({
+        reproduction: null,
+        provesOnCanary: false,
+        gate: 'yes',
+        isPatternTask: (task: TaskId) => task.equals(own),
+      }),
+    });
+    const ended = { at: null as Date | null };
+    const seed = partial<Replay>({
+      id: seedId,
+      searchId: search.id,
+      outcome: () =>
+        partial<ReplayOutcome>({
+          id: seedId,
+          endedAt: ended.at,
+          entries: [1, 2].map((repeat) =>
+            partial<ReplayOutcome['entries'][number]>({
+              taskId: own,
+              repeat,
+              hasEnded: true,
+              claimMarking: false,
+            }),
+          ),
+        }),
+    });
+    const progress = new RecordSearchProgress(
+      partial<SearchRepository>({
+        find: async () => search,
+        locked: async () => search,
+      }),
+      partial<ReplayRepository>({
+        find: async () => seed,
+        ofSearch: async () => [seed],
+      }),
+      partial<SetHealths>({}),
+      partial<ReplayCalibrations>({}),
+      partial<SignalledReplays>({
+        of: async () => [
+          { taskId: own, shown: true },
+          { taskId: own, shown: true },
+        ],
+      }),
+      IDS,
+      CLOCK,
+      TRANSACTION,
+    );
+    const concluded = partial<ReplayEntryConcluded>({ replayId: seedId });
+
+    await progress.entryConcluded(concluded);
+    ended.at = new Date();
+    await progress.entryConcluded(concluded);
+
+    expect(wholes).toEqual([false, false, true, true]);
   });
 });

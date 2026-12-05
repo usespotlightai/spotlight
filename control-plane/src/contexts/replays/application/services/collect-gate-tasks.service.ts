@@ -1,3 +1,4 @@
+import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
@@ -9,6 +10,7 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { showsOnEveryRepeat } from '@replays/domain/services/every-repeat-bar';
+import { firstRunsOf } from '@replays/domain/services/first-runs';
 import { newGateTasksOf } from '@replays/domain/services/gate-tasks';
 import { spentGateTasksOf } from '@replays/domain/services/pattern-gate';
 import { PATTERN_TASKS_PICKED_FROM } from '@replays/domain/services/pattern-set-refresh';
@@ -61,6 +63,7 @@ export class CollectGateTasks implements PendingJobsPort {
     private readonly signalled: SignalledReplays,
     private readonly trialableRuns: TrialableRunsPort,
     private readonly accepted: AcceptedChanges,
+    private readonly insights: InsightsPort,
     private readonly signals: PatternSignalsPort,
     private readonly refreshing: RefreshReplaySets,
     private readonly ids: IdGeneratorPort,
@@ -211,6 +214,14 @@ export class CollectGateTasks implements PendingJobsPort {
     const candidates = newGateTasksOf({
       search,
       runs: recent,
+      firstRuns:
+        recent.length === 0
+          ? new Set()
+          : firstRunsOf(
+              await this.insights.runNumbersOf(
+                recent.map((each) => each.runId),
+              ),
+            ),
       spent: spentGateTasksOf(others, aim),
     });
 

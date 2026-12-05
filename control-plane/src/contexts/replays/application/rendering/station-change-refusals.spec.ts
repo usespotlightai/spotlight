@@ -34,6 +34,21 @@ describe('stationChangeRefusalReason', () => {
     ).toBe(
       'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Raise the search ceiling of the station or the line in Terraform.',
     );
+    expect(
+      stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
+        patternCost: {
+          tasks: 10,
+          runs: 20,
+          perRun: Money.of(0.15, 'USD'),
+          needed: Money.of(3, 'USD'),
+          ceiling: Money.of(2, 'USD'),
+          searchCeiling: Money.of(15, 'USD'),
+          searchCeilingNow: Money.of(10, 'USD'),
+        },
+      }),
+    ).toMatch(
+      /Raise the search ceiling of the station or the line in Terraform to about 15\.00 USD; it is 10\.00 USD\.$/,
+    );
   });
 
   it('says a new live config waits for runs of its own, as no run of the replaced one prices it (DOP-43)', () => {
@@ -55,13 +70,27 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('says a calibration cannot read success when people corrected most tasks before accepting them (DOP-56)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'too-few-tasks',
+        tasks: 17,
+        uncorrected: 6,
+        minTasks: 10,
+      }),
+    ).toBe(
+      "The replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction, then start the calibration again.",
+    );
+  });
+
   it('says whether a replay or live runs of the config priced it (DOP-43)', () => {
     const shortfall = {
-      purpose: 'calibration' as const,
       perRun: Money.of(2.08, 'USD'),
       needed: Money.of(52, 'USD'),
       ceiling: Money.of(10, 'USD'),
-      tasks: 10,
+      comparedTasks: 5,
+      calibratedTasks: 10,
+      patternTasks: 0,
     };
 
     expect(
@@ -78,6 +107,76 @@ describe('stationChangeRefusalReason', () => {
     ).toMatch(
       /^A run of the live config cost about 2\.08 USD when it was last replayed\./,
     );
+  });
+
+  it('names one ceiling for calibrating first and comparing, so a person raises it once (DOP-54)', () => {
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall: {
+          perRun: Money.of(0.82, 'USD'),
+          pricedFrom: 'live-runs',
+          needed: Money.of(35.54, 'USD'),
+          ceiling: Money.of(10, 'USD'),
+          comparedTasks: 5,
+          calibratedTasks: 10,
+          patternTasks: 3,
+        },
+      }),
+    ).toBe(
+      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Please raise the search ceiling in the search policy of the line.',
+    );
+  });
+
+  it('says when no search ceiling is high enough for the search as planned', () => {
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall: {
+          perRun: Money.of(40, 'USD'),
+          pricedFrom: 'replay',
+          needed: Money.of(1800, 'USD'),
+          ceiling: Money.of(100, 'USD'),
+          comparedTasks: 5,
+          calibratedTasks: null,
+          patternTasks: 0,
+        },
+      }),
+    ).toContain(
+      'A search ceiling goes up to 1,000 USD, so lower the iterations or the candidates per iteration too.',
+    );
+  });
+
+  it('says a raised search ceiling also needs a higher monthly ceiling when the month cannot hold it (DOP-54)', () => {
+    const shortfall = {
+      perRun: Money.of(0.82, 'USD'),
+      pricedFrom: 'replay' as const,
+      needed: Money.of(35.54, 'USD'),
+      ceiling: Money.of(30, 'USD'),
+      comparedTasks: 5,
+      calibratedTasks: null,
+      patternTasks: 0,
+    };
+    const month = {
+      pool: 'search' as const,
+      committed: Money.of(44.96, 'USD'),
+      ceiling: Money.of(70, 'USD'),
+      planned: Money.of(30, 'USD'),
+      sizedFrom: null,
+    };
+
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall,
+        month,
+      }),
+    ).toContain(
+      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
+    );
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall,
+        month: { ...month, ceiling: Money.of(90, 'USD') },
+      }),
+    ).not.toContain('monthly_ceiling');
   });
 
   it('names what holds the replay set in use, and that Spotlight asks again once it lets go (DOP-46)', () => {
@@ -108,7 +207,14 @@ describe('stationChangeRefusalReason', () => {
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, { month }),
     ).toBe(
-      'The searches of the line reached their monthly ceiling: 45.00 USD committed of 50.00 USD, and the next one plans up to 10.00 USD. Next month starts: 2026-11-01. To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
+      'The searches of the line reached their monthly ceiling: 45.00 USD committed of 50.00 USD, and the next one plans up to 10.00 USD. It needs a monthly ceiling of at least 55.00 USD. Next month starts: 2026-11-01. To allow more, raise monthly_ceiling in the search block of the line in Terraform.',
+    );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: { ...month, needs: Money.of(35.54, 'USD') },
+      }),
+    ).toContain(
+      'A search here needs a search ceiling of about 35.54 USD, more than the 10.00 USD planned, so it needs a monthly ceiling of at least 80.54 USD, and the search ceiling raised too.',
     );
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
@@ -168,6 +274,7 @@ describe('stationChangeRefusalReason', () => {
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
         warning: {
           kind: 'replay-off-live',
+          shortfalls: ['success'],
           success: 19 / 62,
           discordance: 0.2,
           runs: 62,
@@ -177,7 +284,45 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks; Spotlight allows at most 20%. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+    );
+  });
+
+  it('leads with the A/A disagreement and asks to fix it when only that fell short (DOP-50)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          kind: 'replay-off-live',
+          shortfalls: ['discordance'],
+          success: 0.75,
+          discordance: 0.5,
+          runs: 20,
+          pairedTasks: 10,
+          minSuccess: 0.7,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toBe(
+      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of the live config succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
+    );
+  });
+
+  it('asks to fix both when success and the A/A disagreement fell short (DOP-50)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          kind: 'replay-off-live',
+          shortfalls: ['success', 'discordance'],
+          success: 0.5,
+          discordance: 0.5,
+          runs: 20,
+          pairedTasks: 10,
+          minSuccess: 0.7,
+          maxDiscordance: 0.2,
+        },
+      }),
+    ).toContain(
+      'Please fix what makes replays fail where live runs passed, and make two replays of the same task end alike',
     );
   });
 
@@ -187,6 +332,7 @@ describe('stationChangeRefusalReason', () => {
       pairedTasks: 6,
       minTasks: 10,
       tasks: 30,
+      uncorrectedTasks: 30,
       measured: false,
     };
 
@@ -204,12 +350,39 @@ describe('stationChangeRefusalReason', () => {
     ).toContain('The replay set has 8 tasks;');
   });
 
+  it('asks for tasks accepted without a correction when too few were to read success on (DOP-56)', () => {
+    const warning = {
+      kind: 'replay-uncalibrated' as const,
+      pairedTasks: 0,
+      minTasks: 10,
+      tasks: 17,
+      uncorrectedTasks: 6,
+      measured: false,
+    };
+
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning,
+      }),
+    ).toBe(
+      "Spotlight cannot tell whether replays of the live config succeed where live runs did: the replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction; once enough are, the next search calibrates the station by itself.",
+    );
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning: { ...warning, pairedTasks: 17, measured: true },
+      }),
+    ).toContain(
+      'without a correction; then start a calibration of the station.',
+    );
+  });
+
   it('asks for accepted tasks, not a calibration, while the replay set is too small (DOP-29)', () => {
     const warning = {
       kind: 'replay-uncalibrated' as const,
       pairedTasks: 0,
       minTasks: 10,
       tasks: 7,
+      uncorrectedTasks: 7,
       measured: false,
     };
 

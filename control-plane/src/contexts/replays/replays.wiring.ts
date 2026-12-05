@@ -98,6 +98,10 @@ import {
   CONFIG_REPOSITORY,
   type ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
+import {
+  CORRECTED_RUNS,
+  type CorrectedRunsPort,
+} from '@replays/application/ports/corrected-runs.port';
 import { DEPENDENCY_FACTS } from '@replays/application/ports/dependency-facts.port';
 import { HASH, type HashPort } from '@replays/application/ports/hash.port';
 import {
@@ -274,6 +278,7 @@ import { StopFailedChecks } from '@replays/application/services/stop-failed-chec
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -615,6 +620,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       LiveCandidates,
       LIVE_CONFIG_RUNS,
+      UncorrectedRuns,
       ENV,
       ID_GENERATOR,
       CLOCK,
@@ -629,6 +635,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       configs: StationConfigs,
       live: LiveCandidates,
       liveRuns: LiveConfigRunsPort,
+      uncorrected: UncorrectedRuns,
       env: Env,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -643,6 +650,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         configs,
         live,
         liveRuns,
+        uncorrected,
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
@@ -751,6 +759,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: PULLED_CHANGES,
     inject: [PULL_REQUEST_CHANGES],
     useFactory: (changes: PullRequestChangesPort) => new PulledChanges(changes),
+  },
+  {
+    provide: UncorrectedRuns,
+    inject: [INSIGHTS, CORRECTED_RUNS],
+    useFactory: (insights: InsightsPort, corrections: CorrectedRunsPort) =>
+      new UncorrectedRuns(insights, corrections),
   },
   {
     provide: AcceptedChanges,
@@ -1613,6 +1627,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SignalledReplays,
       REPLAYS_TRIALABLE_RUNS,
       AcceptedChanges,
+      INSIGHTS,
       PATTERN_SIGNALS,
       RefreshReplaySets,
       ID_GENERATOR,
@@ -1627,6 +1642,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       signalled: SignalledReplays,
       trialableRuns: ReplaysTrialableRunsPort,
       accepted: AcceptedChanges,
+      insights: InsightsPort,
       signals: PatternSignalsPort,
       refreshing: RefreshReplaySets,
       ids: IdGeneratorPort,
@@ -1641,6 +1657,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         signalled,
         trialableRuns,
         accepted,
+        insights,
         signals,
         refreshing,
         ids,

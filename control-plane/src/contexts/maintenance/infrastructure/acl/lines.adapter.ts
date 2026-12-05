@@ -66,4 +66,8 @@ export class Lines implements LinesPort {
   async all(): Promise<readonly MaintainedLine[]> {
     return (await this.lines.all()).map(maintainedLineOf);
   }
+
+  async countOfTeam(teamId: TeamId): Promise<number> {
+    return (await this.lines.ofTeam(teamId)).length;
+  }
 }

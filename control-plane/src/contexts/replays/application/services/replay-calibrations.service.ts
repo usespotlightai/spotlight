@@ -1,6 +1,7 @@
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
@@ -15,8 +16,10 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import {
+  type CalibrationGate,
   type CalibrationStatus,
   calibrationFrom,
+  calibrationGateOf,
   calibrationStatusOf,
   measuredDiscordanceOf,
   stopsSearch,
@@ -33,6 +36,7 @@ import {
   type PricedFrom,
 } from '@replays/domain/services/comparable-sample';
 import {
+  type CalibrationOriginals,
   calibrationFiguresOf,
   calibrationPassRuleOf,
   measuredBy,
@@ -48,6 +52,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const TRACKING_REPEATS = 2;
 
@@ -64,6 +69,7 @@ export type CalibrationStart =
   | {
       readonly outcome: 'too-few-tasks';
       readonly tasks: number;
+      readonly uncorrected: number;
       readonly minTasks: number;
     }
   | {
@@ -84,6 +90,14 @@ const newestFirst = (one: Replay, other: Replay): number =>
   (other.endedAt ?? other.startedAt).getTime() -
   (one.endedAt ?? one.startedAt).getTime();
 
+const uniqueById = (replays: readonly Replay[]): Replay[] => [
+  ...new Map(replays.map((each) => [each.id.value, each])).values(),
+];
+
+const uniqueRuns = (runs: readonly RunId[]): RunId[] => [
+  ...new Map(runs.map((each) => [each.value, each])).values(),
+];
+
 export class ReplayCalibrations {
   constructor(
     private readonly calibrations: StationCalibrationRepository,
@@ -94,6 +108,7 @@ export class ReplayCalibrations {
     private readonly configs: StationConfigs,
     private readonly live: LiveCandidates,
     private readonly liveRuns: LiveConfigRunsPort,
+    private readonly uncorrected: UncorrectedRuns,
     readonly standard: CalibrationStandard,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -138,7 +153,10 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const measure = this.measureOf(replay);
+    const measure = this.measureOf(
+      replay,
+      await this.uncorrected.among(replay.outcome().originals),
+    );
     const kept = await this.calibrations.forConfig(
       replay.station.stationId,
       candidate.fingerprint,
@@ -185,21 +203,28 @@ export class ReplayCalibrations {
       key.rubricVersion,
     );
     const replays = stored
-      ? (await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>
-          each.setId.equals(set.id),
-        )
+      ? uniqueById([
+          ...(await this.replays.inProgressOfTeam(set.teamId)).filter((each) =>
+            each.setId.equals(set.id),
+          ),
+          ...(
+            await this.replays.liveEndedOfSetAfter(set.id, stored.measuredAt)
+          ).filter((each) => !each.id.equals(stored.replayId)),
+        ]).sort(newestFirst)
       : [...(await this.replays.ofSet(set.id))].sort(newestFirst);
     const live = await this.liveReplaysOf(replays, key);
-    const current =
-      stored ??
-      calibrationFrom(
-        { station: set.station, setId: set.id, ...key },
-        live
-          .filter((each) => measuredBy(each.outcome(), { isLive: true }))
-          .reverse()
-          .map((each) => this.measureOf(each)),
-        this.standard,
-      );
+    const measured = live
+      .filter((each) => measuredBy(each.outcome(), { isLive: true }))
+      .reverse();
+    const originals = await this.uncorrected.among(
+      uniqueRuns(measured.flatMap((each) => each.outcome().originals)),
+    );
+    const current = calibrationFrom(
+      { station: set.station, setId: set.id, ...key },
+      measured.map((each) => this.measureOf(each, originals)),
+      this.standard,
+      stored,
+    );
 
     return calibrationStatusOf({
       current,
@@ -210,7 +235,7 @@ export class ReplayCalibrations {
   }
 
   // The set grew past the one whose replay read too few tasks, so a search's seed measures it again.
-  async remeasures(
+  private async remeasures(
     set: ReplaySet,
     status: CalibrationStatus | null,
   ): Promise<boolean> {
@@ -221,6 +246,19 @@ export class ReplayCalibrations {
     const read = await this.replays.find(status.calibration.replayId);
 
     return read !== null && set.entries.length > read.originals.length;
+  }
+
+  async gateOf(
+    set: ReplaySet,
+    status: CalibrationStatus,
+  ): Promise<CalibrationGate> {
+    return calibrationGateOf(
+      status,
+      this.standard,
+      set.entries.length,
+      await this.remeasures(set, status),
+      await this.uncorrectedTasksOf(set),
+    );
   }
 
   // The live config's own A/A discordance on the set, once its calibration pairs enough tasks.
@@ -306,9 +344,11 @@ export class ReplayCalibrations {
     ceiling: Money,
   ): Promise<CalibrationStart | null> {
     const { minTasks } = this.standard;
+    const tasks = set.entries.length;
+    const uncorrected = await this.uncorrectedTasksOf(set);
 
-    if (set.entries.length < minTasks) {
-      return { outcome: 'too-few-tasks', tasks: set.entries.length, minTasks };
+    if (uncorrected < minTasks) {
+      return { outcome: 'too-few-tasks', tasks, uncorrected, minTasks };
     }
 
     const price = await this.priceOf(set, ceiling.currency);
@@ -397,7 +437,21 @@ export class ReplayCalibrations {
     });
   }
 
-  private measureOf(replay: Replay): CalibrationMeasure {
+  private async uncorrectedTasksOf(set: ReplaySet): Promise<number> {
+    const { uncorrected } = await this.uncorrected.among(set.runs);
+
+    return new Set(
+      set.entries
+        .filter((each) => uncorrected.has(each.runId.value))
+        .map((each) => each.taskId.value),
+    ).size;
+  }
+
+  // A reading keeps the corrections known when it is measured; later ones count from the next.
+  private measureOf(
+    replay: Replay,
+    originals: CalibrationOriginals,
+  ): CalibrationMeasure {
     const outcome = replay.outcome();
     const verdicts = new Map(
       replay.entries.map((each) => [each.position, each.verdict]),
@@ -405,9 +459,10 @@ export class ReplayCalibrations {
 
     return {
       replayId: replay.id,
-      figures: calibrationFiguresOf(outcome),
+      figures: calibrationFiguresOf(outcome, originals),
       passRule: calibrationPassRuleOf(
         outcome,
+        originals,
         (position) => verdicts.get(position) ?? null,
       ),
       at: replay.endedAt ?? this.clock.now(),

@@ -273,6 +273,7 @@ const checksFiling = (input: {
   const lines: LinesPort = {
     line: async () => line,
     all: async () => [line],
+    countOfTeam: async () => 1,
   };
   const work = partial<WorkPort>({
     file: async (task) => {
@@ -697,7 +698,11 @@ const watchedFiling = (
         },
       }),
       partial<CorrectionRepository>({ find: async () => [] }),
-      { line: async () => line, all: async () => [line] },
+      {
+        line: async () => line,
+        all: async () => [line],
+        countOfTeam: async () => 1,
+      },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
@@ -912,7 +917,11 @@ const searchFiling = (input: {
     service: new PatternFiling(
       patterns,
       partial<CorrectionRepository>({ find: async () => [] }),
-      { line: async () => line, all: async () => [line] },
+      {
+        line: async () => line,
+        all: async () => [line],
+        countOfTeam: async () => 1,
+      },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);

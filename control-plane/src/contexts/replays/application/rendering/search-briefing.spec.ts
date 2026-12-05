@@ -66,6 +66,19 @@ describe('SearchBriefing', () => {
     expect(brief).not.toContain('compares candidates on it');
   });
 
+  it('does not tell the agent its change replays only on the other tasks when a quiet station’s seed replayed the pattern’s tasks first (DOP-59)', () => {
+    const brief = briefed('pattern', [], [], {
+      shows: 'The run calls bash, and the call fails with: No such tool',
+      reproduction:
+        'The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 0 of 14 replays of the other tasks.',
+      runs: [],
+      provesOnCanary: true,
+    });
+
+    expect(brief).toContain('no replay here can prove a fix for');
+    expect(brief).not.toContain('replays it only on the station');
+  });
+
   it('tells the agent a better candidate succeeds on more tasks when the search looks for success', () => {
     expect(briefed('success')).toContain(
       'A candidate is better when it succeeds on more tasks.',

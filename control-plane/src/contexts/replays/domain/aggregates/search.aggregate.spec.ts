@@ -33,6 +33,7 @@ import {
   searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
+import { gatedTasksOf } from '@replays/domain/services/pattern-gate';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
 import { scoresOf } from '@replays/domain/services/search-scores';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -2750,6 +2751,177 @@ describe('a pattern search that gates on new tasks', () => {
         }),
       ),
     ).toThrow(InvalidSearchError);
+  });
+
+  it('gates a station-wide pattern on its held-out tasks: it drops its gate for new tasks and finishes after holding out (DOP-52)', () => {
+    const runIds = searchRunIds();
+    const wide = searching(started(), runIds).reproduced(
+      {
+        tasks: 3,
+        shown: 6,
+        scored: 6,
+        otherShown: 15,
+        otherScored: 15,
+        otherTasks: 5,
+      },
+      later(1),
+      runIds,
+    );
+
+    expect(wide.aim?.failureKind).toBe('station-wide');
+    expect(wide.current).toBe('searching');
+    expect(wide.gate).toBeNull();
+
+    const held = iterated(wide, 1, ['one'], runIds).heldOutFrom(
+      {
+        seed: { ...scoredAs('live', true), candidateId: wide.seed.candidateId },
+        candidates: [scoredAs('one')],
+      },
+      () => heldOut,
+      later(2),
+      new Map([
+        ['candidate_one', { tasks: 3, seedRecurs: 3, candidateRecurs: 0 }],
+      ]),
+    );
+    const finished = held.recordReplayEndState(
+      heldOut,
+      'finished',
+      charged(1),
+      later(3),
+      runIds,
+      true,
+    );
+
+    expect(finished.current).toBe('finished');
+    expect(finished.waitsForGateTasks).toBe(false);
+    expect(finished.held.amount).toBe(0);
+  });
+
+  it('waits for the whole seed before it calls a recurring pattern task-bound, as the other tasks may show it station-wide; a pattern that does not recur stops early (DOP-52)', () => {
+    const runIds = searchRunIds();
+    const seeding = started();
+    const partly = seeding.reproduced(
+      { tasks: 3, shown: 6, scored: 6, otherShown: 0, otherScored: 0 },
+      later(1),
+      runIds,
+      false,
+    );
+
+    expect(partly).toBe(seeding);
+    expect(partly.wantsReproduction).toBe(true);
+    expect(
+      seeding.reproduced(
+        { tasks: 3, shown: 1, scored: 6, otherShown: 0, otherScored: 0 },
+        later(1),
+        runIds,
+        false,
+      ).stopReason,
+    ).toBe('not-replay-provable');
+  });
+
+  describe('at a quiet station, where too few new tasks come in time (DOP-59)', () => {
+    const quiet = aim.atQuietStation();
+    const quietly = (budget = aBudget({ iterations: 3 })) =>
+      Search.start({
+        id: SEARCH_ID,
+        calibrates: false,
+        set: set.snapshot,
+        agent: AGENT,
+        budget,
+        objective: 'pattern',
+        aim: quiet,
+        split: splitOf(gatedTasksOf(quiet, set.entries)),
+        seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+        trigger: 'request',
+        requests: [],
+        asks: [ask],
+        at: NOW,
+        by: BY,
+      });
+    const WIDE = {
+      tasks: 2,
+      shown: 6,
+      scored: 6,
+      otherShown: 10,
+      otherScored: 10,
+      otherTasks: 5,
+    };
+
+    it('replays the pattern’s tasks in its seed and holds out none of the first two, gating on no new tasks', () => {
+      const search = quietly();
+
+      expect(search.gate).toBeNull();
+      expect(search.spendPool).toBe('search');
+      expect(search.plannedReplay(SEED, null)?.runSubset).toBeNull();
+      expect(
+        search.split.heldOut.some((each) =>
+          quiet.tasks.slice(0, 2).some((task) => task.equals(each.taskId)),
+        ),
+      ).toBe(false);
+    });
+
+    it('proves the fix of a station-wide pattern on its held-out tasks, as a replay search', () => {
+      const runIds = searchRunIds();
+      const wide = searching(quietly(), runIds).reproduced(
+        WIDE,
+        later(1),
+        runIds,
+      );
+
+      expect(wide.aim?.failureKind).toBe('station-wide');
+      expect(wide.aim?.provesOnCanary).toBe(false);
+      expect(wide.current).toBe('searching');
+      expect(wide.gate).toBeNull();
+      expect(wide.goesToCanary).toBe(false);
+    });
+
+    it('goes on as a proposal for a canary on the same seed when the seed finds it a rate failure, spending as the replay search it started as and proposing once', () => {
+      const runIds = searchRunIds();
+      const rate = searching(quietly(), runIds).reproduced(
+        { ...WIDE, shown: 1, otherShown: 0 },
+        later(1),
+        runIds,
+      );
+
+      expect(rate.aim).toMatchObject({ proof: 'canary', quiet: true });
+      expect(rate.aim?.failureKind).toBe('rate');
+      expect(rate.current).toBe('searching');
+      expect(rate.goesToCanary).toBe(true);
+      expect(rate.spendPool).toBe('search');
+      expect(rate.awaitsReproduction).toBe(false);
+      expect(iterated(rate, 1, ['one'], runIds).current).toBe('holding-out');
+    });
+
+    it('decides a rate failure before its seed ends, and searches once the seed did', () => {
+      const runIds = searchRunIds();
+      const rate = quietly().reproduced(
+        { ...WIDE, shown: 0, otherShown: 0, otherScored: 0, otherTasks: 0 },
+        later(1),
+        runIds,
+        false,
+      );
+
+      expect(rate.aim?.provesOnCanary).toBe(true);
+      expect(rate.current).toBe('seeding');
+      expect(rate.plannedReplay(SEED, null)?.runSubset).toBeNull();
+      expect(searching(rate, runIds).current).toBe('searching');
+    });
+
+    it('sends a task-bound pattern to a canary when none of its tasks were held out to gate a fix on', () => {
+      const runIds = searchRunIds();
+      const search = quietly();
+      const heldOwn = search.split.heldOut.filter((each) =>
+        quiet.isPatternTask(each.taskId),
+      );
+      const bound = searching(search, runIds).reproduced(
+        { ...WIDE, otherShown: 0 },
+        later(1),
+        runIds,
+      );
+
+      expect(bound.aim?.failureKind).toBe('task-bound');
+      expect(bound.aim?.provesOnCanary).toBe(heldOwn.length < 2);
+    });
   });
 
   it('freezes its evidence once a candidate passed the screen, and waits after holding out, holding no station and spending nothing', () => {

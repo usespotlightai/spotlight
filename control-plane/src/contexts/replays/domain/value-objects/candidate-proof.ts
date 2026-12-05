@@ -32,6 +32,8 @@ export type GateBar =
 export interface PatternGate extends SignTest {
   // Absent when gate (a) decided on the held-out tasks.
   readonly bar?: GateBar;
+  // Decided on every held-out task, as the pattern shows on every task of the station.
+  readonly stationWide?: boolean;
   readonly searchedDrop: number | null;
   readonly heldOutDrop: number | null;
   // The held-out drop is less than half the searched one: it fits the tasks its proposer saw.

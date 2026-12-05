@@ -38,7 +38,8 @@ import { RecordCorrections } from '@maintenance/application/services/record-corr
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   ESTIMATED_SESSION_USD,
-  MONTHLY_GROUPING_CAP_USD,
+  GROUPING_CAP_PER_LINE_USD,
+  nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import {
@@ -258,6 +259,10 @@ class FakeLines implements LinesPort {
   async all(): Promise<readonly MaintainedLine[]> {
     return this.maintained ? [this.maintained] : [];
   }
+
+  async countOfTeam(): Promise<number> {
+    return this.maintained ? 1 : 0;
+  }
 }
 
 const ordered = new Set<string>();
@@ -381,6 +386,29 @@ const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
     await grouping.processDue();
     await grouping.idle();
   }
+};
+
+// Waits out the background worker, which shares the single grouping slot with these passes.
+const groupedAll = async (...tasks: readonly TaskId[]): Promise<void> => {
+  await grouped(...tasks);
+  await eventually(async () => {
+    await grouping.processDue();
+    await grouping.idle();
+    const pending = await db
+      .select()
+      .from(schema.taskGrouping)
+      .where(
+        and(
+          inArray(
+            schema.taskGrouping.taskId,
+            tasks.map((each) => each.value),
+          ),
+          eq(schema.taskGrouping.pending, true),
+        ),
+      );
+
+    return pending.length === 0;
+  });
 };
 
 const spendOfTeam = async () => {
@@ -1297,7 +1325,7 @@ describe('maintenance from corrections', () => {
       ),
     ).toEqual([implementation, implementation]);
 
-    await grouped(first, second);
+    await groupedAll(first, second);
     classifiedAs = 'missing-null-check';
     classifiedType = 'codebase';
     classifiedConcerns = 'change';
@@ -1483,6 +1511,55 @@ describe('maintenance from corrections', () => {
     ]);
   });
 
+  it('folds the patterns that the same words were sorted into on different tasks, and keeps other words apart (DOP-53)', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const line = LineId.of(lineId);
+    const ask =
+      'This needs a test that fails without the change. Tests should come with the change itself.';
+    const keys = [
+      'change-without-test',
+      'missing-test-with-change',
+      'tests-left-out-of-change',
+    ];
+    const tasks = keys.map(() => correctedTask());
+    const other = correctedTask();
+
+    try {
+      classifiedType = 'station';
+      for (const [index, key] of keys.entries()) {
+        classifiedAs = key;
+        await said(tasks[index], 1, team.owner.value, ask);
+        await groupedAll(tasks[index]);
+      }
+      classifiedAs = 'docs-not-updated-with-change';
+      await said(
+        other,
+        1,
+        team.owner.value,
+        'The README still describes the old endpoint, update it with the change.',
+      );
+      await groupedAll(other);
+    } finally {
+      classifiedAs = 'missing-null-check';
+      classifiedType = 'codebase';
+    }
+
+    const kept = await patterns.withKey(line, 'corrections', keys[0]);
+    expect(kept?.tally).toEqual({ seen: 3, tasks: 3 });
+    expect(kept?.state).toBe('surfaced');
+    expect(await patterns.withKey(line, 'corrections', keys[1])).toBeNull();
+    expect(await patterns.withKey(line, 'corrections', keys[2])).toBeNull();
+    expect(
+      (
+        await patterns.withKey(
+          line,
+          'corrections',
+          'docs-not-updated-with-change',
+        )
+      )?.tally,
+    ).toEqual({ seen: 1, tasks: 1 });
+  });
+
   it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {
     behaviour = 'waits';
     ordered.clear();
@@ -1499,7 +1576,7 @@ describe('maintenance from corrections', () => {
     expect(ordered.size).toBeLessThan(burst.length);
     expect(
       spend.spentUsd + spend.reserved.length * ESTIMATED_SESSION_USD,
-    ).toBeLessThan(MONTHLY_GROUPING_CAP_USD + ESTIMATED_SESSION_USD);
+    ).toBeLessThan(GROUPING_CAP_PER_LINE_USD + ESTIMATED_SESSION_USD);
   });
 
   it('gives the grouping spend once for the team, not for each line, and only to its people', async () => {
@@ -1516,12 +1593,123 @@ describe('maintenance from corrections', () => {
     ).toEqual({
       month: spend.month,
       spentUsd: spend.spentUsd,
-      capUsd: MONTHLY_GROUPING_CAP_USD,
+      capUsd: GROUPING_CAP_PER_LINE_USD,
       unpriced: spend.unpriced,
       estimated: spend.estimated,
+      lines: 1,
+      heldTasks: 0,
+      heldUntil: null,
     });
     expect(await linePatterns()).not.toHaveProperty('spend');
     await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
+  });
+
+  it('holds a task only briefly while reserved sessions fill the cap (DOP-57)', async () => {
+    const spend = await spendOfTeam();
+    const ofMonth = and(
+      eq(schema.groupingSpend.teamId, team.teamId.value),
+      eq(schema.groupingSpend.month, spend.month),
+    );
+    const taskId = correctedTask();
+
+    await db
+      .update(schema.groupingSpend)
+      .set({
+        spentUsd: 0,
+        reserved: Array.from(
+          { length: GROUPING_CAP_PER_LINE_USD / ESTIMATED_SESSION_USD },
+          () => randomUUID(),
+        ),
+      })
+      .where(ofMonth);
+    try {
+      await said(taskId, 1, team.owner.value, 'Null check the port');
+      await grouped(taskId);
+
+      const held = firstOf(
+        await db
+          .select()
+          .from(schema.taskGrouping)
+          .where(eq(schema.taskGrouping.taskId, taskId.value)),
+      );
+      expect(held?.pending).toBe(true);
+      expect(held?.jobDueAt?.getTime()).toBeLessThan(
+        Date.now() + 60 * 60 * 1000,
+      );
+    } finally {
+      await db
+        .update(schema.groupingSpend)
+        .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+        .where(ofMonth);
+      await db
+        .update(schema.taskGrouping)
+        .set({ pending: false })
+        .where(eq(schema.taskGrouping.taskId, taskId.value));
+    }
+  });
+
+  it('tells the team once a month when its spent cap holds grouping, and shows the held tasks (DOP-57)', async () => {
+    const spend = await spendOfTeam();
+    const ofMonth = and(
+      eq(schema.groupingSpend.teamId, team.teamId.value),
+      eq(schema.groupingSpend.month, spend.month),
+    );
+    const tasks = [correctedTask(), correctedTask()];
+    const path = `/api/teams/${team.teamId.value}/maintenance/grouping-spend`;
+    const until = nextMonthStart(new Date());
+
+    await db
+      .update(schema.groupingSpend)
+      .set({ spentUsd: GROUPING_CAP_PER_LINE_USD, reserved: [] })
+      .where(ofMonth);
+    try {
+      for (const each of tasks) {
+        await said(each, 1, team.owner.value, 'Null check the port');
+      }
+      await grouped(...tasks);
+
+      const notices = await db
+        .select()
+        .from(schema.notice)
+        .where(
+          and(
+            eq(schema.notice.teamId, team.teamId.value),
+            eq(
+              schema.notice.subject,
+              `correction grouping held ${spend.month}`,
+            ),
+          ),
+        );
+      expect(notices).toHaveLength(1);
+      expect(notices[0]?.headline).toContain(
+        `Corrections wait until ${until.toISOString().slice(0, 10)}`,
+      );
+      expect(
+        bodyOf(
+          await served(app)
+            .get(path)
+            .set(TEST_USER_HEADER, team.owner.value)
+            .expect(200),
+        ),
+      ).toMatchObject({
+        heldTasks: tasks.length,
+        heldUntil: until.toISOString(),
+      });
+    } finally {
+      await db
+        .update(schema.groupingSpend)
+        .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+        .where(ofMonth);
+      await db
+        .update(schema.taskGrouping)
+        .set({ pending: false })
+        .where(
+          inArray(
+            schema.taskGrouping.taskId,
+            tasks.map((each) => each.value),
+          ),
+        );
+    }
   });
 
   it('counts a message at a station only once it names a pattern, as a run it faults', async () => {
