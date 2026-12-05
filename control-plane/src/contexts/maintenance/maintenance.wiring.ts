@@ -204,6 +204,7 @@ import {
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canary-patterns.adapter';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
+import { CorrectedRuns } from '@maintenance/infrastructure/acl/corrected-runs.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
@@ -259,6 +260,7 @@ import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
+import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import {
@@ -446,6 +448,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [PatternSignals, LOGGER],
     useFactory: (signals: PatternSignals, logger: LoggerPort) =>
       new PatternSignalRuns(signals, logger),
+  },
+  {
+    provide: CORRECTED_RUNS,
+    inject: [CORRECTIONS],
+    useFactory: (corrections: CorrectionRepository) =>
+      new CorrectedRuns(corrections),
   },
   {
     provide: CANARY_PATTERNS,

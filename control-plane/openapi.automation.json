@@ -11085,7 +11085,7 @@
           },
           "runs": {
             "type": "number",
-            "description": "Replay runs scored"
+            "description": "Replay runs scored of tasks people accepted as their run left the work; a run accepted only after a person corrected it is left out"
           },
           "succeeded": {
             "type": "number",
@@ -11095,7 +11095,11 @@
             "type": "number",
             "nullable": true,
             "example": 0.31,
-            "description": "succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1"
+            "description": "succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1"
+          },
+          "uncorrectedTasks": {
+            "type": "number",
+            "description": "Tasks scored whose replayed run people accepted without a correction. Success is read once there are minTasks of them"
           },
           "pairedTasks": {
             "type": "number",
@@ -11130,6 +11134,7 @@
           "runs",
           "succeeded",
           "success",
+          "uncorrectedTasks",
           "pairedTasks",
           "discordantTasks",
           "discordance",

@@ -1,4 +1,5 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
+import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type {
   JudgedRun,
@@ -61,6 +62,7 @@ import {
   type LiveConfig,
   StationConfigs,
 } from '@replays/application/services/station-configs.service';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -918,7 +920,25 @@ export const liveFrom = (configs: StationConfigs) => {
   };
 };
 
+// Every replayed run is the one people accepted; a test marks the ones a person corrected.
+class FakeCorrectedRuns implements CorrectedRunsPort {
+  readonly corrected = new Set<string>();
+
+  async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    return new Set(
+      runs.map((each) => each.value).filter((each) => this.corrected.has(each)),
+    );
+  }
+}
+
+const acceptedAsReplayed: InsightsPort = {
+  acceptedChangesOf: async (runs) =>
+    new Map(runs.map((each) => [each.value, each] as const)),
+  originalOutcomes: async () => new Map(),
+};
+
 export class FakeSuppliers {
+  readonly corrections = new FakeCorrectedRuns();
   readonly lines = new FakeLines();
   readonly candidates = new FakeStationConfigCandidates();
   readonly configs = new StationConfigs(this.candidates, this.lines);
@@ -1158,6 +1178,7 @@ export const calibrationsFor = (
     suppliers.configs,
     snapshotsFor(memory, suppliers),
     { of: async () => memory.liveRunsOfConfig },
+    new UncorrectedRuns(acceptedAsReplayed, suppliers.corrections),
     standard,
     IDS,
     CLOCK,

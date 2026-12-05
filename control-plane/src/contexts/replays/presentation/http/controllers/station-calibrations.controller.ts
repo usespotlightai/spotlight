@@ -49,7 +49,8 @@ const REFUSALS = {
 } as const;
 
 const UNREADABLE = {
-  'too-few-tasks': 'Replay set has too few tasks to calibrate',
+  'too-few-tasks':
+    'Replay set has too few tasks, accepted without a correction, to calibrate',
   'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
   'awaiting-live-runs': 'The live config has too few live runs of its own',
 } as const;

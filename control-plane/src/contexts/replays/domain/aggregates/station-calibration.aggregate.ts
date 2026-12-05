@@ -70,13 +70,15 @@ export class StationCalibration {
         figures.succeeded,
         figures.pairedTasks,
         figures.discordantTasks,
+        figures.uncorrectedTasks,
       ].every(isCount) ||
       figures.succeeded > figures.runs ||
+      figures.uncorrectedTasks > figures.runs ||
       figures.discordantTasks > figures.pairedTasks
     ) {
       throw new InconsistentStateError(
         'station calibration',
-        'counts more successes or discordant tasks than it measured',
+        'counts more successes, uncorrected or discordant tasks than it measured',
       );
     }
 
@@ -182,5 +184,6 @@ const samePassRule = (one: PassRule | null, other: PassRule | null) =>
 const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.runs === other.runs &&
   one.succeeded === other.succeeded &&
+  one.uncorrectedTasks === other.uncorrectedTasks &&
   one.pairedTasks === other.pairedTasks &&
   one.discordantTasks === other.discordantTasks;

@@ -55,6 +55,19 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('says a calibration cannot read success when people corrected most tasks before accepting them (DOP-56)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'too-few-tasks',
+        tasks: 17,
+        uncorrected: 6,
+        minTasks: 10,
+      }),
+    ).toBe(
+      'The replay set of the station has 17 tasks, but people accepted only 6 of them as their run left the work; the others were corrected first, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted without a correction. Please let more tasks be accepted at this station without a correction, then start the calibration again.',
+    );
+  });
+
   it('says whether a replay or live runs of the config priced it (DOP-43)', () => {
     const shortfall = {
       purpose: 'calibration' as const,
@@ -226,6 +239,7 @@ describe('stationChangeRefusalReason', () => {
       pairedTasks: 6,
       minTasks: 10,
       tasks: 30,
+      uncorrectedTasks: 30,
       measured: false,
     };
 
@@ -243,12 +257,39 @@ describe('stationChangeRefusalReason', () => {
     ).toContain('The replay set has 8 tasks;');
   });
 
+  it('asks for tasks accepted without a correction when too few were to read success on (DOP-56)', () => {
+    const warning = {
+      kind: 'replay-uncalibrated' as const,
+      pairedTasks: 0,
+      minTasks: 10,
+      tasks: 17,
+      uncorrectedTasks: 6,
+      measured: false,
+    };
+
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning,
+      }),
+    ).toBe(
+      'Spotlight cannot tell whether replays of the live config succeed where live runs did: the replay set of the station has 17 tasks, but people accepted only 6 of them as their run left the work; the others were corrected first, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted without a correction. Please let more tasks be accepted at this station without a correction; once enough are, the next search calibrates the station by itself.',
+    );
+    expect(
+      stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
+        warning: { ...warning, pairedTasks: 17, measured: true },
+      }),
+    ).toContain(
+      'without a correction; then start a calibration of the station.',
+    );
+  });
+
   it('asks for accepted tasks, not a calibration, while the replay set is too small (DOP-29)', () => {
     const warning = {
       kind: 'replay-uncalibrated' as const,
       pairedTasks: 0,
       minTasks: 10,
       tasks: 7,
+      uncorrectedTasks: 7,
       measured: false,
     };
 

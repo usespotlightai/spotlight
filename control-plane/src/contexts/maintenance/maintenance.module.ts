@@ -11,6 +11,7 @@ import { MemoryModule } from '@memory/memory.module';
 import { Module } from '@nestjs/common';
 import { contextBindings } from '@platform/bindings/context-bindings';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
+import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import { ReplaysModule } from '@replays/replays.module';
@@ -19,6 +20,7 @@ import { WorkModule } from '@work/work.module';
 const BINDINGS = contextBindings([
   PATTERN_SIGNALS,
   CANARY_PATTERNS,
+  CORRECTED_RUNS,
   SEARCH_LESSONS,
 ]);
 

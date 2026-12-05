@@ -21,7 +21,12 @@ const WARNING = CalibrationStandard.of({ refuses: false });
 
 const MEASURING = ReplayId.of('replay_measuring');
 
-const measured = (succeeded: number, discordant: number, paired = 10) =>
+const measured = (
+  succeeded: number,
+  discordant: number,
+  paired = 10,
+  uncorrected = paired,
+) =>
   StationCalibration.measured({
     station: STATION,
     setId: ReplaySetId.of('set_1'),
@@ -32,6 +37,7 @@ const measured = (succeeded: number, discordant: number, paired = 10) =>
       runs: paired * 2,
       succeeded,
       pairedTasks: paired,
+      uncorrectedTasks: uncorrected,
       discordantTasks: discordant,
     }),
     at: NOW,
@@ -52,6 +58,14 @@ describe('calibrationStatusOf', () => {
     expect(statusOf(measured(6, 2))).toMatchObject({
       kind: 'off-live',
       shortfalls: ['success'],
+    });
+  });
+
+  it('reads too few, not off live, when too few tasks were accepted without a correction to read success on (DOP-56)', () => {
+    expect(statusOf(measured(10, 1, 10, 6)).kind).toBe('too-few');
+    expect(statusOf(measured(10, 3, 10, 6))).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['discordance'],
     });
   });
 });
@@ -93,6 +107,7 @@ describe('calibrationGateOf', () => {
         pairedTasks: 6,
         minTasks: 10,
         tasks: 30,
+        uncorrectedTasks: 30,
         measured: true,
       },
     });
@@ -100,6 +115,29 @@ describe('calibrationGateOf', () => {
       kind: 'refused',
       warning: { kind: 'replay-uncalibrated', tasks: 8, measured: false },
     });
+  });
+
+  it('refuses to seed a set with too few tasks people accepted without a correction (DOP-56)', () => {
+    expect(
+      calibrationGateOf(statusOf(null, null), REFUSING, 30, false, 7),
+    ).toEqual({
+      kind: 'refused',
+      warning: {
+        kind: 'replay-uncalibrated',
+        pairedTasks: 0,
+        minTasks: 10,
+        tasks: 30,
+        uncorrectedTasks: 7,
+        measured: false,
+      },
+    });
+    expect(
+      calibrationGateOf(statusOf(measured(5, 0, 6)), REFUSING, 30, true, 7)
+        .kind,
+    ).toBe('refused');
+    expect(
+      calibrationGateOf(statusOf(measured(14, 2)), REFUSING, 30, false, 7),
+    ).toEqual({ kind: 'go', warning: null });
   });
 
   it('lets the seed measure a reading of too few tasks again once the set it read changed and has enough tasks', () => {

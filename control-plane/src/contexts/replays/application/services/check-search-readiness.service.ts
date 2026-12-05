@@ -10,10 +10,7 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import {
-  type CalibrationStatus,
-  calibrationGateOf,
-} from '@replays/domain/services/calibration-status';
+import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type CeilingShortfall,
@@ -165,12 +162,7 @@ export class CheckSearchReadiness {
       : null;
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration
-      ? calibrationGateOf(
-          calibration,
-          this.calibrations.standard,
-          set.entries.length,
-          await this.calibrations.remeasures(set, calibration),
-        )
+      ? await this.calibrations.gateOf(set, calibration)
       : null;
     const verdict = setVerdict({
       now: this.clock.now(),
