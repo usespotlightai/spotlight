@@ -18,12 +18,13 @@ import { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { TASK_TURN_AWAITED } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, ne, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, ne, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { openApp, served, TEST_USER_HEADER } from './support/app';
@@ -227,6 +228,31 @@ const BACKFILL = readFileSync(
   'utf8',
 );
 
+// Once maintenance heard that the task waits for the person, as it had before this release.
+const turnAwaitedHeard = (taskId: string) =>
+  eventually(async () => {
+    const heard = await db
+      .select({ eventId: schema.eventDelivery.eventId })
+      .from(schema.eventDelivery)
+      .innerJoin(
+        schema.eventOutbox,
+        eq(schema.eventOutbox.id, schema.eventDelivery.eventId),
+      )
+      .where(
+        and(
+          eq(schema.eventOutbox.kind, TASK_TURN_AWAITED),
+          sql`${schema.eventOutbox.payload} ->> 'taskId' = ${taskId}`,
+          eq(
+            schema.eventDelivery.subscriber,
+            'maintenance.free-slot-of-task-put-to-a-person',
+          ),
+          isNotNull(schema.eventDelivery.deliveredAt),
+        ),
+      );
+
+    return heard.length > 0;
+  });
+
 const awaitedTurnOf = async (taskId: string) =>
   (
     await db
@@ -363,7 +389,7 @@ describe('a maintenance task whose agent hands it to a person with a suggestion 
     const { taskId, runId } = await aTask();
 
     await handedOver(runId, 'elsewhere', CONFIG_NOTE);
-    await eventually(async () => (await awaitedTurnOf(taskId)) !== null);
+    await turnAwaitedHeard(taskId);
 
     const patternId = await filedTo(taskId);
     await db

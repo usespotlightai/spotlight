@@ -217,6 +217,11 @@ const judgedReplay = async (
   marksOf: (original: string) => readonly boolean[],
 ): Promise<void> => {
   await db.transaction(async (tx) => {
+    await tx
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId))
+      .for('update');
     const entries = await tx
       .select({
         position: schema.replayEntry.position,

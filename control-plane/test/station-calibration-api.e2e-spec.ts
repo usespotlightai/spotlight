@@ -218,6 +218,11 @@ const endReplay = async (
   succeeded: (task: number, repeat: number) => boolean,
 ) => {
   await db.transaction(async (tx) => {
+    await tx
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId))
+      .for('update');
     const entries = await tx
       .select({
         position: schema.replayEntry.position,
