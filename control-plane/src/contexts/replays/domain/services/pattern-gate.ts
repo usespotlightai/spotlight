@@ -132,19 +132,20 @@ const heldOutGateTasksOf = (
     : [];
 };
 
-// Whether so many held-out tasks could decide gate (a) for one candidate: by the sign test, or by the smaller bar should the live config show the pattern on every repeat.
+// Whether so many held-out tasks could decide gate (a) for as many candidates as it may gate: by the sign test, or by the smaller bar should the live config show the pattern on every repeat.
 export const heldOutCouldGate = (input: {
   readonly aim: PatternAim;
   readonly heldOut: readonly TaskId[];
   readonly repeats: number;
+  readonly candidates: number;
 }): boolean => {
   const tasks = heldOutGateTasksOf(input.aim, input.heldOut).length;
 
   return (
     tasks > 0 &&
-    (signTestOf({ wins: tasks, losses: 0, ties: 0 }, 1).passes ||
+    (signTestOf({ wins: tasks, losses: 0, ties: 0 }, input.candidates).passes ||
       (tasks >= LEAST_TASKS &&
-        everyRepeatChanceOf(tasks, input.repeats) <= alphaOf(1)))
+        everyRepeatChanceOf(tasks, input.repeats) <= alphaOf(input.candidates)))
   );
 };
 

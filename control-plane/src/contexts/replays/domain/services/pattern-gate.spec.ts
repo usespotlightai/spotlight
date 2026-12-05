@@ -572,7 +572,12 @@ describe('gate (a) on the held-out tasks at a quiet station (DOP-59)', () => {
 
   it('could gate on five held-out tasks by the sign test, on two by the smaller bar, but not on one or on none of the pattern’s', () => {
     const could = (aim: PatternAim, ...heldOut: string[]) =>
-      heldOutCouldGate({ aim, heldOut: ids(...heldOut), repeats: 2 });
+      heldOutCouldGate({
+        aim,
+        heldOut: ids(...heldOut),
+        repeats: 2,
+        candidates: 1,
+      });
     const wide = quiet.reproducedAs({
       tasks: 2,
       shown: 6,
@@ -586,9 +591,25 @@ describe('gate (a) on the held-out tasks at a quiet station (DOP-59)', () => {
     expect(could(wide, 'v', 'w', 'x', 'y', 'z')).toBe(true);
     expect(could(wide, 'x', 'y')).toBe(true);
     expect(could(wide, 'x')).toBe(false);
-    expect(heldOutCouldGate({ aim: wide, heldOut: ids('x'), repeats: 3 })).toBe(
-      false,
-    );
+    expect(
+      heldOutCouldGate({
+        aim: wide,
+        heldOut: ids('x'),
+        repeats: 3,
+        candidates: 1,
+      }),
+    ).toBe(false);
+    // As many candidates as it may gate share alpha: 3 tasks of one repeat could gate 1, not 4.
+    const shared = (candidates: number) =>
+      heldOutCouldGate({
+        aim: wide,
+        heldOut: ids('x', 'y', 'z'),
+        repeats: 1,
+        candidates,
+      });
+
+    expect(shared(1)).toBe(true);
+    expect(shared(4)).toBe(false);
     expect(could(taskBound, 'c', 'd')).toBe(true);
     expect(could(taskBound, 'x', 'y', 'z')).toBe(false);
     expect(

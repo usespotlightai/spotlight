@@ -555,6 +555,7 @@ export class Search extends EventRecorder {
           aim: measured,
           heldOut: this.state.split.heldOut.map((each) => each.taskId),
           repeats: this.state.budget.repeats,
+          candidates: this.state.budget.perIteration,
         })
       )
     ) {
