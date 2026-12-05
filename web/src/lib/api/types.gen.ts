@@ -5247,6 +5247,59 @@ export type PatternVerdictWaitResponseDto = {
 };
 
 /**
+ * What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change
+ */
+export type PatternChangeOutcome = 'helped' | 'no-effect' | 'worse' | 'inconclusive' | 'not-exercised' | 'unmeasured' | 'harm' | 'no-harm';
+
+export type PatternChangeRunsResponseDto = {
+  /**
+   * Recurrences of the pattern, or the station’s corrected runs for a harm watch
+   */
+  count: number;
+  /**
+   * Runs at the station
+   */
+  runs: number;
+};
+
+export type PatternChangeVerdictResponseDto = {
+  /**
+   * The merged config pull request of the pattern’s search
+   */
+  pullRequest: string;
+  mergedAt: string;
+  /**
+   * When the verdict or harm watch ended
+   */
+  endedAt: string;
+  /**
+   * What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change
+   */
+  outcome: PatternChangeOutcome;
+  confidence: 'low' | 'medium';
+  /**
+   * What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch
+   */
+  counts: 'pattern' | 'station-corrections';
+  /**
+   * The window before the merge; null when unmeasured
+   */
+  before: PatternChangeRunsResponseDto | null;
+  /**
+   * The window after the merge, or the runs an early verdict tested; null when unmeasured
+   */
+  after: PatternChangeRunsResponseDto | null;
+  /**
+   * Whole days after the merge the verdict read
+   */
+  afterDays: number;
+  /**
+   * What it found, in one line
+   */
+  says: string;
+};
+
+/**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
 export type PatternRouteKind = 'task' | 'search' | 'memory' | 'team' | 'memory-change' | 'config';
@@ -5399,6 +5452,10 @@ export type PatternFromCorrectionsResponseDto = {
    * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
+   */
+  changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
@@ -5629,6 +5686,10 @@ export type PatternFromUsageResponseDto = {
    * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
    */
   verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
+   */
+  changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */

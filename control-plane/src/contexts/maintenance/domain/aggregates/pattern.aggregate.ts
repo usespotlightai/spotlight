@@ -1838,7 +1838,8 @@ export class Pattern extends EventRecorder {
           this.s.evidence.members.some((each) => this.correctsAfterFix(each))));
     const next =
       recurred && (this.state === 'fixing' || this.state === 'resolved')
-        ? judged.reopened(verdict.at, true)
+        ? // A not-exercised verdict is no evidence, so the recurrence itself is learned from.
+          judged.reopened(verdict.at, verdict.kind !== 'not-exercised')
         : judged;
 
     if (verdict.kind === 'worse') {
