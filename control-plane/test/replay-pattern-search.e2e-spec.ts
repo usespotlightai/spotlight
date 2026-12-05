@@ -637,16 +637,22 @@ describe('a station search asked to fix a pattern', () => {
   };
 
   // A station has one config pull request open at a time: a person closes the one a pick opened.
-  const pullRequestClosed = async () => {
+  const pullRequestClosed = async (searchId: string) => {
     await eventually(async () => {
       await app.get(OpenConfigPullRequests).processDue();
 
+      const rows = await db
+        .select({
+          state: schema.configPullRequest.state,
+          searchId: schema.configPullRequest.searchId,
+        })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, BUILD));
+
       return (
-        await db
-          .select({ state: schema.configPullRequest.state })
-          .from(schema.configPullRequest)
-          .where(eq(schema.configPullRequest.stationId, BUILD))
-      ).every((each) => each.state !== 'opening');
+        rows.some((each) => each.searchId === searchId) &&
+        rows.every((each) => each.state !== 'opening')
+      );
     }, WITHIN);
     await db
       .update(schema.configPullRequest)
@@ -715,7 +721,7 @@ describe('a station search asked to fix a pattern', () => {
     expect(
       await seedReplaysOf(started.id, started.seedCandidateId),
     ).toHaveLength(1);
-    await pullRequestClosed();
+    await pullRequestClosed(started.id);
   }, 300_000);
 
   it('goes on as a change for a canary on the same seed when that seed finds a rare pattern hits runs at random (DOP-59)', async () => {
@@ -754,7 +760,7 @@ describe('a station search asked to fix a pattern', () => {
     expect(
       await eventually(async () => (await searchOf(started.id)).pick, WITHIN),
     ).toMatchObject({ outcome: 'picked', name: 'call-bash' });
-    await pullRequestClosed();
+    await pullRequestClosed(started.id);
   }, 300_000);
 
   it('briefs the agent on the pattern once the seed reproduces it, waits without a slot for new failing tasks, and picks the candidate the sign test on them proves, showing the gates', async () => {
