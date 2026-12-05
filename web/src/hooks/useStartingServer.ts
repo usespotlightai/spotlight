@@ -9,11 +9,9 @@ import { toast } from '@/lib/toast';
 
 const STARTING_CHECK_MS = 2_000;
 
-const STARTING_LIMIT_MS = 60_000;
-
 const OPENING_CHECK_MS = 3_000;
 
-const OPENING_LIMIT_MS = 180_000;
+const START_LIMIT_MS = 300_000;
 
 type Phase = 'idle' | 'opening' | 'starting';
 
@@ -44,6 +42,8 @@ export function useStartingServer(
   }
   const { mutate } = start;
   const asking = useRef(false);
+  const deadline = useRef(0);
+  const left = () => Math.max(0, deadline.current - Date.now());
 
   const ask = useCallback(() => {
     if (asking.current) {
@@ -84,7 +84,7 @@ export function useStartingServer(
         description:
           'The task’s sandbox did not get ready to start it in time. Please try again.',
       });
-    }, OPENING_LIMIT_MS);
+    }, left());
 
     return () => {
       clearInterval(polling);
@@ -109,7 +109,7 @@ export function useStartingServer(
         title: `Port ${server.port} did not open`,
         description: `The server started but stopped, or listens on another port. Ask the agent to read /tmp/spotlight-server-${server.port}.log.`,
       });
-    }, STARTING_LIMIT_MS);
+    }, left());
 
     return () => {
       clearInterval(checking);
@@ -121,6 +121,9 @@ export function useStartingServer(
     stopped,
     opening: stopped && phase === 'opening',
     starting: stopped && (start.isPending || phase !== 'idle'),
-    startAgain: ask,
+    startAgain: () => {
+      deadline.current = Date.now() + START_LIMIT_MS;
+      ask();
+    },
   };
 }

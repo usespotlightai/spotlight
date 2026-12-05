@@ -260,12 +260,12 @@ describe('LocalForwards', () => {
     vi.restoreAllMocks();
   });
 
-  it('says the server did not start when it does not listen after three minutes', async () => {
+  it('says the server did not start when it does not listen after five minutes', async () => {
     const port = await freePort();
     const { forwards } = forwardsWith([], null);
     await forwards.forward('task_1', port, true);
 
-    later(181_000);
+    later(301_000);
     const page = await fetched(port);
 
     expect(page).toContain(`Port ${port} did not start`);

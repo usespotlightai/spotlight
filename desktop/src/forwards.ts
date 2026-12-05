@@ -30,7 +30,7 @@ const REGRANT_MS = 5_000;
 
 const STARTING_GRANT_MS = 1_500;
 
-const STARTING_LIMIT_MS = 180_000;
+const STARTING_LIMIT_MS = 300_000;
 
 const REQUEST_END = '\r\n\r\n';
 

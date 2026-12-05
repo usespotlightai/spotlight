@@ -216,4 +216,46 @@ describe('SandboxServerPill', () => {
       vi.useRealTimers();
     }
   });
+
+  it('gives up five minutes after the click, the time the sandbox took to open included', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const clicked = Date.now();
+    mutate.mockImplementation(
+      (
+        _input: unknown,
+        handlers: {
+          onSuccess: (outcome: string) => void;
+          onSettled: () => void;
+        },
+      ) => {
+        handlers.onSuccess(
+          Date.now() - clicked < 270_000 ? 'opening' : 'started',
+        );
+        handlers.onSettled();
+      },
+    );
+
+    try {
+      pill({ ...VITE, state: 'stopped' });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
+      );
+
+      await vi.advanceTimersByTimeAsync(273_000);
+      expect(
+        await screen.findByRole('button', {
+          name: 'Starting vite on port 5173',
+        }),
+      ).toBeDisabled();
+
+      await vi.advanceTimersByTimeAsync(28_000);
+      expect(
+        await screen.findByRole('button', {
+          name: 'Start vite on port 5173 again',
+        }),
+      ).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
