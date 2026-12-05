@@ -175,7 +175,7 @@ const replayUncalibrated = (
     warning.measured &&
     warning.pairedTasks >= warning.minTasks
   ) {
-    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: the last calibration read success on too few tasks people accepted without a correction, and the replay set now has ${warning.uncorrectedTasks}. Please start a calibration of the station.`;
+    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: the last calibration read success on too few tasks people accepted on their first run without a correction, and the replay set now has ${warning.uncorrectedTasks}. Please start a calibration of the station.`;
   }
   if (warning.tasks >= warning.minTasks) {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;

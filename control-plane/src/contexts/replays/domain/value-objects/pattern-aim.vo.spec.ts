@@ -224,4 +224,29 @@ describe('a pattern a search proposes a change for a canary on', () => {
       }),
     ).toThrow(InvalidSearchError);
   });
+
+  it('keeps the reproduction of a quiet station’s seed that sent it on to a canary, and spends as the replay search it started as (DOP-59)', () => {
+    const quiet = PatternAim.of({
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls bash, and the call fails',
+      gate: 'yes',
+      tasks: [TaskId.of('a'), TaskId.of('b')],
+      runs: [],
+      quiet: true,
+    });
+    const reproduction = {
+      tasks: 2,
+      shown: 1,
+      scored: 4,
+      otherShown: 0,
+      otherScored: 4,
+    };
+    const sent = quiet.reproducedAs(reproduction).forCanary();
+
+    expect(sent).toMatchObject({ proof: 'canary', reproduction, quiet: true });
+    expect(sent.failureKind).toBe('rate');
+    expect(sent.replaysPatternTasks).toBe(true);
+    expect(quiet.forCanary().replaysPatternTasks).toBe(false);
+    expect(quiet.replaysPatternTasks).toBe(true);
+  });
 });

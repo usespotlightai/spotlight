@@ -1,6 +1,10 @@
 import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
-import { uncorrectedOriginalsOf } from '@replays/domain/services/replay-calibration';
+import { firstRunsOf } from '@replays/domain/services/first-runs';
+import {
+  type CalibrationOriginals,
+  calibrationOriginalsOf,
+} from '@replays/domain/services/replay-calibration';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class UncorrectedRuns {
@@ -9,16 +13,17 @@ export class UncorrectedRuns {
     private readonly corrections: CorrectedRunsPort,
   ) {}
 
-  // Of these replayed runs, those people accepted as they left the work.
-  async among(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+  // Of these replayed runs, the station's first runs, and those people accepted as they left the work.
+  async among(runs: readonly RunId[]): Promise<CalibrationOriginals> {
     if (runs.length === 0) {
-      return new Set();
+      return { firstRuns: new Set(), uncorrected: new Set() };
     }
 
-    return uncorrectedOriginalsOf(
+    return calibrationOriginalsOf(
       runs,
       await this.insights.acceptedChangesOf(runs),
       await this.corrections.correctedAmong(runs),
+      firstRunsOf(await this.insights.runNumbersOf(runs)),
     );
   }
 }

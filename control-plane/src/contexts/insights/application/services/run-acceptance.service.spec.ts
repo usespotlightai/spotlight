@@ -120,4 +120,21 @@ describe('RunAcceptance', () => {
     );
     expect(await acceptance.acceptedRuns([])).toEqual(new Map());
   });
+
+  it('numbers each run among its task’s runs at its station', async () => {
+    const records = new RunRecordsInMemory();
+    await records.add(endedRecord('run_1'));
+    await records.add(endedRecord('run_2', { runNumber: 2 }));
+    const acceptance = new RunAcceptance(new StationFactsInMemory(records));
+
+    expect(
+      await acceptance.runNumbers(['run_1', 'run_2', 'run_unknown']),
+    ).toEqual(
+      new Map([
+        ['run_1', 1],
+        ['run_2', 2],
+      ]),
+    );
+    expect(await acceptance.runNumbers([])).toEqual(new Map());
+  });
 });

@@ -6,6 +6,7 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   PATTERN_TASKS_PICKED_FROM,
   withPatternTasks,
@@ -24,6 +25,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const DUE_PER_TICK = 20;
@@ -93,12 +95,24 @@ export class RefreshReplaySets implements PendingJobsPort {
   ): Promise<boolean> {
     const set = await this.sets.find(setId);
 
-    return (
-      set !== null &&
-      (await this.patternRunsOf(set, patternTasks)).some((each) =>
-        patternTasks.some((task) => each.taskId?.equals(task) === true),
-      )
+    if (!set) {
+      return false;
+    }
+
+    const ran = (await this.patternRunsOf(set, patternTasks)).filter((each) =>
+      patternTasks.some((task) => each.taskId?.equals(task) === true),
     );
+    const firstRuns = await this.firstRunsAmong(ran.map((each) => each.runId));
+
+    return ran.some((each) => firstRuns.has(each.runId.value));
+  }
+
+  private async firstRunsAmong(
+    runs: readonly RunId[],
+  ): Promise<ReadonlySet<string>> {
+    return runs.length === 0
+      ? new Set()
+      : firstRunsOf(await this.insights.runNumbersOf(runs));
   }
 
   private async patternRunsOf(set: ReplaySet, patternTasks: readonly TaskId[]) {
@@ -161,9 +175,11 @@ export class RefreshReplaySets implements PendingJobsPort {
         .map((each) => each.runId),
     ];
     const references = await this.accepted.referencesOf(runs);
+    const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
       outcomes: await this.insights.originalOutcomes(runs),
       references,
+      firstRuns,
       unresolved: await this.unresolvedOf(seen, references),
     };
     const taskCaused = tasksWithTaskCause(
@@ -196,6 +212,7 @@ export class RefreshReplaySets implements PendingJobsPort {
                   newestFirst: patternRuns,
                   tasks: patternTasks,
                   taskCaused,
+                  firstRuns,
                   at,
                 }),
             at,

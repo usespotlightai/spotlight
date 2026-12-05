@@ -24,7 +24,8 @@ export const REPLAY_SET_REFRESH_EVERY_MS = 7 * DAY_MS;
 
 export const UNFILLED_SET_REFRESH_EVERY_MS = DAY_MS;
 
-export const REPLAY_SET_PICKED_FROM = 100;
+// Later rounds of a task take room among recent runs, but only its first run can be picked.
+export const REPLAY_SET_PICKED_FROM = 200;
 
 // Kept runs that can never be replayed again, whatever the line becomes.
 const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
@@ -56,6 +57,8 @@ export const isDueForRefresh = (
 export interface Originals {
   readonly outcomes: ReadonlyMap<string, OriginalOutcome>;
   readonly references: ReadonlyMap<string, AcceptedReference>;
+  /** The runs that are the station's first of their task. */
+  readonly firstRuns: ReadonlySet<string>;
   /** Runs of entries whose pinned reference gives the judge nothing. */
   readonly unresolved?: ReadonlySet<string>;
 }
@@ -111,7 +114,7 @@ const repinsOf = (
 export const refreshOf = (
   set: ReplaySet,
   recent: readonly Replayable[],
-  { outcomes, references, unresolved = new Set() }: Originals,
+  { outcomes, references, firstRuns, unresolved = new Set() }: Originals,
   at: Date,
   taskCaused: ReadonlySet<string> = new Set(),
 ): ReplaySetChanges => {
@@ -131,6 +134,7 @@ export const refreshOf = (
         isTooOld(each.endedAt, at) ||
         unreplayable.has(each.runId.value) ||
         taskCaused.has(each.taskId.value) ||
+        !firstRuns.has(each.runId.value) ||
         !references.has(each.runId.value) ||
         repins.has(each.runId.value),
     )
@@ -139,6 +143,7 @@ export const refreshOf = (
     .filter(
       (each) =>
         repins.has(each.runId.value) &&
+        firstRuns.has(each.runId.value) &&
         references.has(each.runId.value) &&
         !isTooOld(each.endedAt, at) &&
         !taskCaused.has(each.taskId.value),
@@ -159,6 +164,7 @@ export const refreshOf = (
     recent.flatMap((run) =>
       run.unreplayableReason === null &&
       run.taskId !== null &&
+      firstRuns.has(run.runId.value) &&
       references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&
       !taskCaused.has(run.taskId.value) &&

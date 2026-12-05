@@ -1,11 +1,14 @@
 import {
-  gateTallyOf,
   gateDecides,
+  gatedTasksOf,
+  gatesOnNewTasks,
+  gateTallyOf,
+  heldOutCouldGate,
+  heldOutGateOf,
   patternGateOf,
   provenAimOf,
   signalDropOf,
   spentGateTasksOf,
-  stationWideGateOf,
 } from '@replays/domain/services/pattern-gate';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -264,7 +267,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
 
   it('counts no task for a pattern that is not station-wide', () => {
     expect(
-      stationWideGateOf({
+      heldOutGateOf({
         aim: wideAim.reproducedAs({
           tasks: 3,
           shown: 6,
@@ -279,7 +282,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
       }),
     ).toBeNull();
     expect(
-      stationWideGateOf({
+      heldOutGateOf({
         aim: WIDE,
         heldOut: [],
         seed: [],
@@ -298,7 +301,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
       ),
       ...everyRun(tasks, 3),
     ];
-    const gate = stationWideGateOf({
+    const gate = heldOutGateOf({
       aim: WIDE,
       heldOut: tasks,
       seed,
@@ -344,7 +347,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
 
   it('keeps the sign test on enough held-out tasks, on a single one, or when the live config was clean on a replay of one', () => {
     const many = heldOut(6);
-    const wide = stationWideGateOf({
+    const wide = heldOutGateOf({
       aim: WIDE,
       heldOut: many,
       seed: everyRun(many, 3),
@@ -365,7 +368,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
     ).toMatchObject({ wins: 6, passes: true, stationWide: true });
 
     expect(
-      stationWideGateOf({
+      heldOutGateOf({
         aim: WIDE,
         heldOut: heldOut(1),
         seed: everyRun(heldOut(1), 3),
@@ -377,7 +380,7 @@ describe('gate (a) on a station-wide pattern (DOP-52)', () => {
     const few = heldOut(3);
 
     expect(
-      stationWideGateOf({
+      heldOutGateOf({
         aim: WIDE,
         heldOut: few,
         seed: [...runs('h0', false, true, true), ...everyRun(few.slice(1), 3)],
@@ -491,12 +494,137 @@ describe('how a pattern search proves its fix', () => {
     expect(provenAimOf(AIM, gate).proof).toBe('replay');
   });
 
-  it('goes to a canary when it came too rarely to show on enough new tasks in time', () => {
+  it('waits for no new tasks when it came too rarely to show on enough of them in time, but replays its tasks so the seed can class it first (DOP-59)', () => {
     const rare = provenAimOf(at(3, 14), gate);
 
-    expect(rare.proof).toBe('canary');
+    expect(rare.proof).toBe('replay');
+    expect(rare.quiet).toBe(true);
     expect(rare.tasks).toEqual(at(3, 14).tasks);
     expect(rare.recent).toEqual({ tasks: 3, days: 14 });
+    expect(gatesOnNewTasks(rare)).toBe(false);
+    expect(provenAimOf(rare, gate)).toBe(rare);
+  });
+
+  it('holds out none of the first two pattern tasks a quiet station’s set holds, so its seed classes the pattern on tasks gate (a) does not count (DOP-59)', () => {
+    const rare = provenAimOf(at(3, 14), gate);
+    const inSet = (...tasks: string[]) =>
+      tasks.map((each) => ({ taskId: TaskId.of(each) }));
+
+    expect(
+      gatedTasksOf(rare, inSet('a', 'b', 'c', 'x')).map((each) => each.value),
+    ).toEqual(['a', 'b']);
+    expect(
+      gatedTasksOf(rare, inSet('b', 'd', 'e', 'x')).map((each) => each.value),
+    ).toEqual(['b', 'd']);
+    expect(gatedTasksOf(AIM, inSet('x'))).toEqual(AIM.tasks);
+    expect(gatedTasksOf(rare.forCanary(), inSet('a'))).toEqual([]);
+  });
+});
+
+describe('gate (a) on the held-out tasks at a quiet station (DOP-59)', () => {
+  const quiet = PatternAim.of({
+    code: AIM.code,
+    shows: AIM.shows,
+    gate: 'yes',
+    tasks: ['a', 'b', 'c', 'd'].map((each) => TaskId.of(each)),
+    runs: [],
+    quiet: true,
+  });
+  const taskBound = quiet.reproducedAs({
+    tasks: 2,
+    shown: 4,
+    scored: 4,
+    otherShown: 0,
+    otherScored: 10,
+    otherTasks: 5,
+  });
+  const ids = (...tasks: string[]) => tasks.map((each) => TaskId.of(each));
+
+  it('counts only the pattern’s own held-out tasks for a task-bound pattern, and none for one at a busy station', () => {
+    const gate = heldOutGateOf({
+      aim: taskBound,
+      heldOut: ids('c', 'd', 'x', 'y'),
+      seed: [...runs('c', true, true), ...runs('d', true, true)],
+      repeats: 2,
+      candidates: 1,
+    });
+
+    expect(gate?.bar).toMatchObject({ kind: 'every-repeat', tasks: 2 });
+    expect(gate?.stationWide).toBeUndefined();
+    expect(gate?.tasks.isPatternTask(TaskId.of('c'))).toBe(true);
+    expect(gate?.tasks.isPatternTask(TaskId.of('x'))).toBe(false);
+    expect(
+      heldOutGateOf({
+        aim: AIM.reproducedAs({
+          tasks: 2,
+          shown: 4,
+          scored: 4,
+          otherShown: 0,
+          otherScored: 10,
+        }),
+        heldOut: ids('c', 'd'),
+        seed: [],
+        repeats: 2,
+        candidates: 1,
+      }),
+    ).toBeNull();
+  });
+
+  it('could gate on five held-out tasks by the sign test, on two by the smaller bar, but not on one or on none of the pattern’s', () => {
+    const could = (aim: PatternAim, ...heldOut: string[]) =>
+      heldOutCouldGate({
+        aim,
+        heldOut: ids(...heldOut),
+        repeats: 2,
+        candidates: 1,
+      });
+    const wide = quiet.reproducedAs({
+      tasks: 2,
+      shown: 6,
+      scored: 6,
+      otherShown: 10,
+      otherScored: 10,
+      otherTasks: 5,
+    });
+
+    expect(wide.failureKind).toBe('station-wide');
+    expect(could(wide, 'v', 'w', 'x', 'y', 'z')).toBe(true);
+    expect(could(wide, 'x', 'y')).toBe(true);
+    expect(could(wide, 'x')).toBe(false);
+    expect(
+      heldOutCouldGate({
+        aim: wide,
+        heldOut: ids('x'),
+        repeats: 3,
+        candidates: 1,
+      }),
+    ).toBe(false);
+    // As many candidates as it may gate share alpha: 3 tasks of one repeat could gate 1, not 4.
+    const shared = (candidates: number) =>
+      heldOutCouldGate({
+        aim: wide,
+        heldOut: ids('x', 'y', 'z'),
+        repeats: 1,
+        candidates,
+      });
+
+    expect(shared(1)).toBe(true);
+    expect(shared(4)).toBe(false);
+    expect(could(taskBound, 'c', 'd')).toBe(true);
+    expect(could(taskBound, 'x', 'y', 'z')).toBe(false);
+    expect(
+      could(
+        quiet.reproducedAs({
+          tasks: 2,
+          shown: 1,
+          scored: 4,
+          otherShown: 0,
+          otherScored: 10,
+        }),
+        'c',
+        'd',
+      ),
+    ).toBe(false);
   });
 });
 

@@ -27,6 +27,7 @@ import {
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { heldOutCouldGate } from '@replays/domain/services/pattern-gate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
@@ -544,6 +545,25 @@ export class Search extends EventRecorder {
 
     if (!whole && (kind === 'task-bound' || kind === 'station-wide')) {
       return this;
+    }
+    // At a quiet station, where no new tasks come in time: proven on the held-out tasks when they could gate a fix, else proposed for a canary on the same seed.
+    if (
+      measured.quiet &&
+      !(
+        (kind === 'task-bound' || kind === 'station-wide') &&
+        heldOutCouldGate({
+          aim: measured,
+          heldOut: this.state.split.heldOut.map((each) => each.taskId),
+          repeats: this.state.budget.repeats,
+          candidates: this.state.budget.perIteration,
+        })
+      )
+    ) {
+      const canary = noted.with({ aim: measured.forCanary() });
+
+      return this.state.seed.replay.hasEnded
+        ? canary.searchingAt(at, runIds)
+        : canary;
     }
 
     switch (kind) {
@@ -1181,7 +1201,7 @@ export class Search extends EventRecorder {
 
     if (seed.replay.is(replayId)) {
       // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
-      const partOfSet = this.state.aim?.provesOnCanary === true;
+      const partOfSet = this.state.aim?.replaysPatternTasks === false;
 
       return {
         replayId,
@@ -2136,7 +2156,7 @@ export class Search extends EventRecorder {
     if (last.reflects) {
       return this.reflectedAt(last, at, runIds);
     }
-    if (this.state.iterations.length >= this.state.budget.iterations) {
+    if (this.state.iterations.length >= this.iterationLimit) {
       return this.ranItsCourse('iterations-spent', at);
     }
     if (this.hasRequests) {
@@ -2152,6 +2172,11 @@ export class Search extends EventRecorder {
     }
 
     return this.wantingIteration(runIds, 'propose');
+  }
+
+  // One agent iteration proposes the change a canary tries, also once a quiet station's seed found only a canary can prove it.
+  private get iterationLimit(): number {
+    return this.state.aim?.provesOnCanary ? 1 : this.state.budget.iterations;
   }
 
   private get hasRequests(): boolean {
@@ -2190,7 +2215,7 @@ export class Search extends EventRecorder {
           ? 'did-not-run'
           : 'no-config-cause');
     const next =
-      this.state.iterations.length >= this.state.budget.iterations
+      this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
         : this.hasRequests
           ? this.wantingIteration(runIds, 'propose')

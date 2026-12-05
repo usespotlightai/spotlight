@@ -55,4 +55,20 @@ export class RunAcceptance implements RunAcceptancePort {
       facts.map((fact) => [fact.runId.value, fact.disposition] as const),
     );
   }
+
+  async runNumbers(
+    runIds: readonly string[],
+  ): Promise<ReadonlyMap<string, number>> {
+    if (runIds.length === 0) {
+      return new Map();
+    }
+
+    const facts = await this.facts.ofRuns(
+      [...new Set(runIds)].map((each) => RunId.of(each)),
+    );
+
+    return new Map(
+      facts.map((fact) => [fact.runId.value, fact.end.runNumber] as const),
+    );
+  }
 }

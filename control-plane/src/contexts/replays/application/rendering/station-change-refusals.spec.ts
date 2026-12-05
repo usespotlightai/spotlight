@@ -79,7 +79,7 @@ describe('stationChangeRefusalReason', () => {
         minTasks: 10,
       }),
     ).toBe(
-      'The replay set of the station has 17 tasks, but people accepted only 6 of them as their run left the work; the others were corrected first, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted without a correction. Please let more tasks be accepted at this station without a correction, then start the calibration again.',
+      "The replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction, then start the calibration again.",
     );
   });
 
@@ -365,7 +365,7 @@ describe('stationChangeRefusalReason', () => {
         warning,
       }),
     ).toBe(
-      'Spotlight cannot tell whether replays of the live config succeed where live runs did: the replay set of the station has 17 tasks, but people accepted only 6 of them as their run left the work; the others were corrected first, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted without a correction. Please let more tasks be accepted at this station without a correction; once enough are, the next search calibrates the station by itself.',
+      "Spotlight cannot tell whether replays of the live config succeed where live runs did: the replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction; once enough are, the next search calibrates the station by itself.",
     );
     expect(
       stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {

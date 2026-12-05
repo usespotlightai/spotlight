@@ -36,6 +36,7 @@ import {
   type PricedFrom,
 } from '@replays/domain/services/comparable-sample';
 import {
+  type CalibrationOriginals,
   calibrationFiguresOf,
   calibrationPassRuleOf,
   measuredBy,
@@ -215,12 +216,12 @@ export class ReplayCalibrations {
     const measured = live
       .filter((each) => measuredBy(each.outcome(), { isLive: true }))
       .reverse();
-    const uncorrected = await this.uncorrected.among(
+    const originals = await this.uncorrected.among(
       uniqueRuns(measured.flatMap((each) => each.outcome().originals)),
     );
     const current = calibrationFrom(
       { station: set.station, setId: set.id, ...key },
-      measured.map((each) => this.measureOf(each, uncorrected)),
+      measured.map((each) => this.measureOf(each, originals)),
       this.standard,
       stored,
     );
@@ -437,7 +438,7 @@ export class ReplayCalibrations {
   }
 
   private async uncorrectedTasksOf(set: ReplaySet): Promise<number> {
-    const uncorrected = await this.uncorrected.among(set.runs);
+    const { uncorrected } = await this.uncorrected.among(set.runs);
 
     return new Set(
       set.entries
@@ -449,7 +450,7 @@ export class ReplayCalibrations {
   // A reading keeps the corrections known when it is measured; later ones count from the next.
   private measureOf(
     replay: Replay,
-    uncorrected: ReadonlySet<string>,
+    originals: CalibrationOriginals,
   ): CalibrationMeasure {
     const outcome = replay.outcome();
     const verdicts = new Map(
@@ -458,10 +459,10 @@ export class ReplayCalibrations {
 
     return {
       replayId: replay.id,
-      figures: calibrationFiguresOf(outcome, uncorrected),
+      figures: calibrationFiguresOf(outcome, originals),
       passRule: calibrationPassRuleOf(
         outcome,
-        uncorrected,
+        originals,
         (position) => verdicts.get(position) ?? null,
       ),
       at: replay.endedAt ?? this.clock.now(),

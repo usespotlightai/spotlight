@@ -931,11 +931,17 @@ class FakeCorrectedRuns implements CorrectedRunsPort {
   }
 }
 
-const acceptedAsReplayed: InsightsPort = {
+const acceptedAsReplayed = (
+  laterRuns: ReadonlyMap<string, number>,
+): InsightsPort => ({
   acceptedChangesOf: async (runs) =>
     new Map(runs.map((each) => [each.value, each] as const)),
   originalOutcomes: async () => new Map(),
-};
+  runNumbersOf: async (runs) =>
+    new Map(
+      runs.map((each) => [each.value, laterRuns.get(each.value) ?? 1] as const),
+    ),
+});
 
 export class FakeSuppliers {
   readonly corrections = new FakeCorrectedRuns();
@@ -994,6 +1000,8 @@ export class FakeInsights implements InsightsPort {
   readonly accepted = new Set<string>();
   readonly sentBack = new Set<string>();
   readonly acceptedLater = new Map<string, string>();
+  // Runs that came after an earlier run of their task at the station; all others are first runs.
+  readonly laterRuns = new Map<string, number>();
 
   async acceptedChangesOf(
     runs: readonly RunId[],
@@ -1014,6 +1022,16 @@ export class FakeInsights implements InsightsPort {
       ...[...this.accepted].map((run) => [run, 'accepted'] as const),
       ...[...this.sentBack].map((run) => [run, 'sent-back'] as const),
     ]);
+  }
+
+  async runNumbersOf(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, number>> {
+    return new Map(
+      runs.map(
+        (run) => [run.value, this.laterRuns.get(run.value) ?? 1] as const,
+      ),
+    );
   }
 }
 
@@ -1178,7 +1196,10 @@ export const calibrationsFor = (
     suppliers.configs,
     snapshotsFor(memory, suppliers),
     { of: async () => memory.liveRunsOfConfig },
-    new UncorrectedRuns(acceptedAsReplayed, suppliers.corrections),
+    new UncorrectedRuns(
+      acceptedAsReplayed(suppliers.insights.laterRuns),
+      suppliers.corrections,
+    ),
     standard,
     IDS,
     CLOCK,
