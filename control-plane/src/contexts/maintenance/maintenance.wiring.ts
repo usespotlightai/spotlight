@@ -72,6 +72,10 @@ import {
   type FixChecksPort,
 } from '@maintenance/application/ports/fix-checks.port';
 import {
+  GROUPING_NOTICES,
+  type GroupingNoticesPort,
+} from '@maintenance/application/ports/grouping-notices.port';
+import {
   HAND_OFFS,
   type HandOffsPort,
 } from '@maintenance/application/ports/hand-offs.port';
@@ -206,6 +210,7 @@ import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canar
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
+import { GroupingNotices } from '@maintenance/infrastructure/acl/grouping-notices.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -369,6 +374,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: PATTERN_NOTICES,
     inject: [NOTICES],
     useFactory: (notices: NoticesPort) => new PatternNotices(notices),
+  },
+  {
+    provide: GROUPING_NOTICES,
+    inject: [NOTICES],
+    useFactory: (notices: NoticesPort) => new GroupingNotices(notices),
   },
   {
     provide: ROUTES,
@@ -676,6 +686,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTION_GROUPER,
       LINES,
       WORK,
+      GROUPING_NOTICES,
       ID_GENERATOR,
       CLOCK,
       LOGGER,
@@ -691,6 +702,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       grouper: CorrectionGrouperPort,
       lines: LinesPort,
       work: WorkPort,
+      notices: GroupingNoticesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -706,6 +718,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         grouper,
         lines,
         work,
+        notices,
         ids,
         clock,
         logger,
@@ -1056,6 +1069,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadGroupingSpendQuery, ReadGroupingSpendHandler, [
     MaintenanceAccess,
     GROUPING_SPENDS,
+    TASK_GROUPINGS,
+    LINES,
     CLOCK,
   ]),
   ...bindQueryHandler(ListLessonsQuery, ListLessonsHandler, [

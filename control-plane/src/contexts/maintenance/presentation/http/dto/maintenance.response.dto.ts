@@ -33,7 +33,10 @@ import type {
   UsageSettlingByRunsDto,
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
-import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  ESTIMATED_SESSION_USD,
+  GROUPING_CAP_PER_LINE_USD,
+} from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
 import { CHANGE_OUTCOMES } from '@maintenance/domain/services/config-change-verdict';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
@@ -1272,8 +1275,31 @@ export class GroupingSpendResponseDto {
   @ApiProperty({ example: 1.25 })
   readonly spentUsd: number;
 
-  @ApiProperty({ example: 5 })
+  @ApiProperty({
+    example: 10,
+    description: `The team's monthly cap: ${GROUPING_CAP_PER_LINE_USD} USD for each of its lines, at least one`,
+  })
   readonly capUsd: number;
+
+  @ApiProperty({ example: 2, description: 'The lines of the team' })
+  readonly lines: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Tasks whose corrections wait for next month to be grouped, because the team spent its cap',
+  })
+  readonly heldTasks: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: null,
+    description:
+      'When held tasks are grouped: the start of next month, or null when none waits',
+  })
+  readonly heldUntil: string | null;
 
   @ApiProperty({
     example: 0,
@@ -1291,6 +1317,9 @@ export class GroupingSpendResponseDto {
     this.month = spend.month;
     this.spentUsd = spend.spentUsd;
     this.capUsd = spend.capUsd;
+    this.lines = spend.lines;
+    this.heldTasks = spend.heldTasks;
+    this.heldUntil = spend.heldUntil;
     this.unpriced = spend.unpriced;
     this.estimated = spend.estimated;
   }

@@ -38,7 +38,8 @@ import { RecordCorrections } from '@maintenance/application/services/record-corr
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   ESTIMATED_SESSION_USD,
-  MONTHLY_GROUPING_CAP_USD,
+  GROUPING_CAP_PER_LINE_USD,
+  nextMonthStart,
   reported,
 } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import {
@@ -257,6 +258,10 @@ class FakeLines implements LinesPort {
 
   async all(): Promise<readonly MaintainedLine[]> {
     return this.maintained ? [this.maintained] : [];
+  }
+
+  async countOfTeam(): Promise<number> {
+    return this.maintained ? 1 : 0;
   }
 }
 
@@ -1571,7 +1576,7 @@ describe('maintenance from corrections', () => {
     expect(ordered.size).toBeLessThan(burst.length);
     expect(
       spend.spentUsd + spend.reserved.length * ESTIMATED_SESSION_USD,
-    ).toBeLessThan(MONTHLY_GROUPING_CAP_USD + ESTIMATED_SESSION_USD);
+    ).toBeLessThan(GROUPING_CAP_PER_LINE_USD + ESTIMATED_SESSION_USD);
   });
 
   it('gives the grouping spend once for the team, not for each line, and only to its people', async () => {
@@ -1588,12 +1593,123 @@ describe('maintenance from corrections', () => {
     ).toEqual({
       month: spend.month,
       spentUsd: spend.spentUsd,
-      capUsd: MONTHLY_GROUPING_CAP_USD,
+      capUsd: GROUPING_CAP_PER_LINE_USD,
       unpriced: spend.unpriced,
       estimated: spend.estimated,
+      lines: 1,
+      heldTasks: 0,
+      heldUntil: null,
     });
     expect(await linePatterns()).not.toHaveProperty('spend');
     await served(app).get(path).set(TEST_USER_HEADER, randomUUID()).expect(404);
+  });
+
+  it('holds a task only briefly while reserved sessions fill the cap (DOP-57)', async () => {
+    const spend = await spendOfTeam();
+    const ofMonth = and(
+      eq(schema.groupingSpend.teamId, team.teamId.value),
+      eq(schema.groupingSpend.month, spend.month),
+    );
+    const taskId = correctedTask();
+
+    await db
+      .update(schema.groupingSpend)
+      .set({
+        spentUsd: 0,
+        reserved: Array.from(
+          { length: GROUPING_CAP_PER_LINE_USD / ESTIMATED_SESSION_USD },
+          () => randomUUID(),
+        ),
+      })
+      .where(ofMonth);
+    try {
+      await said(taskId, 1, team.owner.value, 'Null check the port');
+      await grouped(taskId);
+
+      const held = firstOf(
+        await db
+          .select()
+          .from(schema.taskGrouping)
+          .where(eq(schema.taskGrouping.taskId, taskId.value)),
+      );
+      expect(held?.pending).toBe(true);
+      expect(held?.jobDueAt?.getTime()).toBeLessThan(
+        Date.now() + 60 * 60 * 1000,
+      );
+    } finally {
+      await db
+        .update(schema.groupingSpend)
+        .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+        .where(ofMonth);
+      await db
+        .update(schema.taskGrouping)
+        .set({ pending: false })
+        .where(eq(schema.taskGrouping.taskId, taskId.value));
+    }
+  });
+
+  it('tells the team once a month when its spent cap holds grouping, and shows the held tasks (DOP-57)', async () => {
+    const spend = await spendOfTeam();
+    const ofMonth = and(
+      eq(schema.groupingSpend.teamId, team.teamId.value),
+      eq(schema.groupingSpend.month, spend.month),
+    );
+    const tasks = [correctedTask(), correctedTask()];
+    const path = `/api/teams/${team.teamId.value}/maintenance/grouping-spend`;
+    const until = nextMonthStart(new Date());
+
+    await db
+      .update(schema.groupingSpend)
+      .set({ spentUsd: GROUPING_CAP_PER_LINE_USD, reserved: [] })
+      .where(ofMonth);
+    try {
+      for (const each of tasks) {
+        await said(each, 1, team.owner.value, 'Null check the port');
+      }
+      await grouped(...tasks);
+
+      const notices = await db
+        .select()
+        .from(schema.notice)
+        .where(
+          and(
+            eq(schema.notice.teamId, team.teamId.value),
+            eq(
+              schema.notice.subject,
+              `correction grouping held ${spend.month}`,
+            ),
+          ),
+        );
+      expect(notices).toHaveLength(1);
+      expect(notices[0]?.headline).toContain(
+        `Corrections wait until ${until.toISOString().slice(0, 10)}`,
+      );
+      expect(
+        bodyOf(
+          await served(app)
+            .get(path)
+            .set(TEST_USER_HEADER, team.owner.value)
+            .expect(200),
+        ),
+      ).toMatchObject({
+        heldTasks: tasks.length,
+        heldUntil: until.toISOString(),
+      });
+    } finally {
+      await db
+        .update(schema.groupingSpend)
+        .set({ spentUsd: spend.spentUsd, reserved: spend.reserved })
+        .where(ofMonth);
+      await db
+        .update(schema.taskGrouping)
+        .set({ pending: false })
+        .where(
+          inArray(
+            schema.taskGrouping.taskId,
+            tasks.map((each) => each.value),
+          ),
+        );
+    }
   });
 
   it('counts a message at a station only once it names a pattern, as a run it faults', async () => {

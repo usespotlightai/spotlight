@@ -50,6 +50,10 @@ import type { ConfigPullRequestRepository } from '@replays/domain/repositories/c
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import {
+  patternCeilingNeeded,
+  patternSeedRuns,
+} from '@replays/domain/services/comparable-sample';
 import { provenAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonth,
@@ -89,8 +93,14 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
-// A pattern's tasks are replayed in pairs to tell whether the seed shows it.
-const PATTERN_PAIR = 2;
+interface ReadinessAsk {
+  readonly set: ReplaySet;
+  readonly schedule: StationSearchSchedule;
+  readonly policy: SearchPolicy;
+  readonly live: LiveConfig;
+  readonly request: StationChangeTestRequest;
+  readonly aim: PatternAim | null;
+}
 
 // Whether the set took the pattern's tasks in: not yet asked, refreshed, held in use, or not refreshed for another reason.
 type SetRefresh =
@@ -291,7 +301,17 @@ export class StationChangeTests {
           policy.requestsPerDay,
           schedule.requestsResetAfter(now),
         ),
-        month: room.month,
+        month:
+          refusal === 'monthly-ceiling'
+            ? await this.roomNeeded(room.month, {
+                set,
+                schedule,
+                policy,
+                live,
+                request,
+                aim,
+              })
+            : room.month,
       });
     }
 
@@ -302,7 +322,16 @@ export class StationChangeTests {
       return this.refused('source-drifted', { drift });
     }
     const readyFor = (refresh: SetRefresh) =>
-      this.readyFor({ set, schedule, policy, live, request, aim, refresh });
+      this.readyFor({
+        set,
+        schedule,
+        policy,
+        live,
+        request,
+        aim,
+        refresh,
+        month: room.month,
+      });
 
     if (givingWay) {
       // Checked on the set as it is, so that a search that would be refused never stops the scheduled one; the set takes the pattern's tasks in only once it stopped.
@@ -780,21 +809,10 @@ export class StationChangeTests {
     return { requestLimit: { perDay, resetsAt } };
   }
 
-  // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
-  private async readyFor(input: {
-    readonly set: ReplaySet;
-    readonly schedule: StationSearchSchedule;
-    readonly policy: SearchPolicy;
-    readonly live: LiveConfig;
-    readonly request: StationChangeTestRequest;
-    readonly aim: PatternAim | null;
-    readonly refresh: SetRefresh;
-  }): Promise<
-    | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
-    | { readonly outcome: StationChangeTestOutcome }
-  > {
+  private readinessOf(input: ReadinessAsk): Promise<SearchReadiness> {
     const { aim } = input;
-    const ready = await this.readiness.check({
+
+    return this.readiness.check({
       set: input.set,
       schedule: input.schedule,
       policy: input.policy,
@@ -804,9 +822,39 @@ export class StationChangeTests {
       agentless: input.request.mode === 'test',
       aim,
     });
+  }
+
+  // A month refused at the policy's ceiling also names the ceiling a search here needs, when that one is too low too, so a person raises both at once.
+  private async roomNeeded(
+    month: MonthRoom,
+    input: ReadinessAsk,
+  ): Promise<MonthRoom> {
+    const ready = await this.readinessOf(input);
+
+    return ready.kind === 'skip' &&
+      ready.reason === 'ceiling-too-low' &&
+      ready.shortfall
+      ? { ...month, needs: ready.shortfall.needed }
+      : month;
+  }
+
+  // A pattern search must first replay the pattern's tasks in pairs: refused when the set holds none, or the seed's share of the ceiling cannot pay for them.
+  private async readyFor(
+    input: ReadinessAsk & {
+      readonly refresh: SetRefresh;
+      readonly month: MonthRoom;
+    },
+  ): Promise<
+    | { readonly ready: Extract<SearchReadiness, { kind: 'go' }> }
+    | { readonly outcome: StationChangeTestOutcome }
+  > {
+    const { aim } = input;
+    const ready = await this.readinessOf(input);
 
     if (ready.kind === 'skip') {
-      return { outcome: this.refused(ready.reason, ready) };
+      return {
+        outcome: this.refused(ready.reason, { ...ready, month: input.month }),
+      };
     }
 
     // Proposing for a canary replays none of the pattern's tasks, so neither their presence nor their cost holds it back.
@@ -845,12 +893,23 @@ export class StationChangeTests {
       ready.set,
       ceiling.currency,
     );
-    const runs = tasks * Math.min(PATTERN_PAIR, ready.budget.seedRepeats);
+    const runs = patternSeedRuns(tasks, ready.budget.seedRepeats);
     const needed = perRun && perRun.scaled(runs, 1);
+    const searchCeiling =
+      needed &&
+      patternCeilingNeeded(ready.budget, ready.split, ready.calibrates, needed);
 
-    return perRun && needed && !needed.isWithin(ceiling)
+    return perRun && needed && searchCeiling
       ? this.refused('pattern-unaffordable', {
-          patternCost: { tasks, runs, perRun, needed, ceiling },
+          patternCost: {
+            tasks,
+            runs,
+            perRun,
+            needed,
+            ceiling,
+            searchCeiling,
+            searchCeilingNow: ready.budget.ceiling,
+          },
         })
       : null;
   }

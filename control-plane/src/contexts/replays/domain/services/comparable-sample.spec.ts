@@ -23,7 +23,9 @@ import {
   configPriceOf,
   MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
+  patternCeilingNeeded,
   perRunOf,
+  searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -226,6 +228,85 @@ describe('calibrationShortfall', () => {
 
   it('prices both repeats of each task, whatever the search’s own repeats', () => {
     expect(calibrationCost(usd(0.5), 10)).toEqual(usd(10));
+  });
+});
+
+describe('searchShortfall (DOP-54)', () => {
+  // Row 4 of tp-c Implementation: priced from live runs at about 0.82 USD, not calibrated, a 10 USD ceiling.
+  const live = (amount: number): ConfigPrice => ({
+    kind: 'priced',
+    perRun: usd(amount),
+    from: 'live-runs',
+  });
+  const at = (ceiling: number) =>
+    aBudget({ ceiling, iterations: 3, perIteration: 2 });
+  const shortOf = (ceiling: number, calibrationTasks: number | null) =>
+    searchShortfall({
+      budget: at(ceiling),
+      split: SPLIT,
+      calibrates: calibrationTasks !== null,
+      price: live(0.82),
+      calibrationTasks,
+      patternTasks: 0,
+    });
+
+  it('names one ceiling that pays for calibrating first as well as comparing, so the next refusal does not ask for more', () => {
+    const comparing = present(
+      comparableShortfall(at(10), SPLIT, true, live(0.82)),
+    );
+    const shortfall = present(shortOf(10, 10));
+
+    // Raising only to what comparing needs left the calibration short.
+    expect(
+      calibrationShortfall(at(comparing.needed.amount), SPLIT, live(0.82), 10),
+    ).not.toBeNull();
+    expect(shortfall.needed.amount).toBeGreaterThan(comparing.needed.amount);
+    expect(shortfall).toMatchObject({
+      calibratedTasks: 10,
+      comparedTasks: MIN_PAIRED_TASKS,
+      ceiling: Money.ceiling(10, 'USD'),
+    });
+    expect(shortOf(shortfall.needed.amount, 10)).toBeNull();
+  });
+
+  it('names no calibration when the search does not calibrate, and nothing at a ceiling that pays for all', () => {
+    expect(present(shortOf(5, null)).calibratedTasks).toBeNull();
+    expect(shortOf(500, 10)).toBeNull();
+    expect(
+      searchShortfall({
+        budget: at(10),
+        split: SPLIT,
+        calibrates: true,
+        price: null,
+        calibrationTasks: 10,
+        patternTasks: 0,
+      }),
+    ).toBeNull();
+  });
+
+  it('counts the pattern’s pairs into the figure once the search is refused anyway, and alone leaves them to their own refusal', () => {
+    const withPattern = (ceiling: number, patternTasks: number) =>
+      searchShortfall({
+        budget: at(ceiling),
+        split: SPLIT,
+        calibrates: false,
+        price: live(0.82),
+        calibrationTasks: null,
+        patternTasks,
+      });
+    const without = present(withPattern(5, 0));
+    const pattern = present(withPattern(5, 20));
+
+    expect(pattern.needed.amount).toBeGreaterThanOrEqual(without.needed.amount);
+    expect(
+      patternCeilingNeeded(
+        at(pattern.needed.amount),
+        SPLIT,
+        false,
+        usd(0.82 * 40),
+      ),
+    ).toBeNull();
+    expect(withPattern(pattern.needed.amount, 20)).toBeNull();
   });
 });
 

@@ -180,6 +180,10 @@ class FakeLines implements LinesPort {
   async all(): Promise<readonly MaintainedLine[]> {
     return this.maintained ? [this.maintained] : [];
   }
+
+  async countOfTeam(): Promise<number> {
+    return this.maintained ? 1 : 0;
+  }
 }
 
 const grouper: CorrectionGrouperPort = {
