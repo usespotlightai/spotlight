@@ -1,6 +1,7 @@
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
+import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -38,13 +39,14 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
 
       const set = await this.sets.ofStation(station.stationId);
       const status = set ? await this.calibrations.statusOf(set) : null;
+      const gate =
+        set && status ? await this.calibrations.gateOf(set, status) : null;
       const reasons = notSearchableOf({
         searchesOn: live.search?.enabled === true,
         judged: live.scoring.judge.claims.length > 0,
         replayCheck: live.threshold !== null,
         runsToReplay: set?.entries.length ?? 0,
-        calibration:
-          set && status ? await this.calibrations.gateOf(set, status) : null,
+        calibration: gate,
       });
 
       return {
@@ -52,6 +54,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         searchable: !reasons.some(blocksSearch),
         calibration: status?.kind ?? null,
         reasons: reasons.map(notSearchableText),
+        caveat:
+          gate?.kind === 'go' && gate.warning?.kind === 'replay-borderline'
+            ? calibratedWithCaveat(gate.warning)
+            : null,
       };
     } catch (error) {
       rethrowAsApplicationError(error);

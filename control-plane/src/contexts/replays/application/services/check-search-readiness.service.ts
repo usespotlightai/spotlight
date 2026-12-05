@@ -169,7 +169,7 @@ export class CheckSearchReadiness {
     const gate = calibration
       ? await this.calibrations.gateOf(set, calibration)
       : null;
-    const verdict = setVerdict({
+    const verdictInput = {
       now: this.clock.now(),
       tooSmall: split === 'too-small',
       calibrating: gate?.kind === 'calibrating',
@@ -183,7 +183,21 @@ export class CheckSearchReadiness {
       affordable: typeof split === 'string' || (affords && !shortfall),
       agent: input.agentless ? null : this.agentOf(policy, input.stationAgent),
       needsAgent: !input.agentless,
-    });
+    };
+    // A borderline reading grows on more of the set's tasks before a search
+    // relies on it; whatever else holds the search back is said first.
+    const growing =
+      gate?.kind === 'calibrating' &&
+      calibration?.kind === 'borderline' &&
+      !calibration.measuring;
+    const unheld = setVerdict({ ...verdictInput, calibrating: false });
+
+    if (growing && unheld.kind === 'go') {
+      await this.calibrations.grow(set);
+    }
+
+    const verdict =
+      growing && unheld.kind === 'skip' ? unheld : setVerdict(verdictInput);
 
     if (verdict.kind === 'skip') {
       return {

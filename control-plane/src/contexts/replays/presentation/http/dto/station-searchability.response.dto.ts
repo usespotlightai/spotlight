@@ -68,6 +68,16 @@ export class StationSearchabilityResponseDto {
   })
   readonly reasons: readonly NotSearchableResponseDto[];
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'Set while the station is calibrated with a caveat: a figure of its calibration misses its bar within sampling error, and no more tasks of the set could tell it better. Searches still run',
+    example:
+      'Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.',
+  })
+  readonly caveat: string | null;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -75,5 +85,6 @@ export class StationSearchabilityResponseDto {
     this.reasons = searchability.reasons.map(
       (each) => new NotSearchableResponseDto(each),
     );
+    this.caveat = searchability.caveat;
   }
 }

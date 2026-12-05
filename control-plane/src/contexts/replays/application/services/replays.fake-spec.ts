@@ -696,7 +696,7 @@ export class InMemoryReplays {
         (each) =>
           each.setId.equals(setId) &&
           each.liveCandidate &&
-          each.runSubset === null &&
+          (each.runSubset === null || each.grows !== null) &&
           each.endedAt !== null &&
           each.endedAt > at,
       ),

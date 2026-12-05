@@ -16,6 +16,7 @@ import {
 } from '@replays/application/rendering/config-pull-request-body';
 import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
+import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -120,7 +121,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     private readonly canaries: Pick<StartCanary, 'outlook'>,
     private readonly calibrations: Pick<
       ReplayCalibrations,
-      'measuredDiscordanceOn' | 'standard'
+      'measuredDiscordanceOn' | 'standard' | 'caveatAt'
     >,
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
@@ -572,6 +573,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     const discordance = set
       ? await this.calibrations.measuredDiscordanceOn(set)
       : null;
+    const caveat = await this.calibrations.caveatAt(search.setId);
 
     return {
       objective: search.objective,
@@ -641,6 +643,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         refreshedAt: set?.refreshedAt ?? null,
         spread: health?.noise?.spread ?? null,
         discordance,
+        caveat: caveat && calibratedWithCaveat(caveat),
         minGain: live.minGain,
       },
       found,

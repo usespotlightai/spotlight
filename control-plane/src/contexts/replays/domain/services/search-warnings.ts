@@ -1,4 +1,5 @@
 import type {
+  CalibrationBorderline,
   CalibrationShortfall,
   CalibrationSide,
   ClaimMiss,
@@ -49,6 +50,14 @@ export type SearchWarning =
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
       readonly minSideTasks: number;
+    }
+  | {
+      // Calibrated with a caveat: each figure that misses its bar does so within its sampling error.
+      readonly kind: 'replay-borderline';
+      readonly borderlines: readonly CalibrationBorderline[];
+      readonly minSuccess: number;
+      readonly maxSentBackSuccess: number;
+      readonly maxDiscordance: number;
     }
   | {
       readonly kind: 'replay-uncalibrated';

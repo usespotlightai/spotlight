@@ -237,6 +237,29 @@ describe('Replay', () => {
       expect(aReplay({ repeats: 5 }).entries).toHaveLength(15);
     });
 
+    it('grows a calibration only on part of the set, by the live config, each run twice, outside a search (DOP-49)', () => {
+      const growing = {
+        candidate: candidateOf('live'),
+        runSubset: [RunId.of('original_2')],
+        repeats: 2,
+        grows: 'replay_0',
+      };
+
+      expect(aReplay(growing).grows?.value).toBe('replay_0');
+      expect(() =>
+        aReplay({ candidate: candidateOf('live'), repeats: 2, grows: 'r_0' }),
+      ).toThrow(InvalidReplayError);
+      expect(() =>
+        aReplay({ ...growing, candidate: candidateOf('searched') }),
+      ).toThrow(InvalidReplayError);
+      expect(() => aReplay({ ...growing, repeats: 1 })).toThrow(
+        InvalidReplayError,
+      );
+      expect(() =>
+        aReplay({ ...growing, searchId: SearchId.of('search_1') }),
+      ).toThrow(InvalidReplayError);
+    });
+
     it('replays at least one run', () => {
       expect(() => aReplay({ count: 0 })).toThrow(InvalidReplayError);
     });

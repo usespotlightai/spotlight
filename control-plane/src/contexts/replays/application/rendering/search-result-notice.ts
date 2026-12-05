@@ -49,6 +49,8 @@ export interface PickedResult {
   readonly proof: CandidateProof | null;
   // How a change proposed for a canary goes on, when the search could only propose one.
   readonly forCanary: CanaryRoute | null;
+  // Set when the station is calibrated with a caveat.
+  readonly caveat?: string | null;
 }
 
 const forCanaryOf = (route: CanaryRoute): string => {
@@ -415,6 +417,7 @@ export const SearchResultWording = {
         ...(picked.objective === 'pattern' && !picked.forCanary
           ? [CONFIRMED_AFTER_MERGE]
           : []),
+        ...(nonEmpty(picked.caveat) ? [picked.caveat] : []),
         ...picked.flags,
       ],
     };

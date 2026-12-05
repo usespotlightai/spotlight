@@ -134,6 +134,79 @@ export const measuredBy = (
   measuresCalibration(replay, candidate) &&
   MEASURED_STATES.includes(replay.current);
 
+// A replay of more of the set's tasks, grown onto a reading, ended with what it scored.
+export const grownBy = (replay: {
+  readonly current: ReplayState;
+  readonly grows: unknown;
+}): boolean =>
+  replay.grows !== null && MEASURED_STATES.includes(replay.current);
+
+// A reading grown by more replays reads their entries as one replay's: the
+// positions of each follow on from the replay before.
+export const grownEntriesOf = (
+  replays: readonly {
+    readonly entries: readonly EntryOutcome[];
+    readonly verdicts: ReadonlyMap<number, JudgeVerdict | null>;
+  }[],
+): {
+  readonly entries: readonly EntryOutcome[];
+  readonly verdictAt: (position: number) => JudgeVerdict | null;
+} => {
+  const verdicts = new Map<number, JudgeVerdict | null>();
+  let offset = 0;
+  const entries = replays.flatMap((replay) => {
+    const from = offset;
+
+    offset += Math.max(0, ...replay.entries.map((each) => each.position + 1));
+    for (const [position, verdict] of replay.verdicts) {
+      verdicts.set(from + position, verdict);
+    }
+
+    return replay.entries.map((each) => ({
+      ...each,
+      position: from + each.position,
+    }));
+  });
+
+  return {
+    entries,
+    verdictAt: (position) => verdicts.get(position) ?? null,
+  };
+};
+
+// Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.
+export const MOST_GROWTHS = 2;
+
+// The originals a reading's replays scored at least once.
+export const readOriginalsOf = (
+  replays: readonly Pick<ReplayOutcome, 'entries'>[],
+): ReadonlySet<string> =>
+  new Set(
+    replays.flatMap((replay) =>
+      replay.entries.filter(scored).map((each) => each.original.value),
+    ),
+  );
+
+// The set's first runs a borderline reading has not read, on a side that tells
+// more of a figure it reads near its bar: A/A discordance counts either side.
+export const growthRunsOf = (
+  runs: readonly RunId[],
+  read: ReadonlySet<string>,
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+  borderlines: readonly Pick<CalibrationBorderline, 'figure'>[],
+): readonly RunId[] => {
+  const near = (figure: CalibrationShortfall): boolean =>
+    borderlines.some((each) => each.figure === figure);
+  const helps = (run: RunId): boolean =>
+    (uncorrected.has(run.value) && (near('success') || near('discordance'))) ||
+    (sentBack.has(run.value) && (near('sent-back') || near('discordance')));
+
+  return runs.filter((run) => !read.has(run.value) && helps(run));
+};
+
 // What a calibration reads: replays of the station's first run of a task
 // alone, success on those people accepted as they left the work, and failure
 // on those people sent back or corrected.
@@ -271,7 +344,7 @@ export const calibrationFiguresOf = (
 };
 
 export const calibrationPassRuleOf = (
-  replay: ReplayOutcome,
+  replay: Pick<ReplayOutcome, 'entries'>,
   { uncorrected }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null,
 ): PassRule | null => passRuleOf(scoredAmong(replay, uncorrected), verdictAt);
@@ -307,6 +380,87 @@ export const readsEitherSide = (
   tasks: SideTasks,
   standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
 ): boolean => sidesReadOf(tasks, standard).length > 0;
+
+// A figure of a reading and the counts it is read on: replays that succeeded, or tasks whose two replays disagreed.
+export interface CalibrationBorderline {
+  readonly figure: CalibrationShortfall;
+  readonly count: number;
+  readonly of: number;
+}
+
+// One standard error: a figure that misses its bar by less misses it within its own sampling error (DOP-49).
+const SAMPLING_ERRORS = 1;
+
+// A share of `of`, sampled on `samples` independent draws.
+export const wilsonBoundsOf = (
+  count: number,
+  of: number,
+  samples = of,
+  z = SAMPLING_ERRORS,
+): { readonly low: number; readonly high: number } => {
+  const rate = count / of;
+  const n = samples;
+  const z2 = z * z;
+  const scale = 1 + z2 / n;
+  const centre = (rate + z2 / (2 * n)) / scale;
+  const half =
+    (z / scale) * Math.sqrt((rate * (1 - rate)) / n + z2 / (4 * n * n));
+
+  return {
+    low: Math.max(0, centre - half),
+    high: Math.min(1, centre + half),
+  };
+};
+
+// A task's repeats mostly end alike, so a side's rate is sampled on its tasks, not its runs.
+const countsOf = (
+  figures: CalibrationFigures,
+  figure: CalibrationShortfall,
+): CalibrationBorderline & { readonly samples: number } => {
+  switch (figure) {
+    case 'success':
+      return {
+        figure,
+        count: figures.succeeded,
+        of: figures.runs,
+        samples: figures.uncorrectedTasks,
+      };
+    case 'sent-back':
+      return {
+        figure,
+        count: figures.sentBackSucceeded,
+        of: figures.sentBackRuns,
+        samples: figures.sentBackTasks,
+      };
+    case 'discordance':
+      return {
+        figure,
+        count: figures.discordantTasks,
+        of: figures.pairedTasks,
+        samples: figures.pairedTasks,
+      };
+  }
+};
+
+// The figures that miss their bar but whose bar lies within one standard error
+// of them, by Wilson's interval; the others miss it clearly.
+export const borderlinesOf = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): readonly CalibrationBorderline[] =>
+  calibrationShortfallsOf(figures, standard).flatMap((figure) => {
+    const { count, of, samples } = countsOf(figures, figure);
+    const { low, high } = wilsonBoundsOf(count, of, samples);
+    const within =
+      figure === 'success'
+        ? high >= standard.minSuccess
+        : low <=
+          (figure === 'sent-back'
+            ? standard.maxSentBackSuccess
+            : standard.maxDiscordance);
+
+    return within ? [{ figure, count, of }] : [];
+  });
 
 export const calibrationShortfallsOf = (
   figures: CalibrationFigures,

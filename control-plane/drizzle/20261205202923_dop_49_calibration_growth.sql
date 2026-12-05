@@ -1,0 +1,1 @@
+ALTER TABLE "replay" ADD COLUMN "grows_replay_id" text;

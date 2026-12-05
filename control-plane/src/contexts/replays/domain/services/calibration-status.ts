@@ -3,6 +3,8 @@ import {
   StationCalibration,
 } from '@replays/domain/aggregates/station-calibration.aggregate';
 import {
+  borderlinesOf,
+  type CalibrationBorderline,
   type CalibrationShortfall,
   calibrationShortfallsOf,
   isEnoughToCalibrate,
@@ -19,6 +21,7 @@ export const CALIBRATION_STATUSES = [
   'stale',
   'too-few',
   'off-live',
+  'borderline',
   'tracks-live',
 ] as const;
 
@@ -38,6 +41,14 @@ export type CalibrationStatus =
       readonly kind: 'off-live';
       readonly calibration: StationCalibration;
       readonly shortfalls: readonly CalibrationShortfall[];
+      readonly measuring: ReplayId | null;
+    }
+  | {
+      // Every figure that misses its bar misses it within its sampling error: a search may run, with a caveat, once no more tasks grow the reading.
+      readonly kind: 'borderline';
+      readonly calibration: StationCalibration;
+      readonly shortfalls: readonly CalibrationShortfall[];
+      readonly borderlines: readonly CalibrationBorderline[];
       readonly measuring: ReplayId | null;
     }
   | {
@@ -64,7 +75,17 @@ export const calibrationStatusOf = (input: {
   }
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
+  const borderlines = borderlinesOf(current.figures, standard);
 
+  if (shortfalls.length > 0 && borderlines.length === shortfalls.length) {
+    return {
+      kind: 'borderline',
+      calibration: current,
+      shortfalls,
+      borderlines,
+      measuring,
+    };
+  }
   if (shortfalls.length > 0) {
     return { kind: 'off-live', calibration: current, shortfalls, measuring };
   }
@@ -85,6 +106,26 @@ const isReadable = (
   sides: SideTasks,
   standard: CalibrationStandard,
 ): boolean => tasks >= standard.minTasks && readsEitherSide(sides, standard);
+
+export type BorderlineWarning = Extract<
+  SearchWarning,
+  { readonly kind: 'replay-borderline' }
+>;
+
+// What a station calibrated with a caveat says wherever it is searched.
+export const caveatOf = (
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+): BorderlineWarning | null =>
+  status?.kind === 'borderline'
+    ? {
+        kind: 'replay-borderline',
+        borderlines: status.borderlines,
+        minSuccess: standard.minSuccess,
+        maxSentBackSuccess: standard.maxSentBackSuccess,
+        maxDiscordance: standard.maxDiscordance,
+      }
+    : null;
 
 const warningOf = (
   status: CalibrationStatus,
@@ -115,6 +156,9 @@ const warningOf = (
       minSideTasks: standard.minSideTasks,
     };
   }
+  if (status.kind === 'borderline') {
+    return caveatOf(status, standard);
+  }
   if (status.kind === 'too-few' || !isReadable(tasks, sides, standard)) {
     const measured = status.kind === 'too-few' ? status.calibration : null;
 
@@ -137,14 +181,24 @@ const warningOf = (
 // while another replay measures, the search waits for it. A reading of too few
 // tasks is measured again by the seed once the set grew past the one it read
 // and has enough tasks (remeasures). A seed never measures a set whose first
-// runs leave neither side, accepted or sent back, enough tasks to read.
+// runs leave neither side, accepted or sent back, enough tasks to read. A
+// borderline reading waits while a replay of more of the set's tasks can grow
+// it, then lets the search go with its caveat.
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
   remeasures = false,
   sides: SideTasks = { uncorrectedTasks: tasks, sentBackTasks: 0 },
+  grows = false,
 ): CalibrationGate => {
+  if (status.kind === 'borderline') {
+    const warning = warningOf(status, standard, tasks, sides);
+
+    return standard.refuses && (status.measuring || grows)
+      ? { kind: 'calibrating' }
+      : { kind: 'go', warning };
+  }
   if (
     status.kind === 'tracks-live' ||
     (status.kind === 'too-few' &&
@@ -167,17 +221,20 @@ export const calibrationGateOf = (
   return warning ? { kind: 'refused', warning } : { kind: 'go', warning };
 };
 
+// A search already seeding cannot wait for more tasks, so a borderline seed reading goes on with its caveat.
 export const stopsSearch = (
   calibration: StationCalibration,
   standard: CalibrationStandard,
-): boolean =>
-  standard.refuses &&
-  calibrationStatusOf({
+): boolean => {
+  const { kind } = calibrationStatusOf({
     current: calibration,
     newest: calibration,
     measuring: null,
     standard,
-  }).kind !== 'tracks-live';
+  });
+
+  return standard.refuses && kind !== 'tracks-live' && kind !== 'borderline';
+};
 
 // A reading folded from replays, oldest first, onto the one kept: replays
 // that ended before readings were kept, or after the kept one was written.
@@ -190,13 +247,15 @@ export const calibrationFrom = (
   standard: CalibrationStandard,
   kept: StationCalibration | null = null,
 ): StationCalibration | null =>
-  measures.reduce<StationCalibration | null>(
-    (current, measure) =>
-      current
-        ? current.remeasured(measure, standard)
-        : StationCalibration.measured({ ...config, ...measure }),
-    kept,
-  );
+  measures.reduce<StationCalibration | null>((current, measure) => {
+    if (current) {
+      return current.remeasured(measure, standard);
+    }
+
+    return measure.grows
+      ? null
+      : StationCalibration.measured({ ...config, ...measure });
+  }, kept);
 
 // The live config's own A/A discordance, once its reading pairs enough tasks.
 export const measuredDiscordanceOf = (

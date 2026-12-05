@@ -81,6 +81,8 @@ interface SearchFacts {
   readonly spread: number | null;
   // The live config's A/A discordance from the station's calibration, once measured.
   readonly discordance: number | null;
+  // Set when the station is calibrated with a caveat.
+  readonly caveat?: string | null;
   readonly minGain: number;
 }
 
@@ -656,6 +658,7 @@ export const ConfigPullRequestBody = {
 
     return fitBody([
       `Spotlight searched for a better config of the \`${facts.stationKey}\` station on the \`${facts.lineKey}\` line and found \`${defused(facts.candidateName)}\`. ${forCanaryOf(facts) ?? pickedBecause(facts)} This changes the station as the candidate has it: ${[...new Set(facts.changes.map((each) => each.part))].map((each) => `\`${each}\``).join(', ')}.`,
+      ...(nonEmpty(facts.search.caveat) ? [facts.search.caveat] : []),
       ...[
         describeDrift(facts.drifted),
         describeOverfit(facts),

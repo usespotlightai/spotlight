@@ -848,6 +848,13 @@
       "when": 1796495022520,
       "tag": "20261205182342_dop_67_claim_effects",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796502563325,
+      "tag": "20261205202923_dop_49_calibration_growth",
+      "breakpoints": true
     }
   ]
 }

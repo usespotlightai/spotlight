@@ -559,6 +559,7 @@ export const replay = pgTable(
     pairwiseReferenceId: text('pairwise_reference_id'),
     searchId: text('search_id'),
     patternClaim: text('pattern_claim'),
+    growsReplayId: text('grows_replay_id'),
     state: replayState('state').notNull(),
     startedAt: timestamptz('started_at').notNull(),
     endedAt: timestamptz('ended_at'),

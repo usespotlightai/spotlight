@@ -43,6 +43,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     searchable: !reasons.some((each) => each.blocking),
     calibration: 'tracks-live',
     reasons,
+    caveat: null,
   },
   isPending: false,
   errorUpdateCount: 0,

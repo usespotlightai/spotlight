@@ -72,6 +72,7 @@ import {
   exists,
   gt,
   inArray,
+  isNotNull,
   isNull,
   or,
   type SQL,
@@ -323,6 +324,7 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
       : null,
     searchId: nonEmpty(row.searchId) ? SearchId.of(row.searchId) : null,
     patternClaim: nonEmpty(row.patternClaim) ? row.patternClaim : null,
+    grows: nonEmpty(row.growsReplayId) ? ReplayId.of(row.growsReplayId) : null,
     entries: entries
       .filter((each) => each.replayId === row.id)
       .sort((one, other) => one.position - other.position)
@@ -449,7 +451,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       and(
         eq(replay.setId, setId.value),
         eq(replay.liveCandidate, true),
-        isNull(replay.runSubset),
+        or(isNull(replay.runSubset), isNotNull(replay.growsReplayId)),
         gt(replay.endedAt, at),
       ),
     );
@@ -603,6 +605,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       pairwiseReferenceId: aggregate.pairwiseReferenceId?.value ?? null,
       searchId: aggregate.searchId?.value ?? null,
       patternClaim: aggregate.patternClaim,
+      growsReplayId: aggregate.grows?.value ?? null,
       state: aggregate.current,
       startedAt: aggregate.startedAt,
       endedAt: aggregate.endedAt,

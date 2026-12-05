@@ -3,6 +3,7 @@ import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
+import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
 import {
   catastropheBoundOf,
   controlSizingOf,
@@ -663,6 +664,29 @@ describe('ConfigPullRequestBody', () => {
     ).toContain(
       'between repeats of the same runs. Two replays of the live config on the same task disagreed on 11% of the tasks',
     );
+  });
+
+  it('says plainly, after what it found, that the station is calibrated with a caveat (DOP-49)', () => {
+    const caveat = calibratedWithCaveat({
+      kind: 'replay-borderline',
+      borderlines: [
+        { figure: 'success', count: 12, of: 18 },
+        { figure: 'discordance', count: 4, of: 18 },
+      ],
+      minSuccess: 0.7,
+      maxSentBackSuccess: 0.3,
+      maxDiscordance: 0.2,
+    });
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      search: { ...FACTS.search, caveat },
+    });
+
+    expect(caveat).toBe(
+      'Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%), and A/A discordance sits within sampling error of its bar (two replays of the same task disagreed on 4 of 18 tasks; Spotlight allows at most 20%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.',
+    );
+    expect(body.split('\n\n')[1]).toBe(caveat);
+    expect(ConfigPullRequestBody.of(FACTS)).not.toContain('caveat');
   });
 
   it('says how the search ran, and what else Spotlight found', () => {

@@ -5,12 +5,16 @@ import {
   replayFor,
 } from '@replays/domain/replays.fake-spec';
 import {
+  borderlinesOf,
   calibrationFiguresOf,
   calibrationShortfallsOf,
   figuresOf,
   calibrationOriginalsOf,
+  grownEntriesOf,
+  growthRunsOf,
   measuredBy,
   sidesReadOf,
+  wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
@@ -392,6 +396,149 @@ describe('calibrationShortfallsOf', () => {
         STANDARD,
       ),
     ).toEqual(['discordance']);
+  });
+});
+
+describe('borderlinesOf (DOP-49)', () => {
+  const reading = (
+    succeeded: number,
+    runs: number,
+    discordant: number,
+    paired: number,
+    sentBack = { runs: 0, succeeded: 0, tasks: 0 },
+  ) =>
+    figuresOf({
+      runs,
+      succeeded,
+      uncorrectedTasks: runs / 2,
+      pairedTasks: paired,
+      discordantTasks: discordant,
+      sentBackRuns: sentBack.runs,
+      sentBackSucceeded: sentBack.succeeded,
+      sentBackTasks: sentBack.tasks,
+    });
+
+  it('bounds a share by one standard error, Wilson’s way', () => {
+    const { low, high } = wilsonBoundsOf(12, 18);
+
+    expect(low).toBeCloseTo(0.5496, 3);
+    expect(high).toBeCloseTo(0.7661, 3);
+    expect(wilsonBoundsOf(4, 18).low).toBeCloseTo(0.1402, 3);
+    expect(wilsonBoundsOf(0, 18)).toMatchObject({ low: 0 });
+  });
+
+  it('reads tp-a’s 862f2c8b: success 12 of 18 and A/A 4 of 18 each miss their bar within sampling error, sent back 0 of 18 passes', () => {
+    expect(
+      borderlinesOf(
+        reading(12, 18, 4, 18, { runs: 18, succeeded: 0, tasks: 9 }),
+        STANDARD,
+      ),
+    ).toEqual([
+      { figure: 'success', count: 12, of: 18 },
+      { figure: 'discordance', count: 4, of: 18 },
+    ]);
+  });
+
+  it('leaves out a figure that misses its bar by more than its sampling error, and one that meets it', () => {
+    expect(borderlinesOf(reading(4, 16, 1, 14), STANDARD)).toEqual([]);
+    expect(borderlinesOf(reading(10, 20, 5, 10), STANDARD)).toEqual([]);
+    expect(borderlinesOf(reading(14, 20, 2, 10), STANDARD)).toEqual([]);
+  });
+
+  it('samples a side on its tasks, whose two repeats mostly end alike', () => {
+    expect(wilsonBoundsOf(12, 18, 9).high).toBeCloseTo(0.8, 2);
+    expect(
+      borderlinesOf(
+        reading(23, 30, 0, 19, { runs: 26, succeeded: 11, tasks: 9 }),
+        STANDARD,
+      ),
+    ).toEqual([{ figure: 'sent-back', count: 11, of: 26 }]);
+  });
+
+  it('reads the sent-back side by the same rule', () => {
+    expect(
+      borderlinesOf(
+        reading(20, 20, 0, 20, { runs: 20, succeeded: 7, tasks: 10 }),
+        STANDARD,
+      ),
+    ).toEqual([{ figure: 'sent-back', count: 7, of: 20 }]);
+    expect(
+      borderlinesOf(
+        reading(20, 20, 0, 20, { runs: 20, succeeded: 11, tasks: 10 }),
+        STANDARD,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('grownEntriesOf (DOP-49)', () => {
+  it('reads the entries of a reading and the replays that grew it as one, each verdict at its entry', () => {
+    const read = liveReplay(2, 2, []);
+    const grown = liveReplay(3, 2, []);
+    const verdictOf = (position: number) =>
+      JudgeVerdict.of({
+        reference: true,
+        claimResults: [position % 2 === 0],
+        claims: ['Does the task.'],
+        passThreshold: 1,
+        model: 'stub/judge',
+        reasons: [],
+        guidance: null,
+      });
+    const { entries, verdictAt } = grownEntriesOf(
+      [read, grown].map((replay) => ({
+        entries: replay.outcome().entries,
+        verdicts: new Map(
+          replay.entries.map((each) => [
+            each.position,
+            verdictOf(each.position),
+          ]),
+        ),
+      })),
+    );
+
+    expect(entries.map((each) => each.position)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    ]);
+    expect(verdictAt(5)?.claimResults).toEqual([false]);
+    expect(verdictAt(6)?.claimResults).toEqual([true]);
+    expect(verdictAt(10)).toBeNull();
+  });
+});
+
+describe('growthRunsOf (DOP-49)', () => {
+  const runs = ['a', 'b', 'c', 'd', 'e'].map((each) => RunId.of(each));
+  const sides = {
+    uncorrected: new Set(['a', 'b', 'c']),
+    sentBack: new Set(['d']),
+  };
+
+  it('takes the set’s first runs the reading did not read, on a side near its bar', () => {
+    const read = new Set(['a']);
+
+    expect(
+      growthRunsOf(runs, read, sides, [{ figure: 'success' }]).map(
+        (each) => each.value,
+      ),
+    ).toEqual(['b', 'c']);
+    expect(
+      growthRunsOf(runs, read, sides, [{ figure: 'sent-back' }]).map(
+        (each) => each.value,
+      ),
+    ).toEqual(['d']);
+    expect(
+      growthRunsOf(runs, read, sides, [{ figure: 'discordance' }]).map(
+        (each) => each.value,
+      ),
+    ).toEqual(['b', 'c', 'd']);
+  });
+
+  it('takes nothing once the reading read every such run', () => {
+    expect(
+      growthRunsOf(runs, new Set(['a', 'b', 'c', 'd']), sides, [
+        { figure: 'discordance' },
+      ]),
+    ).toEqual([]);
   });
 });
 

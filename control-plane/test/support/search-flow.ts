@@ -17,6 +17,7 @@ import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-conne
 import type { LineDefinitionStation } from '@lines/application/contracts/line-definition.contract';
 import type { INestApplication } from '@nestjs/common';
 import type { TestingModuleBuilder } from '@nestjs/testing';
+import type { Env } from '@platform/config/env.schema';
 import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -1077,6 +1078,7 @@ export const openSearchFlow = (
   overriding: (module: TestingModuleBuilder) => TestingModuleBuilder = (
     module,
   ) => module,
+  env: Partial<Env> = {},
 ): void => {
   beforeAll(async () => {
     github.files.clear();
@@ -1092,22 +1094,24 @@ export const openSearchFlow = (
     github.failing = null;
     github.commentFailing = null;
     heldSearchRuns.length = 0;
-    app = await openApp((module) =>
-      overriding(module)
-        .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
-        .useValue(archiveStore)
-        .overrideProvider(ATTACHMENT_STORE)
-        .useValue(attachmentStore)
-        .overrideProvider(CHANGE_JUDGE_SESSIONS)
-        .useValue(judge)
-        .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
-        .useValue(tiedPairJudge)
-        .overrideProvider(REPOSITORY_CONTENTS)
-        .useValue(repositoryContents)
-        .overrideProvider(PULL_REQUESTS)
-        .useValue(pullRequests)
-        .overrideProvider(WORKSPACE_CONNECTIONS)
-        .useValue(connectedToGitHub),
+    app = await openApp(
+      (module) =>
+        overriding(module)
+          .overrideProvider(WORKING_COPY_ARCHIVE_STORE)
+          .useValue(archiveStore)
+          .overrideProvider(ATTACHMENT_STORE)
+          .useValue(attachmentStore)
+          .overrideProvider(CHANGE_JUDGE_SESSIONS)
+          .useValue(judge)
+          .overrideProvider(SIDE_BY_SIDE_JUDGE_SESSIONS)
+          .useValue(tiedPairJudge)
+          .overrideProvider(REPOSITORY_CONTENTS)
+          .useValue(repositoryContents)
+          .overrideProvider(PULL_REQUESTS)
+          .useValue(pullRequests)
+          .overrideProvider(WORKSPACE_CONNECTIONS)
+          .useValue(connectedToGitHub),
+      { env },
     );
     db = app.get(DRIZZLE);
     team = await createTeam(
