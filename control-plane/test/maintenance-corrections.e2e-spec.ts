@@ -383,6 +383,29 @@ const grouped = async (...tasks: readonly TaskId[]): Promise<void> => {
   }
 };
 
+// Waits out the background worker, which shares the single grouping slot with these passes.
+const groupedAll = async (...tasks: readonly TaskId[]): Promise<void> => {
+  await grouped(...tasks);
+  await eventually(async () => {
+    await grouping.processDue();
+    await grouping.idle();
+    const pending = await db
+      .select()
+      .from(schema.taskGrouping)
+      .where(
+        and(
+          inArray(
+            schema.taskGrouping.taskId,
+            tasks.map((each) => each.value),
+          ),
+          eq(schema.taskGrouping.pending, true),
+        ),
+      );
+
+    return pending.length === 0;
+  });
+};
+
 const spendOfTeam = async () => {
   const spend = firstOf(
     await db
@@ -1297,7 +1320,7 @@ describe('maintenance from corrections', () => {
       ),
     ).toEqual([implementation, implementation]);
 
-    await grouped(first, second);
+    await groupedAll(first, second);
     classifiedAs = 'missing-null-check';
     classifiedType = 'codebase';
     classifiedConcerns = 'change';
@@ -1481,6 +1504,55 @@ describe('maintenance from corrections', () => {
         ],
       },
     ]);
+  });
+
+  it('folds the patterns that the same words were sorted into on different tasks, and keeps other words apart (DOP-53)', async () => {
+    const patterns = app.get<PatternRepository>(PATTERNS);
+    const line = LineId.of(lineId);
+    const ask =
+      'This needs a test that fails without the change. Tests should come with the change itself.';
+    const keys = [
+      'change-without-test',
+      'missing-test-with-change',
+      'tests-left-out-of-change',
+    ];
+    const tasks = keys.map(() => correctedTask());
+    const other = correctedTask();
+
+    try {
+      classifiedType = 'station';
+      for (const [index, key] of keys.entries()) {
+        classifiedAs = key;
+        await said(tasks[index], 1, team.owner.value, ask);
+        await groupedAll(tasks[index]);
+      }
+      classifiedAs = 'docs-not-updated-with-change';
+      await said(
+        other,
+        1,
+        team.owner.value,
+        'The README still describes the old endpoint, update it with the change.',
+      );
+      await groupedAll(other);
+    } finally {
+      classifiedAs = 'missing-null-check';
+      classifiedType = 'codebase';
+    }
+
+    const kept = await patterns.withKey(line, 'corrections', keys[0]);
+    expect(kept?.tally).toEqual({ seen: 3, tasks: 3 });
+    expect(kept?.state).toBe('surfaced');
+    expect(await patterns.withKey(line, 'corrections', keys[1])).toBeNull();
+    expect(await patterns.withKey(line, 'corrections', keys[2])).toBeNull();
+    expect(
+      (
+        await patterns.withKey(
+          line,
+          'corrections',
+          'docs-not-updated-with-change',
+        )
+      )?.tally,
+    ).toEqual({ seen: 1, tasks: 1 });
   });
 
   it('reserves each grouping session before it orders it and stops at the monthly cap', async () => {
