@@ -816,6 +816,75 @@ describe('StationChangeTests', () => {
     ).toEqual(full.requests?.counted);
   });
 
+  describe('a pattern too rare to gate on new tasks in time (DOP-59)', () => {
+    const rareAsk = {
+      mode: 'search' as const,
+      name: 'pattern-rare',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: '{"mode":"failing-tool-call","failure":"f"}',
+        shows: 'The run calls bash, and the call fails',
+        gate: 'yes',
+        tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+        runs: [],
+        recent: { tasks: 7, days: 30 },
+      }),
+    };
+
+    it('starts a replay search whose seed classes the pattern first, gating on no new tasks', async () => {
+      unchanged();
+
+      expect(await asked(rareAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim).toMatchObject({ proof: 'replay', quiet: true });
+      expect(search.gate).toBeNull();
+      expect(search.spendPool).toBe('search');
+    });
+
+    it('proposes a change for a canary, as before, when no replay search could start for the day’s requests', async () => {
+      unchanged();
+
+      const schedule = memory.schedules.get(STATION.stationId.value);
+
+      await memory.scheduleRepository.save(
+        present(schedule)
+          .requested(joinOf('a'))
+          .requested(joinOf('b'))
+          .requested(joinOf('c')),
+      );
+
+      expect(await asked(rareAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.provesOnCanary).toBe(true);
+      expect(search.aim?.reproduction).toBeNull();
+      expect(search.spendPool).toBe('canary');
+    });
+
+    it('proposes a change for a canary when the set could not take in any of the pattern’s tasks', async () => {
+      unchanged();
+
+      expect(
+        await asked({
+          ...rareAsk,
+          pattern: PatternAim.of({
+            code: 'code',
+            shows: 'Agents polish out of order',
+            gate: 'yes',
+            tasks: [TaskId.of('task_unreplayed')],
+            runs: [],
+            recent: { tasks: 7, days: 30 },
+          }),
+        }),
+      ).toMatchObject({ outcome: 'started' });
+      expect(searches()[0]?.aim?.provesOnCanary).toBe(true);
+    });
+  });
+
   describe('a pattern whose tasks the replay set does not hold (DOP-46)', () => {
     const patternAsk = {
       mode: 'search' as const,

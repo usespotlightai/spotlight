@@ -46,3 +46,18 @@ export const patternUnmeasured = (aim: PatternAim): string =>
   ]
     .filter((each) => each !== null)
     .join(' ');
+
+// Sent on to a canary by its own seed at a quiet station: what the seed showed, and why replay could not prove a fix there.
+export const seededForCanary = (aim: PatternAim): string | null => {
+  if (!aim.provesOnCanary || aim.reproduction === null) {
+    return null;
+  }
+
+  const why = aim.rateCause
+    ? RATE_CAUSES[aim.rateCause]
+    : aim.failureKind === 'unmeasured'
+      ? null
+      : 'Too few of the tasks it held out could decide whether a change cuts it.';
+
+  return [reproductionText(aim), why].filter((each) => each !== null).join(' ');
+};

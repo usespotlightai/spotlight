@@ -47,7 +47,7 @@ export type PatternRateCause = 'rare' | 'unbound';
 const MOSTLY_ALPHA = 0.05;
 
 // Repeats of one task are alike, so a station-wide pattern shows on at least this many tasks on each side.
-const LEAST_WIDE_TASKS = 2;
+export const LEAST_WIDE_TASKS = 2;
 
 const rateOf = (shown: number, scored: number): number =>
   scored === 0 ? 0 : shown / scored;
@@ -79,6 +79,8 @@ export class PatternAim {
     readonly countsToolErrors: boolean,
     // A judge marks this claim twice on each of the search's replayed runs: a run shows the pattern where both marks fail it, and tells nothing where they disagree.
     readonly claim: string | null,
+    // Too few new tasks would come in time to gate a fix: its seed tells whether the tasks it holds out can, before a canary must.
+    readonly quiet: boolean,
   ) {}
 
   static of(input: {
@@ -93,6 +95,7 @@ export class PatternAim {
     recent?: PatternRecent | null;
     countsToolErrors?: boolean;
     claim?: string | null;
+    quiet?: boolean;
   }): PatternAim {
     const proof = input.proof ?? 'replay';
     const recent = input.recent ?? null;
@@ -123,9 +126,9 @@ export class PatternAim {
         'aims at a pattern only with its signal, what it shows, and any claim as a judge can mark it',
       );
     }
-    if (proof === 'canary' && input.reproduction) {
+    if (proof === 'canary' && input.reproduction && input.quiet !== true) {
       throw new InvalidSearchError(
-        'replays no pattern task when it proposes a change for a canary',
+        'replays no pattern task when it proposes a change for a canary, unless its seed found replay cannot prove its fix',
       );
     }
     if (proof === 'replay' && input.gate === 'no') {
@@ -178,7 +181,30 @@ export class PatternAim {
       recent && { ...recent },
       input.countsToolErrors ?? false,
       input.claim ?? null,
+      input.quiet ?? false,
     );
+  }
+
+  private with(changes: {
+    reproduction?: PatternReproduction | null;
+    proof?: PatternProof;
+    quiet?: boolean;
+  }): PatternAim {
+    return PatternAim.of({
+      code: this.code,
+      shows: this.shows,
+      gate: this.gate,
+      tasks: this.tasks,
+      runs: this.runs,
+      reproduction: this.reproduction,
+      proof: this.proof,
+      unusedSkills: this.unusedSkills,
+      recent: this.recent,
+      countsToolErrors: this.countsToolErrors,
+      claim: this.claim,
+      quiet: this.quiet,
+      ...changes,
+    });
   }
 
   get provesOnCanary(): boolean {
@@ -204,35 +230,22 @@ export class PatternAim {
   }
 
   reproducedAs(reproduction: PatternReproduction): PatternAim {
-    return PatternAim.of({
-      code: this.code,
-      shows: this.shows,
-      gate: this.gate,
-      tasks: this.tasks,
-      runs: this.runs,
-      reproduction,
-      proof: this.proof,
-      unusedSkills: this.unusedSkills,
-      recent: this.recent,
-      countsToolErrors: this.countsToolErrors,
-      claim: this.claim,
-    });
+    return this.with({ reproduction });
   }
 
-  // Replay could show it, but too few new tasks would come in time to gate a fix: a canary proves it instead.
+  // Replay could show it, but neither new tasks nor, at a quiet station, the tasks its seed held out could gate a fix: a canary proves it instead.
   forCanary(): PatternAim {
-    return PatternAim.of({
-      code: this.code,
-      shows: this.shows,
-      gate: this.gate,
-      tasks: this.tasks,
-      runs: this.runs,
-      proof: 'canary',
-      unusedSkills: this.unusedSkills,
-      recent: this.recent,
-      countsToolErrors: this.countsToolErrors,
-      claim: this.claim,
-    });
+    return this.with({ proof: 'canary' });
+  }
+
+  // Too few new tasks would come in time to gate a fix: its seed first tells whether its held-out tasks can.
+  atQuietStation(): PatternAim {
+    return this.with({ quiet: true });
+  }
+
+  // Its seed replays the pattern's tasks: it set out to prove its fix by replay, though its seed may since have found only a canary can.
+  get replaysPatternTasks(): boolean {
+    return !this.provesOnCanary || this.reproduction !== null;
   }
 
   // The new tasks it would show on within the wait, at the rate it came before.

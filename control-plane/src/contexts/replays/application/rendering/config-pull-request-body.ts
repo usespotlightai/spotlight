@@ -138,6 +138,8 @@ export interface ConfigPullRequestFacts {
   readonly forCanary: {
     readonly shows: string;
     readonly route: CanaryRoute;
+    // What the seed showed, when it replayed the pattern's tasks at a quiet station before sending it on to a canary.
+    readonly seeded?: string | null;
   } | null;
   // The claim a judge marked on the replays, when the pattern is one of corrections.
   readonly judgedClaim?: string | null;
@@ -164,8 +166,10 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
     return null;
   }
 
-  const { shows, route } = facts.forCanary;
-  const pattern = `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}), ${UNPROVABLE}`;
+  const { shows, route, seeded } = facts.forCanary;
+  const pattern = nonEmpty(seeded)
+    ? `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}) at this station's volume. ${seeded} Too few new tasks come here in time to gate a fix on either, so it bounded how much success the change could lose on the station's other tasks.`
+    : `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}), ${UNPROVABLE}`;
 
   switch (route.kind) {
     case 'canary':

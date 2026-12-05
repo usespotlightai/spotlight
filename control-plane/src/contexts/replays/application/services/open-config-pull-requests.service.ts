@@ -11,6 +11,7 @@ import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
+import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
@@ -326,7 +327,11 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         ...facts,
         forCanary:
           search.aim && canaryRoute
-            ? { shows: search.aim.shows, route: canaryRoute }
+            ? {
+                shows: search.aim.shows,
+                route: canaryRoute,
+                seeded: seededForCanary(search.aim),
+              }
             : null,
         judgedClaim: search.aim?.judgedClaim ?? null,
       }),

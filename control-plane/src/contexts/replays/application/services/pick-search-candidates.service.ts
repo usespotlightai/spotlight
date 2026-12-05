@@ -20,6 +20,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
   gateDecides,
+  gatesOnNewTasks,
   provenAimOf,
 } from '@replays/domain/services/pattern-gate';
 import {
@@ -107,10 +108,11 @@ export class PickSearchCandidates implements PendingJobsPort {
   }
 
   async reconsiderNow(): Promise<void> {
-    // A station-wide pattern gates on its held-out tasks by design, not from before gate (a) waited for new ones.
+    // A station-wide pattern, or one at a quiet station, gates on its held-out tasks by design, not from before gate (a) waited for new ones.
     const undecided = (await this.searches.unprovenDeclines()).filter(
       (each) =>
         each.aim?.failureKind !== 'station-wide' &&
+        each.aim?.quiet !== true &&
         (each.pick?.proofs ?? []).some(
           (proof) =>
             proof.pattern !== null &&
@@ -258,7 +260,7 @@ export class PickSearchCandidates implements PendingJobsPort {
       // Gate (a) could not be decided: the candidates wait for new tasks to gate them on, or, for a pattern too rare to wait for, the best goes to a canary.
       const waits =
         search.aim !== null &&
-        !provenAimOf(search.aim, gateTerms).provesOnCanary;
+        gatesOnNewTasks(provenAimOf(search.aim, gateTerms));
 
       if (best && waits) {
         await this.searches.save(

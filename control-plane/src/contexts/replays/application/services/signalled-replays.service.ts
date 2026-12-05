@@ -1,8 +1,8 @@
 import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import {
+  heldOutGateOf,
   patternGateOf,
-  stationWideGateOf,
 } from '@replays/domain/services/pattern-gate';
 import {
   type PatternDrop,
@@ -128,8 +128,9 @@ export class SignalledReplays {
    * For a pattern search's pick: how far each candidate's searched replay cut
    * the pattern (the screen), and gate (a) on its replay of the new gate tasks
    * when the search gated on them, else on its held-out replay: of every
-   * held-out task for a station-wide pattern. Null when the
-   * runs could not be scored now.
+   * held-out task for a station-wide pattern, of its own held-out tasks for a
+   * task-bound one at a quiet station. Null when the runs could not be scored
+   * now.
    */
   async gatesOf(
     search: Search,
@@ -168,7 +169,7 @@ export class SignalledReplays {
           seed: gateSeed,
           bar: onNewTasks.bar,
         }
-      : stationWideGateOf({
+      : heldOutGateOf({
           aim,
           heldOut: search.split.heldOut.map((each) => each.taskId),
           seed,

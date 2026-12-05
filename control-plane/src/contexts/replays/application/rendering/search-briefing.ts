@@ -43,6 +43,9 @@ interface PatternEvidence {
 
 const CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay can show, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight replays it only on the station's other tasks, to bound how much success it could cost there; a change that loses badly there is out.`;
 
+// A quiet station's seed replayed the pattern's tasks, then found no replay here can prove a fix.
+const SEEDED_CANARY_AIM = `## What counts as better\n\nThis search was asked to fix one pattern of the station that no replay here can prove a fix for, so a canary on the station's live tasks proves the fix, not these replays. Propose the one change that removes the pattern's cause. Spotlight bounds how much success it could cost on the station's other tasks; a change that loses badly there is out.`;
+
 const AIMS: Readonly<Record<SearchObjective, string>> = {
   success: `## What counts as better\n\nA candidate is better when it succeeds on more tasks. Where two succeed as often, the cheaper one per run is better.`,
   pattern: `## What counts as better\n\nThis search was asked to fix one pattern of the station, and compares candidates on it. Spotlight scores every replay run on whether it shows the pattern. A candidate is better when its replays show the pattern on fewer of the pattern's tasks than the live config's replays did: at least 2 tasks fewer, or at most half as many. Success on the station's tasks only guards: a candidate that succeeds clearly less often than the live config is out, however much less it shows the pattern.`,
@@ -139,7 +142,11 @@ export const SearchBriefing = {
     return [
       '# Searching for a better station',
       `You are iteration ${facts.iteration} of ${facts.iterations} of a search for a better config of the ${facts.stationName} station (\`${key}\`) on the \`${line}\` line. Spotlight replays each candidate you propose on the station's own past tasks and scores it with the station's own checks and judge. Work from what those replays actually did, not from guesses.`,
-      facts.pattern?.provesOnCanary ? CANARY_AIM : AIMS[facts.objective],
+      facts.pattern?.provesOnCanary
+        ? facts.pattern.reproduction !== null
+          ? SEEDED_CANARY_AIM
+          : CANARY_AIM
+        : AIMS[facts.objective],
       ...patternOf(facts.pattern),
       ...askedOf(facts.asks),
       ...lessonsOf(facts.lessons),

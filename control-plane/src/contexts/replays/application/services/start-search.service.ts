@@ -181,7 +181,7 @@ export class StartSearch {
         hash: (text) => this.hash.sha256(text),
         searchedBefore: schedule.searchedTasks,
         excluding: [
-          ...gatedTasksOf(beginning.aim),
+          ...gatedTasksOf(beginning.aim, set.entries),
           ...(beginning.aim
             ? spentGateTasksOf(
                 await this.searches.ofStation(set.station.stationId),
