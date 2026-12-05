@@ -149,7 +149,12 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 	}
 
 	secrets, err := opts.sandboxEnv(ctx, run)
-	s.runVariables = slices.Sorted(maps.Keys(secrets.values))
+	setupEnv := maps.Clone(opts.ProxyEnv)
+	if setupEnv == nil {
+		setupEnv = map[string]string{}
+	}
+	maps.Copy(setupEnv, secrets.values)
+	s.runVariables = runVariables(setupEnv, os.Getenv)
 	if RunLost(err) {
 		log.Info("the run is no longer leased by this runner, so it does not start", "error", err)
 		return errors.Join(err, lifecycle.advance(LostLease(err)))

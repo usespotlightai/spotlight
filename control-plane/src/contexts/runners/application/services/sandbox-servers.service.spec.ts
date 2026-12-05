@@ -382,7 +382,7 @@ describe('SandboxServers', () => {
     expect(closed.kept.add).not.toHaveBeenCalled();
   });
 
-  it('keeps nothing for a sandbox that retires, and forgets what it kept when the sandbox started to retire meanwhile', async () => {
+  it('keeps nothing for a sandbox that retires, and forgets what it kept when the sandbox retired or drained meanwhile', async () => {
     const retiring = setUp({ retiring: [true] });
     expect(
       await retiring.servers.keep('sandbox_1', 'token', [
@@ -397,5 +397,26 @@ describe('SandboxServers', () => {
     ]);
     expect(meanwhile.kept.save).toHaveBeenCalled();
     expect(meanwhile.kept.remove).toHaveBeenCalled();
+
+    const drained = setUp({ kept: [keptOf(VITE)] });
+    drained.sandboxes.find
+      .mockResolvedValueOnce(
+        partial<Sandbox>({
+          isOpen: true,
+          isRetiring: false,
+          keepsServers: true,
+        }),
+      )
+      .mockResolvedValueOnce(
+        partial<Sandbox>({
+          isOpen: false,
+          isRetiring: false,
+          keepsServers: false,
+        }),
+      );
+    await drained.servers.keep('sandbox_1', 'token', [
+      { ...PREVIEW, label: null },
+    ]);
+    expect(drained.kept.remove).toHaveBeenCalled();
   });
 });

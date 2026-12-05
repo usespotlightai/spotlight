@@ -177,7 +177,7 @@ export class SandboxServers implements SandboxServersPort {
       }
     });
 
-    if ((await this.sandboxes.find(id))?.isRetiring) {
+    if (!(await this.sandboxes.find(id))?.keepsServers) {
       await this.forgetKept(sandbox.workspaceId, sandbox.key);
     }
 
