@@ -34,6 +34,9 @@ export class RecordReplayVerdict {
         return this.changing(run, (replay, now) =>
           replay.recordClaimMark(run, claimMarkOf(attempt), verdict, now),
         );
+      // A judge proposal's marks, which JudgeProposals records.
+      case 5:
+        return Promise.resolve();
     }
   }
 
@@ -57,6 +60,8 @@ export class RecordReplayVerdict {
             now,
           ),
         );
+      case 5:
+        return Promise.resolve();
     }
   }
 

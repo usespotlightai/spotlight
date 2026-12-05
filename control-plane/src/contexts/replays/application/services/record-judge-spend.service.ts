@@ -1,10 +1,16 @@
 import type { ChangeJudgePort } from '@replays/application/ports/change-judge.port';
 import type { PairJudgePort } from '@replays/application/ports/pair-judge.port';
 import type { SettledSession } from '@replays/application/ports/session-outcomes';
+import type {
+  JudgeProposalRepository,
+  JudgeProposalSpendRepository,
+} from '@replays/domain/repositories/judge-proposal.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
+import { PROPOSAL_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export interface JudgeSessionSpent extends SettledSession {
@@ -12,7 +18,7 @@ export interface JudgeSessionSpent extends SettledSession {
   readonly currency: string;
 }
 
-// Counts what judging a search's replay runs cost against the search, so that its line's month sees it.
+// Counts what judging a search's replay runs cost against the search, and what marking a judge proposal's claims cost against the proposal, so that its line's month sees it.
 export class RecordJudgeSpend {
   constructor(
     private readonly changeJudge: ChangeJudgePort,
@@ -20,12 +26,19 @@ export class RecordJudgeSpend {
     private readonly replays: ReplayRepository,
     private readonly spends: SearchJudgeSpendRepository,
     private readonly clock: ClockPort,
+    private readonly proposals: JudgeProposalRepository,
+    private readonly proposalSpends: JudgeProposalSpendRepository,
   ) {}
 
   async spent(session: JudgeSessionSpent): Promise<void> {
-    const run =
-      this.changeJudge.roundOf(session)?.runId ??
-      this.pairJudge.roundOf(session)?.runId;
+    const round = this.changeJudge.roundOf(session);
+
+    if (round?.judging === PROPOSAL_ATTEMPT) {
+      await this.proposalSpent(session, round.runId);
+      return;
+    }
+
+    const run = round?.runId ?? this.pairJudge.roundOf(session)?.runId;
     const replay = run && (await this.replays.ranAs(run));
     const searchId = replay?.searchId;
 
@@ -38,6 +51,26 @@ export class RecordJudgeSpend {
       purpose: session.purpose,
       key: session.key,
       searchId,
+      spent: Money.of(session.amount, session.currency),
+      at: this.clock.now(),
+    });
+  }
+
+  private async proposalSpent(
+    session: JudgeSessionSpent,
+    run: RunId,
+  ): Promise<void> {
+    const proposal = await this.proposals.marking(run);
+
+    if (!proposal) {
+      return;
+    }
+
+    await this.proposalSpends.record({
+      workspaceId: WorkspaceId.of(session.workspaceId),
+      purpose: session.purpose,
+      key: session.key,
+      proposalId: proposal.id,
       spent: Money.of(session.amount, session.currency),
       at: this.clock.now(),
     });

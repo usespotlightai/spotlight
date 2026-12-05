@@ -12,6 +12,7 @@ import type { DispatchSearchIteration } from '@replays/application/services/disp
 import type { FollowConfigPullRequests } from '@replays/application/services/follow-config-pull-requests.service';
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
+import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
 import type { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import type { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import type { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
@@ -76,6 +77,7 @@ import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays
 import type { SideBySideJudged } from '@replays/domain/events/side-by-side-judged.event';
 import type { SideBySideJudgingFailed } from '@replays/domain/events/side-by-side-judging-failed.event';
 import type { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
+import { PROPOSAL_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
 import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import {
@@ -199,6 +201,7 @@ export interface ReplaysReactions {
   readonly wakingChangeJudgings: WorkChangeJudgings;
   readonly wakingSideBySideJudgings: WorkSideBySideJudgings;
   readonly judgeSpend: RecordJudgeSpend;
+  readonly proposingJudgeClaims: JudgeProposals;
 }
 
 const requestedAReplay = (event: {
@@ -311,6 +314,22 @@ export const replaysSubscribers = (
     ['change-judging.judged'],
     (event) =>
       reactions.judging.changeJudged(event.attempt, event.runId, event.verdict),
+  ),
+  subscribing<ChangeJudged>(
+    'replays.record-judge-proposal-mark',
+    ['change-judging.judged'],
+    (event) =>
+      event.attempt === PROPOSAL_ATTEMPT
+        ? reactions.proposingJudgeClaims.marked(event.runId, event.verdict)
+        : Promise.resolve(),
+  ),
+  subscribing<ChangeJudgingFailed>(
+    'replays.record-judge-proposal-mark-failure',
+    ['change-judging.failed'],
+    (event) =>
+      event.attempt === PROPOSAL_ATTEMPT
+        ? reactions.proposingJudgeClaims.marked(event.runId, null)
+        : Promise.resolve(),
   ),
   subscribing<ChangeJudgingFailed>(
     'replays.record-replay-run-unjudged',
@@ -516,6 +535,12 @@ export const replaysSubscribers = (
     'replays.record-replay-calibration',
     ['replay.ended'],
     (event) => reactions.calibrating.replayEnded(event),
+  ),
+  subscribing<ReplayEnded>(
+    'replays.propose-judge-claims',
+    ['replay.ended'],
+    (event) => reactions.proposingJudgeClaims.replayEnded(event),
+    { callsOut: true },
   ),
   subscribing<ReplaySpendChanged>(
     'replays.record-search-replay-spend',
@@ -769,6 +794,12 @@ export const replaysSubscribers = (
     ['replay-set.deleted'],
     (event) => reactions.deletingChecks.ofSet(event.setId),
     { callsOut: true },
+  ),
+  subscribing<TeamDeletedIntegrationEvent>(
+    'replays.delete-judge-proposals-of-deleted-team',
+    [TEAM_DELETED],
+    (event) =>
+      reactions.proposingJudgeClaims.ofTeamDeleted(TeamId.of(event.teamId)),
   ),
   subscribing<TeamDeletedIntegrationEvent>(
     'replays.delete-config-pull-requests-of-deleted-team',

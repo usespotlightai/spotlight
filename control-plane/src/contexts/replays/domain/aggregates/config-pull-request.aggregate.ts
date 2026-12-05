@@ -17,7 +17,7 @@ import {
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
-import type { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import type { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPath } from '@replays/domain/value-objects/config-path.vo';
 import { ConfigPullRequestDetail } from '@replays/domain/value-objects/config-pull-request-detail.vo';
@@ -28,6 +28,7 @@ import {
   type ConfigPullRequestState,
   OPEN_CONFIG_PULL_REQUEST_STATES,
 } from '@replays/domain/value-objects/config-pull-request-state';
+import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
@@ -171,10 +172,20 @@ const onHostOf = (
   checkedAt: stage.checkedAt,
 });
 
+// A search's pick, or the claims a judge proposal would give the station's judge.
+export type ConfigPullRequestOrigin =
+  | {
+      readonly kind: 'search';
+      readonly searchId: SearchId;
+      readonly candidateId: CandidateId;
+    }
+  | { readonly kind: 'judge'; readonly proposalId: JudgeProposalId };
+
+const JUDGE_CLAIMS = 'judge-claims';
+
 interface State {
   readonly id: ConfigPullRequestId;
-  readonly searchId: SearchId;
-  readonly candidateId: CandidateId;
+  readonly origin: ConfigPullRequestOrigin;
   readonly station: ReplayedStation;
   readonly stationKey: string;
   readonly candidateName: CandidateName;
@@ -226,8 +237,11 @@ export class ConfigPullRequest extends EventRecorder {
   }): ConfigPullRequest {
     const picked = new ConfigPullRequest({
       id: input.id,
-      searchId: input.searchId,
-      candidateId: input.candidateId,
+      origin: {
+        kind: 'search',
+        searchId: input.searchId,
+        candidateId: input.candidateId,
+      },
       station: input.station,
       stationKey: input.stationKey,
       candidateName: input.candidateName,
@@ -249,6 +263,45 @@ export class ConfigPullRequest extends EventRecorder {
     }
 
     return picked;
+  }
+
+  // The claims a judge proposal would give the station's judge, which a person decides on.
+  static proposeJudge(input: {
+    id: ConfigPullRequestId;
+    proposalId: JudgeProposalId;
+    station: ReplayedStation;
+    stationKey: string;
+    lineKey: string;
+    source: ConfigSourceOf | null;
+    at: Date;
+    by: ChangeActor;
+  }): ConfigPullRequest {
+    const proposed = new ConfigPullRequest({
+      id: input.id,
+      origin: { kind: 'judge', proposalId: input.proposalId },
+      station: input.station,
+      stationKey: input.stationKey,
+      candidateName: CandidateName.rehydrate(JUDGE_CLAIMS),
+      branch: BranchName.of(
+        `spotlight/${JUDGE_CLAIMS}-${input.proposalId.value.slice(0, SEARCH_PREFIX)}`,
+      ),
+      stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
+      retries: 0,
+      lastCommit: null,
+      canaryRoute: null,
+      createdAt: input.at,
+      updatedAt: input.at,
+      version: 0,
+    });
+    const { stage } = proposed.state;
+
+    proposed.record(proposed.wanted(input.by));
+
+    if (stage.kind === 'failed') {
+      proposed.record(proposed.failureOf(stage.reason));
+    }
+
+    return proposed;
   }
 
   static rehydrate(state: State): ConfigPullRequest {
@@ -278,12 +331,27 @@ export class ConfigPullRequest extends EventRecorder {
     return this.state.id;
   }
 
-  get searchId(): SearchId {
-    return this.state.searchId;
+  get origin(): ConfigPullRequestOrigin {
+    return this.state.origin;
   }
 
-  get candidateId(): CandidateId {
-    return this.state.candidateId;
+  // Null for a judge proposal's pull request.
+  get searchId(): SearchId | null {
+    const { origin } = this.state;
+
+    return origin.kind === 'search' ? origin.searchId : null;
+  }
+
+  get candidateId(): CandidateId | null {
+    const { origin } = this.state;
+
+    return origin.kind === 'search' ? origin.candidateId : null;
+  }
+
+  get judgeProposalId(): JudgeProposalId | null {
+    const { origin } = this.state;
+
+    return origin.kind === 'judge' ? origin.proposalId : null;
   }
 
   get station(): ReplayedStation {
@@ -926,11 +994,19 @@ export class ConfigPullRequest extends EventRecorder {
       id: this.state.id.value,
       key: this.state.branch,
     };
-    const detail = ConfigPullRequestDetail.of({
-      searchId: this.state.searchId.value,
-      candidateId: this.state.candidateId.value,
-      candidate: this.state.candidateName.value,
-    });
+    const { origin } = this.state;
+    const detail = ConfigPullRequestDetail.of(
+      origin.kind === 'search'
+        ? {
+            searchId: origin.searchId.value,
+            candidateId: origin.candidateId.value,
+            candidate: this.state.candidateName.value,
+          }
+        : {
+            judgeProposalId: origin.proposalId.value,
+            candidate: this.state.candidateName.value,
+          },
+    );
 
     return new ConfigPullRequestRequested(
       this.state.id,

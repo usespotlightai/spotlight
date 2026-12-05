@@ -1,5 +1,9 @@
 import type { LiveSpendPort } from '@replays/application/ports/live-spend.port';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
+import type {
+  JudgeProposalRepository,
+  JudgeProposalSpendRepository,
+} from '@replays/domain/repositories/judge-proposal.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -31,6 +35,8 @@ export class SearchMonths {
     private readonly judged: SearchJudgeSpendRepository,
     private readonly canaries: CanaryRepository,
     private readonly liveSpend: LiveSpendPort,
+    private readonly proposals: JudgeProposalRepository,
+    private readonly proposalSpends: JudgeProposalSpendRepository,
   ) {}
 
   async of(
@@ -73,6 +79,10 @@ export class SearchMonths {
   ): Promise<MonthSpending> {
     const month = monthStartOf(at);
     const searches = await this.searches.ofLineStartedSince(lineId, month);
+    const proposals = await this.proposals.ofLineStartedSince(lineId, month);
+    const proposalSpends = await this.proposalSpends.ofProposals(
+      proposals.map((each) => each.id),
+    );
 
     return monthSpendingOf({
       searches,
@@ -80,6 +90,20 @@ export class SearchMonths {
         searches.map((each) => each.id),
       ),
       canaries: await this.canaries.ofLineStartedSince(lineId, month),
+      proposals: proposals.map((each) => ({
+        proving: each.isProving,
+        estimate: each.estimate,
+        spent: proposalSpends
+          .filter(
+            (spend) =>
+              spend.proposalId.equals(each.id) &&
+              spend.spent.currency === each.estimate.currency,
+          )
+          .reduce(
+            (sum, spend) => sum.plus(spend.spent),
+            Money.none(each.estimate.currency),
+          ),
+      })),
       currency,
     });
   }

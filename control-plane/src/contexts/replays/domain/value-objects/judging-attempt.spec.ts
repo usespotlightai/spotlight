@@ -5,9 +5,10 @@ import {
 import { describe, expect, it } from 'vitest';
 
 describe('judging attempts', () => {
-  it('knows the run’s judging, its calibration and the two marks of a pattern claim, in order', () => {
-    expect([0, 1, 2, 3, 4, 5].map(isJudgingAttempt)).toEqual([
+  it('knows the run’s judging, its calibration, the two marks of a pattern claim and a judge proposal’s marks, in order', () => {
+    expect([0, 1, 2, 3, 4, 5, 6].map(isJudgingAttempt)).toEqual([
       false,
+      true,
       true,
       true,
       true,

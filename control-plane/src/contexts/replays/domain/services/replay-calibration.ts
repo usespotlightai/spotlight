@@ -176,7 +176,7 @@ export const calibrationOutcomesOf = (
 // A replay cannot see a correction, so it should succeed on an `uncorrected`
 // original and fail on a `sentBack` one. Discordance counts every first run.
 const scoredAmong = (
-  replay: ReplayOutcome,
+  replay: Pick<ReplayOutcome, 'entries'>,
   originals: ReadonlySet<string>,
 ): readonly EntryOutcome[] =>
   replay.entries.filter(
@@ -216,7 +216,7 @@ const missedClaimsOf = (
 };
 
 export const calibrationFiguresOf = (
-  replay: ReplayOutcome,
+  replay: Pick<ReplayOutcome, 'entries'>,
   { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null = () => null,
 ): CalibrationFigures => {

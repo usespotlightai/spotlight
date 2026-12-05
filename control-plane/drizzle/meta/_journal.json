@@ -827,6 +827,13 @@
       "when": 1796470094631,
       "tag": "20261205112814_dop_61_two_way_calibration",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1796484377738,
+      "tag": "20261205152617_dop_65_judge_proposals",
+      "breakpoints": true
     }
   ]
 }

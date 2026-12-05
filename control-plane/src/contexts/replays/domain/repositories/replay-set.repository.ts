@@ -17,6 +17,8 @@ export interface ReplaySetRepository {
 
   atLiveStationsRefreshedBefore(at: Date): Promise<readonly ReplaySet[]>;
 
+  atLiveStations(): Promise<readonly ReplaySet[]>;
+
   add(set: ReplaySet): Promise<void>;
 
   save(set: ReplaySet): Promise<void>;

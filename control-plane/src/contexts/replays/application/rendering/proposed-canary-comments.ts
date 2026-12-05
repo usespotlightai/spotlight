@@ -14,6 +14,8 @@ const WHY: Readonly<Record<CanaryRefusal['reason'], string>> = {
   undecidable: 'no canary could decide at this station’s volume',
   'longer-than-window': 'the canary asked for is longer than the line’s window',
   'variant-refused': 'the station refused the canary’s variant',
+  'judge-claims':
+    'the pull request changes only the judge’s claims, which runs of the station do not show',
 };
 
 // What Spotlight says on a config pull request when it could not do what the body said it would.

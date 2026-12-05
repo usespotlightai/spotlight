@@ -1,0 +1,187 @@
+import {
+  type CalibrationFigures,
+  type CalibrationOriginals,
+  type CalibrationShortfall,
+  calibrationFiguresOf,
+  calibrationShortfallsOf,
+  sidesReadOf,
+} from '@replays/domain/services/replay-calibration';
+import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { EntryReasonCode } from '@replays/domain/value-objects/entry-reason';
+import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import type {
+  EntryOutcome,
+  ReplayOutcome,
+} from '@replays/domain/value-objects/replay-outcome.vo';
+import { itemAt } from '@shared-kernel/domain/item-at';
+import {
+  applicableResultsOf,
+  claimsPass,
+} from '@shared-kernel/domain/value-objects/claim-share';
+
+// The judge's marks of the added claims on one replayed run; null where the judging failed.
+export interface AddedMarks {
+  readonly results: readonly boolean[];
+  readonly inapplicable: readonly number[];
+}
+
+export interface ClaimSetChange {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+}
+
+// A run failed for this whatever the judge says.
+const FAILS_WITHOUT_THE_JUDGE: readonly EntryReasonCode[] = [
+  'run-failed',
+  'asked-a-person',
+  'check-failed',
+];
+
+// Whether a run passes the candidate claims: its verdict without the removed claims, with the added marks.
+export const passesWith = (
+  verdict: JudgeVerdict,
+  change: ClaimSetChange,
+  marks: AddedMarks | null,
+): boolean => {
+  const kept = verdict.claims.flatMap((claim, at) =>
+    change.removed.includes(claim) || verdict.inapplicable.includes(at)
+      ? []
+      : [itemAt(verdict.claimResults, at) === true],
+  );
+  const added = marks
+    ? applicableResultsOf(marks.results, marks.inapplicable)
+    : [];
+  const results = [...kept, ...added];
+
+  return (
+    verdict.reference &&
+    (results.length === 0 || claimsPass(results, verdict.passThreshold))
+  );
+};
+
+const UNCHANGED: ClaimSetChange = { added: [], removed: [] };
+
+// The outcome of a run judged with the claims: a run that failed apart from the judge stays failed, and one whose added claims could not be marked tells nothing on either reading.
+const rejudgedEntry = (
+  entry: EntryOutcome,
+  verdict: JudgeVerdict | null,
+  change: ClaimSetChange,
+  marks: AddedMarks | null | undefined,
+  apply: boolean,
+): EntryOutcome => {
+  if (entry.succeeded === null || !verdict) {
+    return entry;
+  }
+  if (change.added.length > 0 && !marks) {
+    return { ...entry, succeeded: null };
+  }
+  if (
+    entry.reasons.some((each) => FAILS_WITHOUT_THE_JUDGE.includes(each.code))
+  ) {
+    return { ...entry, succeeded: false };
+  }
+
+  return {
+    ...entry,
+    succeeded: apply
+      ? passesWith(verdict, change, marks ?? null)
+      : passesWith(verdict, UNCHANGED, null),
+  };
+};
+
+export interface RejudgedReading {
+  readonly before: CalibrationFigures;
+  readonly after: CalibrationFigures;
+}
+
+// The calibration a replay reads with the station's claims and with the candidate claims, on the same first runs.
+export const rejudgedReadingOf = (
+  replay: Pick<ReplayOutcome, 'entries'>,
+  originals: CalibrationOriginals,
+  verdictAt: (position: number) => JudgeVerdict | null,
+  change: ClaimSetChange,
+  marksAt: (position: number) => AddedMarks | null | undefined,
+): RejudgedReading => {
+  const figures = (apply: boolean): CalibrationFigures =>
+    calibrationFiguresOf(
+      {
+        entries: replay.entries.map((each) =>
+          rejudgedEntry(
+            each,
+            verdictAt(each.position),
+            change,
+            marksAt(each.position),
+            apply,
+          ),
+        ),
+      },
+      originals,
+      apply ? () => null : verdictAt,
+    );
+
+  return { before: figures(false), after: figures(true) };
+};
+
+export interface ReadingMove {
+  readonly toward: boolean;
+  readonly onLive: boolean;
+  readonly before: readonly CalibrationShortfall[];
+  readonly after: readonly CalibrationShortfall[];
+}
+
+const LEEWAY = 1e-9;
+
+const noWorse = (
+  before: number | null,
+  after: number | null,
+  higherIsBetter: boolean,
+): boolean =>
+  before === null ||
+  (after !== null &&
+    (higherIsBetter ? after + LEEWAY >= before : after <= before + LEEWAY));
+
+const better = (
+  before: number | null,
+  after: number | null,
+  higherIsBetter: boolean,
+): boolean =>
+  before !== null &&
+  after !== null &&
+  (higherIsBetter ? after > before + LEEWAY : after + LEEWAY < before);
+
+/**
+ * Whether the candidate claims move the reading toward on-live: no side the
+ * reading decides on gets worse, A/A discordance does not grow, and a side it
+ * fell short on gets better.
+ */
+export const readingMoveOf = (
+  before: CalibrationFigures,
+  after: CalibrationFigures,
+  standard: CalibrationStandard,
+): ReadingMove => {
+  const sides = sidesReadOf(before, standard);
+  const shortBefore = calibrationShortfallsOf(before, standard);
+  const shortAfter = calibrationShortfallsOf(after, standard);
+  const accepted = sides.includes('accepted');
+  const sentBack = sides.includes('sent-back');
+  const holds =
+    (!accepted || noWorse(before.success, after.success, true)) &&
+    (!sentBack ||
+      noWorse(before.sentBackSuccess, after.sentBackSuccess, false)) &&
+    noWorse(before.discordance, after.discordance, false) &&
+    sidesReadOf(after, standard).length >= sides.length;
+  const improves =
+    (shortBefore.includes('success') &&
+      better(before.success, after.success, true)) ||
+    (shortBefore.includes('sent-back') &&
+      better(before.sentBackSuccess, after.sentBackSuccess, false)) ||
+    (shortBefore.includes('discordance') &&
+      better(before.discordance, after.discordance, false));
+
+  return {
+    toward: holds && improves,
+    onLive: shortAfter.length === 0 && sidesReadOf(after, standard).length > 0,
+    before: shortBefore,
+    after: shortAfter,
+  };
+};

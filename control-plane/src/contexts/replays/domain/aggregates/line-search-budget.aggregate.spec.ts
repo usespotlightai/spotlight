@@ -47,6 +47,7 @@ const NOTHING_SPENT: MonthSpending = {
   searches: [],
   judged: new Map(),
   canaryExtra: Money.none('USD'),
+  judgeProposals: Money.none('USD'),
 };
 
 const admission = (

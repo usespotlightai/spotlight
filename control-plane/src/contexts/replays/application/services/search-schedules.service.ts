@@ -47,7 +47,8 @@ export class SearchSchedules {
 
   // A person closed it, or its canary failed: the station does not take that config again against this live config.
   async rejected(event: ConfigPullRequestClosed): Promise<void> {
-    if (event.because === 'stale') {
+    // A judge proposal proposes the config it is based on, with other claims.
+    if (event.because === 'stale' || event.proposing.equals(event.basedOn)) {
       return;
     }
 

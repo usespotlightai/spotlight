@@ -1,0 +1,119 @@
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const AT = new Date('2026-12-05T10:00:00.000Z');
+
+const FIGURES = figuresOf({
+  runs: 10,
+  succeeded: 9,
+  uncorrectedTasks: 5,
+  pairedTasks: 10,
+  discordantTasks: 0,
+  sentBackRuns: 10,
+  sentBackSucceeded: 9,
+  sentBackTasks: 5,
+});
+
+const THEME = {
+  key: 'missing-changelog-entry',
+  summary: 'The change was made without adding a CHANGELOG.md entry.',
+  corrections: 3,
+  tasks: 3,
+};
+
+const started = (over: { added?: boolean; removed?: boolean } = {}) =>
+  JudgeProposal.start({
+    id: JudgeProposalId.of('proposal_1'),
+    station: {
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_1'),
+    },
+    stationKey: 'implementation',
+    setId: ReplaySetId.of('set_1'),
+    replayId: ReplayId.of('replay_1'),
+    seedCandidateId: CandidateId.of('candidate_1'),
+    fingerprint: StationFingerprint.of('a'.repeat(64)),
+    rubricVersion: null,
+    evidence: 'evidence_1',
+    claims: ['Does the task.', 'Adds a test.'],
+    passThreshold: 1,
+    added:
+      over.added === false
+        ? []
+        : [{ claim: 'The change adds a CHANGELOG.md entry.', themes: [THEME] }],
+    removed: over.removed ? [{ claim: 'Adds a test.', failed: 4 }] : [],
+    kept: [],
+    toMark: [
+      { run: RunId.of('run_1'), position: 0 },
+      { run: RunId.of('run_2'), position: 1 },
+    ],
+    estimate: Money.of(0.3, 'USD'),
+    before: FIGURES,
+    createdAt: AT,
+  });
+
+describe('a judge proposal', () => {
+  it('proposes the station’s claims without the removed ones, then the added ones', () => {
+    expect(started({ removed: true }).proposedClaims).toEqual([
+      'Does the task.',
+      'The change adds a CHANGELOG.md entry.',
+    ]);
+  });
+
+  it('marks only the runs it asked for once each, and reads once none is pending', () => {
+    const proposal = started()
+      .marked(RunId.of('run_1'), { results: [false], inapplicable: [] })
+      .marked(RunId.of('run_1'), null)
+      .marked(RunId.of('run_3'), null);
+
+    expect(proposal.allMarked).toBe(false);
+    expect(proposal.marksAt(0)).toEqual({ results: [false], inapplicable: [] });
+
+    const done = proposal.marked(RunId.of('run_2'), null);
+
+    expect(done.allMarked).toBe(true);
+    expect(done.marksAt(1)).toBeNull();
+    expect(done.markedTooFew).toBe(false);
+  });
+
+  it('asks for no marks when it only removes a claim', () => {
+    const proposal = started({ added: false, removed: true });
+
+    expect(proposal.marks).toEqual([]);
+    expect(proposal.allMarked).toBe(true);
+  });
+
+  it('names its pull request once proposed, and concludes only once', () => {
+    const proposed = started().proposed(
+      { before: FIGURES, after: FIGURES },
+      ConfigPullRequestId.of('pr_1'),
+      AT,
+    );
+
+    expect(proposed.stage).toBe('proposed');
+    expect(proposed.pullRequestId?.value).toBe('pr_1');
+    expect(() => proposed.declinedAs('no-better', null, AT)).toThrow(
+      InconsistentStateError,
+    );
+  });
+
+  it('cannot propose nothing', () => {
+    expect(() => started({ added: false })).toThrow(InconsistentStateError);
+  });
+});

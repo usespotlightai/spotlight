@@ -22,7 +22,7 @@ const pullRequestOf = (pullRequest: ConfigPullRequest): OutcomePullRequest => {
   const url = pullRequest.url?.value ?? null;
   const base = {
     id: pullRequest.id.value,
-    candidateId: pullRequest.candidateId.value,
+    candidateId: pullRequest.candidateId?.value ?? '',
     url,
     revert: null,
     canaryRoute: pullRequest.canaryRoute?.kind ?? null,
@@ -137,8 +137,8 @@ export class SearchOutcomes implements SearchOutcomesPort {
     const pullRequest = await this.pullRequests.find(
       ConfigPullRequestId.of(pullRequestId),
     );
-    const search =
-      pullRequest && (await this.searches.find(pullRequest.searchId));
+    const searchId = pullRequest?.searchId;
+    const search = searchId && (await this.searches.find(searchId));
 
     return search ? this.outcomeOf(search) : null;
   }
