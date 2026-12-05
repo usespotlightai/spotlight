@@ -20,8 +20,10 @@ import type { CanaryRepository } from '@replays/domain/repositories/canary.repos
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { monthCeilingsOf } from '@replays/domain/services/search-month';
+import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -57,6 +59,8 @@ const starting = (canaryCommitted: number) =>
       find: async () =>
         partial<ConfigPullRequest>({
           current: 'opened',
+          searchId: SearchId.of('search_1'),
+          candidateId: CandidateId.of('candidate_1'),
           basedOn: LIVE,
           proposing: PROPOSED,
           station: STATION,
@@ -83,6 +87,7 @@ const starting = (canaryCommitted: number) =>
           searches: [],
           judged: new Map(),
           canaryExtra: Money.none('USD'),
+          judgeProposals: Money.none('USD'),
         },
         tally: {
           search: Money.none('USD'),

@@ -20,6 +20,7 @@ import type {
 import type {
   ReplayedCandidateRow,
   ReplayedCandidatesReaderPort,
+  ReplayedPullRequestRow,
 } from '@replays/application/ports/replayed-candidates-reader.port';
 import type { AgentProblem } from '@replays/application/ports/runs.port';
 import type { StartingPointHoldsPort } from '@replays/application/ports/starting-point-holds.port';
@@ -66,6 +67,7 @@ import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { LineSearchBudget } from '@replays/domain/aggregates/line-search-budget.aggregate';
 import { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import {
@@ -79,6 +81,7 @@ import { StationCalibration } from '@replays/domain/aggregates/station-calibrati
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
+import { JudgeProposalVersionConflictError } from '@replays/domain/exceptions/judge-proposal-version-conflict.error';
 import { LineSearchBudgetVersionConflictError } from '@replays/domain/exceptions/line-search-budget-version-conflict.error';
 import { ReplayCheckVersionConflictError } from '@replays/domain/exceptions/replay-check-version-conflict.error';
 import { ReplayRunDecisionVersionConflictError } from '@replays/domain/exceptions/replay-run-decision-version-conflict.error';
@@ -97,6 +100,11 @@ import {
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type {
+  JudgeProposalRepository,
+  JudgeProposalSpend,
+  JudgeProposalSpendRepository,
+} from '@replays/domain/repositories/judge-proposal.repository';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/replay-run-decision.repository';
@@ -172,6 +180,28 @@ export const candidateRowOf = (candidate: Candidate): ReplayedCandidateRow => ({
   hiding: candidate.search?.hiding ?? [],
   changes: candidate.changedFrom.changes,
 });
+
+// A search's pull request as the replayed candidates reader lists it.
+export const pullRequestRowOf = (
+  pullRequest: ConfigPullRequest,
+): ReplayedPullRequestRow => {
+  const { searchId, candidateId } = pullRequest;
+
+  if (!searchId || !candidateId) {
+    throw new Error('Only a search pick is listed with its candidates');
+  }
+
+  return {
+    id: pullRequest.id,
+    searchId,
+    candidateId,
+    current: pullRequest.current,
+    closedBecause: pullRequest.closedBecause,
+    closeFailure: pullRequest.closeFailure,
+    url: pullRequest.url,
+    reason: pullRequest.reason,
+  };
+};
 
 export class InMemoryReplays {
   readonly sets = new Map<string, ReplaySet>();
@@ -271,9 +301,15 @@ export class InMemoryReplays {
           .filter((each) => candidateIds.some((id) => each.id.equals(id)))
           .map(candidateRowOf),
       pullRequestsOfSearches: async (searchIds) =>
-        [...pullRequests.stored.values()].filter((each) =>
-          searchIds.some((id) => id.value === each.searchId.value),
-        ),
+        [...pullRequests.stored.values()].flatMap((each) => {
+          const { searchId, candidateId } = each;
+
+          return searchId &&
+            candidateId &&
+            searchIds.some((id) => id.value === searchId.value)
+            ? [pullRequestRowOf(each)]
+            : [];
+        }),
     };
   }
 
@@ -294,6 +330,98 @@ export class InMemoryReplays {
       ),
   };
 
+  readonly proposals = new Map<string, JudgeProposal>();
+
+  readonly proposalSpends = new Map<string, JudgeProposalSpend>();
+
+  readonly proposalRepository: JudgeProposalRepository = {
+    find: async (id) => this.proposals.get(id.value) ?? null,
+    marking: async (run) =>
+      [...this.proposals.values()]
+        .filter((each) => each.holds(run))
+        .sort(
+          (one, other) => other.createdAt.getTime() - one.createdAt.getTime(),
+        )[0] ?? null,
+    provingAt: async (stationId) =>
+      [...this.proposals.values()].find(
+        (each) => each.isProving && each.station.stationId.equals(stationId),
+      ) ?? null,
+    madeFrom: async (stationId, evidence) =>
+      [...this.proposals.values()].some(
+        (each) =>
+          each.station.stationId.equals(stationId) &&
+          each.evidence === evidence,
+      ),
+    startedAtSince: async (stationId, since) =>
+      [...this.proposals.values()].filter(
+        (each) =>
+          each.station.stationId.equals(stationId) && each.createdAt >= since,
+      ).length,
+    ofLineStartedSince: async (lineId, since) =>
+      [...this.proposals.values()].filter(
+        (each) => each.station.lineId.equals(lineId) && each.createdAt >= since,
+      ),
+    add: async (proposal) => {
+      this.proposals.set(proposal.id.value, proposal);
+    },
+    save: async (proposal) => {
+      if (this.proposals.get(proposal.id.value)?.version !== proposal.version) {
+        throw new JudgeProposalVersionConflictError(proposal.id);
+      }
+      if (proposal.isDeleted) {
+        this.proposals.delete(proposal.id.value);
+        return;
+      }
+
+      this.proposals.set(
+        proposal.id.value,
+        JudgeProposal.rehydrate({
+          id: proposal.id,
+          station: proposal.station,
+          stationKey: proposal.stationKey,
+          setId: proposal.setId,
+          replayId: proposal.replayId,
+          seedCandidateId: proposal.seedCandidateId,
+          fingerprint: proposal.fingerprint,
+          rubricVersion: proposal.rubricVersion,
+          evidence: proposal.evidence,
+          claims: proposal.claims,
+          passThreshold: proposal.passThreshold,
+          added: proposal.added,
+          removed: proposal.removed,
+          kept: proposal.kept,
+          marks: proposal.marks,
+          estimate: proposal.estimate,
+          stage: proposal.stage,
+          before: proposal.before,
+          after: proposal.after,
+          declined: proposal.declined,
+          pullRequestId: proposal.pullRequestId,
+          createdAt: proposal.createdAt,
+          concludedAt: proposal.concludedAt,
+          version: proposal.version + 1,
+        }),
+      );
+    },
+    ofTeam: async (teamId) =>
+      [...this.proposals.values()].filter((each) =>
+        each.station.teamId.equals(teamId),
+      ),
+  };
+
+  readonly proposalSpendRepository: JudgeProposalSpendRepository = {
+    record: async (spend) => {
+      this.proposalSpends.set(
+        `${spend.workspaceId.value}|${spend.purpose}|${spend.key}`,
+        spend,
+      );
+    },
+    ofProposals: async (ids) =>
+      [...this.proposalSpends.values()].filter((each) =>
+        ids.some((id) => id.equals(each.proposalId)),
+      ),
+  };
+
   months(): SearchMonths {
     return new SearchMonths(
       this.searchRepository,
@@ -310,6 +438,8 @@ export class InMemoryReplays {
         of: async (_line, _from, _to, currency) =>
           Money.of(this.liveSpend, currency),
       },
+      this.proposalRepository,
+      this.proposalSpendRepository,
     );
   }
 
@@ -480,6 +610,8 @@ export class InMemoryReplays {
     ofStation: async (stationId) =>
       [...this.sets.values()].find((each) => each.isAtStation(stationId)) ??
       null,
+    atLiveStations: async () =>
+      [...this.sets.values()].filter((each) => !each.isAtGoneStation),
     atLiveStationsRefreshedBefore: async (at) =>
       [...this.sets.values()]
         .filter(
@@ -1237,15 +1369,15 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
     return (
       [...this.stored.values()].find(
         (each) =>
-          each.searchId.value === searchId.value &&
-          each.candidateId.value === candidateId.value,
+          each.searchId?.value === searchId.value &&
+          each.candidateId?.value === candidateId.value,
       ) ?? null
     );
   }
 
   async ofSearch(searchId: { value: string }): Promise<ConfigPullRequest[]> {
     return [...this.stored.values()].filter(
-      (each) => each.searchId.value === searchId.value,
+      (each) => each.searchId?.value === searchId.value,
     );
   }
 
@@ -1348,8 +1480,12 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
   }
 
   async add(added: ConfigPullRequest): Promise<void> {
+    const { searchId, candidateId } = added;
+
     if (
-      (await this.forCandidate(added.searchId, added.candidateId)) ||
+      (searchId &&
+        candidateId &&
+        (await this.forCandidate(searchId, candidateId))) ||
       (added.isOpen && (await this.openAtStation(added.station.stationId)))
     ) {
       throw new ConfigPullRequestVersionConflictError(added.id.value);
@@ -1377,8 +1513,7 @@ export class InMemoryConfigPullRequests implements ConfigPullRequestRepository {
       saved.id.value,
       ConfigPullRequest.rehydrate({
         id: saved.id,
-        searchId: saved.searchId,
-        candidateId: saved.candidateId,
+        origin: saved.origin,
         station: saved.station,
         stationKey: saved.stationKey,
         candidateName: saved.candidateName,

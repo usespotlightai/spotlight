@@ -43,6 +43,7 @@ import {
   ConfigPullRequest,
   MAX_RETRIES,
 } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import { JudgeProposal } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import { ConfigPullRequestBlocked } from '@replays/domain/events/config-pull-request-blocked.event';
@@ -62,10 +63,13 @@ import {
   replayFor,
   searchRunIds,
 } from '@replays/domain/replays.fake-spec';
+import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -293,6 +297,9 @@ const opening = () =>
     new SearchFindings(suppliers.trialableRuns),
     { outlook: async () => ({ kind: 'off' }) },
     calibrationsFor(memory, suppliers),
+    memory.proposalRepository,
+    memory.proposalSpendRepository,
+    suppliers.configs,
   );
 
 const following = () =>
@@ -649,6 +656,137 @@ describe('picking a search candidate', () => {
     expect(configs.openings[0]?.body).toContain(
       'Its held-out replay had not finished when this pull request opened',
     );
+  });
+});
+
+describe('opening the pull request of a judge proposal (DOP-65)', () => {
+  const proposing = async () => {
+    const live = await liveFrom(suppliers.configs)();
+    const proposal = JudgeProposal.start({
+      id: JudgeProposalId.of('proposal_1'),
+      station: search.station,
+      stationKey: 'build',
+      setId: search.setId,
+      replayId: ReplayId.of('replay_seed'),
+      seedCandidateId: CandidateId.of('candidate_live'),
+      fingerprint: live.fingerprint,
+      rubricVersion: live.scoring.rubricVersion,
+      evidence: 'evidence_1',
+      claims: live.scoring.judge.claims,
+      passThreshold: live.scoring.judge.passThreshold,
+      added: [
+        {
+          claim: 'The change adds a CHANGELOG.md entry describing it.',
+          themes: [
+            {
+              key: 'missing-changelog-entry',
+              summary:
+                'The change was made without adding a CHANGELOG.md entry.',
+              corrections: 6,
+              tasks: 6,
+            },
+          ],
+        },
+      ],
+      removed: [],
+      kept: [],
+      toMark: [],
+      estimate: Money.of(0, 'USD'),
+      before: figuresOf({
+        runs: 12,
+        succeeded: 12,
+        uncorrectedTasks: 6,
+        pairedTasks: 12,
+        discordantTasks: 0,
+        sentBackRuns: 12,
+        sentBackSucceeded: 12,
+        sentBackTasks: 6,
+      }),
+      createdAt: NOW,
+    });
+    const proposed = proposal.proposed(
+      {
+        before: proposal.before,
+        after: figuresOf({
+          runs: 12,
+          succeeded: 12,
+          uncorrectedTasks: 6,
+          pairedTasks: 12,
+          discordantTasks: 0,
+          sentBackRuns: 12,
+          sentBackSucceeded: 0,
+          sentBackTasks: 6,
+        }),
+      },
+      CalibrationStandard.of({}),
+      ConfigPullRequestId.of('pr_judge'),
+      NOW,
+    );
+
+    await memory.proposalRepository.add(proposed);
+    await pullRequests.add(
+      ConfigPullRequest.proposeJudge({
+        id: ConfigPullRequestId.of('pr_judge'),
+        proposalId: proposed.id,
+        station: search.station,
+        stationKey: 'build',
+        lineKey: 'delivery',
+        source: STATION_VIEW.source,
+        at: NOW,
+        by: ChangeActor.spotlight(search.workspaceId),
+      }),
+    );
+
+    return live;
+  };
+
+  it('gives the station’s judge the proposed claims on the live block, with both readings in the body', async () => {
+    const live = await proposing();
+
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      branch: 'spotlight/judge-claims-proposal',
+      basedOn: live.fingerprint,
+      proposing: live.fingerprint,
+    });
+    expect(editor.edits[0]?.seed).toEqual(live.block);
+    expect(editor.edits[0]?.candidate.value).toEqual({
+      ...live.block.value,
+      judge: expect.objectContaining({
+        claims: [
+          ...live.scoring.judge.claims,
+          'The change adds a CHANGELOG.md entry describing it.',
+        ],
+      }) as unknown,
+    });
+    expect(configs.openings[0]).toMatchObject({
+      title: 'build: judge claims the team checks',
+    });
+    expect(configs.openings[0]?.body).toContain('## Claims to add');
+    expect(configs.openings[0]?.body).toContain(
+      '| Replays of first runs people sent back that succeed | 100% (12 of 12) | 0% (0 of 12) | at most 30% |',
+    );
+  });
+
+  it('stops when the live config moved on from the one the proposal was proved against', async () => {
+    const live = await proposing();
+
+    suppliers.candidates.live = async () => ({
+      lineKey: 'delivery',
+      fingerprint: StationFingerprint.of('f'.repeat(64)),
+      scoring: live.scoring,
+      hashes: live.hashes,
+    });
+
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'failed',
+      reason: expect.objectContaining({ code: 'live-changed' }) as unknown,
+    });
+    expect(editor.edits).toEqual([]);
   });
 });
 

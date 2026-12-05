@@ -60,7 +60,7 @@ describe('the assist sessions of replays’ judging rounds', () => {
       changeRoundOf(
         settled({
           purpose: 'replays.change-judge',
-          key: 'change-judging:a:5:1',
+          key: 'change-judging:a:6:1',
         }),
       ),
     ).toBeNull();

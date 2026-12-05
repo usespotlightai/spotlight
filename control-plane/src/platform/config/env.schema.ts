@@ -228,6 +228,7 @@ export const envSchema = databaseSchema
     SENTRY_ENVIRONMENT: z.string().optional(),
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
     SPOTLIGHT_REPLAY_CALIBRATION: z.enum(['refuse', 'warn']).default('refuse'),
+    SPOTLIGHT_JUDGE_PROPOSALS: z.enum(['on', 'off']).default('on'),
     SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS: z.coerce
       .number()
       .min(0)

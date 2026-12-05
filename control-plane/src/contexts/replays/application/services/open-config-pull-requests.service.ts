@@ -1,5 +1,8 @@
 import { ConfigRepositoryError } from '@replays/application/errors/config-repository.error';
-import type { ConfigRepositoryPort } from '@replays/application/ports/config-repository.port';
+import type {
+  ConfigFile,
+  ConfigRepositoryPort,
+} from '@replays/application/ports/config-repository.port';
 import type { LinesPort } from '@replays/application/ports/lines.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type {
@@ -11,12 +14,14 @@ import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
 } from '@replays/application/rendering/config-pull-request-body';
+import { JudgeProposalBody } from '@replays/application/rendering/judge-proposal-body';
 import { seededForCanary } from '@replays/application/rendering/pattern-reproduction';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchFindings } from '@replays/application/services/search-findings.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { StartCanary } from '@replays/application/services/start-canary.service';
+import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type {
   ConfigPullRequest,
@@ -27,11 +32,16 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type {
+  JudgeProposalRepository,
+  JudgeProposalSpendRepository,
+} from '@replays/domain/repositories/judge-proposal.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { canaryRouteOf } from '@replays/domain/services/canary-route';
 import { leftToAPerson } from '@replays/domain/services/hiding-checks';
+import { withClaims } from '@replays/domain/services/judge-claim-block';
 import { overfitOf } from '@replays/domain/services/overfit';
 import { taskComparisons } from '@replays/domain/services/replay-results';
 import { proofFor } from '@replays/domain/services/search-proofs';
@@ -46,7 +56,9 @@ import {
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
@@ -108,8 +120,11 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     private readonly canaries: Pick<StartCanary, 'outlook'>,
     private readonly calibrations: Pick<
       ReplayCalibrations,
-      'measuredDiscordanceOn'
+      'measuredDiscordanceOn' | 'standard'
     >,
+    private readonly proposals: JudgeProposalRepository,
+    private readonly proposalSpends: JudgeProposalSpendRepository,
+    private readonly stationConfigs: Pick<StationConfigs, 'live' | 'validate'>,
   ) {}
 
   async processDue(): Promise<void> {
@@ -199,9 +214,14 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     pullRequest: ConfigPullRequest,
     committed: (commit: string) => Promise<void>,
   ): Promise<Opened> {
-    const { repository: named, path } = pullRequest;
+    const { repository: named, path, searchId, judgeProposalId } = pullRequest;
+
+    if (judgeProposalId) {
+      return this.openingJudge(pullRequest, judgeProposalId, committed);
+    }
+
     const [search, station, teamKey] = await Promise.all([
-      this.searches.find(pullRequest.searchId),
+      searchId ? this.searches.find(searchId) : null,
       this.lines.station(
         pullRequest.station.lineId,
         pullRequest.station.stationId,
@@ -223,12 +243,12 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     }
 
     const repository = named;
-    const found = await this.candidates.findMany([
-      pullRequest.candidateId,
-      search.seed.candidateId,
-    ]);
-    const candidate = found.find((each) =>
-      each.id.equals(pullRequest.candidateId),
+    const candidateId = pullRequest.candidateId;
+    const found = candidateId
+      ? await this.candidates.findMany([candidateId, search.seed.candidateId])
+      : [];
+    const candidate = found.find(
+      (each) => candidateId !== null && each.id.equals(candidateId),
     );
     const seed = found.find((each) => each.id.equals(search.seed.candidateId));
 
@@ -247,42 +267,21 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       }
     }
 
-    const file = await this.configs.fileAt(
-      pullRequest.workspaceId,
+    const written = await this.written(pullRequest, {
       repository,
       path,
-    );
-
-    if (!file) {
-      return stoppedBy(
-        ConfigPullRequestReason.of({
-          code: 'file-missing',
-          message: `File ${path} not found on the default branch of ${repository.value}.`,
-        }),
-      );
-    }
-
-    const configFiles = (
-      await this.configs.filesUnder(
-        pullRequest.workspaceId,
-        repository,
-        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
-        file.commit,
-      )
-    ).filter((each) => each.path !== path);
-    const edited = await this.editor.edited({
-      file: { path, content: file.content },
       teamKey,
       lineKey: station.lineKey,
       stationKey: station.key,
       seed: seed.block,
       candidate: candidate.block,
-      configFiles,
     });
 
-    if (!edited.ok) {
-      return stoppedBy(edited.reason);
+    if ('reason' in written) {
+      return written;
     }
+
+    const { file, edited } = written;
 
     const facts = await this.factsOf(
       pullRequest,
@@ -347,6 +346,187 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         proposing: candidate.fingerprint,
       },
       canaryRoute,
+    };
+  }
+
+  private async written(
+    pullRequest: ConfigPullRequest,
+    edit: {
+      readonly repository: Repository;
+      readonly path: string;
+      readonly teamKey: string;
+      readonly lineKey: string;
+      readonly stationKey: string;
+      readonly seed: StationBlock;
+      readonly candidate: StationBlock;
+    },
+  ): Promise<
+    | {
+        readonly file: ConfigFile;
+        readonly edited: Extract<StationSourceEdited, { ok: true }>;
+      }
+    | Extract<Opened, { reason: ConfigPullRequestReason }>
+  > {
+    const { repository, path } = edit;
+    const file = await this.configs.fileAt(
+      pullRequest.workspaceId,
+      repository,
+      path,
+    );
+
+    if (!file) {
+      return {
+        reason: ConfigPullRequestReason.of({
+          code: 'file-missing',
+          message: `File ${path} not found on the default branch of ${repository.value}.`,
+        }),
+        gone: false,
+      };
+    }
+
+    const configFiles = (
+      await this.configs.filesUnder(
+        pullRequest.workspaceId,
+        repository,
+        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+        file.commit,
+      )
+    ).filter((each) => each.path !== path);
+    const edited = await this.editor.edited({
+      file: { path, content: file.content },
+      teamKey: edit.teamKey,
+      lineKey: edit.lineKey,
+      stationKey: edit.stationKey,
+      seed: edit.seed,
+      candidate: edit.candidate,
+      configFiles,
+    });
+
+    return edited.ok
+      ? { file, edited }
+      : { reason: edited.reason, gone: false };
+  }
+
+  // The station's judge with the proposal's claims, on the live config it was proved against.
+  private async openingJudge(
+    pullRequest: ConfigPullRequest,
+    proposalId: JudgeProposalId,
+    committed: (commit: string) => Promise<void>,
+  ): Promise<Opened> {
+    const { repository, path } = pullRequest;
+    const [proposal, station, teamKey] = await Promise.all([
+      this.proposals.find(proposalId),
+      this.lines.station(
+        pullRequest.station.lineId,
+        pullRequest.station.stationId,
+      ),
+      this.people.teamKey(pullRequest.teamId),
+    ]);
+
+    if (!repository || !path) {
+      return goneAs(
+        'no-source',
+        'The config pull request has no target repository.',
+      );
+    }
+    if (!proposal?.after || !station || !nonEmpty(teamKey)) {
+      return goneAs(
+        'block-not-found',
+        'The judge proposal or its station is gone.',
+      );
+    }
+
+    const live = await this.stationConfigs.live(
+      pullRequest.station.lineId,
+      pullRequest.station.stationId,
+    );
+
+    if (
+      !live?.fingerprint.equals(proposal.fingerprint) ||
+      live.scoring.rubricVersion !== proposal.rubricVersion
+    ) {
+      return { liveMovedOn: true };
+    }
+
+    const candidate = withClaims(live.block, proposal.proposedClaims);
+    const validated = await this.stationConfigs.validate(
+      pullRequest.station.lineId,
+      pullRequest.station.stationId,
+      candidate.value,
+    );
+
+    if (!validated?.ok) {
+      return goneAs(
+        'edit-failed',
+        'The station does not take the proposed claims as its judge.',
+      );
+    }
+
+    const written = await this.written(pullRequest, {
+      repository,
+      path,
+      teamKey,
+      lineKey: station.lineKey,
+      stationKey: station.key,
+      seed: live.block,
+      candidate,
+    });
+
+    if ('reason' in written) {
+      return written;
+    }
+
+    const spent = (await this.proposalSpends.ofProposals([proposal.id])).reduce(
+      (sum, each) => sum + each.spent.amount,
+      0,
+    );
+    const title = JudgeProposalBody.titleOf({ stationKey: station.key });
+
+    await committed(
+      await this.configs.committed(pullRequest.workspaceId, repository, {
+        branch: pullRequest.branch,
+        base: written.file.commit,
+        replacing: pullRequest.lastCommit,
+        message: `${title}\n\nProposed by Spotlight from what people send the ${station.key} station's work back for.`,
+        files: written.edited.files,
+      }),
+    );
+
+    const opened = await this.configs.opened(
+      pullRequest.workspaceId,
+      repository,
+      {
+        branch: pullRequest.branch,
+        title,
+        body: JudgeProposalBody.of({
+          stationKey: station.key,
+          lineKey: station.lineKey,
+          added: proposal.added,
+          removed: proposal.removed,
+          kept: proposal.kept,
+          before: proposal.before,
+          after: proposal.after,
+          standard: this.calibrations.standard,
+          marked: proposal.marks.filter((each) => each.state === 'marked')
+            .length,
+          spent:
+            spent > 0
+              ? `${spent.toFixed(2)} ${proposal.estimate.currency}`
+              : null,
+        }),
+      },
+    );
+
+    return {
+      opened: {
+        url: PullRequestUrl.of(opened.url),
+        number: opened.number,
+        hostId: opened.hostId,
+        repository: Repository.of(opened.repository),
+        basedOn: proposal.fingerprint,
+        proposing: validated.fingerprint,
+      },
+      canaryRoute: null,
     };
   }
 

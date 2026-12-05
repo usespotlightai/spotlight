@@ -1,5 +1,5 @@
-// 1 judges a run, 2 judges it again to calibrate the judge, 3 and 4 mark the pattern claim of the search it is part of.
-const JUDGING_ATTEMPTS = [1, 2, 3, 4] as const;
+// 1 judges a run, 2 judges it again to calibrate the judge, 3 and 4 mark the pattern claim of the search it is part of, 5 marks the claims a judge proposal would add.
+const JUDGING_ATTEMPTS = [1, 2, 3, 4, 5] as const;
 
 export type JudgingAttempt = (typeof JUDGING_ATTEMPTS)[number];
 
@@ -8,6 +8,8 @@ export const CLAIM_ATTEMPTS = [
 ] as const satisfies readonly JudgingAttempt[];
 
 export type ClaimAttempt = (typeof CLAIM_ATTEMPTS)[number];
+
+export const PROPOSAL_ATTEMPT = 5 satisfies JudgingAttempt;
 
 export const isJudgingAttempt = (value: number): value is JudgingAttempt =>
   (JUDGING_ATTEMPTS as readonly number[]).includes(value);

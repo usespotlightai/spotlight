@@ -103,7 +103,12 @@ describe('PendingSearchSteps', () => {
         },
         STATION.stationId,
         monthCeilingsOf(POLICY, Money.none('USD')),
-        { searches: [], judged: new Map(), canaryExtra: Money.none('USD') },
+        {
+          searches: [],
+          judged: new Map(),
+          canaryExtra: Money.none('USD'),
+          judgeProposals: Money.none('USD'),
+        },
       ),
     );
 

@@ -58,9 +58,28 @@ export interface MonthSpending {
   readonly judged: ReadonlyMap<string, Money>;
   // What the variant arms of the canaries the line started this month cost over live.
   readonly canaryExtra: Money;
+  // What judging the line's judge proposals of this month cost, or holds while one proves.
+  readonly judgeProposals: Money;
 }
 
+// A judge proposal that proves its claims holds its estimate until it spends past it; a concluded one counts what it cost.
+export interface SpendingProposal {
+  readonly proving: boolean;
+  readonly estimate: Money;
+  readonly spent: Money;
+}
+
+const proposalCommitment = (proposal: SpendingProposal): Money =>
+  proposal.proving && proposal.spent.isWithin(proposal.estimate)
+    ? proposal.estimate
+    : proposal.spent;
+
 export type MonthTally = Readonly<Record<SpendPool, Money>>;
+
+const inCurrency = (spends: readonly Money[], currency: string): Money =>
+  spends
+    .filter((each) => each.currency === currency)
+    .reduce((sum, each) => sum.plus(each), Money.none(currency));
 
 // A running canary holds its ceiling until its extra spend passes it, as a running search does; an ended one counts what it cost.
 const canaryCommitment = (canary: Canary): number => {
@@ -69,11 +88,12 @@ const canaryCommitment = (canary: Canary): number => {
   return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
 };
 
-// The month of a line from its searches, what judging their runs cost, and its canaries, in the line's currency.
+// The month of a line from its searches, what judging their runs cost, its canaries and its judge proposals, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
   readonly judgeSpends: readonly SearchJudgeSpend[];
   readonly canaries: readonly Canary[];
+  readonly proposals?: readonly SpendingProposal[];
   readonly currency: string;
 }): MonthSpending => {
   const { currency } = input;
@@ -99,13 +119,12 @@ export const monthSpendingOf = (input: {
         (sum, each) => sum.plus(Money.of(canaryCommitment(each), currency)),
         Money.none(currency),
       ),
+    judgeProposals: inCurrency(
+      (input.proposals ?? []).map(proposalCommitment),
+      currency,
+    ),
   };
 };
-
-const inCurrency = (spends: readonly Money[], currency: string): Money =>
-  spends
-    .filter((each) => each.currency === currency)
-    .reduce((sum, each) => sum.plus(each), Money.none(currency));
 
 // A search holding its station holds its whole ceiling until it spends past it; what judging its runs cost comes on top.
 const ownCommitment = (search: SpendingSearch): Money => {
@@ -137,7 +156,7 @@ export const monthTallyOf = (
     );
 
   return {
-    search: of('search'),
+    search: of('search').plus(inCurrency([spending.judgeProposals], currency)),
     canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
   };
 };

@@ -846,7 +846,12 @@ describe('AutoSearches', () => {
       },
       STATION.stationId,
       monthCeilingsOf(policy, Money.none('USD')),
-      { searches: [], judged: new Map(), canaryExtra: Money.none('USD') },
+      {
+        searches: [],
+        judged: new Map(),
+        canaryExtra: Money.none('USD'),
+        judgeProposals: Money.none('USD'),
+      },
     );
 
     await memory.budgetRepository.add(meanwhile);

@@ -3,6 +3,10 @@ import {
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
+import {
+  JUDGE_PROPOSAL_DECLINES,
+  JUDGE_PROPOSAL_STAGES,
+} from '@replays/domain/aggregates/judge-proposal.aggregate';
 import { SEARCH_ITERATION_STATES } from '@replays/domain/lifecycles/search-iteration.lifecycle';
 import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
@@ -41,6 +45,13 @@ import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_STOP_REASONS } from '@replays/domain/value-objects/search-stop-reason';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
 import { UNREPLAYABLE_REASONS } from '@replays/domain/value-objects/unreplayable-reason';
+import type {
+  StoredAddedClaim,
+  StoredCalibrationFigures,
+  StoredKeptClaim,
+  StoredProposalMark,
+  StoredRemovedClaim,
+} from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -886,8 +897,10 @@ export const configPullRequest = pgTable(
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    searchId: text('search_id').notNull(),
-    candidateId: text('candidate_id').notNull(),
+    // A search's pick, or else a judge proposal's claims.
+    searchId: text('search_id'),
+    candidateId: text('candidate_id'),
+    judgeProposalId: text('judge_proposal_id'),
     lineId: text('line_id').notNull(),
     stationId: text('station_id').notNull(),
     stationKey: text('station_key').notNull(),
@@ -932,12 +945,19 @@ export const configPullRequest = pgTable(
       sql`${table.retries} >= 0`,
     ),
     check(
+      'config_pull_request_origin',
+      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null)`,
+    ),
+    check(
       'config_pull_request_merge_followed',
       sql`(${table.state} = 'merged') = (${table.mergedAt} is not null) and (${table.state} = 'merged' or (${table.appliedAt} is null and ${table.revertedAt} is null)) and (${table.revertedAt} is not null or (${table.revertedBy} is null and ${table.revertReason} is null))`,
     ),
     uniqueIndex('config_pull_request_candidate_idx').on(
       table.searchId,
       table.candidateId,
+    ),
+    uniqueIndex('config_pull_request_judge_proposal_idx').on(
+      table.judgeProposalId,
     ),
     index('config_pull_request_team_idx').on(table.teamId),
     index('config_pull_request_station_idx').on(table.stationId),
@@ -1207,5 +1227,85 @@ export const stationCalibration = pgTable(
       table.measuredAt,
     ),
     index('station_calibration_set_idx').on(table.setId),
+  ],
+);
+
+export const judgeProposalStage = pgEnum(
+  'judge_proposal_stage',
+  JUDGE_PROPOSAL_STAGES,
+);
+
+export const judgeProposalDecline = pgEnum(
+  'judge_proposal_decline',
+  JUDGE_PROPOSAL_DECLINES,
+);
+
+export const judgeProposal = pgTable(
+  'judge_proposal',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull(),
+    teamId: text('team_id').notNull(),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id').notNull(),
+    stationKey: text('station_key').notNull(),
+    setId: text('set_id').notNull(),
+    replayId: text('replay_id').notNull(),
+    seedCandidateId: text('seed_candidate_id').notNull(),
+    fingerprint: text('fingerprint').notNull(),
+    rubricVersion: text('rubric_version'),
+    evidence: text('evidence').notNull(),
+    claims: jsonb('claims').$type<string[]>().notNull(),
+    passThreshold: doublePrecision('pass_threshold').notNull(),
+    added: jsonb('added').$type<StoredAddedClaim[]>().notNull(),
+    removed: jsonb('removed').$type<StoredRemovedClaim[]>().notNull(),
+    kept: jsonb('kept').$type<StoredKeptClaim[]>().notNull(),
+    marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),
+    estimateAmount: amount('estimate_amount').notNull(),
+    estimateCurrency: text('estimate_currency').notNull(),
+    stage: judgeProposalStage('stage').notNull(),
+    before: jsonb('before').$type<StoredCalibrationFigures>().notNull(),
+    after: jsonb('after').$type<StoredCalibrationFigures>(),
+    declined: judgeProposalDecline('declined'),
+    pullRequestId: text('pull_request_id'),
+    createdAt: timestamptz('created_at').notNull(),
+    concludedAt: timestamptz('concluded_at'),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    check(
+      'judge_proposal_estimate_currency_code',
+      isCurrencyCode(table.estimateCurrency),
+    ),
+    uniqueIndex('judge_proposal_evidence_idx').on(
+      table.stationId,
+      table.evidence,
+    ),
+    // One proposal a station proves at a time.
+    uniqueIndex('judge_proposal_proving_idx')
+      .on(table.stationId)
+      .where(sql`${table.stage} = 'proving'`),
+    index('judge_proposal_line_idx').on(table.lineId, table.createdAt),
+    index('judge_proposal_team_idx').on(table.teamId),
+  ],
+);
+
+export const judgeProposalSpend = pgTable(
+  'judge_proposal_spend',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    purpose: text('purpose').notNull(),
+    key: text('key').notNull(),
+    proposalId: text('proposal_id')
+      .notNull()
+      .references(() => judgeProposal.id, { onDelete: 'cascade' }),
+    amount: amount('amount').notNull(),
+    currency: text('currency').notNull(),
+    spentAt: timestamptz('spent_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.purpose, table.key] }),
+    index('judge_proposal_spend_proposal_idx').on(table.proposalId),
+    check('judge_proposal_spend_currency_code', isCurrencyCode(table.currency)),
   ],
 );

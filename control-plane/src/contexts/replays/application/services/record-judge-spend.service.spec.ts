@@ -53,6 +53,8 @@ const recorder = (memory: InMemoryReplays) =>
     }),
     memory.judgeSpendRepository,
     partial<ClockPort>({ now: () => NOW }),
+    memory.proposalRepository,
+    memory.proposalSpendRepository,
   );
 
 const spent = (purpose: string, key: string, amount: number) => ({

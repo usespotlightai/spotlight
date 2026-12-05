@@ -50,6 +50,7 @@ const CANARY_REFUSALS = [
   'undecidable',
   'longer-than-window',
   'variant-refused',
+  'judge-claims',
 ] as const;
 
 type CanaryRefusal = (typeof CANARY_REFUSALS)[number];
@@ -119,12 +120,14 @@ export class StartCanary {
       (await this.lines.stationSettings(lineId, stationId))?.search?.ceiling ??
       null;
 
-    if (!settings?.enabled || !ceiling) {
+    const { searchId } = pullRequest;
+
+    if (!settings?.enabled || !ceiling || !searchId) {
       return { kind: 'off' };
     }
 
     const horizon = canaryHorizonOf(
-      await this.baselines.of(pullRequest.station, pullRequest.searchId),
+      await this.baselines.of(pullRequest.station, searchId),
       termsOf(settings),
     );
 
@@ -144,6 +147,12 @@ export class StartCanary {
 
     if (pullRequest?.current !== 'opened' || !basedOn || !proposing) {
       return refused('pull-request-not-open');
+    }
+
+    const { searchId, candidateId } = pullRequest;
+
+    if (!searchId || !candidateId) {
+      return refused('judge-claims');
     }
 
     const { lineId, stationId } = pullRequest.station;
@@ -167,7 +176,7 @@ export class StartCanary {
       return refused('live-changed');
     }
 
-    const candidate = await this.candidates.find(pullRequest.candidateId);
+    const candidate = await this.candidates.find(candidateId);
 
     if (!candidate?.fingerprint.equals(proposing)) {
       return refused('candidate-gone');
@@ -190,10 +199,7 @@ export class StartCanary {
       return refused('canary-month-spent', spent);
     }
 
-    const baseline = await this.baselines.of(
-      pullRequest.station,
-      pullRequest.searchId,
-    );
+    const baseline = await this.baselines.of(pullRequest.station, searchId);
     const windowDays = Math.floor(settings.windowMilliseconds / DAY_MS);
 
     if (days !== null && days > windowDays) {
@@ -225,8 +231,8 @@ export class StartCanary {
       id: CanaryId.of(this.ids.generate()),
       station: pullRequest.station,
       pullRequestId,
-      searchId: pullRequest.searchId,
-      candidateId: pullRequest.candidateId,
+      searchId,
+      candidateId,
       basedOn,
       proposing,
       commit: pullRequest.lastCommit,

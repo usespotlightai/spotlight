@@ -227,6 +227,7 @@ import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
+import { StationThemes } from '@maintenance/infrastructure/acl/station-themes.adapter';
 import { UsageMemories } from '@maintenance/infrastructure/acl/usage-memories.adapter';
 import { UsageRuns } from '@maintenance/infrastructure/acl/usage-runs.adapter';
 import { Work } from '@maintenance/infrastructure/acl/work.adapter';
@@ -276,6 +277,7 @@ import {
   STATION_SEARCH_REQUESTS,
   type StationSearchRequestsPort,
 } from '@replays/application/ports/station-search-requests.port';
+import { STATION_THEMES } from '@replays/application/ports/station-themes.port';
 import {
   CLOCK,
   type ClockPort,
@@ -464,6 +466,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [CORRECTIONS],
     useFactory: (corrections: CorrectionRepository) =>
       new CorrectedRuns(corrections),
+  },
+  {
+    provide: STATION_THEMES,
+    inject: [PATTERNS],
+    useFactory: (patterns: PatternRepository) => new StationThemes(patterns),
   },
   {
     provide: CANARY_PATTERNS,

@@ -5,7 +5,10 @@ import {
   UNIQUE_VIOLATION,
   violates,
 } from '@platform/persistence/drizzle/violations';
-import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import {
+  ConfigPullRequest,
+  type ConfigPullRequestOrigin,
+} from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { ConfigPullRequestVersionConflictError } from '@replays/domain/exceptions/config-pull-request-version-conflict.error';
 import { PullRequestOpenAtStationError } from '@replays/domain/exceptions/pull-request-open-at-station.error';
 import type {
@@ -19,6 +22,7 @@ import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPath } from '@replays/domain/value-objects/config-path.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import type { ConfigPullRequestState } from '@replays/domain/value-objects/config-pull-request-state';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import {
@@ -31,6 +35,7 @@ import {
   DOMAIN_EVENT_DISPATCHER,
   type DomainEventDispatcher,
 } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -59,10 +64,27 @@ type PullRequestRow = typeof configPullRequest.$inferSelect;
 const fingerprintOf = (raw: string | null): StationFingerprint | null =>
   raw === null ? null : StationFingerprint.of(raw);
 
+const searchOf = (row: PullRequestRow): ConfigPullRequestOrigin => {
+  if (row.searchId === null || row.candidateId === null) {
+    throw new InconsistentStateError(
+      'config pull request',
+      'names its search and candidate, or its judge proposal',
+    );
+  }
+
+  return {
+    kind: 'search',
+    searchId: SearchId.of(row.searchId),
+    candidateId: CandidateId.of(row.candidateId),
+  };
+};
+
 const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
   const id = ConfigPullRequestId.of(row.id);
-  const searchId = SearchId.of(row.searchId);
-  const candidateId = CandidateId.of(row.candidateId);
+  const origin: ConfigPullRequestOrigin =
+    row.judgeProposalId !== null
+      ? { kind: 'judge', proposalId: JudgeProposalId.of(row.judgeProposalId) }
+      : searchOf(row);
   const station = {
     workspaceId: WorkspaceId.of(row.workspaceId),
     teamId: TeamId.of(row.teamId),
@@ -84,8 +106,7 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
 
   return ConfigPullRequest.rehydrate({
     id,
-    searchId,
-    candidateId,
+    origin,
     station,
     stationKey: row.stationKey,
     candidateName,
@@ -130,8 +151,9 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
 const columnsOf = (aggregate: ConfigPullRequest) => ({
   workspaceId: aggregate.workspaceId.value,
   teamId: aggregate.teamId.value,
-  searchId: aggregate.searchId.value,
-  candidateId: aggregate.candidateId.value,
+  searchId: aggregate.searchId?.value ?? null,
+  candidateId: aggregate.candidateId?.value ?? null,
+  judgeProposalId: aggregate.judgeProposalId?.value ?? null,
   lineId: aggregate.station.lineId.value,
   stationId: aggregate.station.stationId.value,
   stationKey: aggregate.stationKey,

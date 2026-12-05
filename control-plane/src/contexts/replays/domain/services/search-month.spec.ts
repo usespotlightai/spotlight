@@ -52,6 +52,7 @@ const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
   searches: [],
   judged: new Map(),
   canaryExtra: usd(0),
+  judgeProposals: usd(0),
   ...over,
 });
 
@@ -124,6 +125,7 @@ describe('the month tally', () => {
         ],
         judged: new Map([['canary', usd(1)]]),
         canaryExtra: usd(2.5),
+        judgeProposals: usd(0),
       }),
       'USD',
     );

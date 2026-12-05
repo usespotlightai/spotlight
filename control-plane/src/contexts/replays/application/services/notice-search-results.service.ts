@@ -284,19 +284,21 @@ export class NoticeSearchResults {
     then: (search: Search, picked: PickedResult) => Promise<void>,
   ): Promise<void> {
     const pullRequest = await this.pullRequests.find(id);
-    const search =
-      pullRequest && (await this.searches.find(pullRequest.searchId));
+    const searchId = pullRequest?.searchId;
+    const candidateId = pullRequest?.candidateId;
+    const search = searchId && (await this.searches.find(searchId));
 
-    if (pullRequest && search) {
-      await then(search, await this.pickedOf(search, pullRequest));
+    if (pullRequest && candidateId && search) {
+      await then(search, await this.pickedOf(search, pullRequest, candidateId));
     }
   }
 
   private async pickedOf(
     search: Search,
     pullRequest: ConfigPullRequest,
+    candidateId: CandidateId,
   ): Promise<PickedResult> {
-    const candidate = await this.candidates.find(pullRequest.candidateId);
+    const candidate = await this.candidates.find(candidateId);
     const replays = (await this.replays.ofSearch(search.id)).map((each) =>
       each.outcome(),
     );
@@ -304,7 +306,7 @@ export class NoticeSearchResults {
     const stationName = await this.stationNameOf(search);
     const scores = scoresOf(search, replays, live.minGain);
     const picked = scores.candidates.find((each) =>
-      each.candidateId.equals(pullRequest.candidateId),
+      each.candidateId.equals(candidateId),
     );
 
     return {
@@ -324,7 +326,7 @@ export class NoticeSearchResults {
       costPerRun: picked?.costPerRun ?? null,
       liveCostPerRun: scores.seed.costPerRun,
       currency: search.budget.ceiling.currency,
-      proof: proofFor(search.pick?.proofs, pullRequest.candidateId),
+      proof: proofFor(search.pick?.proofs, candidateId),
       forCanary: pullRequest.canaryRoute,
     };
   }

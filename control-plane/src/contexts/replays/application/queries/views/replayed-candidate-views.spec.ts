@@ -9,7 +9,10 @@ import {
   type ReplayedWorld,
   replayedWorld,
 } from '@replays/application/services/replayed-candidates.fake-spec';
-import { candidateRowOf } from '@replays/application/services/replays.fake-spec';
+import {
+  candidateRowOf,
+  pullRequestRowOf,
+} from '@replays/application/services/replays.fake-spec';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
@@ -400,10 +403,12 @@ describe('replayedCandidatesView', () => {
       by: BY,
     });
     expect(
-      candidateNamed('terse', { pullRequests: [picked] }).pullRequest?.id,
+      candidateNamed('terse', { pullRequests: [pullRequestRowOf(picked)] })
+        .pullRequest?.id,
     ).toBe('pr_1');
     expect(
-      candidateNamed('wordy', { pullRequests: [picked] }).pullRequest,
+      candidateNamed('wordy', { pullRequests: [pullRequestRowOf(picked)] })
+        .pullRequest,
     ).toBeNull();
   });
 

@@ -157,6 +157,16 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
     return this.setsOf(rows);
   }
 
+  async atLiveStations(): Promise<readonly ReplaySet[]> {
+    return this.setsOf(
+      await this.context.db
+        .select()
+        .from(replaySet)
+        .where(isNull(replaySet.stationGoneAt))
+        .orderBy(asc(replaySet.id)),
+    );
+  }
+
   async add(added: ReplaySet): Promise<void> {
     await this.context.inTransaction(async () => {
       await this.context

@@ -5,9 +5,10 @@ import { CHANGE_JUDGING_LIFECYCLE } from '@replays/domain/lifecycles/change-judg
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import type {
-  ClaimAttempt,
-  JudgingAttempt,
+import {
+  type ClaimAttempt,
+  type JudgingAttempt,
+  PROPOSAL_ATTEMPT,
 } from '@replays/domain/value-objects/judging-attempt';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
 import type { JudgingProgress } from '@replays/domain/value-objects/judging-status';
@@ -87,6 +88,24 @@ export class ChangeJudging
     });
 
     return new ChangeJudging({ ...first.state, attempt: input.attempt });
+  }
+
+  // The claims a judge proposal would add, marked on a replayed run against the same accepted change as the run itself.
+  static proposalMarking(input: {
+    runId: RunId;
+    workspaceId: WorkspaceId;
+    teamId: TeamId;
+    claims: readonly string[];
+    reference: RunId;
+    referenceStacks: readonly string[];
+    now: Date;
+  }): ChangeJudging {
+    const first = ChangeJudging.requested({
+      ...input,
+      criteria: JudgeCriteria.of({ claims: input.claims }),
+    });
+
+    return new ChangeJudging({ ...first.state, attempt: PROPOSAL_ATTEMPT });
   }
 
   static rehydrate(state: State): ChangeJudging {

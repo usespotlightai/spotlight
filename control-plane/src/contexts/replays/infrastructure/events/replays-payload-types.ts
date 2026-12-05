@@ -71,6 +71,7 @@ import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import { HealthSampleGroup } from '@replays/domain/value-objects/health-sample-group.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { JudgingFailure } from '@replays/domain/value-objects/judging-failure.vo';
@@ -232,6 +233,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   PlannedLine,
   PlannedChanges,
   ConfigPullRequestId,
+  JudgeProposalId,
   ConfigPullRequestDetail,
   ConfigPullRequestReason,
   ConfigPullRequestRequested,

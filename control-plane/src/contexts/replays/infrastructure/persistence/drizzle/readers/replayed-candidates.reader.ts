@@ -298,16 +298,22 @@ export class DrizzleReplayedCandidatesReader implements ReplayedCandidatesReader
       .where(inArray(configPullRequest.searchId, distinct(searchIds)))
       .orderBy(asc(configPullRequest.createdAt), asc(configPullRequest.id));
 
-    return rows.map((row) => ({
-      id: ConfigPullRequestId.of(row.id),
-      searchId: SearchId.of(row.searchId),
-      candidateId: CandidateId.of(row.candidateId),
-      current: row.state,
-      closedBecause: row.closedBecause,
-      closeFailure: closeFailureOf(row),
-      url: row.url === null ? null : PullRequestUrl.of(row.url),
-      reason: reasonOf(row),
-    }));
+    return rows.flatMap((row) =>
+      row.searchId !== null && row.candidateId !== null
+        ? [
+            {
+              id: ConfigPullRequestId.of(row.id),
+              searchId: SearchId.of(row.searchId),
+              candidateId: CandidateId.of(row.candidateId),
+              current: row.state,
+              closedBecause: row.closedBecause,
+              closeFailure: closeFailureOf(row),
+              url: row.url === null ? null : PullRequestUrl.of(row.url),
+              reason: reasonOf(row),
+            },
+          ]
+        : [],
+    );
   }
 
   private async outcomesWhere(

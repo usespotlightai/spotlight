@@ -1,0 +1,654 @@
+import { randomUUID } from 'node:crypto';
+
+import type { INestApplication } from '@nestjs/common';
+import { EventSubscribers } from '@platform/events/event-subscribers';
+import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import {
+  STATION_THEMES,
+  type StationTheme,
+  type StationThemesPort,
+} from '@replays/application/ports/station-themes.port';
+import { ChangeJudged } from '@replays/domain/events/change-judged.event';
+import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
+import { present } from '@shared-kernel/domain/present.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { decidedByAPerson, journaledChange } from './support/accepted-runs';
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { insertRuns } from './support/ended-runs';
+import { keptSet } from './support/kept-sets';
+import { aDispatch, requestedByTask } from './support/runs';
+import * as schema from './support/schema';
+import { insertStations } from './support/stations';
+import { createTeam } from './support/team';
+
+const DELIVERY = randomUUID();
+const SENT_BACK = randomUUID();
+const STRICT = randomUUID();
+const RELAXED = randomUUID();
+const NO_BETTER = randomUUID();
+const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
+const TOKEN_HEADER = 'spotlight-workspace-token';
+const CLAIMS = ['Does the task.', 'Adds a test.'];
+const CHANGELOG_CLAIM = 'The change adds a CHANGELOG.md entry describing it.';
+const DAY_MS = 24 * 60 * 60_000;
+
+let app: INestApplication;
+let db: DrizzleDatabase;
+let team: Awaited<ReturnType<typeof createTeam>>;
+let planToken: string;
+
+const themes = new Map<string, readonly StationTheme[]>();
+
+const stationThemes: StationThemesPort = {
+  at: async (_lineId, stationId) => themes.get(stationId.value) ?? [],
+};
+
+const taskOf = new Map<string, string>();
+
+const http = () => served(app);
+
+const calibrationPath = (stationId: string) =>
+  `/api/teams/${team.teamId.value}/stations/${stationId}/calibration`;
+
+const startedCalibration = async (stationId: string): Promise<string> =>
+  present(
+    bodyOf<{ measuringReplayId: string }>(
+      await http()
+        .post(calibrationPath(stationId))
+        .set('Authorization', `Bearer ${planToken}`)
+        .set('Spotlight-Client', 'cli/1.2.3')
+        .send({})
+        .expect(201),
+    ).measuringReplayId,
+  );
+
+const aTask = async (stationId: string): Promise<string> => {
+  const taskId = randomUUID();
+  const at = new Date();
+
+  await db.insert(schema.task).values({
+    id: taskId,
+    branch: `feat/test-${taskId}`,
+    openedFrom: 'person',
+    workspaceId: team.workspaceId.value,
+    stationId,
+    title: `Drain queue ${taskId.slice(0, 4)}`,
+    description: 'It stalls on restart.',
+    originStationId: stationId,
+    createdById: team.owner.value,
+    assigneeId: team.owner.value,
+    finishedAt: at,
+    workingCopyReleasedAt: at,
+  });
+
+  return taskId;
+};
+
+const aRun = async (
+  stationId: string,
+  taskId: string,
+  accepted: boolean,
+  at: Date,
+  runNumber = 1,
+): Promise<string> => {
+  const runId = randomUUID();
+  const archiveId = randomUUID();
+
+  await insertRuns(db, {
+    id: runId,
+    workspaceId: team.workspaceId.value,
+    ...requestedByTask(taskId, { teamId: team.teamId.value }),
+    harness: 'claude-code',
+    state: 'completed',
+    exitCode: 0,
+    endedAt: at,
+    spec: {
+      checkouts: [
+        {
+          remote: 'spotlight:repository',
+          path: 'api',
+          branch: `feat/test-${taskId}`,
+        },
+      ],
+      command: { executable: 'claude-agent-acp', args: [] },
+      briefing: 'Drain the queue.',
+      handover: { options: ['ship', 'review'], noteLimit: 0 },
+      resume: {},
+      startingPoint: true,
+    },
+    startedFromArchiveId: archiveId,
+    startedFromCheckouts: [{ path: 'api', commit: COMMIT }],
+    startedFromAttempt: 1,
+    startedFromAt: at,
+  });
+  await db.insert(schema.dispatch).values(
+    aDispatch({
+      runId,
+      workspaceId: team.workspaceId.value,
+      taskId,
+      stationId,
+      briefedTask: BriefedTask.of({
+        stationId: StationId.of(stationId),
+        title: 'Drain the queue',
+        description: 'It stalls on restart.',
+        reviewing: null,
+        attachments: [],
+        notes: [],
+        openReviewComments: [],
+      }).parts,
+      orderedAt: at,
+      endedAt: at,
+    }),
+  );
+  await db.insert(schema.workingCopyArchive).values({
+    id: archiveId,
+    workspaceId: team.workspaceId.value,
+    workingCopyKey: `work/task-${taskId}`,
+    grantedToRunId: runId,
+    size: 1_024,
+    sha256: 'a'.repeat(64),
+    grantedAt: at,
+    completedAt: at,
+  });
+  await journaledChange(db, runId);
+  taskOf.set(runId, taskId);
+  await decidedByAPerson(
+    app,
+    {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: DELIVERY,
+      stationId,
+      taskId,
+      runId,
+    },
+    accepted ? 'accepted' : 'sent-back',
+    at,
+    runNumber,
+  );
+
+  return runId;
+};
+
+const subscriber = (name: string) =>
+  present(app.get(EventSubscribers).named(name));
+
+const replayEnded = (replayId: string) =>
+  new ReplayEnded(
+    ReplayId.of(replayId),
+    WorkspaceId.of(team.workspaceId.value),
+    null,
+    'finished',
+  );
+
+// Ends a calibration replay as the judge marked each run: every run passes the task, and a run fails "Adds a test." where its original is in `untested`.
+const endedReplay = async (
+  replayId: string,
+  untested: ReadonlySet<string>,
+): Promise<void> => {
+  await db.transaction(async (tx) => {
+    const entries = await tx
+      .select({
+        position: schema.replayEntry.position,
+        original: schema.replayEntry.originalRunId,
+      })
+      .from(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
+
+    for (const { position, original } of entries) {
+      const tested = !untested.has(original);
+
+      await tx
+        .update(schema.replayEntry)
+        .set({
+          runId: randomUUID(),
+          queued: true,
+          waiting: false,
+          occupying: false,
+          unconfirmed: false,
+          result: 'completed',
+          stopped: false,
+          asked: false,
+          next: 'ship',
+          endedAt: new Date(),
+          measured: true,
+          steps: 10,
+          ms: 60_000,
+          changedLines: 4,
+          harnessCostAmount: 0.25,
+          harnessCostCurrency: 'USD',
+          checks: { state: 'passed', failedAt: [], why: null },
+          judging: {
+            verdict: {
+              reference: true,
+              claimResults: [true, tested],
+              claims: CLAIMS,
+              passThreshold: 1,
+              model: 'stub/judge',
+              reasons: [],
+              guidance: null,
+            },
+            unjudged: null,
+          },
+          succeeded: tested,
+          reasons: tested
+            ? []
+            : [
+                {
+                  code: 'judge-failed',
+                  detail: 'no test',
+                  steps: [],
+                  hunks: [],
+                },
+              ],
+        })
+        .where(
+          sql`${schema.replayEntry.replayId} = ${replayId} and ${schema.replayEntry.position} = ${position}`,
+        );
+    }
+
+    await tx
+      .update(schema.replay)
+      .set({
+        state: 'finished',
+        endedAt: new Date(),
+        version: sql`${schema.replay.version} + 1`,
+      })
+      .where(eq(schema.replay.id, replayId));
+  });
+
+  await subscriber('replays.record-replay-calibration').handle(
+    replayEnded(replayId),
+    anOutboxRecord(),
+  );
+  await subscriber('replays.propose-judge-claims').handle(
+    replayEnded(replayId),
+    anOutboxRecord(),
+  );
+};
+
+const proposalsAt = (stationId: string) =>
+  db
+    .select()
+    .from(schema.judgeProposal)
+    .where(eq(schema.judgeProposal.stationId, stationId));
+
+// The fake judge marks the added claim on a run: met, or not.
+const judgeMarked = async (runId: string, met: boolean): Promise<void> => {
+  await subscriber('replays.record-judge-proposal-mark').handle(
+    new ChangeJudged(
+      RunId.of(runId),
+      5,
+      WorkspaceId.of(team.workspaceId.value),
+      JudgeVerdict.of({
+        reference: true,
+        claimResults: [met],
+        claims: [CHANGELOG_CLAIM],
+        passThreshold: 1,
+        model: 'stub/judge',
+        reasons: [],
+        guidance: null,
+      }),
+      new Date(),
+    ),
+    anOutboxRecord(),
+  );
+};
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+// Six tasks people accepted on their first run, six they sent back for a missing CHANGELOG entry; replays pass them all.
+const sentBackForChangelog = async (stationId: string) => {
+  const accepted: string[] = [];
+  const sentBack: string[] = [];
+  const sentBackTasks: string[] = [];
+
+  for (let at = 0; at < 6; at += 1) {
+    accepted.push(
+      await aRun(stationId, await aTask(stationId), true, minutesAgo(30)),
+    );
+  }
+  for (let at = 0; at < 6; at += 1) {
+    const task = await aTask(stationId);
+
+    sentBackTasks.push(task);
+    sentBack.push(await aRun(stationId, task, false, minutesAgo(30)));
+    await aRun(stationId, task, true, minutesAgo(10), 2);
+  }
+
+  themes.set(stationId, [
+    aTheme(
+      'missing-changelog-entry',
+      'The change was made without adding a CHANGELOG.md entry describing it.',
+      sentBackTasks,
+      minutesAgo(5),
+    ),
+  ]);
+  await keptSet(app, { workspaceId: team.workspaceId.value, stationId }, [
+    ...accepted,
+    ...sentBack,
+  ]);
+
+  const replayId = await startedCalibration(stationId);
+
+  await endedReplay(replayId, new Set());
+
+  return { replayId, sentBack };
+};
+
+const replayedRuns = (replayId: string) =>
+  db
+    .select({
+      run: schema.replayEntry.runId,
+      original: schema.replayEntry.originalRunId,
+    })
+    .from(schema.replayEntry)
+    .where(eq(schema.replayEntry.replayId, replayId));
+
+const aTheme = (
+  key: string,
+  summary: string,
+  tasks: readonly string[],
+  at: Date,
+): StationTheme => ({
+  key,
+  summary,
+  surfaced: true,
+  corrections: tasks.map((taskId) => ({ taskId, at })),
+});
+
+beforeAll(async () => {
+  app = await openApp(
+    (module) => module.overrideProvider(STATION_THEMES).useValue(stationThemes),
+    { env: { SPOTLIGHT_JUDGE_PROPOSALS: 'on' } },
+  );
+  db = app.get(DRIZZLE);
+  team = await createTeam(
+    db,
+    app.get(DrizzleTaskRepository),
+    `judge-claims-${randomUUID().slice(0, 8)}`,
+  );
+
+  await db.insert(schema.line).values({
+    id: DELIVERY,
+    workspaceId: team.workspaceId.value,
+    teamId: team.teamId.value,
+    key: 'delivery',
+    name: 'Delivery',
+    replayCheck: {
+      maxRegressions: 0,
+      ceiling: 20,
+      currency: 'USD',
+      minGain: 0.05,
+    },
+    search: {
+      enabled: true,
+      monthlyCeiling: 100,
+      currency: 'USD',
+      ceiling: 20,
+      period: '7d',
+      onAlert: true,
+      cooldown: '1h',
+    },
+    source: { repository: 'acme/platform', path: 'teams/core/delivery.tf' },
+  });
+  await db.insert(schema.lineRepository).values({
+    lineId: DELIVERY,
+    repository: Repository.of('acme/api').value,
+    setup: 'npm ci',
+  });
+  await insertStations(db, [
+    {
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'backlog',
+      name: 'Backlog',
+      position: 0,
+      kind: 'backlog',
+    },
+    ...[
+      { id: SENT_BACK, key: 'build', name: 'Build' },
+      { id: STRICT, key: 'strict', name: 'Strict' },
+      { id: RELAXED, key: 'relaxed', name: 'Relaxed' },
+      { id: NO_BETTER, key: 'no-better', name: 'No better' },
+    ].map((each, at) => ({
+      ...each,
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      position: 1 + at,
+      kind: 'work' as const,
+      harness: 'claude-code',
+      agentPrompt: 'Build it.',
+      check: 'npm test',
+      diffs: true,
+      judge: { claims: CLAIMS, passThreshold: 1 },
+    })),
+    {
+      id: randomUUID(),
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      key: 'completed',
+      name: 'Completed',
+      position: 5,
+      kind: 'completed',
+    },
+  ]);
+
+  const issued = await http()
+    .post(`/api/v1/resources/workspaces/${team.workspaceId.value}/tokens`)
+    .set(TEST_USER_HEADER, team.owner.value)
+    .set('Idempotency-Key', randomUUID())
+    .send({ name: 'judge-claims-plan', scopes: ['plan'] });
+
+  planToken = issued.headers[TOKEN_HEADER];
+}, 60_000);
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('the judge learns what the team sends work back for (DOP-65)', () => {
+  it('proposes a claim for a theme the judge passes, proves it on the calibration replays, and opens a config pull request for a person', async () => {
+    const { replayId, sentBack } = await sentBackForChangelog(SENT_BACK);
+
+    const [proving] = await proposalsAt(SENT_BACK);
+
+    expect(proving).toMatchObject({
+      stage: 'proving',
+      added: [
+        {
+          claim: CHANGELOG_CLAIM,
+          themes: [{ key: 'missing-changelog-entry', tasks: 6 }],
+        },
+      ],
+      removed: [],
+      before: { sentBackRuns: 12, sentBackSucceeded: 12 },
+    });
+
+    const marks = await db
+      .select()
+      .from(schema.changeJudging)
+      .where(
+        and(
+          eq(schema.changeJudging.attempt, 5),
+          eq(schema.changeJudging.teamId, team.teamId.value),
+        ),
+      );
+
+    expect(marks).toHaveLength(24);
+    expect(marks.every((each) => each.claims[0] === CHANGELOG_CLAIM)).toBe(
+      true,
+    );
+
+    for (const { run, original } of await replayedRuns(replayId)) {
+      await judgeMarked(present(run), !sentBack.includes(original));
+    }
+
+    const [proposed] = await proposalsAt(SENT_BACK);
+
+    expect(proposed).toMatchObject({
+      stage: 'proposed',
+      before: { runs: 12, succeeded: 12, sentBackSucceeded: 12 },
+      after: {
+        runs: 12,
+        succeeded: 12,
+        sentBackRuns: 12,
+        sentBackSucceeded: 0,
+        discordantTasks: 0,
+      },
+    });
+
+    const [pullRequest] = await db
+      .select()
+      .from(schema.configPullRequest)
+      .where(eq(schema.configPullRequest.stationId, SENT_BACK));
+
+    expect(pullRequest).toMatchObject({
+      judgeProposalId: present(proposed).id,
+      searchId: null,
+      candidateId: null,
+      state: 'opening',
+      repository: 'acme/platform',
+      path: 'teams/core/delivery.tf',
+    });
+
+    await subscriber('replays.propose-judge-claims').handle(
+      replayEnded(replayId),
+      anOutboxRecord(),
+    );
+    expect(await proposalsAt(SENT_BACK)).toHaveLength(1);
+  }, 180_000);
+
+  it('keeps a claim the judge fails accepted work on once people started correcting work for it, as the accepted runs are older than the standard', async () => {
+    const accepted: string[] = [];
+    const corrected: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(
+          STRICT,
+          await aTask(STRICT),
+          true,
+          new Date(Date.now() - 3 * DAY_MS),
+        ),
+      );
+    }
+    for (let at = 0; at < 3; at += 1) {
+      corrected.push(await aTask(STRICT));
+    }
+
+    themes.set(STRICT, [
+      aTheme(
+        'change-without-test',
+        'The agent submitted a code change without adding or updating a test that fails without it.',
+        corrected,
+        new Date(),
+      ),
+    ]);
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: STRICT },
+      accepted,
+    );
+
+    const replayId = await startedCalibration(STRICT);
+
+    await endedReplay(replayId, new Set(accepted));
+
+    const [kept] = await proposalsAt(STRICT);
+
+    expect(kept).toMatchObject({
+      stage: 'declined',
+      declined: 'kept',
+      added: [],
+      removed: [],
+      kept: [
+        {
+          claim: 'Adds a test.',
+          failed: 20,
+          theme: { key: 'change-without-test', tasks: 3 },
+          olderRuns: 10,
+          runs: 10,
+        },
+      ],
+    });
+    expect(
+      await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, STRICT)),
+    ).toEqual([]);
+  }, 180_000);
+
+  it('removes a claim the judge fails accepted work on that no one corrects work for, proved from the verdicts it has', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(RELAXED, await aTask(RELAXED), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: RELAXED },
+      accepted,
+    );
+    await endedReplay(
+      await startedCalibration(RELAXED),
+      new Set(accepted.slice(0, 6)),
+    );
+
+    const [relaxed] = await proposalsAt(RELAXED);
+
+    expect(relaxed).toMatchObject({
+      stage: 'proposed',
+      removed: [{ claim: 'Adds a test.', failed: 12 }],
+      marks: [],
+      before: { runs: 20, succeeded: 8 },
+      after: { runs: 20, succeeded: 20 },
+    });
+    expect(
+      await db
+        .select({ proposal: schema.configPullRequest.judgeProposalId })
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, RELAXED)),
+    ).toEqual([{ proposal: present(relaxed).id }]);
+  }, 180_000);
+
+  it('declines a claim whose marks move the reading away from live, and opens nothing', async () => {
+    const { replayId } = await sentBackForChangelog(NO_BETTER);
+
+    for (const { run } of await replayedRuns(replayId)) {
+      await judgeMarked(present(run), false);
+    }
+
+    const [declined] = await proposalsAt(NO_BETTER);
+
+    expect(declined).toMatchObject({
+      stage: 'declined',
+      declined: 'no-better',
+      after: { succeeded: 0, sentBackSucceeded: 0 },
+    });
+    expect(
+      await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, NO_BETTER)),
+    ).toEqual([]);
+  }, 180_000);
+});

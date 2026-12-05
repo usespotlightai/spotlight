@@ -1,0 +1,177 @@
+import {
+  type CorrectionTheme,
+  claimCovers,
+  claimOfTheme,
+  enforcementOf,
+  missingClaimsOf,
+} from '@replays/domain/services/judge-claim-themes';
+import { describe, expect, it } from 'vitest';
+
+const day = (n: number): Date => new Date(Date.UTC(2026, 11, n));
+
+const theme = (
+  summary: string,
+  corrections: readonly [string, number][],
+  over: Partial<CorrectionTheme> = {},
+): CorrectionTheme => ({
+  key: summary.slice(0, 12),
+  summary,
+  surfaced: false,
+  corrections: corrections.map(([taskId, at]) => ({ taskId, at: day(at) })),
+  ...over,
+});
+
+const TESTS_CLAIM =
+  'The change adds or updates tests that check what it changes, so that they would fail without it.';
+
+const CLAIMS = [
+  'The change does what the spec describes.',
+  'The change adds nothing the spec rules out, and whatever else it adds is small and serves the spec, such as docs for it.',
+  TESTS_CLAIM,
+  'The typecheck and the tests pass after the change.',
+];
+
+const CHANGELOG =
+  'The change was made without adding a CHANGELOG.md entry describing it.';
+
+const REBASE =
+  'The branch was handed off for review without rebasing on the latest main, so it conflicted with main again, here and in the review.';
+
+describe('a claim from what people keep correcting', () => {
+  it('says what the work does, in the style of the station’s claims', () => {
+    expect(claimOfTheme(CHANGELOG)).toBe(
+      'The change adds a CHANGELOG.md entry describing it.',
+    );
+    expect(claimOfTheme(REBASE)).toBe(
+      'The branch is rebased on the latest main before hand-off.',
+    );
+    expect(
+      claimOfTheme(
+        'An API change was made without updating the docs (runbook, README endpoint list) that describe the changed endpoints.',
+      ),
+    ).toBe(
+      'The change updates the docs (runbook, README endpoint list) that describe the changed endpoints.',
+    );
+    expect(
+      claimOfTheme(
+        'The agent submitted a code change without adding or updating a test that fails without it.',
+      ),
+    ).toBe('The change adds or updates a test that fails without it.');
+  });
+
+  it('names the mistake when the theme does not say what was left out', () => {
+    expect(
+      claimOfTheme(
+        'The hand-off note claims checks pass when the run output shows they fail.',
+      ),
+    ).toBe(
+      "The run avoids what people sent this station's work back for: The hand-off note claims checks pass when the run output shows they fail.",
+    );
+  });
+
+  it('knows a claim that already checks a theme', () => {
+    expect(
+      claimCovers(
+        TESTS_CLAIM,
+        'The agent submitted a code change without adding or updating a test that fails without it.',
+      ),
+    ).toBe(true);
+    expect(claimCovers(TESTS_CLAIM, CHANGELOG)).toBe(false);
+  });
+});
+
+describe('the claims a station’s judge is missing', () => {
+  it('proposes one for each recurring theme no claim checks, and none for a theme seen once', () => {
+    const missing = missingClaimsOf(
+      [
+        theme(CHANGELOG, [
+          ['t1', 1],
+          ['t2', 2],
+          ['t3', 3],
+        ]),
+        theme(
+          'The agent submitted a code change without adding or updating a test that fails without it.',
+          [
+            ['t4', 1],
+            ['t5', 2],
+            ['t6', 3],
+          ],
+        ),
+        theme(REBASE, [['t7', 1]]),
+      ],
+      CLAIMS,
+    );
+
+    expect(missing.map((each) => each.claim)).toEqual([
+      'The change adds a CHANGELOG.md entry describing it.',
+    ]);
+  });
+
+  it('counts a surfaced theme as recurring, and gives themes that read the same one claim', () => {
+    const missing = missingClaimsOf(
+      [
+        theme(REBASE, [['t1', 1]], { surfaced: true }),
+        theme(
+          'The branch was handed off without rebasing on the latest main, so it could not merge.',
+          [
+            ['t2', 1],
+            ['t3', 2],
+            ['t4', 3],
+          ],
+        ),
+      ],
+      CLAIMS,
+    );
+
+    expect(missing).toHaveLength(1);
+    expect(missing[0]?.themes).toHaveLength(2);
+  });
+});
+
+describe('whether the team enforces a claim the judge fails accepted work on', () => {
+  const tests = theme(
+    'The agent submitted a code change without adding or updating a test that fails without it.',
+    [
+      ['t1', 10],
+      ['t2', 11],
+      ['t3', 12],
+    ],
+  );
+
+  it('keeps it when people started correcting work for it after the accepted runs it fails', () => {
+    expect(
+      enforcementOf(TESTS_CLAIM, [tests], [day(2), day(4), day(9)]),
+    ).toEqual({
+      keep: true,
+      theme: tests,
+      since: day(10),
+      olderRuns: 3,
+      runs: 3,
+    });
+  });
+
+  it('relaxes it when no one corrects work for it', () => {
+    expect(enforcementOf(TESTS_CLAIM, [], [day(2)])).toEqual({ keep: false });
+  });
+
+  it('relaxes it when people accepted work failing it after their last correction for it', () => {
+    expect(enforcementOf(TESTS_CLAIM, [tests], [day(2), day(20)])).toEqual({
+      keep: false,
+    });
+  });
+
+  it('relaxes it when the corrections for it are on one task alone', () => {
+    expect(
+      enforcementOf(
+        TESTS_CLAIM,
+        [
+          theme(tests.summary, [
+            ['t1', 10],
+            ['t1', 11],
+          ]),
+        ],
+        [day(2)],
+      ),
+    ).toEqual({ keep: false });
+  });
+});
