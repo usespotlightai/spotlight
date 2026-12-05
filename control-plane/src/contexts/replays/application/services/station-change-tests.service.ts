@@ -409,7 +409,7 @@ export class StationChangeTests {
         agent: ready.agent,
         budget: ready.budget,
         calibrates: ready.calibrates,
-        objective: aim ? 'pattern' : ready.objective,
+        objective: ready.objective,
         aim,
         trigger: 'request',
         policy,

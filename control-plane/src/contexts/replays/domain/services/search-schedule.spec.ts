@@ -305,6 +305,10 @@ describe('setVerdict', () => {
     expect(
       setVerdict(set({ ...noHeadroom, objective: 'success' })),
     ).toMatchObject({ kind: 'skip', reason: 'no-headroom' });
+    expect(setVerdict(set({ ...noHeadroom, objective: 'pattern' }))).toEqual({
+      kind: 'go',
+      agent: AGENT,
+    });
   });
 
   it('skips a cost search for the health warnings that make any comparison unsafe', () => {
