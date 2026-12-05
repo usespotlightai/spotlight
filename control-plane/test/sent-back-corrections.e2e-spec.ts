@@ -45,8 +45,10 @@ const stationKeyed = (key: string) => {
   return station;
 };
 
-// A task its agent finished at Code Review, after a run there.
-const finishedInReview = async (): Promise<Task> => {
+// A task its agent finished at Code Review, after a run there, and after a run at each of `earlier` before it.
+const finishedInReview = async (
+  earlier: readonly string[] = [],
+): Promise<Task> => {
   const added = Task.add({
     line,
     at: stationKeyed('code-review').id,
@@ -59,15 +61,17 @@ const finishedInReview = async (): Promise<Task> => {
 
   await tasks.add(finished);
   await db.insert(schema.dispatch).values(
-    aDispatch({
-      runId: randomUUID(),
-      workspaceId: team.workspaceId.value,
-      teamId: team.teamId.value,
-      taskId: finished.id.value,
-      stationId: stationKeyed('code-review').id.value,
-      orderedAt: new Date(Date.now() - 60_000),
-      endedAt: new Date(Date.now() - 30_000),
-    }),
+    [...earlier, 'code-review'].map((key, at, all) =>
+      aDispatch({
+        runId: `${key}-${finished.id.value}`,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        taskId: finished.id.value,
+        stationId: stationKeyed(key).id.value,
+        orderedAt: new Date(Date.now() - (all.length - at) * 60_000),
+        endedAt: new Date(Date.now() - (all.length - at) * 60_000 + 30_000),
+      }),
+    ),
   );
 
   return finished;
@@ -182,6 +186,32 @@ describe('a person sending finished work back (e2e, DOP-31)', () => {
       source: 'sent-back',
       text: message,
       authorId: team.owner.value,
+    });
+  });
+});
+
+describe('a person sending work back from a review station (e2e, DOP-70)', () => {
+  it('gives the correction to the run of the station the work went back to', async () => {
+    const task = await finishedInReview(['spec', 'implementation']);
+
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/lines/${line.id.value}/tasks/${task.id.value}/move`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({
+        stationId: stationKeyed('implementation').id.value,
+        revision: task.revision.value,
+        reason: 'RUNBOOK still describes the old endpoint, update it',
+      })
+      .expect(200);
+
+    const [correction] = await settledCorrectionsOf(task);
+
+    expect(correction).toMatchObject({
+      source: 'sent-back',
+      stationId: stationKeyed('implementation').id.value,
+      runId: `implementation-${task.id.value}`,
     });
   });
 });

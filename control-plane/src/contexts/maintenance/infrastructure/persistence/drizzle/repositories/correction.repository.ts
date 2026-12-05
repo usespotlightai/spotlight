@@ -389,6 +389,17 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     );
   }
 
+  async attributeAgain(ids: readonly CorrectionId[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+
+    await this.context.db
+      .insert(unattributedCorrection)
+      .values(ids.map((each) => ({ correctionId: each.value })))
+      .onConflictDoNothing();
+  }
+
   async remove(removed: Correction): Promise<void> {
     const gone = await this.context.db
       .delete(correction)

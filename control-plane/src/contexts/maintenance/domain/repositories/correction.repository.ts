@@ -36,4 +36,6 @@ export interface CorrectionRepository {
     after: Pick<Correction, 'at' | 'id'> | null,
   ): Promise<Correction[]>;
   attributed(ids: readonly CorrectionId[]): Promise<void>;
+  // Queues corrections that went to another run, so their patterns follow them.
+  attributeAgain(ids: readonly CorrectionId[]): Promise<void>;
 }

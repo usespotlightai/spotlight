@@ -60,6 +60,7 @@ import {
 } from '@maintenance/domain/value-objects/correction-classification.vo';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
 import type { INestApplication } from '@nestjs/common';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
@@ -154,8 +155,10 @@ class FakeWork implements WorkPort {
     return this.notes.get(`${taskId.value}:${position}`) ?? null;
   }
 
-  async saidWith(): Promise<PersonNote | null> {
-    return null;
+  readonly said = new Map<string, PersonNote>();
+
+  async saidWith(taskId: TaskId, position: number): Promise<PersonNote | null> {
+    return this.said.get(`${taskId.value}:${position}`) ?? null;
   }
 
   async personNoteAt(): Promise<PersonNote | null> {
@@ -182,9 +185,17 @@ class FakeWork implements WorkPort {
     return this.runs.get(taskId.value) ?? [];
   }
 
+  readonly triggers = new Map<string, RunTrigger>();
+
   async triggersOf(runIds: readonly RunId[]) {
-    return new Map(
+    return new Map<string, RunTrigger>(
       runIds.flatMap((runId) => {
+        const trigger = this.triggers.get(runId.value);
+
+        if (trigger) {
+          return [[runId.value, trigger] as const];
+        }
+
         const taskId = runId.value.replace(/^review-of-/, '');
 
         return runId.value.startsWith('review-of-')
@@ -374,6 +385,7 @@ const said = async (
     author: UserId.of(author),
     text,
     at,
+    movedTo: null,
   });
   await recording.noted(taskId, position, 'message');
 };
@@ -1219,6 +1231,124 @@ describe('maintenance from corrections', () => {
     expect(
       (await corrections.ofTask(third)).map((each) => each.stationId),
     ).toEqual([implementation]);
+    lines.maintained = maintained;
+  });
+
+  it('gives a person’s send-back from a review station to the station that made the work, where its pattern forms (DOP-70)', async () => {
+    const implementation = StationId.of(randomUUID());
+    const maintained = lines.maintained ?? never();
+    lines.maintained = {
+      ...maintained,
+      stations: [
+        { id: implementation, name: 'Implementation', prompt: null },
+        ...maintained.stations,
+      ],
+    };
+    classifiedAs = 'docs-not-updated-with-api-change';
+    classifiedType = 'station';
+    const reason = 'RUNBOOK still describes the old endpoint, update it';
+    const built = (taskId: TaskId) =>
+      work.runs.set(taskId.value, [
+        {
+          runId: RunId.of(`build-of-${taskId.value}`),
+          lineId: work.lineId,
+          stationId: implementation,
+          orderedAt: new Date(AT.getTime() - 60_000),
+          heads: [],
+          changed: [],
+          pullRequestWrites: [],
+        },
+      ]);
+    const sentBack = async (
+      taskId: TaskId,
+      position: number,
+      movedTo: StationId | null,
+    ) => {
+      const note = {
+        position,
+        voice: 'person' as const,
+        author: team.owner,
+        text: reason,
+        at: AT,
+        movedTo,
+      };
+      work.said.set(`${taskId.value}:${position}`, note);
+      if (!movedTo) {
+        work.notes.set(`${taskId.value}:${position}`, note);
+        await recording.noted(taskId, position, 'message');
+      }
+      await recording.actedOn({
+        taskId,
+        action: 'sent-back',
+        by: team.owner,
+        at: AT,
+        notePosition: position,
+      });
+    };
+    const first = correctedTask();
+    const second = correctedTask();
+    const relayed = correctedTask();
+    [first, second, relayed].forEach(built);
+
+    try {
+      await sentBack(first, 1, implementation);
+      await sentBack(first, 2, implementation);
+      await sentBack(second, 1, implementation);
+      await sentBack(relayed, 1, null);
+      await grouped(first, second, relayed);
+    } finally {
+      classifiedAs = 'missing-null-check';
+      classifiedType = 'codebase';
+    }
+
+    const placed = async (...tasks: readonly TaskId[]) =>
+      (await corrections.ofTasks(tasks)).map((each) => [
+        each.runId.value,
+        each.stationId.value,
+      ]);
+    expect(await placed(first, second)).toEqual([
+      [`build-of-${first.value}`, implementation.value],
+      [`build-of-${first.value}`, implementation.value],
+      [`build-of-${second.value}`, implementation.value],
+    ]);
+    expect(await placed(relayed)).toEqual([
+      [`run-of-${relayed.value}`, work.stationId.value],
+    ]);
+
+    // The review run the person's words ordered passes the task back to Implementation.
+    const relay = RunId.of(`relay-of-${relayed.value}`);
+    work.triggers.set(relay.value, { kind: 'said', notePosition: 1 });
+    await recording.passed({
+      taskId: relayed,
+      runId: relay,
+      from: work.stationId,
+      to: implementation,
+      at: new Date(AT.getTime() + 60_000),
+    });
+    await app.get(AttributeCorrections).processDue();
+    expect(await placed(relayed)).toEqual([
+      [`build-of-${relayed.value}`, implementation.value],
+    ]);
+
+    const pattern = await app
+      .get<PatternRepository>(PATTERNS)
+      .withKey(
+        LineId.of(work.lineId.value),
+        'corrections',
+        'docs-not-updated-with-api-change',
+      );
+    expect(pattern?.searchedStation).toEqual(implementation);
+    expect(
+      await db
+        .select({ stationId: schema.patternMember.stationId })
+        .from(schema.patternMember)
+        .where(eq(schema.patternMember.patternId, pattern?.id.value ?? '')),
+    ).toEqual(
+      Array.from({ length: 4 }, () => ({ stationId: implementation.value })),
+    );
+    expect(
+      await corrections.ofTask(relayed).then((found) => found.length),
+    ).toBe(1);
     lines.maintained = maintained;
   });
 
