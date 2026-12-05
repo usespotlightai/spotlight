@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Runs the pando working copy hook against a real pando volume plugin, on this host's systemd and
 # Docker, with MinIO as the store. It installs pando, so it refuses a host where pando is installed.
-#   sudo PANDO=<pando binary> PANDO_SOURCE=<pando checkout> HOOK_USER=<user in group docker> pando-real.sh
+#   sudo PANDO=<pando binary> PANDO_SOURCE=<pando checkout> MINIO=<minio binary> HOOK_USER=<user in group docker> \
+#     pando-real.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 hook=${here}/pando
 PANDO=$(readlink -f "${PANDO:?set PANDO to the pando binary}")
 source=$(readlink -f "${PANDO_SOURCE:?set PANDO_SOURCE to a pando checkout}")
 user=${HOOK_USER:?set HOOK_USER to a user in the group docker}
+minio=$(readlink -f "${MINIO:?set MINIO to the minio binary}")
 W=/var/tmp/pando-hook
 STORE=hooktest
-MINIO=pando-hook-minio
 CTR=pando-hook-ctr
 IMAGE=alpine:3.21
 
@@ -29,7 +30,8 @@ done
 id -nG "${user}" | grep -qw docker || fail "${user} is not in the group docker"
 
 cleanup() {
-	docker rm -f "${CTR}" "${MINIO}" >/dev/null 2>&1
+	docker rm -f "${CTR}" >/dev/null 2>&1
+	[[ -n ${minio_pid:-} ]] && kill "${minio_pid}" 2>/dev/null
 	docker volume ls -q --filter driver=pando | xargs -r docker volume rm -f >/dev/null 2>&1
 	systemctl stop pando-volume.service "pando-serve@${STORE}.service" 2>/dev/null
 	grep -o " /var/lib/pando-volume/[^ ]*" /proc/self/mountinfo | sort -r | xargs -r -n1 umount -l 2>/dev/null
@@ -46,10 +48,9 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -su
 	-keyout "${W}/certs/private.key" -out "${W}/certs/public.crt" 2>/dev/null || fail "certificate"
 chmod 644 "${W}/certs/private.key"
 secret=$(openssl rand -hex 16)
-docker run -d --name "${MINIO}" --network host -e MINIO_ROOT_USER=pando-tests -e "MINIO_ROOT_PASSWORD=${secret}" \
-	-v "${W}/certs":/certs:ro -v "${W}/minio":/data minio/minio \
-	server /data --certs-dir /certs --address 127.0.0.1:9100 --console-address 127.0.0.1:9101 >/dev/null ||
-	fail "MinIO did not start"
+MINIO_ROOT_USER=pando-tests MINIO_ROOT_PASSWORD=${secret} "${minio}" server "${W}/minio" --certs-dir "${W}/certs" \
+	--address 127.0.0.1:9100 --console-address 127.0.0.1:9101 >"${W}/minio.log" 2>&1 &
+minio_pid=$!
 made=
 for _ in $(seq 150); do
 	if curl -fsS -u "pando-tests:${secret}" --cacert "${W}/certs/public.crt" --aws-sigv4 "aws:amz:us-east-1:s3" \
@@ -59,7 +60,7 @@ for _ in $(seq 150); do
 	fi
 	sleep 0.2
 done
-[[ -n ${made} ]] || fail "MinIO made no bucket"
+[[ -n ${made} ]] || fail "MinIO made no bucket: $(tail -5 "${W}/minio.log")"
 
 "${source}/packaging/package.sh" 0.0.0-hook.1 "$(uname -m)" "${PANDO}" "${W}/rel" >/dev/null || fail "package pando"
 (cd "${W}/rel" && sha256sum -- *.tar.gz >SHA256SUMS) || fail "SHA256SUMS"

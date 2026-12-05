@@ -24,6 +24,7 @@ concurrency:
 
 env:
   PANDO_REF: 649026aca925672059064566829304d3686d0c14
+  MINIO_COMMIT: 9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a
 
 jobs:
   real-pando:
@@ -46,6 +47,21 @@ jobs:
           sudo modprobe fuse
           sudo apt-get install -y -qq jq
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: actions/cache@v6
+        id: minio
+        with:
+          path: ~/minio-bin
+          key: minio-${{ runner.os }}-${{ env.MINIO_COMMIT }}
+
+      - name: Build MinIO
+        if: steps.minio.outputs.cache-hit != 'true'
+        run: CGO_ENABLED=0 GOBIN="$HOME/minio-bin" go install "github.com/minio/minio@$MINIO_COMMIT"
+
       - name: Rust toolchain
         working-directory: pando
         run: rustup toolchain install
@@ -62,4 +78,4 @@ jobs:
         env:
           PANDO: pando/target/release/pando
           PANDO_SOURCE: pando
-        run: sudo --preserve-env=PANDO,PANDO_SOURCE HOOK_USER="$USER" data-plane/hooks/pando-real.sh
+        run: sudo --preserve-env=PANDO,PANDO_SOURCE MINIO="$HOME/minio-bin/minio" HOOK_USER="$USER" data-plane/hooks/pando-real.sh
