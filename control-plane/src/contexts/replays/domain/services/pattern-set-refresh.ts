@@ -39,6 +39,7 @@ export const withPatternTasks = (input: {
   readonly newestFirst: readonly Replayable[];
   readonly tasks: readonly TaskId[];
   readonly taskCaused: ReadonlySet<string>;
+  readonly firstRuns: ReadonlySet<string>;
   readonly at: Date;
 }): ReplaySetChanges => {
   const { set, changes } = input;
@@ -55,6 +56,7 @@ export const withPatternTasks = (input: {
       run.unreplayableReason === null &&
       run.taskId !== null &&
       wanted.has(run.taskId.value) &&
+      input.firstRuns.has(run.runId.value) &&
       changes.references.has(run.runId.value) &&
       (run.stationId?.equals(set.station.stationId) ?? false) &&
       !input.taskCaused.has(run.taskId.value) &&

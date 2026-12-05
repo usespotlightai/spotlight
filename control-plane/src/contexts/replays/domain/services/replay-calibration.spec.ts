@@ -8,8 +8,8 @@ import {
   calibrationFiguresOf,
   calibrationShortfallsOf,
   figuresOf,
+  calibrationOriginalsOf,
   measuredBy,
-  uncorrectedOriginalsOf,
 } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -38,8 +38,13 @@ const liveReplay = (
       failing.includes(`${original}#${repeat}`) ? 'failed' : 'completed',
   );
 
-const allOf = (outcome: ReturnType<ReturnType<typeof liveReplay>['outcome']>) =>
-  new Set(outcome.originals.map((each) => each.value));
+const allOf = (
+  outcome: ReturnType<ReturnType<typeof liveReplay>['outcome']>,
+) => {
+  const all = new Set(outcome.originals.map((each) => each.value));
+
+  return { firstRuns: all, uncorrected: all };
+};
 
 describe('calibrationFiguresOf', () => {
   it('measures success over every scored run and discordance over the tasks scored twice', () => {
@@ -69,7 +74,10 @@ describe('calibrationFiguresOf', () => {
     ]).outcome();
 
     expect(
-      calibrationFiguresOf(outcome, new Set(['original_2', 'original_3'])),
+      calibrationFiguresOf(outcome, {
+        firstRuns: allOf(outcome).firstRuns,
+        uncorrected: new Set(['original_2', 'original_3']),
+      }),
     ).toEqual({
       runs: 4,
       succeeded: 4,
@@ -78,6 +86,29 @@ describe('calibrationFiguresOf', () => {
       pairedTasks: 4,
       discordantTasks: 1,
       discordance: 0.25,
+    });
+  });
+
+  it('reads neither figure on a later run of a task at the station, which a replay cannot reproduce (DOP-60)', () => {
+    const outcome = liveReplay(4, 2, [
+      'original_0#1',
+      'original_1#2',
+      'original_2#2',
+    ]).outcome();
+
+    expect(
+      calibrationFiguresOf(outcome, {
+        firstRuns: new Set(['original_2', 'original_3']),
+        uncorrected: new Set(['original_2', 'original_3']),
+      }),
+    ).toEqual({
+      runs: 4,
+      succeeded: 3,
+      success: 0.75,
+      uncorrectedTasks: 2,
+      pairedTasks: 2,
+      discordantTasks: 1,
+      discordance: 0.5,
     });
   });
 
@@ -112,21 +143,47 @@ describe('calibrationFiguresOf', () => {
   });
 });
 
-describe('uncorrectedOriginalsOf', () => {
+describe('calibrationOriginalsOf', () => {
   it('keeps a run only when its own change is the one people accepted and nobody corrected it (DOP-56)', () => {
     const run = (id: string) => RunId.of(id);
+    const runs = [
+      run('first'),
+      run('sent_back'),
+      run('commented'),
+      run('unaccepted'),
+    ];
 
     expect(
-      uncorrectedOriginalsOf(
-        [run('first'), run('sent_back'), run('commented'), run('unaccepted')],
+      calibrationOriginalsOf(
+        runs,
         new Map([
           ['first', run('first')],
           ['sent_back', run('second_round')],
           ['commented', run('commented')],
         ]),
         new Set(['commented']),
-      ),
+        new Set(runs.map((each) => each.value)),
+      ).uncorrected,
     ).toEqual(new Set(['first']));
+  });
+
+  it('leaves out an accepted run that came after an earlier run of its task at the station (DOP-60)', () => {
+    const run = (id: string) => RunId.of(id);
+
+    expect(
+      calibrationOriginalsOf(
+        [run('first'), run('rebased')],
+        new Map([
+          ['first', run('first')],
+          ['rebased', run('rebased')],
+        ]),
+        new Set(),
+        new Set(['first']),
+      ),
+    ).toEqual({
+      firstRuns: new Set(['first']),
+      uncorrected: new Set(['first']),
+    });
   });
 });
 

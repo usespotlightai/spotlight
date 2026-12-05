@@ -55,6 +55,7 @@ export const decidedByAPerson = async (
   run: AcceptedRun,
   action: 'accepted' | 'sent-back',
   at = new Date(),
+  runNumber = 1,
 ): Promise<void> => {
   const taskId = TaskId.of(run.taskId);
 
@@ -83,7 +84,7 @@ export const decidedByAPerson = async (
           endedAt: at,
           ending: 'completed',
           failure: null,
-          runNumber: 1,
+          runNumber,
           queuedMs: 0,
           runningMs: 0,
         }),

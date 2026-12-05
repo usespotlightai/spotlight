@@ -10609,7 +10609,7 @@ export type CalibrationReadingResponseDto = {
   rubricVersion: string | null;
   measuredAt: string;
   /**
-   * Replay runs scored of tasks people accepted as their run left the work; a run accepted only after a person corrected it is left out
+   * Replay runs scored of tasks people accepted as the station’s first run left the work; a run accepted only after a person corrected it, or after another round at the station, is left out
    */
   runs: number;
   /**
@@ -10621,7 +10621,7 @@ export type CalibrationReadingResponseDto = {
    */
   success: number | null;
   /**
-   * Tasks scored whose replayed run people accepted without a correction. Success is read once there are minTasks of them
+   * Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them
    */
   uncorrectedTasks: number;
   /**

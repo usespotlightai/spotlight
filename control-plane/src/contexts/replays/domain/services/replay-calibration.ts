@@ -73,26 +73,37 @@ export const measuredBy = (
   measuresCalibration(replay, candidate) &&
   MEASURED_STATES.includes(replay.current);
 
-// The originals whose own change is the one people accepted at the station,
+// What a calibration reads: replays of the station's first run of a task
+// alone, and success only on those people accepted as they left the work.
+export interface CalibrationOriginals {
+  readonly firstRuns: ReadonlySet<string>;
+  readonly uncorrected: ReadonlySet<string>;
+}
+
+// The first runs whose own change is the one people accepted at the station,
 // with no correction faulting it: a replay sees all a person said to them.
-export const uncorrectedOriginalsOf = (
+export const calibrationOriginalsOf = (
   originals: readonly RunId[],
   acceptedRunOf: ReadonlyMap<string, RunId>,
   corrected: ReadonlySet<string>,
-): ReadonlySet<string> =>
-  new Set(
+  firstRuns: ReadonlySet<string>,
+): CalibrationOriginals => ({
+  firstRuns,
+  uncorrected: new Set(
     originals
       .filter(
         (each) =>
+          firstRuns.has(each.value) &&
           acceptedRunOf.get(each.value)?.equals(each) === true &&
           !corrected.has(each.value),
       )
       .map((each) => each.value),
-  );
+  ),
+});
 
 // A run people accepted only after correcting it was judged against the
 // corrected change, which its replay cannot see: success counts only replays
-// of `uncorrected` originals. Discordance counts every task.
+// of `uncorrected` originals. Discordance counts every first run.
 const uncorrectedAmong = (
   replay: ReplayOutcome,
   uncorrected: ReadonlySet<string>,
@@ -103,21 +114,23 @@ const uncorrectedAmong = (
 
 export const calibrationFiguresOf = (
   replay: ReplayOutcome,
-  uncorrected: ReadonlySet<string>,
+  { firstRuns, uncorrected }: CalibrationOriginals,
 ): CalibrationFigures => {
   const judged = uncorrectedAmong(replay, uncorrected);
   const succeeded = judged.filter((each) => each.succeeded === true).length;
-  const pairs = [...repeatsByOriginal(replay.entries).values()].flatMap(
-    (repeats) => {
-      const judgedRepeats = repeats
-        .filter(scored)
-        .sort((one, other) => one.repeat - other.repeat);
-      const first = itemAt(judgedRepeats, 0);
-      const second = itemAt(judgedRepeats, 1);
+  const pairs = [
+    ...repeatsByOriginal(
+      replay.entries.filter((each) => firstRuns.has(each.original.value)),
+    ).values(),
+  ].flatMap((repeats) => {
+    const judgedRepeats = repeats
+      .filter(scored)
+      .sort((one, other) => one.repeat - other.repeat);
+    const first = itemAt(judgedRepeats, 0);
+    const second = itemAt(judgedRepeats, 1);
 
-      return first && second ? [first.succeeded !== second.succeeded] : [];
-    },
-  );
+    return first && second ? [first.succeeded !== second.succeeded] : [];
+  });
 
   return figuresOf({
     runs: judged.length,
@@ -130,7 +143,7 @@ export const calibrationFiguresOf = (
 
 export const calibrationPassRuleOf = (
   replay: ReplayOutcome,
-  uncorrected: ReadonlySet<string>,
+  { uncorrected }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null,
 ): PassRule | null =>
   passRuleOf(uncorrectedAmong(replay, uncorrected), verdictAt);
