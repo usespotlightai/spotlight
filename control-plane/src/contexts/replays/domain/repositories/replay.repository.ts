@@ -14,7 +14,7 @@ export interface ReplayRepository {
 
   ofSet(setId: ReplaySetId): Promise<readonly Replay[]>;
 
-  /** Replays of the whole set by the then-live config that ended after the moment. */
+  /** Replays of the whole set by the then-live config, or growing its calibration, that ended after the moment. */
   liveEndedOfSetAfter(setId: ReplaySetId, at: Date): Promise<readonly Replay[]>;
 
   healthSamplesOfSets(

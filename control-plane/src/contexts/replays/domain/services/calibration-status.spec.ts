@@ -78,7 +78,7 @@ describe('calibrationStatusOf', () => {
     expect(
       statusOf(measured(10, 1, 10, 6, { tasks: 3, succeeded: 0 })).kind,
     ).toBe('too-few');
-    expect(statusOf(measured(10, 3, 10, 6))).toMatchObject({
+    expect(statusOf(measured(10, 5, 10, 6))).toMatchObject({
       kind: 'off-live',
       shortfalls: ['discordance'],
     });
@@ -106,6 +106,65 @@ describe('calibrationStatusOf', () => {
     expect(
       statusOf(measured(5, 2, 30, 3, { tasks: 27, succeeded: 30 })),
     ).toMatchObject({ kind: 'off-live', shortfalls: ['sent-back'] });
+  });
+});
+
+// tp-a Implementation, calibration 862f2c8b: accepted 12 of 18, sent back 0 of 18, A/A 4 of 18 tasks.
+const TP_A = measured(12, 4, 18, 9, { tasks: 9, succeeded: 0 });
+
+describe('a reading that misses its bar within sampling error (DOP-49)', () => {
+  it('reads tp-a’s 862f2c8b borderline on both figures it misses, not off live', () => {
+    expect(statusOf(TP_A)).toMatchObject({
+      kind: 'borderline',
+      shortfalls: ['success', 'discordance'],
+      borderlines: [
+        { figure: 'success', count: 12, of: 18 },
+        { figure: 'discordance', count: 4, of: 18 },
+      ],
+    });
+  });
+
+  it('reads off live when a figure misses its bar by more than its sampling error, even beside a borderline one', () => {
+    expect(
+      statusOf(measured(4, 4, 14, 8, { tasks: 6, succeeded: 4 })),
+    ).toMatchObject({ kind: 'off-live' });
+    expect(
+      statusOf(measured(12, 9, 18, 9, { tasks: 9, succeeded: 0 })),
+    ).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['success', 'discordance'],
+    });
+  });
+
+  it('first grows a borderline reading, then lets a search go with its caveat', () => {
+    const caveat = {
+      kind: 'replay-borderline',
+      borderlines: [
+        { figure: 'success', count: 12, of: 18 },
+        { figure: 'discordance', count: 4, of: 18 },
+      ],
+      minSuccess: 0.7,
+      maxSentBackSuccess: 0.3,
+      maxDiscordance: 0.2,
+    };
+
+    expect(
+      calibrationGateOf(statusOf(TP_A), REFUSING, 18, false, undefined, true),
+    ).toEqual({ kind: 'calibrating' });
+    expect(
+      calibrationGateOf(statusOf(TP_A, null, MEASURING), REFUSING, 18),
+    ).toEqual({ kind: 'calibrating' });
+    expect(calibrationGateOf(statusOf(TP_A), REFUSING, 18)).toEqual({
+      kind: 'go',
+      warning: caveat,
+    });
+    expect(
+      calibrationGateOf(statusOf(TP_A), WARNING, 18, false, undefined, true),
+    ).toEqual({ kind: 'go', warning: caveat });
+  });
+
+  it('lets a seed whose reading is borderline go on with its search', () => {
+    expect(stopsSearch(TP_A, REFUSING)).toBe(false);
   });
 });
 

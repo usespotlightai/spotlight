@@ -1,5 +1,6 @@
 import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type {
+  CalibrationBorderline,
   CalibrationShortfall,
   CalibrationSide,
   ClaimMiss,
@@ -39,6 +40,8 @@ export interface StationCalibrationDto {
   readonly setId: string;
   readonly status: CalibrationStatus['kind'];
   readonly shortfalls: readonly CalibrationShortfall[];
+  readonly borderlines: readonly CalibrationBorderline[];
+  readonly caveat: string | null;
   readonly sidesRead: readonly CalibrationSide[];
   readonly reading: CalibrationReadingDto | null;
   readonly measuringReplayId: string | null;

@@ -176,6 +176,35 @@ const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
     'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
 };
 
+type Borderline = Extract<
+  SearchWarning,
+  { readonly kind: 'replay-borderline' }
+>;
+
+const nearBar = (
+  warning: Borderline,
+  { figure, count, of }: Borderline['borderlines'][number],
+): string => {
+  switch (figure) {
+    case 'success':
+      return `the accepted side sits within sampling error of its bar (${count} of ${of} replays of first runs people accepted succeeded; Spotlight needs at least ${percent(warning.minSuccess)})`;
+    case 'sent-back':
+      return `the sent-back side sits within sampling error of its bar (${count} of ${of} replays of first runs people sent back or corrected succeeded; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+    case 'discordance':
+      return `A/A discordance sits within sampling error of its bar (two replays of the same task disagreed on ${count} of ${of} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)})`;
+  }
+};
+
+// A reading that misses a bar by less than its own sampling error, on every task the set could give it.
+export const calibratedWithCaveat = (warning: Borderline): string =>
+  `Calibrated with a caveat: ${CALIBRATION_SHORTFALLS.flatMap((figure) =>
+    warning.borderlines.filter((each) => each.figure === figure),
+  )
+    .map((each) => nearBar(warning, each))
+    .join(
+      ', and ',
+    )}. Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.`;
+
 export const offLiveFixes = (
   shortfalls: readonly CalibrationShortfall[],
 ): string =>

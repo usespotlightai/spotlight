@@ -1,11 +1,15 @@
 import type { StationCalibrationDto } from '@replays/application/dto/station-calibration.dto';
 import type { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
+import { calibratedWithCaveat } from '@replays/application/rendering/skip-advice';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import { successAtThresholdOf } from '@replays/domain/services/accepted-pass-rule';
-import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
+import {
+  type CalibrationStatus,
+  caveatOf,
+} from '@replays/domain/services/calibration-status';
 import { sidesReadOf } from '@replays/domain/services/replay-calibration';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -17,12 +21,18 @@ const calibrationView = (
 ): StationCalibrationDto => {
   const { standard } = calibrations;
   const calibration = status.kind === 'missing' ? null : status.calibration;
+  const caveat = caveatOf(status, standard);
 
   return {
     stationId: set.station.stationId.value,
     setId: set.id.value,
     status: status.kind,
-    shortfalls: status.kind === 'off-live' ? status.shortfalls : [],
+    shortfalls:
+      status.kind === 'off-live' || status.kind === 'borderline'
+        ? status.shortfalls
+        : [],
+    borderlines: caveat?.borderlines ?? [],
+    caveat: caveat && calibratedWithCaveat(caveat),
     sidesRead: calibration ? sidesReadOf(calibration.figures, standard) : [],
     reading: calibration && {
       replayId: calibration.replayId.value,

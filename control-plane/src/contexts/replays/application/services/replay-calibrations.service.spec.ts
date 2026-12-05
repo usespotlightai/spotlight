@@ -25,6 +25,7 @@ import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SET = aSet(12);
@@ -356,11 +357,19 @@ describe('ReplayCalibrations', () => {
     expect(memory.calibrations.size).toBe(1);
   });
 
-  it('says a seed leaves the station uncalibrated only when the standard refuses and the reading falls short', async () => {
+  it('says a seed leaves the station uncalibrated only when the standard refuses and the reading falls short beyond sampling error', async () => {
     const search = aSearch({ set: SET });
     const low = await ended(
       'replay_seed',
-      ['original_0', 'original_1', 'original_2', 'original_3', 'original_4'],
+      [
+        'original_0',
+        'original_1',
+        'original_2',
+        'original_3',
+        'original_4',
+        'original_5',
+        'original_6',
+      ],
       SEARCH_ID,
     );
 
@@ -382,9 +391,170 @@ describe('ReplayCalibrations', () => {
       await calibrationsFor(
         memory,
         suppliers,
-        CalibrationStandard.of({ minSuccess: 0.5 }),
+        CalibrationStandard.of({ minSuccess: 0.4 }),
       ).seedUncalibrated(search, [low]),
     ).toBe(false);
+    // 14 of 24 runs on 12 tasks misses 70% within sampling error: the search goes on with a caveat (DOP-49).
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).seedUncalibrated(
+        search,
+        [
+          await ended(
+            'replay_borderline',
+            [
+              'original_0',
+              'original_1',
+              'original_2',
+              'original_3',
+              'original_4',
+            ],
+            SEARCH_ID,
+          ),
+        ],
+      ),
+    ).toBe(false);
+  });
+
+  describe('a borderline reading (DOP-49)', () => {
+    const THRESHOLD = ReplayThreshold.of({
+      maxRegressions: 0,
+      ceiling: 5,
+      currency: 'USD',
+      minGain: 0.05,
+    });
+
+    // Ten of the set's twelve tasks: 13 of 20 runs succeed and one task's two replays disagree.
+    const borderline = async () => {
+      const read = replayedAs(
+        replayFor(aSet(10), 'replay_live', LIVE.id.value, null, true, 2, null),
+        (original, repeat) =>
+          ['original_0', 'original_1', 'original_2'].includes(original) ||
+          (original === 'original_3' && repeat === 1)
+            ? 'failed'
+            : 'completed',
+      );
+
+      await memory.replayRepository.add(read);
+
+      return read;
+    };
+
+    const grownAs = async (
+      calibrations: ReturnType<typeof calibrationsFor>,
+      failing: readonly string[],
+    ) => {
+      const growth = [...memory.replays.values()].find(
+        (each) => each.grows !== null,
+      );
+
+      if (!growth) {
+        throw new Error('no replay grew the reading');
+      }
+
+      await memory.replayRepository.save(
+        replayedAs(growth, failingOn(failing)),
+      );
+      await calibrations.replayEnded(endedOf(growth.id.value));
+
+      return growth;
+    };
+
+    it('replays the set’s tasks it did not read, each twice by the live config, and waits for them', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      const status = await calibrations.statusOf(SET);
+
+      expect(status).toMatchObject({
+        kind: 'borderline',
+        borderlines: [{ figure: 'success', count: 13, of: 20 }],
+      });
+      expect(await calibrations.gateOf(SET, present(status))).toEqual({
+        kind: 'calibrating',
+      });
+
+      const growing = present(await calibrations.grow(SET));
+      const growth = present(memory.replays.get(growing.value));
+
+      expect(growth.grows?.value).toBe('replay_live');
+      expect(growth.runSubset?.map((each) => each.value)).toEqual([
+        'original_10',
+        'original_11',
+      ]);
+      expect(growth.repeats).toBe(2);
+      expect(growth.searchId).toBeNull();
+      expect(await calibrations.statusOf(SET)).toMatchObject({
+        kind: 'borderline',
+        measuring: growing,
+      });
+      expect(await calibrations.grow(SET)).toBeNull();
+    });
+
+    it('reads the grown replays together, and tracks live once the new tasks lift success over its bar', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await calibrations.replayEnded(endedOf('replay_live'));
+      await calibrations.grow(SET);
+
+      const growth = await grownAs(calibrations, []);
+      const [kept] = memory.calibrations.values();
+
+      expect(kept.replayId.equals(growth.id)).toBe(true);
+      expect(kept.figures).toMatchObject({
+        runs: 24,
+        succeeded: 17,
+        pairedTasks: 12,
+        discordantTasks: 1,
+      });
+      expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
+    });
+
+    it('lets a search go with a caveat once no task is left to grow it on', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await calibrations.grow(SET);
+      await grownAs(calibrations, ['original_10']);
+
+      const status = present(await calibrations.statusOf(SET));
+
+      expect(status).toMatchObject({
+        kind: 'borderline',
+        measuring: null,
+        borderlines: [{ figure: 'success', count: 15, of: 24 }],
+      });
+      expect(await calibrations.gateOf(SET, status)).toMatchObject({
+        kind: 'go',
+        warning: { kind: 'replay-borderline' },
+      });
+      expect(await calibrations.grow(SET)).toBeNull();
+      expect(await calibrations.caveatAt(SET.id)).toMatchObject({
+        borderlines: [{ figure: 'success', count: 15, of: 24 }],
+      });
+    });
+
+    it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await ended('replay_live', [
+        'original_0',
+        'original_1',
+        'original_2',
+        'original_3',
+        'original_4',
+        'original_5',
+      ]);
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect((await calibrations.statusOf(SET))?.kind).toBe('off-live');
+      expect(await calibrations.grow(SET)).toBeNull();
+    });
   });
 
   describe('start', () => {

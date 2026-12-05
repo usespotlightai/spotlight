@@ -130,6 +130,8 @@ interface State {
   readonly searchId: SearchId | null;
   // The claim of the pattern its search aims at, which the judge marks on each run besides judging it.
   readonly patternClaim: string | null;
+  // The replay whose calibration reading this one grows with more of the set's tasks.
+  readonly grows?: ReplayId | null;
   readonly stage: ReplayStage;
   readonly entries: readonly ReplayEntry[];
   readonly startedAt: Date;
@@ -216,6 +218,7 @@ export class Replay extends EventRecorder {
     // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
+    grows?: ReplayId | null;
   }): Replay {
     const { set } = input;
     const wanting = input.wanting ?? null;
@@ -307,6 +310,23 @@ export class Replay extends EventRecorder {
       );
     }
     if (
+      input.grows &&
+      (!input.candidate.isLive ||
+        !input.runSubset ||
+        repeats < 2 ||
+        input.baseline ||
+        wanting ||
+        calibration ||
+        oracle ||
+        input.pairwiseReferenceId ||
+        input.searchId !== undefined ||
+        input.grows.equals(input.id))
+    ) {
+      throw new InvalidReplayError(
+        'growing a calibration must replay part of the set by the live config, every run more than once, outside a search',
+      );
+    }
+    if (
       runSubset &&
       (runSubset.length === 0 ||
         runSubset.some(
@@ -340,6 +360,7 @@ export class Replay extends EventRecorder {
       pairwiseReferenceId,
       searchId: input.searchId ?? null,
       patternClaim: input.patternClaim ?? null,
+      grows: input.grows ?? null,
       stage: { kind: 'queued' },
       entries: repeatsOf(
         firstOf(
@@ -428,7 +449,12 @@ export class Replay extends EventRecorder {
       (!state.baseline || state.runSubset === null) &&
       (!(state.baseline || state.calibration) || state.liveCandidate) &&
       !(state.liveCandidate && state.answers !== null) &&
-      (state.patternClaim === null || state.searchId !== null);
+      (state.patternClaim === null || state.searchId !== null) &&
+      (!state.grows ||
+        (state.liveCandidate &&
+          state.runSubset !== null &&
+          state.searchId === null &&
+          state.repeats >= 2));
 
     if (!consistent) {
       throw new InconsistentStateError(
@@ -655,6 +681,10 @@ export class Replay extends EventRecorder {
 
   get calibration(): boolean {
     return this.state.calibration;
+  }
+
+  get grows(): ReplayId | null {
+    return this.state.grows ?? null;
   }
 
   get isOracleReference(): boolean {

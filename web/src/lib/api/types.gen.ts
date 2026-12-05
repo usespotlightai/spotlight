@@ -10760,6 +10760,18 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationBorderlineResponseDto = {
+  figure: 'success' | 'sent-back' | 'discordance';
+  /**
+   * Replays that succeeded, or, for discordance, tasks whose two replays disagreed
+   */
+  count: number;
+  /**
+   * Replays, or, for discordance, tasks replayed twice
+   */
+  of: number;
+};
+
 export type CalibrationClaimMissResponseDto = {
   /**
    * A claim of the judge, as worded
@@ -10874,13 +10886,21 @@ export type StationCalibrationResponseDto = {
   stationId: string;
   setId: string;
   /**
-   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores
+   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often, by more than sampling error. borderline: every figure that misses its bar misses it within sampling error; Spotlight first replays more of the set’s tasks, then searches with a caveat. tracks-live: searches may rely on replay scores
    */
-  status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
+  status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'borderline' | 'tracks-live';
   /**
-   * What falls short when off-live
+   * What falls short when off-live or borderline
    */
   shortfalls: Array<'success' | 'sent-back' | 'discordance'>;
+  /**
+   * When borderline, each figure that misses its bar within sampling error (one standard error, Wilson), with its counts
+   */
+  borderlines: Array<CalibrationBorderlineResponseDto>;
+  /**
+   * When borderline, the caveat searches of the station carry
+   */
+  caveat: string | null;
   /**
    * The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks
    */
@@ -10929,11 +10949,15 @@ export type StationSearchabilityResponseDto = {
   /**
    * The calibration of the live config, as read by readStationCalibration. Null while the station has no replay set
    */
-  calibration: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
+  calibration: 'missing' | 'stale' | 'too-few' | 'off-live' | 'borderline' | 'tracks-live';
   /**
    * Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it
    */
   reasons: Array<NotSearchableResponseDto>;
+  /**
+   * Set while the station is calibrated with a caveat: a figure of its calibration misses its bar within sampling error, and no more tasks of the set could tell it better. Searches still run
+   */
+  caveat: string | null;
 };
 
 export type StationRunningSearchResponseDto = {

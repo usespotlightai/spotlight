@@ -184,7 +184,9 @@ export class AutoSearches implements PendingJobsPort {
           stationId: due.stationId.value,
           calibration: readiness.calibrationWarning,
         },
-        'Replays at the station do not track live acceptance. The search starts because replay calibration only warns.',
+        readiness.calibrationWarning.kind === 'replay-borderline'
+          ? 'The station is calibrated with a caveat: a figure misses its bar within sampling error. The search starts.'
+          : 'Replays at the station do not track live acceptance. The search starts because replay calibration only warns.',
       );
     }
 

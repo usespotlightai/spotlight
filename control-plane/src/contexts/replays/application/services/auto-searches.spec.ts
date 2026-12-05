@@ -46,6 +46,7 @@ import { CandidateScoring } from '@replays/domain/value-objects/candidate-scorin
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -367,6 +368,69 @@ describe('AutoSearches', () => {
         }),
       );
     };
+
+    it('starts with a caveat at a station whose reading misses its bar within sampling error, where nothing can grow it (DOP-49)', async () => {
+      await calibrated(13);
+
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
+    });
+
+    it('first replays the set’s tasks a borderline reading did not read, and waits for them (DOP-49)', async () => {
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+      const configs = suppliers.configs.live;
+
+      // Its replay priced the live config at 1 USD a run.
+      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
+      suppliers.configs.live = async (...args) => {
+        const config = await configs(...args);
+
+        return (
+          config && {
+            ...config,
+            threshold: ReplayThreshold.of({
+              maxRegressions: 0,
+              ceiling: 5,
+              currency: 'USD',
+              minGain: 0.05,
+            }),
+          }
+        );
+      };
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        concludedAll(
+          aReplay({
+            id: 'replay_calibration',
+            count: 8,
+            candidate: live,
+            repeats: 2,
+          }),
+        ),
+      );
+      await calibrated(13);
+
+      await auto().processDue();
+
+      const growth = [...memory.replays.values()].find(
+        (each) => each.grows !== null,
+      );
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('calibrating');
+      expect(growth?.grows?.value).toBe('replay_calibration');
+      expect(growth?.runSubset?.map((each) => each.value)).toEqual([
+        'original_8',
+        'original_9',
+      ]);
+    });
 
     it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
       await readTooFewOn(10);

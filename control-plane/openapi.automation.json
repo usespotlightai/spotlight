@@ -11018,6 +11018,32 @@
           "replayRunsAtOnce"
         ]
       },
+      "CalibrationBorderlineResponseDto": {
+        "type": "object",
+        "properties": {
+          "figure": {
+            "type": "string",
+            "enum": [
+              "success",
+              "sent-back",
+              "discordance"
+            ]
+          },
+          "count": {
+            "type": "number",
+            "description": "Replays that succeeded, or, for discordance, tasks whose two replays disagreed"
+          },
+          "of": {
+            "type": "number",
+            "description": "Replays, or, for discordance, tasks replayed twice"
+          }
+        },
+        "required": [
+          "figure",
+          "count",
+          "of"
+        ]
+      },
       "CalibrationClaimMissResponseDto": {
         "type": "object",
         "properties": {
@@ -11209,13 +11235,14 @@
               "stale",
               "too-few",
               "off-live",
+              "borderline",
               "tracks-live"
             ],
-            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores"
+            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often, by more than sampling error. borderline: every figure that misses its bar misses it within sampling error; Spotlight first replays more of the set’s tasks, then searches with a caveat. tracks-live: searches may rely on replay scores"
           },
           "shortfalls": {
             "type": "array",
-            "description": "What falls short when off-live",
+            "description": "What falls short when off-live or borderline",
             "items": {
               "type": "string",
               "enum": [
@@ -11224,6 +11251,18 @@
                 "discordance"
               ]
             }
+          },
+          "borderlines": {
+            "description": "When borderline, each figure that misses its bar within sampling error (one standard error, Wilson), with its counts",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationBorderlineResponseDto"
+            }
+          },
+          "caveat": {
+            "type": "string",
+            "nullable": true,
+            "description": "When borderline, the caveat searches of the station carry"
           },
           "sidesRead": {
             "type": "array",
@@ -11281,6 +11320,8 @@
           "setId",
           "status",
           "shortfalls",
+          "borderlines",
+          "caveat",
           "sidesRead",
           "reading",
           "measuringReplayId",
@@ -11345,6 +11386,7 @@
               "stale",
               "too-few",
               "off-live",
+              "borderline",
               "tracks-live"
             ],
             "nullable": true,
@@ -11356,13 +11398,20 @@
             "items": {
               "$ref": "#/components/schemas/NotSearchableResponseDto"
             }
+          },
+          "caveat": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set while the station is calibrated with a caveat: a figure of its calibration misses its bar within sampling error, and no more tasks of the set could tell it better. Searches still run",
+            "example": "Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks."
           }
         },
         "required": [
           "stationId",
           "searchable",
           "calibration",
-          "reasons"
+          "reasons",
+          "caveat"
         ]
       },
       "StationRunningSearchResponseDto": {

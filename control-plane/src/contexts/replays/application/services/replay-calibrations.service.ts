@@ -16,8 +16,10 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import {
+  type BorderlineWarning,
   type CalibrationGate,
   type CalibrationStatus,
+  caveatOf,
   calibrationFrom,
   calibrationGateOf,
   calibrationStatusOf,
@@ -39,8 +41,13 @@ import {
   type CalibrationOriginals,
   calibrationFiguresOf,
   calibrationPassRuleOf,
+  grownBy,
+  grownEntriesOf,
+  growthRunsOf,
+  MOST_GROWTHS,
   measuredBy,
   measuresCalibration,
+  readOriginalsOf,
   readsEitherSide,
   type SideTasks,
 } from '@replays/domain/services/replay-calibration';
@@ -48,12 +55,13 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const TRACKING_REPEATS = 2;
@@ -97,6 +105,17 @@ const newestFirst = (one: Replay, other: Replay): number =>
 
 const uniqueById = (replays: readonly Replay[]): Replay[] => [
   ...new Map(replays.map((each) => [each.id.value, each])).values(),
+];
+
+// A replay and the replays, oldest first, whose reading it grows.
+interface Chain {
+  readonly grown: readonly Replay[];
+  readonly replay: Replay;
+}
+
+const replaysOf = ({ grown, replay }: Chain): readonly Replay[] => [
+  ...grown,
+  replay,
 ];
 
 const uniqueRuns = (runs: readonly RunId[]): RunId[] => [
@@ -153,19 +172,35 @@ export class ReplayCalibrations {
     readonly next: StationCalibration;
   } | null> {
     const candidate = await this.candidates.find(replay.candidateId);
+    const growth = candidate?.isLive === true && grownBy(replay);
 
-    if (!candidate || !measuredBy(replay.outcome(), candidate)) {
+    if (!candidate || (!growth && !measuredBy(replay.outcome(), candidate))) {
       return null;
     }
 
-    const measure = this.measureOf(
-      replay,
-      await this.uncorrected.among(replay.outcome().originals),
-    );
     const kept = await this.calibrations.forConfig(
       replay.station.stationId,
       candidate.fingerprint,
       replay.rubricVersion,
+    );
+
+    if (growth && !kept) {
+      return null;
+    }
+
+    const chain = await this.chainOf(replay);
+
+    if (!chain) {
+      return null;
+    }
+
+    const measure = this.measureOf(
+      chain,
+      await this.uncorrected.among(
+        uniqueRuns(
+          replaysOf(chain).flatMap((each) => each.outcome().originals),
+        ),
+      ),
     );
 
     return {
@@ -218,15 +253,32 @@ export class ReplayCalibrations {
         ]).sort(newestFirst)
       : [...(await this.replays.ofSet(set.id))].sort(newestFirst);
     const live = await this.liveReplaysOf(replays, key);
-    const measured = live
-      .filter((each) => measuredBy(each.outcome(), { isLive: true }))
-      .reverse();
+    // Oldest first, a growth after the reading it grows.
+    const chains = (
+      await Promise.all(
+        live
+          .filter(
+            (each) =>
+              measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
+          )
+          .reverse()
+          .map((each) => this.chainOf(each)),
+      )
+    )
+      .filter((each) => each !== null)
+      .sort(
+        (one, other) =>
+          newestFirst(other.replay, one.replay) ||
+          one.grown.length - other.grown.length,
+      );
     const originals = await this.uncorrected.among(
-      uniqueRuns(measured.flatMap((each) => each.outcome().originals)),
+      uniqueRuns(
+        chains.flatMap(replaysOf).flatMap((each) => each.outcome().originals),
+      ),
     );
     const current = calibrationFrom(
       { station: set.station, setId: set.id, ...key },
-      measured.map((each) => this.measureOf(each, originals)),
+      chains.map((each) => this.measureOf(each, originals)),
       this.standard,
       stored,
     );
@@ -263,7 +315,121 @@ export class ReplayCalibrations {
       set.entries.length,
       await this.remeasures(set, status),
       await this.sideTasksOf(set),
+      (await this.growthOf(set, status)).length > 0,
     );
+  }
+
+  // The set's first runs a borderline reading has not read yet and would read
+  // on the side near its bar, while it has grown fewer than MOST_GROWTHS times.
+  private async growthOf(
+    set: ReplaySet,
+    status: CalibrationStatus,
+  ): Promise<readonly RunId[]> {
+    if (
+      status.kind !== 'borderline' ||
+      status.measuring ||
+      !(await this.ceilingOf(set)) ||
+      (await this.searches.activeAtStation(set.station.stationId))
+    ) {
+      return [];
+    }
+
+    const read = await this.replays.find(status.calibration.replayId);
+    const chain = read ? await this.chainOf(read) : null;
+
+    if (!chain || chain.grown.length >= MOST_GROWTHS) {
+      return [];
+    }
+
+    return growthRunsOf(
+      set.runs,
+      readOriginalsOf(replaysOf(chain).map((each) => each.outcome())),
+      await this.uncorrected.among(set.runs),
+      status.borderlines,
+    );
+  }
+
+  // A borderline reading first replays the set's tasks it has not read, so
+  // its figures near their bar are read on more of them. Null when nothing
+  // was started: the reading does not grow, or a search or replay is on.
+  async grow(set: ReplaySet): Promise<ReplayId | null> {
+    const ceiling = await this.ceilingOf(set);
+
+    if (!ceiling) {
+      return null;
+    }
+
+    return this.transaction.inTransaction(async () => {
+      const locked = (await this.sets.locked(set.id)) ?? set;
+
+      if (await this.searches.activeAtStation(set.station.stationId)) {
+        return null;
+      }
+
+      const status = await this.statusOf(locked);
+      const runs = status ? await this.growthOf(locked, status) : [];
+
+      if (status?.kind !== 'borderline' || runs.length === 0) {
+        return null;
+      }
+
+      const candidate = await this.live.taken(locked);
+      const replayId = ReplayId.of(this.ids.generate());
+
+      await this.replays.add(
+        Replay.start({
+          id: replayId,
+          set: locked.snapshot,
+          candidate: candidate.asReplayed,
+          baseline: false,
+          ceiling,
+          repeats: TRACKING_REPEATS,
+          runSubset: runs,
+          grows: status.calibration.replayId,
+          at: this.clock.now(),
+          by: ChangeActor.spotlight(locked.workspaceId),
+        }),
+      );
+
+      return replayId;
+    });
+  }
+
+  // A calibration replays under the line's replay_check ceiling.
+  private async ceilingOf(set: ReplaySet): Promise<Money | null> {
+    return (
+      (await this.configs.live(set.station.lineId, set.station.stationId))
+        ?.threshold?.ceiling ?? null
+    );
+  }
+
+  // A replay with the replays whose reading it grows before it, oldest
+  // first; null when one of them is gone, so no reading is read on part.
+  private async chainOf(replay: Replay): Promise<Chain | null> {
+    const grown: Replay[] = [];
+
+    for (
+      let grows = replay.grows;
+      grows && grown.length < MOST_GROWTHS;
+      grows = grown[0]?.grows ?? null
+    ) {
+      const found = await this.replays.find(grows);
+
+      if (!found) {
+        return null;
+      }
+
+      grown.unshift(found);
+    }
+
+    return { grown, replay };
+  }
+
+  // The caveat of a station calibrated within sampling error of a bar, for what its searches say.
+  async caveatAt(setId: ReplaySetId): Promise<BorderlineWarning | null> {
+    const set = await this.sets.find(setId);
+
+    return set ? caveatOf(await this.statusOf(set), this.standard) : null;
   }
 
   // The live config's own A/A discordance on the set, once its calibration pairs enough tasks.
@@ -446,7 +612,7 @@ export class ReplayCalibrations {
         candidate !== undefined &&
         candidate.fingerprint.equals(key.fingerprint) &&
         each.rubricVersion === key.rubricVersion &&
-        measuresCalibration(each.outcome(), candidate)
+        (measuresCalibration(each.outcome(), candidate) || each.grows !== null)
       );
     });
   }
@@ -467,22 +633,27 @@ export class ReplayCalibrations {
     };
   }
 
-  // A reading keeps the corrections known when it is measured; later ones count from the next.
+  // A reading keeps the corrections known when it is measured; later ones
+  // count from the next. A grown reading is read on its replays together.
   private measureOf(
-    replay: Replay,
+    { grown, replay: last }: Chain,
     originals: CalibrationOriginals,
   ): CalibrationMeasure {
-    const outcome = replay.outcome();
-    const verdicts = new Map(
-      replay.entries.map((each) => [each.position, each.verdict]),
+    const { entries, verdictAt } = grownEntriesOf(
+      [...grown, last].map((replay) => ({
+        entries: replay.outcome().entries,
+        verdicts: new Map(
+          replay.entries.map((each) => [each.position, each.verdict]),
+        ),
+      })),
     );
-    const verdictAt = (position: number) => verdicts.get(position) ?? null;
 
     return {
-      replayId: replay.id,
-      figures: calibrationFiguresOf(outcome, originals, verdictAt),
-      passRule: calibrationPassRuleOf(outcome, originals, verdictAt),
-      at: replay.endedAt ?? this.clock.now(),
+      replayId: last.id,
+      figures: calibrationFiguresOf({ entries }, originals, verdictAt),
+      passRule: calibrationPassRuleOf({ entries }, originals, verdictAt),
+      at: last.endedAt ?? this.clock.now(),
+      grows: last.grows,
     };
   }
 }

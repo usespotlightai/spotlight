@@ -2209,6 +2209,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SearchFindings,
       REPLAYS_LINES,
       SEARCH_NOTICES,
+      ReplayCalibrations,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -2219,6 +2220,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       findings: SearchFindings,
       lines: ReplaysLinesPort,
       notices: SearchNoticesPort,
+      calibrations: ReplayCalibrations,
     ) =>
       new NoticeSearchResults(
         searches,
@@ -2229,6 +2231,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         findings,
         lines,
         notices,
+        calibrations,
       ),
   },
   {

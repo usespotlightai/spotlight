@@ -46,6 +46,7 @@ import {
   searchRunIds,
   slots,
 } from '@replays/domain/replays.fake-spec';
+import type { BorderlineWarning } from '@replays/domain/services/calibration-status';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
@@ -70,6 +71,9 @@ let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
 let noticed: SearchNotice[];
 let advised: StationNotice[];
+let caveat: BorderlineWarning | null;
+
+const caveats = { caveatAt: async () => caveat };
 
 const notices = {
   notify: async (notice: SearchNotice) => {
@@ -94,6 +98,7 @@ const noticing = () =>
     new SearchFindings(suppliers.trialableRuns),
     suppliers.lines,
     notices,
+    caveats,
   );
 
 const picking = () =>
@@ -312,6 +317,7 @@ beforeEach(() => {
   pullRequests = new InMemoryConfigPullRequests();
   noticed = [];
   advised = [];
+  caveat = null;
 });
 
 describe('PickSearchCandidates', () => {
@@ -412,6 +418,42 @@ describe('NoticeSearchResults', () => {
           'Held-out gain: not measured',
         ],
       },
+    ]);
+  });
+
+  it('says the station is calibrated with a caveat when its pull request opened (DOP-49)', async () => {
+    const search = finishedWithNothing();
+    const opening = pullRequestOf(search);
+
+    caveat = {
+      kind: 'replay-borderline',
+      borderlines: [{ figure: 'success', count: 12, of: 18 }],
+      minSuccess: 0.7,
+      maxSentBackSuccess: 0.3,
+      maxDiscordance: 0.2,
+    };
+    await memory.searchRepository.add(search);
+    await memory.candidateRepository.add(
+      candidateOf('searched', 'candidate_one'),
+    );
+    await pullRequests.add(opening);
+
+    await noticing().pullRequestOpened(
+      new ConfigPullRequestOpened(
+        opening.id,
+        STATION.workspaceId,
+        STATION.teamId,
+        STATION.stationId,
+        StationFingerprint.of('e'.repeat(64)),
+        PullRequestUrl.of('https://github.com/acme/platform/pull/7'),
+        later(5),
+      ),
+    );
+
+    expect(noticed[0]?.points).toEqual([
+      'Candidate one changes prompt.',
+      'Held-out gain: not measured',
+      'Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.',
     ]);
   });
 

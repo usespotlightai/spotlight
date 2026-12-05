@@ -11,6 +11,7 @@ import {
 import {
   CALIBRATION_SHORTFALLS,
   CALIBRATION_SIDES,
+  type CalibrationBorderline,
   type CalibrationShortfall,
   type CalibrationSide,
   type ClaimMiss,
@@ -36,6 +37,28 @@ export class CalibrationClaimMissResponseDto {
     this.claim = miss.claim;
     this.failed = miss.failed;
     this.mustHold = miss.mustHold;
+  }
+}
+
+export class CalibrationBorderlineResponseDto {
+  @ApiProperty({ enum: CALIBRATION_SHORTFALLS })
+  readonly figure: CalibrationShortfall;
+
+  @ApiProperty({
+    description:
+      'Replays that succeeded, or, for discordance, tasks whose two replays disagreed',
+  })
+  readonly count: number;
+
+  @ApiProperty({
+    description: 'Replays, or, for discordance, tasks replayed twice',
+  })
+  readonly of: number;
+
+  constructor(borderline: CalibrationBorderline) {
+    this.figure = borderline.figure;
+    this.count = borderline.count;
+    this.of = borderline.of;
   }
 }
 
@@ -226,16 +249,30 @@ export class StationCalibrationResponseDto {
   @ApiProperty({
     enum: CALIBRATION_STATUSES,
     description:
-      'missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores',
+      'missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often, by more than sampling error. borderline: every figure that misses its bar misses it within sampling error; Spotlight first replays more of the set’s tasks, then searches with a caveat. tracks-live: searches may rely on replay scores',
   })
   readonly status: CalibrationStatus['kind'];
 
   @ApiProperty({
     enum: CALIBRATION_SHORTFALLS,
     isArray: true,
-    description: 'What falls short when off-live',
+    description: 'What falls short when off-live or borderline',
   })
   readonly shortfalls: readonly CalibrationShortfall[];
+
+  @ApiProperty({
+    type: [CalibrationBorderlineResponseDto],
+    description:
+      'When borderline, each figure that misses its bar within sampling error (one standard error, Wilson), with its counts',
+  })
+  readonly borderlines: readonly CalibrationBorderlineResponseDto[];
+
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'When borderline, the caveat searches of the station carry',
+  })
+  readonly caveat: string | null;
 
   @ApiProperty({
     enum: CALIBRATION_SIDES,
@@ -287,6 +324,10 @@ export class StationCalibrationResponseDto {
     this.setId = calibration.setId;
     this.status = calibration.status;
     this.shortfalls = calibration.shortfalls;
+    this.borderlines = calibration.borderlines.map(
+      (each) => new CalibrationBorderlineResponseDto(each),
+    );
+    this.caveat = calibration.caveat;
     this.sidesRead = calibration.sidesRead;
     this.reading =
       calibration.reading &&
