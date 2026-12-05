@@ -11,6 +11,7 @@ const (
 	AgentAPITracePath                  = "/trace"
 	AgentAPIRecallPath                 = "/recall"
 	AgentAPIRememberPath               = "/remember"
+	AgentAPIShowPath                   = "/show"
 	AgentAPIForgetPath                 = "/forget"
 	AgentAPITouchedPath                = "/touched"
 	AgentAPIHistoryPath                = "/history"

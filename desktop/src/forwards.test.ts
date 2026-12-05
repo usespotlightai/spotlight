@@ -68,9 +68,14 @@ afterEach(async () => {
   }
 });
 
-const forwardsWith = (sockets: FakeSocket[], forward: Forward | null) => {
+const forwardsWith = (
+  sockets: FakeSocket[],
+  forward: Forward | null,
+  later: Forward | null = forward,
+) => {
+  let asked = 0;
   const link = {
-    grant: vi.fn(async () => forward),
+    grant: vi.fn(async () => (asked++ === 0 ? forward : later)),
     dial: vi.fn(async (): Promise<ForwardSocket> => {
       const next = sockets.shift();
       if (!next) {
@@ -82,6 +87,22 @@ const forwardsWith = (sockets: FakeSocket[], forward: Forward | null) => {
   const forwards = new LocalForwards(link);
   opened.push(forwards);
   return { forwards, link };
+};
+
+const fetched = (port: number): Promise<string> =>
+  new Promise((done) => {
+    const client = connect(port, '127.0.0.1');
+    let received = '';
+    client.on('data', (data) => {
+      received += data.toString();
+    });
+    client.on('end', () => done(received));
+    client.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n');
+  });
+
+const later = (ms: number) => {
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockReturnValue(now + ms);
 };
 
 const until = async (check: () => boolean) => {
@@ -170,9 +191,87 @@ describe('LocalForwards', () => {
     client.destroy();
   });
 
+  it('shows the starting page when a forward that worked is asked to wait for a start again', async () => {
+    const port = await freePort();
+    const { forwards, link } = forwardsWith([], { ...FORWARD, port }, null);
+    await forwards.forward('task_1', port);
+
+    await forwards.forward('task_1', port, true);
+    const page = await fetched(port);
+
+    expect(page).toContain(`Starting port ${port}`);
+    expect(link.grant).toHaveBeenCalledTimes(2);
+    expect(link.dial).not.toHaveBeenCalled();
+  });
+
+  it('shows the starting page when the server stopped and the grant is refused again', async () => {
+    const port = await freePort();
+    const refused = new FakeSocket();
+    const { forwards, link } = forwardsWith(
+      [refused],
+      { ...FORWARD, port },
+      null,
+    );
+    await forwards.forward('task_1', port);
+
+    later(6_000);
+    const page = fetched(port);
+    await until(() => link.dial.mock.calls.length === 1);
+    refused.close();
+
+    expect(await page).toContain(`Starting port ${port}`);
+    expect(link.grant).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
   it('forwards nothing when the grant is refused', async () => {
     const { forwards } = forwardsWith([], null);
 
     expect(await forwards.forward('task_1', 5173)).toBeNull();
+  });
+
+  it('shows a page that reloads while a starting server does not listen, and the server once it does', async () => {
+    const port = await freePort();
+    const socket = new FakeSocket();
+    const { forwards, link } = forwardsWith([socket], null, {
+      ...FORWARD,
+      port,
+    });
+
+    expect(await forwards.forward('task_1', port, true)).toBe(
+      `http://localhost:${port}`,
+    );
+
+    const waiting = await fetched(port);
+    expect(waiting).toMatch(/^HTTP\/1\.1 503 /);
+    expect(waiting).toContain('X-Spotlight-Starting: true');
+    expect(waiting).toContain("method: 'HEAD'");
+    expect(waiting).toContain(`Starting port ${port}`);
+    expect(link.dial).not.toHaveBeenCalled();
+
+    later(2_000);
+    const client = connect(port, '127.0.0.1');
+    client.write('GET / HTTP/1.1\r\n\r\n');
+    await until(() => link.dial.mock.calls.length === 1);
+    socket.open();
+    await until(() => socket.sent.join('') === 'GET / HTTP/1.1\r\n\r\n');
+    expect(link.grant).toHaveBeenCalledTimes(2);
+    client.destroy();
+    vi.restoreAllMocks();
+  });
+
+  it('says the server did not start when it does not listen after five minutes', async () => {
+    const port = await freePort();
+    const { forwards } = forwardsWith([], null);
+    await forwards.forward('task_1', port, true);
+
+    later(301_000);
+    const page = await fetched(port);
+
+    expect(page).toContain(`Port ${port} did not start`);
+    expect(page).toContain(`/tmp/spotlight-server-${port}.log`);
+    expect(page).not.toContain('X-Spotlight-Starting');
+    expect(page).not.toContain('<script>');
+    vi.restoreAllMocks();
   });
 });

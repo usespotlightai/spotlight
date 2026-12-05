@@ -33,6 +33,7 @@ const VITE = {
   process: 'node',
   command: ['node', 'node_modules/.bin/vite'],
   cwd: '/workspace/web',
+  title: 'Widgets',
 };
 
 const tokenOf = (seed: string): string =>
@@ -48,7 +49,17 @@ interface Asked {
   readonly stream: string;
   readonly sandboxId: string;
   readonly port?: number;
+  readonly start?: boolean;
 }
+
+const API = {
+  port: 3000,
+  address: '127.0.0.1',
+  process: 'node',
+  command: ['node', 'dist/main.js'],
+  cwd: '/workspace/api',
+  title: null,
+};
 
 describe('sandbox forwards (e2e)', () => {
   let app: INestApplication;
@@ -141,7 +152,10 @@ describe('sandbox forwards (e2e)', () => {
         ],
       });
 
-  const listening = async (ports: readonly (typeof VITE)[] = [VITE]) => {
+  const listening = async (ports: readonly (typeof VITE)[] = [VITE]) =>
+    (await claimedListening(ports)).sandboxId;
+
+  const claimedListening = async (ports: readonly (typeof VITE)[] = [VITE]) => {
     const editor = bodyOf<{ sandboxId: string; holder: string }>(
       await http()
         .post('/api/editor-connections')
@@ -164,8 +178,33 @@ describe('sandbox forwards (e2e)', () => {
       .send({ ports })
       .expect(204);
 
-    return claimed.sandboxId;
+    return claimed;
   };
+
+  const keeping = (
+    claimed: { sandboxId: string; sandboxToken: string },
+    servers: readonly object[],
+  ) =>
+    http()
+      .put(`/api/sandboxes/${claimed.sandboxId}/servers`)
+      .set('Authorization', `Bearer ${claimed.sandboxToken}`)
+      .send({ servers });
+
+  const serversOfTask = async () =>
+    bodyOf<{ port: number; label: string | null; state: string }[]>(
+      await http()
+        .get(
+          `/api/teams/${present(team).teamId.value}/tasks/${taskId()}/servers`,
+        )
+        .set(owner())
+        .expect(200),
+    );
+
+  const starting = (port: number) =>
+    http()
+      .post('/api/server-starts')
+      .set(owner())
+      .send({ task: taskId(), port });
 
   beforeAll(async () => {
     app = await openApp((module) =>
@@ -215,6 +254,11 @@ describe('sandbox forwards (e2e)', () => {
       .delete(schema.sandboxPorts)
       .where(
         eq(schema.sandboxPorts.workspaceId, present(team).workspaceId.value),
+      );
+    await db
+      .delete(schema.keptServers)
+      .where(
+        eq(schema.keptServers.workspaceId, present(team).workspaceId.value),
       );
     await db
       .delete(schema.sandbox)
@@ -352,5 +396,101 @@ describe('sandbox forwards (e2e)', () => {
     expect(closed).toBe(1000);
     expect(second.viewer.readyState).toBe(WebSocket.OPEN);
     tunnel.close();
+  });
+
+  it('keeps the servers a sandbox reports, and lists one that does not listen as stopped', async () => {
+    const claimed = await claimedListening();
+
+    await keeping(claimed, [{ ...VITE, port: 'x' }]).expect(400);
+    await keeping(claimed, [{ ...VITE, label: 'a'.repeat(61) }]).expect(422);
+    await keeping({ ...claimed, sandboxToken: tokenOf('x') }, []).expect(404);
+    await keeping(claimed, [
+      { ...VITE, label: 'Web app' },
+      { ...API, label: null },
+    ]).expect(204);
+
+    expect(await serversOfTask()).toEqual([
+      { ...VITE, label: 'Web app', state: 'running' },
+      { ...API, label: null, state: 'stopped' },
+    ]);
+  });
+
+  it('starts a stopped kept server through the host, and starts none on a port it did not keep', async () => {
+    const tunnel = socket(`/api/hosts/${host}/tunnel`, {
+      authorization: `Bearer ${poolToken}`,
+    });
+    await opening(tunnel);
+    const asks: Asked[] = [];
+    tunnel.on('message', (data: Buffer) => {
+      asks.push(parsedAs<Asked>(data.toString()));
+    });
+    const claimed = await claimedListening();
+    await keeping(claimed, [{ ...API, label: null }]).expect(204);
+
+    await starting(6006).expect(404);
+    await starting(VITE.port).expect(404);
+
+    const started = starting(API.port).then((response) => response);
+    const asked = await eventually(async () => asks.shift() ?? null);
+    expect(asked).toMatchObject({
+      sandboxId: claimed.sandboxId,
+      port: API.port,
+      start: true,
+    });
+    const back = socket(`/api/hosts/${host}/tunnel/${asked.stream}`, {
+      authorization: `Bearer ${poolToken}`,
+    });
+    await opening(back);
+    back.send(Buffer.from('{"started":true}\n'));
+    back.close();
+
+    const response = await started;
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ outcome: 'started' });
+    tunnel.close();
+  });
+
+  it('opens a new sandbox for a kept server whose sandbox is gone, which reads the servers it starts again', async () => {
+    const claimed = await claimedListening();
+    await keeping(claimed, [{ ...API, label: 'API' }]).expect(204);
+    await db
+      .update(schema.sandbox)
+      .set({ state: 'gone', goneAt: new Date() })
+      .where(eq(schema.sandbox.id, claimed.sandboxId));
+
+    expect(bodyOf(await starting(API.port).expect(201))).toEqual({
+      outcome: 'opening',
+    });
+    const requested = await sandboxOf();
+    expect(requested?.id).not.toBe(claimed.sandboxId);
+    expect(await serversOfTask()).toEqual([
+      { ...API, label: 'API', state: 'stopped' },
+    ]);
+
+    const next = bodyOf<{ sandboxId: string; sandboxToken: string }>(
+      await http()
+        .post('/api/hosts/claim')
+        .set('Authorization', `Bearer ${poolToken}`)
+        .send({ host, image: IMAGE })
+        .expect(200),
+    );
+    expect(next.sandboxId).toBe(requested?.id);
+    await heartbeat([next.sandboxId]).expect(200);
+
+    await http()
+      .get(`/api/sandboxes/${next.sandboxId}/servers`)
+      .set('Authorization', `Bearer ${tokenOf('x')}`)
+      .expect(404);
+    expect(
+      bodyOf(
+        await http()
+          .get(`/api/sandboxes/${next.sandboxId}/servers`)
+          .set('Authorization', `Bearer ${next.sandboxToken}`)
+          .expect(200),
+      ),
+    ).toEqual({ servers: [{ ...API, label: 'API' }] });
+    expect(bodyOf(await starting(API.port).expect(201))).toEqual({
+      outcome: 'opening',
+    });
   });
 });

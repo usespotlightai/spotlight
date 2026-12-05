@@ -117,4 +117,6 @@ export const shellHandlers = [
     );
     return task ? json(serversOfTask(task.id)) : notFound();
   }),
+
+  api.post('/server-starts', () => json({ outcome: 'started' }, 201)),
 ];

@@ -36,6 +36,7 @@ const columnsOf = (ports: SandboxPorts) => ({
     process: each.process,
     command: [...each.command],
     cwd: each.cwd,
+    title: each.title,
   })),
 });
 

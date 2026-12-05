@@ -318,6 +318,10 @@ export class Sandbox extends EventRecorder {
     return stage.kind === 'open' && stage.retiring;
   }
 
+  get keepsServers(): boolean {
+    return this.isOpen && !this.isRetiring;
+  }
+
   get isWarm(): boolean {
     return this.warm !== null && this.isOpen;
   }

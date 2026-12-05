@@ -1686,6 +1686,96 @@
         ]
       }
     },
+    "/sandboxes/{sandboxId}/servers": {
+      "get": {
+        "description": "The bearer is the sandbox token.",
+        "operationId": "listSandboxKeptServers",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxServersResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the servers that a sandbox of the same task or chat kept, so that a new sandbox can start them again",
+        "tags": [
+          "runners"
+        ]
+      },
+      "put": {
+        "description": "The bearer is the sandbox token. The sandbox keeps a server that listens when a turn ends, and one the agent shows with spotlight show.",
+        "operationId": "keepSandboxServers",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxServersRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The list of servers is malformed"
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          },
+          "409": {
+            "description": "The sandbox works for no task or chat, so it keeps no servers"
+          },
+          "422": {
+            "description": "A port is outside 1 to 65535, a label is too long, or the list is too long"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the servers the sandbox keeps across turns, so that a person can see and start them again",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
     "/runs/{runId}/messages": {
       "get": {
         "operationId": "pendingMessages",
@@ -4974,6 +5064,12 @@
             "type": "string",
             "example": "/workspace/app",
             "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, at most 120 characters"
           }
         },
         "required": [
@@ -4997,6 +5093,148 @@
         },
         "required": [
           "ports"
+        ]
+      },
+      "KeptServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port it listened on"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listened on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, or null"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, or null"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd",
+          "title",
+          "label"
+        ]
+      },
+      "SandboxServersResponseDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Every server that a sandbox of the same task or chat kept, the most recently kept first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptServerResponseDto"
+            }
+          }
+        },
+        "required": [
+          "servers"
+        ]
+      },
+      "KeptServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, at most 120 characters"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, at most 60 characters"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd"
+        ]
+      },
+      "SandboxServersRequestDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Every server the sandbox keeps, the most recently kept first. A server of this sandbox that is left out stays kept. A server that another sandbox of the same task or chat kept goes.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptServerRequestDto"
+            }
+          }
+        },
+        "required": [
+          "servers"
         ]
       },
       "RunAttachmentResponseDto": {

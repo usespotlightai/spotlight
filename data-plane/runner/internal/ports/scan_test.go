@@ -176,3 +176,28 @@ func TestExcludingAPortOnAnyAddress(t *testing.T) {
 		t.Fatalf("found %+v, %v", found, err)
 	}
 }
+
+func TestListenersNameTheProcessThatHoldsEachPort(t *testing.T) {
+	root := fakeRoot(t,
+		[]string{
+			tcpLine("0100007F:1435", "0A", "100"),
+			tcpLine("00000000:1F40", "0A", "200"),
+		},
+		nil,
+		proc{pid: "10", uid: "1000", comm: "node", cmdline: []string{"node", "vite"}, cwd: "/workspace", inodes: []string{"100"}},
+		proc{pid: "20", uid: "1000", comm: "python3", cmdline: []string{"python3", "-m", "http.server"}, cwd: "/workspace", inodes: []string{"200"}},
+	)
+
+	found, err := Scanner{Root: root, UID: 1000}.Listeners()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pids := map[int]int{}
+	for _, each := range found {
+		pids[each.Port.Port] = each.PID
+	}
+	if !reflect.DeepEqual(pids, map[int]int{5173: 10, 8000: 20}) {
+		t.Errorf("found %v", pids)
+	}
+}

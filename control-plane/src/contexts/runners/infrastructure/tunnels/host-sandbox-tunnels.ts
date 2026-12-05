@@ -15,7 +15,10 @@ import {
   type TunnelRoute,
 } from '@platform/websocket/dial-back-tunnels';
 import type { TunnelDirectory } from '@platform/websocket/tunnel-directory';
-import type { SandboxTunnelsPort } from '@runners/application/ports/sandbox-tunnels.port';
+import type {
+  SandboxTunnelsPort,
+  ServerStartAnswer,
+} from '@runners/application/ports/sandbox-tunnels.port';
 import { HostAdmission } from '@runners/application/services/host-admission.service';
 import {
   LOGGER,
@@ -25,6 +28,67 @@ import {
 const TUNNEL_PATH = new RegExp(
   `^/${API_PREFIX}/hosts/([^/]+)/tunnel(?:/([^/]+))?$`,
 );
+
+const MAX_START_ANSWER = 4096;
+
+const START_WAIT_MS = 15_000;
+
+const parsedOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+const answerIn = (text: string): ServerStartAnswer => {
+  const parsed = parsedOf(text);
+
+  if (typeof parsed !== 'object' || parsed === null) {
+    return {
+      started: false,
+      running: false,
+      error: `the sandbox answered ${JSON.stringify(text.slice(0, 200))}`,
+    };
+  }
+
+  const error =
+    'error' in parsed && typeof parsed.error === 'string' ? parsed.error : '';
+  const running = 'running' in parsed && parsed.running === true;
+  const started = 'started' in parsed && parsed.started === true;
+
+  if (error === '' && !running && !started) {
+    return { started, running, error: 'the sandbox gave no answer' };
+  }
+
+  return { started, running, error: error === '' ? null : error };
+};
+
+const readAll = (stream: Duplex): Promise<string> =>
+  new Promise((done) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const finish = () => {
+      clearTimeout(timer);
+      done(Buffer.concat(chunks).toString('utf8').trim());
+    };
+    const timer = setTimeout(() => {
+      stream.destroy();
+      finish();
+    }, START_WAIT_MS);
+
+    stream.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_START_ANSWER) {
+        stream.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    stream.once('end', finish);
+    stream.once('close', finish);
+    stream.once('error', finish);
+  });
 
 const header = (request: IncomingMessage, name: string): string | undefined => {
   const value = request.headers[name];
@@ -100,5 +164,19 @@ export class HostSandboxTunnels
     port: number,
   ): Promise<Duplex | null> {
     return this.tunnels.open(hostId, { sandboxId, port });
+  }
+
+  async startServer(
+    hostId: string,
+    sandboxId: string,
+    port: number,
+  ): Promise<ServerStartAnswer | null> {
+    const stream = await this.tunnels.open(hostId, {
+      sandboxId,
+      port,
+      start: true,
+    });
+
+    return stream ? answerIn(await readAll(stream)) : null;
   }
 }

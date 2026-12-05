@@ -453,6 +453,8 @@ describe('Sandbox', () => {
 
       expect(retiring.current).toBe('open');
       expect(retiring.isRetiring).toBe(true);
+      expect(started().keepsServers).toBe(true);
+      expect(retiring.keepsServers).toBe(false);
       expect(retiring.retire(later(600))).toBe(retiring);
 
       const released = retiring.releaseRun(RUN, later(1_000));

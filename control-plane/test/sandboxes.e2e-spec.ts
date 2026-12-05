@@ -794,6 +794,7 @@ describe('sandboxes (e2e)', () => {
       process: 'node',
       command: ['node', 'node_modules/.bin/vite'],
       cwd: '/workspace/web',
+      title: 'Widgets',
     };
 
     const report = (sandboxId: string, sandboxToken: string, body: object) =>
@@ -803,7 +804,13 @@ describe('sandboxes (e2e)', () => {
         .send(body);
 
     const listening = (key: string) =>
-      app.get(SandboxServers).listeningIn(workspaceId, key);
+      app.get(SandboxServers).serversIn(workspaceId, key);
+
+    const running = (each: typeof vite) => ({
+      ...each,
+      label: null,
+      state: 'running',
+    });
 
     const reportRow = async (sandboxId: string) =>
       firstOf(
@@ -823,15 +830,15 @@ describe('sandboxes (e2e)', () => {
       }).expect(204);
 
       await expect(listening(key)).resolves.toEqual([
-        vite,
-        { ...vite, port: 6006 },
+        running(vite),
+        running({ ...vite, port: 6006 }),
       ]);
 
       await report(claimed.sandboxId, claimed.sandboxToken, {
         ports: [vite],
       }).expect(204);
 
-      await expect(listening(key)).resolves.toEqual([vite]);
+      await expect(listening(key)).resolves.toEqual([running(vite)]);
     });
 
     it('leaves the stored report as it was when a report repeats the list', async () => {
@@ -1059,10 +1066,10 @@ describe('sandboxes (e2e)', () => {
       await claim(sandboxId).expect(200);
 
       await expect(
-        app
-          .get(SandboxServers)
-          .listeningIn(workspaceId, 'work/task-warm_ports'),
-      ).resolves.toEqual([server]);
+        app.get(SandboxServers).serversIn(workspaceId, 'work/task-warm_ports'),
+      ).resolves.toEqual([
+        { ...server, title: null, label: null, state: 'running' },
+      ]);
     });
 
     it('takes no later run of a task, nor a run of another line, and a host starts those afresh', async () => {

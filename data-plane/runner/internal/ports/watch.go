@@ -57,6 +57,6 @@ func (w Watcher) Run(ctx context.Context) {
 func same(a, b []protocol.SandboxPort) bool {
 	return slices.EqualFunc(a, b, func(x, y protocol.SandboxPort) bool {
 		return x.Port == y.Port && x.Address == y.Address && x.Process == y.Process &&
-			x.Cwd == y.Cwd && slices.Equal(x.Command, y.Command)
+			x.Cwd == y.Cwd && x.Title == y.Title && slices.Equal(x.Command, y.Command)
 	})
 }

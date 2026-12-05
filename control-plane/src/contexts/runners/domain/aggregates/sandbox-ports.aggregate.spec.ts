@@ -4,13 +4,14 @@ import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const port = (number: number, process = 'node') =>
+const port = (number: number, process = 'node', title?: string) =>
   ListeningPort.of({
     port: number,
     address: '127.0.0.1',
     process,
     command: [process, 'serve'],
     cwd: '/workspace',
+    title,
   });
 
 const first = (ports: readonly ListeningPort[]) =>
@@ -58,6 +59,23 @@ describe('SandboxPorts', () => {
 
     ports.report([port(3000, 'python')]);
     expect(kinds(ports)).toEqual(['sandbox.ports-changed']);
+  });
+
+  it('says the ports changed when the page title of a port changes', () => {
+    const ports = first([port(3000, 'node', 'Sign in')]);
+    ports.pullEvents();
+
+    expect(ports.changesWith([port(3000, 'node', 'Sign in')])).toBe(false);
+    expect(ports.changesWith([port(3000, 'node', 'Dashboard')])).toBe(true);
+    expect(ports.changesWith([port(3000)])).toBe(true);
+  });
+
+  it('keeps no title that is empty, and refuses one over 120 characters', () => {
+    expect(port(3000, 'node', '  ').title).toBeNull();
+    expect(port(3000, 'node', '页'.repeat(120)).title).toHaveLength(120);
+    expect(() => port(3000, 'node', 'a'.repeat(121))).toThrow(
+      'longer than 120 characters',
+    );
   });
 
   it('refuses a report that names a port twice', () => {

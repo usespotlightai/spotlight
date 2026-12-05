@@ -16,6 +16,7 @@ import {
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
+import { trustSystemCertificates } from './certificates';
 import { type Command, tabMenu } from './commands';
 import { withContextMenu } from './context-menu';
 import { saveDownloadsToDownloads } from './downloads';
@@ -70,6 +71,8 @@ let pendingPage: string | null = null;
 const browserSignIn = new BrowserSignIn();
 
 const APP_ID = 'ai.usespotlight.desktop';
+
+trustSystemCertificates();
 
 app.setPath('userData', join(app.getPath('appData'), APP_ID));
 
@@ -780,7 +783,7 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle(
     'spotlight:forward',
-    async (event, task: unknown, port: unknown) => {
+    async (event, task: unknown, port: unknown, starting: unknown) => {
       if (
         !fromSpotlight(event.senderFrame) ||
         typeof task !== 'string' ||
@@ -790,7 +793,7 @@ if (!app.requestSingleInstanceLock()) {
         return null;
       }
 
-      const url = await forwards.forward(task, port);
+      const url = await forwards.forward(task, port, starting === true);
 
       if (url !== null) {
         void shell.openExternal(url);

@@ -23,59 +23,11 @@ import { bearerIn } from '@platform/http/bearer';
 import { AllowAnonymous } from '@platform/http/decorators/allow-anonymous.decorator';
 import { InAudience } from '@platform/http/decorators/in-audience.decorator';
 import { ReportSandboxPortsCommand } from '@runners/application/commands/sandbox.commands';
-import type { ReportedPort } from '@runners/application/services/sandbox-servers.service';
 import { SandboxPortsRequestDto } from '@runners/presentation/http/dto/sandbox-ports.request.dto';
+import { portsIn } from '@runners/presentation/http/listening-ports-in';
 
 const UNKNOWN =
   'Missing, wrong or no longer valid sandbox token, or not this sandbox';
-
-const isText = (value: unknown): value is string => typeof value === 'string';
-
-const isTextList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((each: unknown) => isText(each));
-
-const portsIn = (body: unknown): readonly ReportedPort[] | null => {
-  const ports: unknown =
-    typeof body === 'object' && body !== null && 'ports' in body
-      ? body.ports
-      : null;
-
-  if (!Array.isArray(ports)) {
-    return null;
-  }
-
-  const listed: readonly unknown[] = ports;
-  const read: ReportedPort[] = [];
-
-  for (const each of listed) {
-    if (
-      typeof each !== 'object' ||
-      each === null ||
-      !('port' in each) ||
-      typeof each.port !== 'number' ||
-      !('address' in each) ||
-      !isText(each.address) ||
-      !('process' in each) ||
-      !isText(each.process) ||
-      !('command' in each) ||
-      !isTextList(each.command) ||
-      !('cwd' in each) ||
-      !isText(each.cwd)
-    ) {
-      return null;
-    }
-
-    read.push({
-      port: each.port,
-      address: each.address,
-      process: each.process,
-      command: each.command,
-      cwd: each.cwd,
-    });
-  }
-
-  return read;
-};
 
 @ApiTags('runners')
 @ApiBearerAuth()

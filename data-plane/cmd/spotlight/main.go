@@ -50,6 +50,7 @@ var agentSections = []help.Section{
 	{Title: "Tools", Paths: []string{"tools", "tools search", "tools describe", "tools call"}},
 	{Title: "Team memory", Paths: []string{"recall", "remember"}},
 	{Title: "Earlier work", Paths: []string{"trace", "history"}},
+	{Title: "Servers", Paths: []string{"show"}},
 	{Title: "Maintenance tasks", Paths: []string{"maintenance check"}},
 	{Title: "Station search", Paths: []string{"candidate", "cause"}},
 	{Title: "Assist sessions", Paths: []string{"submit"}},

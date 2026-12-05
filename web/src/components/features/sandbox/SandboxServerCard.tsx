@@ -13,7 +13,9 @@ export function SandboxServerCard({
           {serverLabel(server)}
         </p>
         <p className="text-muted-foreground text-xs">
-          Listens on {server.address} port {server.port}
+          {server.state === 'running'
+            ? `Listens on ${server.address} port ${server.port}`
+            : `Listened on ${server.address} port ${server.port}`}
         </p>
       </div>
 
