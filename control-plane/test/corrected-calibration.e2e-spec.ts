@@ -195,6 +195,11 @@ const correctedBy = async (
 // Every replay of a corrected task fails, as the judge compares it with the corrected change.
 const endReplay = async (replayId: string, failing: ReadonlySet<string>) => {
   await db.transaction(async (tx) => {
+    await tx
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId))
+      .for('update');
     const entries = await tx
       .select({
         position: schema.replayEntry.position,
