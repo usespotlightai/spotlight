@@ -6,7 +6,9 @@ import {
   type CalibrationShortfall,
   calibrationShortfallsOf,
   isEnoughToCalibrate,
-  readsSuccess,
+  readsEitherSide,
+  type SideTasks,
+  sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -67,7 +69,7 @@ export const calibrationStatusOf = (input: {
     return { kind: 'off-live', calibration: current, shortfalls, measuring };
   }
 
-  return readsSuccess(current.figures, standard)
+  return readsEitherSide(current.figures, standard)
     ? { kind: 'tracks-live', calibration: current, measuring }
     : { kind: 'too-few', calibration: current, measuring };
 };
@@ -77,11 +79,18 @@ export type CalibrationGate =
   | { readonly kind: 'calibrating' }
   | { readonly kind: 'refused'; readonly warning: SearchWarning };
 
+// A set whose first runs give a reading at least one side to decide on.
+const isReadable = (
+  tasks: number,
+  sides: SideTasks,
+  standard: CalibrationStandard,
+): boolean => tasks >= standard.minTasks && readsEitherSide(sides, standard);
+
 const warningOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
-  uncorrected: number,
+  sides: SideTasks,
 ): SearchWarning | null => {
   if (status.kind === 'off-live') {
     const { figures } = status.calibration;
@@ -92,24 +101,31 @@ const warningOf = (
       success: figures.success ?? 0,
       discordance: figures.discordance ?? 0,
       runs: figures.runs,
+      succeeded: figures.succeeded,
       pairedTasks: figures.pairedTasks,
+      sentBackRuns: figures.sentBackRuns,
+      sentBackSucceeded: figures.sentBackSucceeded,
+      uncorrectedTasks: figures.uncorrectedTasks,
+      sentBackTasks: figures.sentBackTasks,
+      sidesRead: sidesReadOf(figures, standard),
+      missedClaims: figures.missedClaims,
       minSuccess: standard.minSuccess,
+      maxSentBackSuccess: standard.maxSentBackSuccess,
       maxDiscordance: standard.maxDiscordance,
+      minSideTasks: standard.minSideTasks,
     };
   }
-  if (
-    status.kind === 'too-few' ||
-    tasks < standard.minTasks ||
-    uncorrected < standard.minTasks
-  ) {
+  if (status.kind === 'too-few' || !isReadable(tasks, sides, standard)) {
     const measured = status.kind === 'too-few' ? status.calibration : null;
 
     return {
       kind: 'replay-uncalibrated',
       pairedTasks: measured?.figures.pairedTasks ?? 0,
       minTasks: standard.minTasks,
+      minSideTasks: standard.minSideTasks,
       tasks,
-      uncorrectedTasks: uncorrected,
+      uncorrectedTasks: sides.uncorrectedTasks,
+      sentBackTasks: sides.sentBackTasks,
       measured: measured !== null,
     };
   }
@@ -120,28 +136,26 @@ const warningOf = (
 // Without a reading for the config, the search's own seed measures one, once;
 // while another replay measures, the search waits for it. A reading of too few
 // tasks is measured again by the seed once the set grew past the one it read
-// and has enough tasks (remeasures). A seed never measures a set with too few
-// tasks people accepted without a correction (uncorrected): its success could
-// not be read.
+// and has enough tasks (remeasures). A seed never measures a set whose first
+// runs leave neither side, accepted or sent back, enough tasks to read.
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
   remeasures = false,
-  uncorrected = tasks,
+  sides: SideTasks = { uncorrectedTasks: tasks, sentBackTasks: 0 },
 ): CalibrationGate => {
   if (
     status.kind === 'tracks-live' ||
     (status.kind === 'too-few' &&
       remeasures &&
       !status.measuring &&
-      tasks >= standard.minTasks &&
-      uncorrected >= standard.minTasks)
+      isReadable(tasks, sides, standard))
   ) {
     return { kind: 'go', warning: null };
   }
 
-  const warning = warningOf(status, standard, tasks, uncorrected);
+  const warning = warningOf(status, standard, tasks, sides);
 
   if (!standard.refuses) {
     return { kind: 'go', warning };

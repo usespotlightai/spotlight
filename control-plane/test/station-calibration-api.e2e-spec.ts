@@ -615,7 +615,7 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
       'replay-off-live',
     ]);
     expect(read.reasons[2]?.says).toMatch(
-      /^Not searchable: replays don’t track live: success 45% \(at least 70%\), A\/A disagreement 30% \(at most 20%\) — /,
+      /^Not searchable: replays don’t track live: the judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*, A\/A disagreement 30% \(at most 20%\)/,
     );
   });
 });

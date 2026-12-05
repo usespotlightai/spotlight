@@ -10756,6 +10756,17 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationClaimMissResponseDto = {
+  /**
+   * A claim of the judge, as worded
+   */
+  claim: string;
+  /**
+   * Replays of first runs people accepted as they were that failed it
+   */
+  failed: number;
+};
+
 export type CalibrationPassRuleResponseDto = {
   /**
    * Claims the judge checks on each run
@@ -10810,9 +10821,29 @@ export type CalibrationReadingResponseDto = {
    */
   success: number | null;
   /**
-   * Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minTasks of them
+   * Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minSideTasks of them
    */
   uncorrectedTasks: number;
+  /**
+   * Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed
+   */
+  sentBackRuns: number;
+  /**
+   * Of those, the ones that succeeded
+   */
+  sentBackSucceeded: number;
+  /**
+   * sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0
+   */
+  sentBackSuccess: number | null;
+  /**
+   * Tasks scored whose replayed first run people sent back or corrected. That side is read once there are minSideTasks of them
+   */
+  sentBackTasks: number;
+  /**
+   * The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team
+   */
+  missedClaims: Array<CalibrationClaimMissResponseDto>;
   /**
    * Tasks scored in two repeats of the same config: the A/A
    */
@@ -10835,13 +10866,17 @@ export type StationCalibrationResponseDto = {
   stationId: string;
   setId: string;
   /**
-   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores
+   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores
    */
   status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
   /**
    * What falls short when off-live
    */
-  shortfalls: Array<'success' | 'discordance'>;
+  shortfalls: Array<'success' | 'sent-back' | 'discordance'>;
+  /**
+   * The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks
+   */
+  sidesRead: Array<'accepted' | 'sent-back'>;
   /**
    * The reading for the live config and rubric, or, when stale, the newest for another
    */
@@ -10855,8 +10890,10 @@ export type StationCalibrationResponseDto = {
    */
   refuses: boolean;
   minSuccess: number;
+  maxSentBackSuccess: number;
   maxDiscordance: number;
   minTasks: number;
+  minSideTasks: number;
 };
 
 export type NotSearchableResponseDto = {

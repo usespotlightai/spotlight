@@ -1,8 +1,18 @@
 import {
-  MORE_UNCORRECTED,
+  judgeLooserThanTeam,
+  judgeStricterThanTeam,
+  MORE_DECIDED,
   moreAcceptedTasks,
   offLiveFixes,
+  oneSidedReading,
+  sentBackSuccessOf,
+  shortfallsFirst,
+  tooFewSides,
 } from '@replays/application/rendering/skip-advice';
+import {
+  type CalibrationShortfall,
+  readsEitherSide,
+} from '@replays/domain/services/replay-calibration';
 import {
   blocksSearch,
   type NotSearchable,
@@ -20,15 +30,28 @@ const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 type OffLive = Extract<NotSearchable, { readonly kind: 'replay-off-live' }>;
 
+// Each figure the reading decided on, those that fell short first.
 const offLiveFigures = (reason: OffLive): string => {
-  const success = `success ${percent(reason.success)} (at least ${percent(reason.minSuccess)})`;
-  const discordance = `A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`;
-  const [first, second] =
-    reason.shortfalls[0] === 'discordance'
-      ? [discordance, success]
-      : [success, discordance];
+  const { shortfalls, sidesRead } = reason;
+  const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
+    success: shortfalls.includes('success')
+      ? judgeStricterThanTeam(reason)
+      : sidesRead.includes('accepted')
+        ? `success on accepted first runs ${percent(reason.success)} (at least ${percent(reason.minSuccess)})`
+        : null,
+    'sent-back': shortfalls.includes('sent-back')
+      ? judgeLooserThanTeam(reason)
+      : sidesRead.includes('sent-back')
+        ? `success on sent-back first runs ${percent(sentBackSuccessOf(reason))} (at most ${percent(reason.maxSentBackSuccess)})`
+        : null,
+    discordance: `A/A disagreement ${percent(reason.discordance)} (at most ${percent(reason.maxDiscordance)})`,
+  };
+  const oneSided = oneSidedReading(reason);
+  const said = shortfallsFirst(shortfalls)
+    .flatMap((each) => figures[each] ?? [])
+    .join(', ');
 
-  return `${first}, ${second}`;
+  return oneSided === null ? said : `${said}; ${oneSided}`;
 };
 
 type Uncalibrated = Extract<
@@ -39,7 +62,15 @@ type Uncalibrated = Extract<
 const uncalibratedWords = (
   reason: Uncalibrated,
 ): { readonly reason: string; readonly todo: string } => {
-  const { tasks, minTasks, uncorrectedTasks, pairedTasks, measured } = reason;
+  const {
+    tasks,
+    minTasks,
+    minSideTasks,
+    uncorrectedTasks,
+    sentBackTasks,
+    pairedTasks,
+    measured,
+  } = reason;
 
   if (tasks < minTasks) {
     return {
@@ -49,17 +80,23 @@ const uncalibratedWords = (
         : `${moreAcceptedTasks(tasks, minTasks)}; once the replay set has ${minTasks}, the next search calibrates the station by itself`,
     };
   }
-  if (uncorrectedTasks < minTasks) {
+  if (!readsEitherSide({ uncorrectedTasks, sentBackTasks }, reason)) {
     return {
-      reason: `too few tasks accepted on their first run without a correction to read replay success: ${uncorrectedTasks}, ${minTasks} needed`,
+      reason: tooFewSides({
+        tasks,
+        uncorrected: uncorrectedTasks,
+        sentBack: sentBackTasks,
+        minTasks,
+        minSideTasks,
+      }),
       todo: measured
-        ? `${MORE_UNCORRECTED}, then start a calibration of the station`
-        : `${MORE_UNCORRECTED}; the next search then calibrates the station by itself`,
+        ? `${MORE_DECIDED}, then start a calibration of the station`
+        : `${MORE_DECIDED}; the next search then calibrates the station by itself`,
     };
   }
   if (measured && pairedTasks >= minTasks) {
     return {
-      reason: `the last calibration read success on too few tasks accepted on their first run without a correction; the replay set now has ${uncorrectedTasks}`,
+      reason: `the last calibration read too few first runs on either side, accepted as they were or sent back; the replay set now has ${uncorrectedTasks} accepted and ${sentBackTasks} sent back`,
       todo: 'start a calibration of the station',
     };
   }

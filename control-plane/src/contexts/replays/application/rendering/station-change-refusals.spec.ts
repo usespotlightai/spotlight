@@ -7,6 +7,26 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { describe, expect, it } from 'vitest';
 
+const OFF_LIVE = {
+  kind: 'replay-off-live',
+  shortfalls: ['success'],
+  success: 19 / 62,
+  discordance: 0.2,
+  runs: 62,
+  succeeded: 19,
+  pairedTasks: 25,
+  sentBackRuns: 0,
+  sentBackSucceeded: 0,
+  uncorrectedTasks: 31,
+  sentBackTasks: 0,
+  sidesRead: ['accepted'],
+  missedClaims: [],
+  minSuccess: 0.7,
+  maxSentBackSuccess: 0.3,
+  maxDiscordance: 0.2,
+  minSideTasks: 5,
+} as const;
+
 const NEXT_MONTH = new Date('2026-11-01T00:00:00.000Z');
 
 describe('stationChangeRefusalReason', () => {
@@ -70,16 +90,18 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
-  it('says a calibration cannot read success when people corrected most tasks before accepting them (DOP-56)', () => {
+  it('says a calibration cannot read either side when too few first runs were accepted or sent back (DOP-56, DOP-61)', () => {
     expect(
       calibrationStartRefusal({
         outcome: 'too-few-tasks',
         tasks: 17,
-        uncorrected: 6,
+        uncorrected: 4,
+        sentBack: 4,
         minTasks: 10,
+        minSideTasks: 5,
       }),
     ).toBe(
-      "The replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction, then start the calibration again.",
+      'The replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 4; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back, then start the calibration again.',
     );
   });
 
@@ -272,19 +294,10 @@ describe('stationChangeRefusalReason', () => {
   it('says how replay of the live config compared with live acceptance, when it knows', () => {
     expect(
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
-        warning: {
-          kind: 'replay-off-live',
-          shortfalls: ['success'],
-          success: 19 / 62,
-          discordance: 0.2,
-          runs: 62,
-          pairedTasks: 25,
-          minSuccess: 0.7,
-          maxDiscordance: 0.2,
-        },
+        warning: OFF_LIVE,
       }),
     ).toBe(
-      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. People accepted every task of the replay set live, but replays of the live config succeeded in 31% of 62 runs; Spotlight needs at least 70%. Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. Please fix what makes replays fail where live runs passed, then start a calibration again.',
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge fails work people accepted (43 of 62 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed). Two replays of the same task disagreed on 20% of 25 tasks, within the 20% Spotlight allows. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, then start a calibration again.',
     );
   });
 
@@ -292,18 +305,17 @@ describe('stationChangeRefusalReason', () => {
     expect(
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
         warning: {
-          kind: 'replay-off-live',
+          ...OFF_LIVE,
           shortfalls: ['discordance'],
           success: 0.75,
           discordance: 0.5,
           runs: 20,
+          succeeded: 15,
           pairedTasks: 10,
-          minSuccess: 0.7,
-          maxDiscordance: 0.2,
         },
       }),
     ).toBe(
-      'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of the live config succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. Two replays of the same task disagreed on 50% of 10 tasks; Spotlight allows at most 20%. Replays of first runs people accepted succeeded in 75% of 20 runs, enough against the 70% Spotlight needs. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work, then start a calibration again.',
     );
   });
 
@@ -311,18 +323,60 @@ describe('stationChangeRefusalReason', () => {
     expect(
       stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
         warning: {
-          kind: 'replay-off-live',
+          ...OFF_LIVE,
           shortfalls: ['success', 'discordance'],
           success: 0.5,
           discordance: 0.5,
           runs: 20,
+          succeeded: 10,
           pairedTasks: 10,
-          minSuccess: 0.7,
-          maxDiscordance: 0.2,
         },
       }),
     ).toContain(
-      'Please fix what makes replays fail where live runs passed, and make two replays of the same task end alike',
+      'or fix what makes replays fail where live runs passed, and make two replays of the same task end alike',
+    );
+  });
+
+  it('names the claims a judge stricter than the team fails on accepted work (DOP-61)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          ...OFF_LIVE,
+          success: 12 / 30,
+          runs: 30,
+          succeeded: 12,
+          pairedTasks: 10,
+          uncorrectedTasks: 10,
+          missedClaims: [
+            { claim: 'Adds tests that fail without it.', failed: 17 },
+          ],
+        },
+      }),
+    ).toBe(
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge fails work people accepted (18 of 30 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds tests that fail without it.” (failed in 17) may be stricter than the team. Two replays of the same task disagreed on 20% of 10 tasks, within the 20% Spotlight allows. The reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, then start a calibration again.',
+    );
+  });
+
+  it('says a judge looser than the team passes work people sent back, and that it read only that side (DOP-61)', () => {
+    expect(
+      stationChangeRefusalReason('replay-off-live', NEXT_MONTH, {
+        warning: {
+          ...OFF_LIVE,
+          shortfalls: ['sent-back'],
+          success: 5 / 6,
+          discordance: 0.1,
+          runs: 6,
+          succeeded: 5,
+          pairedTasks: 30,
+          uncorrectedTasks: 3,
+          sentBackRuns: 54,
+          sentBackSucceeded: 30,
+          sentBackTasks: 27,
+          sidesRead: ['sent-back'],
+        },
+      }),
+    ).toBe(
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back (30 of 54 replays of first runs they sent back or corrected succeeded; Spotlight allows at most 30%). Two replays of the same task disagreed on 10% of 30 tasks, within the 20% Spotlight allows. The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too, then start a calibration again.',
     );
   });
 
@@ -333,6 +387,8 @@ describe('stationChangeRefusalReason', () => {
       minTasks: 10,
       tasks: 30,
       uncorrectedTasks: 30,
+      sentBackTasks: 0,
+      minSideTasks: 5,
       measured: false,
     };
 
@@ -350,13 +406,15 @@ describe('stationChangeRefusalReason', () => {
     ).toContain('The replay set has 8 tasks;');
   });
 
-  it('asks for tasks accepted without a correction when too few were to read success on (DOP-56)', () => {
+  it('asks for first runs people decided when too few were on either side to read (DOP-56, DOP-61)', () => {
     const warning = {
       kind: 'replay-uncalibrated' as const,
       pairedTasks: 0,
       minTasks: 10,
       tasks: 17,
-      uncorrectedTasks: 6,
+      uncorrectedTasks: 4,
+      sentBackTasks: 3,
+      minSideTasks: 5,
       measured: false,
     };
 
@@ -365,14 +423,14 @@ describe('stationChangeRefusalReason', () => {
         warning,
       }),
     ).toBe(
-      "Spotlight cannot tell whether replays of the live config succeed where live runs did: the replay set of the station has 17 tasks, but people accepted only 6 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction; once enough are, the next search calibrates the station by itself.",
+      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 3; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back; once enough are, the next search calibrates the station by itself.',
     );
     expect(
       stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {
         warning: { ...warning, pairedTasks: 17, measured: true },
       }),
     ).toContain(
-      'without a correction; then start a calibration of the station.',
+      'accepted or sent back; then start a calibration of the station.',
     );
   });
 
@@ -383,6 +441,8 @@ describe('stationChangeRefusalReason', () => {
       minTasks: 10,
       tasks: 7,
       uncorrectedTasks: 7,
+      sentBackTasks: 0,
+      minSideTasks: 5,
       measured: false,
     };
 
@@ -391,7 +451,7 @@ describe('stationChangeRefusalReason', () => {
         warning,
       }),
     ).toBe(
-      'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice. The replay set has 7 tasks; Spotlight needs at least 10 replayed twice. Let 3 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+      'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice. The replay set has 7 tasks; Spotlight needs at least 10 replayed twice. Let 3 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
     );
     expect(
       stationChangeRefusalReason('replay-uncalibrated', NEXT_MONTH, {

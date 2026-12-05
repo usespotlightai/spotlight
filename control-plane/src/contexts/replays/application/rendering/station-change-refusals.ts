@@ -1,11 +1,17 @@
 import type { StationChangeRefusal } from '@replays/application/contracts/station-change-tests.contract';
 import {
-  MORE_UNCORRECTED,
+  judgeLooserThanTeam,
+  judgeStricterThanTeam,
+  MORE_DECIDED,
   moreAcceptedTasks,
   offLiveFixes,
+  oneSidedReading,
+  type SideCounts,
   SKIP_ADVICE,
   START_CALIBRATION,
-  tooFewUncorrected,
+  sentBackSuccessOf,
+  shortfallsFirst,
+  tooFewSides,
 } from '@replays/application/rendering/skip-advice';
 import type { CalibrationStart } from '@replays/application/services/replay-calibrations.service';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
@@ -13,6 +19,10 @@ import type {
   PricedFrom,
   SearchShortfall,
 } from '@replays/domain/services/comparable-sample';
+import {
+  type CalibrationShortfall,
+  readsEitherSide,
+} from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
@@ -130,16 +140,28 @@ const judgeUnstable = (detail: RefusalDetail): string => {
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 
 const offLiveFigures = (warning: OffLive): readonly string[] => {
-  const success = warning.shortfalls.includes('success')
-    ? `People accepted every task of the replay set live, but replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}; Spotlight needs at least ${percent(warning.minSuccess)}.`
-    : `Replays of the live config succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`;
-  const discordance = warning.shortfalls.includes('discordance')
-    ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
-    : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`;
+  const { shortfalls, sidesRead } = warning;
+  const figures: Readonly<Record<CalibrationShortfall, string | null>> = {
+    success: shortfalls.includes('success')
+      ? `${capitalized(judgeStricterThanTeam(warning))}.`
+      : sidesRead.includes('accepted')
+        ? `Replays of first runs people accepted succeeded in ${percent(warning.success)} of ${runsOf(warning.runs)}, enough against the ${percent(warning.minSuccess)} Spotlight needs.`
+        : null,
+    'sent-back': shortfalls.includes('sent-back')
+      ? `${capitalized(judgeLooserThanTeam(warning))}.`
+      : sidesRead.includes('sent-back')
+        ? `Replays of first runs people sent back succeeded in ${percent(sentBackSuccessOf(warning))} of ${runsOf(warning.sentBackRuns)}, within the ${percent(warning.maxSentBackSuccess)} Spotlight allows.`
+        : null,
+    discordance: shortfalls.includes('discordance')
+      ? `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks; Spotlight allows at most ${percent(warning.maxDiscordance)}.`
+      : `Two replays of the same task disagreed on ${percent(warning.discordance)} of ${warning.pairedTasks} tasks, within the ${percent(warning.maxDiscordance)} Spotlight allows.`,
+  };
+  const oneSided = oneSidedReading(warning);
 
-  return warning.shortfalls[0] === 'discordance'
-    ? [discordance, success]
-    : [success, discordance];
+  return [
+    ...shortfallsFirst(shortfalls).flatMap((each) => figures[each] ?? []),
+    ...(oneSided === null ? [] : [`${capitalized(oneSided)}.`]),
+  ];
 };
 
 const replayOffLive = (warning: SearchWarning | null | undefined): string => {
@@ -159,23 +181,21 @@ const replayUncalibrated = (
   }
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
+  const readable = readsEitherSide(warning, warning);
 
-  if (
-    warning.tasks >= warning.minTasks &&
-    warning.uncorrectedTasks < warning.minTasks
-  ) {
+  if (warning.tasks >= warning.minTasks && !readable) {
     const then = warning.measured
       ? 'then start a calibration of the station'
       : 'once enough are, the next search calibrates the station by itself';
 
-    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: ${tooFewUncorrected(warning.tasks, warning.uncorrectedTasks, warning.minTasks)}. Please ${MORE_UNCORRECTED}; ${then}.`;
+    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: ${tooFewSides(sidesOf(warning))}. Please ${MORE_DECIDED}; ${then}.`;
   }
   if (
     warning.tasks >= warning.minTasks &&
     warning.measured &&
     warning.pairedTasks >= warning.minTasks
   ) {
-    return `Spotlight cannot tell whether replays of the live config succeed where live runs did: the last calibration read success on too few tasks people accepted on their first run without a correction, and the replay set now has ${warning.uncorrectedTasks}. Please start a calibration of the station.`;
+    return `Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: the last calibration read too few first runs on either side, and the replay set now has ${warning.uncorrectedTasks} people accepted as they were and ${warning.sentBackTasks} they sent back or corrected. Please start a calibration of the station.`;
   }
   if (warning.tasks >= warning.minTasks) {
     return `${said} A replay of the live config scored ${warning.pairedTasks} tasks twice; Spotlight needs at least ${warning.minTasks}. Please ${START_CALIBRATION}.`;
@@ -188,6 +208,16 @@ const replayUncalibrated = (
 
   return `${said} The replay set has ${warning.tasks} tasks; Spotlight needs at least ${warning.minTasks} replayed twice. ${then}`;
 };
+
+const sidesOf = (
+  warning: Extract<SearchWarning, { readonly kind: 'replay-uncalibrated' }>,
+): SideCounts => ({
+  tasks: warning.tasks,
+  uncorrected: warning.uncorrectedTasks,
+  sentBack: warning.sentBackTasks,
+  minTasks: warning.minTasks,
+  minSideTasks: warning.minSideTasks,
+});
 
 const capitalized = (text: string): string =>
   `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -308,7 +338,7 @@ export const calibrationStartRefusal = (
   switch (refusal.outcome) {
     case 'too-few-tasks':
       return refusal.tasks >= refusal.minTasks
-        ? `${capitalized(tooFewUncorrected(refusal.tasks, refusal.uncorrected, refusal.minTasks))}. Please ${MORE_UNCORRECTED}, then start the calibration again.`
+        ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
         : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;

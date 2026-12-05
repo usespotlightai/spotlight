@@ -2,6 +2,7 @@ import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
+import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
@@ -12,6 +13,7 @@ import {
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
+import { calibrationOutcomesOf } from '@replays/domain/services/replay-calibration';
 import {
   isDueForRefresh,
   REPLAY_SET_PICKED_FROM,
@@ -40,6 +42,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     private readonly trialableRuns: TrialableRunsPort,
     private readonly insights: InsightsPort,
     private readonly accepted: AcceptedChanges,
+    private readonly uncorrected: UncorrectedRuns,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -177,7 +180,10 @@ export class RefreshReplaySets implements PendingJobsPort {
     const references = await this.accepted.referencesOf(runs);
     const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
-      outcomes: await this.insights.originalOutcomes(runs),
+      outcomes: calibrationOutcomesOf(
+        await this.insights.originalOutcomes(runs),
+        await this.uncorrected.among(runs),
+      ),
       references,
       firstRuns,
       unresolved: await this.unresolvedOf(seen, references),

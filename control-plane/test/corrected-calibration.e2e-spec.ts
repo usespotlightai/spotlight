@@ -31,6 +31,8 @@ import { createTeam } from './support/team';
 const DELIVERY = randomUUID();
 const BUILD = randomUUID();
 const REBUILD = randomUUID();
+const REVIEWED = randomUUID();
+const STRICT = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -170,13 +172,14 @@ const correctedBy = async (
   runId: string,
   source: 'review-comment' | 'message',
   verdict: 'none' | null = null,
+  stationId = BUILD,
 ) => {
   await db.insert(schema.correction).values({
     id: randomUUID(),
     workspaceId: team.workspaceId.value,
     teamId: team.teamId.value,
     lineId: DELIVERY,
-    stationId: BUILD,
+    stationId,
     taskId: present(taskOf.get(runId)),
     runId,
     source,
@@ -340,13 +343,27 @@ beforeAll(async () => {
       check: 'npm test',
       diffs: true,
     },
+    ...[
+      { id: REVIEWED, key: 'reviewed', name: 'Reviewed' },
+      { id: STRICT, key: 'strict', name: 'Strict' },
+    ].map((each, at) => ({
+      ...each,
+      workspaceId: team.workspaceId.value,
+      lineId: DELIVERY,
+      position: 3 + at,
+      kind: 'work' as const,
+      harness: 'claude-code',
+      agentPrompt: 'Build it.',
+      check: 'npm test',
+      diffs: true,
+    })),
     {
       id: randomUUID(),
       workspaceId: team.workspaceId.value,
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 3,
+      position: 5,
       kind: 'completed',
     },
   ]);
@@ -422,19 +439,36 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
     });
   }, 180_000);
 
-  it('refuses a calibration once too few tasks were accepted without a correction, and says why', async () => {
+  it('reads newly corrected tasks on the sent-back side once a calibration measures again (DOP-61)', async () => {
     await correctedBy(present(uncorrected[0]), 'review-comment');
     await correctedBy(present(uncorrected[1]), 'message');
 
-    const refused = bodyOf<{ type: string; detail: string }>(
-      await bearing(planToken).post(calibrationPath()).expect(409),
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath()).expect(201),
     );
 
-    expect(refused.type).toBe('urn:spotlight:problem:too-few-tasks');
-    expect(refused.detail).toBe(
-      "The replay set of the station has 16 tasks, but people accepted only 9 of them as the station's first run left the work; the others were corrected first or came back to the station for another round, which a replay cannot see, and Spotlight reads replay success on at least 10 accepted that way. Please let more tasks be accepted at this station on their first run, without a correction, then start the calibration again.",
+    await endReplay(
+      present(started.measuringReplayId),
+      new Set([...corrected, present(uncorrected[0]), present(uncorrected[1])]),
     );
-  });
+
+    const read = bodyOf<{
+      status: string;
+      sidesRead: string[];
+      reading: Record<string, unknown>;
+    }>(await bearing(planToken).get(calibrationPath()).expect(200));
+
+    expect(read).toMatchObject({
+      status: 'tracks-live',
+      sidesRead: ['accepted', 'sent-back'],
+      reading: {
+        uncorrectedTasks: 9,
+        sentBackTasks: 7,
+        sentBackRuns: 14,
+        sentBackSucceeded: 0,
+      },
+    });
+  }, 180_000);
 });
 
 describe('a replay set of a station that sends tasks round again (DOP-60)', () => {
@@ -523,5 +557,125 @@ describe('a replay set of a station that sends tasks round again (DOP-60)', () =
       pairedTasks: 10,
       discordantTasks: 0,
     });
+  }, 180_000);
+});
+
+describe('a calibration both ways: replays should pass what people accepted and fail what they sent back (DOP-61)', () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+
+  it('calibrates a station whose first runs people mostly send back, once replays of those fail', async () => {
+    const accepted: string[] = [];
+    const sentBack: string[] = [];
+
+    for (let at = 0; at < 3; at += 1) {
+      accepted.push(
+        await aRun(await aTask(REVIEWED), true, new Date(), {
+          stationId: REVIEWED,
+        }),
+      );
+    }
+    for (let at = 0; at < 9; at += 1) {
+      const task = await aTask(REVIEWED);
+
+      sentBack.push(
+        await aRun(task, false, minutesAgo(30), { stationId: REVIEWED }),
+      );
+      await aRun(task, true, minutesAgo(10), {
+        stationId: REVIEWED,
+        runNumber: 2,
+      });
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: REVIEWED },
+      [...accepted, ...sentBack],
+    );
+
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath(REVIEWED)).expect(201),
+    );
+
+    await endReplay(present(started.measuringReplayId), new Set(sentBack));
+
+    const read = bodyOf<{
+      status: string;
+      sidesRead: string[];
+      reading: Record<string, unknown>;
+    }>(await bearing(planToken).get(calibrationPath(REVIEWED)).expect(200));
+
+    expect(read).toMatchObject({
+      status: 'tracks-live',
+      sidesRead: ['sent-back'],
+      reading: {
+        runs: 6,
+        succeeded: 6,
+        uncorrectedTasks: 3,
+        sentBackRuns: 18,
+        sentBackSucceeded: 0,
+        sentBackSuccess: 0,
+        sentBackTasks: 9,
+        pairedTasks: 12,
+        discordantTasks: 0,
+      },
+    });
+  }, 180_000);
+
+  it('reads off live when the judge fails work people accepted, and names the claim that may be stricter than the team', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(await aTask(STRICT), true, new Date(), {
+          stationId: STRICT,
+        }),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: STRICT },
+      accepted,
+    );
+
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath(STRICT)).expect(201),
+    );
+
+    await endReplay(
+      present(started.measuringReplayId),
+      new Set(accepted.slice(0, 6)),
+    );
+
+    const read = bodyOf<{
+      status: string;
+      shortfalls: string[];
+      reading: Record<string, unknown>;
+    }>(await bearing(planToken).get(calibrationPath(STRICT)).expect(200));
+
+    expect(read).toMatchObject({
+      status: 'off-live',
+      shortfalls: ['success'],
+      reading: {
+        runs: 20,
+        succeeded: 8,
+        missedClaims: [{ claim: 'Adds a test.', failed: 12 }],
+      },
+    });
+
+    const searchable = bodyOf<{
+      reasons: readonly { kind: string; says: string }[];
+    }>(
+      await bearing(planToken)
+        .get(`/api/teams/${team.teamId.value}/stations/${STRICT}/searchability`)
+        .expect(200),
+    );
+
+    expect(
+      searchable.reasons.find((each) => each.kind === 'replay-off-live')?.says,
+    ).toBe(
+      'Not searchable: replays don’t track live: the judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claim “Adds a test.” (failed in 12) may be stricter than the team, A/A disagreement 0% (at most 20%); the reading decided on the accepted side alone: no task had a first run people sent back or corrected, and a side needs 5 — loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, then start a calibration again.',
+    );
   }, 180_000);
 });

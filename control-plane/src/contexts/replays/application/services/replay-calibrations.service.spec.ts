@@ -138,7 +138,7 @@ describe('ReplayCalibrations', () => {
     expect(folded).toMatchObject({ calibration: { figures } });
   });
 
-  it('reads too few rather than off live when too few tasks were accepted without a correction (DOP-56)', async () => {
+  it('decides on the accepted side alone when too few first runs were sent back, and says it read that side (DOP-56, DOP-61)', async () => {
     for (const each of [0, 1, 2]) {
       suppliers.corrections.corrected.add(`original_${each}`);
     }
@@ -147,8 +147,63 @@ describe('ReplayCalibrations', () => {
     expect(
       await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
     ).toMatchObject({
+      kind: 'tracks-live',
+      calibration: {
+        figures: {
+          uncorrectedTasks: 9,
+          success: 1,
+          sentBackTasks: 3,
+          sentBackRuns: 6,
+          sentBackSuccess: 0,
+        },
+      },
+    });
+  });
+
+  it('calibrates a station that sends most first runs back on those alone, once their replays fail (DOP-61)', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ended('replay_live', sentBack);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'tracks-live',
+      calibration: {
+        figures: { uncorrectedTasks: 3, sentBackTasks: 9, sentBackSuccess: 0 },
+      },
+    });
+  });
+
+  it('reads off live when the judge passes the first runs people sent back (DOP-61)', async () => {
+    for (const each of Array(9).keys()) {
+      suppliers.corrections.corrected.add(`original_${each}`);
+    }
+    await ended('replay_live', ['original_0']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['sent-back'],
+      calibration: { figures: { sentBackRuns: 18, sentBackSucceeded: 16 } },
+    });
+  });
+
+  it('reads too few rather than off live when too few first runs were decided either way (DOP-56, DOP-60)', async () => {
+    for (const each of Array(8).keys()) {
+      suppliers.insights.laterRuns.set(`original_${each}`, 2);
+    }
+    await ended('replay_live', ['original_8']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
       kind: 'too-few',
-      calibration: { figures: { uncorrectedTasks: 9, success: 1 } },
+      calibration: { figures: { uncorrectedTasks: 4, sentBackTasks: 0 } },
     });
   });
 
@@ -383,20 +438,22 @@ describe('ReplayCalibrations', () => {
         outcome: 'too-few-tasks',
         tasks: 7,
         uncorrected: 7,
+        sentBack: 0,
         minTasks: 10,
+        minSideTasks: 5,
       });
       expect(memory.replays.size).toBe(0);
     });
 
-    it('refuses a set with too few tasks people accepted without a correction, whose success it could not read (DOP-56)', async () => {
+    it('refuses a set whose first runs people decided too rarely to read either side (DOP-56, DOP-61)', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
         ceiling: 5,
         currency: 'USD',
         minGain: 0.05,
       });
-      for (const each of [0, 1, 2]) {
-        suppliers.corrections.corrected.add(`original_${each}`);
+      for (const each of Array(8).keys()) {
+        suppliers.insights.laterRuns.set(`original_${each}`, 2);
       }
 
       expect(
@@ -404,10 +461,28 @@ describe('ReplayCalibrations', () => {
       ).toEqual({
         outcome: 'too-few-tasks',
         tasks: 12,
-        uncorrected: 9,
+        uncorrected: 4,
+        sentBack: 0,
         minTasks: 10,
+        minSideTasks: 5,
       });
       expect(memory.replays.size).toBe(0);
+    });
+
+    it('starts a calibration of a set whose first runs people mostly sent back (DOP-61)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(9).keys()) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toMatchObject({ outcome: 'started' });
     });
 
     it('refuses a replay_check ceiling that cannot replay the fewest tasks twice at what the live config last cost a run', async () => {

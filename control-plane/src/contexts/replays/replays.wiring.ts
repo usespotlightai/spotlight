@@ -654,6 +654,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
+          maxSentBackSuccess:
+            env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_SENT_BACK_SUCCESS,
           refuses: env.SPOTLIGHT_REPLAY_CALIBRATION === 'refuse',
         }),
         ids,
@@ -1591,6 +1593,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       REPLAYS_TRIALABLE_RUNS,
       INSIGHTS,
       AcceptedChanges,
+      UncorrectedRuns,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1602,6 +1605,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       trialableRuns: ReplaysTrialableRunsPort,
       insights: InsightsPort,
       accepted: AcceptedChanges,
+      uncorrected: UncorrectedRuns,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1613,6 +1617,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         trialableRuns,
         insights,
         accepted,
+        uncorrected,
         clock,
         transaction,
         logger,
