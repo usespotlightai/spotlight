@@ -242,16 +242,22 @@ export class JudgeProposals implements PendingJobsPort {
         replay: replay.id.value,
         fingerprint: calibration.fingerprint.value,
         rubric: calibration.rubricVersion,
+        // A claim proposed as must-hold reads differently, so it is new evidence.
         added: plan.added.map((each) => [
           each.claim,
           each.themes.map((theme) => theme.key),
+          ...(each.mustHold ? ['must-hold'] : []),
         ]),
         removed: plan.removed.map((each) => each.claim),
         kept: plan.kept.map((each) => [each.claim, each.theme.key]),
-        hardened: plan.hardened.map((each) => [
-          each.claim,
-          each.themes.map((theme) => theme.key),
-        ]),
+        ...(plan.hardened.length > 0
+          ? {
+              hardened: plan.hardened.map((each) => [
+                each.claim,
+                each.themes.map((theme) => theme.key),
+              ]),
+            }
+          : {}),
       }),
     );
     const now = this.clock.now();
