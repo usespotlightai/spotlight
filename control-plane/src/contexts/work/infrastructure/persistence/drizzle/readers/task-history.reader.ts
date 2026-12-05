@@ -92,7 +92,11 @@ const noteOf = (row: NoteRow): HistoryNote => ({
   at: row.at,
   movedBy:
     row.move?.by === 'person' && nonEmpty(row.move.who)
-      ? { who: UserId.of(row.move.who), why: row.move.why }
+      ? {
+          who: UserId.of(row.move.who),
+          to: StationId.of(row.move.to),
+          why: row.move.why,
+        }
       : null,
 });
 
@@ -304,7 +308,9 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
 
     const ordering = this.context.db
       .select({
+        position: taskNote.position,
         kind: taskNote.kind,
+        form: taskNote.form,
         voice: taskNote.voice,
         stationId: taskNote.stationId,
         writtenBy: taskNote.runId,
@@ -322,7 +328,9 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
     const rows = await this.context.db
       .select({
         runId: dispatch.id,
+        position: ordering.position,
         kind: ordering.kind,
+        form: ordering.form,
         voice: ordering.voice,
         stationId: ordering.stationId,
         writtenBy: ordering.writtenBy,
@@ -341,7 +349,9 @@ export class DrizzleTaskHistory implements TaskHistoryPort {
 
     return rows.map((row) => ({
       runId: RunId.of(row.runId),
+      position: row.position,
       kind: row.kind,
+      form: row.form,
       voice: row.voice,
       stationId: StationId.of(row.stationId),
       writtenBy: nonEmpty(row.writtenBy) ? RunId.of(row.writtenBy) : null,

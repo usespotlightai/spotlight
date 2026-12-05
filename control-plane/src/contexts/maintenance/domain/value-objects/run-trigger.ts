@@ -7,4 +7,6 @@ export type RunTrigger =
       readonly runId: RunId;
       readonly stationId: StationId;
     }
+  // A person's words on the task, at this note.
+  | { readonly kind: 'said'; readonly notePosition: number }
   | { readonly kind: 'request' };

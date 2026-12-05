@@ -40,6 +40,7 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
         author: note.author,
         text: note.text,
         at: note.at,
+        movedTo: note.movedBy?.to ?? null,
       }
     : null;
 
@@ -58,6 +59,7 @@ const reasonOf = (note: HistoryNote): PersonNote | null => {
         author: note.movedBy.who,
         text: why,
         at: note.at,
+        movedTo: note.movedBy.to,
       }
     : null;
 };
@@ -67,10 +69,19 @@ const correctedRunOf = (run: AgentRun | null): CorrectedRun | null =>
     ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
     : null;
 
-const triggerOf = (note: OrderingNote): RunTrigger =>
-  note.kind === 'passed' && note.voice === 'station' && note.writtenBy
-    ? { kind: 'hand-over', runId: note.writtenBy, stationId: note.stationId }
+const triggerOf = (note: OrderingNote): RunTrigger => {
+  if (note.kind === 'passed' && note.voice === 'station' && note.writtenBy) {
+    return {
+      kind: 'hand-over',
+      runId: note.writtenBy,
+      stationId: note.stationId,
+    };
+  }
+
+  return note.voice === 'person' && note.form === 'words'
+    ? { kind: 'said', notePosition: note.position }
     : { kind: 'request' };
+};
 
 const mergedOf = (merged: HistoryMergedPullRequest): MergedPullRequest => ({
   taskId: merged.taskId,

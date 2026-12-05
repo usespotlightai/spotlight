@@ -279,6 +279,7 @@ const said = async (
     author: UserId.of(team.owner.value),
     text,
     at: AT,
+    movedTo: null,
   });
   await app.get(RecordCorrections).noted(taskId, position, 'message');
 };

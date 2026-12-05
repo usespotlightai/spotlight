@@ -129,10 +129,12 @@ const recording = (
     note?: PersonNote | null;
     said?: PersonNote | null;
     runs?: readonly ProducingRun[];
+    runBefore?: StationId;
   } = {},
 ) => {
   const added: Correction[] = [];
   const saved: Correction[] = [];
+  const queued: string[] = [];
   const info = vi.fn();
   const service = new RecordCorrections(
     partial<WorkPort>({
@@ -153,7 +155,7 @@ const recording = (
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
         lineId: LINE,
-        stationId: StationId.of('station_1'),
+        stationId: over.runBefore ?? StationId.of('station_1'),
       }),
       triggersOf: async (runIds) =>
         new Map(
@@ -205,6 +207,9 @@ const recording = (
       save: async (correction) => {
         saved.push(correction);
       },
+      attributeAgain: async (ids) => {
+        queued.push(...ids.map((each) => each.value));
+      },
     }),
     partial<TaskGroupingRepository>({ ofTask: async () => null }),
     { generate: () => 'correction_1' },
@@ -213,7 +218,7 @@ const recording = (
     { now: () => over.now ?? AT, sleep: async () => {} },
   );
 
-  return { service, added, saved, info };
+  return { service, added, saved, queued, info };
 };
 
 describe('recording review feedback as corrections', () => {
@@ -552,6 +557,7 @@ describe('recording what a person writes on a task as a correction', () => {
     author: UserId.of('user_1'),
     text: 'Write it as the glossary says: run, not job',
     at: AT,
+    movedTo: null,
   };
 
   it.each(['message', 'answered'])(
@@ -584,6 +590,7 @@ describe('recording a person’s send-back as a correction (DOP-31)', () => {
     author: PERSON,
     text: 'RUNBOOK still describes the old endpoint, update it',
     at: AT,
+    movedTo: null,
   };
   const sentBack = (notePosition: number | null, action = 'sent-back') => ({
     taskId: TASK,
@@ -645,5 +652,126 @@ describe('recording a person’s send-back as a correction (DOP-31)', () => {
     await service.actedOn(sentBack(6, 'answered'));
 
     expect(added).toEqual([]);
+  });
+});
+
+describe('giving a person’s send-back to the station that made the work (DOP-70)', () => {
+  const PERSON = UserId.of('user_1');
+  const REASON: PersonNote = {
+    position: 6,
+    voice: 'person',
+    author: PERSON,
+    text: 'RUNBOOK still describes the old endpoint, update it',
+    at: AT,
+    movedTo: IMPLEMENTATION,
+  };
+  const movedBack = { taskId: TASK, action: 'sent-back', by: PERSON, at: AT };
+  const attributed = (corrections: readonly Correction[]) =>
+    corrections.map((each) => [each.runId.value, each.stationId.value]);
+
+  it('gives a send-back from Code Review to the last Implementation run before it', async () => {
+    const { service, added } = recording({ said: REASON, runs: RUNS });
+
+    await service.actedOn({ ...movedBack, notePosition: 6 });
+
+    expect(attributed(added)).toEqual([['run_build_again', 'implementation']]);
+  });
+
+  it('gives a send-back several stations up the line to that station’s run', async () => {
+    const { service, added } = recording({
+      said: { ...REASON, movedTo: StationId.of('spec') },
+      runs: RUNS,
+    });
+
+    await service.actedOn({ ...movedBack, notePosition: 6 });
+
+    expect(attributed(added)).toEqual([['run_spec', 'spec']]);
+  });
+
+  it('gives a send-back to the reviewing station its own review run, when the review is what was wrong', async () => {
+    const { service, added } = recording({
+      said: { ...REASON, movedTo: CODE_REVIEW },
+      runs: RUNS,
+    });
+
+    await service.actedOn({ ...movedBack, notePosition: 6 });
+
+    expect(attributed(added)).toEqual([['run_review', 'code-review']]);
+  });
+
+  it('keeps a send-back to a station that never ran with the run before it', async () => {
+    const { service, added } = recording({ said: REASON, runs: [REVIEW_RUN] });
+
+    await service.actedOn({ ...movedBack, notePosition: 6 });
+
+    expect(attributed(added)).toEqual([['run_1', 'station_1']]);
+  });
+
+  describe('words said at a review station that its run passed back', () => {
+    const WORDS: PersonNote = { ...REASON, position: 3, movedTo: null };
+    const PASSED_BACK = {
+      taskId: TASK,
+      runId: REVIEWING_RUN,
+      from: CODE_REVIEW,
+      to: IMPLEMENTATION,
+      at: new Date(AT.getTime() + 5 * 60_000),
+    };
+    const saidThere = async (trigger: RunTrigger, runBefore = CODE_REVIEW) => {
+      const recorded = recording({
+        note: WORDS,
+        said: WORDS,
+        runs: RUNS,
+        trigger,
+        runBefore,
+      });
+
+      await recorded.service.noted(TASK, 3, 'message');
+      await recorded.service.actedOn({ ...movedBack, notePosition: 3 });
+
+      return recorded;
+    };
+
+    it('moves the correction to the run of the station it was passed back to, and queues its patterns to follow', async () => {
+      const { service, added, saved, queued } = await saidThere({
+        kind: 'said',
+        notePosition: 3,
+      });
+
+      await service.passed(PASSED_BACK);
+
+      expect(added.map((each) => each.key)).toEqual(['note:3']);
+      expect(attributed(saved.slice(-1))).toEqual([
+        ['run_build_again', 'implementation'],
+      ]);
+      expect(queued).toEqual(['correction_1']);
+    });
+
+    it('leaves words the station passed forward where they were said', async () => {
+      const { service, saved, queued } = await saidThere({
+        kind: 'said',
+        notePosition: 3,
+      });
+
+      await service.passed({
+        ...PASSED_BACK,
+        from: IMPLEMENTATION,
+        to: CODE_REVIEW,
+      });
+
+      expect(attributed(saved)).toEqual([['run_1', 'code-review']]);
+      expect(queued).toEqual([]);
+    });
+
+    it('leaves a correction already given to another station', async () => {
+      const { service, saved, queued } = await saidThere(
+        { kind: 'said', notePosition: 3 },
+        IMPLEMENTATION,
+      );
+
+      await service.passed(PASSED_BACK);
+
+      expect(attributed(saved)).toEqual([['run_1', 'implementation']]);
+      expect(queued).toEqual([]);
+    });
   });
 });

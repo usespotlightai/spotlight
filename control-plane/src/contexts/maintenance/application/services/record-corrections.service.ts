@@ -16,6 +16,10 @@ import {
   correctedWorkOf,
   producingRunOf,
 } from '@maintenance/domain/services/producing-run';
+import {
+  passedBackWordsOf,
+  sentBackRunOf,
+} from '@maintenance/domain/services/sent-back-run';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { CorrectionPair } from '@maintenance/domain/value-objects/correction-pair.vo';
 import { CorrectionPlace } from '@maintenance/domain/value-objects/correction-place.vo';
@@ -350,13 +354,15 @@ export class RecordCorrections {
     const trigger = (await this.work.triggersOf([pass.runId])).get(
       pass.runId.value,
     );
-    const reviewed =
-      trigger &&
-      reviewedHandOverOf(
-        line.stations.map((each) => each.id),
-        pass,
-        trigger,
-      );
+    const stations = line.stations.map((each) => each.id);
+    const words = trigger ? passedBackWordsOf(stations, pass, trigger) : null;
+
+    if (words !== null) {
+      await this.passedBack(task, pass, words);
+      return;
+    }
+
+    const reviewed = trigger && reviewedHandOverOf(stations, pass, trigger);
 
     if (!reviewed) {
       return;
@@ -383,6 +389,35 @@ export class RecordCorrections {
         at: note.at,
       },
     );
+  }
+
+  // A person's words that the station passed on back up the line correct the work of the station it passed them to, as a send-back does.
+  private async passedBack(
+    task: CorrectedTask,
+    pass: StationPassBack,
+    position: number,
+  ): Promise<void> {
+    const found = await this.corrections.withKey(task.id, noteKey(position));
+
+    if (!found || !found.stationId.equals(pass.from)) {
+      return;
+    }
+
+    const run = sentBackRunOf(await this.work.producingRuns(task.id), {
+      to: pass.to,
+      at: found.at,
+    });
+    const moved = run ? found.attributedTo(run) : found;
+
+    if (moved === found) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      await this.corrections.save(moved);
+      // A pattern it is in already moves it on the next attribution pass.
+      await this.corrections.attributeAgain([moved.id]);
+    });
   }
 
   async decided(taskId: TaskId): Promise<void> {
@@ -447,14 +482,20 @@ export class RecordCorrections {
       return;
     }
 
-    await this.recorded(task, this.fromNote(note, source));
+    await this.recorded(
+      task,
+      this.fromNote(note, source),
+      source === 'sent-back' ? await this.sentBackRun(task, note) : null,
+    );
   }
 
   private async recorded(
     task: CorrectedTask,
     recorded: Recorded,
+    sentBack: CorrectedRun | null = null,
   ): Promise<void> {
     const run =
+      sentBack ??
       (await this.producingRun(task, recorded)) ??
       (await this.work.agentRunBefore(task.id, recorded.at));
 
@@ -490,6 +531,23 @@ export class RecordCorrections {
     if (grouping && !grouping.pending) {
       await this.groupings.save(grouping.decidedAgain());
     }
+  }
+
+  // A send-back with a move corrects the last run of the station the task was moved to.
+  private async sentBackRun(
+    task: CorrectedTask,
+    note: PersonNote,
+  ): Promise<CorrectedRun | null> {
+    const run =
+      note.movedTo &&
+      sentBackRunOf(await this.work.producingRuns(task.id), {
+        to: note.movedTo,
+        at: note.at,
+      });
+
+    return run
+      ? { runId: run.runId, lineId: run.lineId, stationId: run.stationId }
+      : null;
   }
 
   // A correction about the pull request's code belongs to the run that wrote it, not to the run it was said during.

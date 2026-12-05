@@ -40,6 +40,8 @@ export interface PersonNote {
   readonly author: UserId | null;
   readonly text: string;
   readonly at: Date;
+  // Where the person moved the task with this note, when they did.
+  readonly movedTo: StationId | null;
 }
 
 export interface HandoverNote {
