@@ -18,6 +18,7 @@ import type { CorrectionRepository } from '@maintenance/domain/repositories/corr
 import type { GroupingSpendRepository } from '@maintenance/domain/repositories/grouping-spend.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import type { TaskGroupingRepository } from '@maintenance/domain/repositories/task-grouping.repository';
+import { twinFoldsOf } from '@maintenance/domain/services/correction-twins';
 import { patternAbsorptionOf } from '@maintenance/domain/services/pattern-absorption';
 import {
   countedRunOf,
@@ -283,6 +284,7 @@ export class GroupCorrections implements PendingJobsPort {
         throw new TaskGroupingVersionConflictError();
       }
 
+      await this.patterns.ofLineLocked(grouping.lineId);
       const absorbedInto = await this.absorbedSameMistakes(
         grouping.lineId,
         answer.sameMistakes,
@@ -317,6 +319,8 @@ export class GroupCorrections implements PendingJobsPort {
           concerns,
         );
       }
+
+      await this.foldedTwins(grouping.lineId, now, line.enabled);
     });
 
     return grouping.grouped(answer.charge);
@@ -388,6 +392,33 @@ export class GroupCorrections implements PendingJobsPort {
     }
 
     return absorbedInto;
+  }
+
+  private async foldedTwins(
+    lineId: LineId,
+    now: Date,
+    surfaces: boolean,
+  ): Promise<void> {
+    const known = (await this.patterns.ofLine(lineId)).filter(
+      (each) => each.source === 'corrections',
+    );
+
+    if (!known.some((each) => each.absorbable)) {
+      return;
+    }
+
+    const ids = known.flatMap((each) =>
+      each.members.map((member) => member.correctionId),
+    );
+    const found = ids.length === 0 ? [] : await this.corrections.find(ids);
+    const folds = twinFoldsOf(
+      known,
+      new Map(found.map((each) => [each.id.value, each.text])),
+    );
+
+    if (folds.length > 0) {
+      await this.absorbedSameMistakes(lineId, folds, now, surfaces);
+    }
   }
 
   // What the mistakes a correction names are in: each pattern's own, or what the grouper said of a new one.
