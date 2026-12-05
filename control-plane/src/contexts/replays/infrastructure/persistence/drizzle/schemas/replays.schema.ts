@@ -113,6 +113,7 @@ interface StoredPatternGate {
   readonly heldOutDrop: number | null;
   readonly fitted: boolean;
   readonly bar?: GateBar;
+  readonly stationWide?: boolean;
 }
 
 interface StoredCatastropheBound {

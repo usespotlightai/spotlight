@@ -42,13 +42,18 @@ describe('how often replays show a pattern', () => {
     expect(patternTasksReplayed(AIM, [entry('x', 1, true)])).toBe(false);
   });
 
-  it('counts the seed’s replays of the pattern’s tasks apart from the other tasks', () => {
+  it('counts the seed’s replays of the pattern’s tasks apart from the other tasks, leaving out the held-out ones (DOP-52)', () => {
     expect(
-      reproductionOf(AIM, [
-        ...runs('a', true, false),
-        ...runs('b', true, true),
-        ...runs('x', false, true, false),
-      ]),
+      reproductionOf(
+        AIM,
+        [
+          ...runs('a', true, false),
+          ...runs('b', true, true),
+          ...runs('x', false, true, false),
+          ...runs('y', true, true, true),
+        ],
+        [TaskId.of('y')],
+      ),
     ).toEqual({ tasks: 2, shown: 3, scored: 4, otherShown: 1, otherScored: 3 });
   });
 

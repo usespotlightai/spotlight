@@ -1,4 +1,5 @@
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
+import { upperTailOf } from '@replays/domain/services/sign-test';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { MAX_CLAIM_LENGTH } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -30,14 +31,27 @@ export interface PatternRun {
   readonly taskId: TaskId;
 }
 
-// Task-bound: it recurs on its own tasks, so replay can prove a fix. Rate: it hits runs at random, so only a canary can. Unmeasured: no seed replay of its tasks could be scored.
-export type PatternFailureKind = 'task-bound' | 'rate' | 'unmeasured';
+// Task-bound: it recurs on its own tasks, so replay can prove a fix on new ones. Station-wide: it shows on most runs of every task, so replay can prove a fix on any task. Rate: neither, so only a canary can. Unmeasured: no seed replay of its tasks could be scored.
+export type PatternFailureKind =
+  | 'task-bound'
+  | 'station-wide'
+  | 'rate'
+  | 'unmeasured';
+
+// Why a rate failure is one: it showed in fewer than half the replays of its own tasks, or no more often on them than on the other tasks.
+export type PatternRateCause = 'rare' | 'unbound';
+
+// The one-sided exact test that a rate is above one half, at 0.05: 5 of 5 replays pass it, 4 of 4 do not.
+const MOSTLY_ALPHA = 0.05;
 
 const rateOf = (shown: number, scored: number): number =>
   scored === 0 ? 0 : shown / scored;
 
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
+
+const showsOnMost = (shown: number, scored: number): boolean =>
+  scored > 0 && upperTailOf(shown, scored) <= MOSTLY_ALPHA;
 
 /**
  * The pattern a search was asked to fix, fixed before any proposer runs: its
@@ -221,7 +235,7 @@ export class PatternAim {
     return recent && (recent.tasks / recent.days) * days;
   }
 
-  // The seed must show it in at least half its replays of the pattern's tasks; a conditional signal, also above the other tasks.
+  // The seed must show it in at least half its replays of the pattern's tasks; a conditional signal, also above the other tasks. Shown on most replays of both its own and the other tasks, it is station-wide, whatever its gate.
   get failureKind(): PatternFailureKind | null {
     const found = this.reproduction;
 
@@ -231,13 +245,34 @@ export class PatternAim {
     if (found.scored === 0) {
       return 'unmeasured';
     }
+    if (
+      showsOnMost(found.shown, found.scored) &&
+      showsOnMost(found.otherShown, found.otherScored)
+    ) {
+      return 'station-wide';
+    }
 
-    const recurs = found.shown * 2 >= found.scored && found.shown > 0;
-    const aboveBase =
-      this.gate !== 'conditional' ||
-      rateOf(found.shown, found.scored) >
-        rateOf(found.otherShown, found.otherScored);
+    return this.causeOfRate === null ? 'task-bound' : 'rate';
+  }
 
-    return recurs && aboveBase ? 'task-bound' : 'rate';
+  get rateCause(): PatternRateCause | null {
+    return this.failureKind === 'rate' ? this.causeOfRate : null;
+  }
+
+  private get causeOfRate(): PatternRateCause | null {
+    const found = this.reproduction;
+
+    if (found === null || found.scored === 0) {
+      return null;
+    }
+    if (found.shown === 0 || found.shown * 2 < found.scored) {
+      return 'rare';
+    }
+
+    return this.gate === 'conditional' &&
+      rateOf(found.shown, found.scored) <=
+        rateOf(found.otherShown, found.otherScored)
+      ? 'unbound'
+      : null;
   }
 }

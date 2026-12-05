@@ -1,6 +1,11 @@
-import { everyRepeatTestOf } from '@replays/domain/services/every-repeat-bar';
+import {
+  everyRepeatChanceOf,
+  everyRepeatTestOf,
+  LEAST_TASKS,
+  showsOnEveryRepeat,
+} from '@replays/domain/services/every-repeat-bar';
 import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
-import { signTestOf } from '@replays/domain/services/sign-test';
+import { alphaOf, signTestOf } from '@replays/domain/services/sign-test';
 import type {
   GateBar,
   PatternGate,
@@ -98,12 +103,66 @@ export const signalDropOf = (
   return rateOf('seed') - rateOf('candidate');
 };
 
+// The tasks gate (a) counts, and the seed's runs of them, when not the held-out pattern tasks.
+interface GatedTasks {
+  readonly tasks: TallyTasks;
+  readonly seed: readonly SignalledRun[];
+  readonly bar?: GateBar;
+  readonly stationWide?: boolean;
+}
+
+/**
+ * A station-wide pattern shows on every task, so gate (a) counts every
+ * held-out task, which no proposer saw, and waits for no new ones. When the
+ * sign test could not pass on so few and the live config showed the pattern
+ * on every repeat of each, the smaller bar on all of them instead.
+ */
+export const stationWideGateOf = (input: {
+  readonly aim: PatternAim;
+  readonly heldOut: readonly TaskId[];
+  readonly seed: readonly SignalledRun[];
+  readonly repeats: number;
+  readonly candidates: number;
+}): GatedTasks | null => {
+  const tasks = input.heldOut.filter(
+    (task, at, all) => all.findIndex((other) => other.equals(task)) === at,
+  );
+
+  if (input.aim.failureKind !== 'station-wide' || tasks.length === 0) {
+    return null;
+  }
+
+  const { repeats } = input;
+  const smaller =
+    tasks.length >= LEAST_TASKS &&
+    !signTestOf({ wins: tasks.length, losses: 0, ties: 0 }, input.candidates)
+      .passes &&
+    everyRepeatChanceOf(tasks.length, repeats) <= alphaOf(input.candidates) &&
+    showsOnEveryRepeat(input.seed, tasks, repeats);
+
+  return {
+    tasks: { isPatternTask: (task) => tasks.some((each) => each.equals(task)) },
+    seed: input.seed,
+    stationWide: true,
+    ...(smaller
+      ? {
+          bar: {
+            kind: 'every-repeat',
+            tasks: tasks.length,
+            instead: tasks.length,
+            repeats,
+          },
+        }
+      : {}),
+  };
+};
+
 /**
  * Gate (a), by an exact sign test at the search's Bonferroni share of alpha:
  * on the prospective gate tasks against the seed's replays of them when the
- * search gated on new tasks, else on the held-out pattern tasks. On new tasks
- * the live config showed the pattern on every repeat of, the smaller bar's
- * exact test instead.
+ * search gated on new tasks, on every held-out task for a station-wide
+ * pattern, else on the held-out pattern tasks. On tasks the live config
+ * showed the pattern on every repeat of, the smaller bar's exact test instead.
  */
 export const patternGateOf = (input: {
   readonly aim: PatternAim;
@@ -111,11 +170,7 @@ export const patternGateOf = (input: {
   readonly searched: readonly SignalledRun[];
   readonly heldOut: readonly SignalledRun[];
   readonly candidates: number;
-  readonly gate?: {
-    readonly tasks: TallyTasks;
-    readonly seed: readonly SignalledRun[];
-    readonly bar?: GateBar;
-  } | null;
+  readonly gate?: GatedTasks | null;
 }): PatternGate => {
   const { aim, seed } = input;
   const gated = input.gate ?? null;
@@ -139,6 +194,7 @@ export const patternGateOf = (input: {
           input.candidates,
         )),
     ...(bar ? { bar } : {}),
+    ...(gated?.stationWide ? { stationWide: true } : {}),
     searchedDrop,
     heldOutDrop,
     fitted:

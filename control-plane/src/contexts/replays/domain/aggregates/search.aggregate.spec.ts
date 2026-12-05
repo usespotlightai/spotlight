@@ -2752,6 +2752,65 @@ describe('a pattern search that gates on new tasks', () => {
     ).toThrow(InvalidSearchError);
   });
 
+  it('gates a station-wide pattern on its held-out tasks: it drops its gate for new tasks and finishes after holding out (DOP-52)', () => {
+    const runIds = searchRunIds();
+    const wide = searching(started(), runIds).reproduced(
+      { tasks: 3, shown: 6, scored: 6, otherShown: 15, otherScored: 15 },
+      later(1),
+      runIds,
+    );
+
+    expect(wide.aim?.failureKind).toBe('station-wide');
+    expect(wide.current).toBe('searching');
+    expect(wide.gate).toBeNull();
+
+    const held = iterated(wide, 1, ['one'], runIds).heldOutFrom(
+      {
+        seed: { ...scoredAs('live', true), candidateId: wide.seed.candidateId },
+        candidates: [scoredAs('one')],
+      },
+      () => heldOut,
+      later(2),
+      new Map([
+        ['candidate_one', { tasks: 3, seedRecurs: 3, candidateRecurs: 0 }],
+      ]),
+    );
+    const finished = held.recordReplayEndState(
+      heldOut,
+      'finished',
+      charged(1),
+      later(3),
+      runIds,
+      true,
+    );
+
+    expect(finished.current).toBe('finished');
+    expect(finished.waitsForGateTasks).toBe(false);
+    expect(finished.held.amount).toBe(0);
+  });
+
+  it('waits for the whole seed before it calls a recurring pattern task-bound, as the other tasks may show it station-wide; a pattern that does not recur stops early (DOP-52)', () => {
+    const runIds = searchRunIds();
+    const seeding = started();
+    const partly = seeding.reproduced(
+      { tasks: 3, shown: 6, scored: 6, otherShown: 0, otherScored: 0 },
+      later(1),
+      runIds,
+      false,
+    );
+
+    expect(partly).toBe(seeding);
+    expect(partly.wantsReproduction).toBe(true);
+    expect(
+      seeding.reproduced(
+        { tasks: 3, shown: 1, scored: 6, otherShown: 0, otherScored: 0 },
+        later(1),
+        runIds,
+        false,
+      ).stopReason,
+    ).toBe('not-replay-provable');
+  });
+
   it('freezes its evidence once a candidate passed the screen, and waits after holding out, holding no station and spending nothing', () => {
     const search = waiting();
 

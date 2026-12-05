@@ -1,0 +1,24 @@
+import { notReplayProvable } from '@replays/application/rendering/pattern-reproduction';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const aimShowing = (shown: number, otherShown: number) =>
+  PatternAim.of({
+    code: '{"mode":"cost-outlier"}',
+    shows: 'The run costs over three times the station’s median',
+    gate: 'conditional',
+    tasks: [TaskId.of('a'), TaskId.of('b')],
+    runs: [],
+  }).reproducedAs({ tasks: 2, shown, scored: 4, otherShown, otherScored: 4 });
+
+describe('why a pattern waits for a canary', () => {
+  it('says why its numbers make it a rate failure, never that it hits runs at random when it showed on every run (DOP-52)', () => {
+    expect(notReplayProvable(aimShowing(1, 0))).toBe(
+      'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 0 of 4 replays of the other tasks. It showed in fewer than half the replays of its own tasks, so it does not recur on them, and a replay cannot tell a fix from chance. It waits for a canary on live tasks.',
+    );
+    expect(notReplayProvable(aimShowing(4, 4))).toBe(
+      'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 4 of 4 replays of 2 of its tasks, and in 4 of 4 replays of the other tasks. It showed no more often on its own tasks than on the other tasks, yet not on enough replays of both to count as showing across the station, so a replay cannot single out a fix. It waits for a canary on live tasks.',
+    );
+  });
+});

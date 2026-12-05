@@ -330,7 +330,7 @@ describe('where a station search request is', () => {
       state: 'ended',
       comparedOn: 'code',
       reason:
-        'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 2 of 40 replays of the other tasks. It hits runs at random rather than recurring on its own tasks, so it waits for a canary on live tasks.',
+        'A replay cannot prove a fix for this pattern. The live config’s replays showed the pattern in 1 of 4 replays of 2 of its tasks, and in 2 of 40 replays of the other tasks. It showed in fewer than half the replays of its own tasks, so it does not recur on them, and a replay cannot tell a fix from chance. It waits for a canary on live tasks.',
       waitsFor: 'canary',
     });
   });
