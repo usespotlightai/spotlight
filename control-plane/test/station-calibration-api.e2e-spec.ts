@@ -617,7 +617,7 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
       'replay-off-live',
     ]);
     expect(read.reasons[2]?.todo).toMatch(
-      /^The judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. Please /,
+      /^The judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. .*Then start a calibration again\.$/,
     );
   });
 });
