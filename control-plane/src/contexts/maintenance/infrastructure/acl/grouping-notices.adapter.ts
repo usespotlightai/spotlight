@@ -28,7 +28,7 @@ export class GroupingNotices implements GroupingNoticesPort {
       points: [
         `Grouping the team’s corrections cost ${usd(notice.spentUsd)} this month, of a ${usd(notice.capUsd)} cap. Corrections on tasks decided after the cap was spent count towards no pattern yet.`,
         `Spotlight groups them by itself from ${until}, when the cap starts again. Nothing is lost meanwhile.`,
-        `The cap is ${usd(GROUPING_CAP_PER_LINE_USD)} a month for each line of the team, ${counted(notice.lines, 'line', 'lines')} now. No setting changes it yet.`,
+        `The cap is ${usd(GROUPING_CAP_PER_LINE_USD)} a month for each line of the team, ${counted(notice.lines, 'line', 'lines')} now. No setting changes it yet, and a line added this month does not release what waits.`,
       ],
       autoResolve: false,
     });

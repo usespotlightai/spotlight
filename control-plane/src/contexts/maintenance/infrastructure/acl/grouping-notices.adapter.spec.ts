@@ -38,7 +38,7 @@ describe('the notice of grouping held by the cap (DOP-57)', () => {
         points: [
           'Grouping the team’s corrections cost 35.10 USD this month, of a 35.00 USD cap. Corrections on tasks decided after the cap was spent count towards no pattern yet.',
           'Spotlight groups them by itself from 2027-02-01, when the cap starts again. Nothing is lost meanwhile.',
-          'The cap is 5.00 USD a month for each line of the team, 7 lines now. No setting changes it yet.',
+          'The cap is 5.00 USD a month for each line of the team, 7 lines now. No setting changes it yet, and a line added this month does not release what waits.',
         ],
       }),
     ]);
