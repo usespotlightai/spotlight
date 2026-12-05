@@ -352,6 +352,7 @@ describe('a team, created through the resource API (e2e)', () => {
       'replays.delete-candidates-of-deleted-team',
       'replays.delete-change-judgings-of-deleted-team',
       'replays.delete-config-pull-requests-of-deleted-team',
+      'replays.delete-judge-proposals-of-deleted-team',
       'replays.delete-line-search-budgets-of-deleted-team',
       'replays.delete-replay-checks-of-deleted-team',
       'replays.delete-replay-run-decisions-of-deleted-team',
