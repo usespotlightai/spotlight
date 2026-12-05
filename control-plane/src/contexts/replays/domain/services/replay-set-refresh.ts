@@ -57,7 +57,7 @@ export const isDueForRefresh = (
 export interface Originals {
   readonly outcomes: ReadonlyMap<string, OriginalOutcome>;
   readonly references: ReadonlyMap<string, AcceptedReference>;
-  /** The station's first run of each task among the runs: the only ones a replay reproduces. */
+  /** The runs that are the station's first of their task. */
   readonly firstRuns: ReadonlySet<string>;
   /** Runs of entries whose pinned reference gives the judge nothing. */
   readonly unresolved?: ReadonlySet<string>;
