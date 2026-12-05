@@ -53,6 +53,9 @@ const CHANGELOG = 'The change adds a CHANGELOG.md entry.';
 
 const REBASE = 'The branch is rebased on the latest main before hand-off.';
 
+const TIGHTER =
+  'Does the task. It is met only when the work says so in so many words; anything implied, partial or left for the reader to infer does not meet it.';
+
 const started = (
   over: {
     added?: boolean;
@@ -61,6 +64,7 @@ const started = (
     hardened?: string[];
     mustHold?: string[];
     rebase?: boolean;
+    tightened?: boolean;
   } = {},
 ) =>
   JudgeProposal.start({
@@ -105,13 +109,16 @@ const started = (
               : []),
           ],
     removed: over.removed ? [{ claim: 'Adds a test.', failed: 4 }] : [],
+    tightened: over.tightened
+      ? [{ claim: 'Does the task.', rewrite: TIGHTER, flipped: 3 }]
+      : [],
     kept: [],
     toMark:
       over.marked === false
         ? []
         : [
-            { run: RunId.of('run_1'), position: 0 },
-            { run: RunId.of('run_2'), position: 1 },
+            { run: RunId.of('run_1'), position: 0, judgedTwice: true },
+            { run: RunId.of('run_2'), position: 1, judgedTwice: false },
           ],
     estimate: Money.of(0.3, 'USD'),
     before: FIGURES,
@@ -322,6 +329,110 @@ describe('a judge proposal that takes only some of its changes (DOP-67)', () => 
         AT,
         [effect(CHANGELOG, false)],
       ),
+    ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a judge proposal that rewords the claims its judge marks differently twice (DOP-71)', () => {
+  const TIGHTEN = { claim: 'Does the task.', change: 'tighten' as const };
+  const steadier = {
+    before: { compared: 2, agreed: 1 },
+    after: { compared: 2, agreed: 2 },
+    flips: { before: 1, after: 0 },
+  };
+  const rewording = () =>
+    started({ added: false, tightened: true, mustHold: ['Does the task.'] });
+
+  it('marks each run twice on the rewrite, and reads each mark apart', () => {
+    const proposal = rewording()
+      .marked(RunId.of('run_1'), { results: [true], inapplicable: [] })
+      .marked(RunId.of('run_1'), { results: [false], inapplicable: [] }, 1);
+
+    expect(proposal.markedClaims).toEqual([TIGHTER]);
+    // Only the run the judge judged twice is marked twice.
+    expect(
+      proposal.marks.map((each) => [each.run, each.mark, each.state]),
+    ).toEqual([
+      ['run_1', 0, 'marked'],
+      ['run_2', 0, 'pending'],
+      ['run_1', 1, 'marked'],
+    ]);
+    expect(proposal.marksOf(RunId.of('run_1'))).toEqual([0, 1]);
+    expect(proposal.marksWith([TIGHTEN], 0, 1)).toEqual({
+      results: [false],
+      inapplicable: [],
+    });
+    expect(proposal.changeWith([TIGHTEN])).toEqual({
+      added: [TIGHTER],
+      removed: ['Does the task.'],
+      tightened: [{ claim: 'Does the task.', rewrite: TIGHTER }],
+      mustHold: [TIGHTER],
+      onMarkedRuns: true,
+    });
+  });
+
+  it('proposes the rewrite in place of its claim, still must-hold, once the judge agrees with itself more often', () => {
+    const effect = {
+      ...TIGHTEN,
+      after: FIGURES,
+      taken: true,
+      agreement: steadier,
+    };
+    const proposed = rewording().proposed(
+      { before: FIGURES, after: FIGURES, agreement: steadier },
+      [effect],
+      STANDARD,
+      ConfigPullRequestId.of('pr_1'),
+      AT,
+    );
+
+    expect(proposed.proposedClaims).toEqual([TIGHTER, 'Adds a test.']);
+    expect(proposed.proposedMustHold).toEqual([TIGHTER]);
+    expect(proposed.agreement).toEqual(steadier);
+    expect(() =>
+      rewording().proposed(
+        {
+          before: FIGURES,
+          after: FIGURES,
+          agreement: { ...steadier, after: steadier.before },
+        },
+        [effect],
+        STANDARD,
+        ConfigPullRequestId.of('pr_1'),
+        AT,
+      ),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('reads an added claim and a rewrite from the same marks, each at its place', () => {
+    const both = started({ tightened: true })
+      .marked(RunId.of('run_1'), { results: [false, true], inapplicable: [1] })
+      .marked(
+        RunId.of('run_1'),
+        { results: [true, false], inapplicable: [] },
+        1,
+      );
+
+    expect(both.markedClaims).toEqual([CHANGELOG, TIGHTER]);
+    expect(
+      both.changeWith([TIGHTEN, { claim: CHANGELOG, change: 'add' }]),
+    ).toMatchObject({ added: [CHANGELOG, TIGHTER] });
+    expect(
+      both.marksWith([TIGHTEN, { claim: CHANGELOG, change: 'add' }], 0),
+    ).toEqual({ results: [false, true], inapplicable: [1] });
+    expect(both.marksWith([TIGHTEN], 0)).toEqual({
+      results: [true],
+      inapplicable: [0],
+    });
+    expect(both.marksWith([TIGHTEN], 0, 1)).toEqual({
+      results: [false],
+      inapplicable: [],
+    });
+  });
+
+  it('rewrites only a claim of the judge it does not otherwise change', () => {
+    expect(() =>
+      started({ hardened: ['Does the task.'], tightened: true }),
     ).toThrow(InconsistentStateError);
   });
 });

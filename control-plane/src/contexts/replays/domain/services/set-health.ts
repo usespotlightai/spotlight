@@ -81,7 +81,7 @@ interface SetSaturation {
   readonly measuredAt: Date;
 }
 
-interface JudgeConsistency {
+export interface JudgeConsistency {
   readonly replayId: ReplayId;
   readonly compared: number;
   readonly agreed: number;
@@ -205,7 +205,9 @@ const saturationOf = (live: readonly ReplayOutcome[]): SetSaturation | null => {
   return null;
 };
 
-const judgeOf = (calibration: ReplayOutcome): JudgeConsistency | null => {
+export const judgeConsistencyOf = (
+  calibration: ReplayOutcome,
+): JudgeConsistency | null => {
   const requested = calibration.entries.filter(
     (each) => each.secondJudging !== null,
   );
@@ -351,7 +353,7 @@ export const setHealthOf = (
   return {
     noise: noise && noiseReadingOf(noise, minGain),
     saturation: saturationOf(live),
-    judge: calibration && judgeOf(calibration),
+    judge: calibration && judgeConsistencyOf(calibration),
     checks: calibration && checksOf(calibration),
     oracle:
       oracle && oracleOf(oracle.replay, oracle.candidate, replays, minGain),

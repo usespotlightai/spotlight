@@ -862,6 +862,13 @@
       "when": 1796506076440,
       "tag": "20261205212756_dop_70_sent_back_at_producing_station",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1796511512826,
+      "tag": "20261205225832_dop_71_tightened_claims",
+      "breakpoints": true
     }
   ]
 }

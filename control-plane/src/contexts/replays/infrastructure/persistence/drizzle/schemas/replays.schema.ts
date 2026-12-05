@@ -53,6 +53,8 @@ import type {
   StoredKeptClaim,
   StoredProposalMark,
   StoredRemovedClaim,
+  StoredSelfAgreement,
+  StoredTightenedClaim,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
 import { sql } from 'drizzle-orm';
 import {
@@ -1279,6 +1281,10 @@ export const judgeProposal = pgTable(
       .$type<StoredHardenedClaim[]>()
       .notNull()
       .default([]),
+    tightened: jsonb('tightened')
+      .$type<StoredTightenedClaim[]>()
+      .notNull()
+      .default([]),
     marks: jsonb('marks').$type<StoredProposalMark[]>().notNull(),
     effects: jsonb('effects')
       .$type<StoredClaimEffect[]>()
@@ -1289,6 +1295,7 @@ export const judgeProposal = pgTable(
     stage: judgeProposalStage('stage').notNull(),
     before: jsonb('before').$type<StoredCalibrationFigures>().notNull(),
     after: jsonb('after').$type<StoredCalibrationFigures>(),
+    agreement: jsonb('agreement').$type<StoredSelfAgreement>(),
     declined: judgeProposalDecline('declined'),
     pullRequestId: text('pull_request_id'),
     createdAt: timestamptz('created_at').notNull(),

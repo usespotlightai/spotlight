@@ -18,6 +18,7 @@ import {
   type Reading,
   type RemovedClaim,
   type ThemeRef,
+  type TightenedClaim,
 } from '@replays/domain/aggregates/judge-proposal.aggregate';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -30,26 +31,37 @@ import type { JudgeProposalRepository } from '@replays/domain/repositories/judge
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { settledReadingOf } from '@replays/domain/services/calibration-status';
 import {
   type ClaimEffect,
   claimSelectionOf,
 } from '@replays/domain/services/claim-change-selection';
+import { claimFlipsOf } from '@replays/domain/services/claim-flips';
 import {
   type CorrectionTheme,
   claimsToHoldOf,
   enforcementOf,
   missingClaimsOf,
 } from '@replays/domain/services/judge-claim-themes';
+import { claimsToTightenOf } from '@replays/domain/services/judge-claim-tightening';
+import {
+  judgedTwiceOf,
+  selfAgreementWith,
+} from '@replays/domain/services/judge-self-agreement';
 import {
   type AddedMarks,
   rejudgedReadingOf,
 } from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
+import { judgeConsistencyOf } from '@replays/domain/services/set-health';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
-import { PROPOSAL_ATTEMPT } from '@replays/domain/value-objects/judging-attempt';
+import {
+  PROPOSAL_ATTEMPTS,
+  type ProposalMarkIndex,
+} from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
@@ -57,6 +69,7 @@ import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import { MAX_CLAIMS } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
@@ -80,6 +93,7 @@ const themeRefOf = (theme: CorrectionTheme): ThemeRef => ({
 interface ToMark {
   readonly run: RunId;
   readonly position: number;
+  readonly judgedTwice: boolean;
   readonly reference: RunId;
   readonly referenceStacks: readonly string[];
 }
@@ -89,9 +103,10 @@ interface Plan {
   readonly removed: readonly RemovedClaim[];
   readonly kept: readonly KeptClaim[];
   readonly hardened: readonly HardenedClaim[];
+  readonly tightened: readonly TightenedClaim[];
 }
 
-// Proposes judge claims from what people correct, proves them on the station's calibration replays, and opens a config pull request when they move the reading toward live.
+// Proposes judge claims from what people correct, and rewrites of the claims the judge marks differently twice; proves them on the station's calibration replays, and opens a config pull request when they move the reading toward live or make the judge agree with itself more often.
 export class JudgeProposals implements PendingJobsPort {
   readonly name = 'Proposing judge claims';
 
@@ -180,9 +195,10 @@ export class JudgeProposals implements PendingJobsPort {
 
   async consider(set: ReplaySet): Promise<JudgeProposal | null> {
     const { station } = set;
-    const status = await this.calibrations.statusOf(set);
+    // A reading off live, or within sampling error of it, asks for claims; one whose judge disagrees with itself, for rewrites.
+    const status = settledReadingOf(await this.calibrations.statusOf(set));
 
-    if (status?.kind !== 'off-live' || status.measuring) {
+    if (!status) {
       return null;
     }
 
@@ -205,6 +221,15 @@ export class JudgeProposals implements PendingJobsPort {
       return null;
     }
 
+    const consistency = judgeConsistencyOf(replay.outcome());
+    // Rewrites are read once every run is judged twice.
+    const unstable =
+      consistency?.unstable === true && consistency.pending === 0;
+
+    if (status.shortfalls.length === 0 && !unstable) {
+      return null;
+    }
+
     const { claims, passThreshold, mustHold } = live.scoring.judge;
     const themes = await this.themes.at(station.lineId, station.stationId);
     const outcome = replay.outcome();
@@ -218,6 +243,7 @@ export class JudgeProposals implements PendingJobsPort {
       replay,
       set,
       originals,
+      unstable,
     );
 
     // A search at the station, its pick, or a change open there, goes first.
@@ -225,7 +251,8 @@ export class JudgeProposals implements PendingJobsPort {
       plan.added.length +
         plan.removed.length +
         plan.kept.length +
-        plan.hardened.length ===
+        plan.hardened.length +
+        plan.tightened.length ===
         0 ||
       (await this.searches.activeAtStation(station.stationId)) ||
       (await resultPendingAt(
@@ -261,6 +288,14 @@ export class JudgeProposals implements PendingJobsPort {
               ]),
             }
           : {}),
+        ...(plan.tightened.length > 0
+          ? {
+              tightened: plan.tightened.map((each) => [
+                each.claim,
+                each.rewrite,
+              ]),
+            }
+          : {}),
       }),
     );
     const now = this.clock.now();
@@ -276,10 +311,20 @@ export class JudgeProposals implements PendingJobsPort {
     }
 
     const toMark =
-      plan.added.length > 0
-        ? await this.markedRunsOf(replay, set, originals)
+      plan.added.length + plan.tightened.length > 0
+        ? await this.markedRunsOf(
+            replay,
+            set,
+            originals,
+            plan.tightened.length > 0,
+          )
         : [];
-    const estimate = Money.of(toMark.length * MARK_ESTIMATE, policy.currency);
+    const sessions =
+      toMark.length +
+      (plan.tightened.length > 0
+        ? toMark.filter((each) => each.judgedTwice).length
+        : 0);
+    const estimate = Money.of(sessions * MARK_ESTIMATE, policy.currency);
     const month = await this.months.of(station.lineId, policy, now);
 
     if (!fitsMonth(month.ceilings, month.tally, 'search', estimate)) {
@@ -304,7 +349,11 @@ export class JudgeProposals implements PendingJobsPort {
       passThreshold,
       mustHold,
       ...plan,
-      toMark: toMark.map(({ run, position }) => ({ run, position })),
+      toMark: toMark.map(({ run, position, judgedTwice }) => ({
+        run,
+        position,
+        judgedTwice,
+      })),
       estimate,
       before: calibration.figures,
       createdAt: now,
@@ -314,23 +363,28 @@ export class JudgeProposals implements PendingJobsPort {
       await this.proposals.add(started);
 
       for (const { run, reference, referenceStacks } of toMark) {
-        const earlier = await this.judgings.of(run, PROPOSAL_ATTEMPT);
+        for (const mark of started.marksOf(run)) {
+          const attempt = PROPOSAL_ATTEMPTS[mark];
 
-        if (earlier) {
-          await this.judgings.save(earlier.delete());
+          const earlier = await this.judgings.of(run, attempt);
+
+          if (earlier) {
+            await this.judgings.save(earlier.delete());
+          }
+
+          await this.judgings.add(
+            ChangeJudging.proposalMarking({
+              runId: run,
+              attempt,
+              workspaceId: station.workspaceId,
+              teamId: station.teamId,
+              claims: started.markedClaims,
+              reference,
+              referenceStacks,
+              now,
+            }),
+          );
         }
-
-        await this.judgings.add(
-          ChangeJudging.proposalMarking({
-            runId: run,
-            workspaceId: station.workspaceId,
-            teamId: station.teamId,
-            claims: plan.added.map((each) => each.claim),
-            reference,
-            referenceStacks,
-            now,
-          }),
-        );
       }
     });
 
@@ -349,7 +403,11 @@ export class JudgeProposals implements PendingJobsPort {
     }
   }
 
-  async marked(run: RunId, verdict: JudgeVerdict | null): Promise<void> {
+  async marked(
+    run: RunId,
+    verdict: JudgeVerdict | null,
+    mark: ProposalMarkIndex = 0,
+  ): Promise<void> {
     const proposal = await this.proposals.marking(run);
 
     if (!proposal?.isProving) {
@@ -362,7 +420,7 @@ export class JudgeProposals implements PendingJobsPort {
     };
 
     try {
-      const next = proposal.marked(run, marks);
+      const next = proposal.marked(run, marks, mark);
 
       if (next === proposal) {
         return;
@@ -371,7 +429,7 @@ export class JudgeProposals implements PendingJobsPort {
       await this.transaction.inTransaction(() => this.proposals.save(next));
     } catch (error) {
       if (error instanceof JudgeProposalVersionConflictError) {
-        return this.marked(run, verdict);
+        return this.marked(run, verdict, mark);
       }
       throw error;
     }
@@ -392,6 +450,7 @@ export class JudgeProposals implements PendingJobsPort {
     replay: Replay,
     set: ReplaySet,
     originals: CalibrationOriginals,
+    unstable: boolean,
   ): Plan {
     const sentBack = shortfalls.includes('sent-back');
     const removed: RemovedClaim[] = [];
@@ -440,8 +499,20 @@ export class JudgeProposals implements PendingJobsPort {
             themes: each.themes.map(themeRefOf),
           }))
       : [];
+    // A judge that gives a different verdict twice for the same run gets its least stable claims reworded.
+    const touched = [...removed, ...kept, ...hardened].map(
+      (each) => each.claim,
+    );
+    const tightened = unstable
+      ? claimsToTightenOf(
+          claimFlipsOf(replay.entries),
+          claims,
+          // A marking session asks at most as many claims as a judge has.
+          MAX_CLAIMS - added.length,
+        ).filter((each) => !touched.includes(each.claim))
+      : [];
 
-    return { added, removed, kept, hardened };
+    return { added, removed, kept, hardened, tightened };
   }
 
   // When the accepted first runs ended whose replays failed on the claim.
@@ -473,16 +544,23 @@ export class JudgeProposals implements PendingJobsPort {
       .map((each) => each.endedAt);
   }
 
-  // The judged replays of first runs on either side, each to be marked on the added claims against the reference its verdict had, else the set's.
+  // The judged replays of first runs on either side, and with rewrites those judged twice, each to be marked against the reference its verdict had, else the set's.
   private async markedRunsOf(
     replay: Replay,
     set: ReplaySet,
     originals: CalibrationOriginals,
+    judgedTwice: boolean,
   ): Promise<readonly ToMark[]> {
     const marked: ToMark[] = [];
+    const twice = new Set(
+      judgedTwice
+        ? judgedTwiceOf(replay.entries).map((each) => each.position)
+        : [],
+    );
 
     for (const each of replay.entries) {
       const read =
+        twice.has(each.position) ||
         originals.uncorrected.has(each.original.value) ||
         originals.sentBack.has(each.original.value);
 
@@ -499,6 +577,7 @@ export class JudgeProposals implements PendingJobsPort {
         marked.push({
           run: each.run,
           position: each.position,
+          judgedTwice: twice.has(each.position),
           reference: reference.run,
           referenceStacks: reference.stacks,
         });
@@ -542,17 +621,29 @@ export class JudgeProposals implements PendingJobsPort {
       replay.entries.map((each) => [each.position, each.verdict]),
     );
     const originals = await this.uncorrected.among(outcome.originals);
+    const twice = judgedTwiceOf(replay.entries);
     // Each change is read alone, and only those that help without making a side worse are proposed.
     const selection = claimSelectionOf(
       proposal.changes,
-      (changes) =>
-        rejudgedReadingOf(
-          outcome,
-          originals,
-          (position) => verdicts.get(position) ?? null,
-          proposal.changeWith(changes),
-          (position) => proposal.marksWith(changes, position),
-        ),
+      (changes) => {
+        const change = proposal.changeWith(changes);
+
+        return {
+          ...rejudgedReadingOf(
+            outcome,
+            originals,
+            (position) => verdicts.get(position) ?? null,
+            change,
+            (position) => proposal.marksWith(changes, position),
+          ),
+          agreement:
+            proposal.tightened.length > 0
+              ? selfAgreementWith(twice, change, (position, mark) =>
+                  proposal.marksWith(changes, position, mark),
+                )
+              : null,
+        };
+      },
       this.calibrations.standard,
     );
     const { reading, effects } = selection;
@@ -646,6 +737,7 @@ export class JudgeProposals implements PendingJobsPort {
     const changes = proposed ? [...proposal.takenAdded] : [];
     const removals = proposed ? [...proposal.takenRemoved] : [];
     const hardenings = proposed ? [...proposal.takenHardened] : [];
+    const rewrites = proposed ? [...proposal.takenTightened] : [];
     const points = [
       ...changes.map(
         (each) =>
@@ -658,6 +750,10 @@ export class JudgeProposals implements PendingJobsPort {
       ...removals.map(
         (each) =>
           `Remove “${each.claim}”: replays of accepted work failed it ${each.failed} times, and no one corrects work for it.`,
+      ),
+      ...rewrites.map(
+        (each) =>
+          `Reword “${each.claim}” as “${each.rewrite}”: the judge marked it differently on ${each.flipped} runs it judged twice.`,
       ),
       ...proposal.kept.map(keptLine),
     ];

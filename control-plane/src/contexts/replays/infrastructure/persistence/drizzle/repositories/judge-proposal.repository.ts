@@ -11,6 +11,7 @@ import type {
   JudgeProposalSpend,
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
+import type { SelfAgreementReading } from '@replays/domain/services/judge-self-agreement';
 import {
   type CalibrationFigures,
   figuresOf,
@@ -26,6 +27,7 @@ import { StationFingerprint } from '@replays/domain/value-objects/station-finger
 import type {
   StoredCalibrationFigures,
   StoredProposalMark,
+  StoredSelfAgreement,
   StoredThemeRef,
 } from '@replays/infrastructure/persistence/drizzle/schemas/judge-proposal.stored';
 import {
@@ -44,29 +46,60 @@ type ProposalRow = typeof judgeProposal.$inferSelect;
 
 const themeOf = (stored: StoredThemeRef): ThemeRef => ({ ...stored });
 
-const markOf = (stored: StoredProposalMark): ProposalMark =>
-  stored.state === 'marked'
+const markOf = (stored: StoredProposalMark): ProposalMark => {
+  const at = {
+    run: stored.run,
+    position: stored.position,
+    mark: stored.mark ?? 0,
+  } as const;
+
+  return stored.state === 'marked'
     ? {
-        run: stored.run,
-        position: stored.position,
+        ...at,
         state: 'marked',
         marks: {
           results: [...stored.results],
           inapplicable: [...stored.inapplicable],
         },
       }
-    : { run: stored.run, position: stored.position, state: stored.state };
+    : { ...at, state: stored.state };
+};
 
-const storedMarkOf = (mark: ProposalMark): StoredProposalMark =>
-  mark.state === 'marked'
+const storedMarkOf = (mark: ProposalMark): StoredProposalMark => {
+  const at = {
+    run: mark.run,
+    position: mark.position,
+    ...(mark.mark === 1 ? { mark: 1 as const } : {}),
+  };
+
+  return mark.state === 'marked'
     ? {
-        run: mark.run,
-        position: mark.position,
+        ...at,
         state: 'marked',
         results: mark.marks.results,
         inapplicable: mark.marks.inapplicable,
       }
-    : mark;
+    : { ...at, state: mark.state };
+};
+
+const agreementOf = (
+  stored: StoredSelfAgreement | null | undefined,
+): SelfAgreementReading | null =>
+  stored
+    ? {
+        before: { ...stored.before },
+        after: { ...stored.after },
+        flips: { ...stored.flips },
+      }
+    : null;
+
+const storedAgreementOf = (
+  agreement: SelfAgreementReading,
+): StoredSelfAgreement => ({
+  before: { ...agreement.before },
+  after: { ...agreement.after },
+  flips: { ...agreement.flips },
+});
 
 const storedFiguresOf = (
   figures: CalibrationFigures,
@@ -110,6 +143,7 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
       claim: each.claim,
       themes: each.themes.map(themeOf),
     })),
+    tightened: row.tightened.map((each) => ({ ...each })),
     removed: row.removed.map((each) => ({ ...each })),
     kept: row.kept.map((each) => ({
       ...each,
@@ -122,11 +156,13 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
       change: each.change,
       after: figuresOf(each.after),
       taken: each.taken,
+      agreement: agreementOf(each.agreement),
     })),
     estimate: Money.of(row.estimateAmount, row.estimateCurrency),
     stage: row.stage,
     before: figuresOf(row.before),
     after: row.after && figuresOf(row.after),
+    agreement: agreementOf(row.agreement),
     declined: row.declined,
     pullRequestId:
       row.pullRequestId === null
@@ -140,12 +176,16 @@ const toProposal = (row: ProposalRow): JudgeProposal =>
 const changingOf = (proposal: JudgeProposal) => ({
   marks: proposal.marks.map(storedMarkOf),
   stage: proposal.stage,
+  // A concluded proposal reads before on the runs it could mark, not the calibration's.
+  before: storedFiguresOf(proposal.before),
   after: proposal.after && storedFiguresOf(proposal.after),
+  agreement: proposal.agreement && storedAgreementOf(proposal.agreement),
   effects: proposal.effects.map((each) => ({
     claim: each.claim,
     change: each.change,
     after: storedFiguresOf(each.after),
     taken: each.taken,
+    ...(each.agreement ? { agreement: storedAgreementOf(each.agreement) } : {}),
   })),
   declined: proposal.declined,
   pullRequestId: proposal.pullRequestId?.value ?? null,
@@ -273,13 +313,13 @@ export class DrizzleJudgeProposalRepository implements JudgeProposalRepository {
         themes: [...each.themes],
       })),
       removed: [...proposal.removed],
+      tightened: proposal.tightened.map((each) => ({ ...each })),
       kept: proposal.kept.map((each) => ({
         ...each,
         since: each.since.toISOString(),
       })),
       estimateAmount: proposal.estimate.amount,
       estimateCurrency: proposal.estimate.currency,
-      before: storedFiguresOf(proposal.before),
       createdAt: proposal.createdAt,
       version: proposal.version,
       ...changingOf(proposal),
