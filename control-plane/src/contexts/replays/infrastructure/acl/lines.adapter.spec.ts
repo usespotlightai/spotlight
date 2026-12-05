@@ -15,7 +15,9 @@ import type { LinesPort } from '@lines/application/ports/lines.port';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import type { StationPlacementsPort } from '@work/application/ports/station-placements.port';
 import { describe, expect, it } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1_000;
@@ -81,6 +83,7 @@ const settings = (search: SearchPolicyView | null) =>
           }),
         }),
     }),
+    partial<StationPlacementsPort>({}),
   ).stationSettings(LineId.of('line_1'), StationId.of('station_1'));
 
 describe('Lines.stationSettings', () => {
@@ -109,5 +112,49 @@ describe('Lines.stationSettings', () => {
 
   it('has no search policy when the line sets none', async () => {
     expect((await settings(null))?.search).toBeNull();
+  });
+});
+
+describe('Lines.searchedStation', () => {
+  const PLACEMENT = RunnerPlacement.of(['gpu']);
+
+  const searched = (found: LineView | null, asked: string[] = []) =>
+    new Lines(
+      partial<LinesPort>({ find: async () => found }),
+      partial<LineResourcesPort>({}),
+      partial<StationPlacementsPort>({
+        placementOf: async (_lineId, stationId) => {
+          asked.push(stationId.value);
+
+          return PLACEMENT;
+        },
+      }),
+    );
+
+  it('places a searched station where Work places the station', async () => {
+    const station = await searched(lineWith(SEARCH)).searchedStation(
+      LineId.of('line_1'),
+      StationId.of('station_1'),
+    );
+
+    expect(station).toMatchObject({ runsAnAgent: true, placement: PLACEMENT });
+  });
+
+  it('finds no searched station on a line that is gone, or one the line does not have, and asks for no placement', async () => {
+    const asked: string[] = [];
+
+    expect(
+      await searched(null, asked).searchedStation(
+        LineId.of('line_1'),
+        StationId.of('station_1'),
+      ),
+    ).toBeNull();
+    expect(
+      await searched(lineWith(SEARCH), asked).searchedStation(
+        LineId.of('line_1'),
+        StationId.of('station_2'),
+      ),
+    ).toBeNull();
+    expect(asked).toEqual([]);
   });
 });

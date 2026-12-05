@@ -40,6 +40,7 @@ import {
 } from '@work/domain/value-objects/dispatch-ending.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
 import { InboxRequestId } from '@work/domain/value-objects/inbox-request-id.vo';
+import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { NoticeId } from '@work/domain/value-objects/notice-id.vo';
 import { TaskFailure } from '@work/domain/value-objects/task-failure.vo';
 import { describe, expect, it } from 'vitest';
@@ -484,7 +485,7 @@ describe('WORK_EVENT_MAPPERS', () => {
     ]);
   });
 
-  it('publishes what a person did to a task, who did it and after which run', () => {
+  it('publishes what a person did to a task, who did it, after which run and in which note', () => {
     expect(
       published(
         new TaskActedOn(
@@ -495,6 +496,8 @@ describe('WORK_EVENT_MAPPERS', () => {
           UserId.of('user_1'),
           RUN,
           new Date('2026-09-26T09:00:00Z'),
+          null,
+          NotePosition.of(6),
         ),
       ),
     ).toEqual([
@@ -509,6 +512,7 @@ describe('WORK_EVENT_MAPPERS', () => {
         at: '2026-09-26T09:00:00.000Z',
         tool: null,
         server: null,
+        notePosition: 6,
       },
     ]);
   });

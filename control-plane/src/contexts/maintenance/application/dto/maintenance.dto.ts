@@ -1,4 +1,8 @@
 import type { PatternState } from '@maintenance/domain/lifecycles/pattern.lifecycle';
+import type {
+  ChangeOutcome,
+  ChangeVerdictConfidence,
+} from '@maintenance/domain/services/config-change-verdict';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
 import type {
@@ -91,6 +95,31 @@ export interface PatternFixRevertDto {
   readonly fixNumber: number | null;
 }
 
+export interface PatternVerdictWaitDto {
+  readonly pullRequest: string;
+  readonly mergedAt: string;
+  readonly verdictBy: string;
+  readonly says: string;
+}
+
+export interface PatternChangeRunsDto {
+  readonly count: number;
+  readonly runs: number;
+}
+
+export interface PatternChangeVerdictDto {
+  readonly pullRequest: string;
+  readonly mergedAt: string;
+  readonly endedAt: string;
+  readonly outcome: ChangeOutcome;
+  readonly confidence: ChangeVerdictConfidence;
+  readonly counts: 'pattern' | 'station-corrections';
+  readonly before: PatternChangeRunsDto | null;
+  readonly after: PatternChangeRunsDto | null;
+  readonly afterDays: number;
+  readonly says: string;
+}
+
 export interface PatternHandBackDto {
   readonly at: string;
   readonly taskId: string;
@@ -139,6 +168,9 @@ interface PatternBaseDto {
   readonly handBack: PatternHandBackDto | null;
   readonly fixProofs: readonly FixProofDto[];
   readonly dismissedUntil: string | null;
+  readonly dismissedReason: string | null;
+  readonly verdictWait: PatternVerdictWaitDto | null;
+  readonly changeVerdict: PatternChangeVerdictDto | null;
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];
@@ -232,6 +264,9 @@ export interface GroupingSpendDto {
   readonly unpriced: number;
   readonly estimated: number;
   readonly capUsd: number;
+  readonly lines: number;
+  readonly heldTasks: number;
+  readonly heldUntil: string | null;
 }
 
 export interface LineMaintenanceDto {

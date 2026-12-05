@@ -16,6 +16,11 @@ export interface HistoryNote {
   readonly author: UserId | null;
   readonly text: string;
   readonly at: Date;
+  // The person who moved the task with this note, and the reason they gave.
+  readonly movedBy: {
+    readonly who: UserId;
+    readonly why: string | null;
+  } | null;
 }
 
 export interface OrderingNote {

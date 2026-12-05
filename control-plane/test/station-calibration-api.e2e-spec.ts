@@ -18,7 +18,7 @@ import {
 } from '@work/application/ports/attachment-store.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
@@ -428,6 +428,63 @@ describe('a station’s replay calibration', () => {
     });
   }, 120_000);
 
+  it('waits for live runs of a config that replaced another, instead of pricing its replays from the other’s (DOP-43)', async () => {
+    const earlier = Array.from({ length: 3 }, () => `run_${randomUUID()}`);
+    const at = new Date();
+
+    await db.insert(schema.runFact).values(
+      earlier.map((runId) => ({
+        runId,
+        workspaceId: team.workspaceId.value,
+        teamId: team.teamId.value,
+        lineId: DELIVERY,
+        stationId: BUILD,
+        taskId: `task_${randomUUID()}`,
+        fingerprint: 'e'.repeat(64),
+        harness: 'claude-code',
+        repositories: [],
+        skills: [],
+        endedAt: at,
+        beganAt: at,
+        endedAs: 'completed' as const,
+        ending: 'completed' as const,
+        resolution: 'other' as const,
+        ran: true,
+        ranAConfig: false,
+        runNumber: 1,
+        asked: false,
+        usageRecorded: true,
+        harnessCost: 0.14,
+        harnessCurrency: 'USD',
+        dismissals: [],
+        memories: {
+          briefed: [],
+          cut: [],
+          read: [],
+          recalled: [],
+          delivered: [],
+          cutThenRead: [],
+          used: false,
+        },
+      })),
+    );
+
+    try {
+      const refused = bodyOf<{ type: string; detail: string }>(
+        await bearing(planToken).post(calibrationPath()).expect(409),
+      );
+
+      expect(refused.type).toBe('urn:spotlight:problem:awaiting-live-runs');
+      expect(refused.detail).toBe(
+        'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
+      );
+    } finally {
+      await db
+        .delete(schema.runFact)
+        .where(inArray(schema.runFact.runId, earlier));
+    }
+  });
+
   it('is started only by those who may plan, and starts one replay at a time', async () => {
     await bearing(readToken).post(calibrationPath()).expect(403);
 
@@ -526,6 +583,19 @@ describe('a station’s replay calibration', () => {
   });
 });
 
+describe('a calibration that could only read too few tasks twice (DOP-41)', () => {
+  it('is refused when the replay_check ceiling cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+    const refused = bodyOf<{ type: string; detail: string }>(
+      await bearing(planToken).post(calibrationPath()).expect(409),
+    );
+
+    expect(refused.type).toBe('urn:spotlight:problem:ceiling-too-low');
+    expect(refused.detail).toBe(
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform.',
+    );
+  });
+});
+
 describe('a station’s searchability once replays read off live (DOP-1)', () => {
   it('names the off-live calibration, and a missing replay_check, beside the missing judge', async () => {
     expect(kindsOf(await searchability())).toEqual([
@@ -547,7 +617,7 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
       'replay-off-live',
     ]);
     expect(read.reasons[2]?.todo).toMatch(
-      /^Replays succeed on 45% of tasks\. Minimum: 70%\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. /,
+      /^The judge fails work people accepted \(11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed\).*\. Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. Please /,
     );
   });
 });

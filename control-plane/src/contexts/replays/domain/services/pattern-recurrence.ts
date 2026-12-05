@@ -31,12 +31,17 @@ export interface SignalledRun {
   readonly shown: boolean;
 }
 
+// heldOut: the tasks gate (a) may count, left out so the same runs do not both class the pattern and gate its fix.
 export const reproductionOf = (
   aim: PatternAim,
   seed: readonly SignalledRun[],
+  heldOut: readonly TaskId[],
 ): PatternReproduction => {
-  const own = seed.filter((each) => aim.isPatternTask(each.taskId));
-  const other = seed.filter((each) => !aim.isPatternTask(each.taskId));
+  const counted = seed.filter(
+    (each) => !heldOut.some((task) => task.equals(each.taskId)),
+  );
+  const own = counted.filter((each) => aim.isPatternTask(each.taskId));
+  const other = counted.filter((each) => !aim.isPatternTask(each.taskId));
 
   return {
     tasks: new Set(own.map((each) => each.taskId.value)).size,
@@ -44,6 +49,7 @@ export const reproductionOf = (
     scored: own.length,
     otherShown: other.filter((each) => each.shown).length,
     otherScored: other.length,
+    otherTasks: new Set(other.map((each) => each.taskId.value)).size,
   };
 };
 

@@ -9,6 +9,7 @@ import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-ju
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -21,6 +22,7 @@ import {
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 const reopenedNoteOf = (event: PatternReopened): string =>
   event.source === 'corrections'
@@ -68,6 +70,11 @@ export class PatternReactions {
     return this.filing.lineChanged(lineId);
   }
 
+  // A replay let go of a station's replay set, so the station may now take a search it refused while the set was in use.
+  onReplayLetGoOfSet(lineId: LineId, stationId: StationId): Promise<void> {
+    return this.filing.stationReleased(lineId, stationId);
+  }
+
   async onSearchEnded(event: PatternSearchEnded): Promise<void> {
     const line = await this.lines.line(event.lineId);
     const station = line?.stations.find((each) =>
@@ -80,6 +87,23 @@ export class PatternReactions {
       teamId: event.teamId,
       stationName: station?.name ?? null,
       reason: event.reason,
+      at: event.at,
+    });
+  }
+
+  async onSearchedAgain(event: PatternSearchedAgain): Promise<void> {
+    const line = await this.lines.line(event.lineId);
+    const station = line?.stations.find((each) =>
+      each.id.equals(event.stationId),
+    );
+
+    await this.notices.searchedAgain({
+      patternId: event.patternId,
+      workspaceId: event.workspaceId,
+      teamId: event.teamId,
+      stationName: station?.name ?? null,
+      why: event.why,
+      endedAt: event.endedAt,
       at: event.at,
     });
   }

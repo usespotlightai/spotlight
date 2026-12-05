@@ -4,7 +4,13 @@ export interface DesktopApp {
   setBadge(count: number): void;
   show(): void;
   authorize(url: string): void;
+  signIn?(callbackURL: string): void;
   openWindow?(path: string): void;
+  readonly forward?: (
+    task: string,
+    port: number,
+    starting?: boolean,
+  ) => Promise<string | null>;
   setTheme?(theme: 'light' | 'dark' | 'system'): void;
   close?(): void;
   openNotificationSettings?(): void;

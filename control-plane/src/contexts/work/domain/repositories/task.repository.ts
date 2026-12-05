@@ -63,8 +63,15 @@ export interface TaskRepository {
 
   withTurnAnsweredBetween(after: Date, before: Date): Promise<readonly Task[]>;
 
-  // The tasks with no run and not finished that own an open pull request opened before the time.
+  // The tasks with no run, outside a completed station, that own an open pull request opened before the time.
   waitingOnPullRequestsOpenedBefore(
+    before: Date,
+    max: number,
+  ): Promise<readonly Task[]>;
+
+  // The tasks with no run, reviewing nothing, outside a completed station, that pushed their branch in the window and know no pull request of their own, asked about less often as the push ages.
+  pushedWithoutPullRequestBetween(
+    since: Date,
     before: Date,
     max: number,
   ): Promise<readonly Task[]>;

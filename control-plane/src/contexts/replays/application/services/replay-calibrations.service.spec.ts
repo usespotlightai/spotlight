@@ -20,6 +20,7 @@ import {
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -85,6 +86,124 @@ describe('ReplayCalibrations', () => {
       succeeded: 20,
       pairedTasks: 12,
       discordantTasks: 0,
+    });
+  });
+
+  it('reads success only on tasks people accepted without a correction, in the kept reading and the fold alike (DOP-56)', async () => {
+    suppliers.corrections.corrected.add('original_0');
+    suppliers.corrections.corrected.add('original_1');
+    await ended('replay_live', ['original_0', 'original_1']);
+
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const folded = await calibrations.statusOf(SET);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const [kept] = memory.calibrations.values();
+    const figures = {
+      runs: 20,
+      succeeded: 20,
+      uncorrectedTasks: 10,
+      pairedTasks: 12,
+      discordantTasks: 0,
+    };
+
+    expect(kept.figures).toMatchObject(figures);
+    expect(folded).toMatchObject({
+      kind: 'tracks-live',
+      calibration: { figures },
+    });
+  });
+
+  it('reads neither figure on a later round of a task at the station, which an old replay of the set still holds (DOP-60)', async () => {
+    suppliers.insights.laterRuns.set('original_0', 2);
+    suppliers.insights.laterRuns.set('original_1', 4);
+    await ended('replay_live', ['original_0', 'original_1']);
+
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+    const folded = await calibrations.statusOf(SET);
+
+    await calibrations.replayEnded(endedOf('replay_live'));
+
+    const [kept] = memory.calibrations.values();
+    const figures = {
+      runs: 20,
+      succeeded: 20,
+      uncorrectedTasks: 10,
+      pairedTasks: 10,
+      discordantTasks: 0,
+    };
+
+    expect(kept.figures).toMatchObject(figures);
+    expect(folded).toMatchObject({ calibration: { figures } });
+  });
+
+  it('decides on the accepted side alone when too few first runs were sent back, and says it read that side (DOP-56, DOP-61)', async () => {
+    for (const each of [0, 1, 2]) {
+      suppliers.corrections.corrected.add(`original_${each}`);
+    }
+    await ended('replay_live', ['original_0', 'original_1', 'original_2']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'tracks-live',
+      calibration: {
+        figures: {
+          uncorrectedTasks: 9,
+          success: 1,
+          sentBackTasks: 3,
+          sentBackRuns: 6,
+          sentBackSuccess: 0,
+        },
+      },
+    });
+  });
+
+  it('calibrates a station that sends most first runs back on those alone, once their replays fail (DOP-61)', async () => {
+    const sentBack = [...Array(9).keys()].map((each) => `original_${each}`);
+
+    for (const each of sentBack) {
+      suppliers.corrections.corrected.add(each);
+    }
+    await ended('replay_live', sentBack);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'tracks-live',
+      calibration: {
+        figures: { uncorrectedTasks: 3, sentBackTasks: 9, sentBackSuccess: 0 },
+      },
+    });
+  });
+
+  it('reads off live when the judge passes the first runs people sent back (DOP-61)', async () => {
+    for (const each of Array(9).keys()) {
+      suppliers.corrections.corrected.add(`original_${each}`);
+    }
+    await ended('replay_live', ['original_0']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['sent-back'],
+      calibration: { figures: { sentBackRuns: 18, sentBackSucceeded: 16 } },
+    });
+  });
+
+  it('reads too few rather than off live when too few first runs were decided either way (DOP-56, DOP-60)', async () => {
+    for (const each of Array(8).keys()) {
+      suppliers.insights.laterRuns.set(`original_${each}`, 2);
+    }
+    await ended('replay_live', ['original_8']);
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'too-few',
+      calibration: { figures: { uncorrectedTasks: 4, sentBackTasks: 0 } },
     });
   });
 
@@ -175,6 +294,7 @@ describe('ReplayCalibrations', () => {
           runs: 20,
           succeeded: 20,
           pairedTasks: 10,
+          uncorrectedTasks: 10,
           discordantTasks: 0,
         }),
         at: NOW,
@@ -190,6 +310,49 @@ describe('ReplayCalibrations', () => {
       kind: 'stale',
       measuring: ReplayId.of('replay_measuring'),
     });
+  });
+
+  it('reads a replay that ended after the kept reading before its reading is kept, so a refusal cites it (DOP-50)', async () => {
+    await memory.calibrationRepository.add(
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint: LIVE.fingerprint,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_before'),
+        figures: figuresOf({
+          runs: 33,
+          succeeded: 22,
+          pairedTasks: 11,
+          uncorrectedTasks: 11,
+          discordantTasks: 1,
+        }),
+        at: new Date(NOW.getTime() - 86_400_000),
+      }),
+    );
+    await memory.replayRepository.add(
+      replayedAs(
+        replayFor(SET, 'replay_after', LIVE.id.value, null, true, 2, null),
+        (original, repeat) =>
+          repeat === 2 && Number(original.split('_')[1]) < 6
+            ? 'failed'
+            : 'completed',
+      ),
+    );
+
+    const status = await calibrationsFor(memory, suppliers, REFUSING).statusOf(
+      SET,
+    );
+
+    expect(status).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['discordance'],
+      calibration: {
+        replayId: ReplayId.of('replay_after'),
+        figures: { runs: 24, succeeded: 18, discordantTasks: 6 },
+      },
+    });
+    expect(memory.calibrations.size).toBe(1);
   });
 
   it('says a seed leaves the station uncalibrated only when the standard refuses and the reading falls short', async () => {
@@ -254,6 +417,186 @@ describe('ReplayCalibrations', () => {
         outcome: 'measuring',
         replayId: replay.id,
       });
+    });
+
+    it('refuses a set with fewer tasks than a calibration pairs, which could only read too few', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+
+      const small = aSet(7);
+
+      memory.sets.clear();
+      await memory.setRepository.add(small);
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(small, BY),
+      ).toEqual({
+        outcome: 'too-few-tasks',
+        tasks: 7,
+        uncorrected: 7,
+        sentBack: 0,
+        minTasks: 10,
+        minSideTasks: 5,
+      });
+      expect(memory.replays.size).toBe(0);
+    });
+
+    it('refuses a set whose first runs people decided too rarely to read either side (DOP-56, DOP-61)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(8).keys()) {
+        suppliers.insights.laterRuns.set(`original_${each}`, 2);
+      }
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({
+        outcome: 'too-few-tasks',
+        tasks: 12,
+        uncorrected: 4,
+        sentBack: 0,
+        minTasks: 10,
+        minSideTasks: 5,
+      });
+      expect(memory.replays.size).toBe(0);
+    });
+
+    it('starts a calibration of a set whose first runs people mostly sent back (DOP-61)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(9).keys()) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toMatchObject({ outcome: 'started' });
+    });
+
+    it('refuses a replay_check ceiling that cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(2.08, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(41.6, 'USD'),
+        ceiling: Money.ceiling(5, 'USD'),
+        minTasks: 10,
+      });
+      expect(memory.replays.size).toBe(1);
+    });
+
+    // tp-d Implementation: effort max replaced a config that ran 30 times live at about $0.14 a run.
+    it('waits for runs of a live config that replaced another, instead of pricing it from the other’s (DOP-43)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 1,
+        onOtherConfigs: 30,
+        latestCosts: [Money.of(2.08, 'USD')],
+      };
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toEqual({ outcome: 'awaiting-live-runs', runs: 1, needed: 3 });
+      expect(memory.replays.size).toBe(0);
+
+      memory.liveRunsOfConfig = {
+        onConfig: 3,
+        onOtherConfigs: 30,
+        latestCosts: [2.2, 2.0, 2.04].map((each) => Money.of(each, 'USD')),
+      };
+
+      const refused = await calibrationsFor(memory, suppliers, REFUSING).start(
+        SET,
+        BY,
+      );
+
+      expect(refused).toMatchObject({
+        outcome: 'ceiling-too-low',
+        pricedFrom: 'live-runs',
+      });
+      expect(
+        refused.outcome === 'ceiling-too-low' ? refused.needed.amount : null,
+      ).toBeCloseTo(41.6);
+    });
+
+    it('prices from a replay of the live config once there is one, whatever its live runs', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      memory.liveRunsOfConfig = {
+        onConfig: 0,
+        onOtherConfigs: 30,
+        latestCosts: [],
+      };
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_cheap', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          0.2,
+        ),
+      );
+
+      expect(
+        (await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY))
+          .outcome,
+      ).toBe('started');
+    });
+
+    it('starts when the live config last cost little enough a run', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_cheap', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          0.2,
+        ),
+      );
+
+      expect(
+        (await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY))
+          .outcome,
+      ).toBe('started');
     });
 
     it('refuses while a search of the station runs, which measures it itself', async () => {

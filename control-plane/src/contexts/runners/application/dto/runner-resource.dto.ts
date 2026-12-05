@@ -43,6 +43,7 @@ export interface EgressResourceDto extends ResourceDto {
 export interface WorkspaceRunnersResourceDto extends ResourceDto {
   readonly trusts: readonly string[];
   readonly pools: readonly string[];
+  readonly workingCopies: { readonly store: string } | null;
 }
 
 export interface RunnerPoolCreatedDto {

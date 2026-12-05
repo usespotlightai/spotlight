@@ -1,6 +1,7 @@
 import type { TeamDirectoryPort } from '@identity/application/ports/team-directory.port';
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
 import type { LineResourceDto } from '@lines/application/dto/line-resource.dto';
+import type { KeptWorkingCopyStoresPort } from '@lines/application/ports/kept-working-copy-stores.port';
 import type { LineResourcesPort } from '@lines/application/ports/line-resources.port';
 import type { ListLineResourcesQuery } from '@lines/application/queries/list-line-resources.query';
 import type { LineViews } from '@lines/application/services/line-views.service';
@@ -17,6 +18,7 @@ export class ListLineResourcesHandler implements QueryHandlerPort<
     private readonly teams: TeamDirectoryPort,
     private readonly resources: LineResourcesPort,
     private readonly views: LineViews,
+    private readonly stores: KeptWorkingCopyStoresPort,
   ) {}
 
   async execute(
@@ -38,10 +40,12 @@ export class ListLineResourcesHandler implements QueryHandlerPort<
         teams.map((team) => team.id),
       );
 
+      const kept = await this.stores.keptIn(workspace.workspaceId);
+
       return resources.flatMap((each) => {
         const key = keys.get(each.teamId.value);
 
-        return key === undefined ? [] : [this.views.onTeam(each, key)];
+        return key === undefined ? [] : [this.views.onTeam(each, key, kept)];
       });
     } catch (error) {
       rethrowAsApplicationError(error);

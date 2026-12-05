@@ -1,6 +1,7 @@
 import type { LessonPlace } from '@maintenance/domain/aggregates/lesson.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { ChangeVerdict } from '@maintenance/domain/services/config-change-verdict';
+import { defaultScopeOf } from '@maintenance/domain/services/lesson-scope';
 import { cueOf } from '@maintenance/domain/services/lesson-text';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
@@ -25,26 +26,30 @@ export const failureModeOf = (pattern: Pattern): string =>
     ? pattern.evidence.finding.detector
     : CORRECTION_FAILURE_MODE;
 
-// What the station searched for, at the station the search changed.
+// What the station searched for, learned at the station the search changed, and applying as far as its kind and text allow.
 export const lessonPlaceOf = (
   pattern: Pattern,
   stationId: StationId,
+  change: LessonChange | null,
 ): LessonPlace => {
   const signal = patternSignalOf(pattern);
+  const kind = pattern.evidence.source === 'usage' ? 'procedure' : 'domain';
+  const failureMode = failureModeOf(pattern);
+  const cue = cueOf(
+    signal.observable && signal.gate !== 'judge-stable'
+      ? signal.shows
+      : pattern.summary,
+  );
 
   return {
     workspaceId: pattern.workspaceId,
     teamId: pattern.teamId,
     lineId: pattern.lineId,
     stationId,
-    scope: 'station',
-    kind: pattern.evidence.source === 'usage' ? 'procedure' : 'domain',
-    failureMode: failureModeOf(pattern),
-    cue: cueOf(
-      signal.observable && signal.gate !== 'judge-stable'
-        ? signal.shows
-        : pattern.summary,
-    ),
+    scope: defaultScopeOf({ kind, failureMode, cue, change }),
+    kind,
+    failureMode,
+    cue,
     patternId: pattern.id,
   };
 };
@@ -304,10 +309,12 @@ export const beforeAfterEvidence = (
   pullRequest: string,
   verdict: ChangeVerdict,
 ): LessonEvidence | null => {
-  // More corrections at the station after an unused skill's removal may come from any other change there.
+  // The station's corrections only watch for harm: more may come from any other change there, and no more is no evidence the change helped.
   const finding =
-    verdict.counts === 'station-corrections' && verdict.kind === 'worse'
-      ? 'confounded'
+    verdict.counts === 'station-corrections'
+      ? verdict.kind === 'worse'
+        ? 'confounded'
+        : undefined
       : BEFORE_AFTER[verdict.kind];
 
   return finding === undefined
@@ -321,7 +328,7 @@ export const beforeAfterEvidence = (
         note: !(verdict.before && verdict.after)
           ? `Before and after the merge: ${verdict.kind}.`
           : verdict.counts === 'station-corrections'
-            ? `The station's runs were corrected ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} after (${verdict.kind}).`
+            ? `Corrected runs at the station: ${verdict.before.count} in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`
             : `The pattern came back ${verdict.before.count} times in the four weeks before the merge and ${verdict.after.count} ${verdict.afterDays === undefined ? 'after' : `in the ${counted(verdict.afterDays, 'day', 'days')} after`} (${verdict.kind}).`,
       };
 };

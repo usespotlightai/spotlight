@@ -12,8 +12,6 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import type { AuthenticatedUser } from '@platform/http/authenticated-user';
-import { bearerIn } from '@platform/http/bearer';
 import { API_PREFIX } from '@platform/http/routes';
 import {
   listenForUpgrades,
@@ -27,11 +25,11 @@ import {
   type EditorSessionsPort,
 } from '@runners/application/ports/editor-sessions.port';
 import { EditorSession } from '@runners/presentation/websocket/editor-session';
+import { upgradePerson } from '@runners/presentation/websocket/upgrade-person';
 import {
   LOGGER,
   type LoggerPort,
 } from '@shared-kernel/application/ports/logger.port';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { WebSocketServer } from 'ws';
 
 const CONNECT_PATH = `/${API_PREFIX}/sandboxes/connect`;
@@ -103,7 +101,7 @@ export class SandboxEditorGateway
       return;
     }
 
-    const person = await this.personOf(request);
+    const person = await upgradePerson(request, this.people, this.logger);
 
     if (!person) {
       refuseUpgrade(
@@ -181,23 +179,5 @@ export class SandboxEditorGateway
         this.connected.delete(held.holder);
       });
     });
-  }
-
-  private async personOf(
-    request: IncomingMessage,
-  ): Promise<AuthenticatedUser | null> {
-    const authorization = request.headers.authorization;
-    const bearer = bearerIn(
-      typeof authorization === 'string' ? authorization : undefined,
-    );
-
-    try {
-      return nonEmpty(bearer)
-        ? await this.people.readBearer(bearer)
-        : await this.people.read(request.headers);
-    } catch (error) {
-      this.logger.warn({ error }, 'Could not read the session of an editor');
-      return null;
-    }
   }
 }

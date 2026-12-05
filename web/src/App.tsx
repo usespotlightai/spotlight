@@ -32,6 +32,16 @@ const DefaultWorkspace = lazyPage(
   (module) => module.DefaultWorkspace,
 );
 
+const DesktopSignIn = lazyPage(
+  () => import('./routes/DesktopSignIn.tsx'),
+  (module) => module.DesktopSignIn,
+);
+
+const DesktopSignInFailed = lazyPage(
+  () => import('./routes/DesktopSignInFailed.tsx'),
+  (module) => module.DesktopSignInFailed,
+);
+
 const GitHubInstalled = lazyPage(
   () => import('./routes/GitHubInstalled.tsx'),
   (module) => module.GitHubInstalled,
@@ -60,6 +70,11 @@ export default function App() {
             <Route path="/invites/:token" element={<AcceptInvite />} />
             <Route path="/verify-email/:token" element={<VerifyEmail />} />
             <Route path="/device" element={<AuthorizeDevice />} />
+            <Route path="/desktop/sign-in" element={<DesktopSignIn />} />
+            <Route
+              path="/desktop/sign-in-failed"
+              element={<DesktopSignInFailed />}
+            />
 
             <Route element={<PublicStackGate />}>
               <Route element={<RequireAuth />}>

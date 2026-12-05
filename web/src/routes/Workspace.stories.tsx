@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import { THEME_STORAGE_KEY } from '@/hooks/useTheme';
 import { APP_TABS_KEY } from '@/lib/app-tabs';
+import { askForStar } from '@/lib/github-star-prompt';
 import { inboxPath } from '@/lib/inbox';
 import { runnersPath } from '@/lib/runner';
 import { teamSectionPath } from '@/lib/team';
@@ -88,6 +89,13 @@ export const Shell: StoryObj<typeof meta> = {};
 
 export const SplitView: StoryObj<typeof meta> = {
   args: { split: true },
+};
+
+export const StarPrompt: StoryObj<typeof meta> = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: new RegExp(WORKSPACE.name) });
+    askForStar();
+  },
 };
 
 const openThemeMenu = (theme: 'light' | 'dark'): StoryObj<typeof meta> => ({

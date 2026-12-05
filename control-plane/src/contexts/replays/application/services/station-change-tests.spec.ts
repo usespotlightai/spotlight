@@ -2,6 +2,7 @@ import type {
   StationChangeTestOutcome,
   StationChangeTestRequest,
 } from '@replays/application/contracts/station-change-tests.contract';
+import { CancelSearch } from '@replays/application/services/cancel-search.service';
 import { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import {
   FakeSuppliers,
@@ -15,6 +16,7 @@ import {
   stepsFor,
   TRANSACTION,
   calibrationsFor,
+  usageFor,
 } from '@replays/application/services/replays.fake-spec';
 import { SetHealths } from '@replays/application/services/set-healths.service';
 import { StartSearch } from '@replays/application/services/start-search.service';
@@ -25,6 +27,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aReplay,
   aSearch,
   aSet,
   BY,
@@ -62,6 +65,8 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -162,6 +167,13 @@ const tests = () => {
     clock,
     TRANSACTION,
     { of: async () => drift },
+    new CancelSearch(
+      memory.replayRepository,
+      suppliers.dispatch,
+      clock,
+      TRANSACTION,
+    ),
+    usageFor(memory),
   );
 };
 
@@ -551,7 +563,9 @@ describe('StationChangeTests', () => {
 
     expect(await asked()).toMatchObject({
       code: 'set-too-small',
-      reason: expect.stringMatching(/Minimum tasks required: \d+$/) as unknown,
+      reason: expect.stringContaining(
+        'The replay set of the station has 4 tasks to measure a change on; Spotlight needs at least 5. Let 1 more task be accepted at this station.',
+      ) as unknown,
     });
 
     memory.sets.clear();
@@ -590,9 +604,30 @@ describe('StationChangeTests', () => {
       outcome: 'refused',
       code: 'ceiling-too-low',
     });
-    expect(outcome.outcome === 'refused' ? outcome.reason : '').toMatch(
-      /A run of the live config cost about 3\.00 USD when it was last replayed\. Comparing it with the change on at least \d+ searched tasks needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
+    const reason = outcome.outcome === 'refused' ? outcome.reason : '';
+    expect(reason).toMatch(
+      /A run of the live config cost about 3\.00 USD when it was last replayed\. The search compares the change with the live config on at least \d+ searched tasks; that needs a search ceiling of about \d+\.\d\d USD; the ceiling is 10\.00 USD\./,
     );
+    // The policy's 50 USD month cannot hold that ceiling either: one refusal names both (DOP-54).
+    expect(reason).toMatch(
+      /This month the line committed 0\.00 USD of its 50\.00 USD monthly_ceiling, so raise monthly_ceiling to at least \d+\.\d\d USD too\.$/,
+    );
+
+    // A month that refuses first names the search ceiling too, so a person does not raise the month and then meet this refusal.
+    policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
+    await memory.searchRepository.add(
+      finished('search_spent', 5).picked({
+        outcome: 'declined',
+        reason: 'no-candidate',
+      }),
+    );
+
+    expect(await asked()).toMatchObject({
+      code: 'monthly-ceiling',
+      reason: expect.stringMatching(
+        /A search here needs a search ceiling of about \d+\.\d\d USD, more than the 10\.00 USD planned, so it needs a monthly ceiling of at least \d+\.\d\d USD, and the search ceiling raised too\./,
+      ) as unknown,
+    });
   });
 
   it('refuses a station whose judge disagrees with itself, with how often it agreed and the claims that changed most', async () => {
@@ -781,6 +816,137 @@ describe('StationChangeTests', () => {
     ).toEqual(full.requests?.counted);
   });
 
+  describe('a pattern too rare to gate on new tasks in time (DOP-59)', () => {
+    const rareAsk = {
+      mode: 'search' as const,
+      name: 'pattern-rare',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: '{"mode":"failing-tool-call","failure":"f"}',
+        shows: 'The run calls bash, and the call fails',
+        gate: 'yes',
+        tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+        runs: [],
+        recent: { tasks: 7, days: 30 },
+      }),
+    };
+
+    it('starts a replay search whose seed classes the pattern first, gating on no new tasks', async () => {
+      unchanged();
+
+      expect(await asked(rareAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim).toMatchObject({ proof: 'replay', quiet: true });
+      expect(search.gate).toBeNull();
+      expect(search.spendPool).toBe('search');
+    });
+
+    it('proposes a change for a canary, as before, when no replay search could start for the day’s requests', async () => {
+      unchanged();
+
+      const schedule = memory.schedules.get(STATION.stationId.value);
+
+      await memory.scheduleRepository.save(
+        present(schedule)
+          .requested(joinOf('a'))
+          .requested(joinOf('b'))
+          .requested(joinOf('c')),
+      );
+
+      expect(await asked(rareAsk)).toMatchObject({ outcome: 'started' });
+
+      const [search] = searches();
+
+      expect(search.aim?.provesOnCanary).toBe(true);
+      expect(search.aim?.reproduction).toBeNull();
+      expect(search.spendPool).toBe('canary');
+    });
+
+    it('proposes a change for a canary when the set could not take in any of the pattern’s tasks', async () => {
+      unchanged();
+
+      expect(
+        await asked({
+          ...rareAsk,
+          pattern: PatternAim.of({
+            code: 'code',
+            shows: 'Agents polish out of order',
+            gate: 'yes',
+            tasks: [TaskId.of('task_unreplayed')],
+            runs: [],
+            recent: { tasks: 7, days: 30 },
+          }),
+        }),
+      ).toMatchObject({ outcome: 'started' });
+      expect(searches()[0]?.aim?.provesOnCanary).toBe(true);
+    });
+  });
+
+  describe('a pattern whose tasks the replay set does not hold (DOP-46)', () => {
+    const patternAsk = {
+      mode: 'search' as const,
+      name: 'pattern-polish',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: 'code',
+        shows: 'Agents polish out of order',
+        gate: 'yes',
+        tasks: [TaskId.of('task_unreplayed')],
+        runs: [],
+      }),
+    };
+
+    const heldByEarlier = () =>
+      memory.replayRepository.add(
+        aReplay({ searchId: SearchId.of('search_earlier') }),
+      );
+
+    it('is refused as in use, naming the search, while an earlier search’s replay still holds the set', async () => {
+      await heldByEarlier();
+      suppliers.trialableRuns.recent = [
+        {
+          runId: RunId.of('run_of_pattern'),
+          taskId: TaskId.of('task_unreplayed'),
+          stationId: STATION.stationId,
+          unreplayableReason: null,
+          reason: null,
+          endedAt: NOW,
+        },
+      ];
+      unchanged();
+
+      expect(await asked(patternAsk)).toEqual({
+        outcome: 'refused',
+        code: 'replay-set-in-use',
+        reason:
+          'The replay set of the station is still in use by search search_earlier, so it cannot take in the pattern’s tasks yet. Once the search lets go of the set, a line that searches by itself asks for the search again; otherwise, file the pattern again then.',
+      });
+    });
+
+    it('is refused as unreplayable while the set is held when none of its tasks ran at the station', async () => {
+      await heldByEarlier();
+      unchanged();
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'pattern-tasks-unreplayable',
+      });
+    });
+
+    it('is refused as unreplayable once the set is free and still holds none of them', async () => {
+      unchanged();
+
+      expect(await asked(patternAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'pattern-tasks-unreplayable',
+      });
+    });
+  });
+
   it('proposes a change for a canary from the canary ceiling once the searches spent the month (DOP-14)', async () => {
     policy = policyOf({ monthlyCeiling: 10, ceiling: 10 });
     await memory.searchRepository.add(
@@ -829,6 +995,103 @@ describe('StationChangeTests', () => {
       ) as unknown,
     });
     expect(await forCanary()).toMatchObject({ outcome: 'started' });
+  });
+
+  describe('a scheduled search at the station (DOP-34)', () => {
+    const canaryAsk = {
+      mode: 'search' as const,
+      name: 'pattern-unused-skill',
+      fields: {},
+      requester: null,
+      pattern: PatternAim.of({
+        code: '{"mode":"unused-skill"}',
+        shows: 'The skill review is never used',
+        gate: 'no',
+        proof: 'canary',
+        tasks: [],
+        runs: [],
+      }),
+    };
+    const scheduled = (seeded: boolean): Search => {
+      const search = aSearch({
+        id: 'search_scheduled',
+        set: aSet(10),
+        calibrates: true,
+      });
+
+      if (!seeded) {
+        return search;
+      }
+
+      const searching = search.recordReplayEndState(
+        ReplayId.of('replay_seed'),
+        'finished',
+        { spent: Money.of(1, 'USD'), unpriced: 0 },
+        NOW,
+        searchRunIds(),
+        true,
+      );
+
+      searching.pullEvents();
+
+      return searching;
+    };
+
+    it('keeps a pattern’s search waiting while its seed measures the calibration', async () => {
+      await memory.searchRepository.add(scheduled(false));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'calibrating',
+      });
+      expect(searches().map((each) => each.current)).toEqual(['seeding']);
+    });
+
+    it('gives the station to a pattern’s search once calibrated: it stops as superseded, its run cancelled, and the pattern’s search starts', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ outcome: 'started' });
+
+      const [superseded, started] = searches();
+
+      expect(superseded.stopReason).toBe('superseded');
+      expect(suppliers.dispatch.cancelledSearchRuns).toEqual(['search_run_1']);
+      expect(started.isActive).toBe(true);
+      expect(started.asks.map((each) => each.name.value)).toEqual([
+        'pattern-unused-skill',
+      ]);
+    });
+
+    it('stays when the pattern’s search would be refused for its readiness, which is checked before the scheduled search gives way', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      suppliers.dispatch.invalidAgent = {
+        field: 'harness',
+        reason: 'is unknown',
+      };
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({
+        outcome: 'refused',
+        code: 'no-agent',
+      });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
+
+    it('stays when the pattern’s search is refused before it would start', async () => {
+      await memory.searchRepository.add(scheduled(true));
+      drift = {
+        kind: 'drifted',
+        repository: 'acme/platform',
+        path: 'teams/core/delivery.tf',
+        fields: ['prompt'],
+      };
+      unchanged();
+
+      expect(await asked(canaryAsk)).toMatchObject({ code: 'source-drifted' });
+      expect(searches().map((each) => each.isActive)).toEqual([true]);
+    });
   });
 
   it('ignores the cooldown of the station', async () => {

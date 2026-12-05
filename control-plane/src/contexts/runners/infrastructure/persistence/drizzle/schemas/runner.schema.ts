@@ -2,6 +2,7 @@ import { timestamptz } from '@platform/persistence/drizzle/columns';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { RUNNER_WORK_KINDS } from '@runners/domain/value-objects/runner-work.vo';
 import { TOKEN_HOLDER_KINDS } from '@runners/domain/value-objects/token-holder.vo';
+import type { WorkingCopyRequirementParts } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -68,6 +69,7 @@ export const workspaceRunners = pgTable(
     workspaceId: text('workspace_id').notNull(),
     trusts: jsonb('trusts').$type<string[]>().notNull().default([]),
     pools: jsonb('pools').$type<string[]>().notNull().default([]),
+    workingCopyStore: text('working_copy_store'),
     version: integer('version').notNull().default(0),
   },
   (table) => [
@@ -289,6 +291,8 @@ export const hostOutage = pgTable(
 export interface SandboxLeaseRecord {
   readonly kind: string;
   readonly holder: string;
+  readonly person?: string;
+  readonly port?: number;
   readonly renewedAt: string;
   readonly attempt?: number;
 }
@@ -297,6 +301,7 @@ export interface SandboxWarmRecord {
   readonly lineId: string;
   readonly labelGroups: readonly (readonly string[])[];
   readonly image: string | null;
+  readonly workingCopies?: WorkingCopyRequirementParts;
   readonly checkouts: readonly {
     readonly path: string;
     readonly setup: string | null;
@@ -363,5 +368,42 @@ export const sandbox = pgTable(
       'sandbox_warm_has_no_key',
       sql`${table.warm} is null or ${table.key} is null`,
     ),
+  ],
+);
+
+export interface ListeningPortRecord {
+  readonly port: number;
+  readonly address: string;
+  readonly process: string;
+  readonly command: readonly string[];
+  readonly cwd: string;
+  readonly title?: string | null;
+}
+
+export const sandboxPorts = pgTable('sandbox_ports', {
+  sandboxId: text('sandbox_id').primaryKey(),
+  workspaceId: text('workspace_id').notNull(),
+  ports: jsonb('ports').$type<ListeningPortRecord[]>().notNull(),
+  version: integer('version').notNull().default(0),
+});
+
+export interface KeptServerRecord extends ListeningPortRecord {
+  readonly label: string | null;
+  readonly sandboxId: string;
+}
+
+export const keptServers = pgTable(
+  'kept_servers',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    sandboxKey: text('sandbox_key').notNull(),
+    servers: jsonb('servers').$type<KeptServerRecord[]>().notNull(),
+    version: integer('version').notNull().default(0),
+  },
+  (table) => [
+    primaryKey({
+      name: 'kept_servers_pkey',
+      columns: [table.workspaceId, table.sandboxKey],
+    }),
   ],
 );

@@ -5,7 +5,13 @@ import {
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
+import { PatternViews } from '@maintenance/application/services/pattern-views.service';
+import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  CORRECTIONS,
+  type CorrectionRepository,
+} from '@maintenance/domain/repositories/correction.repository';
 import {
   PATTERNS,
   type PatternRepository,
@@ -58,6 +64,7 @@ import {
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { eq } from 'drizzle-orm';
@@ -433,6 +440,18 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       history: { filed: 1, merged: 1, closed: 0 },
     });
 
+    // While the verdict is due, the pattern says why it can take the whole window (DOP-28).
+    expect(
+      firstOf(await app.get(PatternViews).summaries([fixing]))?.verdictWait,
+    ).toEqual({
+      pullRequest: opened.url,
+      mergedAt: mergedAt.toISOString(),
+      verdictBy: new Date(
+        mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS,
+      ).toISOString(),
+      says: 'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station.',
+    });
+
     // Four weeks on, before any revert, the sweep records a verdict on the change from the corrections before and after the merge.
     const later = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS + 1);
     const clock = app.get<{ now: () => Date }>(CLOCK);
@@ -445,10 +464,28 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       clock.now = now;
     }
 
+    // No run came after the merge, so the verdict says it was not exercised rather than inconclusive (DOP-51).
     expect((await patternOf(pattern)).searchFix?.verdict).toMatchObject({
-      kind: 'inconclusive',
+      kind: 'not-exercised',
       before: { count: 3 },
-      after: { count: 0 },
+      after: { count: 0, runs: 0 },
+    });
+    const ended = firstOf(
+      await app.get(PatternViews).summaries([await patternOf(pattern)]),
+    );
+
+    expect(ended?.verdictWait).toBeNull();
+    // The ended verdict stays on the view (DOP-51).
+    expect(ended?.changeVerdict).toMatchObject({
+      pullRequest: opened.url,
+      mergedAt: mergedAt.toISOString(),
+      endedAt: later.toISOString(),
+      outcome: 'not-exercised',
+      counts: 'pattern',
+      before: { count: 3 },
+      after: { count: 0, runs: 0 },
+      afterDays: 28,
+      says: 'Not exercised: no run at the station in the 28 days after the change, so Spotlight could not tell whether it helped.',
     });
 
     await revertedOnGitHub(number, number + 100, new Date());
@@ -659,6 +696,218 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       after: { count: 0, runs: 20 },
       pValue: null,
       afterDays: 2,
+    });
+  }, 300_000);
+
+  it('watches a person-merged removal of an unused skill for harm on the station’s corrected runs, and suggests a revert once they clearly rose (DOP-44)', async () => {
+    const mergedAt = new Date(Date.now() + 300 * DAY_MS);
+    const now = new Date();
+    const surfaced = Pattern.ofFinding({
+      id: PatternId.of(randomUUID()),
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: LineId.of(DELIVERY),
+      finding: UsageFinding.of({
+        detector: 'unused-skill',
+        stationId: StationId.of(BUILD),
+        subject: 'deploy-runbook',
+        summary: 'Builds never load the deploy-runbook skill',
+        proposal: 'Remove the deploy-runbook skill',
+        measure: { value: 40, threshold: 20, unit: 'runs', currency: null },
+        runs: 40,
+        tasks: 40,
+        from: new Date(mergedAt.getTime() - 12 * DAY_MS),
+        to: new Date(mergedAt.getTime() - 10 * DAY_MS),
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [],
+      }),
+      now,
+      surfaces: true,
+    });
+    const merged = surfaced
+      .claimedForSearch(now)
+      .filedToSearch(now, new Date(now.getTime() + 1))
+      .configChangeMerged({
+        pullRequest: PullRequestUrl.of(
+          `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_254}`,
+        ),
+        files: null,
+        mergedAt,
+      });
+
+    await patterns().add(merged);
+
+    const correctedAt = async (runId: string, at: Date) => {
+      const taskId = TaskId.of(`task_${randomUUID()}`);
+
+      await app.get<CorrectionRepository>(CORRECTIONS).add(
+        Correction.noted({
+          id: CorrectionId.of(randomUUID()),
+          workspaceId: team.workspaceId,
+          teamId: team.teamId,
+          lineId: LineId.of(DELIVERY),
+          stationId: StationId.of(BUILD),
+          taskId,
+          runId: RunId.of(runId),
+          source: 'review-comment',
+          key: `review:${randomUUID()}`,
+          text: 'The deploy steps are missing',
+          place: null,
+          pair: null,
+          reviewedHead: null,
+          notePosition: null,
+          author: null,
+          at,
+        }),
+      );
+    };
+
+    // One of 40 runs before the merge was corrected; 25 of the 30 after it were.
+    for (let each = 0; each < 40; each += 1) {
+      const runId = `run_${randomUUID()}`;
+      const at = new Date(mergedAt.getTime() - 10 * DAY_MS - each * 60_000);
+
+      await ranAt(BUILD, at, runId);
+      if (each === 0) {
+        await correctedAt(runId, new Date(at.getTime() + 60_000));
+      }
+    }
+    for (let each = 0; each < 30; each += 1) {
+      const runId = `run_${randomUUID()}`;
+      const at = new Date(mergedAt.getTime() + (each + 1) * 3_600_000);
+
+      await ranAt(BUILD, at, runId);
+      if (each < 25) {
+        await correctedAt(runId, new Date(at.getTime() + 60_000));
+      }
+    }
+
+    expect(
+      firstOf(await app.get(PatternViews).summaries([merged]))?.verdictWait
+        ?.says,
+    ).toContain('watches how often the station');
+
+    const clock = app.get<{ now: () => Date }>(CLOCK);
+    const real = clock.now.bind(clock);
+    const sweptAt = async (at: Date) => {
+      clock.now = () => at;
+      try {
+        await app.get(FollowThrough).processDue();
+      } finally {
+        clock.now = real;
+      }
+    };
+
+    await sweptAt(new Date(mergedAt.getTime() + 5.5 * 3_600_000));
+
+    expect((await patternOf(merged)).searchFix?.verdict).toBeNull();
+
+    await sweptAt(new Date(mergedAt.getTime() + 2 * DAY_MS));
+
+    const judged = await patternOf(merged);
+
+    expect(judged.searchFix?.verdict).toMatchObject({
+      kind: 'worse',
+      counts: 'station-corrections',
+      before: { count: 1, runs: 40 },
+      after: { count: 25, runs: 30 },
+      afterDays: 2,
+    });
+    expect(judged.state).toBe(merged.state);
+    expect(
+      firstOf(await app.get(PatternViews).summaries([judged]))?.changeVerdict,
+    ).toMatchObject({
+      outcome: 'harm',
+      counts: 'station-corrections',
+      afterDays: 2,
+      says: 'Harm found: 25 of 30 runs corrected in the 2 days after the change, against 1 of 40 runs in the 28 days before. Spotlight suggested reverting it.',
+    });
+  }, 300_000);
+
+  it('ends a harm watch that saw no run after the change as not exercised, and keeps saying so on the pattern (DOP-51)', async () => {
+    const mergedAt = new Date(Date.now() + 600 * DAY_MS);
+    const now = new Date();
+    const merged = Pattern.ofFinding({
+      id: PatternId.of(randomUUID()),
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: LineId.of(DELIVERY),
+      finding: UsageFinding.of({
+        detector: 'unused-skill',
+        stationId: StationId.of(BUILD),
+        subject: 'release-notes',
+        summary: 'Builds never load the release-notes skill',
+        proposal: 'Remove the release-notes skill',
+        measure: { value: 30, threshold: 20, unit: 'runs', currency: null },
+        runs: 30,
+        tasks: 30,
+        from: new Date(mergedAt.getTime() - 12 * DAY_MS),
+        to: new Date(mergedAt.getTime() - 10 * DAY_MS),
+        agentFingerprint: null,
+        facts: [],
+        examples: [],
+        namedTasks: [],
+      }),
+      now,
+      surfaces: true,
+    })
+      .claimedForSearch(now)
+      .filedToSearch(now, new Date(now.getTime() + 1))
+      .configChangeMerged({
+        pullRequest: PullRequestUrl.of(
+          `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_255}`,
+        ),
+        files: null,
+        mergedAt,
+      });
+
+    await patterns().add(merged);
+
+    // Runs before the merge, none after it.
+    for (let each = 0; each < 5; each += 1) {
+      await ranAt(
+        BUILD,
+        new Date(mergedAt.getTime() - 3 * DAY_MS - each * 60_000),
+        `run_${randomUUID()}`,
+      );
+    }
+
+    const clock = app.get<{ now: () => Date }>(CLOCK);
+    const real = clock.now.bind(clock);
+    const endedAt = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS + 1);
+
+    clock.now = () => endedAt;
+    try {
+      await app.get(FollowThrough).processDue();
+    } finally {
+      clock.now = real;
+    }
+
+    const judged = await patternOf(merged);
+
+    expect(judged.searchFix?.verdict).toMatchObject({
+      kind: 'not-exercised',
+      counts: 'station-corrections',
+      before: { count: 0, runs: 5 },
+      after: { count: 0, runs: 0 },
+    });
+
+    const view = firstOf(await app.get(PatternViews).summaries([judged]));
+
+    expect(view?.verdictWait).toBeNull();
+    expect(view?.changeVerdict).toEqual({
+      pullRequest: `https://github.com/${CONFIG}/pull/${GITHUB_ID_BASE + 9_255}`,
+      mergedAt: mergedAt.toISOString(),
+      endedAt: endedAt.toISOString(),
+      outcome: 'not-exercised',
+      confidence: 'low',
+      counts: 'station-corrections',
+      before: { count: 0, runs: 5 },
+      after: { count: 0, runs: 0 },
+      afterDays: 28,
+      says: 'Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.',
     });
   }, 300_000);
 

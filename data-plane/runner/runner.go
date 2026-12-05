@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"usespotlight.ai/data-plane/control"
 	"usespotlight.ai/data-plane/protocol"
@@ -25,7 +26,10 @@ import (
 	"usespotlight.ai/data-plane/runner/internal/gitproxy"
 	"usespotlight.ai/data-plane/runner/internal/harness"
 	"usespotlight.ai/data-plane/runner/internal/hostsocket"
+	"usespotlight.ai/data-plane/runner/internal/keptservers"
 	"usespotlight.ai/data-plane/runner/internal/localproxy"
+	"usespotlight.ai/data-plane/runner/internal/pagetitle"
+	"usespotlight.ai/data-plane/runner/internal/ports"
 	"usespotlight.ai/data-plane/runner/internal/session"
 	"usespotlight.ai/data-plane/runner/internal/stackcheck"
 	"usespotlight.ai/data-plane/telemetry"
@@ -33,6 +37,38 @@ import (
 
 // Main runs one run. agentCommands names each agent command, as in "maintenance check", that this binary has.
 func Main(args []string, version string, agentCommands []string) int {
+	if len(args) > 0 && args[0] == "dial" {
+		if err := serveDial(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner dial:", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) > 0 && args[0] == "start" {
+		if err := serveStart(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner start:", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) > 0 && args[0] == "leftovers" {
+		if err := serveLeftovers(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner leftovers:", err)
+			return 1
+		}
+		return 0
+	}
+
+	if len(args) > 0 && args[0] == "ports" {
+		if err := servePorts(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "spotlight runner ports:", err)
+			return 1
+		}
+		return 0
+	}
+
 	if len(args) > 0 && args[0] == "ssh" {
 		if err := serveSSH(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "spotlight runner ssh:", err)
@@ -122,7 +158,11 @@ func run(args []string, version string, agentCommands []string) error {
 		return nil
 	}
 
-	r := runner{cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox), release: version, agentCommands: agentCommands}
+	r := runner{
+		cfg: cfg, agentUser: agentUser, log: log, sandbox: new(session.Sandbox), release: version, agentCommands: agentCommands,
+		servers: &keptservers.Store{Path: keptServersPath},
+		titles:  &pagetitle.Titles{},
+	}
 	if egress != nil {
 		r.transport = egress.Transport(nil)
 
@@ -162,6 +202,8 @@ type runner struct {
 	agentCommands []string
 	supervised    bool
 	archives      *control.Sandbox
+	servers       *keptservers.Store
+	titles        *pagetitle.Titles
 }
 
 func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, delivered <-chan os.Signal) {
@@ -169,6 +211,8 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 	log.Info("supervising the sandbox")
 
 	archives := r.openSandbox(ctx, assigned, log)
+	stopWatching := r.watchPorts(ctx, assigned, log)
+	defer stopWatching()
 	if warm := assigned.Work.Warm; assigned.StartsSandboxOnly() && warm != nil {
 		if err := r.sandbox.Warm(ctx, *warm, session.WarmOptions{
 			Mirrors: os.Getenv("SPOTLIGHT_MIRRORS"), AgentUser: r.agentUser, ProxyEnv: r.proxyEnv, Log: log,
@@ -196,7 +240,7 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 				return
 			}
 
-			r.stopLeftovers(log)
+			r.stopLeftovers(ctx, log)
 		}
 
 		next, ok := r.nextAssignment(ctx, delivered, log)
@@ -212,6 +256,56 @@ func (r runner) supervise(ctx context.Context, assigned protocol.Assignment, del
 	}
 }
 
+func (r runner) watchPorts(ctx context.Context, assigned protocol.Assignment, log *slog.Logger) func() {
+	if r.agentUser == nil {
+		return func() {}
+	}
+	reports, err := control.ForSandbox(r.cfg.URL, assigned.SandboxID, assigned.SandboxToken)
+	if err != nil {
+		log.Warn("could not act for the sandbox, so it reports no listening ports", "error", err)
+		return func() {}
+	}
+	report := func(ctx context.Context, found []protocol.SandboxPort) error {
+		if transport := trustingTheSandbox(log); transport != nil {
+			reports.Through(transport)
+		}
+		return reports.ReportPorts(ctx, found)
+	}
+
+	watching, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ports.Watcher{
+			Scan:   r.titledScan(watching, scanAs(watching, r.agentUser)),
+			Report: report,
+			Log:    log,
+		}.Run(watching)
+	}()
+
+	return func() {
+		stop()
+		<-done
+	}
+}
+
+func (r runner) titled(ctx context.Context, ports []protocol.SandboxPort) []protocol.SandboxPort {
+	if r.titles == nil {
+		return ports
+	}
+	return r.titles.Add(ctx, ports)
+}
+
+func (r runner) titledScan(ctx context.Context, scan func() ([]protocol.SandboxPort, error)) func() ([]protocol.SandboxPort, error) {
+	return func() ([]protocol.SandboxPort, error) {
+		found, err := scan()
+		if err != nil {
+			return nil, err
+		}
+		return r.titled(ctx, found), nil
+	}
+}
+
 func (r runner) openSandbox(ctx context.Context, assigned protocol.Assignment, log *slog.Logger) *control.Sandbox {
 	archives, err := control.ForSandbox(r.cfg.URL, assigned.SandboxID, assigned.SandboxToken)
 	if err != nil {
@@ -222,8 +316,74 @@ func (r runner) openSandbox(ctx context.Context, assigned protocol.Assignment, l
 	if err := r.sandbox.Open(ctx, r.sandboxOptions(archives, log)); err != nil {
 		log.Warn("could not open the sandbox's workspace", "error", err)
 	}
+	r.keepEarlierServers(ctx, archives, log)
 
 	return archives
+}
+
+const keepEarlierAttempts = 5
+
+var (
+	keepEarlierPause   = 2 * time.Second
+	keepEarlierLongest = 30 * time.Second
+)
+
+func (r runner) keepEarlierServers(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
+	if r.servers == nil {
+		return
+	}
+
+	var err error
+	for attempt := range keepEarlierAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Duration(attempt) * keepEarlierPause):
+			}
+		}
+
+		var kept int
+		if kept, err = r.keepEarlier(ctx, archives); err == nil {
+			if kept > 0 {
+				log.Info("kept the servers earlier sandboxes kept", "count", kept)
+			}
+			return
+		}
+	}
+	log.Warn("could not keep the servers earlier sandboxes kept yet, so it keeps trying", "error", err)
+	go r.keepEarlierLater(ctx, archives, log)
+}
+
+func (r runner) keepEarlierLater(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
+	pause := keepEarlierPause
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+
+		kept, err := r.keepEarlier(ctx, archives)
+		if err == nil {
+			log.Info("kept the servers earlier sandboxes kept", "count", kept)
+			return
+		}
+		pause = min(pause*2, keepEarlierLongest)
+	}
+}
+
+func (r runner) keepEarlier(ctx context.Context, archives *control.Sandbox) (int, error) {
+	earlier, err := archives.KeptServers(ctx)
+	if err != nil || len(earlier) == 0 {
+		return 0, err
+	}
+
+	kept, err := r.servers.KeepEarlier(earlier)
+	if err != nil {
+		return 0, err
+	}
+	return len(kept), archives.KeepServers(ctx, kept)
 }
 
 func (r runner) archiveSandbox(ctx context.Context, archives *control.Sandbox, log *slog.Logger) {
@@ -307,16 +467,6 @@ func (r runner) nextAssignment(ctx context.Context, delivered <-chan os.Signal, 
 	}
 }
 
-func (r runner) stopLeftovers(log *slog.Logger) {
-	stopped, err := r.agentUser.StopProcesses()
-	if err != nil {
-		log.Warn("could not stop every process the last run left", "error", err)
-	}
-	if stopped > 0 {
-		log.Info("stopped the processes the last run left", "count", stopped)
-	}
-}
-
 func (r runner) serve(ctx context.Context, assigned protocol.Assignment) {
 	client, err := control.ForRun(r.cfg.URL, assigned)
 	if err != nil {
@@ -352,7 +502,7 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 
 	var reporter session.Journal = client
 	if r.supervised {
-		reporter = stoppingFirst{Journal: client, stop: func() { r.stopLeftovers(r.log) }}
+		reporter = stoppingFirst{Journal: client, stop: func(ctx context.Context) { r.stopLeftovers(ctx, r.log) }}
 	}
 	journal := &reportedOnce{Journal: reporter}
 
@@ -378,6 +528,7 @@ func (r runner) execute(ctx context.Context, client *control.Client, run protoco
 		Sandbox:        sandbox,
 		HarnessFrames:  r.cfg.HarnessFrames,
 		WorkingCopy:    r.workingCopy(),
+		Servers:        r.showing(),
 	})
 	if err == nil {
 		return
@@ -433,11 +584,11 @@ func lackingOf(needed, has []string) []string {
 // Stop the agent's processes before Complete: the host re-keys egress for the next run once the control plane has the completion.
 type stoppingFirst struct {
 	session.Journal
-	stop func()
+	stop func(ctx context.Context)
 }
 
 func (s stoppingFirst) Complete(ctx context.Context, runID string, done protocol.Completion) error {
-	s.stop()
+	s.stop(ctx)
 	return s.Journal.Complete(ctx, runID, done)
 }
 

@@ -2,6 +2,7 @@ package tunnel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -117,8 +118,8 @@ func serving(t *testing.T, cp *controlPlane, open Open, configure ...func(*Tunne
 }
 
 func echoing(opened *atomic.Int32) Open {
-	return func(_ context.Context, sandboxID string) (io.ReadWriteCloser, error) {
-		if sandboxID != "sandbox_a" {
+	return func(_ context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error) {
+		if asked.SandboxID != "sandbox_a" {
 			return nil, errors.New("no such sandbox on this host")
 		}
 		opened.Add(1)
@@ -162,6 +163,47 @@ func TestPipesAnEditorStreamToSSHInTheSandbox(t *testing.T) {
 	}
 	if opened.Load() != 1 {
 		t.Errorf("opened SSH %d times", opened.Load())
+	}
+}
+
+func TestPassesTheAskedPortToTheSandboxOpener(t *testing.T) {
+	for _, each := range []struct {
+		name string
+		ask  string
+		want protocol.TunnelStream
+	}{
+		{name: "ssh", ask: `{"stream":"stream_6","sandboxId":"sandbox_a"}`, want: protocol.TunnelStream{Stream: "stream_6", SandboxID: "sandbox_a"}},
+		{name: "forward", ask: `{"stream":"stream_7","sandboxId":"sandbox_a","port":5173}`, want: protocol.TunnelStream{Stream: "stream_7", SandboxID: "sandbox_a", Port: 5173}},
+	} {
+		t.Run(each.name, func(t *testing.T) {
+			var asked protocol.TunnelStream
+			if err := json.Unmarshal([]byte(each.ask), &asked); err != nil {
+				t.Fatal(err)
+			}
+			if asked != each.want || asked.Forwards() != (each.want.Port != 0) {
+				t.Fatalf("decoded %+v", asked)
+			}
+
+			cp := newControlPlane(t)
+			got := make(chan protocol.TunnelStream, 1)
+			var opened atomic.Int32
+			echo := echoing(&opened)
+			serving(t, cp, func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error) {
+				got <- asked
+				return echo(ctx, asked)
+			})
+
+			cp.asks <- asked
+			stream(t, cp)
+			select {
+			case opened := <-got:
+				if opened != each.want {
+					t.Errorf("opened %+v", opened)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the sandbox was not opened")
+			}
+		})
 	}
 }
 

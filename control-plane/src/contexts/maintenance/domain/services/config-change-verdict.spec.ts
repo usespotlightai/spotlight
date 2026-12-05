@@ -1,6 +1,8 @@
 import {
+  changeOutcomeOf,
   changeVerdictOf,
   earlyChangeVerdictOf,
+  earlyStationHarmOf,
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
@@ -45,6 +47,16 @@ describe('the before/after verdict on a merged config change (B2)', () => {
     expect(verdictOf([40, 100], [360, 900]).kind).toBe('no-effect');
   });
 
+  it('says not exercised when no run at the station came after the change, whatever came before (DOP-51)', () => {
+    expect(verdictOf([3, 364], [0, 0])).toMatchObject({
+      kind: 'not-exercised',
+      confidence: 'low',
+      pValue: null,
+      after: { count: 0, runs: 0 },
+    });
+    expect(verdictOf([0, 0], [0, 0]).kind).toBe('not-exercised');
+  });
+
   it('is inconclusive when fewer recurrences are not enough to tell, or there is nothing to compare', () => {
     expect(verdictOf([2, 100], [0, 100])).toMatchObject({
       kind: 'inconclusive',
@@ -78,7 +90,7 @@ describe('the before/after verdict on a merged config change (B2)', () => {
   });
 });
 
-describe('the station’s corrections after an unused skill’s removal merged without a canary (DOP-16)', () => {
+describe('the station’s corrected runs after a change whose pattern Spotlight cannot count per run (DOP-16, DOP-44)', () => {
   const harmOf = (before: [number, number], after: [number, number]) =>
     stationHarmOf(
       { count: before[0], runs: before[1] },
@@ -86,10 +98,32 @@ describe('the station’s corrections after an unused skill’s removal merged w
       AT,
     );
 
-  it('keeps the whole 5% for itself, as it has no early looks (DOP-23)', () => {
-    // One-sided p of 0.031: past the 2.5% a pattern's window end keeps, within 5%.
-    expect(harmOf([0, 100], [5, 100]).kind).toBe('worse');
-    expect(verdictOf([0, 100], [5, 100]).kind).toBe('no-effect');
+  it('keeps half the error rate at the window end, as its early looks spent the rest (DOP-44)', () => {
+    // One-sided p of 0.031: significant at 5%, not at the 2.5% left at the window end.
+    expect(harmOf([0, 100], [5, 100]).kind).toBe('inconclusive');
+    expect(harmOf([0, 100], [6, 100]).kind).toBe('worse');
+  });
+
+  it('says worse early once the rise is clear, and nothing early of a drop', () => {
+    const MERGED_AT = new Date(AT.getTime() - 3 * DAY_MS);
+    const earlyOf = (before: [number, number], count: number, runs: number) =>
+      earlyStationHarmOf(
+        { count: before[0], runs: before[1] },
+        { count, settledRuns: runs, reachingRuns: runs },
+        MERGED_AT,
+        AT,
+      );
+
+    expect(earlyOf([1, 100], 30, 50)).toMatchObject({
+      kind: 'worse',
+      counts: 'station-corrections',
+      afterDays: 3,
+    });
+    expect(earlyOf([1, 100], 3, 50)).toBeNull();
+    expect(earlyOf([0, 40], 30, 60)?.kind).toBe('worse');
+    expect(earlyOf([0, 40], 3, 60)).toBeNull();
+    expect(earlyOf([0, 0], 20, 20)).toBeNull();
+    expect(earlyOf([16, 16], 0, 20)).toBeNull();
   });
 
   it('says worse when the station’s runs were corrected significantly more often after it', () => {
@@ -110,6 +144,35 @@ describe('the station’s corrections after an unused skill’s removal merged w
       });
     }
     expect(harmOf([30, 700], [1, 700]).kind).toBe('inconclusive');
+  });
+
+  it('says not exercised, not inconclusive, when no run came after the change (DOP-51)', () => {
+    expect(harmOf([1, 206], [0, 0])).toMatchObject({
+      kind: 'not-exercised',
+      counts: 'station-corrections',
+    });
+  });
+});
+
+describe('what an ended verdict found (DOP-51)', () => {
+  const harmOf = (before: [number, number], after: [number, number]) =>
+    stationHarmOf(
+      { count: before[0], runs: before[1] },
+      { count: after[0], runs: after[1] },
+      AT,
+    );
+
+  it('reads a harm watch as harm, no harm or not exercised', () => {
+    expect(changeOutcomeOf(harmOf([3, 700], [30, 700]))).toBe('harm');
+    expect(changeOutcomeOf(harmOf([0, 36], [0, 24]))).toBe('no-harm');
+    expect(changeOutcomeOf(harmOf([1, 206], [0, 0]))).toBe('not-exercised');
+    expect(changeOutcomeOf(harmOf([0, 0], [0, 24]))).toBe('inconclusive');
+  });
+
+  it('reads a verdict on the pattern as its kind', () => {
+    expect(changeOutcomeOf(verdictOf([12, 200], [1, 200]))).toBe('helped');
+    expect(changeOutcomeOf(verdictOf([3, 364], [0, 0]))).toBe('not-exercised');
+    expect(changeOutcomeOf(changeVerdictOf(null, null, AT))).toBe('unmeasured');
   });
 });
 

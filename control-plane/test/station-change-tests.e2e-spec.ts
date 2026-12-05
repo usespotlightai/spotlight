@@ -5,6 +5,7 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { fieldOf } from '@platform/json/field-of';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
+import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
@@ -36,6 +37,7 @@ import {
   anOriginal,
   app,
   BUILD,
+  claimed,
   CONFIG_FILE,
   CONFIG_LINE,
   createSet,
@@ -43,6 +45,7 @@ import {
   db,
   drained,
   endedSearchRun,
+  finished,
   github,
   judged,
   leasedSearchRun,
@@ -52,6 +55,7 @@ import {
   POLISH,
   PROMPT_FILE,
   replayEnded,
+  replaysSettled,
   searchedAt,
   searchOf,
   searchRow,
@@ -185,6 +189,20 @@ const requestedAt = async (stationId: string) => {
   }
 
   return latest;
+};
+
+// A search a person asked for at Polish, whose seed is the live config.
+const personsSearch = async (name: string) => {
+  await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
+  await freshRequests(POLISH);
+  expect(
+    await tested(await improving(POLISH), {
+      ...(await polishChange(name)),
+      mode: 'search',
+    }),
+  ).toMatchObject({ started: true });
+
+  return requestedAt(POLISH);
 };
 
 const noticesTo = async (searchId: string) =>
@@ -549,10 +567,8 @@ describe('the improve-station chat testing its change', () => {
     await turnedOff(last.id);
   }, 300_000);
 
-  it('keeps a station pattern waiting while a search of the station runs, since a pattern search starts afresh on its own tasks', async () => {
-    await freshRequests(POLISH);
-
-    const running = await startSearch({ iterations: 2, ceiling: 60 }, POLISH);
+  it('keeps a station pattern waiting while a search a person asked for runs at the station, since a pattern search starts afresh on its own tasks', async () => {
+    const running = await personsSearch('person-first');
     const waiting = await surfacedStationPattern(POLISH);
 
     await expect(
@@ -575,6 +591,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
 
@@ -632,6 +649,7 @@ describe('the improve-station chat testing its change', () => {
     const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
 
     await turnedOff(earlier.id);
+    await eventually(() => replaysSettled(earlier.id), WITHIN);
     await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
     await freshRequests(POLISH);
     await searchingByItself();
@@ -640,6 +658,21 @@ describe('the improve-station chat testing its change', () => {
       const pattern = await surfacedStationPattern(POLISH);
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      const settled = await eventually(async () => {
+        const row = firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        );
+
+        return row?.state === 'fixing' || nonEmpty(row?.searchRefusalReason)
+          ? row
+          : null;
+      }, WITHIN);
+
+      expect(settled).toMatchObject({ state: 'fixing', routeKind: 'search' });
 
       const search = await requestedAt(POLISH);
 
@@ -650,14 +683,64 @@ describe('the improve-station chat testing its change', () => {
           from: 1,
         }),
       ]);
-      expect(
+
+      await turnedOff(search.id);
+    } finally {
+      await searchingByItself(false);
+    }
+  }, 300_000);
+
+  it('refuses a pattern’s search while an earlier search’s replay still holds the set, saying so, and asks again by itself once it lets go (DOP-46)', async () => {
+    const earlier = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+    // A replay run on a host keeps the set in use until the host reports it ended.
+    const held = await eventually(async () => {
+      await app.get(DispatchReplayRuns).processDue();
+      return claimed();
+    }, WITHIN);
+
+    await turnedOff(earlier.id);
+    expect(await replaysSettled(earlier.id)).toBe(false);
+    await policyAt(searchedAt(POLISH), { iterations: 2, ceiling: 60 });
+    await freshRequests(POLISH);
+    await searchingByItself();
+
+    try {
+      const pattern = await surfacedStationPattern(POLISH);
+      const patternRow = async () =>
         firstOf(
           await db
             .select()
             .from(schema.pattern)
             .where(eq(schema.pattern.id, pattern.value)),
-        ),
-      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
+        );
+      const inUse = `The replay set of the station is still in use by search ${earlier.id}, so it cannot take in the pattern’s tasks yet.`;
+
+      await expect(
+        app.get(PatternFiling).file(pattern, team.owner),
+      ).rejects.toThrow(inUse);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      expect(await patternRow()).toMatchObject({
+        state: 'surfaced',
+        searchRefusalReason: expect.stringContaining(inUse) as unknown,
+      });
+
+      await finished(held, 2, 0.1);
+
+      expect(
+        await eventually(async () => {
+          const row = await patternRow();
+
+          return row?.state === 'fixing' ? row : null;
+        }, WITHIN),
+      ).toMatchObject({ routeKind: 'search', searchRefusalReason: null });
+
+      const search = await requestedAt(POLISH);
+
+      expect(search.asks).toEqual([
+        expect.objectContaining({ name: `pattern-${pattern.value}` }),
+      ]);
 
       await turnedOff(search.id);
     } finally {
@@ -669,25 +752,26 @@ describe('the improve-station chat testing its change', () => {
     await searchingByItself();
 
     try {
-      await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
-      await freshRequests(POLISH);
-      const running = await startSearch({ iterations: 1, ceiling: 60 }, POLISH);
+      const running = await personsSearch('person-running');
 
       await drained(() => ({ score: 2, cost: 0.1 }));
-      expect(await replayEnded(running.seedReplayId)).toBe('finished');
-      await leasedSearchRun(running.id, 1);
+      expect(await replayEnded(running.seedReplay.replayId)).toBe('finished');
 
       const pattern = await surfacedStationPattern(POLISH);
 
       await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
       expect(
-        firstOf(
-          await db
-            .select()
-            .from(schema.pattern)
-            .where(eq(schema.pattern.id, pattern.value)),
-        ),
+        await eventually(async () => {
+          const row = firstOf(
+            await db
+              .select()
+              .from(schema.pattern)
+              .where(eq(schema.pattern.id, pattern.value)),
+          );
+
+          return nonEmpty(row?.searchRefusalReason) ? row : null;
+        }, WITHIN),
       ).toMatchObject({
         state: 'surfaced',
         searchClaimedAt: null,
@@ -695,7 +779,53 @@ describe('the improve-station chat testing its change', () => {
           'A search of the station is running and takes no more candidates.',
       });
 
+      // Once the search lets go of the set, a line that searches by itself would ask for the refused pattern's search again.
+      await searchingByItself(false);
       await turnedOff(running.id);
+    } finally {
+      await searchingByItself(false);
+    }
+  }, 300_000);
+
+  it('gives the station to a pattern’s search from a scheduled search once that one measured its calibration, stopping it as superseded (DOP-34)', async () => {
+    await searchingByItself();
+
+    try {
+      await policyAt(searchedAt(POLISH), { iterations: 1, ceiling: 60 });
+      await freshRequests(POLISH);
+      const scheduled = await startSearch(
+        { iterations: 1, ceiling: 60 },
+        POLISH,
+      );
+
+      await drained(() => ({ score: 2, cost: 0.1 }));
+      expect(await replayEnded(scheduled.seedReplayId)).toBe('finished');
+      await leasedSearchRun(scheduled.id, 1);
+
+      const pattern = await surfacedStationPattern(POLISH);
+
+      await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
+
+      expect(await searchRow(scheduled.id)).toMatchObject({
+        state: 'stopped',
+        stopReason: 'superseded',
+      });
+
+      const search = await requestedAt(POLISH);
+
+      expect(search.asks).toEqual([
+        expect.objectContaining({ name: `pattern-${pattern.value}` }),
+      ]);
+      expect(
+        firstOf(
+          await db
+            .select()
+            .from(schema.pattern)
+            .where(eq(schema.pattern.id, pattern.value)),
+        ),
+      ).toMatchObject({ state: 'fixing', routeKind: 'search' });
+
+      await turnedOff(search.id);
     } finally {
       await searchingByItself(false);
     }
@@ -918,7 +1048,7 @@ describe('the improve-station chat testing its change', () => {
       started: false,
       refusal: 'monthly-ceiling',
       reason: expect.stringMatching(
-        /^The searches of the line reached their monthly ceiling: \d+\.\d{2} USD committed of 60\.00 USD, and the next one plans up to 60\.00 USD\. Next month starts: \d{4}-\d{2}-01\. To allow more, raise monthly_ceiling in the search block of the line in Terraform\.$/,
+        /^The searches of the line reached their monthly ceiling: \d+\.\d{2} USD committed of 60\.00 USD, and the next one plans up to 60\.00 USD\. It needs a monthly ceiling of at least \d+\.\d{2} USD\. Next month starts: \d{4}-\d{2}-01\. To allow more, raise monthly_ceiling in the search block of the line in Terraform\.$/,
       ) as unknown,
     });
   });
@@ -960,9 +1090,8 @@ describe('the improve-station chat testing its change', () => {
     ).toMatchObject({
       started: false,
       refusal: 'set-too-small',
-      reason: expect.stringMatching(
-        /^The replay set of the station has too few tasks to measure a change\. Minimum tasks required: \d+$/,
-      ) as unknown,
+      reason:
+        'The replay set of the station has 3 tasks to measure a change on; Spotlight needs at least 5. Let 2 more tasks be accepted at this station. Once the set has 5, searches can start again.',
     });
   });
 

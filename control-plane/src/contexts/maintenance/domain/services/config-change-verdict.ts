@@ -1,11 +1,12 @@
 import { DAY_MS } from '@maintenance/domain/value-objects/usage-detector';
+import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import {
   halfWidthOf,
   smoothed,
 } from '@shared-kernel/domain/services/confidence-sequence';
 
 /** How long before and after a merged config change Spotlight compares how often the pattern came back: four weeks each, unless the runs after it decide sooner. */
-export const CHANGE_VERDICT_WINDOW_MS = 28 * DAY_MS;
+export const CHANGE_VERDICT_WINDOW_MS = CHANGE_VERDICT_DAYS * DAY_MS;
 
 /** A correction comes after its run: a run counts as corrected or not this long after it. */
 export const CORRECTION_LAG_MS = 7 * DAY_MS;
@@ -30,6 +31,7 @@ export const CHANGE_VERDICT_KINDS = [
   'no-effect',
   'worse',
   'inconclusive',
+  'not-exercised',
   'unmeasured',
 ] as const;
 
@@ -209,10 +211,11 @@ export const earlyChangeVerdictOf = (
 
 /**
  * At the window end, compares the recurrence rates per run before and after a merged change with the conditional (binomial) test for two Poisson rates: given all recurrences, those after the merge follow Binomial(n, share of runs after) when the change did nothing.
- * Its share of the error rate is what the early looks left; a station's corrections have no early looks, so they keep all of it.
+ * Its share of the error rate is what the early looks left.
  * - helped: significantly fewer after; worse: significantly more.
  * - no-effect: the rate after is no lower than before, over enough recurrences to tell.
- * - inconclusive: lower but not significantly, or no runs or recurrences to compare.
+ * - inconclusive: lower but not significantly, or no runs before or recurrences to compare.
+ * - not-exercised: no run at the station after the change, so nothing tried it.
  */
 export const changeVerdictOf = (
   before: Recurrences | null,
@@ -231,9 +234,20 @@ export const changeVerdictOf = (
     };
   }
 
+  if (after.runs === 0) {
+    return {
+      kind: 'not-exercised',
+      confidence: 'low',
+      before,
+      after,
+      pValue: null,
+      at,
+    };
+  }
+
   const n = before.count + after.count;
 
-  if (before.runs === 0 || after.runs === 0 || n === 0) {
+  if (before.runs === 0 || n === 0) {
     return {
       kind: 'inconclusive',
       confidence: 'low',
@@ -267,17 +281,17 @@ export const changeVerdictOf = (
 };
 
 /**
- * A change merged without a canary that only removed skills no run used cannot make its pattern recur, so Spotlight compares how often the station's runs were corrected before and after it.
- * Only worse says something: a drop in corrections is no evidence the removal helped.
+ * A merged change whose pattern Spotlight cannot count on each run, as one that removed a skill no run used, is watched on how often the station's runs were corrected before and after it instead.
+ * Only worse says something: a drop in corrections is no evidence the change helped. The early looks spend half the error rate, as for a pattern.
  */
 export const stationHarmOf = (
   before: Recurrences,
   after: Recurrences,
   at: Date,
 ): ChangeVerdict => {
-  const verdict = changeVerdictOf(before, after, at, SIGNIFICANT);
+  const verdict = changeVerdictOf(before, after, at);
 
-  return verdict.kind === 'worse'
+  return verdict.kind === 'worse' || verdict.kind === 'not-exercised'
     ? { ...verdict, counts: 'station-corrections' }
     : {
         kind: 'inconclusive',
@@ -288,4 +302,39 @@ export const stationHarmOf = (
         at,
         counts: 'station-corrections',
       };
+};
+
+/** An early look at the station's corrections after such a change: worse once it is clear, else null until the window ends. */
+export const earlyStationHarmOf = (
+  before: Recurrences,
+  after: RecurrencesSoFar,
+  mergedAt: Date,
+  at: Date,
+): ChangeVerdict | null => {
+  const verdict = earlyChangeVerdictOf(before, after, mergedAt, at);
+
+  return verdict?.kind === 'worse'
+    ? { ...verdict, counts: 'station-corrections' }
+    : null;
+};
+
+export const CHANGE_OUTCOMES = [
+  ...CHANGE_VERDICT_KINDS,
+  'harm',
+  'no-harm',
+] as const;
+
+export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number];
+
+/** What an ended verdict found. A watch on the station's corrections finds harm or none, given runs before to compare with; it never says the change helped. */
+export const changeOutcomeOf = (verdict: ChangeVerdict): ChangeOutcome => {
+  if (
+    verdict.counts !== 'station-corrections' ||
+    verdict.kind === 'not-exercised' ||
+    verdict.before?.runs === 0
+  ) {
+    return verdict.kind;
+  }
+
+  return verdict.kind === 'worse' ? 'harm' : 'no-harm';
 };

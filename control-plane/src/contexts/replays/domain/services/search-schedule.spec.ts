@@ -1,6 +1,7 @@
 import {
   type DueInput,
   dueVerdict,
+  schedulesCrowded,
   monthStartOf,
   nextMonthStartOf,
   requestRefusalOf,
@@ -50,6 +51,7 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
   alertPendingSince: null,
   now: NOW,
   busy: false,
+  crowded: false,
   pullRequestOpen: false,
   fitsMonth: true,
   ...over,
@@ -60,6 +62,7 @@ const set = (over: Partial<SetInput> = {}): SetInput => ({
   now: NOW,
   tooSmall: false,
   calibrating: false,
+  awaitingLiveRuns: false,
   warnings: [],
   objective: 'success',
   freshHeldOut: true,
@@ -70,6 +73,27 @@ const set = (over: Partial<SetInput> = {}): SetInput => ({
 });
 
 describe('dueVerdict', () => {
+  it('waits while the team’s schedules run as many searches as they may at once, unless an alert is pending (DOP-34)', () => {
+    expect(dueVerdict(due({ crowded: true }))).toEqual({
+      kind: 'wait',
+      checkAfter: ago(-HOUR),
+    });
+    expect(
+      dueVerdict(due({ crowded: true, alertPendingSince: ago(HOUR) })),
+    ).toMatchObject({ kind: 'start', trigger: 'alert' });
+    expect(schedulesCrowded([{ trigger: 'schedule' }])).toBe(false);
+    expect(
+      schedulesCrowded([
+        { trigger: 'schedule' },
+        { trigger: 'request' },
+        { trigger: 'schedule' },
+      ]),
+    ).toBe(true);
+    expect(
+      schedulesCrowded([{ trigger: 'request' }, { trigger: 'alert' }]),
+    ).toBe(false);
+  });
+
   it('starts a station never searched, on schedule, with its policy', () => {
     expect(dueVerdict(due())).toEqual({
       kind: 'start',
@@ -178,12 +202,22 @@ describe('setVerdict', () => {
             },
             {
               kind: 'replay-off-live',
+              shortfalls: ['success'],
               success: 0.3,
               discordance: 0.2,
               runs: 60,
               pairedTasks: 25,
+              succeeded: 18,
+              sentBackRuns: 0,
+              sentBackSucceeded: 0,
+              uncorrectedTasks: 25,
+              sentBackTasks: 0,
+              sidesRead: ['accepted'],
+              missedClaims: [],
               minSuccess: 0.7,
+              maxSentBackSuccess: 0.3,
               maxDiscordance: 0.2,
+              minSideTasks: 5,
             },
           ],
         },
@@ -240,6 +274,18 @@ describe('setVerdict', () => {
     }
   });
 
+  it('waits an hour for live runs of a new live config before calibrating it, once nothing waiting cannot fix stands in the way (DOP-43)', () => {
+    expect(setVerdict(set({ awaitingLiveRuns: true }))).toEqual({
+      kind: 'skip',
+      reason: 'awaiting-live-runs',
+      checkAfter: ahead(HOUR),
+      warning: null,
+    });
+    expect(
+      setVerdict(set({ awaitingLiveRuns: true, affordable: false })),
+    ).toMatchObject({ reason: 'ceiling-too-low' });
+  });
+
   it('starts despite warnings that do not skip: unmeasured noise and saturation', () => {
     expect(
       setVerdict(
@@ -268,6 +314,10 @@ describe('setVerdict', () => {
     expect(
       setVerdict(set({ ...noHeadroom, objective: 'success' })),
     ).toMatchObject({ kind: 'skip', reason: 'no-headroom' });
+    expect(setVerdict(set({ ...noHeadroom, objective: 'pattern' }))).toEqual({
+      kind: 'go',
+      agent: AGENT,
+    });
   });
 
   it('skips a cost search for the health warnings that make any comparison unsafe', () => {

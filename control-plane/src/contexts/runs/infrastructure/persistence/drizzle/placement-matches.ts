@@ -24,10 +24,25 @@ const imageSupported = (image: SQLWrapper, offer: RunnerOffer): SQL => {
     : sql`${image} = ${running.image.value}`;
 };
 
-// Keep in step with RunnerPlacement.matches.
-export const placementMatches = (
-  labelGroups: SQLWrapper,
-  image: SQLWrapper,
+const workingCopiesKept = (
+  workingCopies: SQLWrapper,
+  store: SQLWrapper,
   offer: RunnerOffer,
 ): SQL =>
-  sql`(${everyLabelGroupMatches(labelGroups, offer.values)} AND ${imageSupported(image, offer)})`;
+  offer.keeps
+    ? sql`(${workingCopies} = 'any' OR (${workingCopies} = 'store' AND ${store} = ${offer.keeps.value}))`
+    : sql`${workingCopies} IN ('any', 'spotlight')`;
+
+export interface PlacementColumns {
+  readonly labelGroups: SQLWrapper;
+  readonly image: SQLWrapper;
+  readonly workingCopies: SQLWrapper;
+  readonly workingCopyStore: SQLWrapper;
+}
+
+// Keep in step with RunnerPlacement.matches.
+export const placementMatches = (
+  columns: PlacementColumns,
+  offer: RunnerOffer,
+): SQL =>
+  sql`(${everyLabelGroupMatches(columns.labelGroups, offer.values)} AND ${imageSupported(columns.image, offer)} AND ${workingCopiesKept(columns.workingCopies, columns.workingCopyStore, offer)})`;

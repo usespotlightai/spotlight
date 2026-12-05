@@ -1,4 +1,8 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
+import type {
+  LiveRunsAwaited,
+  SplitTasks,
+} from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -6,14 +10,12 @@ import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate'
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import {
-  type CalibrationStatus,
-  calibrationGateOf,
-} from '@replays/domain/services/calibration-status';
+import type { CalibrationStatus } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
-  type CeilingShortfall,
-  comparableShortfall,
+  perRunOf,
+  type SearchShortfall,
+  searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
   gatedTasksOf,
@@ -31,6 +33,7 @@ import {
 import {
   HeldOutSplit,
   type SplitRefusal,
+  splitTasksIn,
 } from '@replays/domain/value-objects/held-out-split.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -52,7 +55,9 @@ export type SearchReadiness =
       readonly checkAfter: Date;
       readonly warning: SearchWarning | null;
       readonly claimFlips: readonly ClaimFlips[];
-      readonly shortfall: CeilingShortfall | null;
+      readonly shortfall: SearchShortfall | null;
+      readonly setTasks: SplitTasks | null;
+      readonly liveRuns: LiveRunsAwaited | null;
     }
   | {
       readonly kind: 'go';
@@ -88,16 +93,12 @@ export class CheckSearchReadiness {
     private readonly clock: ClockPort,
   ) {}
 
-  // What a run of the live config cost when it was last replayed, or null when no replay of it was priced.
+  // What a run of the live config costs, from runs of that config only, or null when none was priced.
   async liveCostPerRun(
     set: ReplaySet,
     currency: string,
   ): Promise<Money | null> {
-    const { fingerprint } = await this.healths.standardAt(set.station);
-
-    return fingerprint === null
-      ? null
-      : this.healths.liveCostPerRun(set, fingerprint, currency);
+    return perRunOf(await this.calibrations.priceOf(set, currency));
   }
 
   async check(input: ReadinessInput): Promise<SearchReadiness> {
@@ -132,34 +133,47 @@ export class CheckSearchReadiness {
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
-    const objective = objectiveFor(policy.objective, health);
+    const objective = objectiveFor(policy.objective, health, aim !== null);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
-    const shortfall =
+    const price =
       affords && standard.fingerprint !== null
-        ? comparableShortfall(
-            budget,
-            split,
-            calibrates,
-            await this.healths.liveCostPerRun(
-              set,
-              standard.fingerprint,
-              budget.ceiling.currency,
-            ),
-          )
+        ? await this.calibrations.priceOf(set, budget.ceiling.currency)
         : null;
+    const seedPriced =
+      calibrates &&
+      this.calibrations.standard.refuses &&
+      aim?.provesOnCanary !== true;
+    const awaited =
+      seedPriced && price?.kind === 'awaiting-live-runs'
+        ? { runs: price.runs, needed: price.needed }
+        : null;
+    const shortfall = affords
+      ? searchShortfall({
+          budget,
+          split,
+          calibrates,
+          price,
+          calibrationTasks: seedPriced
+            ? this.calibrations.standard.minTasks
+            : null,
+          // Proposing for a canary replays none of the pattern's tasks.
+          patternTasks:
+            aim && !aim.provesOnCanary
+              ? set.entries.filter((each) => aim.isPatternTask(each.taskId))
+                  .length
+              : 0,
+        })
+      : null;
     const calibration = await this.calibrations.statusOf(set);
     const gate = calibration
-      ? calibrationGateOf(
-          calibration,
-          this.calibrations.standard,
-          set.entries.length,
-        )
+      ? await this.calibrations.gateOf(set, calibration)
       : null;
     const verdict = setVerdict({
       now: this.clock.now(),
       tooSmall: split === 'too-small',
       calibrating: gate?.kind === 'calibrating',
+      awaitingLiveRuns: awaited !== null,
       warnings: [
         ...searchWarningsOf(health, standard.minGain, budget.repeats),
         ...(gate?.kind === 'refused' ? [gate.warning] : []),
@@ -175,6 +189,11 @@ export class CheckSearchReadiness {
       return {
         ...verdict,
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
+        liveRuns: verdict.reason === 'awaiting-live-runs' ? awaited : null,
+        setTasks:
+          verdict.reason === 'set-too-small'
+            ? this.splitTasksOf(set, aim)
+            : null,
         claimFlips:
           verdict.warning?.kind === 'judge-unstable' && health.judge
             ? await this.healths.claimFlipsIn(health.judge.replayId)
@@ -189,6 +208,8 @@ export class CheckSearchReadiness {
         warning: null,
         claimFlips: [],
         shortfall: null,
+        setTasks: split === 'too-small' ? this.splitTasksOf(set, aim) : null,
+        liveRuns: null,
       };
     }
 
@@ -200,6 +221,8 @@ export class CheckSearchReadiness {
         warning: null,
         claimFlips: [],
         shortfall: null,
+        setTasks: null,
+        liveRuns: null,
       };
     }
 
@@ -216,6 +239,13 @@ export class CheckSearchReadiness {
     };
   }
 
+  private splitTasksOf(set: ReplaySet, aim: PatternAim | null): SplitTasks {
+    return {
+      tasks: splitTasksIn(aim ? aim.splitOf(set.entries) : set.entries),
+      outsidePattern: aim?.provesOnCanary === true,
+    };
+  }
+
   private splitOf(
     id: SearchId,
     set: ReplaySet,
@@ -227,7 +257,7 @@ export class CheckSearchReadiness {
       searchId: id,
       entries: aim ? aim.splitOf(set.entries) : set.entries,
       hash: (text) => this.hash.sha256(text),
-      excluding: [...gatedTasksOf(aim), ...spent],
+      excluding: [...gatedTasksOf(aim, set.entries), ...spent],
       searchedBefore: schedule.searchedTasks,
     });
   }

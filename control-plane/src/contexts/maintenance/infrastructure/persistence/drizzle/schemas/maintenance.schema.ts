@@ -146,6 +146,9 @@ export interface UsageFindingColumn {
     readonly name: string;
   }[];
   readonly targets?: readonly string[];
+  readonly configCause?:
+    | { readonly kind: 'prompt'; readonly quote: string }
+    | { readonly kind: 'hand-back'; readonly note: string };
 }
 
 export const correction = pgTable(
@@ -243,6 +246,9 @@ export const pattern = pgTable(
     searchEndForCanary: boolean('search_end_for_canary')
       .notNull()
       .default(false),
+    // What the search compared on (the pattern's signal code, or 'success'), and the tasks of a usage pattern it saw; null where Spotlight did not keep them.
+    searchEndComparedOn: text('search_end_compared_on'),
+    searchEndSeenTasks: integer('search_end_seen_tasks'),
     // When and why the station refused the search Spotlight asked for by itself, while the pattern waits for the team.
     searchRefusedAt: timestamptz('search_refused_at'),
     searchRefusalReason: text('search_refusal_reason'),
@@ -277,6 +283,7 @@ export const pattern = pgTable(
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
+    dismissedReason: text('dismissed_reason'),
     checkCommand: text('check_command'),
     checkedAt: timestamptz('checked_at'),
     checkResults: jsonb('check_results').$type<CheckedCorrectionColumn[]>(),
@@ -547,6 +554,14 @@ export interface LessonChangeColumn {
   }[];
 }
 
+export interface LessonWideningColumn {
+  readonly from: (typeof LESSON_SCOPES)[number];
+  readonly to: (typeof LESSON_SCOPES)[number];
+  readonly at: string;
+  readonly confirmedBy: readonly string[];
+  readonly note: string;
+}
+
 export interface LessonEvidenceColumn {
   readonly source: LessonSource;
   readonly ref: string;
@@ -579,6 +594,10 @@ export const lesson = pgTable(
     verdict: lessonVerdict('verdict').notNull(),
     confidence: lessonConfidence('confidence').notNull(),
     supersededBy: text('superseded_by'),
+    widenings: jsonb('widenings')
+      .$type<LessonWideningColumn[]>()
+      .notNull()
+      .default([]),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },
@@ -591,7 +610,7 @@ export const lesson = pgTable(
       .nullsNotDistinct(),
     check(
       'lesson_station_of_station_scope',
-      sql`(${table.scope} = 'station') = (${table.stationId} is not null)`,
+      sql`${table.scope} <> 'station' or ${table.stationId} is not null`,
     ),
     check(
       'lesson_change_of_candidate',

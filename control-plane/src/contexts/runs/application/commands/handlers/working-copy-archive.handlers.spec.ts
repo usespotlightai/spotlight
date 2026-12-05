@@ -25,6 +25,7 @@ import {
 } from '@runs/domain/aggregates/working-copy-archive.fake-spec';
 import { InvalidWorkingCopyArchiveError } from '@runs/domain/exceptions/invalid-working-copy-archive.error';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { describe, expect, it } from 'vitest';
 
 const setUp = (...runs: Run[]) => setUpWith({ runs, keptStore: null });
@@ -55,6 +56,8 @@ const setUpWith = (input: {
   const stores: WorkingCopyStoresPort = {
     ofRunner: async () => keptStore,
     ofSandbox: async () => keptStore,
+    ofWorkspace: async () => WorkingCopyRequirement.spotlight(),
+    keptIn: async () => [],
   };
 
   return {

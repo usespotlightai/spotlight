@@ -1,0 +1,89 @@
+import type {
+  Effect,
+  EffectRecord,
+  EffectsPort,
+} from '@shared-kernel/application/ports/effects.port';
+import { canonicalJson } from '@shared-kernel/domain/canonical-json';
+
+interface Row {
+  readonly request: string;
+  readonly settled: { readonly result: unknown } | null;
+}
+
+const keyOf = (effect: Effect): string =>
+  `${effect.scope}\n${effect.key ?? `request:${canonicalJson(effect.request)}`}`;
+
+export class InMemoryEffects implements EffectsPort {
+  readonly rows = new Map<string, Row>();
+
+  async find(effect: Effect): Promise<EffectRecord> {
+    const row = this.rows.get(keyOf(effect));
+
+    if (!row) {
+      return { state: 'none' };
+    }
+
+    return row.settled
+      ? {
+          state: 'settled',
+          result: row.settled.result,
+          sameRequest: row.request === canonicalJson(effect.request),
+        }
+      : { state: 'started' };
+  }
+
+  async claim(effect: Effect): Promise<EffectRecord> {
+    const earlier = await this.find(effect);
+
+    if (earlier.state === 'none') {
+      this.rows.set(keyOf(effect), {
+        request: canonicalJson(effect.request),
+        settled: null,
+      });
+    }
+
+    return earlier;
+  }
+
+  async settle(effect: Effect, result: unknown): Promise<void> {
+    const row = this.rows.get(keyOf(effect));
+
+    if (row && !row.settled) {
+      this.rows.set(keyOf(effect), {
+        ...row,
+        settled: { result: JSON.parse(JSON.stringify(result ?? null)) },
+      });
+    }
+  }
+
+  async release(effect: Effect): Promise<void> {
+    const row = this.rows.get(keyOf(effect));
+
+    if (row && !row.settled) {
+      this.rows.delete(keyOf(effect));
+    }
+  }
+}
+
+export class EveryScope {
+  #current: string | null;
+
+  constructor(current: string | null = 'event:event_1:subscriber') {
+    this.#current = current;
+  }
+
+  current(): string | null {
+    return this.#current;
+  }
+
+  async within<T>(scope: string, work: () => Promise<T>): Promise<T> {
+    const outer = this.#current;
+    this.#current = scope;
+
+    try {
+      return await work();
+    } finally {
+      this.#current = outer;
+    }
+  }
+}

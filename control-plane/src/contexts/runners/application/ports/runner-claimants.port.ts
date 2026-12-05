@@ -10,7 +10,6 @@ export type RunnerClaims = 'reserved' | 'nothing';
 export interface RunnerClaimant {
   readonly workspaceId: WorkspaceId;
   readonly harnesses: readonly HarnessId[];
-  readonly offer: RunnerOffer;
   readonly claims: RunnerClaims;
 }
 
@@ -23,6 +22,7 @@ export interface RunnerSource {
 }
 
 export interface RegisteredClaimant extends RunnerClaimant {
+  readonly offer: RunnerOffer;
   // Null when the pool or trust is gone.
   readonly source: RunnerSource | null;
 }

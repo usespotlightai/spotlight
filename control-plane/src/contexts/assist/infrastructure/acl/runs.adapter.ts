@@ -85,6 +85,8 @@ export class Runs implements RunsPort {
       placement: {
         labelGroups: basedOn.placement.labelGroups,
         image: basedOn.placement.image?.value ?? null,
+        workingCopies: basedOn.placement.workingCopies.toParts(),
+        storeFollows: null,
       },
       spec: {
         command,

@@ -3,6 +3,8 @@ import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { describe, expect, it } from 'vitest';
 
 const offerOf = (...labels: string[]) => RunnerOffer.of(labels);
@@ -190,5 +192,72 @@ describe('RunnerOffer', () => {
     expect(
       runningIn(widgets, true, 'gpu').equals(runningIn(widgets, false, 'gpu')),
     ).toBe(false);
+  });
+
+  describe('working copies', () => {
+    const pandoEu = WorkingCopyStoreName.of('pando-eu');
+    const inEu = WorkingCopyRequirement.in(pandoEu);
+
+    it('matches only a runner that keeps the store the work needs', () => {
+      const placed = RunnerPlacement.of(['gpu']).keeping(inEu);
+
+      expect(placed.matches(offerOf('gpu').keeping(pandoEu))).toBe(true);
+      expect(placed.matches(offerOf('gpu'))).toBe(false);
+      expect(
+        placed.matches(
+          offerOf('gpu').keeping(WorkingCopyStoreName.of('pando-us')),
+        ),
+      ).toBe(false);
+    });
+
+    it('keeps work that needs Spotlight’s archives off runners that keep a store, whatever their labels', () => {
+      const placed = RunnerPlacement.anywhere().keeping(
+        WorkingCopyRequirement.spotlight(),
+      );
+
+      expect(placed.matches(offerOf())).toBe(true);
+      expect(placed.matches(offerOf().keeping(pandoEu))).toBe(false);
+    });
+
+    it('takes a station’s labels but always its line’s store', () => {
+      const line = RunnerPlacement.of(['vpc-a']).keeping(inEu);
+      const station = RunnerPlacement.of(['gpu']);
+      const placed = RunnerPlacement.forStation(station, line, widgets);
+
+      expect(placed.requiredLabels).toEqual(['gpu']);
+      expect(placed.workingCopies.equals(inEu)).toBe(true);
+      expect(placed.image).toBe(widgets);
+      expect(
+        RunnerPlacement.forStation(null, line, null).workingCopies.equals(inEu),
+      ).toBe(true);
+    });
+
+    it('keeps the store through an image and refuses placements that need two stores', () => {
+      expect(
+        RunnerPlacement.of(['gpu']).keeping(inEu).in(gadgets).workingCopies,
+      ).toBe(inEu);
+      expect(
+        RunnerPlacement.every([
+          RunnerPlacement.of(['gpu']),
+          RunnerPlacement.anywhere().keeping(inEu),
+        ]).workingCopies.equals(inEu),
+      ).toBe(true);
+      expect(() =>
+        RunnerPlacement.every([
+          RunnerPlacement.anywhere().keeping(inEu),
+          RunnerPlacement.anywhere().keeping(
+            WorkingCopyRequirement.spotlight(),
+          ),
+        ]),
+      ).toThrow(InvalidRunnerPlacementError);
+    });
+
+    it('differs from a placement that needs another store', () => {
+      expect(
+        RunnerPlacement.anywhere()
+          .keeping(inEu)
+          .equals(RunnerPlacement.anywhere()),
+      ).toBe(false);
+    });
   });
 });

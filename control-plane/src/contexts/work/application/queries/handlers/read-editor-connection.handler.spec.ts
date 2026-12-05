@@ -4,7 +4,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import type { EditorTarget } from '@work/application/dto/editor-connection.dto';
 import { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
 import { ReadEditorConnectionHandler } from '@work/application/queries/handlers/read-editor-connection.handler';
-import type { EditorTargets } from '@work/application/services/editor-targets.service';
+import type { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 import { TeamMembershipRequiredError } from '@work/domain/exceptions/team-membership-required.error';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +19,7 @@ const setUp = () => {
   );
   const leases = { isHeld: vi.fn(async () => true) };
   const handler = new ReadEditorConnectionHandler(
-    partial<EditorTargets>({ workingCopyOf }),
+    partial<WorkingCopyTargets>({ workingCopyOf }),
     partial<EditorLeasesPort>(leases),
   );
 

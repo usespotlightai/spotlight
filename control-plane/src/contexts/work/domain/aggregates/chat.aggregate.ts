@@ -36,12 +36,13 @@ import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
+import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotASetupChatError } from '@work/domain/exceptions/not-a-setup-chat.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
 import { chatUnread } from '@work/domain/services/chat-inbox';
-import { chatPlacement } from '@work/domain/services/chat-placement';
+import { chatPlacementConflict } from '@work/domain/services/chat-placement';
 import {
   type NumberedProposal,
   ProposalList,
@@ -143,8 +144,13 @@ export class Chat extends EventRecorder {
       ...(input.repositories ?? []),
     ]);
 
-    if (!chatPlacement(repositories, input.lines)) {
-      throw new MixedRunnerImagesError();
+    switch (chatPlacementConflict(repositories, input.lines)) {
+      case 'images':
+        throw new MixedRunnerImagesError();
+      case 'working-copies':
+        throw new MixedWorkingCopyStoresError();
+      case null:
+        break;
     }
 
     const opening = ChatMessage.sent({

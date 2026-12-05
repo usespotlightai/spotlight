@@ -16,6 +16,8 @@ const MAX_PROMPT_TITLE_CHARS = 300;
 
 const MAX_PROMPT_DESCRIPTION_CHARS = 4_000;
 
+const MAX_PROMPT_NOTE_CHARS = 12_000;
+
 const MAX_PROMPT_ROUND_ASKS = 6;
 
 const REFERENCE = 'reference:';
@@ -219,7 +221,7 @@ export class JudgeEvidence {
       return {
         source: accepted.source,
         handover: {
-          note: clipped(accepted.handover.note, MAX_PROMPT_DESCRIPTION_CHARS),
+          note: clipped(accepted.handover.note, MAX_PROMPT_NOTE_CHARS),
           to: accepted.handover.to,
         },
       };

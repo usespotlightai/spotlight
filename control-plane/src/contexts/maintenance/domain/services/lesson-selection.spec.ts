@@ -111,6 +111,46 @@ describe('the lessons a brief reads', () => {
   });
 });
 
+describe('the lessons a brief reads across lines (DOP-45)', () => {
+  const confident = [
+    evidenceOf({ source: 'before-after', ref: 'pr', finding: 'helped' }),
+  ];
+
+  it('reads a team lesson learned on another line, and a narrower one it echoes through it', () => {
+    const team = aLesson({
+      id: 'team',
+      place: {
+        scope: 'team',
+        lineId: LineId.of('line_2'),
+        stationId: StationId.of('station_ship'),
+      },
+      evidence: confident,
+    });
+    const echoed = aLesson({
+      id: 'echoed',
+      place: { scope: 'line', cue: `${PLACE.cue} out of the shell` },
+      evidence: confident,
+    });
+
+    expect(idsOf(FOCUS, team)).toEqual(['team']);
+    expect(idsOf(FOCUS, team, echoed)).toEqual(['team']);
+    expect(
+      idsOf(FOCUS, team, aLesson({ id: 'other', place: { scope: 'line' } })),
+    ).toEqual(['other', 'team']);
+
+    // Two lines that widened at once read as one, the stronger.
+    const canaried = aLesson({
+      id: 'canaried',
+      place: { scope: 'team', cue: `${PLACE.cue} again` },
+      evidence: [
+        evidenceOf({ source: 'canary', ref: 'canary_1', finding: 'helped' }),
+      ],
+    });
+
+    expect(idsOf(FOCUS, team, canaried)).toEqual(['canaried']);
+  });
+});
+
 describe('superseding lessons of one key', () => {
   it('points every lesson at the strongest on what proposers may see, and the strongest at none, so a gate result never chooses', () => {
     const screened = aLesson({ id: 'screened' });

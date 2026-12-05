@@ -11,6 +11,9 @@ import { CollabServer } from '@platform/collab/collab-server';
 import { ENV } from '@platform/config/config.constants';
 import { ConfigModule } from '@platform/config/config.module';
 import type { Env } from '@platform/config/env.schema';
+import { AsyncLocalEffectScope } from '@platform/effects/async-local-effect-scope';
+import { DrizzleEffects } from '@platform/effects/drizzle-effects';
+import { EffectRetentionWorker } from '@platform/effects/effect-retention.worker';
 import { SentryErrorReports } from '@platform/errors/sentry-error-reports';
 import { CauseCarrier } from '@platform/events/cause-carrier';
 import { EventDelivery } from '@platform/events/event-delivery';
@@ -76,8 +79,11 @@ import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 import {
   CLOCK,
   type ClockPort,
+  WALL_CLOCK,
 } from '@shared-kernel/application/ports/clock.port';
 import { DOMAIN_EVENT_DISPATCHER } from '@shared-kernel/application/ports/domain-event-dispatcher.port';
+import { EFFECT_SCOPE } from '@shared-kernel/application/ports/effect-scope.port';
+import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
 import { ERROR_REPORTS } from '@shared-kernel/application/ports/error-reports.port';
 import { ID_GENERATOR } from '@shared-kernel/application/ports/id-generator.port';
 import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
@@ -284,6 +290,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     },
     { provide: ID_GENERATOR, useClass: CryptoIdGenerator },
     { provide: CLOCK, useClass: SystemClock },
+    { provide: WALL_CLOCK, useClass: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },
@@ -291,6 +298,11 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     { provide: TOKEN_ISSUER, useClass: RandomTokenIssuer },
     { provide: IDEMPOTENT_CREATES, useClass: DrizzleIdempotentCreates },
     { provide: IDEMPOTENT_LOOKUPS, useExisting: IDEMPOTENT_CREATES },
+    DrizzleEffects,
+    { provide: EFFECTS, useExisting: DrizzleEffects },
+    EffectRetentionWorker,
+    AsyncLocalEffectScope,
+    { provide: EFFECT_SCOPE, useExisting: AsyncLocalEffectScope },
     {
       provide: WORKLOAD_TOKENS,
       inject: [LOGGER, OutboundGuard],
@@ -332,11 +344,14 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     EventDelivery,
     ID_GENERATOR,
     CLOCK,
+    WALL_CLOCK,
     EXPRESSION_ENGINE,
     RandomTokenIssuer,
     TOKEN_ISSUER,
     IDEMPOTENT_CREATES,
     IDEMPOTENT_LOOKUPS,
+    EFFECTS,
+    EFFECT_SCOPE,
     WORKLOAD_TOKENS,
   ],
 })

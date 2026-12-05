@@ -4,7 +4,7 @@ export class SandboxDrainedError extends DomainError {
   readonly kind = 'conflict' as const;
 
   constructor(key: string) {
-    super(`The sandbox of ${key} drained each time an editor tried to hold it`);
+    super(`The sandbox of ${key} drained each time a person tried to hold it`);
     this.name = 'SandboxDrainedError';
   }
 }

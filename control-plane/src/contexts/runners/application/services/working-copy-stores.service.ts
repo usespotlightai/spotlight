@@ -5,9 +5,14 @@ import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-p
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import type { SandboxRepository } from '@runners/domain/repositories/sandbox.repository';
+import type { WorkspaceRunnersRepository } from '@runners/domain/repositories/workspace-runners.repository';
+import { storesKeptBy } from '@runners/domain/services/stores-kept';
 import type { CredentialSource } from '@runners/domain/value-objects/credential-source.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
+import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export class WorkingCopyStores implements WorkingCopyStoresPort {
   constructor(
@@ -15,7 +20,25 @@ export class WorkingCopyStores implements WorkingCopyStoresPort {
     private readonly sandboxes: SandboxRepository,
     private readonly pools: RunnerPoolRepository,
     private readonly trusts: RunnerTrustRepository,
+    private readonly declared: WorkspaceRunnersRepository,
   ) {}
+
+  async ofWorkspace(workspaceId: WorkspaceId): Promise<WorkingCopyRequirement> {
+    const declared = await this.declared.ofWorkspace(workspaceId);
+
+    return declared?.defaultWorkingCopies ?? WorkingCopyRequirement.spotlight();
+  }
+
+  async keptIn(
+    workspaceId: WorkspaceId,
+  ): Promise<readonly WorkingCopyStoreName[]> {
+    const [pools, trusts] = await Promise.all([
+      this.pools.ownedIn(workspaceId),
+      this.trusts.inWorkspace(workspaceId),
+    ]);
+
+    return storesKeptBy([...pools, ...trusts]);
+  }
 
   async ofRunner(runnerId: RunnerId): Promise<WorkingCopyStoreContract | null> {
     const runner = await this.runners.find(runnerId);

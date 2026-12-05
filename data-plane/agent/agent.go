@@ -52,6 +52,8 @@ func run(args []string, in io.Reader, out io.Writer) error {
 		return remember(args[1:], in, out)
 	case "forget":
 		return forget(args[1:], in, out)
+	case "show":
+		return showCmd(args[1:], out)
 	case "hook":
 		return hook(args[1:], in, out)
 	case "candidate":
@@ -124,7 +126,9 @@ func handover(args []string, in io.Reader, out io.Writer) error {
 	}
 
 	switch {
-	case strings.EqualFold(handedTo, protocol.HandoverReview) && strings.TrimSpace(*suggest) != "":
+	case strings.EqualFold(handedTo, protocol.HandoverReview) && strings.EqualFold(strings.TrimSpace(*suggest), protocol.HandoverElsewhere):
+		fmt.Fprintln(out, "Put to a person, with the cause outside this repository. The task waits here until someone answers.")
+	case strings.EqualFold(handedTo, protocol.HandoverReview) && strings.EqualFold(strings.TrimSpace(*suggest), protocol.HandoverDone):
 		fmt.Fprintln(out, "Put to a person, with the choice to close the task. The task waits here until someone answers.")
 	case strings.EqualFold(handedTo, protocol.HandoverReview):
 		fmt.Fprintln(out, "Put to a person. The task waits here until someone answers.")

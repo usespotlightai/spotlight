@@ -3,6 +3,7 @@ import type { PassRule } from '@replays/domain/services/accepted-pass-rule';
 import {
   type CalibrationFigures,
   isEnoughToCalibrate,
+  readsEitherSide,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -70,13 +71,24 @@ export class StationCalibration {
         figures.succeeded,
         figures.pairedTasks,
         figures.discordantTasks,
+        figures.uncorrectedTasks,
+        figures.sentBackRuns,
+        figures.sentBackSucceeded,
+        figures.sentBackTasks,
+        ...figures.missedClaims.map((each) => each.failed),
       ].every(isCount) ||
       figures.succeeded > figures.runs ||
+      figures.uncorrectedTasks > figures.runs ||
+      figures.sentBackSucceeded > figures.sentBackRuns ||
+      figures.sentBackTasks > figures.sentBackRuns ||
+      figures.missedClaims.some(
+        (each) => each.failed > figures.runs - figures.succeeded,
+      ) ||
       figures.discordantTasks > figures.pairedTasks
     ) {
       throw new InconsistentStateError(
         'station calibration',
-        'counts more successes or discordant tasks than it measured',
+        'counts more successes, tasks, missed claims or discordant tasks than it measured',
       );
     }
 
@@ -132,8 +144,9 @@ export class StationCalibration {
     return new StationCalibration(this.state, true);
   }
 
-  // A newer replay replaces the reading, unless it paired too few tasks to
-  // say anything and the reading it would replace did not.
+  // A newer replay replaces the reading, unless it paired too few tasks, or
+  // read too few on either side, to say anything and the one it would
+  // replace did not.
   remeasured(
     measure: CalibrationMeasure,
     standard: CalibrationStandard,
@@ -143,8 +156,8 @@ export class StationCalibration {
         ? sameFigures(measure.figures, this.state.figures) &&
           samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
-          (!isEnoughToCalibrate(measure.figures, standard) &&
-            isEnoughToCalibrate(this.state.figures, standard))
+          (!readsAnything(measure.figures, standard) &&
+            readsAnything(this.state.figures, standard))
     ) {
       return this;
     }
@@ -158,6 +171,12 @@ export class StationCalibration {
     });
   }
 }
+
+const readsAnything = (
+  figures: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  isEnoughToCalibrate(figures, standard) && readsEitherSide(figures, standard);
 
 const fitsFigures = (rule: PassRule, figures: CalibrationFigures) =>
   [rule.matchedRuns, ...rule.claimsMet, rule.succeededAtThreshold ?? 0].every(
@@ -182,5 +201,15 @@ const samePassRule = (one: PassRule | null, other: PassRule | null) =>
 const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.runs === other.runs &&
   one.succeeded === other.succeeded &&
+  one.uncorrectedTasks === other.uncorrectedTasks &&
   one.pairedTasks === other.pairedTasks &&
-  one.discordantTasks === other.discordantTasks;
+  one.discordantTasks === other.discordantTasks &&
+  one.sentBackRuns === other.sentBackRuns &&
+  one.sentBackSucceeded === other.sentBackSucceeded &&
+  one.sentBackTasks === other.sentBackTasks &&
+  one.missedClaims.length === other.missedClaims.length &&
+  one.missedClaims.every(
+    (each, at) =>
+      each.claim === other.missedClaims[at]?.claim &&
+      each.failed === other.missedClaims[at]?.failed,
+  );

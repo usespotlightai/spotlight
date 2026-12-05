@@ -621,7 +621,10 @@ describe('a replay claimed by a runner', () => {
         ref: COMMIT,
       },
     ]);
-    expect(spec.resume).toEqual({ key: `replays/replay-${replayId}` });
+    expect(spec.resume).toEqual({
+      key: `replays/replay-${replayId}`,
+      restoreOnly: true,
+    });
     expect(spec.briefing).toContain(
       'Replay this, and say what you would change.',
     );
@@ -961,7 +964,12 @@ describe('an order under a run id Runs already knows', () => {
       workspaceId: team.workspaceId.value,
       harness: 'claude-code',
       priority: -1,
-      placement: { labelGroups: [], image: null },
+      placement: {
+        labelGroups: [],
+        image: null,
+        workingCopies: { kind: 'spotlight' },
+        storeFollows: null,
+      },
       spec: {
         command: { executable: 'claude-agent-acp', args: [] },
         briefing: 'Replay this.',

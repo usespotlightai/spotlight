@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -28,6 +29,105 @@ func TestSubmitAssistResultPostsTheResultWhole(t *testing.T) {
 
 	if received != `POST /api/runs/run_1/assist-result {"result":{"verdict":"pass","score":0.9}}` || string(answer) != `{"accepted":true}` {
 		t.Errorf("received %s, answered %s", received, answer)
+	}
+}
+
+func TestSubmitAssistResultSendsAgainWhileTheControlPlaneIsUnreachable(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		switch tries {
+		case 1:
+			http.Error(w, "Egress couldn't reach control-plane:3000.", http.StatusBadGateway)
+		case 2:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case 3:
+			w.WriteHeader(http.StatusGatewayTimeout)
+		default:
+			_, _ = w.Write([]byte(`{"accepted":true}`))
+		}
+	})
+
+	answer, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`))
+	if err != nil || string(answer) != `{"accepted":true}` || tries != 4 {
+		t.Errorf("answered %s, %v after %d tries", answer, err, tries)
+	}
+}
+
+func TestSubmitAssistResultGivesUpOnAnUnreachableControlPlaneAfterAFewTries(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		w.WriteHeader(http.StatusBadGateway)
+	})
+
+	_, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`))
+
+	var rejection *control.ResponseError
+	if !errors.As(err, &rejection) || rejection.Status != http.StatusBadGateway || tries != 6 {
+		t.Errorf("got %v after %d tries", err, tries)
+	}
+}
+
+func TestSubmitAssistResultSendsAgainWhenItCannotConnect(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		if tries == 1 {
+			conn, _, _ := http.NewResponseController(w).Hijack()
+			_ = conn.Close()
+			return
+		}
+		_, _ = w.Write([]byte(`{"accepted":true}`))
+	})
+
+	if _, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`)); err != nil || tries != 2 {
+		t.Errorf("got %v after %d tries", err, tries)
+	}
+}
+
+func TestSubmitAssistResultStopsSendingOnceItsContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		cancel()
+		w.WriteHeader(http.StatusBadGateway)
+	})
+
+	if _, err := client.SubmitAssistResult(ctx, "run_1", json.RawMessage(`{}`)); err == nil || tries != 1 {
+		t.Errorf("got %v after %d tries", err, tries)
+	}
+}
+
+func TestSubmitAssistResultSendsNoResultAgainWhenTheCertificateIsRefused(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { tries++ }))
+	t.Cleanup(server.Close)
+	client, err := control.New(server.URL, "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`)); err == nil || tries != 0 {
+		t.Errorf("got %v after %d tries", err, tries)
+	}
+}
+
+func TestSubmitAssistResultSendsNoRejectedResultAgain(t *testing.T) {
+	control.ResendAtOnce(t)
+	tries := 0
+	client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		tries++
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	})
+
+	if _, err := client.SubmitAssistResult(context.Background(), "run_1", json.RawMessage(`{}`)); err == nil || tries != 1 {
+		t.Errorf("got %v after %d tries", err, tries)
 	}
 }
 
@@ -63,7 +163,7 @@ func TestSubmitAssistResultSaysWhenSpotlightTakesNoFurtherResult(t *testing.T) {
 	if !errors.As(err, &rejection) {
 		t.Fatalf("got %v", err)
 	}
-	if message, ok := rejection.ClientErrorMessage(); !ok || message != "this run is no assist session, or Spotlight accepted its result already" {
+	if message, ok := rejection.ClientErrorMessage(); !ok || message != "this run is no assist session, or its session took another result already or failed" {
 		t.Errorf("rejected with %q, %v", message, ok)
 	}
 }

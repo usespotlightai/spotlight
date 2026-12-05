@@ -354,6 +354,32 @@ describe('TakeTurn', () => {
       expect(note?.suggestsClosing).toBe(true);
     });
 
+    it('records what the run suggested with the turn the task waits on, and nothing when a hook denied the handover (DOP-37)', async () => {
+      const suggesting = turnFacts({
+        handover: {
+          next: 'review',
+          note: 'Cause is the Implementation station prompt.',
+          suggest: 'elsewhere',
+          files: [],
+        },
+        session: 'session_1',
+      });
+      const turn = turning({ task: claimedByTheRun() });
+      const denied = turning({
+        task: claimedByTheRun(),
+        decision: { kind: 'denied', reason: 'The hook core/qa denied it.' },
+      });
+
+      await turn.take(suggesting);
+      await denied.take(suggesting);
+
+      expect(firstOf(turn.tasks)?.awaitedTurn?.suggestion).toEqual({
+        word: 'elsewhere',
+        note: 'Cause is the Implementation station prompt.',
+      });
+      expect(firstOf(denied.tasks)?.awaitedTurn?.suggestion).toBeNull();
+    });
+
     it('takes the files the run handed over only now, and attaches them to the note', async () => {
       const files = attaching();
       const turn = turning({ task: claimedByTheRun(), files });

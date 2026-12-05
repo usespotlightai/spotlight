@@ -1,7 +1,6 @@
 import { RunnerHeartbeats } from '@runners/application/services/runner-heartbeats.service';
 import {
   aRunner,
-  aTrust,
   STARTED_AT,
 } from '@runners/domain/aggregates/runner-pool.fake-spec';
 import type { Runner } from '@runners/domain/aggregates/runner.aggregate';
@@ -11,8 +10,6 @@ import { InstalledHarness } from '@runners/domain/value-objects/installed-harnes
 import { RunnerWork } from '@runners/domain/value-objects/runner-work.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
-import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const ID = RunnerId.of('pooled_1');
@@ -34,7 +31,7 @@ const setUp = (runner: Runner | null) => {
 };
 
 describe('RunnerHeartbeats', () => {
-  it('answers where the runner works, what it can run and what it may claim, and records the heartbeat', async () => {
+  it('answers where the runner works, what it can run and whether it may claim, and records the heartbeat', async () => {
     const { heartbeats, save } = setUp(
       aRunner({
         installed: [InstalledHarness.reported('claude-code', [], '2.1.0')],
@@ -47,29 +44,8 @@ describe('RunnerHeartbeats', () => {
     expect(heartbeat?.harnesses.map((each) => each.value)).toEqual([
       'claude-code',
     ]);
-    expect(heartbeat?.offer.values).toEqual(['linux']);
     expect(heartbeat?.claims).toBe('reserved');
     expect(save).toHaveBeenCalledOnce();
-  });
-
-  it('answers serving only the image the runner was started in', async () => {
-    const widgets = RunnerImage.of('ghcr.io/acme/widgets:1');
-    const { heartbeats } = setUp(
-      aRunner({ running: RunningImage.of(widgets, false) }),
-    );
-
-    const offer = (await heartbeats.heartbeat(ID, later(1)))?.offer;
-
-    expect(offer?.supports(widgets)).toBe(true);
-    expect(offer?.supports(null)).toBe(false);
-  });
-
-  it('answers to the labels of the trust it started through', async () => {
-    const { heartbeats } = setUp(aRunner({ through: aTrust() }));
-
-    expect((await heartbeats.heartbeat(ID, later(1)))?.offer.values).toEqual([
-      'vpc-internal',
-    ]);
   });
 
   it('keeps harnesses reported while it was reading, rather than writing over them', async () => {

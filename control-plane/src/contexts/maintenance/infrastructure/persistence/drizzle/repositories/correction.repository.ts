@@ -31,11 +31,13 @@ import {
   and,
   asc,
   count,
+  countDistinct,
   eq,
   gt,
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   ne,
   or,
@@ -146,6 +148,15 @@ const columnsOf = (each: Correction) => {
   };
 };
 
+const faultingAtStation = (stationId: string, from: Date, to: Date) =>
+  and(
+    eq(correction.stationId, stationId),
+    gte(correction.at, from),
+    lt(correction.at, to),
+    // As Correction.faultsItsRun: a message counts once it names a pattern.
+    or(ne(correction.source, 'message'), eq(correction.verdict, 'pattern')),
+  );
+
 @Injectable()
 export class DrizzleCorrectionRepository implements CorrectionRepository {
   constructor(private readonly context: DrizzleContext) {}
@@ -234,20 +245,47 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     const rows = await this.context.db
       .select({ corrections: count() })
       .from(correction)
+      .where(faultingAtStation(stationId, from, to));
+
+    return firstOf(rows)?.corrections ?? 0;
+  }
+
+  async correctedRunsAtStation(
+    stationId: string,
+    from: Date,
+    to: Date,
+  ): Promise<number> {
+    const rows = await this.context.db
+      .select({ runs: countDistinct(correction.runId) })
+      .from(correction)
+      .where(faultingAtStation(stationId, from, to));
+
+    return firstOf(rows)?.runs ?? 0;
+  }
+
+  async runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .selectDistinct({ runId: correction.runId })
+      .from(correction)
       .where(
         and(
-          eq(correction.stationId, stationId),
-          gte(correction.at, from),
-          lt(correction.at, to),
-          // As Correction.faultsItsRun: a message counts once it names a pattern.
+          inArray(
+            correction.runId,
+            runIds.map((each) => each.value),
+          ),
           or(
             ne(correction.source, 'message'),
+            isNull(correction.verdict),
             eq(correction.verdict, 'pattern'),
           ),
         ),
       );
 
-    return firstOf(rows)?.corrections ?? 0;
+    return rows.map((row) => RunId.of(row.runId));
   }
 
   async ofLine(lineId: LineId): Promise<Correction[]> {

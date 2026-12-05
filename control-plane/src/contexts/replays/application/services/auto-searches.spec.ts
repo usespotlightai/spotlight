@@ -23,10 +23,12 @@ import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import {
+  aReplay,
   aSearch,
   aSet,
   BY,
   candidateOf,
+  concludedAll,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
@@ -56,6 +58,8 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const DAY = 24 * 60 * 60 * 1000;
+
+const HOUR = 60 * 60 * 1000;
 
 const CHECKED = CandidateScoring.of({
   checksChanges: true,
@@ -217,6 +221,18 @@ describe('AutoSearches', () => {
     ).toEqual(search.split.searched.map((each) => each.taskId.value).sort());
   });
 
+  it('seeds a new live config without its own live runs where the standard only warns (DOP-43)', async () => {
+    memory.liveRunsOfConfig = {
+      onConfig: 0,
+      onOtherConfigs: 30,
+      latestCosts: [],
+    };
+
+    await auto().processDue();
+
+    expect(searches().map((each) => each.calibrates)).toEqual([true]);
+  });
+
   it('calibrates a new set with the seed of its first search, and not again while the set and the live config stay, each seed three repeats a run', async () => {
     await auto().processDue();
 
@@ -259,6 +275,7 @@ describe('AutoSearches', () => {
             runs: 20,
             succeeded,
             pairedTasks: 10,
+            uncorrectedTasks: 10,
             discordantTasks: 1,
           }),
           at: NOW,
@@ -307,7 +324,30 @@ describe('AutoSearches', () => {
       expect(searches()).toHaveLength(1);
     });
 
-    it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
+    // The live config's calibration replay of a set of this many tasks, which read too few tasks twice.
+    const readTooFewOn = async (tasks: number) => {
+      policy = policyOf({ ceiling: 40, monthlyCeiling: 100 });
+
+      const live = candidateOf(
+        'live',
+        'candidate_live',
+        null,
+        null,
+        LIVE_FINGERPRINT,
+      );
+
+      await memory.candidateRepository.add(live);
+      await memory.replayRepository.add(
+        concludedAll(
+          aReplay({
+            id: 'replay_capped',
+            count: tasks,
+            candidate: live,
+            calibration: true,
+            repeats: 2,
+          }),
+        ),
+      );
       await memory.calibrationRepository.add(
         StationCalibration.measured({
           station: STATION,
@@ -319,16 +359,100 @@ describe('AutoSearches', () => {
             runs: 12,
             succeeded: 12,
             pairedTasks: 6,
+            uncorrectedTasks: 6,
             discordantTasks: 0,
           }),
           at: NOW,
         }),
       );
+    };
+
+    it('skips, once a replay scored too few tasks twice, instead of seeding again', async () => {
+      await readTooFewOn(10);
 
       await auto().processDue();
 
       expect(searches()).toEqual([]);
       expect(schedule().lastSkip?.reason).toBe('replay-uncalibrated');
+    });
+
+    it('measures again with its seed once the set grew past the one that read too few tasks, with no person asking', async () => {
+      await readTooFewOn(8);
+      // Its replay priced the live config at 1 USD a run.
+      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
+
+      await auto().processDue();
+
+      expect(searches().map((each) => each.calibrates)).toEqual([true]);
+    });
+
+    it('skips a station never measured whose seed share cannot replay the fewest tasks twice at what the live config last cost a run, instead of seeding', async () => {
+      const pricedAt = async (perRun: number) => {
+        const live = candidateOf(
+          'live',
+          'candidate_live',
+          null,
+          null,
+          LIVE_FINGERPRINT,
+        );
+
+        memory.replays.clear();
+        await memory.candidateRepository.add(live);
+        await memory.replayRepository.add(
+          replayedAs(
+            Replay.start({
+              id: ReplayId.of('replay_priced'),
+              set: aSet(10).snapshot,
+              candidate: live.asReplayed,
+              baseline: true,
+              ceiling: Money.ceiling(100, 'USD'),
+              at: NOW,
+              by: BY,
+            }),
+            () => 'completed',
+            perRun,
+          ),
+        );
+      };
+
+      await pricedAt(2.08);
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
+
+      await pricedAt(0.1);
+      now = new Date(NOW.getTime() + 8 * DAY);
+      await auto().processDue();
+
+      expect(searches()).toHaveLength(1);
+      expect(searches()[0].calibrates).toBe(true);
+    });
+
+    it('waits an hour, without seeding, while a live config that replaced another has too few live runs of its own to price its calibration (DOP-43)', async () => {
+      memory.liveRunsOfConfig = {
+        onConfig: 0,
+        onOtherConfigs: 30,
+        latestCosts: [],
+      };
+
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('awaiting-live-runs');
+      expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
+
+      // Its own live runs cost about 2.08 USD, where the replaced config's cost about 0.14.
+      memory.liveRunsOfConfig = {
+        onConfig: 3,
+        onOtherConfigs: 30,
+        latestCosts: [2.08, 2.08, 2.08].map((each) => Money.of(each, 'USD')),
+      };
+      now = new Date(NOW.getTime() + 2 * HOUR);
+      await auto().processDue();
+
+      expect(searches()).toEqual([]);
+      expect(schedule().lastSkip?.reason).toBe('ceiling-too-low');
     });
 
     it('waits while another replay of the live config measures it', async () => {

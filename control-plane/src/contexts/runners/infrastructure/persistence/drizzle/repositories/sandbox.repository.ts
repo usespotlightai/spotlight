@@ -34,6 +34,7 @@ const warmRecordOf = (warm: WarmPart | null): SandboxWarmRecord | null =>
         lineId: warm.lineId.value,
         labelGroups: warm.placement.labelGroups,
         image: warm.image?.value ?? null,
+        workingCopies: warm.placement.workingCopies.toParts(),
         checkouts: warm.checkouts.map((each) => ({
           path: each.path,
           setup: each.setup,
@@ -53,6 +54,12 @@ const columnsOf = (saved: Sandbox) => ({
   leases: saved.leases.map((each): SandboxLeaseRecord => ({
     kind: each.holder.kind,
     holder: each.holder.id,
+    ...(each.holder.forwarded === null
+      ? {}
+      : {
+          person: each.holder.forwarded.person,
+          port: each.holder.forwarded.port,
+        }),
     renewedAt: each.renewedAt.toISOString(),
     ...(each.attempt === null ? {} : { attempt: each.attempt }),
   })),

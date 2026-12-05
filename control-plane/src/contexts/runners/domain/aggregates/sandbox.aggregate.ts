@@ -318,6 +318,10 @@ export class Sandbox extends EventRecorder {
     return stage.kind === 'open' && stage.retiring;
   }
 
+  get keepsServers(): boolean {
+    return this.isOpen && !this.isRetiring;
+  }
+
   get isWarm(): boolean {
     return this.warm !== null && this.isOpen;
   }
@@ -352,13 +356,27 @@ export class Sandbox extends EventRecorder {
     );
   }
 
-  holdsEditor(holder: LeaseHolder): boolean {
-    return holder.isEditor && this.isHeldBy(holder);
+  holdsAttached(holder: LeaseHolder): boolean {
+    return holder.isAttached && this.isHeldBy(holder);
+  }
+
+  liveForwardOf(person: string, port: number, now: Date): LeaseHolder | null {
+    return (
+      this.state.leases.find(
+        (each) => each.holder.forwards(person, port) && !each.expiredAt(now),
+      )?.holder ?? null
+    );
   }
 
   holdsAnEditorAt(now: Date): boolean {
     return this.state.leases.some(
       (each) => each.isForEditor && !each.expiredAt(now),
+    );
+  }
+
+  isAttachedAt(now: Date): boolean {
+    return this.state.leases.some(
+      (each) => each.isAttached && !each.expiredAt(now),
     );
   }
 
@@ -422,7 +440,7 @@ export class Sandbox extends EventRecorder {
     return (
       this.state.key !== null &&
       this.takesRunOn(host, now) &&
-      !this.holdsAnEditorAt(now)
+      !this.isAttachedAt(now)
     );
   }
 
@@ -636,11 +654,11 @@ export class Sandbox extends EventRecorder {
     );
   }
 
-  holdEditor(holder: LeaseHolder, at: Date): Sandbox {
-    if (!holder.isEditor) {
+  holdAttached(holder: LeaseHolder, at: Date): Sandbox {
+    if (!holder.isAttached) {
       throw new InconsistentStateError(
         'sandbox',
-        `cannot give an editor lease to a ${holder.kind}`,
+        `cannot give an attached lease to a ${holder.kind}`,
       );
     }
 
@@ -658,8 +676,26 @@ export class Sandbox extends EventRecorder {
     });
   }
 
-  releaseEditor(holder: LeaseHolder, at: Date): Sandbox {
-    if (!this.holdsEditor(holder)) {
+  renewAttached(holder: LeaseHolder, at: Date): Sandbox {
+    const live = this.state.leases.some(
+      (each) => each.isHeldBy(holder) && each.isAttached && !each.expiredAt(at),
+    );
+
+    const { stage } = this.state;
+
+    if (!live || stage.kind !== 'open' || stage.warm !== null) {
+      return this;
+    }
+
+    return this.with({
+      leases: this.state.leases.map((each) =>
+        each.isHeldBy(holder) ? SandboxLease.of(holder, at) : each,
+      ),
+    });
+  }
+
+  releaseAttached(holder: LeaseHolder, at: Date): Sandbox {
+    if (!this.holdsAttached(holder)) {
       return this;
     }
 
@@ -795,7 +831,7 @@ export class Sandbox extends EventRecorder {
     }
 
     const limit =
-      this.state.leases.length === 0 ? policy.graceMs : policy.editorLimitMs;
+      this.state.leases.length === 0 ? policy.graceMs : policy.attachedLimitMs;
 
     return now.getTime() - idleSince.getTime() >= limit;
   }
@@ -858,7 +894,7 @@ export class Sandbox extends EventRecorder {
 
   private retiredWhenFree(at: Date): Sandbox {
     const free = !this.state.leases.some(
-      (each) => (each.isForRun || each.isForEditor) && !each.expiredAt(at),
+      (each) => (each.isForRun || each.isAttached) && !each.expiredAt(at),
     );
 
     if (!this.isRetiring || !free) {

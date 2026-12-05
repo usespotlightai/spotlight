@@ -12,11 +12,11 @@ const docs = "agent-commands"
 var handoverHelp = help.Command{
 	Path:    "handover",
 	Summary: "Pass the task to the next station, put it to a person, or close it.",
-	Usage:   []string{"spotlight handover --next <station | review | done> [--note <text>] [--suggest done] [--attach <file>]..."},
+	Usage:   []string{"spotlight handover --next <station | review | done> [--note <text>] [--suggest done | elsewhere] [--attach <file>]..."},
 	Flags: []help.Flag{
 		{Name: "next", Value: "<where>", Usage: "Where the task goes. The briefing lists the choices. Required."},
 		{Name: "note", Value: "<text>", Usage: "What the next station or person must know. Use - to read standard input."},
-		{Name: "suggest", Value: "done", Usage: "With --next review: give the person a button to close the task."},
+		{Name: "suggest", Value: "done | elsewhere", Usage: "With --next review: done gives the person a button to close the task. On a maintenance task, elsewhere says the cause is outside this repository."},
 		{Name: "attach", Value: "<file>", Usage: "A file to attach to the note, such as a screenshot. Repeat for more than one, up to 10, each up to 25 MB."},
 	},
 	Examples: []help.Example{
@@ -24,6 +24,7 @@ var handoverHelp = help.Command{
 		{Comment: "Ask a person, with a long note", Command: "spotlight handover --next review < question.md"},
 		{Comment: "Close the task at this station", Command: "spotlight handover --next done"},
 		{Comment: "Ask a person, and suggest closing the task", Command: `spotlight handover --next review --suggest done --note "The retry already exists in webhook-client.ts."`},
+		{Comment: "On a maintenance task, ask a person, with the cause outside the repository", Command: `spotlight handover --next review --suggest elsewhere --note "The Code Review prompt tells agents to use gh, which has no credentials."`},
 		{Comment: "Ask a person, with screenshots", Command: `spotlight handover --next review --note "Added the theme selector." --attach light.png --attach dark.png`},
 	},
 	Notes: []string{"The run continues until your turn ends. A second handover replaces the first."},
@@ -288,8 +289,24 @@ var toolsCallHelp = help.Command{
 	Docs: docs + "#spotlight-tools-call",
 }
 
+var showHelp = help.Command{
+	Path:    "show",
+	Summary: "Show a server you started on the task, so that a person can open it.",
+	Usage:   []string{"spotlight show <port> [label]"},
+	Notes: []string{
+		"Start the server first and leave it running. It stays up after your turn ends.",
+		"Servers that still listen when your turn ends show on the task without this command. Use it to give a server a label, or to show it while you still work.",
+		"A person can start a server again from the task when it stops. Spotlight runs the same command in the same folder, without the run's secrets.",
+	},
+	Examples: []help.Example{
+		{Command: `spotlight show 5173 "Web app"`},
+		{Command: "spotlight show 8000"},
+	},
+	Docs: docs + "#spotlight-show",
+}
+
 var Commands = []help.Command{
-	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, hookHelp,
+	handoverHelp, replyHelp, traceHelp, historyHelp, recallHelp, rememberHelp, forgetHelp, showHelp, hookHelp,
 	candidateHelp, causeHelp, decideHelp, submitHelp, toolsHelp, toolsSearchHelp, toolsDescribeHelp, toolsCallHelp,
 	maintenanceHelp, maintenanceCheckHelp,
 }

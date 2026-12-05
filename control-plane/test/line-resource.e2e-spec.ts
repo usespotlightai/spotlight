@@ -46,6 +46,7 @@ interface LineAnswer {
   readonly address: string;
   readonly definition: Fields & { readonly stations: readonly Fields[] };
   readonly errors: readonly unknown[];
+  readonly warnings: readonly unknown[];
 }
 
 interface Listed {
@@ -478,6 +479,27 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(readBack.body.definition.warmSandboxes).toBe(3);
     expect(changed.body.definition.warmSandboxes).toBe(5);
     expect(cleared.body.definition.warmSandboxes).toBe(0);
+  });
+
+  it('warns of a store that no runner pool or trust in the workspace keeps, and not of a line that names none', async () => {
+    const named = await create({
+      ...DELIVERY,
+      workingCopies: { store: 'pando-eu' },
+    });
+    const readBack = await read(named.body.id);
+    const plain = await create({ ...DELIVERY, key: 'plain', role: undefined });
+
+    expect(named.status).toBe(201);
+    expect(readBack.body.definition.workingCopies).toEqual({
+      store: 'pando-eu',
+    });
+    expect(readBack.body.warnings).toEqual([
+      expect.objectContaining({
+        path: 'workingCopies.store',
+        severity: 'warning',
+      }),
+    ]);
+    expect(plain.body.warnings).toEqual([]);
   });
 
   it('rejects warm sandboxes outside 0 to 5 at its field', async () => {

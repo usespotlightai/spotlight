@@ -4,6 +4,7 @@ import type {
   RunPolicyContract,
   RunRequesterContract,
   RunWorkingCopyContract,
+  StoreSourceContract,
 } from '@runs/application/contracts/run-order.contract';
 import type { RunSpecShape } from '@runs/application/contracts/run-spec.contract';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -35,6 +36,7 @@ export const runOrderOf = (parts: {
   readonly harness: HarnessId;
   readonly priority: RunPriority;
   readonly placement: RunnerPlacement;
+  readonly storeFollows: StoreSourceContract | null;
   readonly spec: RunSpecShape;
   readonly requester: RunRequesterContract;
   readonly policy: RunPolicyContract;
@@ -51,6 +53,8 @@ export const runOrderOf = (parts: {
   placement: {
     labelGroups: parts.placement.labelGroups,
     image: parts.placement.image?.value ?? null,
+    workingCopies: parts.placement.workingCopies.toParts(),
+    storeFollows: parts.storeFollows,
   },
   spec: parts.spec,
   requester: parts.requester,

@@ -72,6 +72,10 @@ import {
   type FixChecksPort,
 } from '@maintenance/application/ports/fix-checks.port';
 import {
+  GROUPING_NOTICES,
+  type GroupingNoticesPort,
+} from '@maintenance/application/ports/grouping-notices.port';
+import {
   HAND_OFFS,
   type HandOffsPort,
 } from '@maintenance/application/ports/hand-offs.port';
@@ -204,8 +208,10 @@ import {
 import { DIGEST_SHAPE } from '@maintenance/domain/value-objects/digest-shape';
 import { MaintenanceCanaryPatterns } from '@maintenance/infrastructure/acl/canary-patterns.adapter';
 import { ConfigApplies } from '@maintenance/infrastructure/acl/config-applies.adapter';
+import { CorrectedRuns } from '@maintenance/infrastructure/acl/corrected-runs.adapter';
 import { FixChanges } from '@maintenance/infrastructure/acl/fix-changes.adapter';
 import { FixChecks } from '@maintenance/infrastructure/acl/fix-checks.adapter';
+import { GroupingNotices } from '@maintenance/infrastructure/acl/grouping-notices.adapter';
 import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
@@ -259,6 +265,7 @@ import { PayloadTypes } from '@platform/events/payload-types';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
+import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import {
@@ -371,6 +378,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     useFactory: (notices: NoticesPort) => new PatternNotices(notices),
   },
   {
+    provide: GROUPING_NOTICES,
+    inject: [NOTICES],
+    useFactory: (notices: NoticesPort) => new GroupingNotices(notices),
+  },
+  {
     provide: ROUTES,
     inject: [STATION_SEARCH_REQUESTS, PROPOSED_MEMORIES, RETIREMENT_PROPOSALS],
     useFactory: (
@@ -446,6 +458,12 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [PatternSignals, LOGGER],
     useFactory: (signals: PatternSignals, logger: LoggerPort) =>
       new PatternSignalRuns(signals, logger),
+  },
+  {
+    provide: CORRECTED_RUNS,
+    inject: [CORRECTIONS],
+    useFactory: (corrections: CorrectionRepository) =>
+      new CorrectedRuns(corrections),
   },
   {
     provide: CANARY_PATTERNS,
@@ -676,6 +694,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       CORRECTION_GROUPER,
       LINES,
       WORK,
+      GROUPING_NOTICES,
       ID_GENERATOR,
       CLOCK,
       LOGGER,
@@ -691,6 +710,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       grouper: CorrectionGrouperPort,
       lines: LinesPort,
       work: WorkPort,
+      notices: GroupingNoticesPort,
       ids: IdGeneratorPort,
       clock: ClockPort,
       logger: LoggerPort,
@@ -706,6 +726,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         grouper,
         lines,
         work,
+        notices,
         ids,
         clock,
         logger,
@@ -1024,7 +1045,9 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
     TeamPatterns,
     PATTERNS,
+    WORK,
     CLOCK,
+    TRANSACTION,
   ]),
   ...bindCommandHandler(FixPatternInConfigCommand, FixPatternInConfigHandler, [
     TeamPatterns,
@@ -1054,6 +1077,8 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(ReadGroupingSpendQuery, ReadGroupingSpendHandler, [
     MaintenanceAccess,
     GROUPING_SPENDS,
+    TASK_GROUPINGS,
+    LINES,
     CLOCK,
   ]),
   ...bindQueryHandler(ListLessonsQuery, ListLessonsHandler, [

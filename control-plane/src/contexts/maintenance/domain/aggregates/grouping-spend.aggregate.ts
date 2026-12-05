@@ -3,9 +3,16 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-export const MONTHLY_GROUPING_CAP_USD = 5;
+// A team's monthly cap grows with its lines, as each line brings its own corrections to group.
+export const GROUPING_CAP_PER_LINE_USD = 5;
 
-export const ESTIMATED_SESSION_USD = MONTHLY_GROUPING_CAP_USD / 20;
+export const ESTIMATED_SESSION_USD = GROUPING_CAP_PER_LINE_USD / 20;
+
+export const groupingCapOf = (lines: number): number =>
+  GROUPING_CAP_PER_LINE_USD * Math.max(1, lines);
+
+// A task held only by sessions reserved but not yet priced looks again soon, not next month.
+const RESERVED_HOLD_MS = 10 * 60 * 1000;
 
 const CAP_CURRENCY = 'USD';
 
@@ -125,20 +132,31 @@ export class GroupingSpend {
     return this.s.reserved.length * ESTIMATED_SESSION_USD;
   }
 
-  get allows(): boolean {
-    return this.s.spentUsd + this.reservedUsd < MONTHLY_GROUPING_CAP_USD;
+  allows(capUsd: number): boolean {
+    return this.s.spentUsd + this.reservedUsd < capUsd;
+  }
+
+  spent(capUsd: number): boolean {
+    return this.s.spentUsd >= capUsd;
+  }
+
+  // When a task this spend refused may try again: next month once the cap is spent, else once reserved sessions may have settled.
+  heldUntil(capUsd: number, now: Date): Date {
+    return this.spent(capUsd)
+      ? nextMonthStart(now)
+      : new Date(now.getTime() + RESERVED_HOLD_MS);
   }
 
   holds(session: string): boolean {
     return this.s.reserved.includes(session);
   }
 
-  reserve(session: string): GroupingSpend {
+  reserve(session: string, capUsd: number): GroupingSpend {
     if (this.holds(session)) {
       return this;
     }
 
-    if (!this.allows) {
+    if (!this.allows(capUsd)) {
       throw new InvalidGroupingSpendError(
         'reserves a session only while spent and reserved stay under the monthly cap',
       );

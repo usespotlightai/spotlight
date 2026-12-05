@@ -11,10 +11,20 @@ const READY = {
 
 const OFF_LIVE = {
   kind: 'replay-off-live',
+  shortfalls: ['success', 'discordance'],
   success: 0.21,
   discordance: 0.36,
   runs: 24,
   pairedTasks: 11,
+  succeeded: 5,
+  sentBackRuns: 0,
+  sentBackSucceeded: 0,
+  uncorrectedTasks: 12,
+  sentBackTasks: 0,
+  sidesRead: ['accepted'],
+  missedClaims: [],
+  maxSentBackSuccess: 0.3,
+  minSideTasks: 5,
   minSuccess: 0.7,
   maxDiscordance: 0.2,
 } as const;
@@ -52,6 +62,10 @@ describe('why a station cannot be searched (DOP-1)', () => {
       pairedTasks: 0,
       minTasks: 10,
       tasks: 6,
+      uncorrectedTasks: 6,
+      sentBackTasks: 0,
+      minSideTasks: 5,
+      measured: false,
     } as const;
 
     expect(

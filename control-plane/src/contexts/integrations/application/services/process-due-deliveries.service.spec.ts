@@ -65,6 +65,7 @@ const working = (
 
   const deliveries = {
     add: vi.fn(async () => true),
+    receivedAmong: vi.fn(async () => new Set<string>()),
     claimCandidates: vi.fn(async (_now: Date, _max: number) => [...pending]),
     current: vi.fn(
       async (delivery: InboundDelivery) =>

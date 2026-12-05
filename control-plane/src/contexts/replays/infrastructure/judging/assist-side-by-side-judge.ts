@@ -46,7 +46,7 @@ export const PAIR_RESULT = new JsonSchema(
       .array(
         z.object({
           text: z.string(),
-          hunks: z.array(z.string()),
+          hunks: z.array(z.string()).default([]),
           steps: z.array(z.string()).optional(),
         }),
       )

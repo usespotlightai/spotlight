@@ -5,6 +5,8 @@ import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo
 import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { RunningImage } from '@shared-kernel/domain/value-objects/running-image.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -56,11 +58,16 @@ const matchesInSql = async (
   labelGroups: readonly (readonly string[])[],
   image: string | null,
   offer: RunnerOffer,
+  workingCopies: WorkingCopyRequirement = WorkingCopyRequirement.any(),
 ): Promise<boolean> => {
   const answered = await db.execute<{ matches: boolean | null }>(
     sql`SELECT ${placementMatches(
-      sql`${JSON.stringify(labelGroups)}::jsonb`,
-      sql`${image}::text`,
+      {
+        labelGroups: sql`${JSON.stringify(labelGroups)}::jsonb`,
+        image: sql`${image}::text`,
+        workingCopies: sql`${workingCopies.kind}::working_copy_requirement`,
+        workingCopyStore: sql`${workingCopies.store?.value ?? null}::text`,
+      },
       offer,
     )} AS matches`,
   );
@@ -101,6 +108,41 @@ describe('placement said in SQL', () => {
               placement.matches(offer)
             ) {
               disagreements.push(described(labelGroups, image, offer));
+            }
+          }
+        }
+      }
+    }
+
+    expect(disagreements).toEqual([]);
+  });
+
+  it('matches exactly the runners RunnerPlacement matches for the working copies work needs', async () => {
+    const pandoEu = WorkingCopyStoreName.of('pando-eu');
+    const pandoUs = WorkingCopyStoreName.of('pando-us');
+    const requirements = [
+      WorkingCopyRequirement.any(),
+      WorkingCopyRequirement.spotlight(),
+      WorkingCopyRequirement.in(pandoEu),
+    ];
+    const disagreements: string[] = [];
+
+    for (const workingCopies of requirements) {
+      for (const labelGroups of [[], [['gpu']]]) {
+        const placement =
+          RunnerPlacement.ofLabelGroups(labelGroups).keeping(workingCopies);
+
+        for (const labels of [[], ['gpu']]) {
+          for (const keeps of [null, pandoEu, pandoUs]) {
+            const offer = RunnerOffer.of(labels).keeping(keeps);
+
+            if (
+              (await matchesInSql(labelGroups, null, offer, workingCopies)) !==
+              placement.matches(offer)
+            ) {
+              disagreements.push(
+                `${workingCopies.describe()} ${described(labelGroups, null, offer)} keeping ${keeps?.value ?? 'nothing'}`,
+              );
             }
           }
         }

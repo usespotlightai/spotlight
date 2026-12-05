@@ -146,6 +146,7 @@ const lines: LinesPort = {
   line: async (lineId) =>
     maintained?.id.equals(lineId) === true ? maintained : null,
   all: async () => (maintained ? [maintained] : []),
+  countOfTeam: async () => 1,
 };
 
 let app: INestApplication;
@@ -412,7 +413,11 @@ beforeAll(async () => {
     position: 1,
     kind: 'work',
   });
-  const station = { id: StationId.of(stationId), name: 'Implementation' };
+  const station = {
+    id: StationId.of(stationId),
+    name: 'Implementation',
+    prompt: null,
+  };
   maintained = {
     id: team.line.id,
     workspaceId: team.workspaceId,

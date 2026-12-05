@@ -5,6 +5,10 @@ import { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-judged.
 import { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import {
+  PatternSearchedAgain,
+  type SearchAgain,
+} from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import {
@@ -18,9 +22,10 @@ import {
   type PatternState,
   type PatternSurfacing,
 } from '@maintenance/domain/lifecycles/pattern.lifecycle';
-import type {
-  ChangeVerdict,
-  Recurrences,
+import {
+  CHANGE_VERDICT_WINDOW_MS,
+  type ChangeVerdict,
+  type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
   CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
@@ -31,11 +36,13 @@ import {
   type FixProof,
   sameFixProof,
 } from '@maintenance/domain/services/fix-proof';
+import { namesStationConfig } from '@maintenance/domain/services/hand-back';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import {
   usagePatternTypeOf,
   usagePatternTypesOf,
 } from '@maintenance/domain/services/usage-pattern-type';
+import type { ConfigCause } from '@maintenance/domain/value-objects/config-cause';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
 import type { PatternConcern } from '@maintenance/domain/value-objects/pattern-concern';
@@ -92,6 +99,8 @@ export const RESOLVED_AFTER_MS = 30 * DAY_MS;
 
 export const DISMISSED_FOR_MS = 90 * DAY_MS;
 
+export const MAX_DISMISSAL_REASON = 500;
+
 export const WITHDRAWN_UNSEEN_MS = 30 * DAY_MS;
 
 export const SEARCH_CLAIM_MS = 10 * 60 * 1_000;
@@ -119,6 +128,8 @@ export interface PatternDismissal {
   readonly by: UserId | null;
   readonly at: Date;
   readonly until: Date;
+  /** Why the person dismissed it, when they said. */
+  readonly reason: string | null;
 }
 
 // The last station search the pattern went to ended without a config change: when, and why. Kept while the pattern waits for the team.
@@ -126,10 +137,16 @@ export interface PatternDismissal {
 // Retry: the search stopped without a verdict on the pattern, such as a person's stop, so Spotlight asks again after a while.
 export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
 
+// What a search compared on when it ended with a verdict: the pattern's signal code, or the station's success. Null where Spotlight did not keep it, as for a change a person closed.
+export const ON_STATION_SUCCESS = 'success';
+
 export interface PatternSearchEnd {
   readonly at: Date;
   readonly reason: string;
   readonly waitsFor: SearchEndWaitsFor;
+  readonly comparedOn: string | null;
+  // The tasks a usage pattern was found on when the search ended.
+  readonly seenTasks: number | null;
 }
 
 // Spotlight asked for a station search for the pattern by itself, and the station refused it: when, and why. Kept while the pattern waits for the team.
@@ -184,6 +201,12 @@ export interface PatternSearchFix {
   readonly verdict: ChangeVerdict | null;
   // A usage pattern's recurrences in the window before the merge, kept as read on the most runs: run digests are purged after 30 days.
   readonly before?: Recurrences;
+}
+
+export interface PatternVerdictDue {
+  readonly fix: PatternSearchFix;
+  readonly by: Date;
+  readonly vouchedBy: PatternCanaryVerdict['from'] | null;
 }
 
 // The config pull request of its search waits for the station's file in the repository: Spotlight keeps the pick and tries again. Kept only while the pattern waits for that change to merge.
@@ -426,6 +449,10 @@ const awaitsChangeIn = (stage: PatternStage): boolean =>
   stage.kind === 'fixing' &&
   stage.route.kind === 'search' &&
   stage.fixingSince === null;
+
+// A cause the agent of its task found stays with the pattern: the runs never show it.
+const handBackCauseOf = (finding: UsageFinding): ConfigCause | null =>
+  finding.configCause?.kind === 'hand-back' ? finding.configCause : null;
 
 const ensureMeetsItsRule = (finding: UsageFinding): void => {
   const { evidence } = USAGE_DETECTOR_RULES[finding.detector];
@@ -867,6 +894,29 @@ export class Pattern extends EventRecorder {
     return this.s.searchFix;
   }
 
+  get verdictDue(): PatternVerdictDue | null {
+    const fix = this.s.searchFix;
+
+    if (
+      fix === null ||
+      fix.verdict !== null ||
+      (this.state !== 'fixing' && this.state !== 'resolved')
+    ) {
+      return null;
+    }
+
+    const vouched = this.s.canaryVerdict;
+
+    return {
+      fix,
+      by: new Date(fix.mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS),
+      vouchedBy:
+        vouched?.pullRequest.equals(fix.pullRequest) === true
+          ? vouched.from
+          : null,
+    };
+  }
+
   get canaryVerdict(): PatternCanaryVerdict | null {
     return this.s.canaryVerdict;
   }
@@ -884,6 +934,14 @@ export class Pattern extends EventRecorder {
       fix !== null &&
       vouched?.from === 'unused-removal' &&
       vouched.pullRequest.equals(fix.pullRequest)
+    );
+  }
+
+  // Its search's change merged, and Spotlight cannot count the pattern on each run after it, as a removed skill no run can miss: the change is watched for harm on the station's corrected runs instead.
+  get watchesStationHarm(): boolean {
+    return (
+      this.s.searchFix !== null &&
+      (this.fixRemovedUnusedSkills || !patternSignalOf(this).observable)
     );
   }
 
@@ -917,8 +975,8 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides. A search stopped without one, and a station that refused, are asked again once a while passed.
-  searchesAutomatically(now: Date): boolean {
+  // A line that searches by itself asks a station search for this one while it waits for the team, unless a search for it already ended with a verdict: then the team decides, unless afterVerdict (see searchAgainOf). A search stopped without one, and a station that refused, are asked again once a while passed.
+  searchesAutomatically(now: Date, afterVerdict = false): boolean {
     const refusal = this.searchRefusal;
     const end = this.searchEnd;
 
@@ -928,6 +986,7 @@ export class Pattern extends EventRecorder {
       // A search that found no replay can prove a fix leaves it to one that proposes a change for a canary; one stopped without a verdict, to another a day later.
       (end === null ||
         end.waitsFor === 'canary' ||
+        (end.waitsFor === 'team' && afterVerdict) ||
         (end.waitsFor === 'retry' &&
           now.getTime() - end.at.getTime() >= SEARCH_RESTARTED_AFTER_MS)) &&
       this.fixRevert === null &&
@@ -1269,7 +1328,12 @@ export class Pattern extends EventRecorder {
           ? this.with({
               stage: {
                 ...stage,
-                dismissal: { by: hold.by, at: now, until: hold.until },
+                dismissal: {
+                  by: hold.by,
+                  at: now,
+                  until: hold.until,
+                  reason: stage.dismissal.reason,
+                },
               },
             })
           : this;
@@ -1441,7 +1505,7 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  // The line's settings changed, so a station that refused its search may take it now: it is asked again without waiting.
+  // The line's settings changed, or a replay let go of the station's replay set, so a station that refused its search may take it now: it is asked again without waiting.
   searchRefusalLifted(): Pattern {
     const { stage } = this.s;
 
@@ -1457,7 +1521,12 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  filedToSearch(claimedAt: Date, now: Date): Pattern {
+  // Again: Spotlight searches again by itself, after a search ended with a verdict, and tells the team why.
+  filedToSearch(
+    claimedAt: Date,
+    now: Date,
+    again: SearchAgain | null = null,
+  ): Pattern {
     const waiting = this.claimHeldAt(claimedAt);
 
     if (!waiting) {
@@ -1466,7 +1535,24 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    return this.settledFiled(waiting, { kind: 'search' }, now);
+    const filed = this.settledFiled(waiting, { kind: 'search' }, now);
+
+    if (again && waiting.searchEnd !== null) {
+      filed.record(
+        new PatternSearchedAgain(
+          this.s.id,
+          this.s.workspaceId,
+          this.s.teamId,
+          this.s.lineId,
+          this.searchedStation,
+          again,
+          waiting.searchEnd.at,
+          now,
+        ),
+      );
+    }
+
+    return filed;
   }
 
   filed(route: PatternRoute, now: Date): Pattern {
@@ -1589,6 +1675,7 @@ export class Pattern extends EventRecorder {
     reason: string,
     now: Date,
     waitsFor: SearchEndWaitsFor = 'team',
+    comparedOn: string | null = null,
   ): Pattern {
     if (!this.awaitsConfigChange) {
       return this;
@@ -1603,7 +1690,13 @@ export class Pattern extends EventRecorder {
     const waiting = this.with({
       history: { ...this.s.history, closed: this.s.history.closed + 1 },
     }).surfaced('endSearch', now, {
-      searchEnd: { at: now, reason, waitsFor },
+      searchEnd: {
+        at: now,
+        reason,
+        waitsFor,
+        comparedOn,
+        seenTasks: this.usageTasks,
+      },
     });
     waiting.record(
       new PatternSearchEnded(
@@ -1617,6 +1710,36 @@ export class Pattern extends EventRecorder {
       ),
     );
     return waiting;
+  }
+
+  // A search that ended before Spotlight kept what it compared on: from now on it is known, and a usage pattern's tasks count from here.
+  searchEndComparedOn(comparedOn: string): Pattern {
+    const { stage } = this.s;
+
+    if (
+      stage.kind !== 'surfaced' ||
+      stage.searchEnd === null ||
+      stage.searchEnd.comparedOn !== null
+    ) {
+      return this;
+    }
+
+    return this.with({
+      stage: {
+        ...stage,
+        searchEnd: {
+          ...stage.searchEnd,
+          comparedOn,
+          seenTasks: stage.searchEnd.seenTasks ?? this.usageTasks,
+        },
+      },
+    });
+  }
+
+  private get usageTasks(): number | null {
+    const { evidence } = this.s;
+
+    return evidence.source === 'usage' ? evidence.finding.tasks : null;
   }
 
   // The search that ended without a change looked again and now waits for new tasks or proposed one: the pattern follows it again, as before it ended. One waiting for a canary or a retry is filed again instead.
@@ -1705,7 +1828,7 @@ export class Pattern extends EventRecorder {
       ),
     );
 
-    // A station's corrections after an unused skill's removal say nothing of the pattern itself.
+    // A station's corrections say nothing of the pattern itself.
     const recurred =
       verdict.counts === undefined &&
       (verdict.kind === 'worse' ||
@@ -1715,7 +1838,8 @@ export class Pattern extends EventRecorder {
           this.s.evidence.members.some((each) => this.correctsAfterFix(each))));
     const next =
       recurred && (this.state === 'fixing' || this.state === 'resolved')
-        ? judged.reopened(verdict.at, true)
+        ? // A not-exercised verdict is no evidence, so the recurrence itself is learned from.
+          judged.reopened(verdict.at, verdict.kind !== 'not-exercised')
         : judged;
 
     if (verdict.kind === 'worse') {
@@ -2043,6 +2167,7 @@ export class Pattern extends EventRecorder {
   }
 
   // The agent of the task it was filed to handed the task back with no pull request, since the cause is not in the code: the slot frees, and the pattern waits for the team with the agent's reason.
+  // A cause the agent found in the station config makes it a pattern about that config, which a station search fixes.
   handedBack(taskId: TaskId, reason: string, now: Date): Pattern {
     if (this.state !== 'filed' || !this.fixedIn?.equals(taskId)) {
       return this;
@@ -2050,7 +2175,7 @@ export class Pattern extends EventRecorder {
 
     const told = reason.trim();
 
-    return this.surfaced('handBack', now, {
+    return this.causedInConfig(told).surfaced('handBack', now, {
       handBack: {
         at: now,
         taskId,
@@ -2165,17 +2290,30 @@ export class Pattern extends EventRecorder {
     });
   }
 
-  dismissed(by: UserId, now: Date): Pattern {
+  dismissed(by: UserId, now: Date, reason: string | null = null): Pattern {
+    const trimmed = reason?.trim() ?? '';
+    const said = trimmed.length > 0 ? trimmed : null;
+
+    if (said !== null && said.length > MAX_DISMISSAL_REASON) {
+      throw new InvalidPatternError(
+        `keeps a dismissal reason of at most ${MAX_DISMISSAL_REASON} characters`,
+      );
+    }
+
+    if (this.state === 'filed' && this.fixedIn) {
+      return this.dismissedAt('abandon', by, now, undefined, said);
+    }
+
     PATTERN_LIFECYCLE.next(
       'dismiss',
       this.state,
       ({ from }) =>
         new InvalidPatternError(
-          `is dismissed only while it waits for the team, and this one is ${from}`,
+          `is dismissed only while it waits for the team or its maintenance task, and this one is ${from}`,
         ),
     );
 
-    return this.dismissedAt('dismiss', by, now);
+    return this.dismissedAt('dismiss', by, now, undefined, said);
   }
 
   // A pattern whose config fix is still being checked does not resolve by quiet days: a quiet station is where a fix can fail to apply unseen, so it waits until a run shows the config.
@@ -2275,8 +2413,10 @@ export class Pattern extends EventRecorder {
     return this.s.evidence;
   }
 
-  private foundAgain(finding: UsageFinding): Pattern {
+  private foundAgain(found: UsageFinding): Pattern {
     const evidence = this.usageEvidence('is measured only from usage');
+    const handedBack = handBackCauseOf(evidence.finding);
+    const finding = handedBack ? found.withConfigCause(handedBack) : found;
     const type = this.retyped(finding);
 
     if (evidence.finding.equals(finding) && type === this.s.type) {
@@ -2293,6 +2433,33 @@ export class Pattern extends EventRecorder {
         type === 'station' || stage.kind !== 'surfaced'
           ? stage
           : { ...stage, searchRefusal: null },
+    });
+  }
+
+  private causedInConfig(note: string): Pattern {
+    const { evidence } = this.s;
+
+    if (this.s.type !== 'codebase' || !namesStationConfig(note)) {
+      return this;
+    }
+
+    // Nothing retypes a pattern of corrections, so its type alone keeps it with the station config.
+    if (evidence.source === 'corrections') {
+      return this.with({ type: 'station' });
+    }
+
+    if (!usagePatternTypesOf(evidence.detector).includes('station')) {
+      return this;
+    }
+
+    const finding = evidence.finding.withConfigCause({
+      kind: 'hand-back',
+      note,
+    });
+
+    return this.with({
+      type: usagePatternTypeOf(finding),
+      evidence: { ...evidence, finding },
     });
   }
 
@@ -2334,8 +2501,7 @@ export class Pattern extends EventRecorder {
       this.route?.kind === 'search' &&
       this.s.searchFix !== null &&
       this.s.searchFix.verdict === null &&
-      !this.fixRemovedUnusedSkills &&
-      patternSignalOf(this).observable
+      !this.watchesStationHarm
     );
   }
 
@@ -2357,6 +2523,7 @@ export class Pattern extends EventRecorder {
     by: UserId | null,
     now: Date,
     until = new Date(now.getTime() + DISMISSED_FOR_MS),
+    reason: string | null = null,
   ): Pattern {
     const history =
       by === null
@@ -2367,7 +2534,7 @@ export class Pattern extends EventRecorder {
       stage: {
         kind: PATTERN_LIFECYCLE.next(event, this.state),
         surfacedAt: this.surfacedAt,
-        dismissal: { by, at: now, until },
+        dismissal: { by, at: now, until, reason },
       },
     });
     dismissed.record(new PatternSettled(this.s.id, this.s.teamId, 'dismissed'));

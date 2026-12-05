@@ -14,7 +14,12 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
-import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import {
+  ON_STATION_SUCCESS,
+  Pattern,
+} from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -39,11 +44,19 @@ const NOW = new Date('2026-11-29T12:00:00.000Z');
 
 const LINE_ID = LineId.of('line_1');
 
-const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
+const BUILD = {
+  id: StationId.of('station_build'),
+  name: 'Implementation',
+  prompt: null,
+};
 
-const REVIEW = { id: StationId.of('station_review'), name: 'Review' };
+const REVIEW = {
+  id: StationId.of('station_review'),
+  name: 'Review',
+  prompt: null,
+};
 
-const SPEC = { id: StationId.of('station_spec'), name: 'Spec' };
+const SPEC = { id: StationId.of('station_spec'), name: 'Spec', prompt: null };
 
 const bounced = (): Pattern =>
   Pattern.ofFinding({
@@ -260,6 +273,7 @@ const checksFiling = (input: {
   const lines: LinesPort = {
     line: async () => line,
     all: async () => [line],
+    countOfTeam: async () => 1,
   };
   const work = partial<WorkPort>({
     file: async (task) => {
@@ -684,7 +698,11 @@ const watchedFiling = (
         },
       }),
       partial<CorrectionRepository>({ find: async () => [] }),
-      { line: async () => line, all: async () => [line] },
+      {
+        line: async () => line,
+        all: async () => [line],
+        countOfTeam: async () => 1,
+      },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
@@ -870,7 +888,12 @@ const searchFiling = (input: {
     progress: async (): Promise<SearchProgress> => {
       switch (input.progress) {
         case 'ended':
-          return { state: 'ended', reason: 'nothing better', waitsFor: 'team' };
+          return {
+            state: 'ended',
+            reason: 'nothing better',
+            waitsFor: 'team',
+            comparedOn: null,
+          };
         case 'proposed':
           return { state: 'proposed', pullRequest: { state: 'open' } };
         case 'waiting':
@@ -893,8 +916,12 @@ const searchFiling = (input: {
     clock,
     service: new PatternFiling(
       patterns,
-      partial<CorrectionRepository>({}),
-      { line: async () => line, all: async () => [line] },
+      partial<CorrectionRepository>({ find: async () => [] }),
+      {
+        line: async () => line,
+        all: async () => [line],
+        countOfTeam: async () => 1,
+      },
       partial<WorkPort>({
         file: async (task) => {
           filed.push(task);
@@ -1188,6 +1215,31 @@ describe('filing station patterns to searches by itself', () => {
     expect(stored.get(pattern.id.value)?.state).toBe('fixing');
   });
 
+  it('asks again at once for a search a station refused when a replay lets go of that station’s replay set (DOP-46)', async () => {
+    const pattern = missingBash();
+    const refusing = searchFiling({
+      patterns: [pattern],
+      refusal:
+        'The replay set of the station is still in use by search search_1.',
+    });
+
+    await refusing.service.fillSlots(CHECKS_LINE.id);
+
+    const { service, asked, stored } = searchFiling({
+      patterns: [present(refusing.stored.get(pattern.id.value))],
+    });
+
+    await service.stationReleased(
+      CHECKS_LINE.id,
+      StationId.of('station_other'),
+    );
+    expect(asked).toEqual([]);
+
+    await service.stationReleased(CHECKS_LINE.id, pattern.searchedStation);
+    expect(asked.map((each) => each.patternId)).toEqual([pattern.id]);
+    expect(stored.get(pattern.id.value)?.state).toBe('fixing');
+  });
+
   it('leaves a pattern whose search ended without a change to the team', async () => {
     const ended = searched(missingBash()).searchEnded('nothing better', NOW);
     const { service, asked } = searchFiling({ patterns: [ended] });
@@ -1195,6 +1247,40 @@ describe('filing station patterns to searches by itself', () => {
     await service.fillSlots(CHECKS_LINE.id);
 
     expect(asked).toEqual([]);
+  });
+
+  it('searches again by itself, and says why, once searches compare on another signal than its search with a verdict did (DOP-33)', async () => {
+    const endedAt = new Date(NOW.getTime() - 25 * 60 * 60_000);
+    const ended = aSearchedPattern('pattern_runbook', endedAt).searchEnded(
+      'nothing better',
+      endedAt,
+      'team',
+      ON_STATION_SUCCESS,
+    );
+    const { service, asked, stored } = searchFiling({ patterns: [ended] });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    const again = present(stored.get('pattern_runbook'));
+
+    expect(asked.map((each) => each.evidence?.claim)).toEqual([
+      expect.stringContaining('Agents polish out of order') as unknown,
+    ]);
+    expect(again.state).toBe('fixing');
+    expect(
+      again.pullEvents().filter((each) => each instanceof PatternSearchedAgain),
+    ).toEqual([
+      new PatternSearchedAgain(
+        again.id,
+        again.workspaceId,
+        again.teamId,
+        again.lineId,
+        StationId.of('station_build'),
+        { kind: 'signal', from: 'success', to: 'judged-claim' },
+        endedAt,
+        NOW,
+      ),
+    ]);
   });
 
   it('still needs a person to file a station pattern by hand', async () => {

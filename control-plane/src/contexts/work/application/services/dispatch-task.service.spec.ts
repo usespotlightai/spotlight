@@ -952,7 +952,12 @@ describe('DispatchTask', () => {
       expect(written(queued[0]).briefing).not.toContain(
         'Secrets in your environment',
       );
-      expect(queued[0]?.placement).toEqual({ labelGroups: [], image: null });
+      expect(queued[0]?.placement).toEqual({
+        labelGroups: [],
+        image: null,
+        workingCopies: { kind: 'spotlight' },
+        storeFollows: 'line',
+      });
     });
   });
 

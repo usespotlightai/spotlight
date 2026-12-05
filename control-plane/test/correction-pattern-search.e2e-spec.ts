@@ -5,6 +5,7 @@ import {
   type CorrectionGrouperPort,
 } from '@maintenance/application/ports/correction-grouper.port';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
+import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
 import { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import { reported } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
@@ -22,7 +23,7 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { activeSearchAt, policyAt } from './support/auto-searches';
@@ -81,6 +82,20 @@ openSearchFlow((module) =>
   module.overrideProvider(CORRECTION_GROUPER).useValue(grouper),
 );
 
+const ungrouped = (tasks: readonly Original[]) =>
+  db
+    .select({ taskId: schema.taskGrouping.taskId })
+    .from(schema.taskGrouping)
+    .where(
+      and(
+        inArray(
+          schema.taskGrouping.taskId,
+          tasks.map((each) => each.taskId),
+        ),
+        eq(schema.taskGrouping.pending, true),
+      ),
+    );
+
 // A person sends the task's accepted work back for the mistake, and the task is decided and grouped.
 const corrected = async (tasks: readonly Original[]): Promise<void> => {
   const corrections = app.get<CorrectionRepository>(CORRECTIONS);
@@ -108,10 +123,12 @@ const corrected = async (tasks: readonly Original[]): Promise<void> => {
     );
     await app.get(RecordCorrections).decided(TaskId.of(each.taskId));
   }
-  for (let pass = 0; pass <= tasks.length; pass += 1) {
+  await eventually(async () => {
     await app.get(GroupCorrections).processDue();
     await app.get(GroupCorrections).idle();
-  }
+
+    return (await ungrouped(tasks)).length === 0;
+  }, WITHIN);
 };
 
 const candidateOfReplay = async (replayId: string): Promise<string | null> =>
@@ -136,22 +153,26 @@ describe('a station people keep correcting for the same mistake', () => {
       twenty.push(await anOriginal());
     }
     await createSet(twenty);
-    await db
-      .update(schema.line)
-      .set({
-        maintenance: {
-          enabled: true,
-          station: 'build',
-          maxOpen: 2,
-          file: 'automatic',
-          search: 'automatic',
-        },
-      })
-      .where(eq(schema.line.id, DELIVERY));
 
+    const filing = (file: 'ask' | 'automatic') =>
+      db
+        .update(schema.line)
+        .set({
+          maintenance: {
+            enabled: true,
+            station: 'build',
+            maxOpen: 2,
+            file,
+            search: 'automatic',
+          },
+        })
+        .where(eq(schema.line.id, DELIVERY));
     const patternTasks = twenty.slice(0, 4);
 
+    await filing('ask');
     await corrected(patternTasks);
+    await filing('automatic');
+    await app.get(PatternFiling).fillSlots(LineId.of(DELIVERY));
 
     const started = await eventually(
       async () => (await activeSearchAt(searchedAt())) ?? null,

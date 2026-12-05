@@ -1,3 +1,4 @@
+import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merge.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
 import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
@@ -140,6 +141,8 @@ const inconclusiveOn = (compared: number): string =>
 const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'turned-off': 'A person turned off search for the station.',
   requested: 'Someone stopped the search before it ended.',
+  superseded:
+    'A pattern’s search took the station from this scheduled search, once any calibration it was started for was measured. The next scheduled search runs on the station’s schedule.',
   'station-gone': 'The station is no longer on the line.',
   'seed-failed': 'The replay of the live config failed.',
   'pattern-unmeasured':
@@ -149,7 +152,7 @@ const STOPS: Readonly<Record<SearchCutShort, string>> = {
   'seed-unjudged':
     'No replay of the live config could be judged, so no change could be scored against it. The judge compares each replay with the change people accepted for its task, and none of the replayed tasks had one Spotlight could read.',
   'replay-uncalibrated':
-    'Replays of the live config did not track how people accepted its runs live: they succeeded too rarely on those tasks, or two replays of a task disagreed too often, or too few tasks were replayed twice to tell. Spotlight does not trust replay scores at this station until they do.',
+    'Replays of the live config did not track how people accepted its runs live: they succeeded too rarely on those tasks, or two replays of a task disagreed too often, or too few tasks were replayed twice, or accepted without a correction, to tell. Spotlight does not trust replay scores at this station until they do.',
 };
 
 export interface TaskScore {
@@ -409,6 +412,9 @@ export const SearchResultWording = {
           ? forCanaryOf(picked.forCanary)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
+        ...(picked.objective === 'pattern' && !picked.forCanary
+          ? [CONFIRMED_AFTER_MERGE]
+          : []),
         ...picked.flags,
       ],
     };

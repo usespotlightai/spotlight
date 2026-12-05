@@ -27,6 +27,7 @@ import {
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { heldOutCouldGate } from '@replays/domain/services/pattern-gate';
 import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
@@ -525,10 +526,12 @@ export class Search extends EventRecorder {
     );
   }
 
+  // whole: read from the whole seed. Read from its pattern tasks only, it settles a pattern that does not recur on them; one that does waits for the other tasks, which may show it station-wide.
   reproduced(
     reproduction: PatternReproduction,
     at: Date,
     runIds: () => RunId,
+    whole = true,
   ): Search {
     const { aim } = this.state;
 
@@ -538,12 +541,44 @@ export class Search extends EventRecorder {
 
     const measured = aim.reproducedAs(reproduction);
     const noted = this.with({ aim: measured });
+    const kind = measured.failureKind;
 
-    switch (measured.failureKind) {
+    if (!whole && (kind === 'task-bound' || kind === 'station-wide')) {
+      return this;
+    }
+    // At a quiet station, where no new tasks come in time: proven on the held-out tasks when they could gate a fix, else proposed for a canary on the same seed.
+    if (
+      measured.quiet &&
+      !(
+        (kind === 'task-bound' || kind === 'station-wide') &&
+        heldOutCouldGate({
+          aim: measured,
+          heldOut: this.state.split.heldOut.map((each) => each.taskId),
+          repeats: this.state.budget.repeats,
+          candidates: this.state.budget.perIteration,
+        })
+      )
+    ) {
+      const canary = noted.with({ aim: measured.forCanary() });
+
+      return this.state.seed.replay.hasEnded
+        ? canary.searchingAt(at, runIds)
+        : canary;
+    }
+
+    switch (kind) {
       case 'task-bound':
         return this.state.seed.replay.hasEnded
           ? noted.searchingAt(at, runIds)
           : noted;
+      // It shows on every task, so the held-out tasks gate a fix and it waits for no new ones.
+      case 'station-wide': {
+        const wide = noted.with({ gate: null });
+
+        return this.state.seed.replay.hasEnded
+          ? wide.searchingAt(at, runIds)
+          : wide;
+      }
       case 'rate':
         return noted.cutShort('not-replay-provable', at);
       case 'unmeasured':
@@ -554,6 +589,22 @@ export class Search extends EventRecorder {
 
   get split(): HeldOutSplit {
     return this.state.split;
+  }
+
+  // A seed its ceiling stops early then still pairs the runs candidates are compared on.
+  get replayOrder(): readonly TaskId[] {
+    const { aim, split } = this.state;
+    const pattern = (task: TaskId): boolean =>
+      aim?.isPatternTask(task) ?? false;
+    const searched = split.searched.map((each) => each.taskId);
+    const heldOut = split.heldOut.map((each) => each.taskId);
+
+    return [
+      ...searched.filter(pattern),
+      ...heldOut.filter(pattern),
+      ...searched.filter((each) => !pattern(each)),
+      ...heldOut.filter((each) => !pattern(each)),
+    ];
   }
 
   get visibleOriginals(): readonly RunId[] {
@@ -1150,7 +1201,7 @@ export class Search extends EventRecorder {
 
     if (seed.replay.is(replayId)) {
       // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
-      const partOfSet = this.state.aim?.provesOnCanary === true;
+      const partOfSet = this.state.aim?.replaysPatternTasks === false;
 
       return {
         replayId,
@@ -1912,6 +1963,28 @@ export class Search extends EventRecorder {
     return stopped;
   }
 
+  // A scheduled search no person asked anything of gives the station to a pattern's search: at once, or once its seed measured the calibration it was started for, which the pattern's search then uses.
+  get givesWayToPattern(): 'now' | 'once-calibrated' | null {
+    const { trigger, calibrates, seed, asks } = this.state;
+
+    if (
+      trigger !== 'schedule' ||
+      !isStillSearching(this.state.stage.kind) ||
+      this.requested.length > 0 ||
+      asks.length > 0
+    ) {
+      return null;
+    }
+
+    return calibrates && !seed.replay.hasEnded ? 'once-calibrated' : 'now';
+  }
+
+  supersededByPattern(at: Date): Search {
+    return this.givesWayToPattern === 'now'
+      ? this.cutShort('superseded', at)
+      : this;
+  }
+
   // The candidates and asks of these names are no longer wanted. A search started only for them stops; one that searches for more goes on.
   withdrawn(names: readonly string[], at: Date, by: ChangeActor): Search {
     const asked = [...this.requested, ...this.state.asks];
@@ -2083,7 +2156,7 @@ export class Search extends EventRecorder {
     if (last.reflects) {
       return this.reflectedAt(last, at, runIds);
     }
-    if (this.state.iterations.length >= this.state.budget.iterations) {
+    if (this.state.iterations.length >= this.iterationLimit) {
       return this.ranItsCourse('iterations-spent', at);
     }
     if (this.hasRequests) {
@@ -2099,6 +2172,11 @@ export class Search extends EventRecorder {
     }
 
     return this.wantingIteration(runIds, 'propose');
+  }
+
+  // One agent iteration proposes the change a canary tries, also once a quiet station's seed found only a canary can prove it.
+  private get iterationLimit(): number {
+    return this.state.aim?.provesOnCanary ? 1 : this.state.budget.iterations;
   }
 
   private get hasRequests(): boolean {
@@ -2137,7 +2215,7 @@ export class Search extends EventRecorder {
           ? 'did-not-run'
           : 'no-config-cause');
     const next =
-      this.state.iterations.length >= this.state.budget.iterations
+      this.state.iterations.length >= this.iterationLimit
         ? this.ranItsCourse(stalledAs ? 'stalled' : 'iterations-spent', at)
         : this.hasRequests
           ? this.wantingIteration(runIds, 'propose')
@@ -2239,9 +2317,7 @@ export class Search extends EventRecorder {
         ? { ...end, kind: SEARCH_LIFECYCLE.next(event, kind), pick: null }
         : { ...end, kind: SEARCH_LIFECYCLE.next(event, kind) };
     const runToCancel = this.activeRun;
-    const stopping = this.replays
-      .filter((each) => !each.hasEnded)
-      .map((each) => each.replayId);
+    const stopping = this.unendedReplays;
     const ended = this.with({ stage });
 
     ended.record(

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -411,10 +412,10 @@ func (c *Client) SubmitAssistResult(
 	var out json.RawMessage
 	path := fmt.Sprintf("/api/runs/%s/assist-result", url.PathEscape(runID))
 
-	if err := c.do(ctx, http.MethodPost, path, protocol.AssistSubmission{Result: result}, &out); err != nil {
+	if err := c.doAgainWhenUnreachable(ctx, http.MethodPost, path, protocol.AssistSubmission{Result: result}, &out); err != nil {
 		var rejection *ResponseError
 		if errors.As(err, &rejection) && rejection.Message == "" && rejection.Status == http.StatusConflict {
-			rejection.Message = "this run is no assist session, or Spotlight accepted its result already"
+			rejection.Message = "this run is no assist session, or its session took another result already or failed"
 		}
 		return nil, fmt.Errorf("submit the result: %w", err)
 	}
@@ -854,6 +855,47 @@ func (c *Client) Through(transport http.RoundTripper) {
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	_, err := c.request(ctx, method, path, in, out)
 	return err
+}
+
+// resendAfter spaces the tries of a call the control plane takes more than once with the same effect.
+var resendAfter = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+
+func (c *Client) doAgainWhenUnreachable(ctx context.Context, method, path string, in, out any) error {
+	for try := 0; ; try++ {
+		err := c.do(ctx, method, path, in, out)
+		if try == len(resendAfter) || !unreachable(ctx, err) {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(resendAfter[try]):
+		}
+	}
+}
+
+func unreachable(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+
+	var rejection *ResponseError
+	if errors.As(err, &rejection) {
+		switch rejection.Status {
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+
+	var transport *url.Error
+	if !errors.As(err, &transport) {
+		return false
+	}
+
+	var network net.Error
+	return errors.As(transport.Err, &network) || errors.Is(transport.Err, io.EOF) || errors.Is(transport.Err, io.ErrUnexpectedEOF)
 }
 
 func (c *Client) Request(ctx context.Context, method, path string, in, out any) (int, error) {

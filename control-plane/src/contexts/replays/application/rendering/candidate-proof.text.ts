@@ -22,21 +22,31 @@ const patternOf = (gate: PatternGate): string => {
   const tally = `${plural(gate.wins, 'win')}, ${plural(gate.losses, 'loss', 'losses')}, ${plural(gate.ties, 'tie')}`;
   const verdict = gate.passes ? 'passed' : 'not passed';
 
+  const kind = gate.stationWide || !gate.bar ? 'held-out' : 'new';
+
   if (gate.bar?.kind === 'every-repeat') {
     const test = gate.passes
       ? `exact p ≤ ${gate.pValue.toFixed(3)} against ${alpha}`
       : `against ${alpha}`;
 
-    return `Gate (a), the pattern on ${plural(gate.bar.tasks, 'new task')}: ${tally}, a win being a task the live config showed it on in all ${gate.bar.repeats} replays and the change in none; ${test}: ${verdict}.`;
+    return `Gate (a), the pattern on ${plural(gate.bar.tasks, `${kind} task`)}: ${tally}, a win being a task the live config showed it on in all ${gate.bar.repeats} replays and the change in none; ${test}: ${verdict}.`;
   }
 
-  return `Gate (a), the pattern on the ${gate.bar ? 'new' : 'held-out'} tasks: ${tally}; one-sided sign test p ${pOf(gate.pValue)} against ${alpha}: ${verdict}.`;
+  return `Gate (a), the pattern on the ${kind} tasks: ${tally}; one-sided sign test p ${pOf(gate.pValue)} against ${alpha}: ${verdict}.`;
 };
 
 // Which bar gate (a) used on new tasks, and why.
 const barOf = (gate: PatternGate): string | null => {
   const { bar } = gate;
 
+  if (gate.stationWide) {
+    const why =
+      'The live config showed the pattern on most replays of its own tasks and of the others, so it shows across the station: gate (a) counted every held-out task instead of waiting for new ones.';
+
+    return bar?.kind === 'every-repeat'
+      ? `${why} It showed on every replay of them, and the sign test cannot pass on ${plural(bar.tasks, 'task')}, so a task clean on all of its replays counts as a win on the smaller bar.`
+      : why;
+  }
   if (!bar) {
     return null;
   }

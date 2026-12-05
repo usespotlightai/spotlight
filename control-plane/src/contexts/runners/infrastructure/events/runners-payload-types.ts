@@ -6,6 +6,7 @@ import { HostOutageBegan } from '@runners/domain/events/host-outage-began.event'
 import { HostOutageEnded } from '@runners/domain/events/host-outage-ended.event';
 import { HostStartedReportingSandbox } from '@runners/domain/events/host-started-reporting-sandbox.event';
 import { HostStoppedReportingSandbox } from '@runners/domain/events/host-stopped-reporting-sandbox.event';
+import { KeptServersChanged } from '@runners/domain/events/kept-servers-changed.event';
 import { RunnerEnded } from '@runners/domain/events/runner-ended.event';
 import { RunnerPoolCreated } from '@runners/domain/events/runner-pool-created.event';
 import { RunnerPoolDeleted } from '@runners/domain/events/runner-pool-deleted.event';
@@ -16,6 +17,7 @@ import { RunnerTrustUpdated } from '@runners/domain/events/runner-trust-updated.
 import { SandboxBecameIdle } from '@runners/domain/events/sandbox-became-idle.event';
 import { SandboxDrained } from '@runners/domain/events/sandbox-drained.event';
 import { SandboxLost } from '@runners/domain/events/sandbox-lost.event';
+import { SandboxPortsChanged } from '@runners/domain/events/sandbox-ports-changed.event';
 import { SandboxRequested } from '@runners/domain/events/sandbox-requested.event';
 import { WorkspaceRunnersCreated } from '@runners/domain/events/workspace-runners-created.event';
 import { WorkspaceRunnersDeleted } from '@runners/domain/events/workspace-runners-deleted.event';
@@ -36,7 +38,9 @@ import { HostOutageId } from '@runners/domain/value-objects/host-outage-id.vo';
 import { HostRelease } from '@runners/domain/value-objects/host-release.vo';
 import { HostReport } from '@runners/domain/value-objects/host-report.vo';
 import { InstalledHarness } from '@runners/domain/value-objects/installed-harness.vo';
+import { KeptServer } from '@runners/domain/value-objects/kept-server.vo';
 import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
+import { ListeningPort } from '@runners/domain/value-objects/listening-port.vo';
 import { MaxRuns } from '@runners/domain/value-objects/max-runs.vo';
 import {
   PlatformAccess,
@@ -95,9 +99,11 @@ export const RUNNERS_PAYLOAD_TYPES = [
   RunnerTrustId,
   SandboxDrainPolicy,
   SandboxKey,
+  KeptServer,
   SandboxLease,
   SandboxReport,
   LeaseHolder,
+  ListeningPort,
   TokenHolder,
   TokenUsage,
   TrustKey,
@@ -116,6 +122,8 @@ export const RUNNERS_PAYLOAD_TYPES = [
   SandboxBecameIdle,
   SandboxDrained,
   SandboxLost,
+  SandboxPortsChanged,
+  KeptServersChanged,
   SandboxRequested,
   RunnerPoolCreated,
   RunnerPoolUpdated,

@@ -39,7 +39,19 @@ func Main(args []string, version string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	c := cli{
+	return newCLI(version).main(ctx, args)
+}
+
+func Forward(args []string, version string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	c := newCLI(version)
+	return c.exit(forwardHelp.Path, c.forward(ctx, args))
+}
+
+func newCLI(version string) cli {
+	return cli{
 		env:      os.Getenv,
 		in:       os.Stdin,
 		out:      os.Stdout,
@@ -56,8 +68,6 @@ func Main(args []string, version string) int {
 			return login.ForEditor(ctx, address, version, out)
 		},
 	}
-
-	return c.main(ctx, args)
 }
 
 func (c cli) main(ctx context.Context, args []string) int {

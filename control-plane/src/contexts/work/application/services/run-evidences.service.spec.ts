@@ -246,7 +246,7 @@ const hunksIn = vi.fn(() => [HUNK]);
 
 const TASK_LINE = partial<LineMap>({});
 
-const evidences = () =>
+const evidences = (attempts: readonly RunJournal[] = ATTEMPTS) =>
   new RunEvidences(
     partial<RunFactsPort>({
       of: async (ids: readonly RunId[]) => {
@@ -288,7 +288,7 @@ const evidences = () =>
         }),
     }),
     partial<RunJournalReaderPort>({
-      attemptsOfRun: async () => ATTEMPTS,
+      attemptsOfRun: async () => [...attempts],
     }),
     partial<DispatchRepository>({
       find: async (id: RunId) => DISPATCHES.get(id.value) ?? null,
@@ -368,5 +368,76 @@ describe('RunEvidences', () => {
 
     expect(output).toContain('Tests  177 passed (177)');
     expect(output?.length).toBeLessThan(2_100);
+  });
+
+  it('keeps a long command whole, note and last line, and leaves out its input, which repeats it cut shorter', async () => {
+    const command = `cat > /tmp/note.md <<'EOF'\n## Plan\n${'Change the route. '.repeat(250)}\nDecisions for a person: none.\nEOF\nspotlight handover --next implementation < /tmp/note.md`;
+    const [step] =
+      (
+        await evidences([
+          {
+            ...journal,
+            steps: [
+              stepOf({
+                kind: 'tool',
+                tool: 'execute',
+                text: command,
+                input: JSON.stringify({ command }, null, 2).slice(0, 4_000),
+              }),
+            ],
+          },
+        ]).of('replay_1')
+      )?.steps ?? [];
+
+    expect(step.text).toBe(command);
+    expect(step.input).toBeNull();
+  });
+
+  it('keeps both ends of a command past what any note needs, the input of a tool whose text is not its command, what else a command’s input names, and the usual length for the text of other tools', async () => {
+    const [command, titled, inCwd, edited, viewed] =
+      (
+        await evidences([
+          {
+            ...journal,
+            steps: [
+              stepOf({
+                kind: 'tool',
+                tool: 'execute',
+                text: `start ${'x'.repeat(20_000)} end`,
+              }),
+              stepOf({
+                kind: 'tool',
+                tool: 'execute',
+                text: 'Terminal',
+                input: '{\n  "command": "npm test"\n}',
+              }),
+              stepOf({
+                kind: 'tool',
+                tool: 'execute',
+                text: 'npm test',
+                input: JSON.stringify({ command: 'npm test', cwd: 'web' }),
+              }),
+              stepOf({
+                kind: 'tool',
+                tool: 'edit',
+                text: `edit ${'y'.repeat(5_000)}`,
+              }),
+              stepOf({
+                kind: 'tool',
+                tool: 'edit',
+                text: 'view',
+                input: JSON.stringify({ command: 'view', path: 'a.ts' }),
+              }),
+            ],
+          },
+        ]).of('replay_1')
+      )?.steps ?? [];
+
+    expect(command.text).toMatch(/^start x+\n…\nx+ end$/);
+    expect(command.text.length).toBeLessThan(12_100);
+    expect(titled.input).toBe('{\n  "command": "npm test"\n}');
+    expect(inCwd.input).toBe('{\n  "cwd": "web"\n}');
+    expect(edited.text.length).toBeLessThan(4_100);
+    expect(viewed.input).toBe('{"command":"view","path":"a.ts"}');
   });
 });

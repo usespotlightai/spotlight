@@ -19,6 +19,8 @@ import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { ToolDeclaration } from '@work/application/contracts/tools.contract';
 import type { AttachmentStorePort } from '@work/application/ports/attachment-store.port';
@@ -233,7 +235,7 @@ const factsOf = (over: Partial<RunFacts> = {}): RunFacts =>
     ended: true,
     startedFrom: {
       archiveId: 'archive_1',
-      archiveStored: true,
+      archiveRestoredFrom: WorkingCopyRequirement.spotlight(),
       at: NOW,
       checkouts: [ORIGINAL_CHECKOUT],
     },
@@ -435,6 +437,27 @@ describe('StationTrials', () => {
     taskGone = false;
     taskNotes = [];
     toolsOnMarks = [];
+  });
+
+  it('sends a trial to the store its archive is in, not where the line keeps working copies now', async () => {
+    facts = factsOf({
+      startedFrom: {
+        archiveId: 'archive_1',
+        archiveRestoredFrom: WorkingCopyRequirement.in(
+          WorkingCopyStoreName.of('pando-eu'),
+        ),
+        at: NOW,
+        checkouts: [ORIGINAL_CHECKOUT],
+      },
+    });
+
+    const trial = ordered(await trialsOf().order(request()));
+
+    expect(trial.order.placement.workingCopies).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(trial.order.restore).toEqual({ archive: 'archive_1' });
   });
 
   it('orders a trial of the run under the candidate, starting where the run started', async () => {
@@ -646,7 +669,7 @@ describe('StationTrials', () => {
         facts = factsOf({
           startedFrom: {
             archiveId: 'archive_1',
-            archiveStored: false,
+            archiveRestoredFrom: null,
             at: NOW,
             checkouts: [],
           },

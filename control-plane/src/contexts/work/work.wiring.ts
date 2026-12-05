@@ -60,6 +60,7 @@ import {
   WORKSPACE_READER,
   type WorkspaceReaderPort,
 } from '@identity/application/ports/workspace-reader.port';
+import { KEPT_WORKING_COPY_STORES } from '@lines/application/ports/kept-working-copy-stores.port';
 import { LINES, type LinesPort } from '@lines/application/ports/lines.port';
 import { STATION_DELETION_GUARD } from '@lines/application/ports/station-deletion-guard.port';
 import {
@@ -97,10 +98,16 @@ import {
   RUNNER_READINESS,
   type RunnerReadinessPort,
 } from '@runners/application/ports/runner-readiness.port';
+import { SANDBOX_FORWARDS } from '@runners/application/ports/sandbox-forwards.port';
 import {
   SANDBOX_RETIREMENT,
   type SandboxRetirementPort,
 } from '@runners/application/ports/sandbox-retirement.port';
+import { SANDBOX_SERVERS } from '@runners/application/ports/sandbox-servers.port';
+import {
+  WORKING_COPY_STORES,
+  type WorkingCopyStoresPort,
+} from '@runners/application/ports/working-copy-stores.port';
 import {
   ARCHIVE_HOLDERS,
   type ArchiveHoldersPort,
@@ -159,6 +166,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
+import { EFFECTS } from '@shared-kernel/application/ports/effects.port';
 import {
   ID_GENERATOR,
   type IdGeneratorPort,
@@ -201,6 +209,7 @@ import {
   RestoreTaskProposalCommand,
 } from '@work/application/commands/decide-task-proposal.command';
 import { DeleteTaskCommand } from '@work/application/commands/delete-task.command';
+import { ForwardServerCommand } from '@work/application/commands/forward-server.command';
 import { GrantAttachmentUploadCommand } from '@work/application/commands/grant-attachment-upload.command';
 import { GrantRunAttachmentUploadCommand } from '@work/application/commands/grant-run-attachment-upload.command';
 import { AcceptProposalHandler } from '@work/application/commands/handlers/accept-proposal.handler';
@@ -216,6 +225,7 @@ import { ConnectEditorHandler } from '@work/application/commands/handlers/connec
 import { DeleteTaskHandler } from '@work/application/commands/handlers/delete-task.handler';
 import { DismissProposalHandler } from '@work/application/commands/handlers/dismiss-proposal.handler';
 import { DismissTaskProposalHandler } from '@work/application/commands/handlers/dismiss-task-proposal.handler';
+import { ForwardServerHandler } from '@work/application/commands/handlers/forward-server.handler';
 import { GrantAttachmentUploadHandler } from '@work/application/commands/handlers/grant-attachment-upload.handler';
 import { GrantRunAttachmentUploadHandler } from '@work/application/commands/handlers/grant-run-attachment-upload.handler';
 import { KeepTaskDraftHandler } from '@work/application/commands/handlers/keep-task-draft.handler';
@@ -239,6 +249,7 @@ import { SendChatMessageHandler } from '@work/application/commands/handlers/send
 import { SendMessageHandler } from '@work/application/commands/handlers/send-message.handler';
 import { SendTaskMessageHandler } from '@work/application/commands/handlers/send-task-message.handler';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
+import { StartServerHandler } from '@work/application/commands/handlers/start-server.handler';
 import { StartTaskOverHandler } from '@work/application/commands/handlers/start-task-over.handler';
 import { StartTaskRunHandler } from '@work/application/commands/handlers/start-task-run.handler';
 import { StopChatHandler } from '@work/application/commands/handlers/stop-chat.handler';
@@ -258,6 +269,7 @@ import { ResolveNoticeCommand } from '@work/application/commands/resolve-notice.
 import { ResumeLineCommand } from '@work/application/commands/resume-line.command';
 import { SendMessageCommand } from '@work/application/commands/send-message.command';
 import { SendTaskMessageCommand } from '@work/application/commands/send-task-message.command';
+import { StartServerCommand } from '@work/application/commands/start-server.command';
 import { StartTaskOverCommand } from '@work/application/commands/start-task-over.command';
 import { StartTaskRunCommand } from '@work/application/commands/start-task-run.command';
 import { StopRunCommand } from '@work/application/commands/stop-run.command';
@@ -419,6 +431,7 @@ import {
 } from '@work/application/ports/savepoint.port';
 import { STATION_CONFIG_CANDIDATES } from '@work/application/ports/station-config-candidates.port';
 import { STATION_HISTORY } from '@work/application/ports/station-history.port';
+import { STATION_PLACEMENTS } from '@work/application/ports/station-placements.port';
 import {
   STATION_PROFILES,
   type StationProfilesPort,
@@ -551,6 +564,7 @@ import { ListTaskMovesHandler } from '@work/application/queries/handlers/list-ta
 import { ListTaskProposalsHandler } from '@work/application/queries/handlers/list-task-proposals.handler';
 import { ListTaskPullRequestsHandler } from '@work/application/queries/handlers/list-task-pull-requests.handler';
 import { ListTaskRunsHandler } from '@work/application/queries/handlers/list-task-runs.handler';
+import { ListTaskServersHandler } from '@work/application/queries/handlers/list-task-servers.handler';
 import {
   ListTasksHandler,
   ReadTaskHandler,
@@ -583,6 +597,7 @@ import { ListTaskMovesQuery } from '@work/application/queries/list-task-moves.qu
 import { ListTaskProposalsQuery } from '@work/application/queries/list-task-proposals.query';
 import { ListTaskPullRequestsQuery } from '@work/application/queries/list-task-pull-requests.query';
 import { ListTaskRunsQuery } from '@work/application/queries/list-task-runs.query';
+import { ListTaskServersQuery } from '@work/application/queries/list-task-servers.query';
 import {
   ListTasksQuery,
   ReadTaskQuery,
@@ -628,7 +643,6 @@ import { CreateTask } from '@work/application/services/create-task';
 import { DispatchChat } from '@work/application/services/dispatch-chat.service';
 import { DispatchTask } from '@work/application/services/dispatch-task.service';
 import { DraftSending } from '@work/application/services/draft-sending.service';
-import { EditorTargets } from '@work/application/services/editor-targets.service';
 import { FiledTasks } from '@work/application/services/filed-tasks.service';
 import { FilesLoader } from '@work/application/services/files-loader.service';
 import { HistoryAccesses } from '@work/application/services/history-accesses.service';
@@ -670,6 +684,7 @@ import { SetupPullRequestToolUse } from '@work/application/services/setup-pull-r
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
+import { StationPlacements } from '@work/application/services/station-placements.service';
 import { StationRunHistories } from '@work/application/services/station-run-histories.service';
 import { StationRuns } from '@work/application/services/station-runs.service';
 import { StationSkills } from '@work/application/services/station-skills.service';
@@ -695,6 +710,7 @@ import { WorkAccess } from '@work/application/services/work-access.service';
 import { WorkRunLabels } from '@work/application/services/work-run-labels';
 import { WorkRunLookup } from '@work/application/services/work-run-lookup.service';
 import { WorkTaskLookup } from '@work/application/services/work-task-lookup.service';
+import { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 import {
   CHAT_REPOSITORY,
   type ChatRepository,
@@ -720,6 +736,7 @@ import {
   type TaskRepository,
 } from '@work/domain/repositories/task.repository';
 import { LinesLineMaps } from '@work/infrastructure/acl/lines.adapter';
+import { RunnersKeptWorkingCopyStores } from '@work/infrastructure/acl/runners-kept-working-copy-stores.adapter';
 import { RunsHarnessCatalogue } from '@work/infrastructure/acl/runs-harness-catalogue';
 import { LinesStationVariants } from '@work/infrastructure/acl/station-variants.adapter';
 import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task-draft-states';
@@ -782,6 +799,8 @@ import { GitController } from '@work/presentation/http/controllers/git.controlle
 import { InboxController } from '@work/presentation/http/controllers/inbox.controller';
 import { OnboardingController } from '@work/presentation/http/controllers/onboarding.controller';
 import { RunWorkController } from '@work/presentation/http/controllers/run-work.controller';
+import { ServerForwardController } from '@work/presentation/http/controllers/server-forward.controller';
+import { ServerStartController } from '@work/presentation/http/controllers/server-start.controller';
 import { TaskController } from '@work/presentation/http/controllers/task.controller';
 import { WORK_CHANGE_NOTICES } from '@work/presentation/live/work.change-notices';
 import { ProcessedEventsWorker } from '@work/presentation/workers/processed-events.worker';
@@ -801,6 +820,8 @@ export const WORK_CONTROLLERS: readonly Type[] = [
   TaskController,
   ChatController,
   EditorConnectionController,
+  ServerForwardController,
+  ServerStartController,
   OnboardingController,
 ];
 
@@ -1414,13 +1435,30 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: ReconcileTaskPullRequests,
-    inject: [TASK_REPOSITORY, PULL_REQUEST_RECONCILIATION, CLOCK, LOGGER],
+    inject: [
+      TASK_REPOSITORY,
+      LINE_MAPS,
+      PULL_REQUEST_RECONCILIATION,
+      TRANSACTION,
+      CLOCK,
+      LOGGER,
+    ],
     useFactory: (
       tasks: TaskRepository,
+      lines: LineMapsPort,
       reconciliation: PullRequestReconciliationPort,
+      transaction: TransactionPort,
       clock: ClockPort,
       logger: LoggerPort,
-    ) => new ReconcileTaskPullRequests(tasks, reconciliation, clock, logger),
+    ) =>
+      new ReconcileTaskPullRequests(
+        tasks,
+        lines,
+        reconciliation,
+        transaction,
+        clock,
+        logger,
+      ),
   },
 
   {
@@ -1518,6 +1556,19 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: STATION_DELETION_GUARD, useClass: DrizzleStationDeletionGuard },
 
   {
+    provide: KEPT_WORKING_COPY_STORES,
+    inject: [WORKING_COPY_STORES],
+    useFactory: (stores: WorkingCopyStoresPort) =>
+      new RunnersKeptWorkingCopyStores(stores),
+  },
+
+  {
+    provide: STATION_PLACEMENTS,
+    inject: [LINE_MAPS],
+    useFactory: (lines: LineMapsPort) => new StationPlacements(lines),
+  },
+
+  {
     provide: WORK_STATION_EVENTS,
     inject: [EventSubscribers, WORK_STATIONS],
     useFactory: (subscribers: EventSubscribers, stations: WorkStationsPort) => {
@@ -1530,8 +1581,9 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LINE_MAPS,
-    inject: [LINES],
-    useFactory: (lines: LinesPort) => new LinesLineMaps(lines),
+    inject: [LINES, WORKING_COPY_STORES],
+    useFactory: (lines: LinesPort, stores: WorkingCopyStoresPort) =>
+      new LinesLineMaps(lines, stores),
   },
 
   {
@@ -1813,6 +1865,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TRACE_PARENT,
       TEAM_DIRECTORY,
       LINE_MAPS,
+      WORKING_COPY_STORES,
       CLOCK,
       TEAM_MEMORIES,
       LOGGER,
@@ -1827,6 +1880,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       tracing: TraceParentPort,
       teams: TeamDirectoryPort,
       lines: LineMapsPort,
+      stores: WorkingCopyStoresPort,
       clock: ClockPort,
       memories: TeamMemoriesPort,
       logger: LoggerPort,
@@ -1841,6 +1895,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         tracing,
         teams,
         lines,
+        stores,
         clock,
         memories,
         logger,
@@ -2446,6 +2501,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     WorkAccess,
   ]),
 
+  ...bindQueryHandler(ListTaskServersQuery, ListTaskServersHandler, [
+    TASK_READER,
+    SANDBOX_SERVERS,
+    WorkAccess,
+  ]),
+
   ...bindQueryHandler(ListTaskRunsQuery, ListTaskRunsHandler, [
     RUN_READER,
     RunAccess,
@@ -2646,22 +2707,32 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ]),
 
   {
-    provide: EditorTargets,
+    provide: WorkingCopyTargets,
     inject: [TASK_WORKSPACES, CHAT_REPOSITORY, WorkAccess],
     useFactory: (
       tasks: TaskWorkspacesPort,
       chats: ChatRepository,
       access: WorkAccess,
-    ) => new EditorTargets(tasks, chats, access),
+    ) => new WorkingCopyTargets(tasks, chats, access),
   },
 
+  ...bindCommandHandler(ForwardServerCommand, ForwardServerHandler, [
+    WorkingCopyTargets,
+    SANDBOX_FORWARDS,
+  ]),
+
+  ...bindCommandHandler(StartServerCommand, StartServerHandler, [
+    WorkingCopyTargets,
+    SANDBOX_SERVERS,
+  ]),
+
   ...bindCommandHandler(ConnectEditorCommand, ConnectEditorHandler, [
-    EditorTargets,
+    WorkingCopyTargets,
     EDITOR_LEASES,
   ]),
 
   ...bindQueryHandler(ReadEditorConnectionQuery, ReadEditorConnectionHandler, [
-    EditorTargets,
+    WorkingCopyTargets,
     EDITOR_LEASES,
   ]),
 
@@ -2879,6 +2950,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     ID_GENERATOR,
     TOOL_USES,
     CLOCK,
+    EFFECTS,
   ]),
 
   { provide: TOOL_USES, useClass: DrizzleToolUses },
@@ -3003,7 +3075,7 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   ...bindCommandHandler(
     ReplyToReviewCommentCommand,
     ReplyToReviewCommentHandler,
-    [RunLoader, TASK_REPOSITORY, LINE_MAPS, REVIEW_COMMENTS, CLOCK],
+    [RunLoader, TASK_REPOSITORY, LINE_MAPS, REVIEW_COMMENTS, CLOCK, EFFECTS],
   ),
 
   ...bindCommandHandler(SendMessageCommand, SendMessageHandler, [

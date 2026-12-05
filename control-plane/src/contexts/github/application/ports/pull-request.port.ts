@@ -1,3 +1,4 @@
+import type { PullRequestSnapshot } from '@github/domain/aggregates/pull-request.aggregate';
 import type { PullRequestState } from '@github/domain/value-objects/pull-request-state.vo';
 import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -63,6 +64,16 @@ export interface PullRequestPort {
   edit(editing: PullRequestEditing): Promise<void>;
 
   statusOf(at: PullRequestAt): Promise<PullRequestStatusDto>;
+
+  // Null when GitHub's answer does not describe a pull request.
+  snapshotOf(at: PullRequestAt): Promise<PullRequestSnapshot | null>;
+
+  // The pull request last opened from the branch, open or closed.
+  newestFromBranch(
+    workspaceId: WorkspaceId,
+    repository: Repository,
+    branch: string,
+  ): Promise<PullRequestSnapshot | null>;
 
   // GitHub answers null while it still computes whether the pull request merges.
   mergeabilityOf(at: PullRequestAt): Promise<PullRequestMergeabilityDto>;

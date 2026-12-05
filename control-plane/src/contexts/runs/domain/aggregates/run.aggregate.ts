@@ -72,6 +72,7 @@ import {
   type ReportedStart,
   StartingPoint,
 } from '@runs/domain/value-objects/starting-point.vo';
+import type { StoreSource } from '@runs/domain/value-objects/store-source';
 import { TimeSpent } from '@runs/domain/value-objects/time-spent.vo';
 import { WarmFingerprint } from '@runs/domain/value-objects/warm-fingerprint.vo';
 import type { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
@@ -96,6 +97,7 @@ import { RunnerReservation } from '@shared-kernel/domain/value-objects/runner-re
 import type { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import type { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 const LEASE_DURATION_MS = 60_000;
@@ -147,6 +149,7 @@ export interface RunOrdered {
   readonly line: LineId | null;
   readonly lineFingerprint: WarmFingerprint | null;
   readonly apiGrant: RunApiGrant | null;
+  readonly storeFollows: StoreSource | null;
 }
 
 interface RestoreCandidate {
@@ -160,11 +163,27 @@ type RestoreSource =
   | { readonly archive: WorkingCopyArchiveId }
   | { readonly newestOf: WorkingCopyKey };
 
-const orderProblem = (ordered: RunOrdered, spec: RunSpec): string | null => {
+const orderProblem = (
+  ordered: RunOrdered,
+  spec: RunSpec,
+  placement: RunnerPlacement,
+): string | null => {
   const { requester, policy, workingCopy, apiGrant } = ordered;
 
   if (ordered.lineFingerprint && !ordered.line) {
     return 'fingerprints a line it names no line for';
+  }
+
+  if (ordered.storeFollows === 'line' && !ordered.line) {
+    return 'takes its store from a line it names no line for';
+  }
+
+  if (ordered.storeFollows && ordered.restore) {
+    return 'restores a fixed archive, so its store cannot follow a line or the workspace';
+  }
+
+  if (ordered.storeFollows && placement.workingCopies.isAny) {
+    return `takes its store from the ${ordered.storeFollows}, yet keeps its working copy in any store`;
   }
 
   if (workingCopy && !workingCopy.key.owner.equals(requester.owner)) {
@@ -223,6 +242,7 @@ export class Run extends EventRecorder {
     tags?: RunTags;
     line?: LineId | null;
     apiGrant?: RunApiGrant | null;
+    storeFollows?: StoreSource | null;
     spec: RunSpec;
     placement?: RunnerPlacement;
     orderFingerprint?: string | null;
@@ -238,7 +258,7 @@ export class Run extends EventRecorder {
         placement,
       ),
     });
-    const problem = orderProblem(ordered, input.spec);
+    const problem = orderProblem(ordered, input.spec, placement);
 
     if (nonEmpty(problem)) {
       throw new InvalidRunOrderError(problem);
@@ -289,6 +309,49 @@ export class Run extends EventRecorder {
       : null;
   }
 
+  keepingWorkingCopiesIn(workingCopies: WorkingCopyRequirement): Run {
+    if (!this.movesWithItsStore) {
+      throw new InvalidRunTransitionError(
+        `Run ${this.id.value} is ${this.state}, has started before, or keeps the store it was ordered with. It cannot move to another store.`,
+      );
+    }
+    if (workingCopies.isAny) {
+      throw new InvalidRunTransitionError(
+        `Run ${this.id.value} follows a store, so it needs a store, not any.`,
+      );
+    }
+    if (workingCopies.equals(this.placement.workingCopies)) {
+      return this;
+    }
+
+    const placement = this.placement.keeping(workingCopies);
+    const reserved = this.reservation;
+    const moved = this.with({
+      placement,
+      ordered: {
+        ...this.ordered,
+        lineFingerprint: Run.lineFingerprintOf(
+          this.ordered.line,
+          this.spec,
+          placement,
+        ),
+      },
+      stage: this.unreservedStage(),
+    });
+
+    if (reserved) {
+      moved.recordReservationDropped(reserved.runner);
+    }
+
+    return moved;
+  }
+
+  private unreservedStage(): RunStage {
+    const { stage } = this;
+
+    return stage.kind === 'queued' ? { ...stage, reservation: null } : stage;
+  }
+
   reordered(fingerprint: string): Run {
     if (this.orderFingerprint !== fingerprint) {
       throw new RunOrderConflictError(this.id.value);
@@ -307,6 +370,7 @@ export class Run extends EventRecorder {
     line?: LineId | null;
     lineFingerprint?: WarmFingerprint | null;
     apiGrant?: RunApiGrant | null;
+    storeFollows?: StoreSource | null;
   }): RunOrdered {
     return {
       requester: input.requester,
@@ -318,6 +382,7 @@ export class Run extends EventRecorder {
       line: input.line ?? null,
       lineFingerprint: input.lineFingerprint ?? null,
       apiGrant: input.apiGrant ?? null,
+      storeFollows: input.storeFollows ?? null,
     };
   }
 
@@ -335,6 +400,7 @@ export class Run extends EventRecorder {
     line?: LineId | null;
     lineFingerprint?: WarmFingerprint | null;
     apiGrant?: RunApiGrant | null;
+    storeFollows?: StoreSource | null;
     spec: RunSpec;
     placement?: RunnerPlacement;
     stage: RunStage;
@@ -403,6 +469,7 @@ export class Run extends EventRecorder {
     attempt: number;
     ordered: RunOrdered;
     spec: RunSpec;
+    placement?: RunnerPlacement;
     startedFrom?: StartingPoint | null;
     askedAPerson?: boolean;
     endHeads?: readonly CheckoutHead[];
@@ -446,7 +513,11 @@ export class Run extends EventRecorder {
         `is ${stage.kind} on its first attempt yet has the heads its workspace ended at`,
       );
     }
-    const problem = orderProblem(input.ordered, input.spec);
+    const problem = orderProblem(
+      input.ordered,
+      input.spec,
+      input.placement ?? RunnerPlacement.anywhere(),
+    );
 
     if (nonEmpty(problem)) {
       throw new InconsistentStateError('run', problem);
@@ -557,6 +628,18 @@ export class Run extends EventRecorder {
     return this.ordered.line;
   }
 
+  get storeFollows(): StoreSource | null {
+    return this.ordered.storeFollows;
+  }
+
+  get movesWithItsStore(): boolean {
+    return (
+      this.stage.kind === 'queued' &&
+      this.ordered.storeFollows !== null &&
+      this.spent.firstStartedAt === null
+    );
+  }
+
   get lineFingerprint(): WarmFingerprint | null {
     return this.ordered.lineFingerprint;
   }
@@ -567,6 +650,11 @@ export class Run extends EventRecorder {
 
   get workingCopyKey(): WorkingCopyKey | null {
     return this.ordered.workingCopy?.key ?? null;
+  }
+
+  /** Whether the run restores the working copy of its key but may archive none for a later run. */
+  get restoreOnly(): boolean {
+    return this.workingCopyKey !== null && !this.policy.actsBeyondItself;
   }
 
   get sandboxIsRejoinable(): boolean {
@@ -1750,6 +1838,8 @@ export class Run extends EventRecorder {
   }
 
   private with(part: {
+    ordered?: RunOrdered;
+    placement?: RunnerPlacement;
     stage?: RunStage;
     attempt?: RunAttempt;
     provisioning?: Provisioning;
@@ -1768,9 +1858,9 @@ export class Run extends EventRecorder {
       this.workspaceId,
       this.harness,
       this.priority,
-      this.ordered,
+      part.ordered ?? this.ordered,
       part.spec ?? this.spec,
-      this.placement,
+      part.placement ?? this.placement,
       part.stage ?? this.stage,
       part.attempt ?? this.attempt,
       part.provisioning ?? this.provisioning,

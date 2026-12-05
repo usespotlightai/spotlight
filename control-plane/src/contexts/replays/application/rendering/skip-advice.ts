@@ -1,4 +1,13 @@
+import {
+  CALIBRATION_SHORTFALLS,
+  type CalibrationShortfall,
+} from '@replays/domain/services/replay-calibration';
+import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
+
+// What helps once the replay set has enough tasks but too few were replayed twice.
+export const START_CALIBRATION =
+  'start a calibration of the station, or raise the ceiling so a replay reaches more tasks';
 
 export const SKIP_ADVICE: Readonly<
   Record<LastingSkipReason, readonly string[]>
@@ -20,12 +29,12 @@ export const SKIP_ADVICE: Readonly<
     'Please make the claims of the judge more exact.',
   ],
   'replay-off-live': [
-    'Replays of the live config do not track how people accepted its runs live, so Spotlight cannot trust replay scores at this station.',
+    'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station.',
     'Please fix what makes replays fail where live runs passed, then start a calibration again.',
   ],
   'replay-uncalibrated': [
-    'Spotlight cannot tell whether replays of the live config track how people accepted its runs live: too few tasks were replayed twice.',
-    'Please start a calibration of the station, or raise the ceiling so a replay reaches more tasks.',
+    'Spotlight cannot tell whether replays of the live config agree with what people decided on its first runs: too few tasks were replayed twice.',
+    `Please let more tasks be accepted at this station while its replay set has fewer than a calibration needs; once it has enough, ${START_CALIBRATION}.`,
   ],
   'control-underpowered': [
     'The replay set has too few tasks outside the pattern to bound how much a candidate could lose, given how often two replays of the live config disagree.',
@@ -40,3 +49,114 @@ export const SKIP_ADVICE: Readonly<
     'Please fix the check of the station.',
   ],
 };
+
+// What helps a replay set with too few tasks: only more accepted work at the station.
+export const moreAcceptedTasks = (has: number, needs: number): string => {
+  const more = Math.max(1, needs - has);
+
+  return `let ${more} more ${more === 1 ? 'task' : 'tasks'} be accepted at this station`;
+};
+
+export interface SideCounts {
+  readonly tasks: number;
+  readonly uncorrected: number;
+  readonly sentBack: number;
+  readonly minTasks: number;
+  readonly minSideTasks: number;
+}
+
+// A replay should succeed on a first run people accepted as it was, and fail on one they sent back or corrected; each side is read once it has enough tasks.
+export const tooFewSides = ({
+  tasks,
+  uncorrected,
+  sentBack,
+  minTasks,
+  minSideTasks,
+}: SideCounts): string =>
+  `the replay set of the station has ${tasks} tasks, but too few of their first runs at the station were decided to read a calibration: people accepted ${uncorrected} as the first run left the work and sent back or corrected ${sentBack}; Spotlight reads a side once it has ${minSideTasks} tasks and needs ${minTasks} across both`;
+
+export const MORE_DECIDED =
+  'let more tasks be decided at this station on their first run, accepted or sent back';
+
+type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
+
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+const MAX_CLAIM = 120;
+
+const quoted = (claim: string): string =>
+  `“${claim.length > MAX_CLAIM ? `${claim.slice(0, MAX_CLAIM - 1)}…` : claim}”`;
+
+// The judge fails replays of work people accepted: the claims it failed most may ask more than the team does.
+export const judgeStricterThanTeam = (warning: OffLive): string => {
+  const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
+  const claims = warning.missedClaims.map(
+    (each) => `${quoted(each.claim)} (failed in ${each.failed})`,
+  );
+
+  const last = claims.pop();
+
+  if (last === undefined) {
+    return said;
+  }
+
+  return claims.length === 0
+    ? `${said} — the claim ${last} may be stricter than the team`
+    : `${said} — the claims ${claims.join(', ')} and ${last} may be stricter than the team`;
+};
+
+export const sentBackSuccessOf = (
+  warning: Pick<OffLive, 'sentBackRuns' | 'sentBackSucceeded'>,
+): number =>
+  warning.sentBackRuns > 0
+    ? warning.sentBackSucceeded / warning.sentBackRuns
+    : 0;
+
+export const judgeLooserThanTeam = (warning: OffLive): string =>
+  `the judge passes work people sent back (${warning.sentBackSucceeded} of ${warning.sentBackRuns} replays of first runs they sent back or corrected succeeded; Spotlight allows at most ${percent(warning.maxSentBackSuccess)})`;
+
+const tasksCount = (count: number): string =>
+  count === 0 ? 'no task' : `only ${count} ${count === 1 ? 'task' : 'tasks'}`;
+
+// A reading that decided on one side says which, and why the other was left out.
+export const oneSidedReading = (
+  warning: Pick<
+    OffLive,
+    'sidesRead' | 'uncorrectedTasks' | 'sentBackTasks' | 'minSideTasks'
+  >,
+): string | null => {
+  const { sidesRead, uncorrectedTasks, sentBackTasks, minSideTasks } = warning;
+
+  if (sidesRead.length !== 1) {
+    return null;
+  }
+
+  return sidesRead[0] === 'accepted'
+    ? `the reading decided on the accepted side alone: ${tasksCount(sentBackTasks)} had a first run people sent back or corrected, and a side needs ${minSideTasks}`
+    : `the reading decided on the sent-back side alone: people accepted ${tasksCount(uncorrectedTasks)} as their first run left the work, and a side needs ${minSideTasks}`;
+};
+
+// The figures that fell short, then the others.
+export const shortfallsFirst = (
+  shortfalls: readonly CalibrationShortfall[],
+): readonly CalibrationShortfall[] => [
+  ...CALIBRATION_SHORTFALLS.filter((each) => shortfalls.includes(each)),
+  ...CALIBRATION_SHORTFALLS.filter((each) => !shortfalls.includes(each)),
+];
+
+// What fixes each figure of a calibration that fell short of the standard.
+const OFF_LIVE_FIXES: Readonly<Record<CalibrationShortfall, string>> = {
+  success:
+    'loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed',
+  'sent-back':
+    'give the judge a claim for what people send work back for, so it fails that work too',
+  discordance:
+    'make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work',
+};
+
+export const offLiveFixes = (
+  shortfalls: readonly CalibrationShortfall[],
+): string =>
+  CALIBRATION_SHORTFALLS.filter((each) => shortfalls.includes(each))
+    .map((each) => OFF_LIVE_FIXES[each])
+    .join(', and ');

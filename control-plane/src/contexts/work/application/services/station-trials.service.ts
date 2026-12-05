@@ -292,6 +292,10 @@ export class StationTrials implements StationTrialsPort {
       ? `${briefed}\n\n${followedUp}`
       : briefed;
     const configuredAs = this.ordering.configuredAs(laidOut, candidate);
+    const restoredFrom = original.facts.startedFrom?.archiveRestoredFrom;
+    const placement = restoredFrom
+      ? order.placement.keeping(restoredFrom)
+      : order.placement;
     const ordering = {
       outcome: 'ordered' as const,
       order: {
@@ -301,8 +305,10 @@ export class StationTrials implements StationTrialsPort {
         harness: order.harness.value,
         priority: RunPriority.trial.value,
         placement: {
-          labelGroups: order.placement.labelGroups,
-          image: order.placement.image?.value ?? null,
+          labelGroups: placement.labelGroups,
+          image: placement.image?.value ?? null,
+          workingCopies: placement.workingCopies.toParts(),
+          storeFollows: null,
         },
         spec: {
           ...this.ordering.laid(laidOut, {

@@ -11,12 +11,15 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
@@ -41,6 +44,7 @@ import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-me
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
 import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
+import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
 import { NotASetupChatError } from '@work/domain/exceptions/not-a-setup-chat.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
@@ -192,6 +196,61 @@ describe('Chat', () => {
 
     expect(() => starting(['acme/web', 'acme/api'])).toThrow(
       MixedRunnerImagesError,
+    );
+    expect(starting(['acme/web']).repositories).toEqual([
+      Repository.of('acme/web'),
+    ]);
+  });
+
+  it('refuses repositories whose lines keep their working copies in different stores', () => {
+    const lineIn = (key: string, repository: string, store: string | null) =>
+      lineMapOf({
+        id: LineId.of(`line_${key}`),
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        key: LineKey.of(key),
+        name: LineName.of(key),
+        stations: [
+          stationOf({
+            id: StationId.of(`backlog_${key}`),
+            key: StationKey.of('backlog'),
+            name: StationName.of('Backlog'),
+            position: 0,
+            kind: 'backlog',
+          }),
+          stationOf({
+            id: StationId.of(`completed_${key}`),
+            key: StationKey.of('completed'),
+            name: StationName.of('Completed'),
+            position: 1,
+            kind: 'completed',
+          }),
+        ],
+        placement: RunnerPlacement.anywhere().keeping(
+          WorkingCopyRequirement.keptIn(
+            store === null ? null : WorkingCopyStoreName.of(store),
+          ),
+        ),
+        repositories: [repositoryOf(Repository.of(repository))],
+      });
+    const starting = (repositories: readonly string[]) =>
+      Chat.start({
+        lines: [
+          lineIn('web', 'acme/web', 'pando-eu'),
+          lineIn('api', 'acme/api', null),
+        ],
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        startedBy: LEON,
+        harness: HarnessId.of('claude-code'),
+        repositories: repositories.map((each) => Repository.of(each)),
+        body: ChatMessageBody.fromInput('Why do retries fail?'),
+        now: NOW,
+        newId: () => 'chat_1',
+      });
+
+    expect(() => starting(['acme/web', 'acme/api'])).toThrow(
+      MixedWorkingCopyStoresError,
     );
     expect(starting(['acme/web']).repositories).toEqual([
       Repository.of('acme/web'),

@@ -3,13 +3,15 @@ import type {
   PatternNotice,
   PatternNoticesPort,
   RevertSuggestion,
+  SearchedAgainNotice,
   SearchEndNotice,
 } from '@maintenance/application/ports/pattern-notices.port';
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { SurfacedEvidence } from '@maintenance/domain/events/pattern-surfaced.event';
-import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
+import { CHANGE_VERDICT_DAYS } from '@shared-kernel/domain/change-verdict-window';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { NoticesPort } from '@work/application/ports/notices.port';
 
@@ -27,12 +29,23 @@ const DETECTOR_NAMES: Readonly<Record<UsageDetector, string>> = {
   'wasted-order': 'Wasted order',
 };
 
-const VERDICT_DAYS = Math.round(
-  CHANGE_VERDICT_WINDOW_MS / (24 * 60 * 60 * 1000),
-);
-
 const afterOf = (notice: RevertSuggestion): string =>
-  counted(notice.afterDays ?? VERDICT_DAYS, 'day', 'days');
+  counted(notice.afterDays ?? CHANGE_VERDICT_DAYS, 'day', 'days');
+
+const COMPARED_ON: Readonly<Record<string, string>> = {
+  success: 'how often the station’s runs succeed',
+  'judged-claim': 'a judge’s mark of the pattern on each run',
+};
+
+const comparedOnOf = (mode: string): string =>
+  COMPARED_ON[mode] ?? 'the pattern’s own signal';
+
+const day = (at: Date): string => at.toISOString().slice(0, 10);
+
+const againBecause = (why: SearchAgain, endedAt: Date): string =>
+  why.kind === 'signal'
+    ? `The search that ended on ${day(endedAt)} compared on ${comparedOnOf(why.from)}. Searches now compare on ${comparedOnOf(why.to)}, so its verdict no longer stands.`
+    : `Since the search that ended on ${day(endedAt)}, the pattern showed on ${counted(why.since, 'new task', 'new tasks')} at the station, against ${counted(why.seen, 'task', 'tasks')} that search saw.`;
 
 const subjectOf = (patternId: PatternId): string =>
   `pattern ${patternId.value}`;
@@ -94,6 +107,26 @@ export class PatternNotices implements PatternNoticesPort {
     });
   }
 
+  // One notice for each search again, as for an ended search. A person resolves it once read.
+  searchedAgain(notice: SearchedAgainNotice): Promise<void> {
+    return this.notices.create({
+      workspaceId: notice.workspaceId,
+      teamId: notice.teamId,
+      addressee: null,
+      form: 'pattern',
+      subject: `${subjectOf(notice.patternId)} searched again ${notice.at.toISOString()}`,
+      link: `insights?tab=patterns&pattern=${notice.patternId.value}`,
+      linkLabel: 'Open the pattern',
+      externalLink: null,
+      headline: `Spotlight searches ${notice.stationName === null ? 'a station' : `the ${notice.stationName} station`} again for a pattern left to the team`,
+      points: [
+        againBecause(notice.why, notice.endedAt),
+        'Dismiss the pattern to stop it, or let the search run: its result comes as usual.',
+      ],
+      autoResolve: false,
+    });
+  }
+
   // One notice for each revert of a fix, as for an ended search. A person resolves it once read.
   fixReverted(notice: FixRevertNotice): Promise<void> {
     const number = notice.revertedBy?.number ?? null;
@@ -141,8 +174,8 @@ export class PatternNotices implements PatternNoticesPort {
       headline: `The config change${number === null ? '' : ` in #${number}`} looks worse: consider reverting it`,
       points: [
         notice.counts === 'station-corrections'
-          ? `The station's runs were corrected ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.`
-          : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${VERDICT_DAYS} days before it.`,
+          ? `Corrected runs at the station: ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.`
+          : `The pattern came back ${notice.after} in the ${afterOf(notice)} after the merge, against ${notice.before} in the ${CHANGE_VERDICT_DAYS} days before it.`,
         'Spotlight does not revert it by itself. If you revert it, the station will not try this config again against the same live config.',
       ],
       autoResolve: false,

@@ -127,6 +127,7 @@ const recording = (
     trigger?: RunTrigger;
     handoverNote?: string | null;
     note?: PersonNote | null;
+    said?: PersonNote | null;
     runs?: readonly ProducingRun[];
   } = {},
 ) => {
@@ -146,6 +147,8 @@ const recording = (
       }),
       pushedHead: async () => (over.pushedHead ?? (() => null))(),
       message: async () => over.note ?? null,
+      saidWith: async () => over.said ?? null,
+      personNoteAt: async () => null,
       producingRuns: async () => [...(over.runs ?? [])],
       agentRunBefore: async () => ({
         runId: RunId.of('run_1'),
@@ -186,9 +189,9 @@ const recording = (
           id: LINE,
           repositories: over.repositories ?? ['acme/api'],
           stations: [
-            { id: StationId.of('spec'), name: 'Spec' },
-            { id: IMPLEMENTATION, name: 'Implementation' },
-            { id: CODE_REVIEW, name: 'Code Review' },
+            { id: StationId.of('spec'), name: 'Spec', prompt: null },
+            { id: IMPLEMENTATION, name: 'Implementation', prompt: null },
+            { id: CODE_REVIEW, name: 'Code Review', prompt: null },
           ],
         }),
     }),
@@ -568,6 +571,78 @@ describe('recording what a person writes on a task as a correction', () => {
     const { service, added } = recording({ note: NOTE });
 
     await service.noted(TASK, 3, 'passed');
+
+    expect(added).toEqual([]);
+  });
+});
+
+describe('recording a person’s send-back as a correction (DOP-31)', () => {
+  const PERSON = UserId.of('user_1');
+  const REASON: PersonNote = {
+    position: 6,
+    voice: 'person',
+    author: PERSON,
+    text: 'RUNBOOK still describes the old endpoint, update it',
+    at: AT,
+  };
+  const sentBack = (notePosition: number | null, action = 'sent-back') => ({
+    taskId: TASK,
+    action,
+    by: PERSON,
+    at: AT,
+    notePosition,
+  });
+
+  it('records the reason given with a move once, as said by the person who moved it', async () => {
+    const { service, added } = recording({ said: REASON });
+
+    await service.actedOn(sentBack(6));
+    await service.actedOn(sentBack(6));
+
+    expect(
+      added.map((each) => [
+        each.source,
+        each.key,
+        each.text,
+        each.author,
+        each.notePosition,
+      ]),
+    ).toEqual([['sent-back', 'note:6', REASON.text, PERSON, 6]]);
+  });
+
+  it('records a send-back by message once, as a send-back, whichever event comes first', async () => {
+    const said = { ...REASON, position: 3 };
+    const first = recording({ note: said, said });
+
+    await first.service.noted(TASK, 3, 'message');
+    await first.service.actedOn(sentBack(3));
+
+    expect(first.added.map((each) => each.key)).toEqual(['note:3']);
+    expect(first.saved.map((each) => each.source)).toEqual(['sent-back']);
+
+    const second = recording({ note: said, said });
+
+    await second.service.actedOn(sentBack(3));
+    await second.service.noted(TASK, 3, 'message');
+
+    expect(second.added.map((each) => [each.key, each.source])).toEqual([
+      ['note:3', 'sent-back'],
+    ]);
+  });
+
+  it('records nothing for a send-back without a reason', async () => {
+    const { service, added } = recording({ said: null });
+
+    await service.actedOn(sentBack(6));
+
+    expect(added).toEqual([]);
+  });
+
+  it('records nothing for an approval or a plain answer, whatever note it wrote (R8-9)', async () => {
+    const { service, added } = recording({ said: REASON });
+
+    await service.actedOn(sentBack(6, 'approved'));
+    await service.actedOn(sentBack(6, 'answered'));
 
     expect(added).toEqual([]);
   });

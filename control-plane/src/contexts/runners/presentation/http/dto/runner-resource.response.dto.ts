@@ -186,6 +186,19 @@ export class RunnerPoolResourceResponseDto extends ResourceResponseDto {
   }
 }
 
+export class WorkspaceWorkingCopiesResponseDto {
+  @ApiProperty({
+    example: 'pando-eu',
+    description:
+      'The store, as a pool or trust names it, that the working copies of work on no line, and of every line that names no store, live in',
+  })
+  readonly store: string;
+
+  constructor(store: string) {
+    this.store = store;
+  }
+}
+
 export class WorkspaceRunnersResourceResponseDto extends ResourceResponseDto {
   @ApiProperty(WORKSPACE_ID)
   readonly workspaceId: string;
@@ -206,11 +219,22 @@ export class WorkspaceRunnersResourceResponseDto extends ResourceResponseDto {
   })
   readonly pools: readonly string[];
 
+  @ApiProperty({
+    type: WorkspaceWorkingCopiesResponseDto,
+    nullable: true,
+    description:
+      'Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store',
+  })
+  readonly workingCopies: WorkspaceWorkingCopiesResponseDto | null;
+
   constructor(declared: WorkspaceRunnersResourceDto) {
     super(declared);
     this.workspaceId = declared.workspaceId;
     this.trusts = declared.trusts;
     this.pools = declared.pools;
+    this.workingCopies = declared.workingCopies
+      ? new WorkspaceWorkingCopiesResponseDto(declared.workingCopies.store)
+      : null;
   }
 }
 

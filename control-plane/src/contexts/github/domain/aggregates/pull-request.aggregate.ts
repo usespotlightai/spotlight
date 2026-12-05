@@ -124,6 +124,28 @@ export interface PullRequestClosing {
   readonly closedAt: Date | null;
 }
 
+// The close GitHub reports in a snapshot: none while open, and 'unproven' for a merge it does not name the commit of yet, which the next read gives.
+export const closingOf = (
+  snapshot: PullRequestSnapshot,
+): PullRequestClosing | null | 'unproven' => {
+  if (snapshot.state === 'open') {
+    return null;
+  }
+
+  const merge = mergeOf(snapshot.state === 'merged', snapshot.mergeCommit);
+
+  if (merge.outcome === 'unproven') {
+    return 'unproven';
+  }
+
+  return {
+    repository: snapshot.repository,
+    gitHubId: snapshot.gitHubId,
+    merge: merge.outcome === 'merged' ? merge.merge : null,
+    closedAt: snapshot.closedAt,
+  };
+};
+
 export interface PullRequestReopening {
   readonly repository: Repository;
   readonly gitHubId: number | null;
@@ -277,17 +299,46 @@ export class PullRequest extends EventRecorder {
     closing: PullRequestClosing,
     now: Date,
   ): PullRequest | null {
+    return PullRequest.openedThenClosed(workspaceId, snapshot, now, (opened) =>
+      opened.closedBy(closing),
+    );
+  }
+
+  // A pull request whose webhooks never came, found by asking GitHub, is taken in as if they had: opened, then closed as a reconciled close if GitHub has closed it.
+  static fromReconciliation(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    closing: PullRequestClosing | null,
+    now: Date,
+  ): PullRequest | null {
+    if (!closing) {
+      return snapshot.state === 'open'
+        ? PullRequest.fromWebhook(workspaceId, snapshot, now)
+        : null;
+    }
+
+    return PullRequest.openedThenClosed(workspaceId, snapshot, now, (opened) =>
+      opened.reconcileClose(closing),
+    );
+  }
+
+  private static openedThenClosed(
+    workspaceId: WorkspaceId,
+    snapshot: PullRequestSnapshot,
+    now: Date,
+    close: (opened: PullRequest) => PullRequest,
+  ): PullRequest | null {
     if (!PullRequest.fromWebhook(workspaceId, snapshot, now)) {
       return null;
     }
 
-    return (
-      PullRequest.fromWebhook(
-        workspaceId,
-        { ...snapshot, state: 'open', closedAt: null },
-        now,
-      )?.closedBy(closing) ?? null
+    const opened = PullRequest.fromWebhook(
+      workspaceId,
+      { ...snapshot, state: 'open', closedAt: null },
+      now,
     );
+
+    return opened ? close(opened) : null;
   }
 
   static rehydrate(

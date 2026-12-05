@@ -11,7 +11,9 @@ import {
   SEARCH_CLAIM_MS,
   SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
+import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CONFIG_FIX_TAKES_EFFECT_WITHIN_MS } from '@maintenance/domain/services/config-fix';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import { HistoryCheck } from '@maintenance/domain/value-objects/history-check';
@@ -288,6 +290,8 @@ describe('a pattern from corrections', () => {
     ]);
     expect(ended.searchEnd).toEqual({
       at: at(1),
+      comparedOn: null,
+      seenTasks: null,
       reason:
         'No candidate did better than the live config on the searched tasks.',
       waitsFor: 'team',
@@ -349,6 +353,8 @@ describe('a pattern from corrections', () => {
     ).toEqual({
       at: at(1),
       reason: 'A replay cannot prove a fix.',
+      comparedOn: null,
+      seenTasks: null,
       waitsFor: 'canary',
     });
   });
@@ -358,6 +364,8 @@ describe('a pattern from corrections', () => {
       at: NOW,
       reason: 'The replay of the live config failed.',
       waitsFor: 'team' as const,
+      comparedOn: null,
+      seenTasks: null,
     };
     const waiting = surfacedStation();
 
@@ -407,6 +415,8 @@ describe('a pattern from corrections', () => {
     expect(moved.searchedStation).toEqual(review);
     expect(moved.searchEnd).toEqual({
       at: at(1),
+      comparedOn: null,
+      seenTasks: null,
       reason:
         'Its corrections are about work done at Code Review, not at Build, where it was searched.',
       waitsFor: 'team',
@@ -553,6 +563,19 @@ describe('a pattern from corrections', () => {
     expect(resolved.fixReverted(REVERT, at(40)).state).toBe('surfaced');
   });
 
+  it('keeps why a person dismissed it, trimmed, and nothing for a blank reason', () => {
+    const by = UserId.of('user_1');
+
+    expect(
+      surfaced().dismissed(by, NOW, '  Seeded by the test  ').dismissal,
+    ).toMatchObject({ by, at: NOW, reason: 'Seeded by the test' });
+    expect(surfaced().dismissed(by, NOW, '   ').dismissal?.reason).toBeNull();
+    expect(surfaced().dismissed(by, NOW).dismissal?.reason).toBeNull();
+    expect(() => surfaced().dismissed(by, NOW, 'x'.repeat(501))).toThrow(
+      InvalidPatternError,
+    );
+  });
+
   it('hears a revert only while a task fixes it', () => {
     const waiting = surfaced();
     const dismissed = surfaced().dismissed(UserId.of('user_1'), NOW);
@@ -655,10 +678,30 @@ describe('a pattern from corrections', () => {
     expect(back.state).toBe('surfaced');
   });
 
-  it('is dismissed only while it waits for the team', () => {
+  it('is dismissed only while it waits for the team or its maintenance task', () => {
     expect(() =>
-      surfaced().filed(TASK_ROUTE, NOW).dismissed(UserId.of('user_1'), NOW),
+      surfaced()
+        .filed(TASK_ROUTE, NOW)
+        .merged(NOW)
+        .dismissed(UserId.of('user_1'), NOW),
     ).toThrow(InvalidPatternError);
+  });
+
+  it('is dismissed with its maintenance task by a person, with why, freeing the slot and letting go of the task (DOP-39)', () => {
+    const by = UserId.of('user_1');
+    const filed = surfaced().filed(TASK_ROUTE, NOW);
+    const dismissed = filed.dismissed(by, at(1), '  Not worth a task  ');
+
+    expect(dismissed).toMatchObject({
+      state: 'dismissed',
+      holdsSlot: false,
+      fixedIn: null,
+      dismissal: { by, at: at(1), reason: 'Not worth a task' },
+    });
+    expect(dismissed.history).toMatchObject({ dismissed: 1 });
+    expect(kinds(dismissed)).toContain('pattern.slot-freed');
+    expect(dismissed.taskCompleted([], at(2), null)).toBe(dismissed);
+    expect(dismissed.abandoned(at(2))).toBe(dismissed);
   });
 
   it('keeps a history check of its own corrections once filed', () => {
@@ -2458,13 +2501,13 @@ describe('a pattern about a memory', () => {
   });
 
   it('stays dismissed at least until the review holds its memory, and counts no second dismissal', () => {
-    const early = found(memoryFinding()).dismissed(PERSON, NOW);
+    const early = found(memoryFinding()).dismissed(PERSON, NOW, 'Noise');
     const later = { ...KEPT, until: at(DISMISSED_FOR_MS / DAY_MS + 10) };
     const extended = early.heldBy(later, at(1));
 
     expect(extended).toMatchObject({
       state: 'dismissed',
-      dismissal: { by: PERSON, until: later.until },
+      dismissal: { by: PERSON, until: later.until, reason: 'Noise' },
       history: { dismissed: 1 },
     });
     expect(extended.heldBy(KEPT, at(2))).toBe(extended);
@@ -3145,6 +3188,36 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     );
   });
 
+  it('says its verdict is due until it is recorded, and what vouched for the change when a canary did (DOP-28)', () => {
+    expect(searching().verdictDue).toBeNull();
+    expect(merged().verdictDue).toEqual({
+      fix: merged().searchFix,
+      by: new Date(at(3).getTime() + CHANGE_VERDICT_WINDOW_MS),
+      vouchedBy: null,
+    });
+    expect(
+      searching()
+        .canaryConcluded({
+          pullRequest: CONFIG_CHANGE,
+          verdict: 'helped',
+          confidence: 'medium',
+          at: at(2),
+          from: 'canary',
+        })
+        .configChangeMerged(MERGE).verdictDue?.vouchedBy,
+    ).toBe('canary');
+    expect(
+      merged().changeJudged({
+        kind: 'helped',
+        confidence: 'medium',
+        before: { count: 3, runs: 40 },
+        after: { count: 0, runs: 40 },
+        pValue: 0.01,
+        at: at(31),
+      }).verdictDue,
+    ).toBeNull();
+  });
+
   it('restarts settling at the merge for a pattern found in usage', () => {
     const fixing = searchMerged();
 
@@ -3228,6 +3301,26 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     ]);
     expect(events).toContainEqual(
       expect.objectContaining({ kind: 'pattern.reopened', byVerdict: true }),
+    );
+  });
+
+  it('reopens a recurred pattern on a not-exercised verdict unmarked, so lessons learn from the recurrence (DOP-51)', () => {
+    const recurred = merged().joined(member('task_3', at(4)), true);
+    recurred.pullEvents();
+
+    const events = recurred
+      .changeJudged({
+        kind: 'not-exercised',
+        confidence: 'low',
+        before: { count: 1, runs: 100 },
+        after: { count: 0, runs: 0 },
+        pValue: null,
+        at: at(31),
+      })
+      .pullEvents();
+
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.reopened', byVerdict: false }),
     );
   });
 
@@ -3401,6 +3494,9 @@ describe('a pattern following the config pull request of its search (B2)', () =>
       .configChangeMerged(MERGE);
 
     expect(vouched.fixRemovedUnusedSkills).toBe(true);
+    expect(vouched.watchesStationHarm).toBe(true);
+    expect(searching().watchesStationHarm).toBe(false);
+    expect(merged().watchesStationHarm).toBe(false);
     expect(vouched.canaryVerdict).toMatchObject({
       kind: 'helped',
       confidence: 'medium',
@@ -3485,5 +3581,116 @@ describe('a pattern following the config pull request of its search (B2)', () =>
         },
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('a code pattern whose cause is in the station config (DOP-26, DOP-27)', () => {
+  const taskId = TaskId.of('task_fix');
+  const NOTE =
+    'Station config: drop "do not run the station check" from the Implementation prompt.';
+  const handed = (note = NOTE) =>
+    checksFound()
+      .filed(TASK_ROUTE, NOW)
+      .handedBack(taskId, `  ${note} `, at(1));
+
+  it('goes to a station search with the agent’s reason once the agent of its task finds the cause there', () => {
+    const pattern = handed();
+
+    expect(pattern).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      holdsSlot: false,
+      filesAutomatically: false,
+      handBack: { at: at(1), taskId, reason: NOTE },
+    });
+    expect(pattern.searchesAutomatically(at(1))).toBe(true);
+    expect(findingIn(pattern)?.configCause).toEqual({
+      kind: 'hand-back',
+      note: NOTE,
+    });
+    expect(pattern.pullEvents()).toContainEqual(
+      expect.objectContaining({ kind: 'pattern.surfaced', type: 'station' }),
+    );
+    expect(Pattern.rehydrate(fieldsOf(pattern)).type).toBe('station');
+  });
+
+  it('stays about the station config when its detector finds it again, which never shows that cause', () => {
+    const again = handed().measured(
+      checksFindingOf({ to: at(2) }),
+      at(2),
+      true,
+    );
+
+    expect(again.type).toBe('station');
+    expect(findingIn(again)?.configCause).toEqual({
+      kind: 'hand-back',
+      note: NOTE,
+    });
+    expect(findingIn(again)?.to).toEqual(at(2));
+  });
+
+  it('takes a pattern of corrections to the station config too', () => {
+    const pattern = aFiledPattern('pattern_corrected', NOW).handedBack(
+      TaskId.of('fix_pattern_corrected'),
+      NOTE,
+      at(1),
+    );
+
+    expect(pattern).toMatchObject({ type: 'station', state: 'surfaced' });
+    expect(pattern.searchesAutomatically(at(1))).toBe(true);
+    expect(Pattern.rehydrate(fieldsOf(pattern)).type).toBe('station');
+  });
+
+  it('keeps the agent’s cause over one the station prompt gives later, which a prompt change can take away', () => {
+    const prompted = handed().measured(
+      checksFindingOf({
+        to: at(2),
+        configCause: { kind: 'prompt', quote: 'Do not run the check.' },
+      }),
+      at(2),
+      true,
+    );
+    const changed = prompted.measured(
+      checksFindingOf({ to: at(3) }),
+      at(3),
+      true,
+    );
+
+    for (const pattern of [prompted, changed]) {
+      expect(pattern.type).toBe('station');
+      expect(findingIn(pattern)?.configCause).toEqual({
+        kind: 'hand-back',
+        note: NOTE,
+      });
+    }
+  });
+
+  it('stays about the code, waiting for the team, when the agent finds the cause elsewhere', () => {
+    const pattern = handed(
+      'The cause is the GitHub API, not the station config.',
+    );
+
+    expect(pattern).toMatchObject({
+      type: 'codebase',
+      state: 'surfaced',
+      filesAutomatically: false,
+    });
+    expect(findingIn(pattern)?.configCause).toBeNull();
+  });
+
+  it('is about the station config from the start when the station prompt asks for it, and back about the code once it no longer does', () => {
+    const quote = 'Do not run the station check before you hand over.';
+    const pattern = checksFound(
+      checksFindingOf({ configCause: { kind: 'prompt', quote } }),
+    );
+
+    expect(pattern.type).toBe('station');
+    expect(findingIn(pattern)?.shownFacts).toContainEqual({
+      label: 'Cause',
+      value: `The station prompt asks for it: “${quote}”`,
+    });
+    expect(pattern.measured(checksFindingOf(), at(1), true).type).toBe(
+      'codebase',
+    );
   });
 });

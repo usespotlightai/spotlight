@@ -6,6 +6,9 @@ import {
   type CalibrationShortfall,
   calibrationShortfallsOf,
   isEnoughToCalibrate,
+  readsEitherSide,
+  type SideTasks,
+  sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -62,9 +65,13 @@ export const calibrationStatusOf = (input: {
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
 
-  return shortfalls.length > 0
-    ? { kind: 'off-live', calibration: current, shortfalls, measuring }
-    : { kind: 'tracks-live', calibration: current, measuring };
+  if (shortfalls.length > 0) {
+    return { kind: 'off-live', calibration: current, shortfalls, measuring };
+  }
+
+  return readsEitherSide(current.figures, standard)
+    ? { kind: 'tracks-live', calibration: current, measuring }
+    : { kind: 'too-few', calibration: current, measuring };
 };
 
 export type CalibrationGate =
@@ -72,31 +79,54 @@ export type CalibrationGate =
   | { readonly kind: 'calibrating' }
   | { readonly kind: 'refused'; readonly warning: SearchWarning };
 
+// A set whose first runs give a reading at least one side to decide on.
+const isReadable = (
+  tasks: number,
+  sides: SideTasks,
+  standard: CalibrationStandard,
+): boolean => tasks >= standard.minTasks && readsEitherSide(sides, standard);
+
 const warningOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
+  sides: SideTasks,
 ): SearchWarning | null => {
   if (status.kind === 'off-live') {
     const { figures } = status.calibration;
 
     return {
       kind: 'replay-off-live',
+      shortfalls: status.shortfalls,
       success: figures.success ?? 0,
       discordance: figures.discordance ?? 0,
       runs: figures.runs,
+      succeeded: figures.succeeded,
       pairedTasks: figures.pairedTasks,
+      sentBackRuns: figures.sentBackRuns,
+      sentBackSucceeded: figures.sentBackSucceeded,
+      uncorrectedTasks: figures.uncorrectedTasks,
+      sentBackTasks: figures.sentBackTasks,
+      sidesRead: sidesReadOf(figures, standard),
+      missedClaims: figures.missedClaims,
       minSuccess: standard.minSuccess,
+      maxSentBackSuccess: standard.maxSentBackSuccess,
       maxDiscordance: standard.maxDiscordance,
+      minSideTasks: standard.minSideTasks,
     };
   }
-  if (status.kind === 'too-few' || tasks < standard.minTasks) {
+  if (status.kind === 'too-few' || !isReadable(tasks, sides, standard)) {
+    const measured = status.kind === 'too-few' ? status.calibration : null;
+
     return {
       kind: 'replay-uncalibrated',
-      pairedTasks:
-        status.kind === 'too-few' ? status.calibration.figures.pairedTasks : 0,
+      pairedTasks: measured?.figures.pairedTasks ?? 0,
       minTasks: standard.minTasks,
+      minSideTasks: standard.minSideTasks,
       tasks,
+      uncorrectedTasks: sides.uncorrectedTasks,
+      sentBackTasks: sides.sentBackTasks,
+      measured: measured !== null,
     };
   }
 
@@ -104,17 +134,28 @@ const warningOf = (
 };
 
 // Without a reading for the config, the search's own seed measures one, once;
-// while another replay measures, the search waits for it.
+// while another replay measures, the search waits for it. A reading of too few
+// tasks is measured again by the seed once the set grew past the one it read
+// and has enough tasks (remeasures). A seed never measures a set whose first
+// runs leave neither side, accepted or sent back, enough tasks to read.
 export const calibrationGateOf = (
   status: CalibrationStatus,
   standard: CalibrationStandard,
   tasks: number,
+  remeasures = false,
+  sides: SideTasks = { uncorrectedTasks: tasks, sentBackTasks: 0 },
 ): CalibrationGate => {
-  if (status.kind === 'tracks-live') {
+  if (
+    status.kind === 'tracks-live' ||
+    (status.kind === 'too-few' &&
+      remeasures &&
+      !status.measuring &&
+      isReadable(tasks, sides, standard))
+  ) {
     return { kind: 'go', warning: null };
   }
 
-  const warning = warningOf(status, standard, tasks);
+  const warning = warningOf(status, standard, tasks, sides);
 
   if (!standard.refuses) {
     return { kind: 'go', warning };
@@ -138,8 +179,8 @@ export const stopsSearch = (
     standard,
   }).kind !== 'tracks-live';
 
-// A reading folded from replays that ended before readings were kept, oldest
-// first.
+// A reading folded from replays, oldest first, onto the one kept: replays
+// that ended before readings were kept, or after the kept one was written.
 export const calibrationFrom = (
   config: Omit<
     Parameters<typeof StationCalibration.measured>[0],
@@ -147,13 +188,14 @@ export const calibrationFrom = (
   >,
   measures: readonly CalibrationMeasure[],
   standard: CalibrationStandard,
+  kept: StationCalibration | null = null,
 ): StationCalibration | null =>
   measures.reduce<StationCalibration | null>(
     (current, measure) =>
       current
         ? current.remeasured(measure, standard)
         : StationCalibration.measured({ ...config, ...measure }),
-    null,
+    kept,
   );
 
 // The live config's own A/A discordance, once its reading pairs enough tasks.

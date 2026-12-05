@@ -9,15 +9,23 @@ import {
   Menu,
   type MenuItemConstructorOptions,
   nativeTheme,
+  net,
   screen,
   session,
   shell,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 
+import { trustSystemCertificates } from './certificates';
 import { type Command, tabMenu } from './commands';
 import { withContextMenu } from './context-menu';
 import { saveDownloadsToDownloads } from './downloads';
+import {
+  type Forward,
+  forwardPathOf,
+  FORWARDS_PATH,
+  LocalForwards,
+} from './forwards';
 import { FRAME_CSS, TRAFFIC_LIGHTS } from './frame';
 import {
   authorizable,
@@ -36,6 +44,13 @@ import {
 import { grants } from './permissions';
 import { ErrorReporting } from './reporting';
 import { SettingsFile } from './settings';
+import {
+  BrowserSignIn,
+  pageAfterSignIn,
+  REDEEM_PATH,
+  type SignedIn,
+  signInFailedPage,
+} from './sign-in';
 import { updateCheckOutcome, updateFeedOf } from './updates';
 import {
   type Bounds,
@@ -52,9 +67,12 @@ let main: BrowserWindow | null = null;
 const extras = new Set<BrowserWindow>();
 let connect: BrowserWindow | null = null;
 let quitting = false;
-let pendingLink: string | null = null;
+let pendingPage: string | null = null;
+const browserSignIn = new BrowserSignIn();
 
 const APP_ID = 'ai.usespotlight.desktop';
+
+trustSystemCertificates();
 
 app.setPath('userData', join(app.getPath('appData'), APP_ID));
 
@@ -122,20 +140,131 @@ const opened = (url: string) => {
   }
 };
 
-const followLink = (link: string) => {
-  const page = pageOf(link, origin);
-
-  if (page === null) {
-    return;
-  }
-
+const openPage = (page: string) => {
   if (!main) {
-    pendingLink = link;
+    pendingPage = page;
     return;
   }
 
   void main.loadURL(page).catch(ignored);
   shown(main);
+};
+
+const redeemed = ({ code, verifier }: SignedIn, at: string) =>
+  new Promise<boolean>((resolve) => {
+    const request = net.request({
+      method: 'POST',
+      url: new URL(REDEEM_PATH, at).toString(),
+      session: session.defaultSession,
+      useSessionCookies: true,
+    });
+
+    request.setHeader('Content-Type', 'application/json');
+    request.on('response', (response) => {
+      response.on('data', ignored);
+      response.on('end', () => resolve(response.statusCode === 200));
+      response.on('error', () => resolve(false));
+    });
+    request.on('error', () => resolve(false));
+    request.end(JSON.stringify({ code, verifier }));
+  });
+
+const forwardOf = (body: unknown): Forward | null => {
+  if (typeof body !== 'object' || body === null) {
+    return null;
+  }
+
+  if (!('sandboxId' in body) || !('holder' in body) || !('port' in body)) {
+    return null;
+  }
+
+  const { sandboxId, holder, port } = body;
+
+  return typeof sandboxId === 'string' &&
+    typeof holder === 'string' &&
+    typeof port === 'number'
+    ? { sandboxId, holder, port }
+    : null;
+};
+
+const granted = (task: string, port: number, at: string) =>
+  new Promise<Forward | null>((resolve) => {
+    const request = net.request({
+      method: 'POST',
+      url: new URL(FORWARDS_PATH, at).toString(),
+      session: session.defaultSession,
+      useSessionCookies: true,
+    });
+    const chunks: Buffer[] = [];
+
+    request.setHeader('Content-Type', 'application/json');
+    request.on('response', (response) => {
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => {
+        try {
+          resolve(
+            response.statusCode === 201
+              ? forwardOf(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+              : null,
+          );
+        } catch {
+          resolve(null);
+        }
+      });
+      response.on('error', () => resolve(null));
+    });
+    request.on('error', () => resolve(null));
+    request.end(JSON.stringify({ task, port }));
+  });
+
+const dialed = async (forward: Forward, at: string): Promise<WebSocket> => {
+  const cookies = await session.defaultSession.cookies.get({ url: at });
+  const url = new URL(forwardPathOf(forward), at);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  return new WebSocket(url, {
+    headers: {
+      cookie: cookies.map((each) => `${each.name}=${each.value}`).join('; '),
+      origin: new URL(at).origin,
+    },
+  });
+};
+
+const forwards = new LocalForwards({
+  grant: (task, port) => granted(task, port, origin),
+  dial: (forward) => dialed(forward, origin),
+});
+
+const finishSignIn = async (link: string) => {
+  const signedIn = browserSignIn.waiting(link);
+
+  if (signedIn === null) {
+    return;
+  }
+
+  await app.whenReady();
+  const at = origin;
+
+  if (await redeemed(signedIn, at)) {
+    browserSignIn.finished();
+    openPage(pageAfterSignIn(signedIn.callbackURL, at));
+    return;
+  }
+
+  openPage(signInFailedPage(signedIn.callbackURL, at));
+};
+
+const followLink = (link: string) => {
+  if (browserSignIn.takes(link)) {
+    void finishSignIn(link);
+    return;
+  }
+
+  const page = pageOf(link, origin);
+
+  if (page !== null) {
+    openPage(page);
+  }
 };
 
 const REMEMBER_AFTER_MS = 500;
@@ -181,6 +310,7 @@ const rememberPlaceOf = (window: BrowserWindow) => {
 };
 
 const EXTRA_WINDOW = '--spotlight-extra-window';
+const BROWSER_SIGN_IN = '--spotlight-browser-sign-in';
 const CASCADE = 24;
 
 const windowBackground = () =>
@@ -207,7 +337,10 @@ const spotlightWindow = (
       sandbox: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      additionalArguments: extra ? [EXTRA_WINDOW] : [],
+      additionalArguments: [
+        ...(extra ? [EXTRA_WINDOW] : []),
+        ...(app.isPackaged ? [BROWSER_SIGN_IN] : []),
+      ],
     },
   });
 
@@ -296,11 +429,9 @@ const createMain = () => {
 
   main = window;
 
-  const link = pendingLink;
-  pendingLink = null;
-  void window
-    .loadURL((link === null ? null : pageOf(link, origin)) ?? origin)
-    .catch(ignored);
+  const page = pendingPage;
+  pendingPage = null;
+  void window.loadURL(page ?? origin).catch(ignored);
 };
 
 const openWindow = (page: string, from: BrowserWindow | null) => {
@@ -566,6 +697,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('before-quit', () => {
     quitting = true;
+    void forwards.closeAll();
   });
 
   app.on('activate', (_event, hasVisibleWindows) => {
@@ -643,6 +775,34 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  ipcMain.on('spotlight:sign-in', (event, callbackURL: unknown) => {
+    if (fromSpotlight(event.senderFrame) && typeof callbackURL === 'string') {
+      void shell.openExternal(browserSignIn.start(origin, callbackURL));
+    }
+  });
+
+  ipcMain.handle(
+    'spotlight:forward',
+    async (event, task: unknown, port: unknown, starting: unknown) => {
+      if (
+        !fromSpotlight(event.senderFrame) ||
+        typeof task !== 'string' ||
+        typeof port !== 'number' ||
+        !Number.isInteger(port)
+      ) {
+        return null;
+      }
+
+      const url = await forwards.forward(task, port, starting === true);
+
+      if (url !== null) {
+        void shell.openExternal(url);
+      }
+
+      return url;
+    },
+  );
+
   ipcMain.handle('spotlight:address', (event) =>
     fromConnect(event.sender) ? origin : null,
   );
@@ -659,6 +819,7 @@ if (!app.requestSingleInstanceLock()) {
     }
 
     origin = saved;
+    void forwards.closeAll();
     connect?.close();
     for (const window of spotlightWindows()) {
       void window.loadURL(origin).catch(ignored);

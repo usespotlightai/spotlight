@@ -9,6 +9,7 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { RunCountsPort } from '@maintenance/application/ports/run-counts.port';
 import type {
+  AwaitedHandBack,
   CompletedTask,
   WorkPort,
 } from '@maintenance/application/ports/work.port';
@@ -163,7 +164,12 @@ describe('following maintenance through', () => {
       [ended, running],
       (ask) =>
         ask.patternId.equals(ended.id)
-          ? { state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }
+          ? {
+              state: 'ended',
+              reason: ENDED_BECAUSE,
+              waitsFor: 'team',
+              comparedOn: null,
+            }
           : { state: 'searching' },
       saved,
     );
@@ -207,6 +213,7 @@ describe('following maintenance through', () => {
           state: 'ended',
           reason: ENDED_BECAUSE,
           waitsFor: 'team',
+          comparedOn: null,
         }),
       }),
       partial<StationConfigChecks>({}),
@@ -252,7 +259,12 @@ describe('following maintenance through', () => {
         aSearchedPattern('pattern_stuck', FIXED_AT),
         aFixingPattern('pattern_task', FIXED_AT),
       ],
-      () => ({ state: 'ended', reason: ENDED_BECAUSE, waitsFor: 'team' }),
+      () => ({
+        state: 'ended',
+        reason: ENDED_BECAUSE,
+        waitsFor: 'team',
+        comparedOn: null,
+      }),
       saved,
     );
 
@@ -277,6 +289,7 @@ describe('following maintenance through', () => {
         state: 'ended',
         reason: ENDED_BECAUSE,
         waitsFor: 'team',
+        comparedOn: null,
       },
     };
     const saved: Pattern[] = [];
@@ -293,8 +306,44 @@ describe('following maintenance through', () => {
     ).toEqual([
       ['pattern_waiting', 'fixing', 'search'],
       ['pattern_picked', 'fixing', 'search'],
+      ['pattern_ended', 'surfaced', undefined],
     ]);
     expect(saved[1]?.searchEnd).toBeNull();
+  });
+
+  it('keeps what an ended search compared on, once, for a search that ended before Spotlight kept it (DOP-33)', async () => {
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      [
+        aSearchedPattern('pattern_ended', FIXED_AT).searchEnded(
+          ENDED_BECAUSE,
+          FIXED_AT,
+        ),
+        aSearchedPattern('pattern_known', FIXED_AT).searchEnded(
+          ENDED_BECAUSE,
+          FIXED_AT,
+          'team',
+          '{"mode":"judged-claim"}',
+        ),
+        aSearchedPattern('pattern_moved', FIXED_AT).searchEnded(
+          'Its corrections are about work done at Code Review, not at Build, where it was searched.',
+          FIXED_AT,
+        ),
+      ],
+      () => ({
+        state: 'ended',
+        reason: ENDED_BECAUSE,
+        waitsFor: 'team',
+        comparedOn: null,
+      }),
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(
+      saved.map((each) => [each.id.value, each.searchEnd?.comparedOn]),
+    ).toEqual([['pattern_ended', 'success']]);
   });
 
   it('takes up the merge of a config pull request its ended search opened after all (DOP-21)', async () => {
@@ -814,18 +863,30 @@ describe('following maintenance through', () => {
     filed: Pattern,
     pullRequests: CompletedTask['pullRequests'],
     saved: Pattern[],
+    awaited: AwaitedHandBack | null = null,
   ) =>
     new FollowThrough(
       partial<PatternRepository>({
-        fixedIn: async (taskId) =>
-          filed.fixedIn?.equals(taskId) ? filed : null,
+        fixedIn: async (taskId) => {
+          const current = saved[saved.length - 1] ?? filed;
+
+          return current.fixedIn?.equals(taskId) ? current : null;
+        },
+        filedToTasks: async () => [filed],
+        followingSearches: async () => [],
+        resolvedBySearch: async () => [],
+        awaitingChangeVerdict: async () => [],
+        fixing: async () => [],
+        afterEndedSearches: async () => [],
         save: async (pattern) => {
           saved.push(pattern);
         },
       }),
-      partial<CorrectionRepository>({}),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
       partial<RecordCorrections>({}),
       partial<WorkPort>({
+        completedTask: async () => null,
+        handBackAwaited: async () => awaited,
         task: async (taskId) => ({
           id: taskId,
           workspaceId: filed.workspaceId,
@@ -887,6 +948,29 @@ describe('following maintenance through', () => {
     });
   });
 
+  it('takes a pattern to a station search when its agent finds the cause in the station config (DOP-26, DOP-27)', async () => {
+    const saved: Pattern[] = [];
+    const filed = aFiledPattern('pattern_config_cause', FIXED_AT);
+    const taskId = filed.fixedIn ?? TaskId.of('none');
+    const note =
+      'Station config: drop "run npm test three times" from the Implementation prompt.';
+
+    await followingHandBacks(filed, [], saved).handedBack({
+      taskId,
+      suggest: 'elsewhere',
+      note,
+    });
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      type: 'station',
+      state: 'surfaced',
+      holdsSlot: false,
+      handBack: { taskId, reason: note },
+    });
+    expect(saved[0]?.searchesAutomatically(LATER)).toBe(true);
+  });
+
   it('keeps the slot of a task handed to a person with a question, or with a pull request', async () => {
     const saved: Pattern[] = [];
     const filed = aFiledPattern('pattern_asking', FIXED_AT);
@@ -910,6 +994,78 @@ describe('following maintenance through', () => {
     ).handedBack({ taskId, suggest: 'done', note: 'Done.' });
 
     expect(saved).toEqual([]);
+  });
+
+  describe('a task its agent put to a person with a suggestion (DOP-37)', () => {
+    const CONFIG_NOTE =
+      'No code change. Cause is the Implementation station prompt: line 20 tells the agent to run `npm test` three times in a row.';
+
+    it('takes the pattern to a station search once the task waits for the person, and keeps it there when the person dismisses the task later', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_elsewhere', FIXED_AT);
+      const taskId = filed.fixedIn ?? TaskId.of('none');
+      const following = followingHandBacks(filed, [], saved, {
+        suggest: 'elsewhere',
+        note: CONFIG_NOTE,
+      });
+
+      await following.turnAwaited(taskId);
+      await following.turnAwaited(taskId);
+      await following.taskDismissed(taskId);
+
+      expect(saved).toHaveLength(1);
+      expect(saved[0]).toMatchObject({
+        type: 'station',
+        state: 'surfaced',
+        holdsSlot: false,
+        handBack: { taskId, reason: CONFIG_NOTE },
+      });
+      expect(saved[0]?.searchesAutomatically(LATER)).toBe(true);
+    });
+
+    it('watches the pattern as fixed once the task waits for the person, and a person’s later dismissal of the task leaves it fixing', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_done', FIXED_AT);
+      const taskId = filed.fixedIn ?? TaskId.of('none');
+      const following = followingHandBacks(filed, [], saved, {
+        suggest: 'done',
+        note: 'Fixed in the station check config, per the person.',
+      });
+
+      await following.turnAwaited(taskId);
+      await following.turnAwaited(taskId);
+      await following.taskDismissed(taskId);
+
+      expect(saved.map((each) => [each.state, each.holdsSlot])).toEqual([
+        ['fixing', false],
+      ]);
+      expect(saved[0]?.fixingSince).toEqual(LATER);
+    });
+
+    it('leaves the pattern filed when the agent suggested nothing', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_question', FIXED_AT);
+
+      await followingHandBacks(filed, [], saved, null).turnAwaited(
+        filed.fixedIn ?? TaskId.of('none'),
+      );
+
+      expect(saved).toEqual([]);
+    });
+
+    it('catches up on its sweep a task that waits with a suggestion nothing applied, as ones from before this release', async () => {
+      const saved: Pattern[] = [];
+      const filed = aFiledPattern('pattern_awaited_stuck', FIXED_AT);
+
+      await followingHandBacks(filed, [], saved, {
+        suggest: 'elsewhere',
+        note: CONFIG_NOTE,
+      }).processDue();
+
+      expect(
+        saved.map((each) => [each.id.value, each.state, each.type]),
+      ).toEqual([['pattern_awaited_stuck', 'surfaced', 'station']]);
+    });
   });
 
   const handFixSweep = (now: Date) => {
@@ -1228,7 +1384,7 @@ describe('following maintenance through', () => {
         }),
         partial<CorrectionRepository>({
           ofTask: async () => [],
-          countAtStation: async () => corrected.shift() ?? 0,
+          correctedRunsAtStation: async () => corrected.shift() ?? 0,
         }),
         partial<RecordCorrections>({}),
         partial<WorkPort>({}),
@@ -1838,49 +1994,166 @@ describe('following maintenance through', () => {
           expect(saved[saved.length - 1]?.searchFix?.before).toBeUndefined();
         });
 
-        it('stays unmeasured when its signal cannot be read on a run', async () => {
+        it('watches the station’s corrected runs instead when its signal cannot be read on a run (DOP-44)', async () => {
           const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
           const { service, saved, windows } = following({
             patterns: [searchedUsage(null)],
             progress: merged(),
             now: due,
+            runs: [300, 300],
+            stationCorrections: [6, 5],
           });
 
           await service.processDue();
 
-          expect(windows).toEqual([]);
-          expect(saved[saved.length - 1]?.searchFix?.verdict?.kind).toBe(
-            'unmeasured',
-          );
+          expect(windows).toEqual([before, { from: MERGED_AT, to: due }]);
+          expect(saved[saved.length - 1]?.searchFix?.verdict).toMatchObject({
+            kind: 'inconclusive',
+            before: { count: 6, runs: 300 },
+            after: { count: 5, runs: 300 },
+            counts: 'station-corrections',
+          });
         });
       });
 
-      it('leaves an unused skill’s removal to the window end', async () => {
-        const vouched = aSearchedPattern('pattern_unused_early', FIXED_AT)
-          .canaryConcluded({
-            pullRequest: URL,
-            verdict: 'helped',
-            confidence: 'medium',
-            at: MERGED_AT,
-            from: 'unused-removal',
+      describe('a change whose pattern Spotlight cannot count per run, as a removed skill (DOP-44)', () => {
+        const unused = () =>
+          Pattern.ofFinding({
+            id: PatternId.of('pattern_unused_skill'),
+            workspaceId: WorkspaceId.of('ws_1'),
+            teamId: TeamId.of('team_1'),
+            lineId: LineId.of('line_1'),
+            finding: UsageFinding.of({
+              detector: 'unused-skill',
+              stationId: StationId.of('station_build'),
+              subject: 'deploy-runbook',
+              summary: 'Spec runs never load the deploy-runbook skill',
+              proposal: 'Remove the deploy-runbook skill',
+              measure: {
+                value: 40,
+                threshold: 20,
+                unit: 'runs',
+                currency: null,
+              },
+              runs: 40,
+              tasks: 30,
+              from: new Date(FIXED_AT.getTime() - DAY_MS),
+              to: FIXED_AT,
+              agentFingerprint: null,
+              facts: [],
+              examples: [],
+              namedTasks: [],
+            }),
+            now: FIXED_AT,
+            surfaces: true,
           })
-          .configChangeMerged({
-            pullRequest: URL,
-            files: null,
-            mergedAt: MERGED_AT,
+            .filed({ kind: 'search' }, FIXED_AT)
+            .configChangeMerged({
+              pullRequest: URL,
+              files: null,
+              mergedAt: MERGED_AT,
+            });
+
+        it('suggests a revert as soon as the station’s runs are clearly corrected more often, though a person merged it', async () => {
+          const pattern = unused();
+
+          expect(pattern.watchesStationHarm).toBe(true);
+          expect(pattern.canaryVerdict).toBeNull();
+
+          const { service, saved, windows } = following({
+            patterns: [pattern],
+            progress: merged(),
+            now: NOW,
+            runs: [100, 30, 40],
+            stationCorrections: [3, 30],
           });
-        const { service, saved, windows } = following({
-          patterns: [vouched],
-          progress: merged(),
-          now: NOW,
-          runs: [700, 700, 700],
-          stationCorrections: [3, 300],
+
+          await service.processDue();
+
+          expect(windows).toEqual([
+            {
+              from: new Date(MERGED_AT.getTime() - CHANGE_VERDICT_WINDOW_MS),
+              to: MERGED_AT,
+            },
+            {
+              from: MERGED_AT,
+              to: new Date(NOW.getTime() - CORRECTION_LAG_MS),
+            },
+            {
+              from: new Date(MERGED_AT.getTime() - CORRECTION_LAG_MS),
+              to: NOW,
+            },
+          ]);
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict).toMatchObject({
+            kind: 'worse',
+            before: { count: 3, runs: 100 },
+            after: { count: 30, runs: 40 },
+            counts: 'station-corrections',
+            afterDays: 10,
+          });
+          expect(judged?.pullEvents()).toContainEqual(
+            expect.objectContaining({
+              kind: 'pattern.change-worse',
+              counts: 'station-corrections',
+              afterDays: 10,
+            }),
+          );
         });
 
-        await service.processDue();
+        it('says nothing early of fewer corrections, since they are no evidence the change helped', async () => {
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: NOW,
+            runs: [700, 700, 700],
+            stationCorrections: [300, 3],
+          });
 
-        expect(windows).toEqual([]);
-        expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('waits while the corrections after cannot yet tell a rise from noise', async () => {
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: NOW,
+            runs: [100, 15, 19],
+            stationCorrections: [3, 19],
+          });
+
+          await service.processDue();
+
+          expect(saved.filter((each) => each.searchFix?.verdict)).toEqual([]);
+        });
+
+        it('closes the watch at the window end when the runs show no harm', async () => {
+          const due = new Date(MERGED_AT.getTime() + CHANGE_VERDICT_WINDOW_MS);
+          const { service, saved } = following({
+            patterns: [unused()],
+            progress: merged(),
+            now: due,
+            runs: [700, 700],
+            stationCorrections: [3, 5],
+          });
+
+          await service.processDue();
+
+          const judged = itemAt(saved, saved.length - 1);
+
+          expect(judged?.searchFix?.verdict).toMatchObject({
+            kind: 'inconclusive',
+            counts: 'station-corrections',
+          });
+          expect(judged?.state).toBe('fixing');
+          expect(judged?.pullEvents()).not.toContainEqual(
+            expect.objectContaining({ kind: 'pattern.change-worse' }),
+          );
+        });
       });
     });
 

@@ -9112,7 +9112,7 @@
                     "required": [
                       "store"
                     ],
-                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh",
+                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -9520,7 +9520,7 @@
                     "required": [
                       "store"
                     ],
-                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh",
+                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -10019,7 +10019,7 @@
                     "required": [
                       "store"
                     ],
-                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision",
+                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -10479,7 +10479,7 @@
                     "required": [
                       "store"
                     ],
-                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision",
+                    "description": "Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -11739,6 +11739,20 @@
                     "example": [
                       "ephemeral"
                     ]
+                  },
+                  "workingCopies": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "properties": {
+                      "store": {
+                        "type": "string",
+                        "example": "pando-eu"
+                      }
+                    },
+                    "required": [
+                      "store"
+                    ]
                   }
                 }
               }
@@ -12122,6 +12136,20 @@
                     },
                     "example": [
                       "ephemeral"
+                    ]
+                  },
+                  "workingCopies": {
+                    "type": "object",
+                    "nullable": true,
+                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "properties": {
+                      "store": {
+                        "type": "string",
+                        "example": "pando-eu"
+                      }
+                    },
+                    "required": [
+                      "store"
                     ]
                   }
                 }
@@ -12529,6 +12557,145 @@
         "summary": "Enable or disable the platform pool of a workspace, and set the work it takes",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/sandboxes/{sandboxId}/ports": {
+      "put": {
+        "description": "The bearer is the sandbox token. Send the full list each time it changes, and again now and then: the last report wins.",
+        "operationId": "reportSandboxPorts",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxPortsRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The list of ports is malformed"
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          },
+          "422": {
+            "description": "A port is outside 1 to 65535, named twice, or the list is too long"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Report every TCP port that a process of the agent user listens on in the sandbox",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/sandboxes/{sandboxId}/servers": {
+      "get": {
+        "description": "The bearer is the sandbox token.",
+        "operationId": "listSandboxKeptServers",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxServersResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the servers that a sandbox of the same task or chat kept, so that a new sandbox can start them again",
+        "tags": [
+          "runners"
+        ]
+      },
+      "put": {
+        "description": "The bearer is the sandbox token. The sandbox keeps a server that listens when a turn ends, and one the agent shows with spotlight show.",
+        "operationId": "keepSandboxServers",
+        "parameters": [
+          {
+            "name": "sandboxId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxServersRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The list of servers is malformed"
+          },
+          "404": {
+            "description": "Missing, wrong or no longer valid sandbox token, or not this sandbox"
+          },
+          "409": {
+            "description": "The sandbox works for no task or chat, so it keeps no servers"
+          },
+          "422": {
+            "description": "A port is outside 1 to 65535, a label is too long, or the list is too long"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the servers the sandbox keeps across turns, so that a person can see and start them again",
+        "tags": [
+          "runners"
         ]
       }
     },
@@ -14467,6 +14634,55 @@
         ]
       }
     },
+    "/teams/{teamId}/tasks/{taskId}/servers": {
+      "get": {
+        "operationId": "listTaskServers",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "example": "9c2e6d5a-1f47-4c8b-9a3d-2b7e5f0c1d84",
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskServerResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such task for this caller"
+          }
+        },
+        "summary": "List the TCP ports that processes listen on in the task’s live sandbox",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/runs": {
       "get": {
         "operationId": "listTaskRuns",
@@ -16020,6 +16236,97 @@
         ]
       }
     },
+    "/server-forwards": {
+      "post": {
+        "operationId": "forwardServer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForwardServerRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerForwardResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No task, or the port is not a whole number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task that the caller may forward from, or no server of its live sandbox listens on the port"
+          }
+        },
+        "summary": "Hold the sandbox of a task for a forward of one of its servers, and get the lease that opens its sockets",
+        "tags": [
+          "server-forwards"
+        ]
+      }
+    },
+    "/server-starts": {
+      "post": {
+        "operationId": "startServer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartServerRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerStartResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No task, or the port is not a whole number"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "The caller is not a member of the team, nor a workspace admin"
+          },
+          "404": {
+            "description": "No such task that the caller may start a server of, or its sandbox kept no server on the port"
+          },
+          "409": {
+            "description": "The sandbox of the task is not running, or the server did not start"
+          }
+        },
+        "summary": "Start a server that the sandbox of a task kept, with the same command in the same folder, without the run’s secrets",
+        "tags": [
+          "server-starts"
+        ]
+      }
+    },
     "/teams/{teamId}/configuration/onboarding": {
       "get": {
         "operationId": "readOnboarding",
@@ -16220,6 +16527,55 @@
         "summary": "List the installations of the App that the caller can reach on GitHub",
         "tags": [
           "workspaces"
+        ]
+      }
+    },
+    "/me/github/star": {
+      "get": {
+        "operationId": "readSpotlightStar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotlightStarResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "Whether your GitHub account stars the Spotlight repository on GitHub",
+        "tags": [
+          "github"
+        ]
+      },
+      "put": {
+        "description": "unknown when your GitHub sign-in has no permission to star, or GitHub did not answer",
+        "operationId": "starSpotlight",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotlightStarResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "summary": "Star the Spotlight repository with your GitHub account",
+        "tags": [
+          "github"
         ]
       }
     },
@@ -16733,6 +17089,7 @@
     },
     "/teams/{teamId}/maintenance/patterns/{patternId}/dismiss": {
       "post": {
+        "description": "A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.",
         "operationId": "dismissPattern",
         "parameters": [
           {
@@ -16752,6 +17109,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DismissPatternRequestDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -16777,6 +17144,9 @@
               }
             }
           },
+          "400": {
+            "description": "The reason is not text"
+          },
           "401": {
             "description": "No valid session"
           },
@@ -16784,7 +17154,7 @@
             "description": "No such team, line, task or pattern for this caller"
           },
           "422": {
-            "description": "The pattern does not wait for the team"
+            "description": "The pattern neither waits for the team nor for its maintenance task, or the reason is too long"
           }
         },
         "summary": "Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold",
@@ -22635,7 +23005,7 @@
             }
           },
           "409": {
-            "description": "The line has no replay_check, the replay set has no runs, or a search of the station is running",
+            "description": "The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24262,7 +24632,7 @@
     },
     "/runs/{runId}/assist-result": {
       "post": {
-        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other.",
+        "description": "A result that does not fit may be fixed and submitted again. Once a result is accepted, the session takes no other; the same result sent again is accepted again.",
         "operationId": "submitAssistResult",
         "parameters": [
           {
@@ -32202,6 +32572,19 @@
           "items"
         ]
       },
+      "WorkspaceWorkingCopiesResponseDto": {
+        "type": "object",
+        "properties": {
+          "store": {
+            "type": "string",
+            "example": "pando-eu",
+            "description": "The store, as a pool or trust names it, that the working copies of work on no line, and of every line that names no store, live in"
+          }
+        },
+        "required": [
+          "store"
+        ]
+      },
       "WorkspaceRunnersResourceResponseDto": {
         "type": "object",
         "properties": {
@@ -32251,6 +32634,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "workingCopies": {
+            "nullable": true,
+            "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceWorkingCopiesResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -32260,7 +32653,8 @@
           "warnings",
           "workspaceId",
           "trusts",
-          "pools"
+          "pools",
+          "workingCopies"
         ]
       },
       "WorkspaceRunnersResourceListResponseDto": {
@@ -32321,6 +32715,212 @@
           "enabled",
           "allowsSecrets",
           "allowsReviewWork"
+        ]
+      },
+      "ListeningPortRequestDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, at most 120 characters"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd"
+        ]
+      },
+      "SandboxPortsRequestDto": {
+        "type": "object",
+        "properties": {
+          "ports": {
+            "description": "Every port that a process of the agent user listens on now, in full: a port left out is closed",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListeningPortRequestDto"
+            }
+          }
+        },
+        "required": [
+          "ports"
+        ]
+      },
+      "KeptServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port it listened on"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listened on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, or null"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, or null"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd",
+          "title",
+          "label"
+        ]
+      },
+      "SandboxServersResponseDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Every server that a sandbox of the same task or chat kept, the most recently kept first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptServerResponseDto"
+            }
+          }
+        },
+        "required": [
+          "servers"
+        ]
+      },
+      "KeptServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, at most 120 characters"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, at most 60 characters"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd"
+        ]
+      },
+      "SandboxServersRequestDto": {
+        "type": "object",
+        "properties": {
+          "servers": {
+            "description": "Every server the sandbox keeps, the most recently kept first. A server of this sandbox that is left out stays kept. A server that another sandbox of the same task or chat kept goes.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeptServerRequestDto"
+            }
+          }
+        },
+        "required": [
+          "servers"
         ]
       },
       "RunAttachmentResponseDto": {
@@ -33569,10 +34169,11 @@
               "hosts-offline",
               "no-pool-has-room",
               "platform-pool-not-allowed",
+              "no-pool-keeps-its-working-copies",
               "no-pool-matches"
             ],
             "example": "no-pool-has-room",
-            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)"
+            "description": "Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)"
           },
           "since": {
             "type": "string",
@@ -36796,6 +37397,73 @@
           "checks"
         ]
       },
+      "TaskServerResponseDto": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The TCP port that listens"
+          },
+          "address": {
+            "type": "string",
+            "example": "127.0.0.1",
+            "description": "The address it listens on inside the sandbox"
+          },
+          "process": {
+            "type": "string",
+            "example": "node",
+            "description": "The name of the process"
+          },
+          "command": {
+            "example": [
+              "node",
+              "node_modules/.bin/vite"
+            ],
+            "description": "The arguments the process started with",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cwd": {
+            "type": "string",
+            "example": "/workspace/app",
+            "description": "The working directory of the process"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "example": "Vite App",
+            "description": "The <title> of the HTML page the server serves at /, or null"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true,
+            "example": "Web app",
+            "description": "What the agent called the server, or null"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped"
+            ],
+            "example": "running",
+            "description": "running while it listens; stopped when the sandbox kept it but it does not listen now"
+          }
+        },
+        "required": [
+          "port",
+          "address",
+          "process",
+          "command",
+          "cwd",
+          "title",
+          "label",
+          "state"
+        ]
+      },
       "TaskRunResponseDto": {
         "type": "object",
         "properties": {
@@ -37964,6 +38632,87 @@
           "holder"
         ]
       },
+      "ForwardServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "example": "4f1d2b9e-7c3a-4e8b-a6d5-0b9c8e7f6a51",
+            "description": "The task whose sandbox runs the server"
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port the server listens on in the sandbox"
+          }
+        },
+        "required": [
+          "task",
+          "port"
+        ]
+      },
+      "ServerForwardResponseDto": {
+        "type": "object",
+        "properties": {
+          "sandboxId": {
+            "type": "string",
+            "example": "sandbox_01HZX",
+            "description": "The sandbox that runs the server"
+          },
+          "holder": {
+            "type": "string",
+            "example": "01HZX8Y2K4",
+            "description": "The forward lease. Open /api/sandboxes/forward?sandbox=&holder=&port= once for each TCP connection."
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port of the server"
+          }
+        },
+        "required": [
+          "sandboxId",
+          "holder",
+          "port"
+        ]
+      },
+      "StartServerRequestDto": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "example": "4f1d2b9e-7c3a-4e8b-a6d5-0b9c8e7f6a51",
+            "description": "The task whose sandbox kept the server"
+          },
+          "port": {
+            "type": "number",
+            "example": 5173,
+            "description": "The port the kept server listened on"
+          }
+        },
+        "required": [
+          "task",
+          "port"
+        ]
+      },
+      "ServerStartResponseDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "started",
+              "running",
+              "opening"
+            ],
+            "example": "started",
+            "description": "started when the sandbox ran the server’s command again; running when it already listened; opening when the task’s sandbox is still opening, so ask again in a few seconds"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
       "SetupStepResponseDto": {
         "type": "object",
         "properties": {
@@ -38214,6 +38963,24 @@
         },
         "required": [
           "installationId"
+        ]
+      },
+      "SpotlightStarResponseDto": {
+        "type": "object",
+        "properties": {
+          "star": {
+            "type": "string",
+            "enum": [
+              "starred",
+              "not-starred",
+              "unknown"
+            ],
+            "example": "not-starred",
+            "description": "Whether your GitHub account stars the Spotlight repository. unknown when you have no linked GitHub account, or GitHub would not say"
+          }
+        },
+        "required": [
+          "star"
         ]
       },
       "PushKeyResponseDto": {
@@ -38554,6 +39321,153 @@
           "at"
         ]
       },
+      "PatternVerdictWaitResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/252",
+            "description": "The merged config pull request of the pattern’s search"
+          },
+          "mergedAt": {
+            "type": "string",
+            "example": "2026-12-03T17:53:00.000Z"
+          },
+          "verdictBy": {
+            "type": "string",
+            "example": "2026-12-31T17:53:00.000Z",
+            "description": "When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide"
+          },
+          "says": {
+            "type": "string",
+            "example": "Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station; its canary already tried it on live tasks before the merge.",
+            "description": "What the pattern waits for, in one line"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "mergedAt",
+          "verdictBy",
+          "says"
+        ]
+      },
+      "PatternChangeOutcome": {
+        "type": "string",
+        "enum": [
+          "helped",
+          "no-effect",
+          "worse",
+          "inconclusive",
+          "not-exercised",
+          "unmeasured",
+          "harm",
+          "no-harm"
+        ],
+        "description": "What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change"
+      },
+      "PatternChangeRunsResponseDto": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "example": 3,
+            "description": "Recurrences of the pattern, or the station’s corrected runs for a harm watch"
+          },
+          "runs": {
+            "type": "number",
+            "example": 364,
+            "description": "Runs at the station"
+          }
+        },
+        "required": [
+          "count",
+          "runs"
+        ]
+      },
+      "PatternChangeVerdictResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/api/pull/252",
+            "description": "The merged config pull request of the pattern’s search"
+          },
+          "mergedAt": {
+            "type": "string",
+            "example": "2026-12-03T17:53:00.000Z"
+          },
+          "endedAt": {
+            "type": "string",
+            "example": "2026-12-31T17:53:00.000Z",
+            "description": "When the verdict or harm watch ended"
+          },
+          "outcome": {
+            "description": "What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternChangeOutcome"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium"
+            ]
+          },
+          "counts": {
+            "type": "string",
+            "enum": [
+              "pattern",
+              "station-corrections"
+            ],
+            "description": "What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch"
+          },
+          "before": {
+            "nullable": true,
+            "description": "The window before the merge; null when unmeasured",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternChangeRunsResponseDto"
+              }
+            ]
+          },
+          "after": {
+            "nullable": true,
+            "description": "The window after the merge, or the runs an early verdict tested; null when unmeasured",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternChangeRunsResponseDto"
+              }
+            ]
+          },
+          "afterDays": {
+            "type": "number",
+            "example": 28,
+            "description": "Whole days after the merge the verdict read"
+          },
+          "says": {
+            "type": "string",
+            "example": "Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.",
+            "description": "What it found, in one line"
+          }
+        },
+        "required": [
+          "pullRequest",
+          "mergedAt",
+          "endedAt",
+          "outcome",
+          "confidence",
+          "counts",
+          "before",
+          "after",
+          "afterDays",
+          "says"
+        ]
+      },
       "PatternRouteKind": {
         "type": "string",
         "enum": [
@@ -38887,6 +39801,32 @@
             "type": "string",
             "nullable": true
           },
+          "dismissedReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person dismissed the pattern, when they said"
+          },
+          "verdictWait": {
+            "nullable": true,
+            "description": "While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternVerdictWaitResponseDto"
+              }
+            ]
+          },
+          "changeVerdict": {
+            "nullable": true,
+            "description": "Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternChangeVerdictResponseDto"
+              }
+            ]
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -38984,6 +39924,9 @@
           "handBack",
           "fixProofs",
           "dismissedUntil",
+          "dismissedReason",
+          "verdictWait",
+          "changeVerdict",
           "route",
           "filesTo",
           "stationIds",
@@ -39471,6 +40414,32 @@
             "type": "string",
             "nullable": true
           },
+          "dismissedReason": {
+            "type": "string",
+            "nullable": true,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person dismissed the pattern, when they said"
+          },
+          "verdictWait": {
+            "nullable": true,
+            "description": "While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternVerdictWaitResponseDto"
+              }
+            ]
+          },
+          "changeVerdict": {
+            "nullable": true,
+            "description": "Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternChangeVerdictResponseDto"
+              }
+            ]
+          },
           "route": {
             "nullable": true,
             "description": "Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox",
@@ -39558,6 +40527,9 @@
           "handBack",
           "fixProofs",
           "dismissedUntil",
+          "dismissedReason",
+          "verdictWait",
+          "changeVerdict",
           "route",
           "filesTo",
           "stationIds",
@@ -39772,7 +40744,25 @@
           },
           "capUsd": {
             "type": "number",
-            "example": 5
+            "example": 10,
+            "description": "The team's monthly cap: 5 USD for each of its lines, at least one"
+          },
+          "lines": {
+            "type": "number",
+            "example": 2,
+            "description": "The lines of the team"
+          },
+          "heldTasks": {
+            "type": "number",
+            "example": 0,
+            "description": "Tasks whose corrections wait for next month to be grouped, because the team spent its cap"
+          },
+          "heldUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "example": null,
+            "description": "When held tasks are grouped: the start of next month, or null when none waits"
           },
           "unpriced": {
             "type": "number",
@@ -39789,6 +40779,9 @@
           "month",
           "spentUsd",
           "capUsd",
+          "lines",
+          "heldTasks",
+          "heldUntil",
           "unpriced",
           "estimated"
         ]
@@ -40184,6 +41177,18 @@
             "type": "string",
             "example": "station_build",
             "description": "The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line"
+          }
+        }
+      },
+      "DismissPatternRequestDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500,
+            "example": "An artefact of the test task mix",
+            "description": "Why the person leaves the pattern be"
           }
         }
       },
@@ -50436,6 +51441,7 @@
               "replay-uncalibrated",
               "not-replay-provable",
               "pattern-unmeasured",
+              "superseded",
               "requested",
               null
             ],
@@ -51247,6 +52253,23 @@
           "replayRunsAtOnce"
         ]
       },
+      "CalibrationClaimMissResponseDto": {
+        "type": "object",
+        "properties": {
+          "claim": {
+            "type": "string",
+            "description": "A claim of the judge, as worded"
+          },
+          "failed": {
+            "type": "number",
+            "description": "Replays of first runs people accepted as they were that failed it"
+          }
+        },
+        "required": [
+          "claim",
+          "failed"
+        ]
+      },
       "CalibrationPassRuleResponseDto": {
         "type": "object",
         "properties": {
@@ -51314,7 +52337,7 @@
           },
           "runs": {
             "type": "number",
-            "description": "Replay runs scored"
+            "description": "Replay runs scored of tasks people accepted as the station’s first run left the work; a run accepted only after a person corrected it, or after another round at the station, is left out"
           },
           "succeeded": {
             "type": "number",
@@ -51324,7 +52347,36 @@
             "type": "number",
             "nullable": true,
             "example": 0.31,
-            "description": "succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1"
+            "description": "succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1"
+          },
+          "uncorrectedTasks": {
+            "type": "number",
+            "description": "Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minSideTasks of them"
+          },
+          "sentBackRuns": {
+            "type": "number",
+            "description": "Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed"
+          },
+          "sentBackSucceeded": {
+            "type": "number",
+            "description": "Of those, the ones that succeeded"
+          },
+          "sentBackSuccess": {
+            "type": "number",
+            "nullable": true,
+            "example": 0.2,
+            "description": "sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0"
+          },
+          "sentBackTasks": {
+            "type": "number",
+            "description": "Tasks scored whose replayed first run people sent back or corrected. That side is read once there are minSideTasks of them"
+          },
+          "missedClaims": {
+            "description": "The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationClaimMissResponseDto"
+            }
           },
           "pairedTasks": {
             "type": "number",
@@ -51359,6 +52411,12 @@
           "runs",
           "succeeded",
           "success",
+          "uncorrectedTasks",
+          "sentBackRuns",
+          "sentBackSucceeded",
+          "sentBackSuccess",
+          "sentBackTasks",
+          "missedClaims",
           "pairedTasks",
           "discordantTasks",
           "discordance",
@@ -51383,7 +52441,7 @@
               "off-live",
               "tracks-live"
             ],
-            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores"
+            "description": "missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores"
           },
           "shortfalls": {
             "type": "array",
@@ -51392,7 +52450,19 @@
               "type": "string",
               "enum": [
                 "success",
+                "sent-back",
                 "discordance"
+              ]
+            }
+          },
+          "sidesRead": {
+            "type": "array",
+            "description": "The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks",
+            "items": {
+              "type": "string",
+              "enum": [
+                "accepted",
+                "sent-back"
               ]
             }
           },
@@ -51419,6 +52489,10 @@
             "type": "number",
             "example": 0.7
           },
+          "maxSentBackSuccess": {
+            "type": "number",
+            "example": 0.3
+          },
           "maxDiscordance": {
             "type": "number",
             "example": 0.2
@@ -51426,6 +52500,10 @@
           "minTasks": {
             "type": "number",
             "example": 10
+          },
+          "minSideTasks": {
+            "type": "number",
+            "example": 5
           }
         },
         "required": [
@@ -51433,12 +52511,15 @@
           "setId",
           "status",
           "shortfalls",
+          "sidesRead",
           "reading",
           "measuringReplayId",
           "refuses",
           "minSuccess",
+          "maxSentBackSuccess",
           "maxDiscordance",
-          "minTasks"
+          "minTasks",
+          "minSideTasks"
         ]
       },
       "NotSearchableResponseDto": {

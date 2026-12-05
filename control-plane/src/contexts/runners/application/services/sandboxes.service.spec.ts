@@ -20,7 +20,7 @@ import { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
 import { SandboxKey } from '@runners/domain/value-objects/sandbox-key.vo';
 import {
   ARCHIVE_LEASE_MS,
-  EDITOR_LEASE_MS,
+  ATTACHED_LEASE_MS,
 } from '@runners/domain/value-objects/sandbox-lease.vo';
 import { WarmPart } from '@runners/domain/value-objects/warm-part.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -32,6 +32,8 @@ import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-plac
 import { SandboxId } from '@shared-kernel/domain/value-objects/sandbox-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it, vi } from 'vitest';
+
+const editor = (holder: string) => ({ kind: 'editor' as const, holder });
 
 const STARTED_AT = new Date('2026-10-30T10:00:00.000Z');
 
@@ -351,15 +353,15 @@ describe('Sandboxes', () => {
   it('drains a retiring sandbox once the lease of its last editor expires, before the grace ends', async () => {
     const edited = placed('sandbox_1')
       .releaseRun(RunId.of('run_1'), STARTED_AT)
-      .holdEditor(LeaseHolder.editor('conn_1'), later(1_000))
+      .holdAttached(LeaseHolder.editor('conn_1'), later(1_000))
       .retire(later(2_000));
     const { stored, service } = serving({ known: [edited] });
 
-    await service.drainIdle(later(1_000 + EDITOR_LEASE_MS - 1));
+    await service.drainIdle(later(1_000 + ATTACHED_LEASE_MS - 1));
 
     expect(stored.get('sandbox_1')?.current).toBe('open');
 
-    await service.drainIdle(later(1_000 + EDITOR_LEASE_MS));
+    await service.drainIdle(later(1_000 + ATTACHED_LEASE_MS));
 
     expect(stored.get('sandbox_1')?.current).toBe('draining');
   });
@@ -833,6 +835,7 @@ describe('Sandboxes', () => {
         id,
         workspaceId: WORKSPACE.value,
         key: 'task-task_1',
+        open: true,
       });
       await expect(service.authenticate('stolen')).resolves.toBeNull();
       await expect(service.authenticate(undefined)).resolves.toBeNull();
@@ -871,10 +874,14 @@ describe('Sandboxes', () => {
       const { stored, service } = serving({ known: [idleReady()] });
 
       expect(
-        await service.holdForEditor('sandbox_e', 'conn_1', later(1_000)),
+        await service.holdAttached('sandbox_e', editor('conn_1'), later(1_000)),
       ).toEqual({ open: true, ready: true });
       expect(
-        await service.holdForEditor('sandbox_e', 'conn_1', later(31_000)),
+        await service.holdAttached(
+          'sandbox_e',
+          editor('conn_1'),
+          later(31_000),
+        ),
       ).toEqual({ open: true, ready: true });
 
       const held = stored.get('sandbox_e');
@@ -886,40 +893,40 @@ describe('Sandboxes', () => {
         open: true,
         ready: true,
       });
-      expect(service.renewEvery()).toBeLessThan(EDITOR_LEASE_MS);
+      expect(service.renewEvery()).toBeLessThan(ATTACHED_LEASE_MS);
     });
 
     it('holds no sandbox that drains, is gone or unknown', async () => {
       const { service } = serving({ known: [idleReady().drain()] });
 
       expect(
-        await service.holdForEditor('sandbox_e', 'conn_1', later(1)),
+        await service.holdAttached('sandbox_e', editor('conn_1'), later(1)),
       ).toBeNull();
       expect(
-        await service.holdForEditor('sandbox_none', 'conn_1', later(1)),
+        await service.holdAttached('sandbox_none', editor('conn_1'), later(1)),
       ).toBeNull();
       expect(await service.stateOf('sandbox_none')).toBeNull();
     });
 
     it('admits a holder only while its editor lease is live', async () => {
       const { service } = serving({ known: [idleReady()] });
-      await service.holdForEditor('sandbox_e', 'conn_1', later(1_000));
+      await service.holdAttached('sandbox_e', editor('conn_1'), later(1_000));
 
       expect(
-        await service.heldByEditor('sandbox_e', 'conn_1', later(2_000)),
+        await service.heldBy('sandbox_e', editor('conn_1'), later(2_000)),
       ).toBe(true);
       expect(
-        await service.heldByEditor('sandbox_e', 'conn_2', later(2_000)),
+        await service.heldBy('sandbox_e', editor('conn_2'), later(2_000)),
       ).toBe(false);
       expect(
-        await service.heldByEditor(
+        await service.heldBy(
           'sandbox_e',
-          'conn_1',
-          later(1_000 + EDITOR_LEASE_MS),
+          editor('conn_1'),
+          later(1_000 + ATTACHED_LEASE_MS),
         ),
       ).toBe(false);
       expect(
-        await service.heldByEditor('sandbox_none', 'conn_1', later(2_000)),
+        await service.heldBy('sandbox_none', editor('conn_1'), later(2_000)),
       ).toBe(false);
     });
 
@@ -930,7 +937,7 @@ describe('Sandboxes', () => {
         await service.heldByAnEditor('ws_1', 'task-task_1', later(1_000)),
       ).toBe(false);
 
-      await service.holdForEditor('sandbox_e', 'conn_1', later(1_000));
+      await service.holdAttached('sandbox_e', editor('conn_1'), later(1_000));
 
       expect(
         await service.heldByAnEditor('ws_1', 'task-task_1', later(2_000)),
@@ -945,20 +952,28 @@ describe('Sandboxes', () => {
         await service.heldByAnEditor(
           'ws_1',
           'task-task_1',
-          later(1_000 + EDITOR_LEASE_MS),
+          later(1_000 + ATTACHED_LEASE_MS),
         ),
       ).toBe(false);
     });
 
     it('keeps the sandbox past the grace while it holds it, and the grace starts again once it leaves', async () => {
       const { stored, service } = serving({ known: [idleReady()] });
-      await service.holdForEditor('sandbox_e', 'conn_1', later(1_000));
+      await service.holdAttached('sandbox_e', editor('conn_1'), later(1_000));
 
-      await service.holdForEditor('sandbox_e', 'conn_1', later(GRACE_MS * 2));
+      await service.holdAttached(
+        'sandbox_e',
+        editor('conn_1'),
+        later(GRACE_MS * 2),
+      );
       await service.drainIdle(later(GRACE_MS * 2));
       expect(stored.get('sandbox_e')?.current).toBe('open');
 
-      await service.releaseEditor('sandbox_e', 'conn_1', later(GRACE_MS * 2));
+      await service.releaseAttached(
+        'sandbox_e',
+        editor('conn_1'),
+        later(GRACE_MS * 2),
+      );
       await service.drainIdle(later(GRACE_MS * 3 - 1));
       expect(stored.get('sandbox_e')?.current).toBe('open');
       await service.drainIdle(later(GRACE_MS * 3));

@@ -21,7 +21,7 @@ export const memberOf = (
   at,
 });
 
-export const aFiledPattern = (id: string, at: Date): Pattern =>
+export const aSurfacedPattern = (id: string, at: Date): Pattern =>
   Pattern.ofCorrection({
     id: PatternId.of(id),
     workspaceId: WorkspaceId.of('ws_1'),
@@ -34,8 +34,13 @@ export const aFiledPattern = (id: string, at: Date): Pattern =>
     surfaces: true,
   })
     .joined(memberOf(`${id}_2`, 'task_1', at), true)
-    .joined(memberOf(`${id}_3`, 'task_2', at), true)
-    .filed({ kind: 'task', taskId: TaskId.of(`fix_${id}`) }, at);
+    .joined(memberOf(`${id}_3`, 'task_2', at), true);
+
+export const aFiledPattern = (id: string, at: Date): Pattern =>
+  aSurfacedPattern(id, at).filed(
+    { kind: 'task', taskId: TaskId.of(`fix_${id}`) },
+    at,
+  );
 
 export const aFixingPattern = (id: string, at: Date): Pattern =>
   aFiledPattern(id, at).followed([{ merged: true, closed: true }], at);

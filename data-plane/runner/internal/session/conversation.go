@@ -37,6 +37,7 @@ type conversation struct {
 	waitLimit    time.Duration
 	keepLost     func([]workspace.LostTask)
 	lost         []workspace.LostTask
+	servers      []KeptServer
 	lease        *lease
 	log          *slog.Logger
 }
@@ -64,7 +65,7 @@ func lostOf(items []protocol.BackgroundTask) []workspace.LostTask {
 }
 
 func (c *conversation) opening(ctx context.Context) string {
-	return unreadyNote(c.unready) + lostNote(c.lost) + checkoutsNote(c.checkouts) + c.request(ctx)
+	return unreadyNote(c.unready) + lostNote(c.lost) + serversNote(c.servers) + checkoutsNote(c.checkouts) + c.request(ctx)
 }
 
 func lostNote(tasks []workspace.LostTask) string {

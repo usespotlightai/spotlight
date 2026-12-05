@@ -542,4 +542,28 @@ describe('runner trusts, pools and the workspace runners (e2e)', () => {
       expect.objectContaining({ path: 'pools[0]', severity: 'warning' }),
     ]);
   });
+
+  it('warns of the store the workspace names until a pool or trust keeps it', async () => {
+    const named = (await asOwner('workspace-runners', {
+      workingCopies: { store: 'pando-eu' },
+    })) as Answer<Made>;
+
+    await asOwner('runner-pools', {
+      key: 'ephemeral',
+      workingCopies: { store: 'pando-eu' },
+    }).expect(201);
+
+    const kept = (await http()
+      .get(`/api/v1/resources/workspace-runners/${named.body.id}`)
+      .set(TEST_USER_HEADER, owner)) as Answer<Made>;
+
+    expect(named.status).toBe(201);
+    expect(named.body.warnings).toEqual([
+      expect.objectContaining({
+        path: 'workingCopies.store',
+        severity: 'warning',
+      }),
+    ]);
+    expect(kept.body.warnings).toEqual([]);
+  });
 });

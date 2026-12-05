@@ -4,14 +4,14 @@ import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-ha
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { EditorConnectionStateDto } from '@work/application/dto/editor-connection.dto';
 import type { ReadEditorConnectionQuery } from '@work/application/queries/editor-connection.query';
-import type { EditorTargets } from '@work/application/services/editor-targets.service';
+import type { WorkingCopyTargets } from '@work/application/services/working-copy-targets.service';
 
 export class ReadEditorConnectionHandler implements QueryHandlerPort<
   ReadEditorConnectionQuery,
   EditorConnectionStateDto | null
 > {
   constructor(
-    private readonly targets: EditorTargets,
+    private readonly targets: WorkingCopyTargets,
     private readonly leases: EditorLeasesPort,
   ) {}
 

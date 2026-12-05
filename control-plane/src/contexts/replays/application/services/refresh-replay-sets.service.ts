@@ -2,15 +2,18 @@ import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
+import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { firstRunsOf } from '@replays/domain/services/first-runs';
 import {
   PATTERN_TASKS_PICKED_FROM,
   withPatternTasks,
 } from '@replays/domain/services/pattern-set-refresh';
 import { tasksWithTaskCause } from '@replays/domain/services/reflected-tasks';
+import { calibrationOutcomesOf } from '@replays/domain/services/replay-calibration';
 import {
   isDueForRefresh,
   REPLAY_SET_PICKED_FROM,
@@ -24,6 +27,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const DUE_PER_TICK = 20;
@@ -38,6 +42,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     private readonly trialableRuns: TrialableRunsPort,
     private readonly insights: InsightsPort,
     private readonly accepted: AcceptedChanges,
+    private readonly uncorrected: UncorrectedRuns,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -86,6 +91,43 @@ export class RefreshReplaySets implements PendingJobsPort {
     return this.refresh(setId, null, patternTasks);
   }
 
+  // Whether a refresh of the set, once free, could bring in a run of one of the pattern's tasks.
+  async ranPatternTasks(
+    setId: ReplaySetId,
+    patternTasks: readonly TaskId[],
+  ): Promise<boolean> {
+    const set = await this.sets.find(setId);
+
+    if (!set) {
+      return false;
+    }
+
+    const ran = (await this.patternRunsOf(set, patternTasks)).filter((each) =>
+      patternTasks.some((task) => each.taskId?.equals(task) === true),
+    );
+    const firstRuns = await this.firstRunsAmong(ran.map((each) => each.runId));
+
+    return ran.some((each) => firstRuns.has(each.runId.value));
+  }
+
+  private async firstRunsAmong(
+    runs: readonly RunId[],
+  ): Promise<ReadonlySet<string>> {
+    return runs.length === 0
+      ? new Set()
+      : firstRunsOf(await this.insights.runNumbersOf(runs));
+  }
+
+  private async patternRunsOf(set: ReplaySet, patternTasks: readonly TaskId[]) {
+    return patternTasks.length === 0
+      ? []
+      : this.trialableRuns.recentAt(
+          set.workspaceId,
+          set.station.stationId,
+          PATTERN_TASKS_PICKED_FROM,
+        );
+  }
+
   /**
    * The entries whose pinned reference no longer gives the judge a change.
    * One pinned as the reference `referencesOf` just resolved is known to
@@ -125,14 +167,7 @@ export class RefreshReplaySets implements PendingJobsPort {
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const patternRuns =
-      patternTasks.length === 0
-        ? []
-        : await this.trialableRuns.recentAt(
-            seen.workspaceId,
-            seen.station.stationId,
-            PATTERN_TASKS_PICKED_FROM,
-          );
+    const patternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
       ...seen.runs,
       ...recent.map((each) => each.runId),
@@ -143,9 +178,14 @@ export class RefreshReplaySets implements PendingJobsPort {
         .map((each) => each.runId),
     ];
     const references = await this.accepted.referencesOf(runs);
+    const firstRuns = await this.firstRunsAmong(runs);
     const originals = {
-      outcomes: await this.insights.originalOutcomes(runs),
+      outcomes: calibrationOutcomesOf(
+        await this.insights.originalOutcomes(runs),
+        await this.uncorrected.among(runs),
+      ),
       references,
+      firstRuns,
       unresolved: await this.unresolvedOf(seen, references),
     };
     const taskCaused = tasksWithTaskCause(
@@ -178,6 +218,7 @@ export class RefreshReplaySets implements PendingJobsPort {
                   newestFirst: patternRuns,
                   tasks: patternTasks,
                   taskCaused,
+                  firstRuns,
                   at,
                 }),
             at,

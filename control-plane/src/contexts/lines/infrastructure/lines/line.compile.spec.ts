@@ -314,6 +314,30 @@ describe('compileLine', () => {
     );
   });
 
+  it('reads the store a line keeps its working copies in, and any store where it names none, for the workspace’s store to fill in', () => {
+    const named = compileLine({
+      ...DELIVERY,
+      workingCopies: { store: 'pando-eu' },
+    });
+    const unnamed = compileLine(DELIVERY);
+
+    expect(named.ok && named.line.placement.workingCopies.toParts()).toEqual({
+      kind: 'store',
+      store: 'pando-eu',
+    });
+    expect(
+      unnamed.ok && unnamed.line.placement.workingCopies.toParts(),
+    ).toEqual({ kind: 'any' });
+  });
+
+  it('points at a working copy store it rejects', () => {
+    expect(
+      dottedOf(
+        problemsOf({ ...DELIVERY, workingCopies: { store: ' ' } })[0]?.field,
+      ),
+    ).toBe('workingCopies.store');
+  });
+
   it('points at runners a station names twice', () => {
     expect(
       dottedOf(

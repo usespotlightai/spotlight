@@ -14,6 +14,7 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  type AwaitedHandBack,
   type CompletedTask,
   type CorrectedTask,
   type FiledMaintenanceTask,
@@ -95,6 +96,10 @@ class FakeWork implements WorkPort {
     return this.completed.get(taskId.value) ?? null;
   }
 
+  async handBackAwaited(): Promise<AwaitedHandBack | null> {
+    return null;
+  }
+
   async taskWithPullRequest(
     _workspaceId: unknown,
     pullRequest: string,
@@ -104,6 +109,10 @@ class FakeWork implements WorkPort {
 
   async message(taskId: TaskId, position: number): Promise<PersonNote | null> {
     return this.notes.get(`${taskId.value}:${position}`) ?? null;
+  }
+
+  async saidWith(): Promise<PersonNote | null> {
+    return null;
   }
 
   async personNoteAt(): Promise<PersonNote | null> {
@@ -170,6 +179,10 @@ class FakeLines implements LinesPort {
 
   async all(): Promise<readonly MaintainedLine[]> {
     return this.maintained ? [this.maintained] : [];
+  }
+
+  async countOfTeam(): Promise<number> {
+    return this.maintained ? 1 : 0;
   }
 }
 
@@ -321,7 +334,7 @@ beforeEach(async () => {
     installationId: String(installation),
     version: 1,
   });
-  const build = { id: StationId.of(randomUUID()), name: 'Build' };
+  const build = { id: StationId.of(randomUUID()), name: 'Build', prompt: null };
   work.lineId = team.line.id;
   work.stationId = build.id;
   lines.maintained = {

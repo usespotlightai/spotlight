@@ -21,6 +21,7 @@ import { ReadPatternTaskDraftQuery } from '@maintenance/application/queries/read
 import { ReadPatternQuery } from '@maintenance/application/queries/read-pattern.query';
 import { ReadTaskMaintenanceQuery } from '@maintenance/application/queries/read-task-maintenance.query';
 import { SearchTeamPatternsQuery } from '@maintenance/application/queries/search-team-patterns.query';
+import { DismissPatternRequestDto } from '@maintenance/presentation/http/dto/dismiss-pattern.request.dto';
 import { FilePatternRequestDto } from '@maintenance/presentation/http/dto/file-pattern.request.dto';
 import {
   GroupingSpendResponseDto,
@@ -94,6 +95,24 @@ const taskEditOf = (raw: unknown): FiledTaskEdit => {
     description: textOrNone(body, 'description'),
     stationId: textOrNone(body, 'stationId'),
   };
+};
+
+const dismissReasonOf = (raw: unknown): string | null => {
+  const value: unknown =
+    typeof raw === 'object' && raw !== null
+      ? Reflect.get(raw, 'reason')
+      : undefined;
+
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw new BadRequestException(
+      'Sorry, the body must give the reason as text, if it gives one.',
+    );
+  }
+
+  return value;
 };
 
 @ApiTags('maintenance')
@@ -301,19 +320,30 @@ export class MaintenanceController {
     operationId: 'dismissPattern',
     summary:
       'Leave a pattern be: it comes back after 90 days, or sooner with twice the corrections or twice its threshold',
+    description:
+      'A pattern filed to a maintenance task can be dismissed too: its slot frees, the task gets a note saying so, and what happens to the task later no longer moves the pattern. The task itself stays where it is for the person to move or delete.',
   })
   @ApiParam({ name: 'patternId', type: String })
   @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
+  @ApiBody({ type: DismissPatternRequestDto, required: false })
+  @ApiBadRequestResponse({ description: 'The reason is not text' })
   @ApiUnprocessableEntityResponse({
-    description: 'The pattern does not wait for the team',
+    description:
+      'The pattern neither waits for the team nor for its maintenance task, or the reason is too long',
   })
   async dismiss(
     @Param('teamId') teamId: string,
     @Param('patternId') patternId: string,
+    @Body() body: DismissPatternRequestDto | undefined,
     @CurrentUser() user: AuthenticatedUser,
   ): Promise<PatternDetailResponseDto> {
     await this.commandBus.execute<DismissPatternCommand, void>(
-      new DismissPatternCommand(teamId, patternId, user.id),
+      new DismissPatternCommand(
+        teamId,
+        patternId,
+        user.id,
+        dismissReasonOf(body),
+      ),
     );
 
     return this.patternOf(teamId, patternId, user.id);

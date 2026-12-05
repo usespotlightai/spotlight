@@ -60,6 +60,7 @@ import {
   SnapshotName,
   WorkingCopyStoreName,
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export const SHARED_KERNEL_PAYLOAD_TYPES = [
@@ -104,6 +105,7 @@ export const SHARED_KERNEL_PAYLOAD_TYPES = [
   UserId,
   WorkspaceId,
   WorkingCopyStoreName,
+  WorkingCopyRequirement,
   SnapshotName,
   ProvisionFailure,
   Provisioning,

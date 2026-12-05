@@ -18,6 +18,7 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
   const stations: MaintainedStation[] = work.map((each) => ({
     id: StationId.of(each.id),
     name: each.name,
+    prompt: each.agentPrompt,
   }));
   const files =
     line.maintenance.enabled && line.maintenance.file === 'automatic';
@@ -38,7 +39,13 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     maxOpen: line.maintenance.maxOpen,
     searchMaxOpen: line.maintenance.searchMaxOpen,
     needsStation: line.maintenance.needsStation,
-    station: target ? { id: StationId.of(target.id), name: target.name } : null,
+    station: target
+      ? {
+          id: StationId.of(target.id),
+          name: target.name,
+          prompt: target.agentPrompt,
+        }
+      : null,
     stations,
     source: line.source && {
       repository: line.source.repository,
@@ -58,5 +65,9 @@ export class Lines implements LinesPort {
 
   async all(): Promise<readonly MaintainedLine[]> {
     return (await this.lines.all()).map(maintainedLineOf);
+  }
+
+  async countOfTeam(teamId: TeamId): Promise<number> {
+    return (await this.lines.ofTeam(teamId)).length;
   }
 }

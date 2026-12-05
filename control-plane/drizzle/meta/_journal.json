@@ -701,6 +701,132 @@
       "when": 1796349837472,
       "tag": "20261204020357_dop_1_maintenance_file_default_new",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796391194810,
+      "tag": "20261204133314_dop_31_sent_back_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796394229719,
+      "tag": "20261204142349_working_copy_requirements",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796396396564,
+      "tag": "20261204145956_effects_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796398092301,
+      "tag": "20261204152812_pattern_dismissed_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1796402288538,
+      "tag": "20261204163808_dop_33_34_search_again",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1796409732701,
+      "tag": "20261204184212_dop_37_awaited_turn_suggestion",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1796409739060,
+      "tag": "20261204184219_dop_37_backfill_awaited_turn_suggestion",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1796411094616,
+      "tag": "20261204190454_run_store_follows",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1796414017623,
+      "tag": "20261204195337_dop_45_lesson_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1796418459055,
+      "tag": "20261204210739_dop_43_awaiting_live_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1796435212023,
+      "tag": "20261205014652_dop_51_not_exercised_verdicts",
+      "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1796456421432,
+      "tag": "20261205074021_dop_56_remeasure_calibrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1796456424729,
+      "tag": "20261205074024_dop_56_uncorrected_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1796461889530,
+      "tag": "20261205091129_dop_60_first_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1796464158911,
+      "tag": "20261205094918_sandbox_ports",
+      "breakpoints": true
+    },
+    {
+      "idx": 115,
+      "version": "7",
+      "when": 1796466063075,
+      "tag": "20261205102103_kept_servers",
+      "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796470089907,
+      "tag": "20261205112809_dop_61_remeasure_calibrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1796470094631,
+      "tag": "20261205112814_dop_61_two_way_calibration",
+      "breakpoints": true
     }
   ]
 }

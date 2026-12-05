@@ -1,3 +1,8 @@
+import type {
+  CalibrationShortfall,
+  CalibrationSide,
+  ClaimMiss,
+} from '@replays/domain/services/replay-calibration';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import {
   isNoisyAt,
@@ -27,18 +32,36 @@ export type SearchWarning =
     }
   | {
       readonly kind: 'replay-off-live';
+      readonly shortfalls: readonly CalibrationShortfall[];
       readonly success: number;
       readonly discordance: number;
       readonly runs: number;
+      readonly succeeded: number;
       readonly pairedTasks: number;
+      readonly sentBackRuns: number;
+      readonly sentBackSucceeded: number;
+      readonly uncorrectedTasks: number;
+      readonly sentBackTasks: number;
+      /** The sides the reading decided on; a side with too few tasks is left out. */
+      readonly sidesRead: readonly CalibrationSide[];
+      readonly missedClaims: readonly ClaimMiss[];
       readonly minSuccess: number;
+      readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;
+      readonly minSideTasks: number;
     }
   | {
       readonly kind: 'replay-uncalibrated';
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
+      readonly minSideTasks: number;
+      /** Tasks of the set people accepted as the station’s first run left the work. */
+      readonly uncorrectedTasks: number;
+      /** Tasks of the set whose first run at the station people sent back or corrected. */
+      readonly sentBackTasks: number;
+      /** A replay already measured the live config on too few tasks; only a new calibration replaces that reading. */
+      readonly measured: boolean;
     }
   | {
       readonly kind: 'no-headroom';

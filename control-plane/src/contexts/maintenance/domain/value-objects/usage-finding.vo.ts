@@ -1,5 +1,10 @@
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  type ConfigCause,
+  configCauseFactOf,
+  sameConfigCause,
+} from '@maintenance/domain/value-objects/config-cause';
+import {
   type ConfigPart,
   partOfSubject,
 } from '@maintenance/domain/value-objects/config-part';
@@ -76,6 +81,7 @@ export interface UsageFindingParts {
   readonly examples: readonly UsageExample[];
   readonly namedTasks: readonly NamedTask[];
   readonly targets?: readonly string[];
+  readonly configCause?: ConfigCause | null;
 }
 
 export const usageKeyOf = (
@@ -170,6 +176,7 @@ export class UsageFinding implements UsageFindingParts {
     readonly examples: readonly UsageExample[],
     readonly namedTasks: readonly NamedTask[],
     readonly targets: readonly string[],
+    readonly configCause: ConfigCause | null,
   ) {}
 
   static of(parts: UsageFindingParts): UsageFinding {
@@ -298,6 +305,21 @@ export class UsageFinding implements UsageFindingParts {
     }
 
     const targets = parts.targets ?? [];
+    const configCause = parts.configCause ?? null;
+
+    if (
+      configCause !== null &&
+      !nonEmpty(
+        (configCause.kind === 'prompt'
+          ? configCause.quote
+          : configCause.note
+        ).trim(),
+      )
+    ) {
+      throw new InvalidPatternError(
+        'finding says what in the station config causes it, or nothing at all',
+      );
+    }
 
     if (
       targets.length > MAX_FINDING_TARGETS ||
@@ -325,6 +347,7 @@ export class UsageFinding implements UsageFindingParts {
       parts.examples.map(exampleOf),
       parts.namedTasks.map((each) => ({ ...each })),
       [...targets],
+      configCause,
     );
   }
 
@@ -367,21 +390,34 @@ export class UsageFinding implements UsageFindingParts {
       : { kind, name: this.subject };
   }
 
+  withConfigCause(configCause: ConfigCause | null): UsageFinding {
+    return sameConfigCause(this.configCause, configCause)
+      ? this
+      : UsageFinding.of({ ...this.partsOf(), configCause });
+  }
+
   get shownFacts(): readonly UsageFact[] {
     return this.factsNaming((name) => name);
   }
 
   /** The facts, then the tasks the finding names, each task name shown by `shown`. */
   factsNaming(shown: (name: string) => string): readonly UsageFact[] {
+    const facts = this.configCause
+      ? [
+          ...this.facts,
+          { label: 'Cause', value: configCauseFactOf(this.configCause) },
+        ]
+      : this.facts;
+
     if (this.namedTasks.length === 0) {
-      return this.facts;
+      return facts;
     }
 
     const names = this.namedTasks.map((each) => shown(each.name)).join(', ');
     const more = this.tasks - this.namedTasks.length;
 
     return [
-      ...this.facts,
+      ...facts,
       {
         label: 'Tasks',
         value: more > 0 ? `${names} and ${more} more` : names,
@@ -401,22 +437,31 @@ export class UsageFinding implements UsageFindingParts {
       named.length === this.namedTasks.length
       ? this
       : UsageFinding.of({
-          detector: this.detector,
-          stationId: this.stationId,
-          subject: this.subject,
-          summary: this.summary,
-          proposal: this.proposal,
-          measure: this.measure,
-          runs: this.runs,
-          tasks: this.tasks,
-          from: this.from,
-          to: this.to,
-          agentFingerprint: this.agentFingerprint,
-          facts: this.facts,
+          ...this.partsOf(),
           examples: kept,
           namedTasks: named,
-          targets: this.targets,
         });
+  }
+
+  private partsOf(): UsageFindingParts {
+    return {
+      detector: this.detector,
+      stationId: this.stationId,
+      subject: this.subject,
+      summary: this.summary,
+      proposal: this.proposal,
+      measure: this.measure,
+      runs: this.runs,
+      tasks: this.tasks,
+      from: this.from,
+      to: this.to,
+      agentFingerprint: this.agentFingerprint,
+      facts: this.facts,
+      examples: this.examples,
+      namedTasks: this.namedTasks,
+      targets: this.targets,
+      configCause: this.configCause,
+    };
   }
 
   equals(other: UsageFinding): boolean {
@@ -436,7 +481,8 @@ export class UsageFinding implements UsageFindingParts {
       sameFacts(this.facts, other.facts) &&
       sameExamples(this.examples, other.examples) &&
       sameNamedTasks(this.namedTasks, other.namedTasks) &&
-      this.targets.join('\n') === other.targets.join('\n')
+      this.targets.join('\n') === other.targets.join('\n') &&
+      sameConfigCause(this.configCause, other.configCause)
     );
   }
 }

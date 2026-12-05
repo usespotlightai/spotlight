@@ -18,6 +18,7 @@ const figures = (paired: number, succeeded = paired) =>
     runs: paired * 2,
     succeeded,
     pairedTasks: paired,
+    uncorrectedTasks: paired,
     discordantTasks: 0,
   });
 
@@ -68,6 +69,69 @@ describe('StationCalibration', () => {
         STANDARD,
       ),
     ).toBe(calibration);
+  });
+
+  it('keeps a reading over a newer one that reads too few first runs on either side (DOP-61)', () => {
+    expect(
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_2'),
+          figures: figuresOf({
+            runs: 8,
+            succeeded: 8,
+            pairedTasks: 12,
+            uncorrectedTasks: 4,
+            discordantTasks: 0,
+            sentBackRuns: 8,
+            sentBackSucceeded: 0,
+            sentBackTasks: 4,
+            missedClaims: [],
+          }),
+          at: later(1),
+        },
+        STANDARD,
+      ),
+    ).toBe(calibration);
+  });
+
+  it('takes what its own replay reads now on the sent-back side, or of the claims it missed (DOP-61)', () => {
+    const missed = calibration.remeasured(
+      {
+        replayId: ReplayId.of('replay_1'),
+        figures: figuresOf({
+          runs: 24,
+          succeeded: 12,
+          pairedTasks: 12,
+          uncorrectedTasks: 12,
+          discordantTasks: 0,
+          missedClaims: [{ claim: 'Adds a test.', failed: 12 }],
+        }),
+        at: later(1),
+      },
+      STANDARD,
+    );
+
+    expect(missed).not.toBe(calibration);
+    expect(missed.figures.missedClaims).toEqual([
+      { claim: 'Adds a test.', failed: 12 },
+    ]);
+    expect(() =>
+      missed.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figuresOf({
+            runs: 24,
+            succeeded: 12,
+            pairedTasks: 12,
+            uncorrectedTasks: 12,
+            discordantTasks: 0,
+            missedClaims: [{ claim: 'Adds a test.', failed: 13 }],
+          }),
+          at: later(2),
+        },
+        STANDARD,
+      ),
+    ).toThrow('counts more');
   });
 
   it('changes nothing when its own replay reads the same pass rule, whatever order its fields were stored in', () => {
@@ -153,6 +217,7 @@ describe('StationCalibration', () => {
           runs: 2,
           succeeded: 3,
           pairedTasks: 1,
+          uncorrectedTasks: 1,
           discordantTasks: 0,
         }),
         passRule: null,

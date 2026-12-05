@@ -9,6 +9,8 @@ export const LINES = Symbol('MAINTENANCE_LINES');
 export interface MaintainedStation {
   readonly id: StationId;
   readonly name: string;
+  // The live prompt of the station, to tell when it asks for what a pattern finds.
+  readonly prompt: string | null;
 }
 
 export interface MaintainedLine {
@@ -34,4 +36,5 @@ export interface MaintainedLine {
 export interface LinesPort {
   line(lineId: LineId): Promise<MaintainedLine | null>;
   all(): Promise<readonly MaintainedLine[]>;
+  countOfTeam(teamId: TeamId): Promise<number>;
 }

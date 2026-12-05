@@ -347,4 +347,44 @@ describe('HookRedeliveries', () => {
       undelivered: 1,
     });
   });
+  it('names the deliveries GitHub logged as answered lately, until the receiver confirms or recovers them', async () => {
+    const { redeliveries, github, ago, later } = setup();
+    const merged = github.attempt('closed-370', 204, ago(2 * MINUTE_MS));
+    const closed = github.attempt('closed-368', 204, ago(3 * MINUTE_MS));
+    github.attempt('opened-1', 204, ago(2 * 60 * MINUTE_MS));
+
+    await redeliveries.redeliver();
+
+    expect(redeliveries.answered()).toEqual([
+      { guid: 'closed-368', attemptId: closed.id },
+      { guid: 'closed-370', attemptId: merged.id },
+    ]);
+
+    redeliveries.confirmed('closed-368');
+    redeliveries.recovered('closed-370');
+    await redeliveries.redeliver();
+
+    expect(redeliveries.answered()).toEqual([]);
+
+    github.attempt('closed-372', 204, later(MINUTE_MS));
+    await redeliveries.redeliver();
+    later(61 * MINUTE_MS);
+    await redeliveries.redeliver();
+
+    expect(redeliveries.answered()).toEqual([]);
+    expect(redeliveries.missed()).toEqual([]);
+  });
+  it('checks a failed delivery that a later attempt answered, instead of redelivering it', async () => {
+    const { redeliveries, github, ago } = setup();
+    github.attempt('review-189', 500, ago(5 * MINUTE_MS));
+    const answered = github.attempt('review-189', 204, ago(4 * MINUTE_MS));
+
+    await redeliveries.redeliver();
+
+    expect(redeliveries.missed()).toEqual([]);
+    expect(redeliveries.answered()).toEqual([
+      { guid: 'review-189', attemptId: answered.id },
+    ]);
+    expect(github.port.redeliver).not.toHaveBeenCalled();
+  });
 });

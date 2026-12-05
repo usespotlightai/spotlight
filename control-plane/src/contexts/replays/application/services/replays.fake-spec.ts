@@ -1,4 +1,5 @@
 import type { ChangeReviewPort } from '@replays/application/ports/change-review.port';
+import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type {
   JudgedRun,
@@ -61,6 +62,7 @@ import {
   type LiveConfig,
   StationConfigs,
 } from '@replays/application/services/station-configs.service';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
@@ -107,6 +109,7 @@ import type {
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import type { LiveRunsOfConfig } from '@replays/domain/services/comparable-sample';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import type {
   JudgedHandover,
@@ -183,6 +186,12 @@ export class InMemoryReplays {
   readonly events: DomainEvent[] = [];
   // What the line's task runs cost over the sizing window.
   liveSpend = 0;
+  // The station's live runs on the live config and on others.
+  liveRunsOfConfig: LiveRunsOfConfig = {
+    onConfig: 0,
+    onOtherConfigs: 0,
+    latestCosts: [],
+  };
 
   startsPlannedReplays = false;
 
@@ -544,6 +553,15 @@ export class InMemoryReplays {
       [...this.replays.values()].find((each) => each.ran(run)) ?? null,
     ofSet: async (setId) =>
       [...this.replays.values()].filter((each) => each.setId.equals(setId)),
+    liveEndedOfSetAfter: async (setId, at) =>
+      [...this.replays.values()].filter(
+        (each) =>
+          each.setId.equals(setId) &&
+          each.liveCandidate &&
+          each.runSubset === null &&
+          each.endedAt !== null &&
+          each.endedAt > at,
+      ),
     healthSamplesOfSets: async (setIds) =>
       [...this.replays.values()].filter(
         (each) =>
@@ -902,7 +920,31 @@ export const liveFrom = (configs: StationConfigs) => {
   };
 };
 
+// Every replayed run is the one people accepted; a test marks the ones a person corrected.
+class FakeCorrectedRuns implements CorrectedRunsPort {
+  readonly corrected = new Set<string>();
+
+  async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    return new Set(
+      runs.map((each) => each.value).filter((each) => this.corrected.has(each)),
+    );
+  }
+}
+
+const acceptedAsReplayed = (
+  laterRuns: ReadonlyMap<string, number>,
+): InsightsPort => ({
+  acceptedChangesOf: async (runs) =>
+    new Map(runs.map((each) => [each.value, each] as const)),
+  originalOutcomes: async () => new Map(),
+  runNumbersOf: async (runs) =>
+    new Map(
+      runs.map((each) => [each.value, laterRuns.get(each.value) ?? 1] as const),
+    ),
+});
+
 export class FakeSuppliers {
+  readonly corrections = new FakeCorrectedRuns();
   readonly lines = new FakeLines();
   readonly candidates = new FakeStationConfigCandidates();
   readonly configs = new StationConfigs(this.candidates, this.lines);
@@ -958,6 +1000,8 @@ export class FakeInsights implements InsightsPort {
   readonly accepted = new Set<string>();
   readonly sentBack = new Set<string>();
   readonly acceptedLater = new Map<string, string>();
+  // Runs that came after an earlier run of their task at the station; all others are first runs.
+  readonly laterRuns = new Map<string, number>();
 
   async acceptedChangesOf(
     runs: readonly RunId[],
@@ -978,6 +1022,16 @@ export class FakeInsights implements InsightsPort {
       ...[...this.accepted].map((run) => [run, 'accepted'] as const),
       ...[...this.sentBack].map((run) => [run, 'sent-back'] as const),
     ]);
+  }
+
+  async runNumbersOf(
+    runs: readonly RunId[],
+  ): Promise<ReadonlyMap<string, number>> {
+    return new Map(
+      runs.map(
+        (run) => [run.value, this.laterRuns.get(run.value) ?? 1] as const,
+      ),
+    );
   }
 }
 
@@ -1108,6 +1162,7 @@ export const refreshingFor = (
     suppliers.trialableRuns,
     insights,
     acceptedChangesFor(insights, pulled),
+    new UncorrectedRuns(insights, suppliers.corrections),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -1141,6 +1196,11 @@ export const calibrationsFor = (
     memory.setRepository,
     suppliers.configs,
     snapshotsFor(memory, suppliers),
+    { of: async () => memory.liveRunsOfConfig },
+    new UncorrectedRuns(
+      acceptedAsReplayed(suppliers.insights.laterRuns),
+      suppliers.corrections,
+    ),
     standard,
     IDS,
     CLOCK,

@@ -1,11 +1,11 @@
 import type { LeaseHolder } from '@runners/domain/value-objects/lease-holder.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 
-export const EDITOR_LEASE_MS = 2 * 60_000;
+export const ATTACHED_LEASE_MS = 2 * 60_000;
 
 export const ARCHIVE_LEASE_MS = 2 * 60_000;
 
-const EDITOR_RENEWALS_PER_LEASE = 4;
+const ATTACHED_RENEWALS_PER_LEASE = 4;
 
 export class SandboxLease {
   private constructor(
@@ -25,7 +25,7 @@ export class SandboxLease {
     if (!valid || holder.isArchive !== (attempt !== null)) {
       throw new InconsistentStateError(
         'sandbox lease',
-        'has an archive with no attempt, or an attempt on a run or editor',
+        'has an archive with no attempt, or an attempt on a run or an attached lease',
       );
     }
 
@@ -36,8 +36,8 @@ export class SandboxLease {
     return new Date(now.getTime() - ARCHIVE_LEASE_MS);
   }
 
-  static editorRenewalMs(): number {
-    return EDITOR_LEASE_MS / EDITOR_RENEWALS_PER_LEASE;
+  static attachedRenewalMs(): number {
+    return ATTACHED_LEASE_MS / ATTACHED_RENEWALS_PER_LEASE;
   }
 
   get isForRun(): boolean {
@@ -46,6 +46,10 @@ export class SandboxLease {
 
   get isForEditor(): boolean {
     return this.holder.isEditor;
+  }
+
+  get isAttached(): boolean {
+    return this.holder.isAttached;
   }
 
   get isForArchive(): boolean {
@@ -59,8 +63,8 @@ export class SandboxLease {
   expiredAt(now: Date): boolean {
     const held = now.getTime() - this.renewedAt.getTime();
 
-    if (this.holder.isEditor) {
-      return held >= EDITOR_LEASE_MS;
+    if (this.holder.isAttached) {
+      return held >= ATTACHED_LEASE_MS;
     }
 
     return this.holder.isArchive && held >= ARCHIVE_LEASE_MS;

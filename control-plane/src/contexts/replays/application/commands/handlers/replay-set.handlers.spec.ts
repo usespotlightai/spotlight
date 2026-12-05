@@ -16,6 +16,7 @@ import {
   TRANSACTION,
   usageFor,
 } from '@replays/application/services/replays.fake-spec';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import {
   REPLAY_SET_SIZE,
   ReplaySet,
@@ -103,6 +104,7 @@ const refreshing = (
     suppliers.trialableRuns,
     insights,
     acceptedChangesFor(insights, pulled, judged),
+    new UncorrectedRuns(insights, suppliers.corrections),
     CLOCK,
     TRANSACTION,
     QUIET,
@@ -257,6 +259,45 @@ describe('RefreshReplaySets', () => {
     ]);
   });
 
+  it('takes the station’s first run of a task, not the send-back or rebase round after it (DOP-60)', async () => {
+    await memory.setRepository.add(unrefreshed());
+    suppliers.trialableRuns.recent = [
+      recent('rebase_round', 'task_a'),
+      recent('send_back_round', 'task_a'),
+      recent('first_of_a', 'task_a'),
+      recent('retry_round', 'task_b'),
+    ];
+    insights.laterRuns.set('rebase_round', 3);
+    insights.laterRuns.set('send_back_round', 2);
+    insights.laterRuns.set('retry_round', 2);
+
+    await refreshing().processDue();
+
+    expect(runsOfSet()).toEqual(['first_of_a']);
+  });
+
+  it('keeps the few first runs people accepted at a station that sends most back, so a calibration reads both sides (DOP-61)', async () => {
+    await memory.setRepository.add(unrefreshed());
+    const sentBack = Array.from({ length: 33 }, (_, at) =>
+      recent(`sent_back_${at}`),
+    );
+    // Accepted as they left the station, but unlabelled: insights gives them no outcome.
+    const accepted = ['accepted_0', 'accepted_1'].map((run) => {
+      insights.acceptedLater.set(run, run);
+
+      return unaccepted(run);
+    });
+
+    suppliers.trialableRuns.recent = [...sentBack, ...accepted];
+
+    await refreshing().processDue();
+
+    expect(runsOfSet()).toHaveLength(30);
+    expect(runsOfSet()).toEqual(
+      expect.arrayContaining(['accepted_0', 'accepted_1']),
+    );
+  });
+
   it('leaves out a recent run whose task has no accepted change to compare with', async () => {
     await memory.setRepository.add(unrefreshed());
     suppliers.trialableRuns.recent = [unaccepted('run_2'), recent('run_1')];
@@ -315,6 +356,7 @@ describe('RefreshReplaySets', () => {
       suppliers.trialableRuns,
       insights,
       acceptedChangesFor(insights),
+      new UncorrectedRuns(insights, suppliers.corrections),
       CLOCK,
       TRANSACTION,
       QUIET,

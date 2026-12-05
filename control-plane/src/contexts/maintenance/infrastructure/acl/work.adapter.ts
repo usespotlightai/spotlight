@@ -1,4 +1,5 @@
 import type {
+  AwaitedHandBack,
   CompletedTask,
   CorrectedRun,
   CorrectedTask,
@@ -13,6 +14,7 @@ import type {
   MergedTask,
 } from '@maintenance/domain/services/addressed-corrections';
 import type { RunTrigger } from '@maintenance/domain/value-objects/run-trigger';
+import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -45,6 +47,20 @@ const personNoteOf = (note: HistoryNote | null): PersonNote | null =>
 const saysSomething = (note: HistoryNote): boolean =>
   note.kind === 'message' ||
   (note.kind === 'answered' && note.form === 'words');
+
+const reasonOf = (note: HistoryNote): PersonNote | null => {
+  const why = note.movedBy?.why?.trim();
+
+  return note.movedBy && nonEmpty(why)
+    ? {
+        position: note.position,
+        voice: 'person',
+        author: note.movedBy.who,
+        text: why,
+        at: note.at,
+      }
+    : null;
+};
 
 const correctedRunOf = (run: AgentRun | null): CorrectedRun | null =>
   run
@@ -97,6 +113,10 @@ export class Work implements WorkPort {
       : null;
   }
 
+  handBackAwaited(taskId: TaskId): Promise<AwaitedHandBack | null> {
+    return this.lookup.awaitedSuggestion(taskId);
+  }
+
   async taskNames(
     taskIds: readonly TaskId[],
   ): Promise<ReadonlyMap<string, string>> {
@@ -127,6 +147,18 @@ export class Work implements WorkPort {
     const note = await this.history.note(taskId, position);
 
     return note && saysSomething(note) ? personNoteOf(note) : null;
+  }
+
+  async saidWith(taskId: TaskId, position: number): Promise<PersonNote | null> {
+    const note = await this.history.note(taskId, position);
+
+    if (!note) {
+      return null;
+    }
+
+    return note.voice === 'person' && note.form === 'words'
+      ? personNoteOf(note)
+      : reasonOf(note);
   }
 
   async personNoteAt(

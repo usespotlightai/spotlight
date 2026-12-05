@@ -883,6 +883,7 @@ describe('DeleteReplays', () => {
     expect(memory.events.map((each) => each.kind)).toEqual([
       'replay.deleted',
       'replay.ended',
+      'replay.let-go-of-set',
     ]);
     expect(memory.replays.size).toBe(0);
   });
@@ -900,6 +901,7 @@ describe('DeleteReplays', () => {
           runs: 4,
           succeeded: 4,
           pairedTasks: 2,
+          uncorrectedTasks: 2,
           discordantTasks: 0,
         }),
         at: NOW,

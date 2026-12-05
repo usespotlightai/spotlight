@@ -52,6 +52,10 @@ import {
 } from '@insights/application/ports/run-acceptance.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
 import {
+  STATION_CONFIG_RUNS,
+  type StationConfigRunsPort,
+} from '@insights/application/ports/station-config-runs.port';
+import {
   LINE_RESOURCES,
   type LineResourcesPort,
 } from '@lines/application/ports/line-resources.port';
@@ -94,6 +98,10 @@ import {
   CONFIG_REPOSITORY,
   type ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
+import {
+  CORRECTED_RUNS,
+  type CorrectedRunsPort,
+} from '@replays/application/ports/corrected-runs.port';
 import { DEPENDENCY_FACTS } from '@replays/application/ports/dependency-facts.port';
 import { HASH, type HashPort } from '@replays/application/ports/hash.port';
 import {
@@ -108,6 +116,10 @@ import {
   LINES as REPLAYS_LINES,
   type LinesPort as ReplaysLinesPort,
 } from '@replays/application/ports/lines.port';
+import {
+  LIVE_CONFIG_RUNS,
+  type LiveConfigRunsPort,
+} from '@replays/application/ports/live-config-runs.port';
 import {
   LIVE_SPEND,
   type LiveSpendPort,
@@ -266,6 +278,7 @@ import { StopFailedChecks } from '@replays/application/services/stop-failed-chec
 import { StopSupersededChecks } from '@replays/application/services/stop-superseded-checks.service';
 import { TestStationChange } from '@replays/application/services/test-station-change.service';
 import { TurnOffSearches } from '@replays/application/services/turn-off-searches.service';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { WorkChangeJudgings } from '@replays/application/services/work-change-judgings.service';
 import { WorkSideBySideJudgings } from '@replays/application/services/work-side-by-side-judgings.service';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -278,6 +291,7 @@ import { DependencyFactsReader } from '@replays/infrastructure/acl/dependency-fa
 import { Insights } from '@replays/infrastructure/acl/insights.adapter';
 import { JudgedRuns } from '@replays/infrastructure/acl/judged-runs.adapter';
 import { Lines } from '@replays/infrastructure/acl/lines.adapter';
+import { LiveConfigRuns } from '@replays/infrastructure/acl/live-config-runs.adapter';
 import { LiveSpend } from '@replays/infrastructure/acl/live-spend.adapter';
 import { People } from '@replays/infrastructure/acl/people.adapter';
 import { PlannedHooksReader } from '@replays/infrastructure/acl/planned-hooks.adapter';
@@ -400,6 +414,10 @@ import {
   STATION_HISTORY as WORK_STATION_HISTORY,
   type StationHistoryPort as WorkStationHistoryPort,
 } from '@work/application/ports/station-history.port';
+import {
+  STATION_PLACEMENTS,
+  type StationPlacementsPort,
+} from '@work/application/ports/station-placements.port';
 import {
   STATION_TRIALS as WORK_STATION_TRIALS,
   type StationTrialsPort as WorkStationTrialsPort,
@@ -524,9 +542,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: REPLAYS_LINES,
-    inject: [LINES, LINE_RESOURCES],
-    useFactory: (lines: LinesPort, resources: LineResourcesPort) =>
-      new Lines(lines, resources),
+    inject: [LINES, LINE_RESOURCES, STATION_PLACEMENTS],
+    useFactory: (
+      lines: LinesPort,
+      resources: LineResourcesPort,
+      placements: StationPlacementsPort,
+    ) => new Lines(lines, resources, placements),
   },
   {
     provide: STATION_HISTORY,
@@ -598,6 +619,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       StationConfigs,
       LiveCandidates,
+      LIVE_CONFIG_RUNS,
+      UncorrectedRuns,
       ENV,
       ID_GENERATOR,
       CLOCK,
@@ -611,6 +634,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       sets: DrizzleReplaySetRepository,
       configs: StationConfigs,
       live: LiveCandidates,
+      liveRuns: LiveConfigRunsPort,
+      uncorrected: UncorrectedRuns,
       env: Env,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -624,9 +649,13 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         sets,
         configs,
         live,
+        liveRuns,
+        uncorrected,
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
+          maxSentBackSuccess:
+            env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_SENT_BACK_SUCCESS,
           refuses: env.SPOTLIGHT_REPLAY_CALIBRATION === 'refuse',
         }),
         ids,
@@ -697,6 +726,11 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       new ChangeReview(checks, rechecks),
   },
   {
+    provide: LIVE_CONFIG_RUNS,
+    inject: [STATION_CONFIG_RUNS],
+    useFactory: (runs: StationConfigRunsPort) => new LiveConfigRuns(runs),
+  },
+  {
     provide: LIVE_SPEND,
     inject: [LINE_RUN_SPEND],
     useFactory: (runs: LineRunSpendPort) => new LiveSpend(runs),
@@ -727,6 +761,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     provide: PULLED_CHANGES,
     inject: [PULL_REQUEST_CHANGES],
     useFactory: (changes: PullRequestChangesPort) => new PulledChanges(changes),
+  },
+  {
+    provide: UncorrectedRuns,
+    inject: [INSIGHTS, CORRECTED_RUNS],
+    useFactory: (insights: InsightsPort, corrections: CorrectedRunsPort) =>
+      new UncorrectedRuns(insights, corrections),
   },
   {
     provide: AcceptedChanges,
@@ -1553,6 +1593,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       REPLAYS_TRIALABLE_RUNS,
       INSIGHTS,
       AcceptedChanges,
+      UncorrectedRuns,
       CLOCK,
       TRANSACTION,
       LOGGER,
@@ -1564,6 +1605,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       trialableRuns: ReplaysTrialableRunsPort,
       insights: InsightsPort,
       accepted: AcceptedChanges,
+      uncorrected: UncorrectedRuns,
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
@@ -1575,6 +1617,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         trialableRuns,
         insights,
         accepted,
+        uncorrected,
         clock,
         transaction,
         logger,
@@ -1589,6 +1632,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       SignalledReplays,
       REPLAYS_TRIALABLE_RUNS,
       AcceptedChanges,
+      INSIGHTS,
       PATTERN_SIGNALS,
       RefreshReplaySets,
       ID_GENERATOR,
@@ -1603,6 +1647,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       signalled: SignalledReplays,
       trialableRuns: ReplaysTrialableRunsPort,
       accepted: AcceptedChanges,
+      insights: InsightsPort,
       signals: PatternSignalsPort,
       refreshing: RefreshReplaySets,
       ids: IdGeneratorPort,
@@ -1617,6 +1662,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         signalled,
         trialableRuns,
         accepted,
+        insights,
         signals,
         refreshing,
         ids,
@@ -1866,6 +1912,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       SourceDrifts,
+      CancelSearch,
+      SetUsage,
     ],
     useFactory: (
       lines: ReplaysLinesPort,
@@ -1886,6 +1934,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       drifts: SourceDrifts,
+      cancelling: CancelSearch,
+      usage: SetUsage,
     ) =>
       new StationChangeTests(
         lines,
@@ -1906,6 +1956,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         drifts,
+        cancelling,
+        usage,
       ),
   },
   {

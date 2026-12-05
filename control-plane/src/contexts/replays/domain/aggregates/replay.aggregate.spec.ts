@@ -8,6 +8,7 @@ import { ReplayDeleted } from '@replays/domain/events/replay-deleted.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayEntryConcluded } from '@replays/domain/events/replay-entry-concluded.event';
 import { ReplayJudgingRequested } from '@replays/domain/events/replay-judging-requested.event';
+import { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import { ReplayRecheckRequested } from '@replays/domain/events/replay-recheck-requested.event';
 import { ReplayRejudgingRequested } from '@replays/domain/events/replay-rejudging-requested.event';
 import { ReplaySpendChanged } from '@replays/domain/events/replay-spend-changed.event';
@@ -397,6 +398,38 @@ describe('Replay', () => {
         ],
       );
     });
+
+    it('takes the given tasks in the order given, so a capped seed pairs the searched tasks though they come last in the set (DOP-48)', () => {
+      const set = aSet(5);
+      const tasks = set.entries.map((each) => each.taskId);
+      const order = [tasks[4], tasks[2], tasks[0]];
+      const replay = Replay.start({
+        id: ReplayId.of('replay_ordered'),
+        set: set.snapshot,
+        candidate: candidateOf('live').asReplayed,
+        baseline: true,
+        ceiling: Money.ceiling(30, 'USD'),
+        repeats: 3,
+        searchId: SEARCH,
+        firstTasks: order,
+        at: NOW,
+        by: BY,
+      });
+
+      expect(replay.originals).toEqual(
+        [4, 2, 0, 1, 3].map((at) => set.entries[at].runId),
+      );
+      expect(
+        reserved(replay, 4)
+          .entries.filter((each) => each.run !== null)
+          .map((each) => [each.taskId.value, each.repeat]),
+      ).toEqual([
+        [tasks[4].value, 1],
+        [tasks[2].value, 1],
+        [tasks[4].value, 2],
+        [tasks[2].value, 2],
+      ]);
+    });
   });
 
   describe('wanting a baseline', () => {
@@ -621,6 +654,12 @@ describe('Replay', () => {
     it('names its runs in flight to cancel unless it was stopped already', () => {
       const inProgress = reserved(aReplay({ count: 2 }), 1);
       const deleted = inProgress.delete();
+      const released = new ReplayLetGoOfSet(
+        inProgress.id,
+        inProgress.workspaceId,
+        inProgress.station.lineId,
+        inProgress.station.stationId,
+      );
 
       expect(deleted.isDeleted).toBe(true);
       expect(deleted.pullEvents()).toEqual([
@@ -631,6 +670,7 @@ describe('Replay', () => {
           [run(0)],
         ),
         new ReplayEnded(inProgress.id, inProgress.workspaceId, null, 'deleted'),
+        released,
       ]);
 
       const stopped = inProgress.stop(NOW, BY, 'search-ended');
@@ -642,7 +682,25 @@ describe('Replay', () => {
           inProgress.teamId,
           [],
         ),
+        released,
       ]);
+    });
+
+    it('lets go of no set when it was no longer in progress (DOP-46)', () => {
+      const ended = ranToEnd(
+        reserved(aReplay({ count: 1 }), 1),
+        run(0),
+        'completed',
+        1,
+      );
+      ended.pullEvents();
+
+      expect(
+        ended
+          .delete()
+          .pullEvents()
+          .filter((each) => each instanceof ReplayLetGoOfSet),
+      ).toEqual([]);
     });
   });
 
@@ -956,6 +1014,24 @@ describe('Replay', () => {
       expect(replay.current).toBe('ceiling-reached');
       expect(replay.isInProgress).toBe(false);
     });
+
+    it('counts as ran the originals whose runs were queued, though the spend that stopped it arrived before their ends', () => {
+      const replay = reserved(aReplay({ count: 4, ceiling: 2 }), 3)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .confirm(run(1), FINGERPRINT, NOW)
+        .measure(run(0), measuresOf(2.5), NOW);
+
+      expect(replay.current).toBe('ceiling-reached');
+      expect(replay.entries.every((each) => each.end === null)).toBe(true);
+      expect(replay.ranOriginals).toEqual([
+        RunId.of('original_0'),
+        RunId.of('original_1'),
+      ]);
+      expect(replay.cancel(run(2), NOW).ranOriginals).toEqual([
+        RunId.of('original_0'),
+        RunId.of('original_1'),
+      ]);
+    });
   });
 
   describe('keeping to its ceiling with runs in flight', () => {
@@ -1123,6 +1199,40 @@ describe('Replay', () => {
       expect(stopping.isInProgress).toBe(true);
       expect(() => stopping.stop(NOW, BY, 'search-ended')).toThrow(
         ReplayEndedError,
+      );
+    });
+
+    it('lets go of its set only once its last stopped run ended (DOP-46)', () => {
+      const stopping = reserved(aReplay({ count: 1 }), 1)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .stop(NOW, BY, 'search-ended');
+      const released = new ReplayLetGoOfSet(
+        stopping.id,
+        stopping.workspaceId,
+        stopping.station.lineId,
+        stopping.station.stationId,
+      );
+
+      expect(stopping.pullEvents()).not.toContainEqual(released);
+
+      const ended = ranToEnd(stopping, run(0), 'completed', 1);
+
+      expect(ended.isInProgress).toBe(false);
+      expect(
+        ended.pullEvents().filter((each) => each instanceof ReplayLetGoOfSet),
+      ).toEqual([released]);
+    });
+
+    it('lets go of its set at once when stopped with no run in flight (DOP-46)', () => {
+      const stopped = aReplay({ count: 1 }).stop(NOW, BY, 'search-ended');
+
+      expect(stopped.pullEvents()).toContainEqual(
+        new ReplayLetGoOfSet(
+          stopped.id,
+          stopped.workspaceId,
+          stopped.station.lineId,
+          stopped.station.stationId,
+        ),
       );
     });
 

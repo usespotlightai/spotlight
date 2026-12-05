@@ -1,6 +1,7 @@
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -15,6 +16,14 @@ export interface CorrectionRepository {
   find(ids: readonly CorrectionId[]): Promise<Correction[]>;
   // Counts only the corrections for which Correction.faultsItsRun holds.
   countAtStation(stationId: string, from: Date, to: Date): Promise<number>;
+  // The runs those corrections fault, each once.
+  correctedRunsAtStation(
+    stationId: string,
+    from: Date,
+    to: Date,
+  ): Promise<number>;
+  // Of these runs, those a person corrected: as countAtStation, but a message not yet classified counts too.
+  runsCorrectedAmong(runIds: readonly RunId[]): Promise<RunId[]>;
   add(correction: Correction): Promise<void>;
   save(correction: Correction): Promise<void>;
   ofLine(lineId: LineId): Promise<Correction[]>;

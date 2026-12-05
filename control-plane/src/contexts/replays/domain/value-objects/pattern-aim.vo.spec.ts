@@ -20,7 +20,14 @@ const seen = (
   scored: number,
   otherShown = 0,
   otherScored = 10,
-) => ({ tasks: Math.min(2, scored), shown, scored, otherShown, otherScored });
+) => ({
+  tasks: Math.min(2, scored),
+  shown,
+  scored,
+  otherShown,
+  otherScored,
+  otherTasks: Math.min(5, otherScored),
+});
 
 describe('the pattern a search aims at', () => {
   it('is task-bound when the seed shows it in at least half its replays of the pattern’s tasks, and a rate failure below', () => {
@@ -52,6 +59,45 @@ describe('the pattern a search aims at', () => {
     expect(aim('conditional').reproducedAs(seen(3, 4, 6, 10)).failureKind).toBe(
       'task-bound',
     );
+  });
+
+  it('is station-wide when its own and the other tasks both show it on most replays, by a one-sided exact test at 0.05, whatever its gate (DOP-52)', () => {
+    const wide = aim('conditional').reproducedAs(seen(6, 6, 15, 15));
+
+    expect(wide.failureKind).toBe('station-wide');
+    expect(wide.rateCause).toBeNull();
+    expect(aim().reproducedAs(seen(6, 6, 15, 15)).failureKind).toBe(
+      'station-wide',
+    );
+    expect(aim().reproducedAs(seen(5, 5, 5, 5)).failureKind).toBe(
+      'station-wide',
+    );
+    expect(aim().reproducedAs(seen(4, 4, 15, 15)).failureKind).toBe(
+      'task-bound',
+    );
+    expect(aim().reproducedAs(seen(6, 6, 10, 15)).failureKind).toBe(
+      'task-bound',
+    );
+    expect(
+      aim().reproducedAs({ ...seen(6, 6, 15, 15), otherTasks: 1 }).failureKind,
+    ).toBe('task-bound');
+    expect(
+      aim().reproducedAs({ ...seen(6, 6, 15, 15), otherTasks: undefined })
+        .failureKind,
+    ).toBe('task-bound');
+  });
+
+  it('says why a rate failure is one: rare on its own tasks, or no more often on them than on the others', () => {
+    expect(aim().reproducedAs(seen(1, 4)).rateCause).toBe('rare');
+    expect(aim().reproducedAs(seen(0, 4)).rateCause).toBe('rare');
+    expect(aim('conditional').reproducedAs(seen(4, 4, 4, 4)).rateCause).toBe(
+      'unbound',
+    );
+    expect(aim('conditional').reproducedAs(seen(2, 4, 6, 10)).rateCause).toBe(
+      'unbound',
+    );
+    expect(aim().reproducedAs(seen(2, 4)).rateCause).toBeNull();
+    expect(aim().reproducedAs(seen(0, 0)).rateCause).toBeNull();
   });
 
   it('refuses a pattern without tasks, runs of other tasks, or more shown than scored', () => {
@@ -177,5 +223,30 @@ describe('a pattern a search proposes a change for a canary on', () => {
         },
       }),
     ).toThrow(InvalidSearchError);
+  });
+
+  it('keeps the reproduction of a quiet station’s seed that sent it on to a canary, and spends as the replay search it started as (DOP-59)', () => {
+    const quiet = PatternAim.of({
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls bash, and the call fails',
+      gate: 'yes',
+      tasks: [TaskId.of('a'), TaskId.of('b')],
+      runs: [],
+      quiet: true,
+    });
+    const reproduction = {
+      tasks: 2,
+      shown: 1,
+      scored: 4,
+      otherShown: 0,
+      otherScored: 4,
+    };
+    const sent = quiet.reproducedAs(reproduction).forCanary();
+
+    expect(sent).toMatchObject({ proof: 'canary', reproduction, quiet: true });
+    expect(sent.failureKind).toBe('rate');
+    expect(sent.replaysPatternTasks).toBe(true);
+    expect(quiet.forCanary().replaysPatternTasks).toBe(false);
+    expect(quiet.replaysPatternTasks).toBe(true);
   });
 });

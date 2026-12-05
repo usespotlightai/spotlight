@@ -27,6 +27,8 @@ export interface LessonRepository {
     at: { lineId: LineId | null; stationId: StationId | null },
   ): Promise<readonly Lesson[]>;
   ofWorkspace(workspaceId: WorkspaceId): Promise<readonly Lesson[]>;
+  // The workspace's lessons of the lesson's kind, failure mode and component: the only ones that can teach the same.
+  alikeIn(lesson: Lesson): Promise<readonly Lesson[]>;
   add(lesson: Lesson): Promise<void>;
   save(lesson: Lesson): Promise<void>;
   remove(lesson: Lesson): Promise<void>;

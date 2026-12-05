@@ -14,9 +14,11 @@ import { RUN_TURN_STATES } from '@runs/domain/value-objects/run-turn.vo';
 import { UNKNOWN_USAGE_REASONS } from '@runs/domain/value-objects/run-usage.vo';
 import { WAIT_REASONS } from '@runs/domain/value-objects/run-waiting';
 import { RUNNER_SOURCE_KINDS } from '@runs/domain/value-objects/runner-source.vo';
+import { STORE_SOURCES } from '@runs/domain/value-objects/store-source';
 import { WORKING_COPY_RESTORES } from '@runs/domain/value-objects/working-copy-key.vo';
 import type { JsonValue } from '@shared-kernel/domain/json-value';
 import type { CheckoutHeadParts } from '@shared-kernel/domain/value-objects/checkout-head.vo';
+import { WORKING_COPY_REQUIREMENT_KINDS } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -45,6 +47,13 @@ export const runnerSourceKind = pgEnum(
 );
 
 export const runWaitReason = pgEnum('run_wait_reason', WAIT_REASONS);
+
+export const workingCopyRequirement = pgEnum(
+  'working_copy_requirement',
+  WORKING_COPY_REQUIREMENT_KINDS,
+);
+
+export const runStoreSource = pgEnum('run_store_source', STORE_SOURCES);
 
 export const runUsageUnknownReason = pgEnum(
   'run_usage_unknown_reason',
@@ -116,6 +125,11 @@ export const run = pgTable(
       .notNull()
       .default([]),
     placementImage: text('placement_image'),
+    workingCopies: workingCopyRequirement('working_copies')
+      .notNull()
+      .default('spotlight'),
+    workingCopyStore: text('working_copy_store'),
+    storeFollows: runStoreSource('store_follows'),
     ranIn: text('ran_in'),
     // The pool or trust of the runner that claimed the run last, as it was then.
     ranOnKind: runnerSourceKind('ran_on_kind'),
@@ -174,6 +188,10 @@ export const run = pgTable(
       sql`${table.provisionAttempts} >= 0`,
     ),
     check('run_requeue_count_not_negative', sql`${table.requeueCount} >= 0`),
+    check(
+      'run_working_copy_store_named',
+      sql`(${table.workingCopies} = 'store') = (${table.workingCopyStore} is not null)`,
+    ),
     index('run_queue_idx').on(
       table.harness,
       table.state,
@@ -190,6 +208,19 @@ export const run = pgTable(
     index('run_queued_line_idx')
       .on(table.workspaceId, table.lineId)
       .where(sql`${table.lineId} is not null and ${table.state} = 'queued'`),
+    check(
+      'run_store_follows_line',
+      sql`${table.storeFollows} is distinct from 'line' or ${table.lineId} is not null`,
+    ),
+    check(
+      'run_store_follows_a_store',
+      sql`${table.storeFollows} is null or ${table.workingCopies} <> 'any'`,
+    ),
+    index('run_queued_store_follows_idx')
+      .on(table.workspaceId, table.storeFollows, table.lineId)
+      .where(
+        sql`${table.storeFollows} is not null and ${table.state} = 'queued'`,
+      ),
     index('run_working_copy_key_idx').on(
       table.workspaceId,
       table.workingCopyKey,

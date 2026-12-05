@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -109,12 +110,35 @@ type Registry interface {
 }
 
 type Tunnel interface {
-	Serve(ctx context.Context, open func(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error))
+	Serve(ctx context.Context, open func(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error))
 }
 
 var ErrNoSandbox = errors.New("no such sandbox on this host")
 
+var ErrBadPort = errors.New("the port is not between 1 and 65535")
+
 var sshCommand = []string{"spotlight", "runner", "ssh"}
+
+func dialCommand(port int) []string {
+	return []string{"spotlight", "runner", "dial", strconv.Itoa(port)}
+}
+
+func startCommand(port int) []string {
+	return []string{"spotlight", "runner", "start", strconv.Itoa(port)}
+}
+
+func sandboxCommand(asked protocol.TunnelStream) ([]string, error) {
+	if !asked.Forwards() {
+		return sshCommand, nil
+	}
+	if asked.Port < 1 || asked.Port > protocol.MaxPort {
+		return nil, fmt.Errorf("%w: %d", ErrBadPort, asked.Port)
+	}
+	if asked.Start {
+		return startCommand(asked.Port), nil
+	}
+	return dialCommand(asked.Port), nil
+}
 
 type Options struct {
 	HostID         string
@@ -276,7 +300,7 @@ func (h *Host) Serve(ctx context.Context) error {
 		tunnel.Wait()
 	}()
 	if h.opts.Tunnel != nil {
-		tunnel.Go(func() { h.opts.Tunnel.Serve(tunneling, h.openSSH) })
+		tunnel.Go(func() { h.opts.Tunnel.Serve(tunneling, h.openStream) })
 	}
 
 	beating, stopBeating := context.WithCancel(ctx)
@@ -1494,7 +1518,13 @@ func (h *Host) placed(each *held, container string) {
 	}
 }
 
-func (h *Host) openSSH(ctx context.Context, sandboxID string) (io.ReadWriteCloser, error) {
+func (h *Host) openStream(ctx context.Context, asked protocol.TunnelStream) (io.ReadWriteCloser, error) {
+	command, err := sandboxCommand(asked)
+	if err != nil {
+		return nil, err
+	}
+	sandboxID := asked.SandboxID
+
 	waiting, cancel := context.WithTimeout(ctx, placeWait)
 	defer cancel()
 
@@ -1504,7 +1534,7 @@ func (h *Host) openSSH(ctx context.Context, sandboxID string) (io.ReadWriteClose
 		case !held:
 			return nil, fmt.Errorf("%w: %s", ErrNoSandbox, sandboxID)
 		case container != "":
-			return h.engine.Exec(ctx, container, sshCommand, &echo{log: h.log.With("sandboxId", sandboxID, "editor", true)})
+			return h.engine.Exec(ctx, container, command, &echo{log: h.log.With("sandboxId", sandboxID, "port", asked.Port)})
 		}
 
 		if !sleep(waiting, placePoll) {

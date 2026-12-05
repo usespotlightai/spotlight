@@ -2636,6 +2636,13 @@ export type EgressResourceListResponseDto = {
   items: Array<EgressResourceResponseDto>;
 };
 
+export type WorkspaceWorkingCopiesResponseDto = {
+  /**
+   * The store, as a pool or trust names it, that the working copies of work on no line, and of every line that names no store, live in
+   */
+  store: string;
+};
+
 export type WorkspaceRunnersResourceResponseDto = {
   /**
    * Issued by Spotlight when the resource is created, and never changed
@@ -2665,6 +2672,10 @@ export type WorkspaceRunnersResourceResponseDto = {
    * The runner pools, by key, the workspace lets work through
    */
   pools: Array<string>;
+  /**
+   * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store
+   */
+  workingCopies: WorkspaceWorkingCopiesResponseDto | null;
 };
 
 export type WorkspaceRunnersResourceListResponseDto = {
@@ -2702,6 +2713,116 @@ export type WorkspacePlatformPoolResponseDto = {
    * The platform pool takes checks and diffs
    */
   allowsReviewWork: boolean;
+};
+
+export type ListeningPortRequestDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, at most 120 characters
+   */
+  title?: string | null;
+};
+
+export type SandboxPortsRequestDto = {
+  /**
+   * Every port that a process of the agent user listens on now, in full: a port left out is closed
+   */
+  ports: Array<ListeningPortRequestDto>;
+};
+
+export type KeptServerResponseDto = {
+  /**
+   * The TCP port it listened on
+   */
+  port: number;
+  /**
+   * The address it listened on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, or null
+   */
+  title: string | null;
+  /**
+   * What the agent called the server, or null
+   */
+  label: string | null;
+};
+
+export type SandboxServersResponseDto = {
+  /**
+   * Every server that a sandbox of the same task or chat kept, the most recently kept first
+   */
+  servers: Array<KeptServerResponseDto>;
+};
+
+export type KeptServerRequestDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, at most 120 characters
+   */
+  title?: string | null;
+  /**
+   * What the agent called the server, at most 60 characters
+   */
+  label?: string | null;
+};
+
+export type SandboxServersRequestDto = {
+  /**
+   * Every server the sandbox keeps, the most recently kept first. A server of this sandbox that is left out stays kept. A server that another sandbox of the same task or chat kept goes.
+   */
+  servers: Array<KeptServerRequestDto>;
 };
 
 export type RunAttachmentResponseDto = {
@@ -3154,9 +3275,9 @@ export type QuietHostsResponseDto = {
 
 export type RunWaitingResponseDto = {
   /**
-   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), or no pool fits it (no-pool-matches)
+   * Why Spotlight starts no runner for it: only the hosts of a pull pool or a trust take it (hosts-pull), only such hosts take it and none of them reports in (hosts-offline), the pools that fit it run all the runs they can (no-pool-has-room), only the platform pool could take it and the operator does not let it (platform-pool-not-allowed), a pool or host fits it but keeps working copies in another store than the run needs (no-pool-keeps-its-working-copies), or no pool fits it (no-pool-matches)
    */
-  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-matches';
+  reason: 'hosts-pull' | 'hosts-offline' | 'no-pool-has-room' | 'platform-pool-not-allowed' | 'no-pool-keeps-its-working-copies' | 'no-pool-matches';
   /**
    * When Spotlight first saw this reason since the run was last queued
    */
@@ -4484,6 +4605,41 @@ export type TaskPullRequestResponseDto = {
   checks: TaskPullRequestChecksResponseDto | null;
 };
 
+export type TaskServerResponseDto = {
+  /**
+   * The TCP port that listens
+   */
+  port: number;
+  /**
+   * The address it listens on inside the sandbox
+   */
+  address: string;
+  /**
+   * The name of the process
+   */
+  process: string;
+  /**
+   * The arguments the process started with
+   */
+  command: Array<string>;
+  /**
+   * The working directory of the process
+   */
+  cwd: string;
+  /**
+   * The <title> of the HTML page the server serves at /, or null
+   */
+  title: string | null;
+  /**
+   * What the agent called the server, or null
+   */
+  label: string | null;
+  /**
+   * running while it listens; stopped when the sandbox kept it but it does not listen now
+   */
+  state: 'running' | 'stopped';
+};
+
 export type TaskRunResponseDto = {
   id: string;
   state: 'queued' | 'claimed' | 'suspended' | 'completed' | 'failed' | 'cancelled' | 'superseded';
@@ -4944,6 +5100,50 @@ export type EditorConnectionResponseDto = {
   holder: string;
 };
 
+export type ForwardServerRequestDto = {
+  /**
+   * The task whose sandbox runs the server
+   */
+  task: string;
+  /**
+   * The port the server listens on in the sandbox
+   */
+  port: number;
+};
+
+export type ServerForwardResponseDto = {
+  /**
+   * The sandbox that runs the server
+   */
+  sandboxId: string;
+  /**
+   * The forward lease. Open /api/sandboxes/forward?sandbox=&holder=&port= once for each TCP connection.
+   */
+  holder: string;
+  /**
+   * The port of the server
+   */
+  port: number;
+};
+
+export type StartServerRequestDto = {
+  /**
+   * The task whose sandbox kept the server
+   */
+  task: string;
+  /**
+   * The port the kept server listened on
+   */
+  port: number;
+};
+
+export type ServerStartResponseDto = {
+  /**
+   * started when the sandbox ran the server’s command again; running when it already listened; opening when the task’s sandbox is still opening, so ask again in a few seconds
+   */
+  outcome: 'started' | 'running' | 'opening';
+};
+
 export type SetupStepResponseDto = {
   /**
    * Which step this is
@@ -5065,6 +5265,13 @@ export type ConnectGitHubRequestDto = {
    * The installation GitHub named when it sent you back, or one from the installations list
    */
   installationId: string;
+};
+
+export type SpotlightStarResponseDto = {
+  /**
+   * Whether your GitHub account stars the Spotlight repository. unknown when you have no linked GitHub account, or GitHub would not say
+   */
+  star: 'starred' | 'not-starred' | 'unknown';
 };
 
 export type PushKeyResponseDto = {
@@ -5212,6 +5419,75 @@ export type FixProofResponseDto = {
   at: string;
 };
 
+export type PatternVerdictWaitResponseDto = {
+  /**
+   * The merged config pull request of the pattern’s search
+   */
+  pullRequest: string;
+  mergedAt: string;
+  /**
+   * When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide
+   */
+  verdictBy: string;
+  /**
+   * What the pattern waits for, in one line
+   */
+  says: string;
+};
+
+/**
+ * What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change
+ */
+export type PatternChangeOutcome = 'helped' | 'no-effect' | 'worse' | 'inconclusive' | 'not-exercised' | 'unmeasured' | 'harm' | 'no-harm';
+
+export type PatternChangeRunsResponseDto = {
+  /**
+   * Recurrences of the pattern, or the station’s corrected runs for a harm watch
+   */
+  count: number;
+  /**
+   * Runs at the station
+   */
+  runs: number;
+};
+
+export type PatternChangeVerdictResponseDto = {
+  /**
+   * The merged config pull request of the pattern’s search
+   */
+  pullRequest: string;
+  mergedAt: string;
+  /**
+   * When the verdict or harm watch ended
+   */
+  endedAt: string;
+  /**
+   * What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change
+   */
+  outcome: PatternChangeOutcome;
+  confidence: 'low' | 'medium';
+  /**
+   * What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch
+   */
+  counts: 'pattern' | 'station-corrections';
+  /**
+   * The window before the merge; null when unmeasured
+   */
+  before: PatternChangeRunsResponseDto | null;
+  /**
+   * The window after the merge, or the runs an early verdict tested; null when unmeasured
+   */
+  after: PatternChangeRunsResponseDto | null;
+  /**
+   * Whole days after the merge the verdict read
+   */
+  afterDays: number;
+  /**
+   * What it found, in one line
+   */
+  says: string;
+};
+
 /**
  * task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it
  */
@@ -5357,6 +5633,18 @@ export type PatternFromCorrectionsResponseDto = {
    */
   fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
+  /**
+   * Why the person dismissed the pattern, when they said
+   */
+  dismissedReason: string | null;
+  /**
+   * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
+   */
+  verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
+   */
+  changeVerdict: PatternChangeVerdictResponseDto | null;
   /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
@@ -5580,6 +5868,18 @@ export type PatternFromUsageResponseDto = {
   fixProofs: Array<FixProofResponseDto>;
   dismissedUntil: string | null;
   /**
+   * Why the person dismissed the pattern, when they said
+   */
+  dismissedReason: string | null;
+  /**
+   * While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm
+   */
+  verdictWait: PatternVerdictWaitResponseDto | null;
+  /**
+   * Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone
+   */
+  changeVerdict: PatternChangeVerdictResponseDto | null;
+  /**
    * Where the fix went: a maintenance task, a station search, a memory, or the team, which took it from the inbox
    */
   route: PatternRouteResponseDto | null;
@@ -5701,7 +6001,22 @@ export type UsageSweepResponseDto = {
 export type GroupingSpendResponseDto = {
   month: string;
   spentUsd: number;
+  /**
+   * The team's monthly cap: 5 USD for each of its lines, at least one
+   */
   capUsd: number;
+  /**
+   * The lines of the team
+   */
+  lines: number;
+  /**
+   * Tasks whose corrections wait for next month to be grouped, because the team spent its cap
+   */
+  heldTasks: number;
+  /**
+   * When held tasks are grouped: the start of next month, or null when none waits
+   */
+  heldUntil: string | null;
   /**
    * Sessions that ran with no price in USD, each charged 0.25 USD against the cap
    */
@@ -5853,6 +6168,13 @@ export type FilePatternRequestDto = {
    * The work station of the line to file the maintenance task at. Without it, the task goes to the maintenance station of the line
    */
   stationId?: string;
+};
+
+export type DismissPatternRequestDto = {
+  /**
+   * Why the person leaves the pattern be
+   */
+  reason?: string | null;
 };
 
 export type TaskMaintenanceResponseDto = {
@@ -10094,7 +10416,7 @@ export type ReplayedSearchResponseDto = {
   /**
    * Why the search stopped searching; null while it searches
    */
-  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'requested' | null;
+  stopReason: 'iterations-spent' | 'ceiling-reached' | 'stalled' | 'turned-off' | 'station-gone' | 'seed-failed' | 'seed-unjudged' | 'replay-uncalibrated' | 'not-replay-provable' | 'pattern-unmeasured' | 'superseded' | 'requested' | null;
   /**
    * How the search judged its candidates; null until it has
    */
@@ -10434,6 +10756,17 @@ export type RunningSearchesResponseDto = {
   replayRunsAtOnce: number;
 };
 
+export type CalibrationClaimMissResponseDto = {
+  /**
+   * A claim of the judge, as worded
+   */
+  claim: string;
+  /**
+   * Replays of first runs people accepted as they were that failed it
+   */
+  failed: number;
+};
+
 export type CalibrationPassRuleResponseDto = {
   /**
    * Claims the judge checks on each run
@@ -10476,7 +10809,7 @@ export type CalibrationReadingResponseDto = {
   rubricVersion: string | null;
   measuredAt: string;
   /**
-   * Replay runs scored
+   * Replay runs scored of tasks people accepted as the station’s first run left the work; a run accepted only after a person corrected it, or after another round at the station, is left out
    */
   runs: number;
   /**
@@ -10484,9 +10817,33 @@ export type CalibrationReadingResponseDto = {
    */
   succeeded: number;
   /**
-   * succeeded out of runs. Every task of the set was accepted live, so the live rate on them is 1
+   * succeeded out of runs. Every one of those tasks was accepted live as it was, so the live rate on them is 1
    */
   success: number | null;
+  /**
+   * Tasks scored whose replayed run, the station’s first of the task, people accepted without a correction. Success is read once there are minSideTasks of them
+   */
+  uncorrectedTasks: number;
+  /**
+   * Replay runs scored of tasks whose first run at the station people sent back or corrected: these should not succeed
+   */
+  sentBackRuns: number;
+  /**
+   * Of those, the ones that succeeded
+   */
+  sentBackSucceeded: number;
+  /**
+   * sentBackSucceeded out of sentBackRuns. People did not accept any of that work as it was, so the live rate on them is 0
+   */
+  sentBackSuccess: number | null;
+  /**
+   * Tasks scored whose replayed first run people sent back or corrected. That side is read once there are minSideTasks of them
+   */
+  sentBackTasks: number;
+  /**
+   * The claims the judge failed most on replays of first runs people accepted as they were, most first. A claim near the top may be stricter than the team
+   */
+  missedClaims: Array<CalibrationClaimMissResponseDto>;
   /**
    * Tasks scored in two repeats of the same config: the A/A
    */
@@ -10509,13 +10866,17 @@ export type StationCalibrationResponseDto = {
   stationId: string;
   setId: string;
   /**
-   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice to tell. off-live: replay success on the accepted tasks, or the agreement of two repeats, is below the standard. tracks-live: searches may rely on replay scores
+   * missing: never measured. stale: measured only for another config or rubric. too-few: too few tasks scored twice, or too few first runs on either side, to tell. off-live: replay success on first runs people accepted is below the standard, replay success on first runs they sent back is above it, or two repeats disagree too often. tracks-live: searches may rely on replay scores
    */
   status: 'missing' | 'stale' | 'too-few' | 'off-live' | 'tracks-live';
   /**
    * What falls short when off-live
    */
-  shortfalls: Array<'success' | 'discordance'>;
+  shortfalls: Array<'success' | 'sent-back' | 'discordance'>;
+  /**
+   * The sides the reading decided on: accepted (first runs people accepted as they were, replays should succeed) and sent-back (first runs they sent back or corrected, replays should not). A side with fewer than minSideTasks tasks is left out, once both together reach minTasks
+   */
+  sidesRead: Array<'accepted' | 'sent-back'>;
   /**
    * The reading for the live config and rubric, or, when stale, the newest for another
    */
@@ -10529,8 +10890,10 @@ export type StationCalibrationResponseDto = {
    */
   refuses: boolean;
   minSuccess: number;
+  maxSentBackSuccess: number;
   maxDiscordance: number;
   minTasks: number;
+  minSideTasks: number;
 };
 
 export type NotSearchableResponseDto = {
@@ -16702,7 +17065,7 @@ export type CreateRunnerTrustData = {
     audience?: string;
     labels?: Array<string>;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none
      */
     workingCopies?: {
       /**
@@ -16888,7 +17251,7 @@ export type UpdateRunnerTrustData = {
     audience?: string;
     labels?: Array<string>;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none
      */
     workingCopies?: {
       /**
@@ -17098,7 +17461,7 @@ export type CreateRunnerPoolData = {
       egressTraffic?: 'all' | 'bound';
     } | null;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision
      */
     workingCopies?: {
       /**
@@ -17317,7 +17680,7 @@ export type UpdateRunnerPoolData = {
       egressTraffic?: 'all' | 'bound';
     } | null;
     /**
-     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. Give every pool or trust that a line’s runs can go to the same store: a run on a host that reaches another store starts afresh. Only for a pool without provision
+     * Where the hosts keep the working copies of runs. Left out, Spotlight keeps them as archives in its own storage. Each host runs a working copy hook, the program that its working-copy-hook setting names, which opens each sandbox’s workspace from the store and saves each archive as a snapshot. A line’s runs go only to a pool or trust that keeps working copies in the store the line names, or in the workspace’s store when the line names none. Where neither names a store, they go only to a pool or trust that names none. Only for a pool without provision
      */
     workingCopies?: {
       /**
@@ -17850,6 +18213,12 @@ export type CreateWorkspaceRunnersData = {
     runners?: Array<string>;
     trusts?: Array<string>;
     pools?: Array<string>;
+    /**
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
+     */
+    workingCopies?: {
+      store: string;
+    } | null;
   };
   headers: {
     /**
@@ -18021,6 +18390,12 @@ export type UpdateWorkspaceRunnersData = {
     runners?: Array<string>;
     trusts?: Array<string>;
     pools?: Array<string>;
+    /**
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
+     */
+    workingCopies?: {
+      store: string;
+    } | null;
   };
   headers: {
     /**
@@ -18168,6 +18543,92 @@ export type SetWorkspacePlatformPoolResponses = {
 };
 
 export type SetWorkspacePlatformPoolResponse = SetWorkspacePlatformPoolResponses[keyof SetWorkspacePlatformPoolResponses];
+
+export type ReportSandboxPortsData = {
+  body: SandboxPortsRequestDto;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/ports';
+};
+
+export type ReportSandboxPortsErrors = {
+  /**
+   * The list of ports is malformed
+   */
+  400: unknown;
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+  /**
+   * A port is outside 1 to 65535, named twice, or the list is too long
+   */
+  422: unknown;
+};
+
+export type ReportSandboxPortsResponses = {
+  204: void;
+};
+
+export type ReportSandboxPortsResponse = ReportSandboxPortsResponses[keyof ReportSandboxPortsResponses];
+
+export type ListSandboxKeptServersData = {
+  body?: never;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/servers';
+};
+
+export type ListSandboxKeptServersErrors = {
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+};
+
+export type ListSandboxKeptServersResponses = {
+  200: SandboxServersResponseDto;
+};
+
+export type ListSandboxKeptServersResponse = ListSandboxKeptServersResponses[keyof ListSandboxKeptServersResponses];
+
+export type KeepSandboxServersData = {
+  body: SandboxServersRequestDto;
+  path: {
+    sandboxId: string;
+  };
+  query?: never;
+  url: '/sandboxes/{sandboxId}/servers';
+};
+
+export type KeepSandboxServersErrors = {
+  /**
+   * The list of servers is malformed
+   */
+  400: unknown;
+  /**
+   * Missing, wrong or no longer valid sandbox token, or not this sandbox
+   */
+  404: unknown;
+  /**
+   * The sandbox works for no task or chat, so it keeps no servers
+   */
+  409: unknown;
+  /**
+   * A port is outside 1 to 65535, a label is too long, or the list is too long
+   */
+  422: unknown;
+};
+
+export type KeepSandboxServersResponses = {
+  204: void;
+};
+
+export type KeepSandboxServersResponse = KeepSandboxServersResponses[keyof KeepSandboxServersResponses];
 
 export type PendingMessagesData = {
   body?: never;
@@ -19405,6 +19866,33 @@ export type ListTaskPullRequestsResponses = {
 
 export type ListTaskPullRequestsResponse = ListTaskPullRequestsResponses[keyof ListTaskPullRequestsResponses];
 
+export type ListTaskServersData = {
+  body?: never;
+  path: {
+    teamId: string;
+    taskId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/tasks/{taskId}/servers';
+};
+
+export type ListTaskServersErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such task for this caller
+   */
+  404: unknown;
+};
+
+export type ListTaskServersResponses = {
+  200: Array<TaskServerResponseDto>;
+};
+
+export type ListTaskServersResponse = ListTaskServersResponses[keyof ListTaskServersResponses];
+
 export type ListTaskRunsData = {
   body?: never;
   path: {
@@ -20368,6 +20856,74 @@ export type ConnectEditorResponses = {
 
 export type ConnectEditorResponse = ConnectEditorResponses[keyof ConnectEditorResponses];
 
+export type ForwardServerData = {
+  body: ForwardServerRequestDto;
+  path?: never;
+  query?: never;
+  url: '/server-forwards';
+};
+
+export type ForwardServerErrors = {
+  /**
+   * No task, or the port is not a whole number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task that the caller may forward from, or no server of its live sandbox listens on the port
+   */
+  404: unknown;
+};
+
+export type ForwardServerResponses = {
+  201: ServerForwardResponseDto;
+};
+
+export type ForwardServerResponse = ForwardServerResponses[keyof ForwardServerResponses];
+
+export type StartServerData = {
+  body: StartServerRequestDto;
+  path?: never;
+  query?: never;
+  url: '/server-starts';
+};
+
+export type StartServerErrors = {
+  /**
+   * No task, or the port is not a whole number
+   */
+  400: unknown;
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * The caller is not a member of the team, nor a workspace admin
+   */
+  403: unknown;
+  /**
+   * No such task that the caller may start a server of, or its sandbox kept no server on the port
+   */
+  404: unknown;
+  /**
+   * The sandbox of the task is not running, or the server did not start
+   */
+  409: unknown;
+};
+
+export type StartServerResponses = {
+  201: ServerStartResponseDto;
+};
+
+export type StartServerResponse = StartServerResponses[keyof StartServerResponses];
+
 export type ReadOnboardingData = {
   body?: never;
   path: {
@@ -20508,6 +21064,46 @@ export type ListGitHubInstallationsResponses = {
 };
 
 export type ListGitHubInstallationsResponse = ListGitHubInstallationsResponses[keyof ListGitHubInstallationsResponses];
+
+export type ReadSpotlightStarData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/me/github/star';
+};
+
+export type ReadSpotlightStarErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type ReadSpotlightStarResponses = {
+  200: SpotlightStarResponseDto;
+};
+
+export type ReadSpotlightStarResponse = ReadSpotlightStarResponses[keyof ReadSpotlightStarResponses];
+
+export type StarSpotlightData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/me/github/star';
+};
+
+export type StarSpotlightErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+};
+
+export type StarSpotlightResponses = {
+  200: SpotlightStarResponseDto;
+};
+
+export type StarSpotlightResponse = StarSpotlightResponses[keyof StarSpotlightResponses];
 
 export type GetPushKeyData = {
   body?: never;
@@ -20833,7 +21429,7 @@ export type FilePatternResponses = {
 export type FilePatternResponse = FilePatternResponses[keyof FilePatternResponses];
 
 export type DismissPatternData = {
-  body?: never;
+  body?: DismissPatternRequestDto;
   path: {
     teamId: string;
     patternId: string;
@@ -20844,6 +21440,10 @@ export type DismissPatternData = {
 
 export type DismissPatternErrors = {
   /**
+   * The reason is not text
+   */
+  400: unknown;
+  /**
    * No valid session
    */
   401: unknown;
@@ -20852,7 +21452,7 @@ export type DismissPatternErrors = {
    */
   404: unknown;
   /**
-   * The pattern does not wait for the team
+   * The pattern neither waits for the team nor for its maintenance task, or the reason is too long
    */
   422: unknown;
 };
@@ -23723,7 +24323,7 @@ export type StartStationCalibrationErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the replay set has no runs, or a search of the station is running
+   * The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running
    */
   409: ProblemResponseDto;
 };

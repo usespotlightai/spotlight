@@ -35,6 +35,11 @@ const lessonOf = (row: Row): Lesson =>
     evidence: row.evidence.map((each) => ({ ...each, at: new Date(each.at) })),
     supersededBy:
       row.supersededBy === null ? null : LessonId.of(row.supersededBy),
+    widenings: row.widenings.map((each) => ({
+      ...each,
+      at: new Date(each.at),
+      confirmedBy: each.confirmedBy.map((id) => LessonId.of(id)),
+    })),
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -64,6 +69,11 @@ const rowOf = (lesson: Lesson): Omit<Row, 'version'> => {
     verdict: lesson.verdict,
     confidence: lesson.confidence,
     supersededBy: lesson.supersededBy?.value ?? null,
+    widenings: lesson.widenings.map((each) => ({
+      ...each,
+      at: each.at.toISOString(),
+      confirmedBy: each.confirmedBy.map((id) => id.value),
+    })),
     createdAt: lesson.createdAt,
   };
 };
@@ -174,6 +184,19 @@ export class DrizzleLessonRepository implements LessonRepository {
 
   ofWorkspace(workspaceId: WorkspaceId): Promise<readonly Lesson[]> {
     return this.where(eq(lessonTable.workspaceId, workspaceId.value));
+  }
+
+  alikeIn(lesson: Lesson): Promise<readonly Lesson[]> {
+    return this.where(
+      and(
+        eq(lessonTable.workspaceId, lesson.workspaceId.value),
+        eq(lessonTable.kind, lesson.kind),
+        eq(lessonTable.failureMode, lesson.failureMode),
+        lesson.component === null
+          ? isNull(lessonTable.component)
+          : eq(lessonTable.component, lesson.component),
+      ),
+    );
   }
 
   // A lesson another delivery added first conflicts, so the delivery reads it again.

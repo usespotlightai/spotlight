@@ -11,13 +11,14 @@ import { LineRole } from '@shared-kernel/domain/value-objects/line-role.vo';
 import type { ProfileKey } from '@shared-kernel/domain/value-objects/profile-key.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunnerImage } from '@shared-kernel/domain/value-objects/runner-image.vo';
-import type { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
+import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import type { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { JudgeSettings } from '@work/domain/value-objects/judge-settings.vo';
 import { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -131,6 +132,10 @@ export const reviewsOf = (
     },
   });
 
+const KEPT_BY_SPOTLIGHT = RunnerPlacement.anywhere().keeping(
+  WorkingCopyRequirement.spotlight(),
+);
+
 export const lineMapOf = (input: {
   id: LineId;
   workspaceId: WorkspaceId;
@@ -148,6 +153,7 @@ export const lineMapOf = (input: {
 }): LineMap =>
   LineMap.of({
     ...input,
+    placement: input.placement ?? KEPT_BY_SPOTLIGHT,
     repositories: LineRepositories.of(
       input.repositories ?? [],
       input.repositories?.find((each) => each.image)?.image ?? null,
@@ -224,6 +230,7 @@ const mapped = (input: {
   };
 
   return LineMap.of({
+    placement: KEPT_BY_SPOTLIGHT,
     id: LineId.of(input.newId()),
     workspaceId: input.workspaceId,
     teamId: input.teamId,

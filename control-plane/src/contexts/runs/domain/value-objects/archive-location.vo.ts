@@ -6,6 +6,7 @@ import {
   SnapshotName,
   type WorkingCopyStoreName,
 } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 const SNAPSHOT_PREFIX = 'spotlight-';
 
@@ -20,6 +21,10 @@ export class SpotlightStorage {
 
   static of(size: ArchiveSize, digest: ArchiveDigest): SpotlightStorage {
     return new SpotlightStorage(size, digest);
+  }
+
+  get restoredFrom(): WorkingCopyRequirement {
+    return WorkingCopyRequirement.spotlight();
   }
 }
 
@@ -43,6 +48,10 @@ export class StoreSnapshot {
   // The archive id names the snapshot, so the archive and the snapshot are one.
   static nameOf(id: WorkingCopyArchiveId): SnapshotName {
     return SnapshotName.of(`${SNAPSHOT_PREFIX}${id.value}`);
+  }
+
+  get restoredFrom(): WorkingCopyRequirement {
+    return WorkingCopyRequirement.in(this.store);
   }
 
   isIn(store: WorkingCopyStoreName): boolean {

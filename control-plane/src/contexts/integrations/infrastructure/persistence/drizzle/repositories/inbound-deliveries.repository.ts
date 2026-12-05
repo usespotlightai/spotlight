@@ -4,6 +4,7 @@ import {
 } from '@integrations/domain/aggregates/inbound-delivery.aggregate';
 import { InboundDeliveryVersionConflictError } from '@integrations/domain/exceptions/inbound-delivery-version-conflict.error';
 import type { InboundDeliveryRepository } from '@integrations/domain/repositories/inbound-delivery.repository';
+import type { IntegrationKey } from '@integrations/domain/value-objects/integration-key.vo';
 import { toDelivery } from '@integrations/infrastructure/persistence/drizzle/mappers/inbound-delivery.mapper';
 import { inboundDelivery } from '@integrations/infrastructure/persistence/drizzle/schemas/delivery.schema';
 import { Injectable } from '@nestjs/common';
@@ -63,6 +64,27 @@ export class DrizzleInboundDeliveries implements InboundDeliveryRepository {
       .returning({ id: inboundDelivery.id });
 
     return written.length > 0;
+  }
+
+  async receivedAmong(
+    integration: IntegrationKey,
+    ids: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    if (ids.length === 0) {
+      return new Set();
+    }
+
+    const rows = await this.context.db
+      .select({ id: inboundDelivery.id })
+      .from(inboundDelivery)
+      .where(
+        and(
+          eq(inboundDelivery.integration, integration.value),
+          inArray(inboundDelivery.id, [...ids]),
+        ),
+      );
+
+    return new Set(rows.map((each) => each.id));
   }
 
   async claimCandidates(

@@ -12,6 +12,7 @@ import { addressedOf } from '@maintenance/application/services/addressed-pattern
 import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -39,6 +40,7 @@ import {
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
+import { searchAgainOf } from '@maintenance/domain/services/search-again';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
@@ -59,6 +61,7 @@ interface SearchClaim {
   readonly by: UserId | null;
   readonly at: Date;
   readonly source: ConfigSource | null;
+  readonly again: SearchAgain | null;
 }
 
 export interface TaskEdit {
@@ -194,6 +197,28 @@ export class PatternFiling {
 
         if (lifted !== each) {
           await this.patterns.save(lifted);
+        }
+      }
+    });
+
+    await this.fillSlots(lineId);
+  }
+
+  // The same, for the station patterns of one station, once a replay let go of the station's replay set.
+  async stationReleased(lineId: LineId, stationId: StationId): Promise<void> {
+    const refusedAt = (each: Pattern) =>
+      each.type === 'station' &&
+      each.searchRefusal !== null &&
+      each.searchedStation.equals(stationId);
+
+    if (!(await this.patterns.ofLine(lineId)).some(refusedAt)) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      for (const each of await this.patterns.ofLineLocked(lineId)) {
+        if (refusedAt(each)) {
+          await this.patterns.save(each.searchRefusalLifted());
         }
       }
     });
@@ -451,10 +476,11 @@ export class PatternFiling {
     by: UserId | null,
     now: Date,
   ): Promise<SearchClaim> {
+    const again = by === null ? searchAgainOf(pattern, now) : null;
     const claimed = pattern.claimedForSearch(now);
 
     await this.patterns.save(claimed);
-    return { pattern: claimed, by, at: now, source: line.source };
+    return { pattern: claimed, by, at: now, source: line.source, again };
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
@@ -536,7 +562,11 @@ export class PatternFiling {
   private filedToSearch(claim: SearchClaim): Promise<Pattern> {
     return this.transaction.inTransaction(async () => {
       const { pattern: current } = await this.lockedOrUnknown(claim.pattern.id);
-      const filed = current.filedToSearch(claim.at, this.clock.now());
+      const filed = current.filedToSearch(
+        claim.at,
+        this.clock.now(),
+        claim.again,
+      );
 
       await this.patterns.save(filed);
       return filed;

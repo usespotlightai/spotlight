@@ -35,6 +35,7 @@ import {
 import { RUN_ACCEPTANCE } from '@insights/application/ports/run-acceptance.port';
 import { SETTLED_RUNS } from '@insights/application/ports/settled-runs.port';
 import { STATION_CONFIG_PULL_REQUESTS } from '@insights/application/ports/station-config-pull-requests.port';
+import { STATION_CONFIG_RUNS } from '@insights/application/ports/station-config-runs.port';
 import {
   STATION_FACTS,
   type StationFactsPort,
@@ -124,6 +125,7 @@ import { DrizzleFirstSeen } from '@insights/infrastructure/persistence/drizzle/r
 import { DrizzleInsightsReader } from '@insights/infrastructure/persistence/drizzle/readers/insights.reader';
 import { DrizzleLineHandOffs } from '@insights/infrastructure/persistence/drizzle/readers/line-hand-offs.reader';
 import { DrizzleLineRunSpend } from '@insights/infrastructure/persistence/drizzle/readers/line-run-spend.reader';
+import { DrizzleStationConfigRuns } from '@insights/infrastructure/persistence/drizzle/readers/station-config-runs.reader';
 import { DrizzleStationFacts } from '@insights/infrastructure/persistence/drizzle/readers/station-facts.reader';
 import { DrizzleStationRunCounts } from '@insights/infrastructure/persistence/drizzle/readers/station-run-counts.reader';
 import { DrizzleStationRunUsage } from '@insights/infrastructure/persistence/drizzle/readers/station-run-usage.reader';
@@ -392,6 +394,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     WORK,
   ]),
   { provide: STATION_RUN_COUNTS, useClass: DrizzleStationRunCounts },
+  { provide: STATION_CONFIG_RUNS, useClass: DrizzleStationConfigRuns },
   { provide: LINE_RUN_SPEND, useClass: DrizzleLineRunSpend },
   { provide: STATION_RUN_USAGE, useClass: DrizzleStationRunUsage },
   { provide: STATION_WINDOW_RUNS, useClass: DrizzleStationWindowRuns },

@@ -38,10 +38,13 @@ import { firstOf } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import type { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 const factsOf = (
   run: Run,
-  archiveStored: (archive: WorkingCopyArchiveId) => boolean,
+  restoredFrom: (
+    archive: WorkingCopyArchiveId,
+  ) => WorkingCopyRequirement | null,
   wait: QueuedRunWait | null,
 ): RunFactsDto => {
   const startedFrom = run.startedFrom;
@@ -82,9 +85,9 @@ const factsOf = (
     waiting: waitOf(run, wait),
     startedFrom: startedFrom && {
       archiveId: startedFrom.archive?.value ?? null,
-      archiveStored: startedFrom.archive
-        ? archiveStored(startedFrom.archive)
-        : false,
+      archiveRestoredFrom: startedFrom.archive
+        ? restoredFrom(startedFrom.archive)
+        : null,
       at: startedFrom.at,
       checkouts: startedFrom.checkouts.map((each) => each.parts),
     },
@@ -125,12 +128,12 @@ const progressOf = (
 const leasedOf = (
   run: Run,
   runner: RunnerId,
-  stored: ReadonlySet<string>,
+  stored: ReadonlyMap<string, WorkingCopyRequirement>,
 ): LeasedRunFacts => {
   const { manifest, catalog } = run.spec.value;
 
   return {
-    ...factsOf(run, (archive) => stored.has(archive.value), null),
+    ...factsOf(run, (archive) => stored.get(archive.value) ?? null, null),
     claimedBy: runner,
     manifest: (manifest ?? []).map((each) => each.name),
     pins: catalog ?? [],
@@ -192,7 +195,7 @@ export class RunReadModel
     return found.map((run) =>
       factsOf(
         run,
-        (archive) => stored.has(archive.value),
+        (archive) => stored.get(archive.value) ?? null,
         waits.get(run.id.value) ?? null,
       ),
     );
@@ -264,7 +267,7 @@ export class RunReadModel
 
   private async storedArchives(
     runs: readonly Run[],
-  ): Promise<ReadonlySet<string>> {
+  ): Promise<ReadonlyMap<string, WorkingCopyRequirement>> {
     const started = runs.flatMap((run) =>
       run.startedFrom?.archive
         ? [{ archive: run.startedFrom.archive, workspaceId: run.workspaceId }]
@@ -276,12 +279,14 @@ export class RunReadModel
       ),
     );
 
-    return new Set(
-      started.flatMap(({ archive, workspaceId }) =>
-        archives.get(archive.value)?.isAvailableIn(workspaceId)
-          ? [archive.value]
-          : [],
-      ),
+    return new Map(
+      started.flatMap(({ archive, workspaceId }) => {
+        const found = archives.get(archive.value);
+
+        return found?.isAvailableIn(workspaceId)
+          ? [[archive.value, found.location.restoredFrom] as const]
+          : [];
+      }),
     );
   }
 

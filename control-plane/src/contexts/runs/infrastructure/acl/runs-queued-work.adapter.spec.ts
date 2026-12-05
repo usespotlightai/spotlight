@@ -1,4 +1,5 @@
 import { RunsQueuedWork } from '@runs/infrastructure/acl/runs-queued-work.adapter';
+import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import { RunnerPlacement } from '@shared-kernel/domain/value-objects/runner-placement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -19,8 +20,10 @@ describe('RunsQueuedWork', () => {
 
     const waiting = await queued.waitingIn(WORKSPACE, NOW);
 
-    expect(waiting.couldBeTakenWith(['gpu', 'linux'])).toBe(true);
-    expect(waiting.couldBeTakenWith(['linux'])).toBe(false);
+    expect(waiting.couldBeTakenWith(RunnerOffer.of(['gpu', 'linux']))).toBe(
+      true,
+    );
+    expect(waiting.couldBeTakenWith(RunnerOffer.of(['linux']))).toBe(false);
     expect(asked).toEqual([['ws_1', NOW]]);
   });
 });

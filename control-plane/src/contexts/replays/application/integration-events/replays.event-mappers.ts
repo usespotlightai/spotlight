@@ -5,6 +5,7 @@ import type { ConfigPullRequestFailed } from '@replays/domain/events/config-pull
 import type { ConfigPullRequestMerged } from '@replays/domain/events/config-pull-request-merged.event';
 import type { ConfigPullRequestReverted } from '@replays/domain/events/config-pull-request-reverted.event';
 import type { ConfigPullRequestUnblocked } from '@replays/domain/events/config-pull-request-unblocked.event';
+import type { ReplayLetGoOfSet } from '@replays/domain/events/replay-let-go-of-set.event';
 import type { SearchCandidatePicked } from '@replays/domain/events/search-candidate-picked.event';
 import type { SearchEnded } from '@replays/domain/events/search-ended.event';
 import type { SearchPickDeclined } from '@replays/domain/events/search-pick-declined.event';
@@ -12,6 +13,10 @@ import {
   CONFIG_PULL_REQUEST_SETTLED,
   type ConfigPullRequestSettledIntegrationEvent,
 } from '@shared-kernel/application/integration-events/config-pull-request-settled.integration-event';
+import {
+  REPLAY_LET_GO_OF_SET,
+  type ReplayLetGoOfSetIntegrationEvent,
+} from '@shared-kernel/application/integration-events/replay-let-go-of-set.integration-event';
 import {
   SEARCH_SETTLED,
   type SearchSettledIntegrationEvent,
@@ -71,6 +76,15 @@ export const REPLAYS_EVENT_MAPPERS = [
   mapping<ConfigPullRequestReverted>(
     'config-pull-request.reverted',
     pullRequestSettled,
+  ),
+  mapping<ReplayLetGoOfSet>(
+    'replay.let-go-of-set',
+    (event): ReplayLetGoOfSetIntegrationEvent => ({
+      kind: REPLAY_LET_GO_OF_SET,
+      workspaceId: event.workspaceId.value,
+      lineId: event.lineId.value,
+      stationId: event.stationId.value,
+    }),
   ),
   // A canary that passed, failed or ended before the pattern clearly went down is evidence for the pattern its search was asked for.
   mapping<CanaryEnded>('canary.ended', (event) =>

@@ -291,6 +291,15 @@ describe('waitReason', () => {
     ).toMatch(/operator of this deployment/);
   });
 
+  it('says a run waits for a pool or trust that keeps its working copies', () => {
+    expect(
+      waitReason({
+        state: 'queued',
+        waiting: { ...waiting, reason: 'no-pool-keeps-its-working-copies' },
+      }),
+    ).toMatch(/store that the run’s working copy is in/);
+  });
+
   it('leaves a run that waits for offline hosts to the line that names them', () => {
     expect(
       waitReason({

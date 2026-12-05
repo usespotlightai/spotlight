@@ -17,6 +17,9 @@ import type {
   PatternFromUsageDetailDto,
   PatternFixRevertDto,
   PatternHandBackDto,
+  PatternChangeRunsDto,
+  PatternChangeVerdictDto,
+  PatternVerdictWaitDto,
   PatternFromUsageDto,
   PatternMatchDto,
   PatternRouteDto,
@@ -30,8 +33,12 @@ import type {
   UsageSettlingByRunsDto,
   UsageSettlingByTimeDto,
 } from '@maintenance/application/dto/maintenance.dto';
-import { ESTIMATED_SESSION_USD } from '@maintenance/domain/aggregates/grouping-spend.aggregate';
+import {
+  ESTIMATED_SESSION_USD,
+  GROUPING_CAP_PER_LINE_USD,
+} from '@maintenance/domain/aggregates/grouping-spend.aggregate';
 import { PATTERN_STATES } from '@maintenance/domain/lifecycles/pattern.lifecycle';
+import { CHANGE_OUTCOMES } from '@maintenance/domain/services/config-change-verdict';
 import { RATE_VERDICTS } from '@maintenance/domain/services/correction-rate';
 import {
   FILING_BLOCKS,
@@ -195,6 +202,135 @@ class PatternConfigFixResponseDto {
     this.unappliedParts =
       fix.unappliedParts?.map((each) => new ConfigFixPartResponseDto(each)) ??
       null;
+  }
+}
+
+class PatternVerdictWaitResponseDto {
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/252',
+    description: 'The merged config pull request of the pattern’s search',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({ example: '2026-12-03T17:53:00.000Z' })
+  readonly mergedAt: string;
+
+  @ApiProperty({
+    example: '2026-12-31T17:53:00.000Z',
+    description:
+      'When the before/after verdict is due at the latest; it can come sooner when the runs after the merge decide',
+  })
+  readonly verdictBy: string;
+
+  @ApiProperty({
+    example:
+      'Watching live runs to confirm the fix. Narrow patterns can take up to 28 days, because the check counts every run at the station; its canary already tried it on live tasks before the merge.',
+    description: 'What the pattern waits for, in one line',
+  })
+  readonly says: string;
+
+  constructor(wait: PatternVerdictWaitDto) {
+    this.pullRequest = wait.pullRequest;
+    this.mergedAt = wait.mergedAt;
+    this.verdictBy = wait.verdictBy;
+    this.says = wait.says;
+  }
+}
+
+class PatternChangeRunsResponseDto {
+  @ApiProperty({
+    example: 3,
+    description:
+      'Recurrences of the pattern, or the station’s corrected runs for a harm watch',
+  })
+  readonly count: number;
+
+  @ApiProperty({ example: 364, description: 'Runs at the station' })
+  readonly runs: number;
+
+  constructor(seen: PatternChangeRunsDto) {
+    this.count = seen.count;
+    this.runs = seen.runs;
+  }
+}
+
+class PatternChangeVerdictResponseDto {
+  @ApiProperty({
+    example: 'https://github.com/acme/api/pull/252',
+    description: 'The merged config pull request of the pattern’s search',
+  })
+  readonly pullRequest: string;
+
+  @ApiProperty({ example: '2026-12-03T17:53:00.000Z' })
+  readonly mergedAt: string;
+
+  @ApiProperty({
+    example: '2026-12-31T17:53:00.000Z',
+    description: 'When the verdict or harm watch ended',
+  })
+  readonly endedAt: string;
+
+  @ApiProperty({
+    enum: CHANGE_OUTCOMES,
+    enumName: 'PatternChangeOutcome',
+    description:
+      'What it found. A harm watch, for a pattern Spotlight cannot count on each run, ends as harm, no-harm or not-exercised; not-exercised means no run came after the change',
+  })
+  readonly outcome: PatternChangeVerdictDto['outcome'];
+
+  @ApiProperty({ enum: ['low', 'medium'] })
+  readonly confidence: PatternChangeVerdictDto['confidence'];
+
+  @ApiProperty({
+    enum: ['pattern', 'station-corrections'],
+    description:
+      'What before and after count: the pattern’s recurrences, or the station’s corrected runs for a harm watch',
+  })
+  readonly counts: PatternChangeVerdictDto['counts'];
+
+  @ApiProperty({
+    type: PatternChangeRunsResponseDto,
+    nullable: true,
+    description: 'The window before the merge; null when unmeasured',
+  })
+  readonly before: PatternChangeRunsResponseDto | null;
+
+  @ApiProperty({
+    type: PatternChangeRunsResponseDto,
+    nullable: true,
+    description:
+      'The window after the merge, or the runs an early verdict tested; null when unmeasured',
+  })
+  readonly after: PatternChangeRunsResponseDto | null;
+
+  @ApiProperty({
+    example: 28,
+    description: 'Whole days after the merge the verdict read',
+  })
+  readonly afterDays: number;
+
+  @ApiProperty({
+    example:
+      'Not exercised: no run at the station in the 28 days after the change, so the harm watch checked nothing.',
+    description: 'What it found, in one line',
+  })
+  readonly says: string;
+
+  constructor(verdict: PatternChangeVerdictDto) {
+    this.pullRequest = verdict.pullRequest;
+    this.mergedAt = verdict.mergedAt;
+    this.endedAt = verdict.endedAt;
+    this.outcome = verdict.outcome;
+    this.confidence = verdict.confidence;
+    this.counts = verdict.counts;
+    this.before = verdict.before
+      ? new PatternChangeRunsResponseDto(verdict.before)
+      : null;
+    this.after = verdict.after
+      ? new PatternChangeRunsResponseDto(verdict.after)
+      : null;
+    this.afterDays = verdict.afterDays;
+    this.says = verdict.says;
   }
 }
 
@@ -600,6 +736,30 @@ class PatternBaseResponseDto {
   readonly dismissedUntil: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'An artefact of the test task mix',
+    description: 'Why the person dismissed the pattern, when they said',
+  })
+  readonly dismissedReason: string | null;
+
+  @ApiProperty({
+    type: PatternVerdictWaitResponseDto,
+    nullable: true,
+    description:
+      'While Spotlight’s before/after verdict on the merged config change of the pattern’s search is due: the verdict counts every run at the station, so a narrow pattern can take the whole window to confirm',
+  })
+  readonly verdictWait: PatternVerdictWaitResponseDto | null;
+
+  @ApiProperty({
+    type: PatternChangeVerdictResponseDto,
+    nullable: true,
+    description:
+      'Once Spotlight’s before/after verdict or harm watch on the merged config change of the pattern’s search ended: what it found, on how many runs. Kept until the pattern goes to another search or the change is undone',
+  })
+  readonly changeVerdict: PatternChangeVerdictResponseDto | null;
+
+  @ApiProperty({
     type: PatternRouteResponseDto,
     nullable: true,
     description:
@@ -664,6 +824,13 @@ class PatternBaseResponseDto {
       (each) => new FixProofResponseDto(each),
     );
     this.dismissedUntil = pattern.dismissedUntil;
+    this.dismissedReason = pattern.dismissedReason;
+    this.verdictWait = pattern.verdictWait
+      ? new PatternVerdictWaitResponseDto(pattern.verdictWait)
+      : null;
+    this.changeVerdict = pattern.changeVerdict
+      ? new PatternChangeVerdictResponseDto(pattern.changeVerdict)
+      : null;
     this.route = pattern.route
       ? new PatternRouteResponseDto(pattern.route)
       : null;
@@ -1108,8 +1275,31 @@ export class GroupingSpendResponseDto {
   @ApiProperty({ example: 1.25 })
   readonly spentUsd: number;
 
-  @ApiProperty({ example: 5 })
+  @ApiProperty({
+    example: 10,
+    description: `The team's monthly cap: ${GROUPING_CAP_PER_LINE_USD} USD for each of its lines, at least one`,
+  })
   readonly capUsd: number;
+
+  @ApiProperty({ example: 2, description: 'The lines of the team' })
+  readonly lines: number;
+
+  @ApiProperty({
+    example: 0,
+    description:
+      'Tasks whose corrections wait for next month to be grouped, because the team spent its cap',
+  })
+  readonly heldTasks: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    example: null,
+    description:
+      'When held tasks are grouped: the start of next month, or null when none waits',
+  })
+  readonly heldUntil: string | null;
 
   @ApiProperty({
     example: 0,
@@ -1127,6 +1317,9 @@ export class GroupingSpendResponseDto {
     this.month = spend.month;
     this.spentUsd = spend.spentUsd;
     this.capUsd = spend.capUsd;
+    this.lines = spend.lines;
+    this.heldTasks = spend.heldTasks;
+    this.heldUntil = spend.heldUntil;
     this.unpriced = spend.unpriced;
     this.estimated = spend.estimated;
   }

@@ -64,6 +64,8 @@ import { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 type StationDefinition = LineFields['stations'][number];
 
@@ -530,6 +532,24 @@ export const compileLine = (input: unknown): ParsedLine => {
       ConfigurationProblem.of({
         path,
         at: FieldPath.of(['runners']),
+        reason: reasoned(error),
+      }),
+    );
+  }
+
+  try {
+    placement = placement.keeping(
+      WorkingCopyRequirement.namedBy(
+        definition.workingCopies
+          ? WorkingCopyStoreName.of(definition.workingCopies.store)
+          : null,
+      ),
+    );
+  } catch (error) {
+    problems.push(
+      ConfigurationProblem.of({
+        path,
+        at: FieldPath.of(['workingCopies', 'store']),
         reason: reasoned(error),
       }),
     );

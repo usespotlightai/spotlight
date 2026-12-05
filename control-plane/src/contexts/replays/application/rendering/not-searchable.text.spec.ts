@@ -3,12 +3,22 @@ import { describe, expect, it } from 'vitest';
 
 const OFF_LIVE = {
   kind: 'replay-off-live',
-  success: 0.45,
-  discordance: 0.3,
-  runs: 12,
+  shortfalls: ['discordance'],
+  success: 0.75,
+  discordance: 0.5,
+  runs: 20,
+  succeeded: 15,
   pairedTasks: 10,
+  sentBackRuns: 10,
+  sentBackSucceeded: 2,
+  uncorrectedTasks: 10,
+  sentBackTasks: 5,
+  sidesRead: ['accepted', 'sent-back'],
+  missedClaims: [],
   minSuccess: 0.7,
+  maxSentBackSuccess: 0.3,
   maxDiscordance: 0.2,
+  minSideTasks: 5,
 } as const;
 
 describe('what the station page says about a station it can’t search (DOP-1)', () => {
@@ -28,18 +38,6 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
-  it('gives each figure that is out of bounds with its bound', () => {
-    expect(notSearchableText(OFF_LIVE).todo).toBe(
-      'Replays succeed on 45% of tasks. Minimum: 70%. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please fix what makes replays fail where live runs passed. Then start a calibration again.',
-    );
-    expect(notSearchableText({ ...OFF_LIVE, success: 0.8 }).todo).toMatch(
-      /^Two replays of a task disagree on 30% of tasks\. Maximum: 20%\. /,
-    );
-    expect(notSearchableText({ ...OFF_LIVE, discordance: 0.1 }).todo).toMatch(
-      /^Replays succeed on 45% of tasks\. Minimum: 70%\. Please /,
-    );
-  });
-
   it('asks for more accepted tasks when the set is too small, and for a calibration when too few were replayed twice', () => {
     expect(
       notSearchableText({
@@ -47,16 +45,25 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         pairedTasks: 0,
         minTasks: 10,
         tasks: 6,
-      }).todo,
-    ).toBe(
-      'Accepted tasks: 6 of 10 needed. Please accept more work done at this station.',
-    );
+        uncorrectedTasks: 6,
+        sentBackTasks: 0,
+        minSideTasks: 5,
+        measured: false,
+      }),
+    ).toMatchObject({
+      reason: 'The replay set has too few accepted tasks to calibrate.',
+      todo: 'Accepted tasks: 6 of 10 needed. Please let 4 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+    });
     expect(
       notSearchableText({
         kind: 'replay-uncalibrated',
         pairedTasks: 4,
         minTasks: 10,
         tasks: 24,
+        uncorrectedTasks: 24,
+        sentBackTasks: 0,
+        minSideTasks: 5,
+        measured: true,
       }),
     ).toMatchObject({
       reason: 'Too few tasks were replayed twice to calibrate.',
@@ -64,7 +71,96 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
-  it('writes no dash and no prefix in any text', () => {
+  it('asks for first runs people decided when too few were on either side to read (DOP-56, DOP-61)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 17,
+        minTasks: 10,
+        minSideTasks: 5,
+        tasks: 17,
+        uncorrectedTasks: 4,
+        sentBackTasks: 4,
+        measured: true,
+      }),
+    ).toMatchObject({
+      reason: 'Too few first runs at the station were decided to calibrate.',
+      todo: 'The replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 4; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back. Then start a calibration of the station.',
+    });
+  });
+
+  it('asks for a calibration after the set grows when one already measured too few tasks (DOP-29)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 3,
+        minTasks: 10,
+        tasks: 9,
+        uncorrectedTasks: 9,
+        sentBackTasks: 0,
+        minSideTasks: 5,
+        measured: true,
+      }).todo,
+    ).toBe(
+      'Accepted tasks: 9 of 10 needed. Please let 1 more task be accepted at this station. Then start a calibration of the station.',
+    );
+  });
+
+  it('names only the figures that fell short, and what fixes them (DOP-50)', () => {
+    expect(notSearchableText(OFF_LIVE)).toMatchObject({
+      reason: 'Replays of the live config don’t track live runs.',
+      todo: 'Two replays of a task disagree on 50% of tasks. Maximum: 20%. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
+    });
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        success: 0.5,
+        succeeded: 10,
+        shortfalls: ['success'],
+      }).todo,
+    ).toBe(
+      'The judge fails work people accepted (10 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed). Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
+    );
+  });
+
+  it('says a judge stricter than the team fails work people accepted, naming the claims it fails most (DOP-61)', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['success', 'discordance'],
+        success: 0.4,
+        succeeded: 8,
+        discordance: 0.3,
+        missedClaims: [
+          { claim: 'Adds tests that fail without it.', failed: 14 },
+          { claim: 'Typecheck and tests pass.', failed: 6 },
+        ],
+      }).todo,
+    ).toBe(
+      'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claims “Adds tests that fail without it.” (failed in 14) and “Typecheck and tests pass.” (failed in 6) may be stricter than the team. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, and make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
+    );
+  });
+
+  it('says a judge looser than the team passes work people sent back, and which side it read (DOP-61)', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['sent-back'],
+        discordance: 0.1,
+        runs: 6,
+        succeeded: 5,
+        uncorrectedTasks: 3,
+        sentBackRuns: 54,
+        sentBackSucceeded: 30,
+        sentBackTasks: 27,
+        sidesRead: ['sent-back'],
+      }).todo,
+    ).toBe(
+      'The judge passes work people sent back (30 of 54 replays of first runs they sent back or corrected succeeded; Spotlight allows at most 30%). The reading decided on the sent-back side alone: people accepted only 3 tasks as their first run left the work, and a side needs 5. Please give the judge a claim for what people send work back for, so it fails that work too. Then start a calibration again.',
+    );
+  });
+
+  it('writes no prefix in any text', () => {
     const texts = [
       notSearchableText({ kind: 'searches-off' }),
       notSearchableText({ kind: 'no-judge' }),
@@ -74,7 +170,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ].flatMap((each) => [each.reason, each.todo]);
 
     for (const text of texts) {
-      expect(text).not.toMatch(/—|Not searchable/);
+      expect(text).not.toMatch(/—|Not searchable|Searches tell less apart/);
     }
   });
 });

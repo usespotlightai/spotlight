@@ -113,9 +113,14 @@ interface Pull extends DetailsPayload {
   readonly deletions?: unknown;
   readonly changed_files?: unknown;
   readonly head?: { readonly ref?: unknown; readonly sha?: unknown };
-  readonly base?: { readonly sha?: unknown };
+  readonly base?: {
+    readonly sha?: unknown;
+    readonly repo?: { readonly full_name?: unknown };
+  };
   readonly labels?: readonly { readonly name?: unknown }[];
 }
+
+export type PullRequestPayload = Pull;
 
 interface CommentPayload {
   readonly author_association?: unknown;
@@ -402,10 +407,13 @@ const stateOf = (pull: Pull): PullRequestState =>
     mergedAt: text(pull.merged_at),
   });
 
-const snapshotOf = (payload: Payload): PullRequestSnapshot | null => {
-  const pull = payload.pull_request;
+const snapshotIn = (
+  pull: Pull | undefined,
+  repositoryName: unknown,
+  action: unknown,
+): PullRequestSnapshot | null => {
   const html = text(pull?.html_url);
-  const fullName = text(payload.repository?.full_name);
+  const fullName = text(repositoryName);
   const number = at(pull?.number);
   const title = text(pull?.title);
   const openedAt = writtenAt(pull?.created_at);
@@ -447,13 +455,9 @@ const snapshotOf = (payload: Payload): PullRequestSnapshot | null => {
       openedAt,
       draft: pull.draft === true,
       markedReadyAt:
-        payload.action === 'ready_for_review'
-          ? writtenAt(pull.updated_at)
-          : null,
+        action === 'ready_for_review' ? writtenAt(pull.updated_at) : null,
       markedDraftAt:
-        payload.action === 'converted_to_draft'
-          ? writtenAt(pull.updated_at)
-          : null,
+        action === 'converted_to_draft' ? writtenAt(pull.updated_at) : null,
       state,
       closedAt: closedAtOf(state, {
         mergedAt: writtenAt(pull.merged_at),
@@ -467,6 +471,19 @@ const snapshotOf = (payload: Payload): PullRequestSnapshot | null => {
     return null;
   }
 };
+
+const snapshotOf = (payload: Payload): PullRequestSnapshot | null =>
+  snapshotIn(
+    payload.pull_request,
+    payload.repository?.full_name,
+    payload.action,
+  );
+
+// GitHub's REST answer for a pull request has the shape of a webhook's, so a pull request read by asking is taken in like one that arrived.
+export const pullRequestSnapshotOf = (
+  pull: PullRequestPayload,
+): PullRequestSnapshot | null =>
+  snapshotIn(pull, pull.base?.repo?.full_name, null);
 
 const pullRequestSnapshot = (payload: Payload): WebhookEvent[] => {
   const snapshot = snapshotOf(payload);

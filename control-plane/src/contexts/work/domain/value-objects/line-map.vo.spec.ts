@@ -1,3 +1,4 @@
+import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { Happening } from '@shared-kernel/domain/value-objects/happening.vo';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -11,6 +12,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import {
   deliveryLineOf,
@@ -70,7 +72,9 @@ const placed = (
       at(2, { placement: RunnerPlacement.of(['gpu']) }),
       at(3, { kind: 'completed' }),
     ],
-    placement: RunnerPlacement.of(['vpc-internal']),
+    placement: RunnerPlacement.of(['vpc-internal']).keeping(
+      WorkingCopyRequirement.spotlight(),
+    ),
     ...over,
   });
 
@@ -100,6 +104,20 @@ const sends = (to: string, from?: string) =>
   });
 
 describe('LineMap, where work runs', () => {
+  it('refuses a line whose working copies live in no store the workspace resolved', () => {
+    expect(() =>
+      lineMapOf({
+        id: LineId.of('line_1'),
+        workspaceId: WorkspaceId.of('ws_1'),
+        teamId: TeamId.of('team_1'),
+        key: LineKey.of('default'),
+        name: LineName.of('Default'),
+        stations: [at(0, { kind: 'backlog' }), at(1, { kind: 'completed' })],
+        placement: RunnerPlacement.anywhere(),
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
   it('places a station’s work where the station says, or else where its line does', () => {
     const line = placed();
 

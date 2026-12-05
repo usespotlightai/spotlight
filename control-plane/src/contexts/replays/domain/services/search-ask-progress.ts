@@ -74,7 +74,12 @@ export type SearchAskProgress =
       readonly searchId: SearchId;
       readonly candidateId: CandidateId;
     }
-  | { readonly state: 'ended'; readonly end: SearchEndWithoutChange };
+  | {
+      readonly state: 'ended';
+      readonly end: SearchEndWithoutChange;
+      // The signal code of the pattern the search compared on, or null for the station's success.
+      readonly comparedOn: string | null;
+    };
 
 // What the asker of a search that ended without a change waits for: a canary, when replay cannot prove a fix; another search later, when the search stopped without a verdict on what it was asked; else the team.
 export type SearchEndWaitsFor = 'team' | 'canary' | 'retry';
@@ -92,6 +97,11 @@ export const waitsForOf = (end: SearchEndWithoutChange): SearchEndWaitsFor => {
 
 const progressOf = (search: Search, name: string): SearchAskProgress => {
   const { gate } = search;
+  const ended = (end: SearchEndWithoutChange): SearchAskProgress => ({
+    state: 'ended',
+    end,
+    comparedOn: search.aim?.code ?? null,
+  });
   const until = gate?.until ?? null;
 
   if (search.waitsForGateTasks && gate && until) {
@@ -118,39 +128,30 @@ const progressOf = (search: Search, name: string): SearchAskProgress => {
 
   if (pick === null) {
     return stopReason !== null && isCutShort(stopReason)
-      ? {
-          state: 'ended',
-          end: { kind: 'stopped', reason: stopReason, aim: search.aim },
-        }
+      ? ended({ kind: 'stopped', reason: stopReason, aim: search.aim })
       : { state: 'searching' };
   }
 
   const ask = search.asks.find((each) => each.name.value === name);
 
   if (ask && !search.briefed(ask)) {
-    return { state: 'ended', end: { kind: 'unbriefed', stopReason } };
+    return ended({ kind: 'unbriefed', stopReason });
   }
   if (ask && !search.agentProposedFor(ask)) {
-    return { state: 'ended', end: { kind: 'unanswered' } };
+    return ended({ kind: 'unanswered' });
   }
   const replayed = !search.dropped.some((each) => each.name.value === name);
 
   if (replayed && pick.reason === 'inconclusive') {
-    return {
-      state: 'ended',
-      end: {
-        kind: 'inconclusive',
-        compared: pick.compared ?? 0,
-        stopReason,
-        ...gateShortOf(search),
-      },
-    };
+    return ended({
+      kind: 'inconclusive',
+      compared: pick.compared ?? 0,
+      stopReason,
+      ...gateShortOf(search),
+    });
   }
 
-  return {
-    state: 'ended',
-    end: { kind: 'declined', reason: pick.reason, stopReason, replayed },
-  };
+  return ended({ kind: 'declined', reason: pick.reason, stopReason, replayed });
 };
 
 export const searchAskProgressOf = (

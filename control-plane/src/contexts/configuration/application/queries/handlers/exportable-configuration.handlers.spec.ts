@@ -127,6 +127,7 @@ const DECLARED = {
   workspaceId: WORKSPACE,
   trusts: ['cluster'],
   pools: ['burst'],
+  workingCopies: { store: 'pando-eu' },
 };
 
 const handlers = (over: { permitted?: boolean } = {}) => {
@@ -490,7 +491,11 @@ describe('ResourceConfigurationHandler', () => {
   it('contains the trusts and pools the workspace declares, and nothing more', async () => {
     const declared = (await one('workspace-runners', 'declared_1'))?.resource;
 
-    expect(declared).toMatchObject({ trusts: ['cluster'], pools: ['burst'] });
+    expect(declared).toMatchObject({
+      trusts: ['cluster'],
+      pools: ['burst'],
+      workingCopies: { store: 'pando-eu' },
+    });
     expect(declared).not.toHaveProperty('runners');
   });
 

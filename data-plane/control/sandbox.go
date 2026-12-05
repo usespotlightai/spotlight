@@ -110,3 +110,37 @@ func (s *Sandbox) AppendEvents(ctx context.Context, runID string, events []proto
 
 	return nil
 }
+
+func (s *Sandbox) ReportPorts(ctx context.Context, ports []protocol.SandboxPort) error {
+	if ports == nil {
+		ports = []protocol.SandboxPort{}
+	}
+	path := fmt.Sprintf("/api/sandboxes/%s/ports", url.PathEscape(s.id))
+
+	if err := s.client.do(ctx, http.MethodPut, path, protocol.SandboxPorts{Ports: ports}, nil); err != nil {
+		return fmt.Errorf("report the sandbox's listening ports: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Sandbox) KeptServers(ctx context.Context) ([]protocol.KeptServer, error) {
+	path := fmt.Sprintf("/api/sandboxes/%s/servers", url.PathEscape(s.id))
+
+	var kept protocol.KeptServers
+	if _, err := s.client.request(ctx, http.MethodGet, path, nil, &kept); err != nil {
+		return nil, fmt.Errorf("read the servers earlier sandboxes kept: %w", err)
+	}
+
+	return kept.Servers, nil
+}
+
+func (s *Sandbox) KeepServers(ctx context.Context, servers []protocol.KeptServer) error {
+	path := fmt.Sprintf("/api/sandboxes/%s/servers", url.PathEscape(s.id))
+
+	if err := s.client.do(ctx, http.MethodPut, path, protocol.KeptServers{Servers: servers}, nil); err != nil {
+		return fmt.Errorf("record the servers the last run left: %w", err)
+	}
+
+	return nil
+}

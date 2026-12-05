@@ -9,6 +9,7 @@ import type { RunnerPoolRepository } from '@runners/domain/repositories/runner-p
 import type { RunnerTrustRepository } from '@runners/domain/repositories/runner-trust.repository';
 import type { RunnerRepository } from '@runners/domain/repositories/runner.repository';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
+import type { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 
 export const claimantOf = (
   runner: Runner | null,
@@ -18,7 +19,6 @@ export const claimantOf = (
     ? {
         workspaceId: runner.workspaceId,
         harnesses: runner.harnesses,
-        offer: runner.offer,
         claims: runner.claimsAt(at),
       }
     : null;
@@ -44,27 +44,48 @@ export class RunnerClaimants implements RunnerClaimantsPort {
     const runner = await this.runners.find(runnerId);
     const claimant = claimantOf(runner, at);
 
-    return runner && claimant
-      ? { ...claimant, source: await this.sourceOf(runner) }
-      : null;
+    if (!runner || !claimant) {
+      return null;
+    }
+
+    const came = await this.cameThrough(runner);
+
+    return {
+      ...claimant,
+      offer: runner.offer.keeping(came?.keeps ?? null),
+      source: came?.source ?? null,
+    };
   }
 
   // A run keeps this key once the runner claims it, so the key is read now and not later.
-  private async sourceOf(runner: Runner): Promise<RunnerSource | null> {
+  private async cameThrough(runner: Runner): Promise<{
+    readonly source: RunnerSource;
+    readonly keeps: WorkingCopyStoreName | null;
+  } | null> {
     const { poolId, trustId } = runner.source;
 
     if (poolId) {
       const pool = await this.pools.find(poolId);
 
       return pool
-        ? { kind: 'pool', key: pool.key.value, platform: runner.isPlatform }
+        ? {
+            source: {
+              kind: 'pool',
+              key: pool.key.value,
+              platform: runner.isPlatform,
+            },
+            keeps: pool.keeps,
+          }
         : null;
     }
 
     const trust = trustId ? await this.trusts.find(trustId) : null;
 
     return trust
-      ? { kind: 'trust', key: trust.key.value, platform: false }
+      ? {
+          source: { kind: 'trust', key: trust.key.value, platform: false },
+          keeps: trust.keeps,
+        }
       : null;
   }
 }

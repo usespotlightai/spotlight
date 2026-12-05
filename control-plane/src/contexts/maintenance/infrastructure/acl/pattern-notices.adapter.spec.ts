@@ -1,4 +1,5 @@
 import type { PatternNotice } from '@maintenance/application/ports/pattern-notices.port';
+import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
@@ -167,6 +168,59 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
+  it('tells the team that Spotlight searches a pattern again after a verdict, and why (DOP-33)', async () => {
+    const searchedAgain = async (why: SearchAgain) => {
+      const created: NoticeOf[] = [];
+
+      await new PatternNotices(
+        partial<NoticesPort>({
+          create: async (each) => {
+            created.push(each);
+          },
+        }),
+      ).searchedAgain({
+        ...PLACE,
+        stationName: 'Implementation',
+        why,
+        endedAt: new Date('2026-12-03T07:27:44.461Z'),
+        at: new Date('2026-12-04T16:00:00.000Z'),
+      });
+
+      return created;
+    };
+
+    expect(
+      await searchedAgain({
+        kind: 'signal',
+        from: 'success',
+        to: 'judged-claim',
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        form: 'pattern',
+        subject: 'pattern pattern_1 searched again 2026-12-04T16:00:00.000Z',
+        link: 'insights?tab=patterns&pattern=pattern_1',
+        autoResolve: false,
+        headline:
+          'Spotlight searches the Implementation station again for a pattern left to the team',
+        points: [
+          'The search that ended on 2026-12-03 compared on how often the station’s runs succeed. Searches now compare on a judge’s mark of the pattern on each run, so its verdict no longer stands.',
+          'Dismiss the pattern to stop it, or let the search run: its result comes as usual.',
+        ],
+      }),
+    ]);
+    expect(
+      await searchedAgain({ kind: 'evidence', seen: 2, since: 3 }),
+    ).toEqual([
+      expect.objectContaining({
+        points: [
+          'Since the search that ended on 2026-12-03, the pattern showed on 3 new tasks at the station, against 2 tasks that search saw.',
+          expect.any(String) as unknown,
+        ],
+      }),
+    ]);
+  });
+
   it('suggests reverting a config change the pattern came back more often after, and says Spotlight does not revert it (C1)', async () => {
     const created: NoticeOf[] = [];
 
@@ -204,7 +258,7 @@ describe('the notice of a surfaced pattern', () => {
     ]);
   });
 
-  it('words the revert suggestion on the station’s corrections for a change that only removed unused skills (DOP-16)', async () => {
+  it('words the revert suggestion on the station’s corrected runs for a change whose pattern Spotlight cannot count per run (DOP-16, DOP-44)', async () => {
     const created: NoticeOf[] = [];
 
     await new PatternNotices(
@@ -224,7 +278,7 @@ describe('the notice of a surfaced pattern', () => {
     });
 
     expect(created[0]?.points[0]).toBe(
-      "The station's runs were corrected 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs before it. The change only removed skills no run used and merged without a canary, as none could decide at the station's volume, so another change at the station in those weeks may explain the rise: check before you revert it.",
+      "Corrected runs at the station: 30 in 700 runs in the 28 days after the merge, against 3 in 700 runs in the 28 days before it. Spotlight cannot count this pattern on each run, as with a removed skill, so it watched the station's corrections instead. Another change at the station in those weeks may explain the rise: check before you revert it.",
     );
   });
 

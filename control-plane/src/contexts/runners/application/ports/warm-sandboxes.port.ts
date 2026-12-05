@@ -1,3 +1,5 @@
+import type { WorkingCopyRequirementParts } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
+
 export const WARM_SANDBOXES = Symbol('WARM_SANDBOXES');
 
 export interface WarmSandboxOrder {
@@ -6,6 +8,7 @@ export interface WarmSandboxOrder {
   readonly placement: {
     readonly labelGroups: readonly (readonly string[])[];
     readonly image: string | null;
+    readonly workingCopies: WorkingCopyRequirementParts;
   };
   readonly checkouts: readonly {
     readonly path: string;

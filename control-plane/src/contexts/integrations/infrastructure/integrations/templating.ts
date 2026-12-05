@@ -1,4 +1,7 @@
-import type { ToolOutput } from '@integrations/application/ports/integration-runtime.port';
+import {
+  isToolOutput,
+  type ToolOutput,
+} from '@integrations/application/ports/integration-runtime.port';
 import { celJson, celJsonText } from '@platform/expressions/cel-json';
 import type { CelVariables } from '@platform/expressions/cel-variables';
 import type { Expression } from '@platform/expressions/expression-engine.port';
@@ -134,23 +137,6 @@ export const requiredBodyOf = (
   return typeof read === 'string'
     ? { text: read, json: false }
     : { text: asJson(only ? jsonOf(only, read) : read), json: true };
-};
-
-const isToolOutput = (value: unknown): value is ToolOutput => {
-  if (
-    value === null ||
-    typeof value === 'boolean' ||
-    typeof value === 'number' ||
-    typeof value === 'string'
-  ) {
-    return true;
-  }
-
-  if (Array.isArray(value)) {
-    return value.every(isToolOutput);
-  }
-
-  return typeof value === 'object' && Object.values(value).every(isToolOutput);
 };
 
 export const plainJson = (output: unknown): ToolOutput => {

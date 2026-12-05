@@ -8,6 +8,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 export class CancelSearch {
   constructor(
@@ -17,12 +18,19 @@ export class CancelSearch {
     private readonly transaction: TransactionPort,
   ) {}
 
-  async ended(event: SearchEnded): Promise<void> {
-    if (event.runToCancel) {
-      await this.searchRuns.cancelSearchRun(event.runToCancel);
+  ended(event: SearchEnded): Promise<void> {
+    return this.cancelled(event.runToCancel, event.stopping);
+  }
+
+  async cancelled(
+    runToCancel: RunId | null,
+    stopping: readonly ReplayId[],
+  ): Promise<void> {
+    if (runToCancel) {
+      await this.searchRuns.cancelSearchRun(runToCancel);
     }
 
-    for (const replayId of event.stopping) {
+    for (const replayId of stopping) {
       await this.stop(replayId);
     }
   }

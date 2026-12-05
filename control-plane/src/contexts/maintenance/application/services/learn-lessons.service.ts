@@ -14,6 +14,7 @@ import {
   lessonRecordsOf,
   recurrenceEvidence,
 } from '@maintenance/domain/services/lesson-rules';
+import { wideningOf } from '@maintenance/domain/services/lesson-scope';
 import { supersededOf } from '@maintenance/domain/services/lesson-selection';
 import type { LessonEvidence } from '@maintenance/domain/value-objects/lesson-evidence';
 import { LessonId } from '@maintenance/domain/value-objects/lesson-id.vo';
@@ -119,10 +120,12 @@ export class LearnLessons {
         continue;
       }
 
-      const place = lessonPlaceOf(pattern, outcome.stationId);
-
       for (const record of lessonRecordsOf(outcome)) {
-        await this.recorded(place, patternId, record);
+        await this.recorded(
+          lessonPlaceOf(pattern, outcome.stationId, record.change),
+          patternId,
+          record,
+        );
       }
     }
   }
@@ -154,6 +157,7 @@ export class LearnLessons {
 
       await this.lessons.add(lesson);
       await this.consolidated(lesson);
+      await this.widened(lesson);
     });
   }
 
@@ -161,6 +165,26 @@ export class LearnLessons {
     if (next !== lesson) {
       await this.lessons.save(next);
       await this.consolidated(next);
+      await this.widened(next);
+    }
+  }
+
+  // One step wider when lessons of other places confirm it; read again, as consolidating may have saved it.
+  private async widened(lesson: Lesson): Promise<void> {
+    const current = await this.lessons.find(lesson.id);
+    const widening =
+      current &&
+      wideningOf(
+        current,
+        await this.lessons.alikeIn(current),
+        this.clock.now(),
+      );
+
+    if (current && widening) {
+      const wider = current.widened(widening);
+
+      await this.lessons.save(wider);
+      await this.consolidated(wider);
     }
   }
 

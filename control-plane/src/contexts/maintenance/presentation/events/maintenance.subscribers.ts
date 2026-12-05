@@ -14,6 +14,7 @@ import type { PatternFixJudged } from '@maintenance/domain/events/pattern-fix-ju
 import type { PatternFixReverted } from '@maintenance/domain/events/pattern-fix-reverted.event';
 import type { PatternReopened } from '@maintenance/domain/events/pattern-reopened.event';
 import type { PatternSearchEnded } from '@maintenance/domain/events/pattern-search-ended.event';
+import type { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import type { PatternSettled } from '@maintenance/domain/events/pattern-settled.event';
 import type { PatternSlotFreed } from '@maintenance/domain/events/pattern-slot-freed.event';
 import type { PatternSurfaced } from '@maintenance/domain/events/pattern-surfaced.event';
@@ -45,6 +46,10 @@ import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/pull-request-updated.integration-event';
+import {
+  REPLAY_LET_GO_OF_SET,
+  type ReplayLetGoOfSetIntegrationEvent,
+} from '@shared-kernel/application/integration-events/replay-let-go-of-set.integration-event';
 import {
   REVIEW_COMMENT_RECEIVED,
   type ReviewCommentReceivedIntegrationEvent,
@@ -89,6 +94,10 @@ import {
   TASK_PASSED,
   type TaskPassedIntegrationEvent,
 } from '@shared-kernel/application/integration-events/task-passed.integration-event';
+import {
+  TASK_TURN_AWAITED,
+  type TaskTurnAwaitedIntegrationEvent,
+} from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import {
   TEAM_DELETED,
   type TeamDeletedIntegrationEvent,
@@ -160,6 +169,7 @@ export const maintenanceSubscribers = (
         action: event.action,
         by: UserId.of(event.by),
         at: new Date(event.at),
+        notePosition: event.notePosition ?? null,
       }),
   ),
   subscribing<TaskActedOnIntegrationEvent>(
@@ -185,6 +195,14 @@ export const maintenanceSubscribers = (
         });
       }
     },
+  ),
+  subscribing<TaskTurnAwaitedIntegrationEvent>(
+    'maintenance.free-slot-of-task-put-to-a-person',
+    [TASK_TURN_AWAITED],
+    (event) =>
+      event.handsOver
+        ? following.turnAwaited(TaskId.of(event.taskId))
+        : Promise.resolve(),
   ),
   subscribing<TaskCompletedIntegrationEvent>(
     'maintenance.follow-through-on-completed-task',
@@ -436,6 +454,11 @@ export const maintenanceSubscribers = (
     ['pattern.search-ended'],
     (event) => reactions.onSearchEnded(event),
   ),
+  subscribing<PatternSearchedAgain>(
+    'maintenance.notify-pattern-searched-again',
+    ['pattern.searched-again'],
+    (event) => reactions.onSearchedAgain(event),
+  ),
   subscribing<PatternSearchEnded>(
     'maintenance.withdraw-left-pattern-search',
     ['pattern.search-ended'],
@@ -494,6 +517,16 @@ export const maintenanceSubscribers = (
         await reactions.onLineChanged(LineId.of(event.lineId));
       }
     },
+    { callsOut: true },
+  ),
+  subscribing<ReplayLetGoOfSetIntegrationEvent>(
+    'maintenance.ask-again-at-released-station',
+    [REPLAY_LET_GO_OF_SET],
+    (event) =>
+      reactions.onReplayLetGoOfSet(
+        LineId.of(event.lineId),
+        StationId.of(event.stationId),
+      ),
     { callsOut: true },
   ),
   subscribing<TeamDeletedIntegrationEvent>(

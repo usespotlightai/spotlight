@@ -127,6 +127,7 @@ export const line = pgTable(
       .notNull()
       .default(FILE_BY_DEFAULT),
     runners: jsonb('runners').$type<string[]>().notNull().default([]),
+    workingCopyStore: text('working_copy_store'),
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),
     version: integer('version').notNull().default(0),

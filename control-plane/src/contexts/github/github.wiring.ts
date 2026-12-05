@@ -1,5 +1,7 @@
 import { ConnectGitHubCommand } from '@github/application/commands/connect-github.command';
 import { ConnectGitHubHandler } from '@github/application/commands/handlers/connect-github.handler';
+import { StarSpotlightHandler } from '@github/application/commands/handlers/star-spotlight.handler';
+import { StarSpotlightCommand } from '@github/application/commands/star-spotlight.command';
 import { GITHUB_EVENT_MAPPERS } from '@github/application/integration-events/github.event-mappers';
 import {
   APP_HOOK_DELIVERIES,
@@ -43,6 +45,7 @@ import {
   REPOSITORY_SETTINGS,
   type RepositorySettingsPort,
 } from '@github/application/ports/repository-settings.port';
+import { REPOSITORY_STARS } from '@github/application/ports/repository-stars.port';
 import {
   REPOSITORY_VISIBILITY_STORE,
   type RepositoryVisibilityStorePort,
@@ -61,9 +64,11 @@ import { WORKSPACE_CONNECTIONS } from '@github/application/ports/workspace-conne
 import { ListGitHubInstallationsHandler } from '@github/application/queries/handlers/list-github-installations.handler';
 import { ListRepositoriesHandler } from '@github/application/queries/handlers/list-repositories.handler';
 import { ReadGitHubHandler } from '@github/application/queries/handlers/read-github.handler';
+import { ReadSpotlightStarHandler } from '@github/application/queries/handlers/read-spotlight-star.handler';
 import { ListGitHubInstallationsQuery } from '@github/application/queries/list-github-installations.query';
 import { ListRepositoriesQuery } from '@github/application/queries/list-repositories.query';
 import { ReadGitHubQuery } from '@github/application/queries/read-github.query';
+import { ReadSpotlightStarQuery } from '@github/application/queries/read-spotlight-star.query';
 import { GitHubWebhooks } from '@github/application/services/github-webhooks.service';
 import { HookRedeliveries } from '@github/application/services/hook-redeliveries.service';
 import { Installations } from '@github/application/services/installations.service';
@@ -89,6 +94,7 @@ import { GitHubReachableInstallations } from '@github/infrastructure/github/gith
 import { GitHubRepositoryCollaborators } from '@github/infrastructure/github/github-repository-collaborators';
 import { GitHubRepositoryContents } from '@github/infrastructure/github/github-repository-contents';
 import { GitHubRepositorySettings } from '@github/infrastructure/github/github-repository-settings';
+import { GitHubRepositoryStars } from '@github/infrastructure/github/github-repository-stars';
 import { GitHubReviewComments } from '@github/infrastructure/github/github-review-comments';
 import { GitHubWebhookSignature } from '@github/infrastructure/github/github-webhook.signature';
 import { DrizzleRepositoryVisibilityLedger } from '@github/infrastructure/persistence/drizzle/ledgers/repository-visibility.ledger';
@@ -101,6 +107,7 @@ import { GitHubWebhookParser } from '@github/infrastructure/webhooks/github-webh
 import { githubSubscribers } from '@github/presentation/events/github.subscribers';
 import { GitHubConnectionController } from '@github/presentation/http/controllers/github-connection.controller';
 import { RepositoryController } from '@github/presentation/http/controllers/repository.controller';
+import { SpotlightStarController } from '@github/presentation/http/controllers/spotlight-star.controller';
 import { PurgePullRequestsWorker } from '@github/presentation/workers/purge-pull-requests.worker';
 import { RedeliverHookDeliveriesWorker } from '@github/presentation/workers/redeliver-hook-deliveries.worker';
 import {
@@ -121,6 +128,7 @@ import { Leadership } from '@platform/redis/leadership';
 import {
   CLOCK,
   type ClockPort,
+  WALL_CLOCK,
 } from '@shared-kernel/application/ports/clock.port';
 import {
   LOGGER,
@@ -140,6 +148,7 @@ const GITHUB_EVENTS = Symbol('GITHUB_EVENTS');
 export const GITHUB_CONTROLLERS: readonly Type[] = [
   RepositoryController,
   GitHubConnectionController,
+  SpotlightStarController,
 ];
 
 export const GITHUB_PROVIDERS: readonly Provider[] = [
@@ -181,14 +190,21 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: PULL_REQUEST_RECONCILIATION,
-    inject: [DrizzlePullRequests, PULL_REQUESTS, TRANSACTION, LOGGER],
+    inject: [DrizzlePullRequests, PULL_REQUESTS, TRANSACTION, CLOCK, LOGGER],
     useFactory: (
       pullRequests: DrizzlePullRequests,
       github: PullRequestPort,
       transaction: TransactionPort,
+      clock: ClockPort,
       logger: LoggerPort,
     ) =>
-      new PullRequestReconciliation(pullRequests, github, transaction, logger),
+      new PullRequestReconciliation(
+        pullRequests,
+        github,
+        transaction,
+        clock,
+        logger,
+      ),
   },
 
   {
@@ -253,7 +269,7 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
 
   {
     provide: HookRedeliveries,
-    inject: [APP_HOOK_DELIVERIES, CLOCK, LOGGER, TELEMETRY],
+    inject: [APP_HOOK_DELIVERIES, WALL_CLOCK, LOGGER, TELEMETRY],
     useFactory: (
       deliveries: AppHookDeliveriesPort,
       clock: ClockPort,
@@ -406,6 +422,13 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
   },
 
   {
+    provide: REPOSITORY_STARS,
+    inject: [LINKED_ACCOUNTS],
+    useFactory: (accounts: LinkedAccountsPort) =>
+      new GitHubRepositoryStars(accounts),
+  },
+
+  {
     provide: REACHABLE_INSTALLATIONS,
     inject: [LINKED_ACCOUNTS],
     useFactory: (accounts: LinkedAccountsPort) =>
@@ -504,6 +527,14 @@ export const GITHUB_PROVIDERS: readonly Provider[] = [
       DrizzleGitHubConnectionReader,
     ],
   ),
+
+  ...bindQueryHandler(ReadSpotlightStarQuery, ReadSpotlightStarHandler, [
+    REPOSITORY_STARS,
+  ]),
+
+  ...bindCommandHandler(StarSpotlightCommand, StarSpotlightHandler, [
+    REPOSITORY_STARS,
+  ]),
 
   ...bindCommandHandler(ConnectGitHubCommand, ConnectGitHubHandler, [
     WORKSPACE_ACCESS,

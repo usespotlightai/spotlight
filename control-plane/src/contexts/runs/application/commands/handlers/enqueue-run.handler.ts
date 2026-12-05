@@ -1,4 +1,5 @@
 import type { WorkspaceAccessPort } from '@identity/application/ports/workspace-access.port';
+import type { WorkingCopyStoresPort } from '@runners/application/ports/working-copy-stores.port';
 import type { EnqueueRunCommand } from '@runs/application/commands/runner.commands';
 import type {
   RunPolicyContract,
@@ -19,6 +20,7 @@ import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-genera
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 
 const OWNER = SPEC_REQUESTER.owner;
 
@@ -46,6 +48,7 @@ export class EnqueueRunHandler implements CommandHandlerPort<
     private readonly ids: IdGeneratorPort,
     private readonly launch: HarnessLaunchPort,
     private readonly access: WorkspaceAccessPort,
+    private readonly stores: WorkingCopyStoresPort,
   ) {}
 
   async execute(command: EnqueueRunCommand): Promise<EnqueuedRunDto | null> {
@@ -70,12 +73,22 @@ export class EnqueueRunHandler implements CommandHandlerPort<
 
       const id = this.ids.generate();
       const ordered = RunSpecMapper.ordered(command.spec, started);
+      const key = nonEmpty(ordered.key) ? ordered.key : null;
+      const workingCopies = WorkingCopyRequirement.ofWorkOnNoLine(
+        key !== null,
+        await this.stores.ofWorkspace(membership.workspaceId),
+      );
       const enqueued = await this.runs.enqueue({
         runId: id,
         workspaceId: membership.workspaceId.value,
         harness: harness.value,
         priority: RunPriority.normal.value,
-        placement: { labelGroups: [], image: null },
+        placement: {
+          labelGroups: [],
+          image: null,
+          workingCopies: workingCopies.toParts(),
+          storeFollows: key !== null ? 'workspace' : null,
+        },
         spec: ordered.spec.value,
         requester: {
           owner: OWNER,
@@ -85,7 +98,7 @@ export class EnqueueRunHandler implements CommandHandlerPort<
           team: null,
         },
         policy: SPEC_POLICY,
-        workingCopy: nonEmpty(ordered.key) ? workingCopyOf(ordered.key) : null,
+        workingCopy: key === null ? null : workingCopyOf(key),
         restore: null,
         extensions: {},
         apiGrant: null,

@@ -8,6 +8,7 @@ import { avatars, WORKSPACE_AVATAR } from '@/mocks/world/avatars';
 import { withHandMoves } from '@/mocks/world/hand-moves';
 import { pullRequestSummaryOf } from '@/mocks/world/pull-request-summaries';
 import { runsOfAnyTask } from '@/mocks/world/run-stories';
+import { serversOfTask } from '@/mocks/world/sandbox-servers';
 import { settingsWorld } from '@/mocks/world/settings';
 
 const workspaceAs = () => ({
@@ -109,4 +110,13 @@ export const shellHandlers = [
       ? json(task.pullRequests.map((url) => pullRequestSummaryOf(url, task)))
       : notFound();
   }),
+
+  api.get('/teams/:teamId/tasks/:taskId/servers', ({ params }) => {
+    const task = world().tasks[String(params.teamId)]?.find(
+      (each) => each.id === String(params.taskId),
+    );
+    return task ? json(serversOfTask(task.id)) : notFound();
+  }),
+
+  api.post('/server-starts', () => json({ outcome: 'started' }, 201)),
 ];

@@ -17,7 +17,6 @@ import { CredentialSource } from '@runners/domain/value-objects/credential-sourc
 import type { PoolOccupancy } from '@runners/domain/value-objects/pool-occupancy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { PoolId } from '@shared-kernel/domain/value-objects/pool-id.vo';
-import { RunnerOffer } from '@shared-kernel/domain/value-objects/runner-offer.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export class RunnerPools implements RunnerPoolsPort {
@@ -70,7 +69,7 @@ export class RunnerPools implements RunnerPoolsPort {
         ...trusts,
       ].map((source) => ({
         workspaceId: source.workspaceId,
-        labels: RunnerOffer.of(source.labels.values),
+        labels: source.offer,
         egress: true,
         images: null,
         allowsSecrets: true,
@@ -105,7 +104,7 @@ export class RunnerPools implements RunnerPoolsPort {
       poolId: pool.id.value,
       workspaceId: pool.workspaceId,
       key: pool.key.value,
-      labels: RunnerOffer.of(pool.labels.values),
+      labels: pool.offer,
       egress: pool.offersEgress(this.setup.platformEgressSet),
       platform: pool.isPlatform,
       images: pool.isPlatform ? this.setup.platformImages : null,

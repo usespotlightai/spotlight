@@ -81,6 +81,46 @@ describe('proofLinesOf', () => {
     );
   });
 
+  it('says gate (a) counted every held-out task of a station-wide pattern, and on which bar (DOP-52)', () => {
+    const linesOf = (pattern: Parameters<typeof proofLinesOf>[0]['pattern']) =>
+      proofLinesOf({
+        candidateId: CandidateId.of('fix'),
+        pattern,
+        control: control(10),
+      }).slice(0, 2);
+    const drops = { searchedDrop: 1, heldOutDrop: 1, fitted: false };
+    const wide =
+      'The live config showed the pattern on most replays of its own tasks and of the others, so it shows across the station: gate (a) counted every held-out task instead of waiting for new ones.';
+
+    expect(
+      linesOf({
+        wins: 3,
+        losses: 0,
+        ties: 0,
+        pValue: 1 / 64,
+        candidates: 1,
+        alpha: 0.05,
+        passes: true,
+        bar: { kind: 'every-repeat', tasks: 3, instead: 3, repeats: 1 },
+        stationWide: true,
+        ...drops,
+      }),
+    ).toEqual([
+      'Gate (a), the pattern on 3 held-out tasks: 3 wins, 0 losses, 0 ties, a win being a task the live config showed it on in all 1 replays and the change in none; exact p ≤ 0.016 against α = 0.05: passed.',
+      `${wide} It showed on every replay of them, and the sign test cannot pass on 3 tasks, so a task clean on all of its replays counts as a win on the smaller bar.`,
+    ]);
+    expect(
+      linesOf({
+        ...signTestOf({ wins: 6, losses: 0, ties: 0 }, 1),
+        stationWide: true,
+        ...drops,
+      }),
+    ).toEqual([
+      'Gate (a), the pattern on the held-out tasks: 6 wins, 0 losses, 0 ties; one-sided sign test p = 0.016 against α = 0.05: passed.',
+      wide,
+    ]);
+  });
+
   it('says only gate (b) for a search without a pattern, and when nothing was compared', () => {
     expect(
       proofLinesOf({

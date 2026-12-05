@@ -50,6 +50,7 @@ var agentSections = []help.Section{
 	{Title: "Tools", Paths: []string{"tools", "tools search", "tools describe", "tools call"}},
 	{Title: "Team memory", Paths: []string{"recall", "remember"}},
 	{Title: "Earlier work", Paths: []string{"trace", "history"}},
+	{Title: "Servers", Paths: []string{"show"}},
 	{Title: "Maintenance tasks", Paths: []string{"maintenance check"}},
 	{Title: "Station search", Paths: []string{"candidate", "cause"}},
 	{Title: "Assist sessions", Paths: []string{"submit"}},
@@ -59,6 +60,7 @@ var operatorSections = []help.Section{
 	{Title: "Your login", Paths: []string{"login", "logout", "token"}},
 	{Title: "Secrets for your runs", Paths: []string{"secret list", "secret set"}},
 	{Title: "Open tasks in VS Code or Cursor", Paths: []string{"ssh setup", "ssh proxy"}},
+	{Title: "Open servers of a task on this computer", Paths: []string{"forward"}},
 	{Title: "Run agents on this computer", Paths: []string{"host init", "host", "host status", "host config", "host logs"}},
 	{Title: "Check station changes", Paths: []string{"replay", "replay check"}},
 	{Title: "Other", Paths: []string{"status", "update", "version", "help"}},
@@ -195,6 +197,8 @@ func run(args []string, out, errs io.Writer) int {
 		return secret.Main(args[1:], version)
 	case "ssh":
 		return ssh.Main(args[1:], version)
+	case "forward":
+		return ssh.Forward(args[1:], version)
 	case "version":
 		fmt.Fprintln(out, version)
 		return 0
@@ -284,7 +288,7 @@ func roleOf(command string) string {
 	switch command {
 	case "host", "runner", "egress", "replay":
 		return command
-	case "login", "logout", "token", "secret", "ssh", "update", "status":
+	case "login", "logout", "token", "secret", "ssh", "forward", "update", "status":
 		return "login"
 	default:
 		return "agent"

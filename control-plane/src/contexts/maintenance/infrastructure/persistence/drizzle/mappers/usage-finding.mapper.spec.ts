@@ -86,6 +86,32 @@ describe('a stored usage finding', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  it('reads back its cause in the station config, and none from a finding stored before it', () => {
+    for (const configCause of [
+      { kind: 'prompt', quote: 'Run `npm test` three times.' },
+      { kind: 'hand-back', note: 'Station config: drop the repeat.' },
+    ] as const) {
+      const finding = bounce.withConfigCause(configCause);
+      const column = findingColumnOf(finding);
+
+      expect(column.configCause).toEqual(configCause);
+      expect(findingOfColumn(stored(column)).equals(finding)).toBe(true);
+    }
+    expect(findingColumnOf(bounce)).not.toHaveProperty('configCause');
+    expect(findingOfColumn(stored(findingColumnOf(bounce))).configCause).toBe(
+      null,
+    );
+    for (const configCause of [
+      { kind: 'prompt' },
+      { kind: 'other', note: 'x' },
+      { kind: 'hand-back', note: ' ' },
+    ]) {
+      expect(() =>
+        findingOfColumn(stored({ ...findingColumnOf(bounce), configCause })),
+      ).toThrow(InconsistentStateError);
+    }
+  });
+
   it('is inconsistent, not a type error, when its shape is broken', () => {
     const column = findingColumnOf(bounce);
     const { subject: _subject, ...withoutSubject } = column;

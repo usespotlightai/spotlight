@@ -21,6 +21,8 @@ import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
+import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { JudgeSettings } from '@work/domain/value-objects/judge-settings.vo';
 import { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -60,7 +62,10 @@ const stationOf = (view: StationView): Station =>
     skills: view.skills.map(SkillKey.of),
   });
 
-export const lineMapOf = (view: LineView): LineMap =>
+export const lineMapOf = (
+  view: LineView,
+  workspace: () => WorkingCopyRequirement,
+): LineMap =>
   LineMap.of({
     id: LineId.of(view.id),
     workspaceId: WorkspaceId.of(view.workspaceId),
@@ -85,7 +90,12 @@ export const lineMapOf = (view: LineView): LineMap =>
       optional(view.image, RunnerImage.of),
     ),
     reviews: view.reviews && ReviewIntake.of(view.reviews),
-    placement: RunnerPlacement.of(view.runners),
+    placement: RunnerPlacement.of(view.runners).keeping(
+      WorkingCopyRequirement.ofLine(
+        optional(view.workingCopies?.store ?? null, WorkingCopyStoreName.of),
+        workspace,
+      ),
+    ),
     defaultAssignee: view.defaultAssignee,
     source:
       view.source &&

@@ -10,9 +10,10 @@ import type { PatternSignals } from '@maintenance/application/services/pattern-s
 import type { RecordCorrections } from '@maintenance/application/services/record-corrections.service';
 import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import { lastRevertOf } from '@maintenance/domain/aggregates/correction.aggregate';
-import type {
-  FixPullRequest,
-  Pattern,
+import {
+  type FixPullRequest,
+  ON_STATION_SUCCESS,
+  type Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
@@ -22,6 +23,7 @@ import {
   CHANGE_VERDICT_WINDOW_MS,
   changeVerdictOf,
   earlyChangeVerdictOf,
+  earlyStationHarmOf,
   earlyWindowsOf,
   type Recurrences,
   stationHarmOf,
@@ -170,6 +172,15 @@ export class FollowThrough implements PendingJobsPort {
     );
   }
 
+  // The agent put the task to a person with a suggestion and the task waits for them: the hand-back applies at once, and the task stays for the person to read.
+  async turnAwaited(taskId: TaskId): Promise<void> {
+    const handBack = await this.work.handBackAwaited(taskId);
+
+    if (handBack) {
+      await this.handedBack({ taskId, ...handBack });
+    }
+  }
+
   taskDismissed(taskId: TaskId): Promise<void> {
     return this.changed(taskId, (pattern, now) => pattern.abandoned(now));
   }
@@ -247,7 +258,7 @@ export class FollowThrough implements PendingJobsPort {
       }
     }
 
-    // Also frees the slots of patterns whose task completed while nothing heard it, as ones stuck since before this release.
+    // Also frees the slots of patterns whose task completed, or was handed back, while nothing heard it, as ones stuck since before this release.
     for (const pattern of await this.patterns.filedToTasks()) {
       try {
         const completion = await this.completionOf(pattern);
@@ -261,6 +272,8 @@ export class FollowThrough implements PendingJobsPort {
 
         if (next !== pattern) {
           await this.savedUnlessChanged(next);
+        } else if (pattern.fixedIn) {
+          await this.turnAwaited(pattern.fixedIn);
         }
       } catch (error) {
         this.logger.warn(
@@ -378,6 +391,8 @@ export class FollowThrough implements PendingJobsPort {
           progress.reason,
           this.clock.now(),
           progress.waitsFor,
+          // The replays say null for the station's success; on the pattern, null means not known.
+          progress.comparedOn ?? ON_STATION_SUCCESS,
         );
       case 'proposed':
         return this.pullRequestFollowed(pattern, progress.pullRequest);
@@ -406,7 +421,13 @@ export class FollowThrough implements PendingJobsPort {
               pattern.searchResumed(this.clock.now()),
               progress.pullRequest,
             );
+      // Only the search whose end the pattern keeps: an end of its own, such as a station move, gives none.
       case 'ended':
+        return progress.reason === pattern.searchEnd?.reason
+          ? pattern.searchEndComparedOn(
+              progress.comparedOn ?? ON_STATION_SUCCESS,
+            )
+          : pattern;
       case 'searching':
       case 'gone':
         return pattern;
@@ -471,8 +492,8 @@ export class FollowThrough implements PendingJobsPort {
     const ends = new Date(mergedAt.getTime() + CHANGE_VERDICT_WINDOW_MS);
 
     if (now.getTime() < ends.getTime()) {
-      if (pattern.fixRemovedUnusedSkills) {
-        return pattern;
+      if (pattern.watchesStationHarm) {
+        return this.harmJudgedEarly(pattern, mergedAt, now);
       }
 
       return pattern.evidence.source === 'usage'
@@ -488,21 +509,13 @@ export class FollowThrough implements PendingJobsPort {
       { from: mergedAt, to: ends },
     ];
 
-    if (pattern.fixRemovedUnusedSkills) {
-      const [corrections, runs] = await Promise.all([
-        Promise.all(
-          windows.map((each) =>
-            this.corrections.countAtStation(
-              pattern.searchedStation.value,
-              each.from,
-              each.to,
-            ),
-          ),
-        ),
+    if (pattern.watchesStationHarm) {
+      const [corrected, runs] = await Promise.all([
+        this.correctedRuns(pattern, windows),
         this.runCounts.atStation(pattern.searchedStation, windows),
       ]);
       const [before, after] = windows.map((_, at) => ({
-        count: corrections[at] ?? 0,
+        count: corrected[at] ?? 0,
         runs: runs[at] ?? 0,
       }));
 
@@ -559,6 +572,49 @@ export class FollowThrough implements PendingJobsPort {
     );
 
     return verdict ? pattern.changeJudged(verdict) : pattern;
+  }
+
+  // The station's corrected runs before the merge and since, with the runs they are read against as for a pattern's corrections.
+  private async harmJudgedEarly(
+    pattern: Pattern,
+    mergedAt: Date,
+    now: Date,
+  ): Promise<Pattern> {
+    const [before, since] = await this.correctedRuns(pattern, [
+      {
+        from: new Date(mergedAt.getTime() - CHANGE_VERDICT_WINDOW_MS),
+        to: mergedAt,
+      },
+      { from: mergedAt, to: now },
+    ]);
+    const [beforeRuns, settledRuns, reachingRuns] =
+      await this.runCounts.atStation(
+        pattern.searchedStation,
+        earlyWindowsOf(mergedAt, now),
+      );
+    const verdict = earlyStationHarmOf(
+      { count: before, runs: beforeRuns },
+      { count: since, settledRuns, reachingRuns },
+      mergedAt,
+      now,
+    );
+
+    return verdict ? pattern.changeJudged(verdict) : pattern;
+  }
+
+  private correctedRuns(
+    pattern: Pattern,
+    windows: readonly { readonly from: Date; readonly to: Date }[],
+  ): Promise<number[]> {
+    return Promise.all(
+      windows.map((each) =>
+        this.corrections.correctedRunsAtStation(
+          pattern.searchedStation.value,
+          each.from,
+          each.to,
+        ),
+      ),
+    );
   }
 
   // A usage pattern's signal is read on each run as it ends, with no correction to wait for. A cut read of the runs since the merge slides, which an always-valid bound does not allow.

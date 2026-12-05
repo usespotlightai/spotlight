@@ -112,3 +112,54 @@ func TestASandboxHoldsItselfForTheArchiveOfARun(t *testing.T) {
 		}
 	}
 }
+
+func TestASandboxReportsItsWholePortListWithItsOwnToken(t *testing.T) {
+	var method, path, bearer string
+	var body []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, bearer = r.Method, r.URL.Path, r.Header.Get("Authorization")
+		body, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	sandbox, err := control.ForSandbox(server.URL, "sandbox_1", "sandbox-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := sandbox.ReportPorts(context.Background(), []protocol.SandboxPort{{
+		Port: 5173, Address: "127.0.0.1", Process: "node", Command: []string{"node", "vite"}, Cwd: "/workspace/app",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodPut || path != "/api/sandboxes/sandbox_1/ports" || bearer != "Bearer sandbox-token" {
+		t.Fatalf("called %s %s %s", method, path, bearer)
+	}
+	want := `{"ports":[{"port":5173,"address":"127.0.0.1","process":"node","command":["node","vite"],"cwd":"/workspace/app"}]}`
+	if strings.TrimSpace(string(body)) != want {
+		t.Fatalf("sent %s", body)
+	}
+
+	if err := sandbox.ReportPorts(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(body)) != `{"ports":[]}` {
+		t.Fatalf("sent %s for no ports", body)
+	}
+}
+
+func TestAPortReportToAnUnknownSandboxFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	sandbox, err := control.ForSandbox(server.URL, "sandbox_1", "sandbox-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sandbox.ReportPorts(context.Background(), nil); err == nil {
+		t.Fatal("reported to an unknown sandbox")
+	}
+}

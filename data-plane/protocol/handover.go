@@ -11,6 +11,7 @@ const (
 	AgentAPITracePath                  = "/trace"
 	AgentAPIRecallPath                 = "/recall"
 	AgentAPIRememberPath               = "/remember"
+	AgentAPIShowPath                   = "/show"
 	AgentAPIForgetPath                 = "/forget"
 	AgentAPITouchedPath                = "/touched"
 	AgentAPIHistoryPath                = "/history"
@@ -25,6 +26,8 @@ const (
 const (
 	HandoverReview = "review"
 	HandoverDone   = "done"
+	// HandoverElsewhere is the maintenance context's HANDED_BACK_ELSEWHERE.
+	HandoverElsewhere = "elsewhere"
 )
 
 // PullRequestTool opens or updates a task's pull request.

@@ -27,6 +27,7 @@ type RunArgs = {
     | 'none'
     | 'hosts-pull'
     | 'no-pool-has-room'
+    | 'no-pool-keeps-its-working-copies'
     | 'no-pool-matches';
 };
 
@@ -60,6 +61,7 @@ const meta = {
         none: 'It does not wait',
         'hosts-pull': 'For the hosts of a pull pool',
         'no-pool-has-room': 'For a full pool',
+        'no-pool-keeps-its-working-copies': 'For a pool that keeps its store',
         'no-pool-matches': 'For a pool that fits',
       }),
     },

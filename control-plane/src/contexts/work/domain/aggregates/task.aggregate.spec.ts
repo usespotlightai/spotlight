@@ -45,6 +45,7 @@ import { UnreviewablePullRequestError } from '@work/domain/exceptions/unreviewab
 import { Anchor } from '@work/domain/value-objects/anchor.vo';
 import { ApprovalNeeded } from '@work/domain/value-objects/approval-needed.vo';
 import { ApprovalSubject } from '@work/domain/value-objects/approval-subject.vo';
+import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
 import { DraftGeneration } from '@work/domain/value-objects/draft-generation.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { HoldId } from '@work/domain/value-objects/hold-id.vo';
@@ -57,6 +58,7 @@ import {
 import { Mark } from '@work/domain/value-objects/mark.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { OwnedPullRequest } from '@work/domain/value-objects/owned-pull-request.vo';
+import { PushedHead } from '@work/domain/value-objects/pushed-head.vo';
 import { Reaction } from '@work/domain/value-objects/reaction.vo';
 import { ResolvedHandover } from '@work/domain/value-objects/resolved-handover.vo';
 import { ReviewedPullRequest } from '@work/domain/value-objects/reviewed-pull-request.vo';
@@ -140,6 +142,12 @@ const actsOf = (task: Task) =>
       by: each.by.value,
       after: each.after?.value ?? null,
     }));
+
+const saidOf = (task: Task) =>
+  task
+    .pullEvents()
+    .filter((each): each is TaskActedOn => each instanceof TaskActedOn)
+    .map((each) => each.notePosition?.value ?? null);
 
 const station = (
   id: string,
@@ -509,6 +517,19 @@ describe('Task, reopened by a word', () => {
       by: 'ada',
       after: null,
     });
+  });
+
+  it('names the word that reopened it on the send-back (DOP-31)', () => {
+    const reopened = ended().reopen(
+      REACTING,
+      SENT_TO_SPEC,
+      TaskRank.of('m'),
+      said,
+    );
+    const word = reopened.notes[reopened.notes.length - 1];
+
+    expect(word.voice.author).toEqual(ADA);
+    expect(saidOf(reopened)).toContain(word.position.value);
   });
 
   it('reopens a finished task where the line reacts to what was said', () => {
@@ -1448,6 +1469,17 @@ describe('Task, what it is doing', () => {
       expect(actsOf(received)).toEqual([
         { action: 'sent-back', by: 'user_1', after: 'run_1' },
       ]);
+    });
+
+    it('names the message that sent a finished task back (DOP-31)', () => {
+      const received = added()
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, newNote)
+        .receiveMessage(RUN, aloud, here, senderOf(aloud, ACTING));
+      const message = received.notes[received.notes.length - 1];
+
+      expect(message.kind).toBe('message');
+      expect(saidOf(received)).toEqual([message.position.value]);
     });
 
     it('tells that a person answered what the task was waiting on', () => {
@@ -2654,6 +2686,25 @@ describe('Task, what it is doing', () => {
       ]);
     });
 
+    it('names the move note, with the reason, on the send-back it tells of (DOP-31)', () => {
+      const finished = at(HERE)
+        .assignRun(RUN, LINE)
+        .finishHere(RUN, LINE, { ...newNote, voice: Voice.station(RUN) });
+      finished.pullEvents();
+
+      const sentBack = finished.moveTo(
+        LINE,
+        StationId.of('station_2'),
+        TaskRank.of('m'),
+        newNote,
+        { ...hand, reason: 'Update the RUNBOOK' },
+      );
+      const move = sentBack.notes.find((note) => note.move);
+
+      expect(move?.move?.why).toBe('Update the RUNBOOK');
+      expect(saidOf(sentBack)).toEqual([move?.position.value]);
+    });
+
     it('will not be moved out of completed', () => {
       const closed = moved(HERE, COMPLETED);
 
@@ -3615,12 +3666,32 @@ describe('the pull requests a task waits on', () => {
   it('names an open pull request, opened before the time, once no run works the task', () => {
     const waiting = opened().leaveRun(RUN, NOW);
 
-    expect(waiting.pullRequestsAwaitedSince(LATER)).toEqual([URL_7]);
-    expect(waiting.pullRequestsAwaitedSince(NOW)).toEqual([]);
+    expect(waiting.pullRequestsAwaitedSince(LATER, LINE)).toEqual([URL_7]);
+    expect(waiting.pullRequestsAwaitedSince(NOW, LINE)).toEqual([]);
   });
 
   it('names none while a run works the task', () => {
-    expect(opened().pullRequestsAwaitedSince(LATER)).toEqual([]);
+    expect(opened().pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
+  });
+
+  it('names an open pull request of a task finished at the end of its line, and none once the task is completed', () => {
+    const finished = opened().finishHere(RUN, LINE, {
+      ...newNote,
+      voice: Voice.station(RUN),
+    });
+
+    expect(finished.finished).toBe(true);
+    expect(finished.pullRequestsAwaitedSince(LATER, LINE)).toEqual([URL_7]);
+
+    const completed = finished.moveTo(
+      LINE,
+      StationId.of('completed_1'),
+      TaskRank.of('m'),
+      newNote,
+      { mover: UserId.of('user_2') },
+    );
+
+    expect(completed.pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
   });
 
   it('names none once the pull request is closed', () => {
@@ -3628,6 +3699,93 @@ describe('the pull requests a task waits on', () => {
       .leaveRun(RUN, NOW)
       .pullRequestClosed(URL_7, NOW, { line: null, ranksAtHeldMove: [] }, true);
 
-    expect(closed.pullRequestsAwaitedSince(LATER)).toEqual([]);
+    expect(closed.pullRequestsAwaitedSince(LATER, LINE)).toEqual([]);
+  });
+});
+
+describe('the branch pushes a task waits on a pull request for', () => {
+  const WIDGETS = Repository.of('acme/widgets');
+  const URL_7 = PullRequestUrl.of('https://github.com/acme/widgets/pull/7');
+  const SINCE = new Date(NOW.getTime() - 60 * 60_000);
+  const BEFORE = new Date(NOW.getTime() + 15 * 60_000);
+  const ON_WIDGETS = lineMapOf({
+    id: LINE.id,
+    workspaceId: LINE.workspaceId,
+    teamId: LINE.teamId,
+    key: LINE.key,
+    name: LINE.name,
+    stations: LINE.stations,
+    repositories: [repositoryOf(WIDGETS)],
+  });
+  const pushed = (task: Task, at = NOW) =>
+    Task.rehydrate({
+      ...task,
+      pushedHeads: [
+        PushedHead.of(WIDGETS, CommitSha.of('a'.repeat(40)), at, false),
+      ],
+    });
+
+  it('names a repository the branch was pushed to in the window, with no pull request known and no run', () => {
+    expect(
+      pushed(added()).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        ON_WIDGETS,
+      ),
+    ).toEqual([WIDGETS]);
+    expect(
+      pushed(
+        added(),
+        new Date(SINCE.getTime() - 1),
+      ).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        ON_WIDGETS,
+      ),
+    ).toEqual([]);
+    expect(
+      pushed(added()).branchPushesAwaitingPullRequest(
+        { since: SINCE, before: BEFORE },
+        LINE,
+      ),
+    ).toEqual([]);
+  });
+
+  it('names none while a run works the task, once it knows a pull request, or once it is completed', () => {
+    const window = { since: SINCE, before: BEFORE };
+
+    expect(
+      pushed(added().assignRun(RUN, LINE)).branchPushesAwaitingPullRequest(
+        window,
+        ON_WIDGETS,
+      ),
+    ).toEqual([]);
+    expect(
+      pushed(added())
+        .recordFoundBranchPullRequest(URL_7, NOW, ON_WIDGETS)
+        .branchPushesAwaitingPullRequest(window, ON_WIDGETS),
+    ).toEqual([]);
+    expect(
+      pushed(
+        added().moveTo(
+          LINE,
+          StationId.of('completed_1'),
+          TaskRank.of('m'),
+          newNote,
+          { mover: UserId.of('user_2') },
+        ),
+      ).branchPushesAwaitingPullRequest(window, ON_WIDGETS),
+    ).toEqual([]);
+  });
+
+  it('takes a pull request found on its branch as open, once, even when GitHub has closed it since', () => {
+    const took = pushed(added()).recordFoundBranchPullRequest(
+      URL_7,
+      NOW,
+      ON_WIDGETS,
+    );
+
+    expect(took.openPullRequests).toEqual([URL_7]);
+    expect(took.recordFoundBranchPullRequest(URL_7, NOW, ON_WIDGETS)).toBe(
+      took,
+    );
   });
 });

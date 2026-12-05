@@ -38,6 +38,11 @@ export interface RunRepository {
     key: WorkingCopyKey,
   ): Promise<readonly Run[]>;
 
+  queuedFollowingStores(
+    workspaceId: WorkspaceId,
+    onLine: LineId | null,
+  ): Promise<readonly Run[]>;
+
   queuedFirstRuns(
     workspaceId: WorkspaceId,
     page: {

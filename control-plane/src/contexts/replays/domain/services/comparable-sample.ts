@@ -1,12 +1,19 @@
+import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
+import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
+export type PricedFrom = 'replay' | 'live-runs';
+
 export interface CeilingShortfall {
+  readonly purpose: 'comparison' | 'calibration';
   readonly perRun: Money;
+  readonly pricedFrom: PricedFrom;
   readonly needed: Money;
   readonly ceiling: Money;
   readonly tasks: number;
@@ -42,16 +49,94 @@ export const observedCostPerRun = (
     : null;
 };
 
+export const liveCostPerRunOf = (
+  replays: readonly Replay[],
+  candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
+  live: StationFingerprint,
+  currency: string,
+): Money | null =>
+  observedCostPerRun(
+    replays.filter((replay) =>
+      candidates.some(
+        (each) =>
+          each.id.equals(replay.candidateId) && each.fingerprint.equals(live),
+      ),
+    ),
+    currency,
+  );
+
+// The live runs of its own a config needs before it is priced, when the station ran another config before it.
+export const MIN_LIVE_RUNS_OF_CONFIG = 3;
+
+// The latest priced live runs a config's price averages.
+export const PRICED_LIVE_RUNS = 20;
+
+export interface LiveRunsOfConfig {
+  readonly onConfig: number;
+  readonly onOtherConfigs: number;
+  readonly latestCosts: readonly Money[];
+}
+
+export type ConfigPrice =
+  | {
+      readonly kind: 'priced';
+      readonly perRun: Money;
+      readonly from: PricedFrom;
+    }
+  | { readonly kind: 'unpriced' }
+  | {
+      readonly kind: 'awaiting-live-runs';
+      readonly runs: number;
+      readonly needed: number;
+    };
+
+// What a run of the live config costs, only from runs of that config: its newest priced replay, else its own live runs.
+export const configPriceOf = (
+  replayed: Money | null,
+  live: LiveRunsOfConfig,
+  currency: string,
+): ConfigPrice => {
+  if (replayed) {
+    return { kind: 'priced', perRun: replayed, from: 'replay' };
+  }
+  if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
+    return {
+      kind: 'awaiting-live-runs',
+      runs: live.onConfig,
+      needed: MIN_LIVE_RUNS_OF_CONFIG,
+    };
+  }
+
+  const costs = live.latestCosts.filter((each) => each.currency === currency);
+  const spent = costs.reduce(
+    (sum, each) => sum.plus(each),
+    Money.none(currency),
+  );
+
+  return costs.length > 0 && spent.amount > 0
+    ? {
+        kind: 'priced',
+        perRun: Money.of(spent.amount / costs.length, currency),
+        from: 'live-runs',
+      }
+    : { kind: 'unpriced' };
+};
+
+export const perRunOf = (price: ConfigPrice | null): Money | null =>
+  price?.kind === 'priced' ? price.perRun : null;
+
 // The seed replays every task of the set in turn, so reaching enough searched tasks takes a share of held-out ones too; a capped seed spends its whole share. What is left must pay for one candidate, priced like the live config, on as many tasks as the gate needs, and for holding it out on as many.
 export const comparableShortfall = (
   budget: SearchBudget,
   split: HeldOutSplit,
   calibrates: boolean,
-  perRun: Money | null,
+  price: ConfigPrice | null,
 ): CeilingShortfall | null => {
-  if (!perRun || split.searched.length === 0) {
+  if (price?.kind !== 'priced' || split.searched.length === 0) {
     return null;
   }
+
+  const { perRun } = price;
 
   const { ceiling } = budget;
   const tasks = Math.min(MIN_PAIRED_TASKS, split.searched.length);
@@ -87,12 +172,190 @@ export const comparableShortfall = (
   const forSeed = seedShare > 0 ? seedLeast / seedPart : uncapped;
 
   return {
+    purpose: 'comparison',
     perRun,
+    pricedFrom: price.from,
     needed: roundedUp(
       Math.max(forSeed, Math.min(capped, uncapped)),
       ceiling.currency,
     ),
     ceiling,
     tasks,
+  };
+};
+
+export const calibrationCost = (perRun: Money, minTasks: number): Money =>
+  perRun.scaled(PAIRED_REPEATS * minTasks, 1);
+
+// The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
+export const calibrationShortfall = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  price: ConfigPrice | null,
+  minTasks: number,
+): CeilingShortfall | null => {
+  if (price?.kind !== 'priced') {
+    return null;
+  }
+
+  const { perRun } = price;
+  const cost = calibrationCost(perRun, minTasks);
+  const { seedReplay } = budget.splitCeiling(split, true);
+  const { ceiling } = budget;
+
+  if (cost.isWithin(seedReplay)) {
+    return null;
+  }
+
+  return {
+    purpose: 'calibration',
+    perRun,
+    pricedFrom: price.from,
+    needed: roundedUp(
+      (ceiling.amount * cost.amount) / seedReplay.amount,
+      ceiling.currency,
+    ),
+    ceiling,
+    tasks: minTasks,
+  };
+};
+
+// The seed replays a pattern's tasks in pairs first, to tell whether the live config shows it.
+const PATTERN_PAIR = 2;
+
+export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
+  tasks * Math.min(PATTERN_PAIR, seedRepeats);
+
+const RAISES = 5;
+
+const patternShortOnce = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  calibrates: boolean,
+  cost: Money,
+): Money | null => {
+  const { seedReplay } = budget.splitCeiling(split, calibrates);
+  const { ceiling } = budget;
+
+  return cost.isWithin(seedReplay)
+    ? null
+    : roundedUp(
+        (ceiling.amount * cost.amount) / Math.max(seedReplay.amount, 0.01),
+        ceiling.currency,
+      );
+};
+
+// The search ceiling whose seed share pays for the pattern's pairs, when this one's does not, read again at the raised ceiling.
+export const patternCeilingNeeded = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  calibrates: boolean,
+  cost: Money,
+): Money | null => {
+  let needed = patternShortOnce(budget, split, calibrates, cost);
+
+  for (
+    let raise = 0;
+    needed !== null && raise < RAISES && needed.amount <= MAX_CEILING;
+    raise += 1
+  ) {
+    const raised = budget.withCeiling(needed);
+    const more = raised.affords(split, calibrates)
+      ? patternShortOnce(raised, split, calibrates, cost)
+      : null;
+
+    if (more === null || more.isWithin(needed)) {
+      break;
+    }
+
+    needed = more;
+  }
+
+  return needed;
+};
+
+// Everything a search pays for before it can pick: a calibration first when it calibrates, the pattern's pairs, and comparing a change on enough tasks.
+export interface SearchShortfall {
+  readonly perRun: Money;
+  readonly pricedFrom: PricedFrom;
+  readonly needed: Money;
+  readonly ceiling: Money;
+  readonly comparedTasks: number;
+  readonly calibratedTasks: number | null;
+  readonly patternTasks: number;
+}
+
+// One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
+export const searchShortfall = (input: {
+  readonly budget: SearchBudget;
+  readonly split: HeldOutSplit;
+  readonly calibrates: boolean;
+  readonly price: ConfigPrice | null;
+  readonly calibrationTasks: number | null;
+  readonly patternTasks: number;
+}): SearchShortfall | null => {
+  const { budget, split, calibrates, price, calibrationTasks } = input;
+
+  if (price?.kind !== 'priced') {
+    return null;
+  }
+
+  const patternCost = price.perRun.scaled(
+    patternSeedRuns(input.patternTasks, budget.seedRepeats),
+    1,
+  );
+  const needs = (at: SearchBudget, withPattern: boolean): Money[] => {
+    if (!at.affords(split, calibrates)) {
+      return [];
+    }
+
+    const pattern =
+      withPattern && input.patternTasks > 0
+        ? patternCeilingNeeded(at, split, calibrates, patternCost)
+        : null;
+
+    return [
+      comparableShortfall(at, split, calibrates, price)?.needed ?? null,
+      calibrationTasks === null
+        ? null
+        : (calibrationShortfall(at, split, price, calibrationTasks)?.needed ??
+          null),
+      pattern,
+    ].filter((each): each is Money => each !== null);
+  };
+  const most = (amounts: readonly Money[], floor: Money): Money =>
+    amounts.reduce((top, each) => (top.isWithin(each) ? each : top), floor);
+
+  // The pattern's pairs alone refuse a search apart, as pattern-unaffordable.
+  const first = needs(budget, false);
+
+  if (first.length === 0) {
+    return null;
+  }
+
+  let needed = most([...first, ...needs(budget, true)], budget.ceiling);
+
+  for (
+    let raise = 0;
+    raise < RAISES && needed.amount <= MAX_CEILING;
+    raise += 1
+  ) {
+    const more = needs(budget.withCeiling(needed), true);
+
+    if (more.length === 0) {
+      break;
+    }
+
+    needed = most(more, needed);
+  }
+
+  return {
+    perRun: price.perRun,
+    pricedFrom: price.from,
+    needed,
+    ceiling: budget.ceiling,
+    comparedTasks: Math.min(MIN_PAIRED_TASKS, split.searched.length),
+    calibratedTasks: calibrationTasks,
+    patternTasks: input.patternTasks,
   };
 };

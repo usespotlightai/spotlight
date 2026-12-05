@@ -4,6 +4,7 @@ import {
   type NamedConfigElement,
   namedConfigElementOf,
 } from '@maintenance/domain/services/usage-pattern-type';
+import { configCauseTextOf } from '@maintenance/domain/value-objects/config-cause';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
 
@@ -21,6 +22,10 @@ const elementAskOf = (
       return `The calls use the skill ${element.name} of the station config. Find a station config that brings it under ${thresholdOf(finding)}: fix the skill, or how the prompt tells the agents to use it.`;
     case 'spotlight-command':
       return `Spotlight refuses how the agents call \`${element.name}\`. Find a station config that brings it under ${thresholdOf(finding)}: fix how the prompt or a skill tells the agents to call it.`;
+    case 'prompt':
+      return `The station prompt asks the agents for it: “${element.name}” Find a station config that brings it under ${thresholdOf(finding)}: change that instruction, keeping what it is for.`;
+    case 'hand-back':
+      return `The agent of its maintenance task found the cause in the station config, not in the code: “${element.name}” Find a station config that brings it under ${thresholdOf(finding)}, starting from the change it names.`;
   }
 };
 
@@ -67,8 +72,16 @@ export const searchHypothesisOf = (
   const { evidence } = pattern;
 
   if (evidence.source === 'corrections') {
+    const { handBack } = pattern;
+
     return [
       `The agents at this station keep being corrected for the same thing: ${pattern.summary}`,
+      ...(handBack
+        ? [
+            '',
+            `The agent of its maintenance task found the cause in the station config, not in the code: “${configCauseTextOf({ kind: 'hand-back', note: handBack.reason })}”`,
+          ]
+        : []),
       '',
       appliedFromOf(source),
     ].join('\n');

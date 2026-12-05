@@ -9,12 +9,19 @@ import type { RecordCorrections } from '@maintenance/application/services/record
 import type { UsageDetectionSchedules } from '@maintenance/application/services/usage-detection-schedules.service';
 import { maintenanceSubscribers } from '@maintenance/presentation/events/maintenance.subscribers';
 import type { LineChangedIntegrationEvent } from '@shared-kernel/application/integration-events/line-changed.integration-event';
+import {
+  REPLAY_LET_GO_OF_SET,
+  type ReplayLetGoOfSetIntegrationEvent,
+} from '@shared-kernel/application/integration-events/replay-let-go-of-set.integration-event';
 import type { ReviewCommentReceivedIntegrationEvent } from '@shared-kernel/application/integration-events/review-comment-received.integration-event';
 import type { ReviewSubmittedIntegrationEvent } from '@shared-kernel/application/integration-events/review-submitted.integration-event';
 import type { RunEndedIntegrationEvent } from '@shared-kernel/application/integration-events/run-ended.integration-event';
 import type { RunUsageRecordedIntegrationEvent } from '@shared-kernel/application/integration-events/run-usage-recorded.integration-event';
+import type { TaskTurnAwaitedIntegrationEvent } from '@shared-kernel/application/integration-events/task-turn-awaited.integration-event';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const COMMENT: ReviewCommentReceivedIntegrationEvent = {
@@ -263,6 +270,36 @@ describe('maintenance filling the slots of a changed line', () => {
   });
 });
 
+describe('maintenance at a station whose replay set a replay let go of (DOP-46)', () => {
+  it('asks again for the searches the station refused', async () => {
+    const onReplayLetGoOfSet = vi.fn(async () => {});
+    const subscriber = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({ onReplayLetGoOfSet }),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+    ).find((each) => each.name === 'maintenance.ask-again-at-released-station');
+    const released: ReplayLetGoOfSetIntegrationEvent = {
+      kind: REPLAY_LET_GO_OF_SET,
+      workspaceId: 'ws_1',
+      lineId: 'line_1',
+      stationId: 'station_1',
+    };
+
+    await subscriber?.handle(released, anOutboxRecord());
+
+    expect(onReplayLetGoOfSet).toHaveBeenCalledWith(
+      LineId.of('line_1'),
+      StationId.of('station_1'),
+    );
+  });
+});
+
 const RECORDED: RunUsageRecordedIntegrationEvent = {
   kind: 'runs.run-usage-recorded.v2',
   runId: 'run_1',
@@ -420,5 +457,48 @@ describe('maintenance freeing the slot of a handed-back task', () => {
     }
 
     expect(handedBack).not.toHaveBeenCalled();
+  });
+});
+
+describe('maintenance following a task put to a person (DOP-37)', () => {
+  const AWAITED: TaskTurnAwaitedIntegrationEvent = {
+    kind: 'work.task-turn-awaited.v1',
+    taskId: 'task_1',
+    workspaceId: 'ws_1',
+    runId: 'run_1',
+    attempt: 2,
+    handsOver: true,
+  };
+
+  const awaiting = () => {
+    const turnAwaited = vi.fn(async (_taskId: object) => {});
+    const subscriber = subscriberOf(
+      'maintenance.free-slot-of-task-put-to-a-person',
+      { following: { turnAwaited } },
+    );
+
+    return { turnAwaited, subscriber };
+  };
+
+  it('follows a task whose line run waits for a person after its handover', async () => {
+    const { turnAwaited, subscriber } = awaiting();
+
+    await subscriber.handle(AWAITED, anOutboxRecord());
+
+    expect(turnAwaited).toHaveBeenCalledOnce();
+    expect(turnAwaited.mock.calls[0]?.[0]).toMatchObject({ value: 'task_1' });
+  });
+
+  it('leaves a run a person drives', async () => {
+    const { turnAwaited, subscriber } = awaiting();
+
+    const driven: TaskTurnAwaitedIntegrationEvent = {
+      ...AWAITED,
+      handsOver: false,
+    };
+
+    await subscriber.handle(driven, anOutboxRecord());
+
+    expect(turnAwaited).not.toHaveBeenCalled();
   });
 });

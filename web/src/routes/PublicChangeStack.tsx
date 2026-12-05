@@ -25,7 +25,7 @@ export function PublicChangeStack() {
 
   return (
     <div className="@container/pane flex h-dvh flex-col bg-surface">
-      <div className="flex h-12 shrink-0 items-center justify-between border-border border-b-[0.5px] px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between border-border border-b-[0.5px] pr-4 pl-[max(1rem,var(--window-buttons-inset))]">
         <span className="inline-flex items-center gap-2 font-medium text-foreground text-sm">
           <Logo className="size-5" aria-hidden />
           Spotlight

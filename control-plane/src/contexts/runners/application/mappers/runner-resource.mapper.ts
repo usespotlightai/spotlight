@@ -26,8 +26,10 @@ import {
   type CredentialSourceKeys,
   danglingKeysBetween,
 } from '@runners/domain/services/dangling-keys';
+import { isKeptAmong } from '@runners/domain/services/stores-kept';
 import { EgressUrl } from '@runners/domain/value-objects/egress-url.vo';
 import { ProvisionUrl } from '@runners/domain/value-objects/provision-url.vo';
+import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 
 export const RunnerResourceMapper = {
   trust(trust: RunnerTrustRecord): RunnerTrustResourceDto {
@@ -139,6 +141,9 @@ export const RunnerResourceMapper = {
       workspaceId: declared.workspaceId,
       trusts: declared.trusts.map((each) => each.value),
       pools: declared.pools.map((each) => each.value),
+      workingCopies: declared.workingCopies
+        ? { store: declared.workingCopies.value }
+        : null,
     };
   },
 
@@ -146,6 +151,7 @@ export const RunnerResourceMapper = {
     declared: WorkspaceRunnersRecord,
     slug: string,
     existing: CredentialSourceKeys,
+    kept: readonly WorkingCopyStoreName[],
   ): WorkspaceRunnersResourceDto {
     const dangling = danglingKeysBetween(declared, existing);
 
@@ -156,6 +162,7 @@ export const RunnerResourceMapper = {
       workspaceId: declared.workspaceId.value,
       trusts: declared.trusts,
       pools: declared.pools,
+      workingCopies: declared.workingCopies,
       warnings: [
         ...declared.trusts.flatMap((key, at) =>
           dangling.unknownTrusts.includes(key)
@@ -167,6 +174,13 @@ export const RunnerResourceMapper = {
             ? [RunnerProblems.noSuchPool(key, at)]
             : [],
         ),
+        ...(declared.workingCopies &&
+        !isKeptAmong(
+          WorkingCopyStoreName.of(declared.workingCopies.store),
+          kept,
+        )
+          ? [RunnerProblems.noPoolKeepsStore(declared.workingCopies.store)]
+          : []),
       ],
     };
   },

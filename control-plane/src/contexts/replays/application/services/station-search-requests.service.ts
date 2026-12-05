@@ -166,7 +166,10 @@ const reasonOf = (end: SearchEndWithoutChange): string => {
 const SEARCHED_AGAIN =
   'That is no verdict on what it was asked to fix, so Spotlight asks for another search after a day.';
 
-const endedOf = (end: SearchEndWithoutChange): StationSearchProgress => {
+const endedOf = (
+  end: SearchEndWithoutChange,
+  comparedOn: string | null,
+): StationSearchProgress => {
   const waitsFor = waitsForOf(end);
   const reason = reasonOf(end);
 
@@ -178,6 +181,7 @@ const endedOf = (end: SearchEndWithoutChange): StationSearchProgress => {
         ? `${reason} ${SEARCHED_AGAIN}`
         : reason,
     waitsFor,
+    comparedOn,
   };
 };
 
@@ -269,7 +273,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
 
     switch (progress.state) {
       case 'ended':
-        return endedOf(progress.end);
+        return endedOf(progress.end, progress.comparedOn);
       case 'proposed':
         return {
           state: 'proposed',

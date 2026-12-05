@@ -196,6 +196,8 @@ const stageOf = (row: Row): PatternStage => {
           at: row.searchEndedAt,
           reason: row.searchEndReason,
           waitsFor: waitsForOf(row),
+          comparedOn: row.searchEndComparedOn,
+          seenTasks: row.searchEndSeenTasks,
         }
       : null;
   const searchRefusal =
@@ -231,6 +233,7 @@ const stageOf = (row: Row): PatternStage => {
           by: nonEmpty(row.dismissedBy) ? UserId.of(row.dismissedBy) : null,
           at: row.dismissedAt,
           until: row.dismissedUntil,
+          reason: row.dismissedReason,
         }
       : null;
   const mergedAt = row.configFixMergedAt;
