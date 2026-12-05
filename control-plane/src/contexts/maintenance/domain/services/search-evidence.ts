@@ -157,7 +157,7 @@ const correctionEvidenceOf = (
 /**
  * Null when the search compares on station success: a usage pattern whose
  * signal it cannot read. A pattern no replay can show, by its mode or by a
- * search that found it hits runs at random, is proposed for a canary. A
+ * search that found replay cannot prove its fix, is proposed for a canary. A
  * pattern of corrections compares on a judged claim; `corrected` are the
  * runs its corrections fault.
  */
@@ -180,7 +180,7 @@ export const searchEvidenceOf = (
   const readable =
     defined.observable && defined.gate !== 'judge-stable' && tasks.length > 0;
 
-  // No replay can show it by its mode, or a search found it hits runs at random: a canary decides.
+  // No replay can show it by its mode, or a search found replay cannot prove its fix: a canary decides.
   if (rule.gate === 'no' || (forCanary && !readable)) {
     return {
       code: JSON.stringify({ mode: evidence.finding.detector }),

@@ -31,12 +31,18 @@ export interface SignalledRun {
   readonly shown: boolean;
 }
 
+// heldOut: the other tasks a station-wide pattern's gate (a) may count, left out of the base rate so the same runs do not both call it station-wide and gate its fix.
 export const reproductionOf = (
   aim: PatternAim,
   seed: readonly SignalledRun[],
+  heldOut: readonly TaskId[],
 ): PatternReproduction => {
   const own = seed.filter((each) => aim.isPatternTask(each.taskId));
-  const other = seed.filter((each) => !aim.isPatternTask(each.taskId));
+  const other = seed.filter(
+    (each) =>
+      !aim.isPatternTask(each.taskId) &&
+      !heldOut.some((task) => task.equals(each.taskId)),
+  );
 
   return {
     tasks: new Set(own.map((each) => each.taskId.value)).size,
@@ -44,6 +50,7 @@ export const reproductionOf = (
     scored: own.length,
     otherShown: other.filter((each) => each.shown).length,
     otherScored: other.length,
+    otherTasks: new Set(other.map((each) => each.taskId.value)).size,
   };
 };
 
