@@ -783,7 +783,7 @@ if (!app.requestSingleInstanceLock()) {
 
   ipcMain.handle(
     'spotlight:forward',
-    async (event, task: unknown, port: unknown) => {
+    async (event, task: unknown, port: unknown, starting: unknown) => {
       if (
         !fromSpotlight(event.senderFrame) ||
         typeof task !== 'string' ||
@@ -793,7 +793,7 @@ if (!app.requestSingleInstanceLock()) {
         return null;
       }
 
-      const url = await forwards.forward(task, port);
+      const url = await forwards.forward(task, port, starting === true);
 
       if (url !== null) {
         void shell.openExternal(url);

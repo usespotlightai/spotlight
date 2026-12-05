@@ -1,4 +1,3 @@
-import { LoaderCircle, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { SandboxServerDetails } from '@/components/features/sandbox/SandboxServerDetails';
@@ -31,7 +30,9 @@ const pillName = (
     return `Starting ${label} on port ${port}`;
   }
   if (stopped) {
-    return `Start ${label} on port ${port} again`;
+    return forwardable
+      ? `Start ${label} on port ${port} again and open it on this computer`
+      : `Start ${label} on port ${port} again`;
   }
 
   return forwardable
@@ -49,15 +50,18 @@ export function SandboxServerPill({
   card: HoverCardHandle<ReactNode>;
 }) {
   const label = serverLabel(server);
-  const { forwardable, forwarding, open } = useForwardingServer(
-    taskId,
-    server.port,
-  );
+  const { forwardable, forwarding, open, openOnceStarted } =
+    useForwardingServer(taskId, server.port);
   const { stopped, opening, starting, startAgain } = useStartingServer(
     taskId,
     server,
   );
-  const onClick = stopped ? startAgain : forwardable ? open : undefined;
+  const startAndOpen = () => {
+    startAgain();
+    openOnceStarted();
+  };
+  const startClick = forwardable ? startAndOpen : startAgain;
+  const onClick = stopped ? startClick : forwardable ? open : undefined;
 
   const details = (
     <SandboxServerDetails
@@ -91,11 +95,6 @@ export function SandboxServerPill({
         forwardable,
       })}
     >
-      {starting ? (
-        <LoaderCircle aria-hidden className="animate-spin" />
-      ) : stopped ? (
-        <Play aria-hidden />
-      ) : null}
       <span className="truncate">{label}</span>
       <span className="text-muted-foreground tabular-nums">{server.port}</span>
     </HoverCardTrigger>

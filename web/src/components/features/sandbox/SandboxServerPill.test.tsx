@@ -33,7 +33,11 @@ const pills = (servers: TaskServerResponseDto[]) =>
 const pill = (server: TaskServerResponseDto) => pills([server]);
 
 const inDesktop = (
-  forward: (task: string, port: number) => Promise<string | null>,
+  forward: (
+    task: string,
+    port: number,
+    starting?: boolean,
+  ) => Promise<string | null>,
 ) =>
   Object.assign(window, {
     spotlightDesktop: {
@@ -62,7 +66,9 @@ describe('SandboxServerPill', () => {
       }),
     );
 
-    await waitFor(() => expect(forward).toHaveBeenCalledWith('task_1', 5173));
+    await waitFor(() =>
+      expect(forward).toHaveBeenCalledWith('task_1', 5173, false),
+    );
   });
 
   it('shows the command that forwards the server in a browser', async () => {
@@ -120,10 +126,7 @@ describe('SandboxServerPill', () => {
     ).toBeInTheDocument();
   });
 
-  it('starts a stopped server again on a click, also in the desktop app', async () => {
-    const forward = vi.fn(async () => 'http://localhost:5173');
-    inDesktop(forward);
-
+  it('starts a stopped server again on a click', async () => {
     pill({ ...VITE, state: 'stopped' });
     fireEvent.click(
       screen.getByRole('button', { name: 'Start vite on port 5173 again' }),
@@ -135,7 +138,26 @@ describe('SandboxServerPill', () => {
         expect.anything(),
       ),
     );
-    expect(forward).not.toHaveBeenCalled();
+  });
+
+  it('starts a stopped server and opens it at once in the desktop app, which waits for it to start', async () => {
+    const forward = vi.fn(async () => 'http://localhost:5173');
+    inDesktop(forward);
+
+    pill({ ...VITE, state: 'stopped' });
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Start vite on port 5173 again and open it on this computer',
+      }),
+    );
+
+    await waitFor(() =>
+      expect(forward).toHaveBeenCalledWith('task_1', 5173, true),
+    );
+    expect(mutate).toHaveBeenCalledWith(
+      { taskId: 'task_1', port: 5173 },
+      expect.anything(),
+    );
   });
 
   it('shows a server as starting while it does not listen yet', async () => {

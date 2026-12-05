@@ -7,6 +7,7 @@ type ForwardingServer = {
   readonly forwardable: boolean;
   readonly forwarding: boolean;
   readonly open: () => void;
+  readonly openOnceStarted: () => void;
 };
 
 export function useForwardingServer(
@@ -24,13 +25,13 @@ export function useForwardingServer(
         'The server stopped, or its sandbox is not running. Please try again.',
     });
 
-  const open = () => {
+  const forwardFor = (starting: boolean) => {
     if (!forward) {
       return;
     }
 
     setForwarding(true);
-    void forward(taskId, port)
+    void forward(taskId, port, starting)
       .then((url) => {
         if (url === null) {
           failed();
@@ -39,5 +40,10 @@ export function useForwardingServer(
       .finally(() => setForwarding(false));
   };
 
-  return { forwardable: forward !== undefined, forwarding, open };
+  return {
+    forwardable: forward !== undefined,
+    forwarding,
+    open: () => forwardFor(false),
+    openOnceStarted: () => forwardFor(true),
+  };
 }

@@ -1,5 +1,7 @@
 import { createServer, type Server, type Socket } from 'node:net';
 
+import { notStartedResponse, startingResponse } from './starting-page';
+
 export interface Forward {
   readonly sandboxId: string;
   readonly holder: string;
@@ -26,6 +28,12 @@ export const FORWARDS_PATH = '/api/server-forwards';
 
 const REGRANT_MS = 5_000;
 
+const STARTING_GRANT_MS = 1_500;
+
+const STARTING_LIMIT_MS = 180_000;
+
+const REQUEST_END = '\r\n\r\n';
+
 const listening = (server: Server, port: number): Promise<number | null> =>
   new Promise((done) => {
     const failed = () => done(null);
@@ -45,23 +53,27 @@ export const forwardPathOf = (forward: Forward): string =>
   }).toString()}`;
 
 class LocalForward {
-  private grantedAt = Date.now();
+  private askedAt = Date.now();
+  private startingSince = Date.now();
   private regranting: Promise<boolean> | null = null;
   private readonly sockets = new Set<Socket>();
   private readonly task: string;
-  private forward: Forward;
+  private readonly port: number;
+  private forward: Forward | null;
   private readonly link: ForwardLink;
   private readonly server: Server;
   readonly localPort: number;
 
   private constructor(
     task: string,
-    forward: Forward,
+    port: number,
+    forward: Forward | null,
     link: ForwardLink,
     server: Server,
     localPort: number,
   ) {
     this.task = task;
+    this.port = port;
     this.forward = forward;
     this.link = link;
     this.server = server;
@@ -73,10 +85,11 @@ class LocalForward {
     task: string,
     port: number,
     link: ForwardLink,
+    starting: boolean,
   ): Promise<LocalForward | null> {
-    const forward = await link.grant(task, port);
+    const forward = await link.grant(task, port).catch(() => null);
 
-    if (!forward) {
+    if (!forward && !starting) {
       return null;
     }
 
@@ -89,7 +102,13 @@ class LocalForward {
       return null;
     }
 
-    return new LocalForward(task, forward, link, server, localPort);
+    return new LocalForward(task, port, forward, link, server, localPort);
+  }
+
+  waitForStart(): void {
+    this.startingSince = Date.now();
+    this.forward = null;
+    this.askedAt = 0;
   }
 
   get url(): string {
@@ -107,13 +126,45 @@ class LocalForward {
     this.sockets.add(socket);
     socket.once('close', () => this.sockets.delete(socket));
     socket.on('error', () => socket.destroy());
-    void this.pipe(socket, false);
+    void this.carry(socket);
+  }
+
+  private async carry(socket: Socket): Promise<void> {
+    if (this.forward || (await this.regrant(STARTING_GRANT_MS))) {
+      await this.pipe(socket, false);
+    } else {
+      this.answerStarting(socket);
+    }
+  }
+
+  private answerStarting(socket: Socket): void {
+    const answered =
+      Date.now() - this.startingSince < STARTING_LIMIT_MS
+        ? startingResponse(this.port)
+        : notStartedResponse(this.port);
+    let request = '';
+    const answer = (chunk: Buffer) => {
+      request += chunk.toString('latin1');
+      if (request.includes(REQUEST_END)) {
+        socket.off('data', answer);
+        socket.end(answered);
+      }
+    };
+
+    socket.on('data', answer);
+    socket.resume();
   }
 
   private async pipe(socket: Socket, retried: boolean): Promise<void> {
+    const forward = this.forward;
+    if (!forward) {
+      socket.destroy();
+      return;
+    }
+
     let websocket: ForwardSocket;
     try {
-      websocket = await this.link.dial(this.forward);
+      websocket = await this.link.dial(forward);
     } catch {
       socket.destroy();
       return;
@@ -141,29 +192,27 @@ class LocalForward {
         return;
       }
 
-      void this.regrant().then(async (granted) => {
+      void this.regrant(REGRANT_MS).then(async (granted) => {
         if (granted) {
           await this.pipe(socket, true);
         } else {
-          socket.destroy();
+          this.answerStarting(socket);
         }
       });
     });
     socket.once('close', () => websocket.close());
   }
 
-  private regrant(): Promise<boolean> {
-    if (Date.now() - this.grantedAt < REGRANT_MS) {
-      return Promise.resolve(true);
+  private regrant(gap: number): Promise<boolean> {
+    if (Date.now() - this.askedAt < gap) {
+      return Promise.resolve(this.forward !== null);
     }
 
     this.regranting ??= this.link
-      .grant(this.task, this.forward.port)
+      .grant(this.task, this.port)
       .then((forward) => {
-        if (forward) {
-          this.forward = forward;
-          this.grantedAt = Date.now();
-        }
+        this.askedAt = Date.now();
+        this.forward = forward;
         return forward !== null;
       })
       .catch(() => false)
@@ -183,18 +232,27 @@ export class LocalForwards {
     this.link = link;
   }
 
-  async forward(task: string, port: number): Promise<string | null> {
+  async forward(
+    task: string,
+    port: number,
+    starting = false,
+  ): Promise<string | null> {
     const key = `${task}:${port}`;
     const found = this.open.get(key);
 
     if (found) {
       const forward = await found;
       if (forward) {
+        if (starting) {
+          forward.waitForStart();
+        }
         return forward.url;
       }
     }
 
-    const opening = LocalForward.open(task, port, this.link).catch(() => null);
+    const opening = LocalForward.open(task, port, this.link, starting).catch(
+      () => null,
+    );
     this.open.set(key, opening);
     const forward = await opening;
 
