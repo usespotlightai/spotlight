@@ -93,7 +93,8 @@ const oneCause = async (
     detector: 'failing-tool-call',
     command,
     tasks,
-    at: new Date(),
+    // Surfaced first, so it leads.
+    at: new Date(Date.now() - 60_000),
     station: STATION.id.value,
     place,
   });
