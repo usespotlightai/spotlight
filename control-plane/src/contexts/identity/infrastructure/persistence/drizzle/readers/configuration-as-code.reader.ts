@@ -9,7 +9,7 @@ import { and, eq } from 'drizzle-orm';
 export class DrizzleConfigurationAsCode implements ConfigurationAsCodePort {
   constructor(private readonly context: DrizzleContext) {}
 
-  async appliedIn(workspaceId: WorkspaceId): Promise<boolean> {
+  async changedAsCodeIn(workspaceId: WorkspaceId): Promise<boolean> {
     const rows = await this.context.db
       .select({ seq: configurationChange.seq })
       .from(configurationChange)

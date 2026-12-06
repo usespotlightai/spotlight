@@ -87,7 +87,7 @@ describe('whether a workspace changed its configuration as code', () => {
   const reader = () => new DrizzleConfigurationAsCode(new DrizzleContext(db));
 
   it.each(AS_CODE_CASES)('$name: counts as code is $counts', async (each) => {
-    await expect(reader().appliedIn(await changedIn(each))).resolves.toBe(
+    await expect(reader().changedAsCodeIn(await changedIn(each))).resolves.toBe(
       each.counts,
     );
   });
@@ -104,12 +104,12 @@ describe('whether a workspace changed its configuration as code', () => {
       { trustId: 'trust_1' },
     );
 
-    await expect(reader().appliedIn(workspaceId)).resolves.toBe(true);
+    await expect(reader().changedAsCodeIn(workspaceId)).resolves.toBe(true);
   });
 
   it('finds nothing in a workspace without changes', async () => {
     await expect(
-      reader().appliedIn(WorkspaceId.of(`as-code-${randomUUID()}`)),
+      reader().changedAsCodeIn(WorkspaceId.of(`as-code-${randomUUID()}`)),
     ).resolves.toBe(false);
   });
 });

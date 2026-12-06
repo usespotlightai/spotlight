@@ -30,7 +30,7 @@ export class SetupStatus {
     return {
       connectedToGitHub: await this.connections.isConnected(workspaceId),
       hasHarness: await this.runners.readyToRun(workspaceId),
-      configured: await this.configuration.appliedIn(workspaceId),
+      configured: await this.configuration.changedAsCodeIn(workspaceId),
     };
   }
 }

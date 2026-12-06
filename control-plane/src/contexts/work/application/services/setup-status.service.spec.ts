@@ -25,7 +25,7 @@ const read = (options: Options = {}) => {
   });
 
   return new SetupStatus(connections, runners, {
-    appliedIn: vi.fn().mockResolvedValue(options.applied ?? false),
+    changedAsCodeIn: vi.fn().mockResolvedValue(options.applied ?? false),
   }).of(WORKSPACE);
 };
 
