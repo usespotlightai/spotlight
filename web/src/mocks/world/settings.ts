@@ -8,7 +8,6 @@ import type {
   WorkspaceSecretResponseDto,
   PersonConnectionResponseDto,
   RunnerPoolResourceResponseDto,
-  SetupCiResponseDto,
   TeamSkillResponseDto,
   WorkspaceTokenResourceResponseDto,
 } from '@/lib/api';
@@ -29,12 +28,6 @@ export const SIGNED_IN = SAM;
 
 export const INSTALL_URL =
   'https://github.com/apps/spotlight/installations/new';
-
-export const SETUP_CI: SetupCiResponseDto = {
-  defaultBranch: 'main',
-  defaultBranchProtected: true,
-  variables: 'written',
-};
 
 const daysFromNow = (days: number) => daysAgo(-days);
 
@@ -408,8 +401,7 @@ export type SettingsWorld = {
   pools: RunnerPoolResourceResponseDto[];
   fleet: Fleet;
   settingUp: string[];
-  viewerIsAdmin: boolean;
-  setupCi: SetupCiResponseDto | null;
+  terraformApplied: boolean;
   // The pages that the deployment adds to the settings (SPOTLIGHT_CUSTOM_SETTINGS_PAGES). A story adds them.
   customPages: CustomSettingsPageDto[];
 };
@@ -432,8 +424,7 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
         pools: [],
         fleet: structuredClone(NO_FLEET),
         settingUp: [],
-        viewerIsAdmin: true,
-        setupCi: null,
+        terraformApplied: false,
         customPages: [],
       }
     : {
@@ -447,8 +438,7 @@ export const settingsWorld = perWorld((kind): SettingsWorld =>
         pools: structuredClone(RUNNER_POOLS),
         fleet: structuredClone(FLEET),
         settingUp: [],
-        viewerIsAdmin: true,
-        setupCi: { ...SETUP_CI },
+        terraformApplied: true,
         customPages: [],
       },
 );

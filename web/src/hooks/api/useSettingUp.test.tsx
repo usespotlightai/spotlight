@@ -41,7 +41,7 @@ const CREATING: WorkspaceResponseDto = {
 };
 
 const onboarding = (provisioning: SetupStatus) => ({
-  data: { provisioning, steps: [], canSetUp: false, setupChat: null },
+  data: { provisioning, steps: [] },
 });
 
 const answering = () => {

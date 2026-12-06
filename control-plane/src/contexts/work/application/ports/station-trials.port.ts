@@ -25,13 +25,7 @@ export interface TrialRequest {
 
 export type TrialOrder = Omit<
   RunOrderContract,
-  | 'requester'
-  | 'policy'
-  | 'workingCopy'
-  | 'extensions'
-  | 'apiGrant'
-  | 'tags'
-  | 'line'
+  'requester' | 'policy' | 'workingCopy' | 'extensions' | 'tags' | 'line'
 > & { readonly team: string };
 
 export interface TrialCheckout {

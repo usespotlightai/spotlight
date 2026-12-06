@@ -17,6 +17,7 @@ import (
 	"usespotlight.ai/data-plane/replay"
 	"usespotlight.ai/data-plane/runner"
 	"usespotlight.ai/data-plane/secret"
+	"usespotlight.ai/data-plane/skills"
 	"usespotlight.ai/data-plane/ssh"
 	"usespotlight.ai/data-plane/telemetry"
 )
@@ -41,7 +42,7 @@ var versionHelp = help.Command{
 }
 
 var commands = help.NewRegistry(
-	agent.Commands, host.Commands, replay.Commands, login.Commands, secret.Commands, ssh.Commands, egress.Commands, runner.Commands,
+	agent.Commands, host.Commands, replay.Commands, login.Commands, secret.Commands, skills.Commands, ssh.Commands, egress.Commands, runner.Commands,
 	[]help.Command{helpHelp, versionHelp},
 )
 
@@ -59,6 +60,7 @@ var agentSections = []help.Section{
 var operatorSections = []help.Section{
 	{Title: "Your login", Paths: []string{"login", "logout", "token"}},
 	{Title: "Secrets for your runs", Paths: []string{"secret list", "secret set"}},
+	{Title: "Skills for your own agents", Paths: []string{"skills add"}},
 	{Title: "Open tasks in VS Code or Cursor", Paths: []string{"ssh setup", "ssh proxy"}},
 	{Title: "Open servers of a task on this computer", Paths: []string{"forward"}},
 	{Title: "Run agents on this computer", Paths: []string{"host init", "host", "host status", "host config", "host logs"}},
@@ -195,6 +197,8 @@ func run(args []string, out, errs io.Writer) int {
 		return login.Token(args[1:], version)
 	case "secret":
 		return secret.Main(args[1:], version)
+	case "skills":
+		return skills.Main(args[1:], version)
 	case "ssh":
 		return ssh.Main(args[1:], version)
 	case "forward":
@@ -288,7 +292,7 @@ func roleOf(command string) string {
 	switch command {
 	case "host", "runner", "egress", "replay":
 		return command
-	case "login", "logout", "token", "secret", "ssh", "forward", "update", "status":
+	case "login", "logout", "token", "secret", "skills", "ssh", "forward", "update", "status":
 		return "login"
 	default:
 		return "agent"

@@ -202,7 +202,6 @@ export class DispatchTask implements TaskDispatching {
         requester: WorkRequesters.task(task.id, task.revision, line.teamId),
         policy: WorkRequesters.taskPolicy,
         workingCopy: WorkRequesters.taskWorkingCopy(task.id),
-        apiGrant: null,
         tags: { taskId: task.id.value },
         line: line.id,
         placement: order.placement,

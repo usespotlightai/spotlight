@@ -124,10 +124,6 @@ func run() error {
 	injector := inject.From(fetched, config.HarnessKeys, allowed, key, log)
 	defer injector.Wipe()
 
-	if err := injector.ForControlPlane(fetched.SpotlightAPI, controlPlane, fetched.RunID, key); err != nil {
-		log.Warn("could not store the run's Spotlight token", "error", err)
-	}
-
 	issuer, err := authority.New(time.Now(), injector.Hosts())
 	if err != nil {
 		return err

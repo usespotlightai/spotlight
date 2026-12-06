@@ -133,7 +133,6 @@ describe('a run ordered with a raw spec (e2e)', () => {
 
   it('refuses what only Spotlight orders', async () => {
     for (const [field, asked] of [
-      ['apiGrant', { apiGrant: { scopes: ['plan'] } }],
       ['restore', { restore: { archive: randomUUID() } }],
       ['extensions', { extensions: { replay: {} } }],
       ['injectedSecrets', { injectedSecrets: ['GITHUB_TOKEN'] }],

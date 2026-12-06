@@ -30,7 +30,6 @@ import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { Handover } from '@runs/domain/value-objects/handover.vo';
 import { HarnessSession } from '@runs/domain/value-objects/harness-session.vo';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
@@ -867,36 +866,6 @@ describe('Run', () => {
           )
           .isLeasedBy(runner()),
       ).toBe(false);
-    });
-
-    it('is never reserved for a pool runner when it uses Spotlight’s API, since only egress injects its token', () => {
-      const usingApi = Run.enqueue({
-        id: RunId.of('run_1'),
-        workspaceId: WorkspaceId.of('ws_1'),
-        harness: HarnessId.of('dev'),
-        ...orderedFor.conversing(),
-        apiGrant: RunApiGrant.of({
-          actingFor: 'user_1',
-          scopes: ['plan'],
-          lifetimeMs: 60_000,
-        }),
-        spec: RunSpec.of({
-          command: { executable: 'sh', args: [] },
-          briefing: 'set up',
-          handover: { options: [], noteLimit: 4_000 },
-          resume: {},
-          spotlightApi: true,
-        }),
-      });
-
-      expect(usingApi.provisionableAt(noon)).toBe(false);
-      expect(usingApi.provisionableAt(noon, true)).toBe(true);
-      expect(
-        usingApi.claim(claimer(runner()), noon).apiGrantFor(runner()),
-      ).not.toBeNull();
-      expect(
-        usingApi.claim(claimer(runner()), noon).apiGrantFor(runner('runner_2')),
-      ).toBeNull();
     });
 
     it('injects nothing that its spec does not name', () => {
@@ -1772,14 +1741,12 @@ describe('Run', () => {
     const ordered = (
       ordering: ReturnType<typeof orderedFor.holdingTurn>,
       spec: Partial<RunSpecParts> = {},
-      extra: { apiGrant?: RunApiGrant | null } = {},
     ) =>
       Run.enqueue({
         id: RunId.of('run_1'),
         workspaceId: WorkspaceId.of('ws_1'),
         harness: HarnessId.of('dev'),
         ...ordering,
-        ...extra,
         spec: RunSpec.of({
           command: { executable: 'sh', args: [] },
           briefing: 'do the thing',
@@ -1844,28 +1811,6 @@ describe('Run', () => {
           ],
         }),
       ).not.toThrow();
-    });
-
-    it('grants Spotlight’s API exactly when its spec uses it', () => {
-      const grant = RunApiGrant.of({
-        actingFor: 'user_1',
-        scopes: ['plan'],
-        lifetimeMs: 60_000,
-      });
-
-      expect(() =>
-        ordered(orderedFor.conversing(), { spotlightApi: true }),
-      ).toThrow(InvalidRunOrderError);
-      expect(() =>
-        ordered(orderedFor.conversing(), {}, { apiGrant: grant }),
-      ).toThrow(InvalidRunOrderError);
-      expect(
-        ordered(
-          orderedFor.conversing(),
-          { spotlightApi: true },
-          { apiGrant: grant },
-        ).apiGrant,
-      ).toBe(grant);
     });
 
     it('records that it asked a person only when its policy records asks', () => {

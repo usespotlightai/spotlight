@@ -161,7 +161,7 @@ const problemsOfKind = (
 
 const registrationViolations = (
   file: SourceFile,
-  callee: 'subscribing' | 'projecting' | 'noticing',
+  callee: 'subscribing' | 'projecting' | 'noticing' | 'publishingWhere',
 ): Violation[] => {
   const context = contextOf(file.path);
 
@@ -263,7 +263,12 @@ const subscriberClasses = (file: SourceFile): Violation[] =>
       at: at(file, declaration),
     }));
 
-const REGISTRATIONS = new Set(['subscribing', 'projecting', 'noticing']);
+const REGISTRATIONS = new Set([
+  'subscribing',
+  'projecting',
+  'noticing',
+  'publishingWhere',
+]);
 
 const memberRegistrations = (file: SourceFile): Violation[] =>
   descendants(file.tree, ts.isCallExpression)
@@ -296,6 +301,7 @@ export const eventSubscriptionsIn = (file: SourceFile): Violation[] => [
   ...registrationViolations(file, 'subscribing'),
   ...registrationViolations(file, 'projecting'),
   ...registrationViolations(file, 'noticing'),
+  ...registrationViolations(file, 'publishingWhere'),
   ...handBuiltSubscribers(file),
   ...subscriberClasses(file),
   ...memberRegistrations(file),

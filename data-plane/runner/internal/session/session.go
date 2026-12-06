@@ -520,7 +520,7 @@ func (s *Sandbox) Execute(ctx context.Context, run protocol.Run, opts Options) (
 
 	opts.checkEgress(ctx, journal)
 
-	env := secrets.overlay(granted(protocol.WithoutShadowedHarnessKeys(run.Spec.Command.Env, os.Getenv), channel, state, telemetry.URL, usesAPI(run.Spec, opts.ControlPlane)))
+	env := secrets.overlay(granted(protocol.WithoutShadowedHarnessKeys(run.Spec.Command.Env, os.Getenv), channel, state, telemetry.URL))
 	maps.Copy(env, opts.ProxyEnv)
 	s.runVariables = runVariables(env, os.Getenv)
 
@@ -1469,19 +1469,6 @@ const StateVar = "SPOTLIGHT_STATE_DIR"
 
 const TelemetryVar = "SPOTLIGHT_TELEMETRY_URL"
 
-const (
-	APIURLVar   = "SPOTLIGHT_URL"
-	APITokenVar = "SPOTLIGHT_API_TOKEN"
-)
-
-func usesAPI(spec protocol.Spec, controlPlane string) map[string]string {
-	if !spec.SpotlightAPI || controlPlane == "" {
-		return nil
-	}
-
-	return map[string]string{APIURLVar: controlPlane, APITokenVar: protocol.SpotlightAPIStandIn}
-}
-
 func runVariables(env map[string]string, inherited func(string) string) []string {
 	var names []string
 	for name, value := range env {
@@ -1494,7 +1481,7 @@ func runVariables(env map[string]string, inherited func(string) string) []string
 }
 
 func granted(
-	env map[string]string, channel *agentapi.Server, state, telemetry string, api map[string]string,
+	env map[string]string, channel *agentapi.Server, state, telemetry string,
 ) map[string]string {
 	places := map[string]string{StateVar: state, TelemetryVar: telemetry}
 
@@ -1503,7 +1490,6 @@ func granted(
 		granted[key] = os.Expand(value, func(name string) string { return places[name] })
 	}
 
-	maps.Copy(granted, api)
 	granted[protocol.AgentAPIURLVar] = channel.URL()
 	granted[protocol.AgentAPITokenVar] = channel.Token()
 	granted[StateVar] = state

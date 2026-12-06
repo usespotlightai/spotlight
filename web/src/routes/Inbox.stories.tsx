@@ -14,7 +14,6 @@ import {
 import { inboxStore } from '@/mocks/world/inbox-store';
 import { settingsWorld } from '@/mocks/world/settings';
 import { NO_FLEET } from '@/mocks/world/settings-runners';
-import { teamChats } from '@/mocks/world/team-chats';
 import {
   choice,
   type PageArgs,
@@ -60,8 +59,6 @@ const GITHUB_INSTALLED_PATH = `/github/installed?installation_id=58213907&state=
 
 const SETTING_UP = { arg: 'opened', eq: SETUP_ITEM_ID };
 
-type Configuration = 'not-started' | 'working' | 'done';
-
 type Standing = 'seeded' | 'assignee' | 'team' | 'following';
 
 type InboxArgs = {
@@ -69,8 +66,7 @@ type InboxArgs = {
   readonly groupedTask: boolean;
   readonly gitHubInstalled: boolean;
   readonly hostConnected: boolean;
-  readonly configuration: Configuration;
-  readonly admin: boolean;
+  readonly terraformApplied: boolean;
   readonly editingMemory: boolean;
   readonly approvingMemory: boolean;
   readonly restoringMemory: boolean;
@@ -92,8 +88,7 @@ const meta = {
       groupedTask: false,
       gitHubInstalled: true,
       hostConnected: true,
-      configuration: 'done',
-      admin: true,
+      terraformApplied: true,
       editingMemory: false,
       approvingMemory: false,
       restoringMemory: false,
@@ -126,15 +121,7 @@ const meta = {
       ),
       gitHubInstalled: { ...toggle('GitHub App installed'), if: SETTING_UP },
       hostConnected: { ...toggle('Host connected'), if: SETTING_UP },
-      configuration: {
-        ...choice<Configuration>('Configuration as code', {
-          'not-started': 'Not started',
-          working: 'Setup chat working',
-          done: 'Pull request opened',
-        }),
-        if: SETTING_UP,
-      },
-      admin: { ...toggle('Workspace owner or admin'), if: SETTING_UP },
+      terraformApplied: { ...toggle('Terraform applied'), if: SETTING_UP },
       editingMemory: toggle('Edit the first memory'),
       approvingMemory: toggle('Approve the open memory'),
       restoringMemory: toggle('Restore the rejected memory'),
@@ -151,8 +138,7 @@ const meta = {
       groupedTask,
       gitHubInstalled,
       hostConnected,
-      configuration,
-      admin,
+      terraformApplied,
       standing,
     }) => {
       if (groupedTask) {
@@ -171,18 +157,8 @@ const meta = {
 
       const settings = settingsWorld();
       settings.gitHubConnected = gitHubInstalled;
-      settings.viewerIsAdmin = admin;
+      settings.terraformApplied = terraformApplied;
       if (!hostConnected) settings.fleet = structuredClone(NO_FLEET);
-
-      const chats = teamChats()[PLATFORM_ID] ?? [];
-      if (configuration === 'not-started') {
-        teamChats()[PLATFORM_ID] = chats.filter(({ chat }) => !chat.setup);
-      }
-      if (configuration === 'working') {
-        for (const { chat } of chats) {
-          if (chat.setup) chat.setup.pullRequest = null;
-        }
-      }
     },
     script: ({
       opened,
@@ -239,4 +215,12 @@ export const ProposedTasks: StoryObj<typeof meta> = {
 
 export const ProposedTasksOnTheTask: StoryObj<typeof meta> = {
   args: { opened: 'task_retry_after:0' },
+};
+
+export const SettingUp: StoryObj<typeof meta> = {
+  args: { opened: SETUP_ITEM_ID, terraformApplied: false },
+};
+
+export const SetUpAsCode: StoryObj<typeof meta> = {
+  args: { opened: SETUP_ITEM_ID, terraformApplied: true },
 };

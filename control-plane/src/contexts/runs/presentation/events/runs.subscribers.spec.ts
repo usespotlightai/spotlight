@@ -1,4 +1,3 @@
-import type { RunTokensPort } from '@identity/application/ports/run-tokens.port';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import { RunCredentials } from '@runs/application/services/run-credentials.service';
 import type { RunnerLeases } from '@runs/application/services/runner-leases.service';
@@ -92,10 +91,7 @@ describe('runsSubscribers', () => {
     const endedFor = vi.fn(async () => {});
     const ending = runsSubscribers(
       partial<Parameters<typeof runsSubscribers>[0]>({
-        credentials: new RunCredentials(
-          partial<RunGrantsPort>({ endedFor }),
-          partial<RunTokensPort>({}),
-        ),
+        credentials: new RunCredentials(partial<RunGrantsPort>({ endedFor })),
       }),
     ).find((each) => each.name === 'runs.end-secret-grants-of-ended-run');
 
@@ -128,10 +124,7 @@ describe('runsSubscribers', () => {
     const leaseLost = vi.fn(async () => {});
     const losing = runsSubscribers(
       partial<Parameters<typeof runsSubscribers>[0]>({
-        credentials: new RunCredentials(
-          partial<RunGrantsPort>({ leaseLost }),
-          partial<RunTokensPort>({}),
-        ),
+        credentials: new RunCredentials(partial<RunGrantsPort>({ leaseLost })),
       }),
     ).find((each) => each.name === 'runs.lose-secret-lease-of-ended-attempt');
     const run = RunId.of('run_1');
@@ -165,62 +158,6 @@ describe('runsSubscribers', () => {
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 1 }],
       [{ workspaceId: 'ws_1', runId: 'run_1', attempt: 2 }],
     ]);
-  });
-
-  it('revokes every token issued for a run once it ends, and an attempt’s once its lease expires or the run is suspended', async () => {
-    const revokeFor = vi.fn(async () => {});
-    const subscribers = runsSubscribers(
-      partial<Parameters<typeof runsSubscribers>[0]>({
-        credentials: new RunCredentials(
-          partial<RunGrantsPort>({}),
-          partial<RunTokensPort>({ revokeFor }),
-        ),
-      }),
-    );
-    const named = (name: string) =>
-      subscribers.find((each) => each.name === name);
-    const run = RunId.of('run_1');
-    const workspace = WorkspaceId.of('ws_1');
-
-    await named('runs.revoke-tokens-of-ended-run')?.handle(
-      new RunCancelled(
-        run,
-        workspace,
-        orderedFor.spec().requester,
-        RunAttempt.of(run, 2),
-        false,
-        false,
-        new Date('2026-09-27T09:00:00.000Z'),
-      ),
-      anOutboxRecord(),
-    );
-    await named('runs.revoke-tokens-of-ended-attempt')?.handle(
-      new RunSuspended(
-        run,
-        workspace,
-        orderedFor.holdingTurn('task_1', 0).requester,
-        RunnerId.of('runner_1'),
-        new Date('2026-09-27T09:05:00.000Z'),
-        RunAttempt.of(run, 3),
-      ),
-      anOutboxRecord(),
-    );
-
-    expect(named('runs.revoke-tokens-of-ended-run')?.kinds).toEqual([
-      'run.ended',
-      'run.exhausted',
-      'run.cancelled',
-    ]);
-    expect(named('runs.revoke-tokens-of-ended-attempt')?.kinds).toEqual([
-      'run.lease-expired',
-      'run.suspended',
-    ]);
-    expect(revokeFor.mock.calls).toEqual([
-      [WorkspaceId.of('ws_1'), RunId.of('run_1'), null],
-      [WorkspaceId.of('ws_1'), RunId.of('run_1'), 3],
-    ]);
-    expect(named('runs.revoke-tokens-of-ended-run')?.callsOut).toBe(true);
-    expect(named('runs.revoke-tokens-of-ended-attempt')?.callsOut).toBe(true);
   });
 
   it('tells Runners of the runner whose lease expired, the runner that suspended a run, and the runner a run no longer waits for', async () => {

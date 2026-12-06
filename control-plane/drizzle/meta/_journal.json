@@ -904,6 +904,34 @@
       "when": 1796557384557,
       "tag": "20261206114304_drop_hand_fixed_pattern_route",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796575189015,
+      "tag": "20261206163949_delete_run_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1796575195840,
+      "tag": "20261206163955_drop_setup_chat_and_run_api_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1796576423235,
+      "tag": "20261206170023_configuration_change_as_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1796576431634,
+      "tag": "20261206170031_mark_configuration_changed_as_code",
+      "breakpoints": true
     }
   ]
 }

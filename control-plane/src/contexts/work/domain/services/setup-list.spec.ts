@@ -8,11 +8,9 @@ import {
   type TaskNoteKind,
 } from '@work/domain/entities/task-note.entity';
 import {
-  configuredBy,
   openSetupList,
   SETUP_STEPS,
   type SetupState,
-  setupChatOf,
   setupDoneNote,
   TAKEN,
 } from '@work/domain/services/setup-list';
@@ -165,45 +163,5 @@ describe('an open setup list', () => {
     expect(
       openSetupList([note('asked'), note('answered'), note('asked', 'setup')]),
     ).toBeNull();
-  });
-});
-
-describe('starting and finishing setup', () => {
-  it('is configured once its setup chat opened a pull request', () => {
-    expect(
-      configuredBy({ pullRequest: 'https://x/1', startedAt: new Date(0) }),
-    ).toBe(true);
-    expect(configuredBy({ pullRequest: null, startedAt: new Date(0) })).toBe(
-      false,
-    );
-    expect(configuredBy(null)).toBe(false);
-  });
-});
-
-describe("the team's setup chat", () => {
-  const chat = (id: string, day: number, pullRequest: string | null) => ({
-    id,
-    pullRequest,
-    startedAt: new Date(`2026-10-0${day}T09:00:00.000Z`),
-  });
-
-  it('is the newest chat that opened its pull request', () => {
-    expect(
-      setupChatOf([
-        chat('newest', 3, null),
-        chat('opened', 2, 'https://github.com/acme/infra/pull/2'),
-        chat('opened-first', 1, 'https://github.com/acme/infra/pull/1'),
-      ])?.id,
-    ).toBe('opened');
-  });
-
-  it('is the newest chat while none opened a pull request', () => {
-    expect(
-      setupChatOf([chat('older', 1, null), chat('newer', 2, null)])?.id,
-    ).toBe('newer');
-  });
-
-  it('is none for a team that started no setup chat', () => {
-    expect(setupChatOf([])).toBeNull();
   });
 });

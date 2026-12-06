@@ -1,4 +1,3 @@
-import type { RunnerReadinessPort } from '@runners/application/ports/runner-readiness.port';
 import type {
   HarnessCatalogueEntry,
   HarnessLaunchPort,
@@ -10,9 +9,7 @@ import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { StartChatCommand } from '@work/application/commands/chat.commands';
 import { StartChatHandler } from '@work/application/commands/handlers/start-chat.handler';
-import type { AccessibleRepositoriesPort } from '@work/application/ports/accessible-repositories.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
-import type { CiSetups } from '@work/application/services/ci-setups.service';
 import type { FilesLoader } from '@work/application/services/files-loader.service';
 import type { TracesLoader } from '@work/application/services/traces-loader.service';
 import type {
@@ -21,42 +18,24 @@ import type {
 } from '@work/application/services/work-access.service';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
-import { CiSetup } from '@work/domain/value-objects/ci-setup.vo';
 import { describe, expect, it, vi } from 'vitest';
 
 const NOW = new Date('2026-10-11T09:00:00.000Z');
 
-const starting = ({
-  accessible = ['acme/infra'],
-  hosted = true,
-  admin = true,
-}: {
-  accessible?: readonly string[];
-  hosted?: boolean;
-  admin?: boolean;
-} = {}) => {
+const starting = ({ member = true }: { member?: boolean } = {}) => {
   const added: Chat[] = [];
-  const setUp = vi.fn(async () =>
-    CiSetup.of({
-      defaultBranch: 'main',
-      defaultBranchProtected: true,
-      pullRequestsTrustId: 'trust_plan',
-      defaultBranchTrustId: 'trust_apply',
-      variables: 'written',
-      workflows: 'permitted',
-    }),
-  );
   const handler = new StartChatHandler(
     partial<WorkAccess>({
       seenTeam: vi.fn(async () =>
-        partial<SeenTeam>({
-          teamId: TeamId.of('team_1'),
-          workspaceId: WorkspaceId.of('ws_1'),
-          slug: 'acme',
-          teamKey: 'core',
-        }),
+        member
+          ? partial<SeenTeam>({
+              teamId: TeamId.of('team_1'),
+              workspaceId: WorkspaceId.of('ws_1'),
+              slug: 'acme',
+              teamKey: 'core',
+            })
+          : null,
       ),
-      isAdminOf: vi.fn(async () => admin),
     }),
     partial<ChatRepository>({
       add: vi.fn(async (chat: Chat) => {
@@ -75,15 +54,6 @@ const starting = ({
     partial<HarnessLaunchPort>({
       catalogue: () => [partial<HarnessCatalogueEntry>({ id: 'claude-code' })],
     }),
-    {
-      isAccessible: vi.fn<AccessibleRepositoriesPort['isAccessible']>(
-        async (_, repository) => accessible.includes(repository.value),
-      ),
-    } satisfies AccessibleRepositoriesPort,
-    partial<RunnerReadinessPort>({
-      hasEgressCapableRunner: vi.fn(async () => hosted),
-    }),
-    partial<CiSetups>({ setUp }),
     { generate: () => 'chat_1' },
     partial<ClockPort>({ now: () => NOW }),
     partial<TransactionPort>({
@@ -91,110 +61,45 @@ const starting = ({
     }),
   );
 
-  return { handler, added, setUp };
+  return { handler, added };
 };
 
-const settingUp = (repository: string) =>
+const saying = (body: string) =>
   new StartChatCommand(
     'team_1',
     'user_1',
     'claude-code',
     null,
     null,
-    [],
-    'Set up our configuration.',
-    [],
-    [],
-    null,
-    { repository, folder: 'spotlight' },
+    ['acme/api'],
+    body,
   );
 
 describe('StartChatHandler', () => {
-  it('starts a setup chat in a repository that the GitHub App can access', async () => {
+  it('starts a chat in the repositories it names', async () => {
     const { handler, added } = starting();
 
-    await expect(handler.execute(settingUp('acme/infra'))).resolves.toBe(
+    await expect(handler.execute(saying('Plan the import.'))).resolves.toBe(
       'chat_1',
     );
-    expect(added[0]?.setup?.repository.value).toBe('acme/infra');
+    expect(added[0]?.repositories.map((each) => each.value)).toEqual([
+      'acme/api',
+    ]);
   });
 
-  it('sets up CI for the repository and keeps what it set up on the chat', async () => {
-    const { handler, added, setUp } = starting();
+  it('starts nothing on a team that is not the caller’s', async () => {
+    const { handler, added } = starting({ member: false });
 
-    await handler.execute(settingUp('acme/infra'));
-
-    expect(setUp).toHaveBeenCalledTimes(1);
-    expect(added[0]?.setup?.ci?.defaultBranchTrustId).toBe('trust_apply');
-  });
-
-  it('lets only an owner or admin set up configuration as code', async () => {
-    const { handler, added, setUp } = starting({ admin: false });
-
-    await expect(handler.execute(settingUp('acme/infra'))).rejects.toThrow(
-      'Only a workspace owner or admin can set up configuration as code.',
+    await expect(handler.execute(saying('Plan the import.'))).resolves.toBe(
+      null,
     );
-    expect(setUp).not.toHaveBeenCalled();
     expect(added).toEqual([]);
   });
 
-  it('rejects a setup chat in a repository that the GitHub App cannot access', async () => {
+  it('keeps nothing when the chat itself is refused', async () => {
     const { handler, added } = starting();
 
-    await expect(handler.execute(settingUp('acme/example'))).rejects.toThrow(
-      "The GitHub App can't access acme/example.",
-    );
+    await expect(handler.execute(saying('   '))).rejects.toBeDefined();
     expect(added).toEqual([]);
-  });
-
-  it('rejects a setup chat where no host or push pool with egress serves the workspace', async () => {
-    const { handler, added } = starting({ hosted: false });
-
-    await expect(handler.execute(settingUp('acme/infra'))).rejects.toThrow(
-      'A setup chat needs egress',
-    );
-    expect(added).toEqual([]);
-  });
-
-  it('sets up no CI when the chat itself is refused', async () => {
-    const { handler, added, setUp } = starting();
-
-    await expect(
-      handler.execute(
-        new StartChatCommand(
-          'team_1',
-          'user_1',
-          'claude-code',
-          null,
-          null,
-          [],
-          '   ',
-          [],
-          [],
-          null,
-          { repository: 'acme/infra', folder: 'spotlight' },
-        ),
-      ),
-    ).rejects.toBeDefined();
-    expect(setUp).not.toHaveBeenCalled();
-    expect(added).toHaveLength(0);
-  });
-
-  it('sets up no CI for a chat that is not a setup chat', async () => {
-    const { handler, setUp } = starting({ admin: false });
-
-    await handler.execute(
-      new StartChatCommand(
-        'team_1',
-        'user_1',
-        'claude-code',
-        null,
-        null,
-        [],
-        'Hello.',
-      ),
-    );
-
-    expect(setUp).not.toHaveBeenCalled();
   });
 });

@@ -20,12 +20,6 @@ interface ChatTargetStationView {
   readonly stationName: string;
 }
 
-interface ChatSetupView {
-  readonly repository: string;
-  readonly folder: string;
-  readonly pullRequest: string | null;
-}
-
 export interface ChatSummary {
   readonly id: string;
   readonly title: string;
@@ -34,7 +28,6 @@ export interface ChatSummary {
   readonly effort: string | null;
   readonly repositories: readonly string[];
   readonly targetStation: ChatTargetStationView | null;
-  readonly setup: ChatSetupView | null;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly progress: Progress | null;
@@ -91,22 +84,6 @@ export interface ChatView extends ChatSummary {
   readonly messages: readonly ChatMessageView[];
 }
 
-interface SetupCiView {
-  readonly defaultBranch: string;
-  readonly defaultBranchProtected: boolean;
-  readonly variables: 'written' | 'not-permitted';
-}
-
-export interface SetupChatView {
-  readonly id: string;
-  readonly repository: string;
-  readonly pullRequest: string | null;
-  readonly ci: SetupCiView | null;
-  readonly startedById: string;
-  readonly startedBy: string;
-  readonly startedAt: Date;
-}
-
 export interface ChatOwnership {
   readonly startedBy: UserId;
   readonly teamId: TeamId;
@@ -124,6 +101,4 @@ export interface ChatReaderPort {
   ): Promise<Page<ChatSummary>>;
 
   read(teamId: TeamId, chatId: ChatId): Promise<ChatView | null>;
-
-  setupChatsOf(teamId: TeamId): Promise<readonly SetupChatView[]>;
 }

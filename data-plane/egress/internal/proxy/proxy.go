@@ -27,7 +27,7 @@ type Allowed interface {
 type Injector interface {
 	InjectsFor(host string) bool
 	Inject(host string, r *http.Request)
-	InjectPlain(host, port string, r *http.Request)
+	Strip(host string, r *http.Request)
 	Redact(host string, response *http.Response)
 }
 
@@ -219,7 +219,7 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 			out.Out.Host = out.In.URL.Host
 			out.Out.Header.Del("Proxy-Authorization")
 			out.Out.Header.Del("Proxy-Connection")
-			p.injector.InjectPlain(host, portOf(out.In.URL), out.Out)
+			p.injector.Strip(host, out.Out)
 		},
 		ModifyResponse: func(response *http.Response) error {
 			p.injector.Redact(host, response)
@@ -229,13 +229,6 @@ func (p *Proxy) forward(w http.ResponseWriter, r *http.Request) {
 		FlushInterval: -1,
 		ErrorHandler:  p.failed,
 	}).ServeHTTP(w, r)
-}
-
-func portOf(target *url.URL) string {
-	if port := target.Port(); port != "" {
-		return port
-	}
-	return "80"
 }
 
 func (p *Proxy) failed(w http.ResponseWriter, r *http.Request, err error) {
