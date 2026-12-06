@@ -1,5 +1,6 @@
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { searchHypothesisOf } from '@maintenance/domain/services/search-hypothesis';
+import { MAX_HYPOTHESIS_LENGTH } from '@shared-kernel/domain/value-objects/hypothesis-length';
 import { describe, expect, it } from 'vitest';
 
 const AT = new Date('2026-12-02T12:00:00.000Z');
@@ -47,7 +48,7 @@ describe('what a station search for a link is asked (R9)', () => {
       hypothesis,
     );
 
-    expect(hypothesis.length).toBeLessThanOrEqual(4_000);
+    expect(hypothesis.length).toBeLessThanOrEqual(MAX_HYPOTHESIS_LENGTH);
     expect(hypothesis).toContain(many[0].summary);
     expect(left).not.toBeNull();
     expect(

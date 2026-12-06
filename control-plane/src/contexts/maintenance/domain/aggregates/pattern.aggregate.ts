@@ -1067,6 +1067,15 @@ export class Pattern extends EventRecorder {
     return this.s.searchedWith ?? this.s.id;
   }
 
+  // It asked for a station search that has not changed the config yet, which the others of its link may join.
+  get leadsSearch(): boolean {
+    return (
+      this.s.type === 'station' &&
+      this.awaitsConfigChange &&
+      this.searchedWith === null
+    );
+  }
+
   // Whether a person unlinked the two, so that Spotlight never links them again.
   separatedBy(other: Pattern): boolean {
     return (
@@ -1620,12 +1629,12 @@ export class Pattern extends EventRecorder {
     if (
       asker.id.equals(this.s.id) ||
       !asker.lineId.equals(this.s.lineId) ||
-      asker.type !== 'station' ||
+      !asker.leadsSearch ||
       !asker.searchedStation.equals(this.searchedStation) ||
       (this.filesTo !== 'task' && this.filesTo !== 'search')
     ) {
       throw new InvalidPatternError(
-        'goes to the station search of another pattern of its line only at its own station, when that one is about the station config and this one goes to a task or a search',
+        'goes to the station search of another pattern of its line only at its own station, when that one is about the station config and asked for a search that has not changed the config yet, and this one goes to a task or a search',
       );
     }
 

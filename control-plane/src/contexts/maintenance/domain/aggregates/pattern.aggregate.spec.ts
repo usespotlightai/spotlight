@@ -12,6 +12,7 @@ import {
   SEARCH_RESTARTED_AFTER_MS,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFiledPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { CHANGE_VERDICT_WINDOW_MS } from '@maintenance/domain/services/config-change-verdict';
 import { CorrectionId } from '@maintenance/domain/value-objects/correction-id.vo';
@@ -3597,5 +3598,76 @@ describe('linking a pattern to another of the same cause (R7-7)', () => {
     expect(separated.state).toBe('filed');
     expect(separated.separatedBy(lead())).toBe(true);
     expect(lead().separatedBy(separated)).toBe(true);
+  });
+});
+
+describe('a pattern that goes to the station search of its link (R9)', () => {
+  const TASKS = ['task_a', 'task_b', 'task_c', 'task_d'];
+  const loop = (station?: string) =>
+    aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+      station,
+      promptAsks: 'Run the docs lint again until it passes.',
+    });
+  const call = () =>
+    aToolCallPattern({
+      id: 'pattern_call',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+    });
+  const searching = () => loop().claimedForSearch(NOW).filedToSearch(NOW, NOW);
+
+  it('leads its search while it asked for it itself and the change has not merged', () => {
+    expect(loop().leadsSearch).toBe(false);
+    expect(searching().leadsSearch).toBe(true);
+    expect(call().searchJoined(searching(), NOW).leadsSearch).toBe(false);
+  });
+
+  it('joins only a search that another pattern of its station leads', () => {
+    expect(() => call().searchJoined(loop(), NOW)).toThrow(InvalidPatternError);
+    expect(() =>
+      call().searchJoined(
+        loop('station_terms').claimedForSearch(NOW).filedToSearch(NOW, NOW),
+        NOW,
+      ),
+    ).toThrow(InvalidPatternError);
+    expect(() =>
+      call().searchJoined(call().searchJoined(searching(), NOW), NOW),
+    ).toThrow(InvalidPatternError);
+    expect(() => searching().searchJoined(searching(), NOW)).toThrow(
+      InvalidPatternError,
+    );
+  });
+
+  it('follows the ask of the pattern that asked, and keeps how the search ended only while it follows one', () => {
+    const joined = call().searchJoined(searching(), NOW);
+    const ended = joined.searchEnded('No candidate beat the config.', NOW);
+
+    expect(joined.searchAsk.equals(PatternId.of('pattern_loop'))).toBe(true);
+    expect(joined.route).toEqual({ kind: 'search' });
+    expect(ended.searchEnd?.reason).toBe('No candidate beat the config.');
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(ended), searchedWith: ended.id }),
+    ).toThrow(InconsistentStateError);
+    expect(() =>
+      Pattern.rehydrate({ ...fieldsOf(ended), searchedWith: null }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  it('drops the search it followed once it is filed to a task', () => {
+    const filed = call()
+      .searchJoined(searching(), NOW)
+      .searchEnded('No candidate beat the config.', NOW)
+      .filed({ kind: 'task', taskId: TaskId.of('task_fix') }, NOW);
+
+    expect(filed.searchedWith).toBeNull();
+    expect(filed.searchAsk.equals(filed.id)).toBe(true);
+    expect(filed.searchFix).toBeNull();
   });
 });

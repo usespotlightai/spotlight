@@ -7,6 +7,7 @@ import {
 import { configCauseTextOf } from '@maintenance/domain/value-objects/config-cause';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { MAX_HYPOTHESIS_LENGTH } from '@shared-kernel/domain/value-objects/hypothesis-length';
 
 const thresholdOf = (finding: UsageFinding): string =>
   `${Number(finding.measure.threshold.toFixed(6))} ${finding.measure.unit}`;
@@ -65,9 +66,6 @@ const appliedFromOf = (source: ConfigSource | null): string =>
     ? `The station config is applied from Terraform: \`${source.path}\` in the \`${source.repository}\` repository. A config change reaches the runs only when a person applies it there.`
     : 'The station config is applied from the Terraform of the team, and the line does not say where it is. A config change reaches the runs only when a person applies it there.';
 
-// The longest hypothesis a station search takes.
-const MAX_HYPOTHESIS = 4_000;
-
 const linkedHeadOf = (each: Pattern): string =>
   `- ${each.summary} (linked: ${each.link?.reason ?? 'the same cause'})`;
 
@@ -98,7 +96,7 @@ const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
     ...linked.flatMap((each) => [linkedHeadOf(each), ...linkedFactsOf(each)]),
   ].join('\n');
 
-  if (full.length <= MAX_HYPOTHESIS) {
+  if (full.length <= MAX_HYPOTHESIS_LENGTH) {
     return full;
   }
 
@@ -111,7 +109,7 @@ const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
       ...(rest > 0 ? [leftOut(rest)] : []),
     ].join('\n');
 
-    if (short.length <= MAX_HYPOTHESIS) {
+    if (short.length <= MAX_HYPOTHESIS_LENGTH) {
       return short;
     }
   }

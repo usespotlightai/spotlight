@@ -44,10 +44,9 @@ import {
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import {
   filingKindOf,
+  filingLeadOf,
   followersFiledWith,
   joinedLeadFiling,
-  leadOf,
-  leadsSearch,
   leadTaskOf,
   searchAskerOf,
 } from '@maintenance/domain/services/pattern-links';
@@ -127,7 +126,7 @@ export class PatternFiling {
 
     ensureFilesTask(filingKindOf(found, onLine));
 
-    const pattern = leadOf(found, onLine);
+    const pattern = filingLeadOf(found, onLine);
     const addressed = await addressedOf(this.work, pattern);
     const { title, description } = await this.briefOf(
       pattern,
@@ -229,7 +228,7 @@ export class PatternFiling {
   ): Promise<Filing> {
     const asker = searchAskerOf(pattern, onLine);
 
-    if (asker !== pattern && leadsSearch(asker)) {
+    if (asker !== pattern && asker.leadsSearch) {
       const joined = joinedLeadFiling(pattern, asker, now);
 
       if (joined === pattern) {
@@ -464,10 +463,10 @@ export class PatternFiling {
     edit: TaskEdit,
     now: Date,
   ): Promise<Pattern> {
-    const lead = leadOf(pattern, onLine);
+    const lead = filingLeadOf(pattern, onLine);
     const leadTask = leadTaskOf(lead);
 
-    if (lead === pattern || lead.filesTo !== 'task') {
+    if (lead === pattern) {
       return this.filedToTask(pattern, line, onLine, by, edit);
     }
 

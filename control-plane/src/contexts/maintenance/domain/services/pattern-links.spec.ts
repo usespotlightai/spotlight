@@ -3,6 +3,7 @@ import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.f
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
   filingKindOf,
+  filingLeadOf,
   followersFiledWith,
   followersOf,
   joinedLeadFiling,
@@ -307,6 +308,8 @@ describe('linking patterns that go to a station search (R9)', () => {
 
     expect(filingKindOf(call, line)).toBe('search');
     expect(searchAskerOf(call, line)).toBe(loop);
+    // A task for it is never filed under a lead that goes to a search.
+    expect(filingLeadOf(call, line)).toBe(call);
     expect(linkRouteOf(call, line)).toBe(
       'One station search, since one cause is in the station config',
     );
@@ -321,6 +324,7 @@ describe('linking patterns that go to a station search (R9)', () => {
     const line = [lead, follower];
 
     expect(filingKindOf(follower, line)).toBe('task');
+    expect(filingLeadOf(follower, line)).toBe(lead);
     expect(linkRouteOf(follower, line)).toBe(
       'One task, since each cause is in the code',
     );

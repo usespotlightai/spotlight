@@ -119,19 +119,13 @@ export const overlapOf = (a: Pattern, b: Pattern): string | null => {
 const linkable = (pattern: Pattern): boolean =>
   pattern.filesTo === 'task' || pattern.filesTo === 'search';
 
-// It asked for a station search that has not changed the config yet, which the others of its link may join.
-export const leadsSearch = (pattern: Pattern): boolean =>
-  pattern.type === 'station' &&
-  pattern.awaitsConfigChange &&
-  pattern.searchedWith === null;
-
 // A pattern that may join a link: one that still waits to be filed, or one filed to a task or a station search that another may join.
 const joinable = (pattern: Pattern): boolean =>
   linkable(pattern) &&
   (pattern.state === 'watching' ||
     pattern.state === 'surfaced' ||
     (pattern.state === 'filed' && pattern.fixedIn !== null) ||
-    leadsSearch(pattern));
+    pattern.leadsSearch);
 
 // A link of a pattern that waits is worked out again from its evidence; a filed pattern keeps the link it was filed with.
 const open = (pattern: Pattern): boolean =>
@@ -271,7 +265,7 @@ export const joinedLeadFiling = (
     return pattern.filed({ kind: 'task', taskId }, now);
   }
 
-  return leadsSearch(lead) ? pattern.searchJoined(lead, now) : pattern;
+  return lead.leadsSearch ? pattern.searchJoined(lead, now) : pattern;
 };
 
 // Where filing the pattern sends it: where its link goes, which is where its lead goes while the lead takes it. A pattern the lead cannot take, as one retyped since the line was last linked, or one whose lead moved on, goes on its own.
@@ -287,6 +281,16 @@ export const filingKindOf = (
     takes(lead, pattern)
     ? lead.filesTo
     : pattern.filesTo;
+};
+
+// The pattern a task for this one is filed under: its lead, when its link goes to a task, else itself.
+export const filingLeadOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): Pattern => {
+  const lead = leadOf(pattern, patterns);
+
+  return lead.filesTo === 'task' ? lead : pattern;
 };
 
 // The pattern a station search for this one is asked for: its lead, when its link goes to that search, else itself.
