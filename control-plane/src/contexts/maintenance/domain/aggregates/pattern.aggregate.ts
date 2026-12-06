@@ -28,7 +28,6 @@ import {
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
 import {
-  CONFIG_FIX_TAKES_EFFECT_WITHIN_MS,
   configFixOutcomeOf,
   type StationConfigRead,
 } from '@maintenance/domain/services/config-fix';
@@ -50,7 +49,6 @@ import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo'
 import type {
   PatternFilingKind,
   PatternRoute,
-  PatternRouteKind,
 } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import {
@@ -295,7 +293,6 @@ interface WaitingForTheTeam {
 }
 
 type TaskRoute = Extract<PatternRoute, { kind: 'task' }>;
-type ConfigRoute = Extract<PatternRoute, { kind: 'config' }>;
 type SearchRoute = Extract<PatternRoute, { kind: 'search' }>;
 
 interface Fixed {
@@ -312,13 +309,13 @@ type FixingRoute =
       fixProofs: readonly PatternFixProof[];
     }
   | {
-      route: ConfigRoute | SearchRoute;
+      route: SearchRoute;
       fixingSince: Date;
       configFix: CheckedConfigFix | null;
     }
   | { route: SearchRoute; fixingSince: null; configFix: null }
   | {
-      route: Exclude<PatternRoute, TaskRoute | ConfigRoute | SearchRoute>;
+      route: Exclude<PatternRoute, TaskRoute | SearchRoute>;
       fixingSince: Date;
       configFix: null;
     };
@@ -421,7 +418,7 @@ const settlesByReview = (detector: UsageDetector): boolean =>
 const ROUTES_OF_ONE_TYPE = [
   'team',
   'memory-change',
-] as const satisfies readonly PatternRouteKind[];
+] as const satisfies readonly PatternFilingKind[];
 
 const changesItsMemory = (
   route: PatternRoute,
@@ -432,17 +429,10 @@ const changesItsMemory = (
     route.memoryId === evidence.finding.subject &&
     nonEmpty(route.upkeepId.trim()));
 
-// A person fixes a pattern in the station config by hand when it is about a station config, or about code the agents of a station write.
-const FIXED_IN_CONFIG: ReadonlySet<PatternFilingKind> = new Set([
-  'task',
-  'search',
-]);
-
 const routeFits = (route: PatternRoute, filesTo: PatternFilingKind): boolean =>
   ROUTES_OF_ONE_TYPE.every(
     (kind) => (route.kind === kind) === (filesTo === kind),
-  ) &&
-  (route.kind !== 'config' || FIXED_IN_CONFIG.has(filesTo));
+  );
 
 // Filed to a station search whose config change has not merged: nothing has changed the station yet, so it is fixing since no time.
 const awaitsChangeIn = (stage: PatternStage): boolean =>
@@ -723,9 +713,7 @@ export class Pattern extends EventRecorder {
       fix.unappliedAt !== null &&
       fix.unappliedAt.getTime() < fix.mergedAt.getTime()
     ) {
-      throw inconsistent(
-        'checks a config fix while it is not fixing by a task or by hand, or keeps an unapplied one while it does not wait for the team',
-      );
+      throw inconsistent('marks a config fix unapplied before it merged');
     }
 
     if (
@@ -778,7 +766,7 @@ export class Pattern extends EventRecorder {
       !routeFits(route, routeKindOf(fields.type, fields.evidence))
     ) {
       throw inconsistent(
-        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team, or was fixed by hand in a station config it is not about',
+        'went somewhere other than its type and evidence file it to: a task, a search, a memory, a memory change or the team',
       );
     }
 
@@ -1035,70 +1023,8 @@ export class Pattern extends EventRecorder {
       : evidence.finding.to;
   }
 
-  // The first sign of the pattern in the evidence that makes it surface now: the corrections of its window, or its finding.
-  firstSeenAt(now: Date): Date {
-    const { evidence } = this.s;
-
-    if (evidence.source === 'usage') {
-      return evidence.finding.from;
-    }
-
-    const recent = evidence.members.filter(
-      (each) => now.getTime() - each.at.getTime() <= READY_WITHIN_MS,
-    );
-
-    return new Date(
-      Math.min(
-        ...(recent.length > 0 ? recent : evidence.members).map((each) =>
-          each.at.getTime(),
-        ),
-      ),
-    );
-  }
-
-  // A hand fix dated when the person marked it, whose config Spotlight still checks before the check can fail it: the runs may date the change earlier.
-  redatesHandFix(now: Date): boolean {
-    const { stage } = this.s;
-
-    return (
-      stage.kind === 'fixing' &&
-      stage.route.kind === 'config' &&
-      stage.fixingSince !== null &&
-      stage.configFix?.mergedAt.getTime() === stage.fixingSince.getTime() &&
-      now.getTime() <
-        stage.fixingSince.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS
-    );
-  }
-
-  // The runs date a hand fix earlier than when the person marked it: the check then compares from that change.
-  handFixRedated(appliedAt: Date | null, now: Date): Pattern {
-    const { stage } = this.s;
-
-    if (
-      !this.redatesHandFix(now) ||
-      stage.kind !== 'fixing' ||
-      stage.configFix === null ||
-      appliedAt === null ||
-      appliedAt.getTime() >= stage.configFix.mergedAt.getTime()
-    ) {
-      return this;
-    }
-
-    return this.with({
-      stage: {
-        ...stage,
-        configFix: { ...stage.configFix, mergedAt: appliedAt },
-      },
-    });
-  }
-
   get filesTo(): PatternFilingKind {
     return routeKindOf(this.s.type, this.s.evidence);
-  }
-
-  // A person can say they fixed it by changing the station config by hand.
-  get fixesInConfig(): boolean {
-    return FIXED_IN_CONFIG.has(this.filesTo);
   }
 
   get fixedIn(): TaskId | null {
@@ -1610,64 +1536,19 @@ export class Pattern extends EventRecorder {
                 fixingSince: null,
                 configFix: null,
               }
-            : route.kind === 'config'
-              ? {
-                  kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
-                  surfacedAt,
-                  route,
-                  fixingSince: now,
-                  configFix: null,
-                }
-              : {
-                  kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
-                  surfacedAt,
-                  route,
-                  fixingSince: now,
-                  configFix: null,
-                },
+            : {
+                kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
+                surfacedAt,
+                route,
+                fixingSince: now,
+                configFix: null,
+              },
       history,
       searchFix: route.kind === 'search' ? null : this.s.searchFix,
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;
-  }
-
-  // A person changed the station config by hand to fix it, as a search that ended without a change advises. It is watched as a merged fix is: Spotlight checks that the runs of its station took the config applied at appliedAt, then settles it. Null when Spotlight cannot tell when the config changed, so it does not check it.
-  fixedInConfig(by: UserId, appliedAt: Date | null, now: Date): Pattern {
-    const waiting = this.fileable(now);
-
-    if (!this.fixesInConfig) {
-      throw new InvalidPatternError(
-        `is fixed in the station config only when it is about a station config or the code of its agents, and this one is about ${this.s.type}`,
-      );
-    }
-
-    const { history } = this.s;
-    const route: ConfigRoute = { kind: 'config', by };
-    const fixed = this.with({
-      stage: {
-        kind: PATTERN_LIFECYCLE.next('fileToFix', waiting.kind),
-        surfacedAt: waiting.surfacedAt,
-        route,
-        fixingSince: now,
-        configFix: appliedAt
-          ? {
-              mergedAt: appliedAt,
-              files: null,
-              unappliedAt: null,
-              unappliedParts: null,
-            }
-          : null,
-      },
-      history: {
-        ...history,
-        filed: history.filed + 1,
-        merged: history.merged + 1,
-      },
-    });
-    fixed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
-    return fixed;
   }
 
   // The station search it went to ended without a config change, so nothing fixes it: it waits for the team again, which can change the config by hand or dismiss it.

@@ -1,8 +1,5 @@
 import { DIGEST_PART_SHAPES } from '@maintenance/domain/value-objects/digest-shape';
-import type {
-  PatternFilingKind,
-  PatternRouteKind,
-} from '@maintenance/domain/value-objects/pattern-route';
+import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -78,7 +75,7 @@ type MemoryDetector = (typeof MEMORY_DETECTORS)[number];
 
 interface MemoryDetectorRule extends UsageDetectorRule {
   readonly type: 'memory';
-  readonly files: Extract<PatternRouteKind, 'memory' | 'memory-change'>;
+  readonly files: Extract<PatternFilingKind, 'memory' | 'memory-change'>;
 }
 
 interface UsageRunsDetectorRule extends UsageDetectorRule {

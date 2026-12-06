@@ -22,10 +22,7 @@ import type {
   LessonSource,
   LessonVerdict,
 } from '@maintenance/domain/value-objects/lesson-evidence';
-import type {
-  PatternFilingKind,
-  PatternRouteKind,
-} from '@maintenance/domain/value-objects/pattern-route';
+import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { PatternType } from '@maintenance/domain/value-objects/pattern-type';
 import type { ConfigFixPartKind } from '@maintenance/domain/value-objects/run-config';
 import type { UsageDetector } from '@maintenance/domain/value-objects/usage-detector';
@@ -38,11 +35,10 @@ export interface RateChangeDto {
 }
 
 export interface PatternRouteDto {
-  readonly kind: PatternRouteKind;
+  readonly kind: PatternFilingKind;
   readonly taskId: string | null;
   readonly memoryId: string | null;
   readonly upkeepId: string | null;
-  readonly by: string | null;
 }
 
 export interface HistoryCheckDto {
@@ -175,7 +171,6 @@ interface PatternBaseDto {
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];
-  readonly fixesInConfig: boolean;
 }
 
 export interface CorrectionThresholdDto {
@@ -244,7 +239,6 @@ export interface PatternFromCorrectionsDetailDto {
   readonly source: 'corrections';
   readonly pattern: PatternFromCorrectionsDto;
   readonly filingBlock: FilingBlock | null;
-  readonly configChangedAt: string | null;
   readonly corrections: readonly CorrectionDto[];
 }
 
@@ -252,7 +246,6 @@ export interface PatternFromUsageDetailDto {
   readonly source: 'usage';
   readonly pattern: PatternFromUsageDto;
   readonly filingBlock: FilingBlock | null;
-  readonly configChangedAt: string | null;
 }
 
 export type PatternDetailDto =

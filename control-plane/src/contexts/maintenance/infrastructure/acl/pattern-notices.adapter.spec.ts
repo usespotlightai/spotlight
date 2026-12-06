@@ -156,7 +156,7 @@ describe('the notice of a surfaced pattern', () => {
           'The search of the Implementation station for a pattern ended without a config change',
         points: [
           'Spotlight did not replay the candidate: the search reached its ceiling first.',
-          'Nothing fixes the pattern now. Change the station config by hand and mark the pattern fixed in the station config, so Spotlight checks the change, or dismiss the pattern.',
+          'Nothing fixes the pattern now. Change the station config by hand if it needs a fix, then dismiss the pattern.',
         ],
       }),
     ]);

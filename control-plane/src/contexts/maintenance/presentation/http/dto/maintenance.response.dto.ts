@@ -63,10 +63,7 @@ import {
   LESSON_SOURCES,
   LESSON_VERDICTS,
 } from '@maintenance/domain/value-objects/lesson-evidence';
-import {
-  PATTERN_FILING_KINDS,
-  PATTERN_ROUTE_KINDS,
-} from '@maintenance/domain/value-objects/pattern-route';
+import { PATTERN_FILING_KINDS } from '@maintenance/domain/value-objects/pattern-route';
 import { PATTERN_TYPES } from '@maintenance/domain/value-objects/pattern-type';
 import { CONFIG_FIX_PART_KINDS } from '@maintenance/domain/value-objects/run-config';
 import { USAGE_DETECTORS } from '@maintenance/domain/value-objects/usage-detector';
@@ -450,10 +447,10 @@ class FixProofResponseDto {
 
 class PatternRouteResponseDto {
   @ApiProperty({
-    enum: PATTERN_ROUTE_KINDS,
-    enumName: 'PatternRouteKind',
+    enum: PATTERN_FILING_KINDS,
+    enumName: 'PatternFilingKind',
     description:
-      'task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about, config once a person changed the station config by hand to fix it',
+      'task while a task fixes it, search while a station search does, memory while a proposed memory does, team while the team changes how it works, memory-change while the team reviews a change to the memory it is about',
   })
   readonly kind: PatternRouteDto['kind'];
 
@@ -471,20 +468,11 @@ class PatternRouteResponseDto {
   })
   readonly upkeepId: string | null;
 
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 'user_1',
-    description: 'The person who changed the station config by hand',
-  })
-  readonly by: string | null;
-
   constructor(route: PatternRouteDto) {
     this.kind = route.kind;
     this.taskId = route.taskId;
     this.memoryId = route.memoryId;
     this.upkeepId = route.upkeepId;
-    this.by = route.by;
   }
 }
 
@@ -785,12 +773,6 @@ class PatternBaseResponseDto {
   })
   readonly stationIds: string[];
 
-  @ApiProperty({
-    description:
-      'Whether a person can mark it fixed by a change they made to the station config',
-  })
-  readonly fixesInConfig: boolean;
-
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
     this.lineId = pattern.lineId;
@@ -840,7 +822,6 @@ class PatternBaseResponseDto {
       : null;
     this.filesTo = pattern.filesTo;
     this.stationIds = [...pattern.stationIds];
-    this.fixesInConfig = pattern.fixesInConfig;
   }
 }
 
@@ -1167,14 +1148,6 @@ export class CorrectionResponseDto {
   }
 }
 
-const CONFIG_CHANGED_AT = {
-  type: String,
-  format: 'date-time',
-  nullable: true,
-  description:
-    "When the config of the pattern's station first changed since the pattern was last seen, while it waits for the team: the person may say that change fixed it. Null when it does not wait, cannot be fixed in the station config, or the config did not change",
-};
-
 const FILING_BLOCK = {
   enum: [...FILING_BLOCKS, null],
   nullable: true,
@@ -1194,16 +1167,12 @@ export class PatternFromCorrectionsDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
-  @ApiProperty(CONFIG_CHANGED_AT)
-  readonly configChangedAt: string | null;
-
   @ApiProperty({ type: CorrectionResponseDto, isArray: true })
   readonly corrections: CorrectionResponseDto[];
 
   constructor(detail: PatternFromCorrectionsDetailDto) {
     this.pattern = new PatternFromCorrectionsResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
-    this.configChangedAt = detail.configChangedAt;
     this.corrections = detail.corrections.map(
       (each) => new CorrectionResponseDto(each),
     );
@@ -1220,13 +1189,9 @@ export class PatternFromUsageDetailResponseDto {
   @ApiProperty(FILING_BLOCK)
   readonly filingBlock: FilingBlock | null;
 
-  @ApiProperty(CONFIG_CHANGED_AT)
-  readonly configChangedAt: string | null;
-
   constructor(detail: PatternFromUsageDetailDto) {
     this.pattern = new PatternFromUsageResponseDto(detail.pattern);
     this.filingBlock = detail.filingBlock;
-    this.configChangedAt = detail.configChangedAt;
   }
 }
 

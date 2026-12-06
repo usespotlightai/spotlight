@@ -106,7 +106,6 @@ const pattern = (
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
   stationIds: ['station_build'],
-  fixesInConfig: false,
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -149,7 +148,6 @@ const usage = (
   route: null,
   filesTo: 'search',
   stationIds: ['station_build'],
-  fixesInConfig: true,
   settling: null,
   finding: {
     proposal: null,
@@ -199,9 +197,8 @@ const showing = (
           pattern: shown,
           corrections: [correction],
           filingBlock,
-          configChangedAt: null,
         }
-      : { source: 'usage', pattern: shown, filingBlock, configChangedAt: null };
+      : { source: 'usage', pattern: shown, filingBlock };
   return render(
     <MemoryRouter>
       <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
@@ -348,7 +345,6 @@ describe('PatternReview', () => {
         taskId: null,
         memoryId: null,
         upkeepId: null,
-        by: null,
       },
     } as const;
     const settled = (runs: number, waitingFor: UsageWaitingFor) =>
@@ -443,7 +439,6 @@ describe('PatternReview', () => {
             taskId: null,
             memoryId: null,
             upkeepId: null,
-            by: null,
           },
           settling: {
             window: 'time',
@@ -483,7 +478,6 @@ describe('PatternReview', () => {
             taskId: 'task_fix',
             memoryId: null,
             upkeepId: null,
-            by: null,
           },
           settling: {
             window: 'time',
@@ -775,109 +769,6 @@ describe('PatternReview', () => {
     );
   });
 
-  it('marks a waiting pattern fixed by a change to the station config made by hand', async () => {
-    showing(
-      pattern({ type: 'station', filesTo: 'search', fixesInConfig: true }),
-    );
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Fixed in the station config' }),
-    );
-
-    expect(decide.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'fixed-in-config' }),
-    );
-  });
-
-  it('asks whether the change to the station config since it surfaced fixed it', () => {
-    found.data = {
-      source: 'corrections',
-      pattern: pattern({
-        type: 'station',
-        filesTo: 'search',
-        fixesInConfig: true,
-      }),
-      corrections: [correction],
-      filingBlock: null,
-      configChangedAt: '2026-12-03T05:02:40.226Z',
-    };
-    render(
-      <MemoryRouter>
-        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
-      </MemoryRouter>,
-    );
-
-    expect(
-      screen.getByText(
-        /The station config changed on Dec 3, after this pattern surfaced/,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('marks a waiting pattern about code fixed by a change to the station config made by hand', async () => {
-    showing(
-      pattern({ type: 'codebase', filesTo: 'task', fixesInConfig: true }),
-    );
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Fixed in the station config' }),
-    );
-
-    expect(decide.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ decision: 'fixed-in-config' }),
-    );
-  });
-
-  it('does not offer a fix in the station config once the pattern no longer waits', () => {
-    showing(
-      pattern({
-        type: 'station',
-        filesTo: 'search',
-        fixesInConfig: true,
-        state: 'fixing',
-        fixingSince: '2026-11-28T10:00:00.000Z',
-        route: {
-          kind: 'search',
-          taskId: null,
-          memoryId: null,
-          upkeepId: null,
-          by: null,
-        },
-      }),
-    );
-
-    expect(
-      screen.queryByRole('button', { name: 'Fixed in the station config' }),
-    ).toBeNull();
-  });
-
-  it('does not ask about a station config change for a pattern no station config fixes', () => {
-    found.data = {
-      source: 'corrections',
-      pattern: pattern({ type: 'process', filesTo: 'memory' }),
-      corrections: [correction],
-      filingBlock: null,
-      configChangedAt: '2026-12-03T05:02:40.226Z',
-    };
-    render(
-      <MemoryRouter>
-        <PatternReview slug="acme" teamId="team_1" patternId="pattern_1" />
-      </MemoryRouter>,
-    );
-
-    expect(
-      screen.queryByText(/The station config changed on/),
-    ).not.toBeInTheDocument();
-  });
-
-  it('does not offer a fix in the station config for a pattern no station config fixes', () => {
-    showing(pattern({ type: 'process', filesTo: 'memory' }));
-
-    expect(
-      screen.queryByRole('button', { name: 'Fixed in the station config' }),
-    ).toBeNull();
-  });
-
   it('says how often people corrected it since the fix', () => {
     showing(
       pattern({
@@ -917,7 +808,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand and mark the pattern fixed in the station config, or dismiss it.',
+        'The last search of the station ended without a config change: Spotlight did not replay the candidate: the search reached its ceiling first. Change the station config by hand if it needs a fix, then dismiss the pattern.',
       ),
     ).toBeInTheDocument();
     expect(
@@ -1039,7 +930,6 @@ describe('PatternReview', () => {
           taskId: 'task_fix',
           memoryId: null,
           upkeepId: null,
-          by: null,
         },
       }),
     );
@@ -1065,7 +955,6 @@ describe('PatternReview', () => {
           taskId: null,
           memoryId: 'memory_41',
           upkeepId: 'upkeep_1',
-          by: null,
         },
         settling: null,
       }),

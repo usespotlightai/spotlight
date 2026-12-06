@@ -62,7 +62,6 @@ const pattern = (
   route: null,
   filesTo: 'task',
   stationIds: ['station_build'],
-  fixesInConfig: true,
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -89,7 +88,6 @@ const detailOf = (each: PatternFromCorrectionsResponseDto): PatternDetail => ({
   source: 'corrections',
   pattern: each,
   filingBlock: null,
-  configChangedAt: null,
   corrections: [],
 });
 

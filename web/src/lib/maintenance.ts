@@ -44,7 +44,7 @@ export type UsageExample = UsageFinding['examples'][number];
 
 type UsageSettling = NonNullable<PatternFromUsageResponseDto['settling']>;
 
-export type PatternDecision = 'file' | 'dismiss' | 'fixed-in-config';
+export type PatternDecision = 'file' | 'dismiss';
 
 export type PatternTaskDraft = PatternTaskDraftResponseDto;
 
@@ -54,12 +54,6 @@ export type PatternTaskEdit = FilePatternRequestDto;
 
 export const filesTask = (pattern: Pattern): boolean =>
   pattern.filesTo === 'task';
-
-// The station config changed since the pattern surfaced: the person may say that change fixed it.
-export const configChangeOf = (detail: PatternDetail): string | null =>
-  detail.configChangedAt === null
-    ? null
-    : `The station config changed on ${dayOf(detail.configChangedAt)}, after this pattern surfaced. If that change fixes it, mark it fixed, and Spotlight checks that the runs take it.`;
 
 export const patternPath = (
   slug: string,
@@ -160,7 +154,7 @@ const IN_MEMORY_REVIEW =
 
 // The fix changed the station config: until the runs take the new config, the pattern is not fixed.
 const CHECKING_CONFIG_FIX =
-  'Fixed in the station config, waiting for runs on the new config';
+  'Fix merged into the station config, waiting for runs on the new config';
 
 export const filesNow = (pattern: Pattern): boolean =>
   pattern.source === 'corrections' && pattern.state === 'watching';
@@ -265,7 +259,7 @@ export const searchRouteOf = (pattern: Pattern): string | null =>
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
 export const searchEndedOf = (pattern: Pattern): string | null =>
   pattern.state === 'surfaced' && pattern.searchEnd !== null
-    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand and mark the pattern fixed in the station config, or dismiss it.`
+    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand if it needs a fix, then dismiss the pattern.`
     : null;
 
 type ConfigFixPart = NonNullable<

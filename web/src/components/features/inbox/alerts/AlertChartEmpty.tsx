@@ -1,13 +1,12 @@
-import { ALERT_CHART_HEIGHT } from '@/components/features/inbox/alerts/AlertChart';
-
-export function AlertChartEmpty() {
+export function AlertChartEmpty({ deleted }: { deleted: boolean }) {
   return (
     <p
       data-slot="alert-chart-empty"
-      style={{ height: ALERT_CHART_HEIGHT }}
-      className="flex items-center justify-center rounded-lg bg-muted/50 px-4 text-center text-muted-foreground text-sm"
+      className="text-muted-foreground text-xs leading-5"
     >
-      There is no chart to show. The runs behind this alert are deleted.
+      {deleted
+        ? 'The runs behind this alert are deleted.'
+        : 'No run behind this alert has a reading.'}
     </p>
   );
 }

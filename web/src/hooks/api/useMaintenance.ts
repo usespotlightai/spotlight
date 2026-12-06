@@ -11,7 +11,6 @@ import type { SharedQuery } from '@/hooks/api/sharedQuery';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import {
   dismissPattern,
-  fixPatternInConfig,
   filePattern,
   listLinePatterns,
   type PatternMatchResponseDto,
@@ -193,15 +192,10 @@ export function useDecidePattern(): UseMutationResult<
               body: task,
               throwOnError: true,
             })
-          : decision === 'fixed-in-config'
-            ? await fixPatternInConfig({
-                path: { teamId, patternId },
-                throwOnError: true,
-              })
-            : await dismissPattern({
-                path: { teamId, patternId },
-                throwOnError: true,
-              });
+          : await dismissPattern({
+              path: { teamId, patternId },
+              throwOnError: true,
+            });
       return data;
     },
 

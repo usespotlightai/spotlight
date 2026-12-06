@@ -3,7 +3,6 @@ import {
   FilePatternCommand,
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
-import { FixPatternInConfigCommand } from '@maintenance/application/commands/fix-pattern-in-config.command';
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
 import type {
   GroupingSpendDto,
@@ -344,33 +343,6 @@ export class MaintenanceController {
         user.id,
         dismissReasonOf(body),
       ),
-    );
-
-    return this.patternOf(teamId, patternId, user.id);
-  }
-
-  @Post('maintenance/patterns/:patternId/fixed-in-config')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    operationId: 'fixPatternInConfig',
-    summary:
-      'Say a pattern is fixed by a change a person made to the station config by hand: it is watched as a merged fix is',
-    description:
-      "The fix is the first change to the config of the pattern's station since the pattern was last seen, or the config applied by now when the station kept one config all the while it was seen. When the runs cannot tell, the pattern is watched without a config check. Spotlight checks that the station's runs took it, and the pattern settles or opens again as after a merged fix. Only for a pattern about a station config or the code its agents write.",
-  })
-  @ApiParam({ name: 'patternId', type: String })
-  @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
-  @ApiUnprocessableEntityResponse({
-    description:
-      'The pattern does not wait for the team, or is not about a station config or the code its agents write',
-  })
-  async fixedInConfig(
-    @Param('teamId') teamId: string,
-    @Param('patternId') patternId: string,
-    @CurrentUser() user: AuthenticatedUser,
-  ): Promise<PatternDetailResponseDto> {
-    await this.commandBus.execute<FixPatternInConfigCommand, void>(
-      new FixPatternInConfigCommand(teamId, patternId, user.id),
     );
 
     return this.patternOf(teamId, patternId, user.id);

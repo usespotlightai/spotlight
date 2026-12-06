@@ -1,6 +1,6 @@
 import { InvalidTaskEditError } from '@maintenance/domain/exceptions/invalid-task-edit.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
-import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
+import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
 // How a task at a station can end in a pull request: the station opens it itself, a station it passes the task to does, or no station on its way can.
@@ -55,7 +55,7 @@ export const filingStationOf = <Station extends WorkStation>(
   return ensureDelivers(station);
 };
 
-export const ensureFilesTask = (filesTo: PatternRouteKind): void => {
+export const ensureFilesTask = (filesTo: PatternFilingKind): void => {
   if (filesTo !== 'task') {
     throw new PatternNotRoutableError(
       'only a pattern whose cause is in the code goes to a task',
@@ -64,7 +64,7 @@ export const ensureFilesTask = (filesTo: PatternRouteKind): void => {
 };
 
 export const ensureTaskChangeFits = (
-  filesTo: PatternRouteKind,
+  filesTo: PatternFilingKind,
   changed: boolean,
 ): void => {
   if (changed && filesTo !== 'task') {
