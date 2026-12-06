@@ -33,7 +33,6 @@ export interface SearchPatternStanding {
   readonly failureKind: PatternFailureKind | null;
 }
 
-// The distinct tasks of these entries, by id.
 const tasksIn = (
   entries: readonly { readonly taskId: TaskId }[],
 ): ReadonlyMap<string, TaskId> =>
