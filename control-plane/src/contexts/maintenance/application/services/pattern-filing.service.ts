@@ -423,6 +423,12 @@ export class PatternFiling {
       throw new UnknownPatternError(pattern.id.value);
     }
 
+    if (filed.state !== 'filed') {
+      throw new PatternNotRoutableError(
+        'a linked pattern is filed with the pattern it is linked to, and that filing left this one out',
+      );
+    }
+
     return filed;
   }
 

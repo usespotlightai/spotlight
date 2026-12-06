@@ -138,96 +138,49 @@ const leadOrder =
       (b.surfacedAt?.getTime() ?? Infinity) ||
     a.id.value.localeCompare(b.id.value);
 
-interface Edge {
-  readonly a: Pattern;
-  readonly b: Pattern;
-  readonly reason: string;
-}
-
-// How the patterns of one line link, worked out from their evidence: the patterns whose evidence overlaps go together, under one lead, unless a person unlinked them. A group holds at most one filed pattern, so two filed tasks never merge. Returns each waiting pattern's link; filed and settled ones keep theirs.
+// How the patterns of one line link, worked out from their evidence. Each waiting pattern joins the first lead, in lead order, whose own evidence it overlaps, so the reason always says why it goes with that lead; a pattern that overlaps none leads its own. A filed pattern never joins another, so two filed tasks never merge, and a pattern a person unlinked never joins a group that holds the other. Returns each waiting pattern's link; filed and settled ones keep theirs.
 export const patternLinksOf = (
   patterns: readonly Pattern[],
   now: Date,
 ): PatternLinkPlan[] => {
-  const candidates = patterns
-    .filter(joinable)
-    .sort((a, b) => a.id.value.localeCompare(b.id.value));
-  const edges: Edge[] = [];
+  const ordered = patterns.filter(joinable).sort(leadOrder(now));
+  const groups: { lead: Pattern; members: Pattern[] }[] = [];
+  const plans: PatternLinkPlan[] = [];
 
-  for (const [index, a] of candidates.entries()) {
-    for (const b of candidates.slice(index + 1)) {
-      if (!open(a) && !open(b)) {
-        continue;
+  for (const pattern of ordered) {
+    if (!open(pattern)) {
+      // A filed pattern linked under another stays with that one's task, and leads no group of its own.
+      if (pattern.link === null) {
+        groups.push({ lead: pattern, members: [pattern] });
       }
 
-      const reason = a.separatedBy(b) ? null : overlapOf(a, b);
+      continue;
+    }
 
-      if (reason !== null) {
-        edges.push({ a, b, reason });
-      }
+    const joined = groups
+      .map((group) => ({
+        group,
+        reason: group.members.some((each) => each.separatedBy(pattern))
+          ? null
+          : overlapOf(group.lead, pattern),
+      }))
+      .find((each) => each.reason !== null);
+
+    if (joined !== undefined && joined.reason !== null) {
+      joined.group.members.push(pattern);
+      plans.push({
+        pattern,
+        link: { to: joined.group.lead, reason: joined.reason },
+      });
+    } else {
+      groups.push({ lead: pattern, members: [pattern] });
+      plans.push({ pattern, link: null });
     }
   }
 
-  // The links a filed pattern was filed with hold, so its waiting followers stay with it while their evidence still overlaps.
-  const groupOf = new Map<string, Pattern[]>(
-    candidates.map((each) => [each.id.value, [each]]),
+  return plans.sort((a, b) =>
+    a.pattern.id.value.localeCompare(b.pattern.id.value),
   );
-  const merged = (a: Pattern, b: Pattern): boolean => {
-    const left = groupOf.get(a.id.value) ?? [a];
-    const right = groupOf.get(b.id.value) ?? [b];
-
-    if (left === right) {
-      return false;
-    }
-
-    const filed = [...left, ...right].filter((each) => !open(each));
-    const apart = left.some((one) =>
-      right.some((other) => one.separatedBy(other)),
-    );
-
-    if (filed.length > 1 || apart) {
-      return false;
-    }
-
-    const group = [...left, ...right];
-
-    for (const each of group) {
-      groupOf.set(each.id.value, group);
-    }
-
-    return true;
-  };
-  const reasonOf = new Map<string, string>();
-
-  for (const edge of edges) {
-    if (merged(edge.a, edge.b)) {
-      reasonOf.set(
-        edge.a.id.value,
-        reasonOf.get(edge.a.id.value) ?? edge.reason,
-      );
-      reasonOf.set(
-        edge.b.id.value,
-        reasonOf.get(edge.b.id.value) ?? edge.reason,
-      );
-    }
-  }
-
-  return candidates.filter(open).map((pattern) => {
-    const group = groupOf.get(pattern.id.value) ?? [pattern];
-    const lead = [...group].sort(leadOrder(now))[0];
-
-    if (group.length < 2 || lead === pattern) {
-      return { pattern, link: null };
-    }
-
-    return {
-      pattern,
-      link: {
-        to: lead,
-        reason: reasonOf.get(pattern.id.value) ?? 'The same cause',
-      },
-    };
-  });
 };
 
 // The patterns filed together with the lead: those linked to it.

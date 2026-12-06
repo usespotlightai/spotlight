@@ -154,3 +154,30 @@ describe('linking patterns of one cause', () => {
     expect(followersOf(lead, line)).toEqual([follower]);
   });
 });
+
+describe('linking a chain of patterns', () => {
+  it('links each pattern only to a lead whose own evidence it overlaps, with why', () => {
+    const lead = failing('pattern_a', ['task_a', 'task_g', 'task_h']);
+    const middle = looping('pattern_b', ['task_a', 'task_d', 'task_e']);
+    // Seen in two runs of the middle one, and in none of the lead's.
+    const far = aToolCallPattern({
+      id: 'pattern_c',
+      detector: 'failing-tool-call',
+      command: 'cat',
+      tasks: ['task_d', 'task_e', 'task_f'],
+      at: LATER,
+    });
+
+    expect(overlapOf(middle, far)).toBe('Seen in the same 2 runs');
+
+    expect(linksOf([lead, middle, far])).toEqual([
+      { id: 'pattern_a', to: null, reason: null },
+      {
+        id: 'pattern_b',
+        to: 'pattern_a',
+        reason: 'Same failing command, bash, on the same tasks',
+      },
+      { id: 'pattern_c', to: null, reason: null },
+    ]);
+  });
+});

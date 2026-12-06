@@ -48,8 +48,6 @@ export class PatternLinking implements PendingJobsPort {
       return;
     }
 
-    this.#mergedAt = now;
-
     for (const line of await this.lines.all()) {
       try {
         await this.twins.twinsFolded(line.id);
@@ -61,6 +59,9 @@ export class PatternLinking implements PendingJobsPort {
         );
       }
     }
+
+    // Each instance keeps its own night: the pass is idempotent, and filing links first anyway.
+    this.#mergedAt = now;
   }
 
   // Works the links of the line's waiting patterns out again from their evidence. One linked under a pattern already filed to a task joins that task.
@@ -145,7 +146,15 @@ export class PatternLinking implements PendingJobsPort {
         return separated;
       })
       .then(async (separated) => {
-        await this.linked(separated.lineId);
+        // The unlink holds; the others are linked again now, or by the next pass if this fails.
+        try {
+          await this.linked(separated.lineId);
+        } catch (error) {
+          this.logger.warn(
+            { err: error, lineId: separated.lineId.value },
+            'Pattern linking: not linking the line again after an unlink',
+          );
+        }
 
         return (await this.patterns.find(separated.id)) ?? separated;
       });
