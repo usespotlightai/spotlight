@@ -8,6 +8,8 @@ import {
 import { WorkRequesters } from '@work/application/services/work-requesters';
 import type { Chat } from '@work/domain/aggregates/chat.aggregate';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
+import { ChatRunFailure } from '@work/domain/services/chat-run-failure';
+import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import type { DispatchEndedBy } from '@work/domain/value-objects/dispatch-ending.vo';
 
 export class ChatOutcomes implements RunEndingReactions {
@@ -32,12 +34,17 @@ export class ChatOutcomes implements RunEndingReactions {
 
   private async completed(event: RunEndedIntegrationEvent): Promise<void> {
     const runId = RunEndedFacts.runId(event);
-    const chat = await this.waiting(event);
+    const found = await this.waiting(event);
 
-    if (!chat) {
+    if (!found) {
       return;
     }
 
+    const chat = this.failedIn(
+      found,
+      event,
+      ChatRunFailure.of(RunEndedFacts.result(event)),
+    );
     const ended = chat.runEnded(runId, {
       session: RunEndedFacts.session(event),
       claimedBy: RunEndedFacts.claimedBy(event),
@@ -57,9 +64,27 @@ export class ChatOutcomes implements RunEndingReactions {
 
     if (chat) {
       await this.chats.save(
-        chat.runEndedWithoutSession(RunEndedFacts.runId(event)),
+        this.failedIn(
+          chat,
+          event,
+          ChatRunFailure.exhausted(event.attempt, RunEndedFacts.failure(event)),
+        ).runEndedWithoutSession(RunEndedFacts.runId(event)),
       );
     }
+  }
+
+  private failedIn(
+    chat: Chat,
+    event: RunEndedIntegrationEvent,
+    reason: ChatMessageBody | null,
+  ): Chat {
+    return reason
+      ? chat.runFailed(
+          RunEndedFacts.runId(event),
+          reason,
+          RunEndedFacts.ending(event).endedAt,
+        )
+      : chat;
   }
 
   private async waiting(event: RunEndedIntegrationEvent): Promise<Chat | null> {

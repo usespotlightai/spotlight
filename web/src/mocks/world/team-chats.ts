@@ -839,6 +839,45 @@ const pastedLogChat = (): ChatRecord => {
   };
 };
 
+const failedRunChat = (): ChatRecord => {
+  const sentAt = hoursAgo(3);
+  const attempt = chatTurn('run_chat_failed_run_1', sentAt, [
+    { kind: 'tool', tool: 'read', text: 'src/billing/webhooks.ts' },
+  ]);
+  const failedAt = turnEndsAt(attempt);
+
+  return {
+    chat: chatOf({
+      id: 'chat_failed_run',
+      title: 'Count the failed webhook deliveries',
+      createdAt: sentAt,
+      updatedAt: failedAt,
+      messages: [
+        messageBy(
+          SAM,
+          0,
+          'How many webhook deliveries failed last week?',
+          sentAt,
+        ),
+        {
+          position: 1,
+          kind: 'failed',
+          body: "Internal error: You've hit your weekly limit",
+          at: failedAt,
+          author: null,
+          runId: 'run_chat_failed_run_1',
+          takenUpBy: null,
+          attachments: [],
+          traces: [],
+          proposal: null,
+          pullRequest: null,
+        },
+      ],
+    }),
+    journals: [attempt],
+  };
+};
+
 const LONG_PROPOSAL = [
   'Webhook deliveries to billing fail with `503` since Friday’s deploy, and every retry lands on the same minute.',
   '## What to change',
@@ -981,6 +1020,7 @@ const seededChats = (): Record<string, ChatRecord[]> => ({
     settingUpChat(),
     quarterChat(),
     pastedLogChat(),
+    failedRunChat(),
     longProposalChat(),
     longChat(),
     longChat(STEPS_UNLOADED_CHAT, false),

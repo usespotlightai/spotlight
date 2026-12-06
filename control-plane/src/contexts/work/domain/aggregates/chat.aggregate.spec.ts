@@ -543,6 +543,37 @@ describe('Chat', () => {
     expect(released.wantsFollowUp).toBe(true);
   });
 
+  it('records the failure of its current run after the messages so far', () => {
+    const failed = working().runFailed(
+      RunId.of('run_1'),
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(
+      failed.messages.map((each) => [
+        each.position.value,
+        each.kind,
+        each.runId?.value ?? null,
+      ]),
+    ).toEqual([
+      [0, 'message', null],
+      [1, 'failed', 'run_1'],
+    ]);
+    expect(failed.messages[1]?.body.value).toBe('Exit code: 1');
+    expect(failed.unacknowledged).toHaveLength(0);
+  });
+
+  it('records no failure of a run it has moved past', () => {
+    const unchanged = working().runFailed(
+      RunId.of('run_2'),
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(unchanged.messages).toHaveLength(1);
+  });
+
   it('keeps what a run acknowledged when a run that is not its current run sameModel nothing', () => {
     const unchanged = working().runEndedWithoutSession(RunId.of('run_2'));
 
