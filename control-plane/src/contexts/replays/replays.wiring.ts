@@ -1167,6 +1167,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplaySetRepository,
       StationConfigs,
       ReplayCalibrations,
+      CheckSearchReadiness,
     ],
   ),
   ...bindCommandHandler(
@@ -1243,6 +1244,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       TRANSACTION,
       LOGGER,
+      SetHealths,
       ENV,
     ],
     useFactory: (
@@ -1264,6 +1266,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
       logger: LoggerPort,
+      healths: SetHealths,
       env: Env,
     ) =>
       new JudgeProposals(
@@ -1285,6 +1288,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         transaction,
         logger,
+        healths,
         env.SPOTLIGHT_JUDGE_PROPOSALS === 'on',
       ),
   },

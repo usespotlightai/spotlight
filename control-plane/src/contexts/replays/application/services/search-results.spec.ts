@@ -712,6 +712,35 @@ describe('NoticeSearchResults', () => {
       ],
     });
   });
+  it('says how often the judge agreed with itself, against the bar, and the least stable claims (DOP-75)', async () => {
+    await noticing().skipped(
+      new StationSearchSkipped(
+        STATION.workspaceId,
+        STATION.teamId,
+        STATION.lineId,
+        STATION.stationId,
+        'judge-unstable',
+        NOW,
+        {
+          warning: { kind: 'judge-unstable', agreement: 23 / 30, compared: 30 },
+          claimFlips: [
+            { claim: 'The note names the real files to change.', flipped: 4 },
+            { claim: 'The note says how to test the change.', flipped: 3 },
+          ],
+        },
+      ),
+    );
+
+    expect(advised).toEqual([
+      expect.objectContaining({
+        headline: 'Spotlight cannot search the Build station',
+        points: [
+          'The judge of the station does not give the same verdict twice for the same run. Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files to change.” in 4 runs; “The note says how to test the change.” in 3 runs.',
+          'Please make the claims of the judge more exact.',
+        ],
+      }),
+    ]);
+  });
 });
 
 describe('SearchSchedules', () => {

@@ -278,7 +278,12 @@ export class NoticeSearchResults {
       lineId: event.lineId,
       stationId: event.stationId,
       about: `${event.reason} ${event.at.toISOString()}`,
-      ...SearchResultWording.skipped(station?.name ?? null, event.reason),
+      ...SearchResultWording.skipped(
+        station?.name ?? null,
+        event.reason,
+        // Skips recorded before the event carried figures have none.
+        event.detail ?? null,
+      ),
     });
   }
 

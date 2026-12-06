@@ -6,7 +6,8 @@ const READY = {
   judged: true,
   replayCheck: true,
   runsToReplay: 12,
-  calibration: { kind: 'go', warning: null },
+  refusals: [],
+  claimFlips: [],
 } as const;
 
 const OFF_LIVE = {
@@ -40,7 +41,7 @@ describe('why a station cannot be searched (DOP-1)', () => {
         ...READY,
         judged: false,
         replayCheck: false,
-        calibration: { kind: 'refused', warning: OFF_LIVE },
+        refusals: [{ reason: 'replay-off-live', warning: OFF_LIVE }],
       }),
     ).toEqual([{ kind: 'no-judge' }, { kind: 'no-replay-check' }, OFF_LIVE]);
   });
@@ -51,12 +52,11 @@ describe('why a station cannot be searched (DOP-1)', () => {
         ...READY,
         searchesOn: false,
         runsToReplay: 0,
-        calibration: null,
       }),
     ).toEqual([{ kind: 'searches-off' }, { kind: 'no-runs-to-replay' }]);
   });
 
-  it('passes on too few calibrated tasks, but not a calibration still measuring', () => {
+  it('passes on too few calibrated tasks', () => {
     const uncalibrated = {
       kind: 'replay-uncalibrated',
       pairedTasks: 0,
@@ -71,11 +71,29 @@ describe('why a station cannot be searched (DOP-1)', () => {
     expect(
       notSearchableOf({
         ...READY,
-        calibration: { kind: 'refused', warning: uncalibrated },
+        refusals: [{ reason: 'replay-uncalibrated', warning: uncalibrated }],
       }),
     ).toEqual([uncalibrated]);
+  });
+
+  it('passes on each gate the schedule skips for, the judge with its least stable claims (DOP-75)', () => {
+    const unstable = {
+      kind: 'judge-unstable',
+      agreement: 23 / 30,
+      compared: 30,
+    } as const;
+    const flaky = { kind: 'flaky-checks', flaky: 2, rechecked: 20 } as const;
+    const flips = [{ claim: 'The note names the files.', flipped: 4 }];
+
     expect(
-      notSearchableOf({ ...READY, calibration: { kind: 'calibrating' } }),
-    ).toEqual([]);
+      notSearchableOf({
+        ...READY,
+        refusals: [
+          { reason: 'judge-unstable', warning: unstable },
+          { reason: 'flaky-checks', warning: flaky },
+        ],
+        claimFlips: flips,
+      }),
+    ).toEqual([{ ...unstable, claimFlips: flips }, flaky]);
   });
 });

@@ -1,5 +1,5 @@
-import type { CalibrationGate } from '@replays/domain/services/calibration-status';
-import type { SearchWarning } from '@replays/domain/services/search-warnings';
+import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import type { HealthRefusal } from '@replays/domain/services/search-schedule';
 
 export const NOT_SEARCHABLE_KINDS = [
   'searches-off',
@@ -8,7 +8,19 @@ export const NOT_SEARCHABLE_KINDS = [
   'no-runs-to-replay',
   'replay-off-live',
   'replay-uncalibrated',
-] as const;
+  'noisy',
+  'judge-unstable',
+  'flaky-checks',
+  'no-headroom',
+] as const satisfies readonly (
+  | HealthRefusal['reason']
+  | 'searches-off'
+  | 'no-judge'
+  | 'no-replay-check'
+  | 'no-runs-to-replay'
+)[];
+
+type Refused = HealthRefusal['warning'];
 
 export type NotSearchable =
   | {
@@ -18,34 +30,31 @@ export type NotSearchable =
         | 'no-replay-check'
         | 'no-runs-to-replay';
     }
-  | Extract<
-      SearchWarning,
-      { readonly kind: 'replay-off-live' | 'replay-uncalibrated' }
-    >;
+  | Exclude<Refused, { readonly kind: 'judge-unstable' }>
+  | (Extract<Refused, { readonly kind: 'judge-unstable' }> & {
+      readonly claimFlips: readonly ClaimFlips[];
+    });
 
 // Replays without claims are still judged against the accepted change, so a search runs; it only tells less apart.
 export const blocksSearch = (reason: NotSearchable): boolean =>
   reason.kind !== 'no-judge';
 
-// Everything that keeps a search of the station from starting or from being trusted, each one something people can fix.
+// Everything that keeps a search of the station from starting or from being trusted, each one something people can fix; the set's health and calibration refuse it as the schedule does.
 export const notSearchableOf = (input: {
   readonly searchesOn: boolean;
   readonly judged: boolean;
   readonly replayCheck: boolean;
   readonly runsToReplay: number;
-  readonly calibration: CalibrationGate | null;
-}): readonly NotSearchable[] => {
-  const { calibration } = input;
-
-  return [
-    ...(input.searchesOn ? [] : [{ kind: 'searches-off' } as const]),
-    ...(input.judged ? [] : [{ kind: 'no-judge' } as const]),
-    ...(input.replayCheck ? [] : [{ kind: 'no-replay-check' } as const]),
-    ...(input.runsToReplay > 0 ? [] : [{ kind: 'no-runs-to-replay' } as const]),
-    ...(calibration?.kind === 'refused' &&
-    (calibration.warning.kind === 'replay-off-live' ||
-      calibration.warning.kind === 'replay-uncalibrated')
-      ? [calibration.warning]
-      : []),
-  ];
-};
+  readonly refusals: readonly HealthRefusal[];
+  readonly claimFlips: readonly ClaimFlips[];
+}): readonly NotSearchable[] => [
+  ...(input.searchesOn ? [] : [{ kind: 'searches-off' } as const]),
+  ...(input.judged ? [] : [{ kind: 'no-judge' } as const]),
+  ...(input.replayCheck ? [] : [{ kind: 'no-replay-check' } as const]),
+  ...(input.runsToReplay > 0 ? [] : [{ kind: 'no-runs-to-replay' } as const]),
+  ...input.refusals.map(({ warning }): NotSearchable =>
+    warning.kind === 'judge-unstable'
+      ? { ...warning, claimFlips: input.claimFlips }
+      : warning,
+  ),
+];

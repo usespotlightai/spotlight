@@ -11344,7 +11344,11 @@
               "no-replay-check",
               "no-runs-to-replay",
               "replay-off-live",
-              "replay-uncalibrated"
+              "replay-uncalibrated",
+              "noisy",
+              "judge-unstable",
+              "flaky-checks",
+              "no-headroom"
             ]
           },
           "reason": {

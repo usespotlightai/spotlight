@@ -10,9 +10,15 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const DAY_MS = 24 * HOUR_MS;
 
+const after = (at: Date, ms: number): Date => new Date(at.getTime() + ms);
+
 export const BUSY_RECHECK_MS = HOUR_MS;
 
 export const SET_RECHECK_MS = DAY_MS;
+
+// A station the set's gates refuse is looked at again each period of its policy, at least daily, so it searches once they clear.
+export const refusedRecheckAfter = (now: Date, periodMs: number): Date =>
+  after(now, Math.min(periodMs, SET_RECHECK_MS));
 
 // Searches a team's schedules run at once, so that the first calibrations of a new line take turns on a small host. A pattern's search takes a station from a scheduled one, so these never hold it back.
 const SCHEDULED_AT_ONCE = 2;
@@ -61,8 +67,6 @@ export type SetVerdict =
       readonly checkAfter: Date;
       readonly warning: SearchWarning | null;
     };
-
-const after = (at: Date, ms: number): Date => new Date(at.getTime() + ms);
 
 export const monthStartOf = (at: Date): Date =>
   new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
@@ -157,6 +161,7 @@ export const dueVerdict = (input: DueInput): ScheduleVerdict => {
 
 export interface SetInput {
   readonly now: Date;
+  readonly periodMs: number;
   readonly tooSmall: boolean;
   readonly calibrating: boolean;
   // The live config replaced another and has too few live runs of its own to price its calibration.
@@ -178,10 +183,30 @@ const HEALTH_SKIPS = [
   'no-headroom',
 ] as const satisfies readonly (SearchSkipReason & SearchWarning['kind'])[];
 
-const skipsFor = (objective: SearchObjective) =>
+export type HealthSkip = (typeof HEALTH_SKIPS)[number];
+
+export interface HealthRefusal {
+  readonly reason: HealthSkip;
+  readonly warning: Extract<SearchWarning, { readonly kind: HealthSkip }>;
+}
+
+export const isHealthSkip = (reason: SearchSkipReason): reason is HealthSkip =>
+  (HEALTH_SKIPS as readonly SearchSkipReason[]).includes(reason);
+
+// What the set's health and its calibration refuse a search for, in the order the schedule says them; a search not for success has no headroom to need.
+export const healthRefusalsOf = (
+  warnings: readonly SearchWarning[],
+  objective: SearchObjective,
+): readonly HealthRefusal[] =>
   HEALTH_SKIPS.filter(
     (each) => objective === 'success' || each !== 'no-headroom',
-  );
+  ).flatMap((reason) => {
+    const warning = warnings.find(
+      (each): each is HealthRefusal['warning'] => each.kind === reason,
+    );
+
+    return warning ? [{ reason, warning }] : [];
+  });
 
 export const setVerdict = (input: SetInput): SetVerdict => {
   const skip = (
@@ -190,16 +215,10 @@ export const setVerdict = (input: SetInput): SetVerdict => {
   ): SetVerdict => ({
     kind: 'skip',
     reason,
-    checkAfter: after(input.now, SET_RECHECK_MS),
+    checkAfter: refusedRecheckAfter(input.now, input.periodMs),
     warning,
   });
-  const warned = firstOf(
-    skipsFor(input.objective).flatMap((reason) => {
-      const warning = input.warnings.find((each) => each.kind === reason);
-
-      return warning ? [{ reason, warning }] : [];
-    }),
-  );
+  const warned = firstOf(healthRefusalsOf(input.warnings, input.objective));
 
   if (input.tooSmall) {
     return skip('set-too-small');

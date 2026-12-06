@@ -6,6 +6,7 @@ import { keptLine } from '@replays/application/rendering/judge-proposal-body';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
+import type { SetHealths } from '@replays/application/services/set-healths.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ChangeJudging } from '@replays/domain/aggregates/change-judging.aggregate';
@@ -54,7 +55,6 @@ import {
 } from '@replays/domain/services/rejudged-calibration';
 import type { CalibrationOriginals } from '@replays/domain/services/replay-calibration';
 import { fitsMonth } from '@replays/domain/services/search-month';
-import { judgeConsistencyOf } from '@replays/domain/services/set-health';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
@@ -134,6 +134,7 @@ export class JudgeProposals implements PendingJobsPort {
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
+    private readonly healths: Pick<SetHealths, 'judgeOf'>,
     private readonly enabled: boolean,
   ) {}
 
@@ -203,16 +204,14 @@ export class JudgeProposals implements PendingJobsPort {
     }
 
     const { calibration } = status;
-    const [live, replay, view] = await Promise.all([
+    const [live, view] = await Promise.all([
       this.configs.live(station.lineId, station.stationId),
-      this.replays.find(calibration.replayId),
       this.lines.station(station.lineId, station.stationId),
     ]);
     const policy = live?.search;
 
     if (
       !live ||
-      !replay ||
       !view ||
       !policy?.enabled ||
       !live.fingerprint.equals(calibration.fingerprint) ||
@@ -221,12 +220,23 @@ export class JudgeProposals implements PendingJobsPort {
       return null;
     }
 
-    const consistency = judgeConsistencyOf(replay.outcome());
+    // The judge reading the search gate refuses on. Only a search seed's calibration judges runs twice, so a later calibration started by hand does not replace it.
+    const judge = await this.healths.judgeOf(set);
     // Rewrites are read once every run is judged twice.
-    const unstable =
-      consistency?.unstable === true && consistency.pending === 0;
+    const unstable = judge?.unstable === true && judge.pending === 0;
 
     if (status.shortfalls.length === 0 && !unstable) {
+      return null;
+    }
+
+    // Rewrites alone are proved on the runs that judge judged twice.
+    const replay = await this.replays.find(
+      status.shortfalls.length === 0 && judge
+        ? judge.replayId
+        : calibration.replayId,
+    );
+
+    if (!replay) {
       return null;
     }
 

@@ -22,6 +22,7 @@ import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
 import {
   aReplay,
   aSearch,
@@ -29,12 +30,18 @@ import {
   BY,
   candidateOf,
   concludedAll,
+  endOf,
+  JUDGE,
+  later,
   LIVE_FINGERPRINT,
   LIVE_HASHES,
   NOW,
+  measuresOf,
   replayedAs,
+  runIds,
   searchRunIds,
   sha256,
+  slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
@@ -43,10 +50,14 @@ import { CalibrationStandard } from '@replays/domain/value-objects/calibration-s
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -68,6 +79,80 @@ const CHECKED = CandidateScoring.of({
   rubricVersion: null,
 });
 
+const JUDGED = CandidateScoring.of({
+  checksChanges: true,
+  judge: JUDGE,
+  rubricVersion: RubricVersion.of('e'.repeat(64)),
+});
+
+const verdictOf = (claimResults: readonly boolean[]) =>
+  JudgeVerdict.of({
+    claimResults,
+    claims: [...JUDGE.claims],
+    passThreshold: 1,
+    model: 'judge/model',
+    reference: true,
+    reasons: [],
+    guidance: null,
+  });
+
+const PASSED = ChangeChecks.of([
+  {
+    repository: 'api',
+    state: 'passed',
+    skip: null,
+    failedAt: [],
+    spent: ModelSpent.of([], 0),
+  },
+]);
+
+// A calibration of the live config whose runs the judge marked a second time.
+const judgedTwice = async (
+  secondOf: (place: number) => readonly boolean[],
+): Promise<void> => {
+  const live = candidateOf(
+    'live',
+    'candidate_live',
+    JUDGE,
+    'npm test',
+    LIVE_FINGERPRINT,
+  );
+  const started = Replay.start({
+    id: ReplayId.of('replay_calibration'),
+    set: aSet(10).snapshot,
+    candidate: live.asReplayed,
+    baseline: false,
+    ceiling: Money.ceiling(100, 'USD'),
+    at: NOW,
+    by: BY,
+    repeats: 2,
+    calibration: true,
+  });
+  const reserved = started.reserving(slots(started.entries.length), runIds());
+  const judged = reserved.entries.reduce((built, entry) => {
+    const run = present(entry.run);
+
+    return built
+      .confirm(run, LIVE_FINGERPRINT, NOW)
+      .recordRunEnd(run, endOf('completed'))
+      .measure(run, measuresOf(1), later(61_000))
+      .recordReview(run, PASSED, null, later(62_000))
+      .recordVerdict(run, verdictOf([true, true]), later(63_000));
+  }, reserved);
+
+  memory.replays.delete('replay_calibration');
+  if (!(await memory.candidateRepository.find(live.id))) {
+    await memory.candidateRepository.add(live);
+  }
+  await memory.replayRepository.add(
+    judged.entries.reduce(
+      (built, entry, place) =>
+        built.recordRejudgment(present(entry.run), verdictOf(secondOf(place))),
+      judged,
+    ),
+  );
+};
+
 let memory: InMemoryReplays;
 let suppliers: FakeSuppliers;
 let pullRequests: InMemoryConfigPullRequests;
@@ -76,6 +161,7 @@ let policy: SearchPolicy;
 let scoring: CandidateScoring;
 let standard: CalibrationStandard;
 let drift: SourceDrift;
+let driftsRead: number;
 
 const clock: ClockPort = { now: () => now, sleep: async () => {} };
 
@@ -138,7 +224,12 @@ const auto = () =>
     clock,
     TRANSACTION,
     QUIET,
-    { of: async () => drift },
+    {
+      of: async () => {
+        driftsRead += 1;
+        return drift;
+      },
+    },
   );
 
 const schedule = (): StationSearchSchedule => {
@@ -169,6 +260,7 @@ const stopAll = async () => {
 
 beforeEach(async () => {
   drift = { kind: 'matches' };
+  driftsRead = 0;
   memory = new InMemoryReplays();
   memory.startsPlannedReplays = true;
   suppliers = new FakeSuppliers();
@@ -821,6 +913,58 @@ describe('AutoSearches', () => {
 
     expect(schedule().lastSkip?.reason).toBe('source-drifted');
     expect(searches()).toEqual([]);
+  });
+
+  it('looks again each period at a station whose judge disagrees with itself, on its gates alone and saying it once, and searches once the judge agrees (DOP-75)', async () => {
+    scoring = JUDGED;
+    policy = policyOf({
+      periodMilliseconds: HOUR,
+      ceiling: 40,
+      monthlyCeiling: 200,
+    });
+    await judgedTwice((place) => [place !== 0, place >= 5]);
+
+    await auto().processDue();
+
+    expect(schedule().lastSkip).toEqual({ reason: 'judge-unstable', at: NOW });
+    expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
+    expect(
+      memory.events.filter((each) => each instanceof StationSearchSkipped),
+    ).toEqual([
+      expect.objectContaining({
+        reason: 'judge-unstable',
+        detail: {
+          warning: { kind: 'judge-unstable', agreement: 0.75, compared: 20 },
+          claimFlips: [
+            { claim: 'It keeps the order of the jobs.', flipped: 5 },
+            {
+              claim: 'It drains the queue without dropping a job.',
+              flipped: 1,
+            },
+          ],
+        },
+      }),
+    ]);
+
+    const read = driftsRead;
+
+    memory.events.splice(0);
+    now = new Date(NOW.getTime() + HOUR);
+    await auto().processDue();
+
+    expect(driftsRead).toBe(read);
+    expect(schedule().lastSkip).toEqual({ reason: 'judge-unstable', at: NOW });
+    expect(schedule().checkAfter).toEqual(new Date(now.getTime() + HOUR));
+    expect(memory.events).toEqual([]);
+    expect(searches()).toEqual([]);
+
+    await judgedTwice(() => [true, true]);
+    now = new Date(now.getTime() + HOUR);
+    await auto().processDue();
+
+    expect(schedule().lastSkip).toBe(null);
+    expect(searches()).toHaveLength(1);
+    expect(schedule().lastStartedAt).toEqual(now);
   });
 
   it('skips while a config pull request of the station is open, and waits while it is searched', async () => {

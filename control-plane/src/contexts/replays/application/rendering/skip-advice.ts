@@ -2,11 +2,14 @@ import type {
   CalibrationCaveat,
   CaveatProgress,
 } from '@replays/domain/services/calibration-status';
+import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import { MOST_FLIPPED } from '@replays/domain/services/judge-claim-tightening';
 import {
   CALIBRATION_SHORTFALLS,
   type CalibrationShortfall,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
+import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import type { LastingSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import { itemAt } from '@shared-kernel/domain/item-at';
 
@@ -189,6 +192,42 @@ export const discordanceSaid = (
   count / of > maxDiscordance
     ? `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks; Spotlight allows at most ${percent(maxDiscordance)}.`
     : `Two replays of the same task disagreed on ${percent(count / of)} of ${of} tasks, within the ${percent(maxDiscordance)} Spotlight allows.`;
+
+type JudgeUnstable = Extract<
+  SearchWarning,
+  { readonly kind: 'judge-unstable' }
+>;
+
+const runsOf = (count: number): string =>
+  `${count} ${count === 1 ? 'run' : 'runs'}`;
+
+const flippedOf = (flips: readonly ClaimFlips[]): string =>
+  flips.length > 0
+    ? ` The claims whose result changed most between the two verdicts: ${flips
+        .slice(0, MOST_FLIPPED)
+        .map((each) => `${quoted(each.claim)} in ${runsOf(each.flipped)}`)
+        .join('; ')}.`
+    : '';
+
+// How often the judge agreed with itself against its bar, and the least stable claims.
+export const judgeUnstableFigures = (
+  warning: JudgeUnstable,
+  flips: readonly ClaimFlips[],
+): string =>
+  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(flips)}`;
+
+// What the judge-unstable refusal says, with its figures, then what helps.
+export const judgeUnstableAdvice = (
+  warning: JudgeUnstable | null,
+  flips: readonly ClaimFlips[],
+): readonly [string, string] => {
+  const [said, asked] = SKIP_ADVICE['judge-unstable'];
+
+  return [
+    warning === null ? said : `${said} ${judgeUnstableFigures(warning, flips)}`,
+    asked,
+  ];
+};
 
 type Noisy = Extract<SearchWarning, { readonly kind: 'noisy' }>;
 

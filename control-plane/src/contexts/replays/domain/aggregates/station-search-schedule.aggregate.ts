@@ -1,5 +1,8 @@
 import type { ReplayedStation } from '@replays/domain/aggregates/replay-set.aggregate';
-import { StationSearchSkipped } from '@replays/domain/events/station-search-skipped.event';
+import {
+  type SkipDetail,
+  StationSearchSkipped,
+} from '@replays/domain/events/station-search-skipped.event';
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchInCooldownError } from '@replays/domain/exceptions/search-in-cooldown.error';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -385,10 +388,12 @@ export class StationSearchSchedule extends EventRecorder {
     return this.with({ checkAfter });
   }
 
+  // A skip for the reason the last one gave only moves when the station is looked at again; it says nothing anew.
   skipped(
     reason: SearchSkipReason,
     at: Date,
     checkAfter: Date,
+    detail: SkipDetail | null = null,
   ): StationSearchSchedule {
     const repeated = this.state.lastSkip?.reason === reason;
     const skipped = this.with({
@@ -407,6 +412,7 @@ export class StationSearchSchedule extends EventRecorder {
           station.stationId,
           reason,
           at,
+          detail,
         ),
       );
     }

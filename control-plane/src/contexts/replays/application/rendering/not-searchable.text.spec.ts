@@ -181,6 +181,50 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     );
   });
 
+  it('says how often the judge agreed with itself and its least stable claims, as the schedule does, and blocks the search (DOP-75)', () => {
+    expect(
+      notSearchableText({
+        kind: 'judge-unstable',
+        agreement: 23 / 30,
+        compared: 30,
+        claimFlips: [{ claim: 'The note names the real files.', flipped: 4 }],
+      }),
+    ).toEqual({
+      kind: 'judge-unstable',
+      reason:
+        'The judge of the station does not give the same verdict twice for the same run.',
+      todo: 'Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files.” in 4 runs. Please make the claims of the judge more exact.',
+      blocking: true,
+    });
+  });
+
+  it('gives the figures of the other gates the schedule skips for', () => {
+    expect(
+      notSearchableText({
+        kind: 'noisy',
+        discordantTasks: 6,
+        pairedTasks: 20,
+        maxDiscordance: 0.2,
+      }).todo,
+    ).toMatch(
+      /^Two replays of the same task disagreed on 30% of 20 tasks; Spotlight allows at most 20%\. Please make/,
+    );
+    expect(
+      notSearchableText({ kind: 'flaky-checks', flaky: 2, rechecked: 20 }).todo,
+    ).toBe(
+      'Calibration checked 20 runs twice, and the check gave a different result for 2 of them. Please fix the check of the station.',
+    );
+    expect(
+      notSearchableText({
+        kind: 'no-headroom',
+        gain: 0.02,
+        low: -0.05,
+        high: 0.09,
+        answered: 12,
+      }),
+    ).toMatchObject({ blocking: true });
+  });
+
   it('writes no prefix in any text', () => {
     const texts = [
       notSearchableText({ kind: 'searches-off' }),

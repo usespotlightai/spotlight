@@ -6,12 +6,16 @@ import type {
 } from '@replays/application/rendering/station-change-refusals';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { SearchRunDispatching } from '@replays/application/services/search-run-dispatch.service';
-import type { SetHealths } from '@replays/application/services/set-healths.service';
+import type {
+  LiveStandard,
+  SetHealths,
+} from '@replays/application/services/set-healths.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
+  type CalibrationGate,
   type CalibrationStatus,
   measuredAaOf,
 } from '@replays/domain/services/calibration-status';
@@ -27,6 +31,9 @@ import {
 } from '@replays/domain/services/pattern-gate';
 import { objectiveFor } from '@replays/domain/services/search-objective';
 import {
+  type HealthRefusal,
+  healthRefusalsOf,
+  refusedRecheckAfter,
   type SetSkipReason,
   setVerdict,
 } from '@replays/domain/services/search-schedule';
@@ -34,6 +41,7 @@ import {
   type SearchWarning,
   searchWarningsOf,
 } from '@replays/domain/services/search-warnings';
+import type { SetHealth } from '@replays/domain/services/set-health';
 import {
   HeldOutSplit,
   type SplitRefusal,
@@ -76,6 +84,19 @@ export type SearchReadiness =
       readonly split: HeldOutSplit;
     };
 
+// The gates a search of the station meets before anything about the search itself: the set's health and the live config's calibration.
+export interface SearchGates {
+  readonly health: SetHealth;
+  readonly calibration: CalibrationStatus | null;
+  readonly gate: CalibrationGate | null;
+  readonly objective: SearchObjective;
+  readonly warnings: readonly SearchWarning[];
+  // What those gates refuse a search for, first what the schedule skips for.
+  readonly refusals: readonly HealthRefusal[];
+  // The least stable claims, when the judge disagrees with itself.
+  readonly claimFlips: readonly ClaimFlips[];
+}
+
 export interface ReadinessInput {
   readonly set: ReplaySet;
   readonly schedule: StationSearchSchedule;
@@ -110,7 +131,9 @@ export class CheckSearchReadiness {
     const { policy } = input;
     const set = (await this.sets.find(input.set.id)) ?? input.set;
     const standard = await this.healths.standardAt(set.station);
-    const health = await this.healths.ofSet(set, standard);
+    const aim = input.aim ?? null;
+    const gates = await this.gatesOf(set, standard, policy.objective, aim);
+    const { calibration, gate, objective } = gates;
     const budget = input.agentless
       ? SearchBudget.agentless({
           ceiling: policy.ceiling,
@@ -122,7 +145,6 @@ export class CheckSearchReadiness {
           repeats: policy.repeats,
         });
     const id = SearchId.of(this.ids.generate());
-    const aim = input.aim ?? null;
     const split = this.splitOf(
       id,
       set,
@@ -138,7 +160,6 @@ export class CheckSearchReadiness {
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
-    const objective = objectiveFor(policy.objective, health, aim !== null);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const price =
@@ -170,23 +191,17 @@ export class CheckSearchReadiness {
               : 0,
         })
       : null;
-    const calibration = await this.calibrations.statusOf(set);
-    const gate = calibration
-      ? await this.calibrations.gateOf(set, calibration, aim)
-      : null;
+    const recheckAfter = refusedRecheckAfter(
+      this.clock.now(),
+      policy.periodMilliseconds,
+    );
     const verdictInput = {
       now: this.clock.now(),
+      periodMs: policy.periodMilliseconds,
       tooSmall: split === 'too-small',
       calibrating: gate?.kind === 'calibrating',
       awaitingLiveRuns: awaited !== null,
-      warnings: [
-        ...searchWarningsOf(
-          health,
-          this.calibrations.standard,
-          measuredAaOf(calibration, this.calibrations.standard),
-        ),
-        ...(gate?.kind === 'refused' ? [gate.warning] : []),
-      ],
+      warnings: gates.warnings,
       objective,
       freshHeldOut: split !== 'no-fresh',
       affordable: typeof split === 'string' || (affords && !shortfall),
@@ -219,16 +234,14 @@ export class CheckSearchReadiness {
             ? this.splitTasksOf(set, aim)
             : null,
         claimFlips:
-          verdict.warning?.kind === 'judge-unstable' && health.judge
-            ? await this.healths.claimFlipsIn(health.judge.replayId)
-            : [],
+          verdict.warning?.kind === 'judge-unstable' ? gates.claimFlips : [],
       };
     }
     if (typeof split === 'string') {
       return {
         kind: 'skip',
         reason: split === 'too-small' ? 'set-too-small' : 'no-fresh-held-out',
-        checkAfter: this.clock.now(),
+        checkAfter: recheckAfter,
         warning: null,
         claimFlips: [],
         shortfall: null,
@@ -244,7 +257,7 @@ export class CheckSearchReadiness {
       return {
         kind: 'skip',
         reason: 'control-underpowered',
-        checkAfter: this.clock.now(),
+        checkAfter: recheckAfter,
         warning: null,
         claimFlips: [],
         shortfall: null,
@@ -264,6 +277,56 @@ export class CheckSearchReadiness {
       calibrates,
       objective,
       split,
+    };
+  }
+
+  // The same gates the schedule meets, for a station looked at outside a search.
+  async gatesAt(
+    set: ReplaySet,
+    objective: SearchObjective | null,
+  ): Promise<SearchGates> {
+    return this.gatesOf(
+      set,
+      await this.healths.standardAt(set.station),
+      objective,
+      null,
+    );
+  }
+
+  private async gatesOf(
+    set: ReplaySet,
+    standard: LiveStandard,
+    requested: SearchObjective | null,
+    aim: PatternAim | null,
+  ): Promise<SearchGates> {
+    const health = await this.healths.ofSet(set, standard);
+    const calibration = await this.calibrations.statusOf(set);
+    const gate = calibration
+      ? await this.calibrations.gateOf(set, calibration, aim)
+      : null;
+    const objective = objectiveFor(requested, health, aim !== null);
+    const warnings = [
+      ...searchWarningsOf(
+        health,
+        this.calibrations.standard,
+        measuredAaOf(calibration, this.calibrations.standard),
+      ),
+      ...(gate?.kind === 'refused' ? [gate.warning] : []),
+    ];
+    const refusals = healthRefusalsOf(warnings, objective);
+
+    return {
+      health,
+      calibration,
+      gate,
+      objective,
+      warnings,
+      refusals,
+      claimFlips:
+        refusals.some((each) => each.reason === 'judge-unstable') &&
+        health.judge
+          ? await this.healths.claimFlipsIn(health.judge.replayId)
+          : [],
     };
   }
 
