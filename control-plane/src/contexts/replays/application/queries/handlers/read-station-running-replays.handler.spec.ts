@@ -11,6 +11,7 @@ import {
   aCheck,
   aReplay,
   aSearch,
+  aSet,
   BY,
   NOW,
   STATION,
@@ -44,6 +45,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       accessFor(memory, new FakeSuppliers()),
       memory.searchRepository,
       checks,
+      memory.setRepository,
     );
   });
 
@@ -62,6 +64,18 @@ describe('ReadStationRunningReplaysHandler', () => {
       requested: ['asked'],
       spent: { amount: 0, currency: 'USD' },
       ceiling: { amount: 100, currency: 'USD' },
+      plan: {
+        patternTasks: 0,
+        otherTasks: 10,
+        heldOutTasks: 3,
+        repeats: 1,
+        seedRepeats: 3,
+        candidates: 6,
+        // 10 runs of the live config 3 times, 6 candidates on the 7 searched, the 2 best on the 3 held out.
+        runs: 78,
+        expected: { amount: 62.678538, currency: 'USD' },
+      },
+      pattern: null,
     });
   });
 
@@ -93,12 +107,26 @@ describe('ReadStationRunningReplaysHandler', () => {
         pullRequest: 42,
         commit: null,
         startedAt: NOW.toISOString(),
+        plan: null,
       },
     ]);
 
     await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
 
     expect((await read()).checks).toEqual([]);
+  });
+
+  it('reads what a replay check plans to replay, with its baseline’s share of the ceiling (R7-5)', async () => {
+    await memory.replayRepository.add(aReplay());
+    await memory.setRepository.add(aSet(4));
+    checks.stored.set('check_1', aCheck());
+
+    expect((await read()).checks[0]?.plan).toEqual({
+      tasks: 4,
+      repeats: 1,
+      baselineRepeats: 3,
+      ceiling: { amount: 40, currency: 'USD' },
+    });
   });
 
   it('refuses a station the caller does not see', async () => {

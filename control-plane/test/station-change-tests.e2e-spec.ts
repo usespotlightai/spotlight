@@ -340,6 +340,14 @@ describe('the improve-station chat testing its change', () => {
         searchId: search.id,
         trigger: 'request',
         requested: ['in-order'],
+        // R7-5: what it set out to replay, before it spends.
+        plan: {
+          patternTasks: 0,
+          otherTasks: 17,
+          repeats: 1,
+          candidates: 2,
+        },
+        pattern: null,
       },
       checks: [],
     });

@@ -1,12 +1,34 @@
-import type { StationRunningReplaysDto } from '@replays/application/dto/station-running-replays.dto';
+import type {
+  RunningSearchPlanDto,
+  StationRunningReplaysDto,
+} from '@replays/application/dto/station-running-replays.dto';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
+import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { replayCheckPlanOf } from '@replays/domain/services/replay-check-plan';
+import {
+  type SearchPlan,
+  searchPatternStandingOf,
+  searchPlanOf,
+} from '@replays/domain/services/search-plan';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+
+const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
+  patternTasks: plan.patternTasks,
+  otherTasks: plan.otherTasks,
+  heldOutTasks: plan.heldOutTasks,
+  repeats: plan.repeats,
+  seedRepeats: plan.seedRepeats,
+  candidates: plan.candidates,
+  runs: plan.runs,
+  expected: moneyView(plan.expected),
+});
 
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   ReadStationRunningReplaysQuery,
@@ -16,6 +38,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly access: ReplaysAccess,
     private readonly searches: SearchRepository,
     private readonly checks: ReplayCheckRepository,
+    private readonly sets: ReplaySetRepository,
   ) {}
 
   async execute(
@@ -26,10 +49,20 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       await this.access.stationOn(access, query.lineId, query.stationId);
       const stationId = StationId.of(query.stationId);
 
-      const [search, checks] = await Promise.all([
+      const [search, checks, set] = await Promise.all([
         this.searches.activeAtStation(stationId),
         this.checks.dispatchingAtStation(stationId),
+        this.sets.ofStation(stationId),
       ]);
+      const planOf = (check: ReplayCheck) => {
+        if (!set?.id.equals(check.setId)) {
+          return null;
+        }
+
+        const plan = replayCheckPlanOf(check, set.runs);
+
+        return { ...plan, ceiling: moneyView(plan.ceiling) };
+      };
 
       return {
         search: search && {
@@ -42,6 +75,8 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
           ),
           spent: moneyView(search.spent),
           ceiling: moneyView(search.budget.ceiling),
+          plan: searchPlanView(searchPlanOf(search)),
+          pattern: searchPatternStandingOf(search),
         },
         checks: [...checks]
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -50,6 +85,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
             pullRequest: each.ref.pullRequest,
             commit: each.ref.commit,
             startedAt: each.createdAt.toISOString(),
+            plan: planOf(each),
           })),
       };
     } catch (error) {
