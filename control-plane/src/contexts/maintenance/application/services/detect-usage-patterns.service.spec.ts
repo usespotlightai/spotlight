@@ -116,6 +116,7 @@ const LINE: MaintainedLine = {
   searchMaxOpen: 1,
   needsStation: false,
   stationWarning: null,
+  stationDelivers: null,
   station: BUILD,
   stations: [BUILD, REVIEW],
   source: null,

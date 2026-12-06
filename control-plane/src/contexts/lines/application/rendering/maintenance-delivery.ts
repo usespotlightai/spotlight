@@ -61,8 +61,18 @@ export const maintenanceWarningOf = (
   }
 
   const note = noteOf(station, delivery);
+  const instead =
+    delivery.kind === 'never'
+      ? ' Name a station that opens pull requests as maintenance.station, or turn maintenance off.'
+      : '';
 
   return note === null
     ? null
-    : `Maintenance tasks go to ${station.name.value}. ${note}`;
+    : `Maintenance tasks go to ${station.name.value}. ${note}${instead}`;
 };
+
+// A station from which no pull request can open is a fault of the config; one that passes its tasks on is a usual layout, worth a note where the station is chosen but not a warning on every apply.
+export const deliversOf = (
+  maintenance: LineMaintenance,
+): DeliversChange | null =>
+  maintenance.delivery && DELIVERS[maintenance.delivery.kind];

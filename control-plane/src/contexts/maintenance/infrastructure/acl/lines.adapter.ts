@@ -55,6 +55,7 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     searchMaxOpen: line.maintenance.searchMaxOpen,
     needsStation: line.maintenance.needsStation,
     stationWarning: line.maintenance.warning,
+    stationDelivers: line.maintenance.delivers,
     station: target ? maintainedStationOf(line, target) : null,
     stations,
     source: line.source && {

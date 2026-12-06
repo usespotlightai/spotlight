@@ -17298,6 +17298,15 @@
           "configChangedAt"
         ]
       },
+      "StationDelivers": {
+        "type": "string",
+        "enum": [
+          "itself",
+          "passing-on",
+          "never"
+        ],
+        "description": "How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station"
+      },
       "MaintenanceMeasuresResponseDto": {
         "type": "object",
         "properties": {
@@ -17390,6 +17399,15 @@
             "example": "Maintenance tasks go to Glossary. Glossary cannot open a pull request itself. Its maintenance tasks reach Fixes, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.",
             "description": "What a person should know about the maintenance station, as when it cannot open a pull request itself. None when it opens one itself"
           },
+          "stationDelivers": {
+            "nullable": true,
+            "description": "How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StationDelivers"
+              }
+            ]
+          },
           "correctionRate": {
             "description": "Corrections per run on the line in the last 30 days against the 30 before",
             "allOf": [
@@ -17433,6 +17451,7 @@
           "station",
           "needsStation",
           "stationWarning",
+          "stationDelivers",
           "correctionRate",
           "measures",
           "patterns"
@@ -17825,15 +17844,6 @@
           "summary",
           "state"
         ]
-      },
-      "StationDelivers": {
-        "type": "string",
-        "enum": [
-          "itself",
-          "passing-on",
-          "never"
-        ],
-        "description": "How a maintenance task here can end in a pull request: the station opens it itself, a station it passes the task to does, or none can. Filing at a station that never can is refused"
       },
       "PatternTaskStationResponseDto": {
         "type": "object",

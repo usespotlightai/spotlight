@@ -86,7 +86,10 @@ export function PatternTaskForm({
         }}
       />
       {nonEmpty(chosen?.note) && (
-        <StationDeliveryWarning warning={chosen.note} />
+        <StationDeliveryWarning
+          warning={chosen.note}
+          delivers={chosen.delivers}
+        />
       )}
 
       <AutoGrowTextarea

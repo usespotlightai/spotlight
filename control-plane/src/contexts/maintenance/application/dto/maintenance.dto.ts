@@ -281,6 +281,7 @@ export interface LineMaintenanceDto {
   readonly station: string | null;
   readonly needsStation: boolean;
   readonly stationWarning: string | null;
+  readonly stationDelivers: StationDelivers | null;
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
   readonly patterns: readonly PatternDto[];

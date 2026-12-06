@@ -332,6 +332,7 @@ beforeAll(async () => {
     searchMaxOpen: 10,
     needsStation: false,
     stationWarning: null,
+    stationDelivers: null,
     station: STATION,
     stations: [STATION],
     source: null,

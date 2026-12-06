@@ -5,6 +5,7 @@ import type {
 } from '@lines/application/contracts/line-view.contract';
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
 import {
+  deliversOf,
   maintenanceWarningOf,
   stationDeliveriesOf,
 } from '@lines/application/rendering/maintenance-delivery';
@@ -37,6 +38,7 @@ const maintenanceViewOf = (
     },
     needsStation,
     warning: maintenanceWarningOf(stations, maintenance),
+    delivers: deliversOf(maintenance),
     deliveries: stationDeliveriesOf(stations).map((each) => ({
       station: each.station.key.value,
       delivers: each.delivers,

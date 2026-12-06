@@ -48,11 +48,12 @@ describe('LinePatterns', () => {
     ).toHaveTextContent('Line setting required: maintenance.station');
   });
 
-  it('warns of a maintenance station that cannot open a pull request itself, next to the setting (R7-6)', () => {
+  it('warns of a maintenance station from which no pull request can open, next to the setting (R7-6)', () => {
     showing({
       ...lineMaintenanceOf(DELIVERY_ID, []),
       stationWarning:
-        'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself.',
+        'Maintenance tasks go to Glossary. Glossary cannot open a pull request, and no station it passes to can.',
+      stationDelivers: 'never',
     });
 
     expect(

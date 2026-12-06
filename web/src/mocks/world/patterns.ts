@@ -1125,6 +1125,7 @@ export const lineMaintenanceOf = (
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
     needsStation,
+    stationDelivers: needsStation ? null : 'passing-on',
     stationWarning: needsStation
       ? null
       : `Maintenance tasks go to Implementation. ${passingOn('Implementation')}`,

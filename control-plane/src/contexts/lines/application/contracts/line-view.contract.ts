@@ -133,6 +133,8 @@ interface MaintenanceView {
   readonly needsStation: boolean;
   // What a person should know about the maintenance station, as when it cannot open a pull request itself.
   readonly warning: string | null;
+  // How the maintenance station's tasks reach a pull request; null while maintenance is off or has no station.
+  readonly delivers: 'itself' | 'passing-on' | 'never' | null;
   // How a maintenance task at each work station can end in a pull request.
   readonly deliveries: readonly StationDeliveryView[];
 }

@@ -745,7 +745,7 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(await filing(made.body.id)).toMatchObject({ automatic: true });
   });
 
-  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and warns of one that only passes its tasks on (R7-6)', async () => {
+  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that passes its tasks on (R7-6)', async () => {
     const triage = DELIVERY.stations.find((each) => each.key === 'triage');
     const refused = await create({
       ...DELIVERY,
@@ -782,15 +782,7 @@ describe('a line, created through the resource API (e2e)', () => {
     });
 
     expect(passing.status).toBe(201);
-    expect(passing.body.warnings).toEqual([
-      expect.objectContaining({
-        path: 'maintenance.station',
-        severity: 'warning',
-        message: expect.stringContaining(
-          'Implementation cannot open a pull request itself',
-        ) as unknown,
-      }),
-    ]);
+    expect(passing.body.warnings).toEqual([]);
     expect(opening.status).toBe(200);
     expect(opening.body.warnings).toEqual([]);
   });

@@ -58,7 +58,7 @@ describe('maintenanceWarningOf', () => {
 
   it('warns that a station from which no pull request opens can never deliver, as on a line stored before the rule', () => {
     expect(warningAt('heavy')).toBe(
-      'Maintenance tasks go to Heavy. Heavy cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix.',
+      'Maintenance tasks go to Heavy. Heavy cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix. Name a station that opens pull requests as maintenance.station, or turn maintenance off.',
     );
   });
 

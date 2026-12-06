@@ -1431,6 +1431,15 @@ export class LineMaintenanceResponseDto {
   readonly stationWarning: string | null;
 
   @ApiProperty({
+    enum: STATION_DELIVERIES,
+    enumName: 'StationDelivers',
+    nullable: true,
+    description:
+      'How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station',
+  })
+  readonly stationDelivers: StationDelivers | null;
+
+  @ApiProperty({
     type: CorrectionRateChangeResponseDto,
     description:
       'Corrections per run on the line in the last 30 days against the 30 before',
@@ -1454,6 +1463,7 @@ export class LineMaintenanceResponseDto {
     this.station = line.station;
     this.needsStation = line.needsStation;
     this.stationWarning = line.stationWarning;
+    this.stationDelivers = line.stationDelivers;
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,

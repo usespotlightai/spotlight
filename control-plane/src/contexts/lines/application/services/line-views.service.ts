@@ -3,7 +3,10 @@ import type { LineResourceDto } from '@lines/application/dto/line-resource.dto';
 import type { KeptWorkingCopyStoresPort } from '@lines/application/ports/kept-working-copy-stores.port';
 import type { LineRecord } from '@lines/application/ports/line-resources.port';
 import { LineProblems } from '@lines/application/rendering/line-problems';
-import { maintenanceWarningOf } from '@lines/application/rendering/maintenance-delivery';
+import {
+  deliversOf,
+  maintenanceWarningOf,
+} from '@lines/application/rendering/maintenance-delivery';
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { LineRepository } from '@lines/domain/repositories/line.repository';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -68,9 +71,12 @@ const maintenanceWarningsOf = (
   record: LineRecord,
   line: Line | null,
 ): readonly ConfigurationProblem[] => {
-  const warning = line
-    ? maintenanceWarningOf(line.stations, line.maintenanceInEffect)
-    : null;
+  const maintenance = line?.maintenanceInEffect;
+  // Only a station that can never deliver warns on apply: passing tasks on to the station that opens the pull request is a usual layout.
+  const warning =
+    line && maintenance && deliversOf(maintenance) === 'never'
+      ? maintenanceWarningOf(line.stations, maintenance)
+      : null;
 
   return warning === null
     ? []

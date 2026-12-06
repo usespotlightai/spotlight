@@ -62,32 +62,30 @@ describe('LineViews', () => {
     );
   });
 
-  it('warns, at maintenance.station, of a maintenance station that cannot open a pull request itself (R7-6)', () => {
-    const NAMES: Record<string, string> = {
-      backlog: 'Backlog',
-      glossary: 'Glossary',
-      fixes: 'Fixes',
-      completed: 'Completed',
-    };
+  it('warns, at maintenance.station, of a maintenance station from which no pull request can open, and not of one that passes its tasks on (R7-6)', () => {
     const station = (
       key: string,
+      name: string,
       position: number,
-      tools: string[] = [],
-      kind: 'backlog' | 'work' | 'completed' = 'work',
+      over: {
+        kind?: 'backlog' | 'work' | 'completed';
+        passesTo?: string[];
+        tools?: string[];
+      } = {},
     ) =>
       Station.of({
         id: StationId.of(key),
         key: StationKey.of(key),
-        name: StationName.of(NAMES[key] ?? key),
+        name: StationName.of(name),
         position,
-        kind,
+        kind: over.kind ?? 'work',
         color: StationColor.of('#a3a8b0'),
         routes: StationRoutes.of({
-          stations: key === 'glossary' ? [StationId.of('fixes')] : [],
+          stations: (over.passesTo ?? []).map(StationId.of),
         }),
-        tools: tools.map((each) => Tool.of(each)),
+        tools: (over.tools ?? []).map((each) => Tool.of(each)),
       });
-    const lab = (named: string) =>
+    const lab = (named: string, glossaryPassesTo: string[]) =>
       Line.rehydrate({
         id: LineId.of('line_1'),
         workspaceId: WorkspaceId.of('ws_1'),
@@ -95,30 +93,28 @@ describe('LineViews', () => {
         key: LineKey.of('lab'),
         name: LineName.of('Lab'),
         stations: [
-          station('backlog', 0, [], 'backlog'),
-          station('glossary', 1),
-          station('fixes', 2, ['pull-request']),
-          station('completed', 3, [], 'completed'),
+          station('backlog', 'Backlog', 0, { kind: 'backlog' }),
+          station('glossary', 'Glossary', 1, { passesTo: glossaryPassesTo }),
+          station('fixes', 'Fixes', 2, { tools: ['pull-request'] }),
+          station('completed', 'Completed', 3, { kind: 'completed' }),
         ],
         maintenance: MaintenancePolicy.withDefaults({ station: named }),
         version: 1,
       });
+    const warnings = (line: Line) =>
+      views.onTeam(recordNaming(null), 'platform', [], line).warnings;
 
-    expect(
-      views.onTeam(recordNaming(null), 'platform', [], lab('glossary'))
-        .warnings,
-    ).toEqual([
+    expect(warnings(lab('glossary', []))).toEqual([
       expect.objectContaining({
         path: 'lines/delivery',
         field: FieldPath.of(['maintenance', 'station']),
         severity: 'warning',
         reason: expect.stringContaining(
-          'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself.',
+          'Maintenance tasks go to Glossary. Glossary cannot open a pull request, and no station it passes to can',
         ) as unknown,
       }),
     ]);
-    expect(
-      views.onTeam(recordNaming(null), 'platform', [], lab('fixes')).warnings,
-    ).toEqual([]);
+    expect(warnings(lab('glossary', ['fixes']))).toEqual([]);
+    expect(warnings(lab('fixes', []))).toEqual([]);
   });
 });

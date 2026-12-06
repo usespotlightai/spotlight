@@ -84,7 +84,11 @@ export function LinePatterns({
     <InsightsSection title={name}>
       {needsStation}
       {line.stationWarning !== null && (
-        <StationDeliveryWarning warning={line.stationWarning} setting />
+        <StationDeliveryWarning
+          warning={line.stationWarning}
+          delivers={line.stationDelivers}
+          setting
+        />
       )}
       <MaintenanceTiles line={line} />
       <PatternTable

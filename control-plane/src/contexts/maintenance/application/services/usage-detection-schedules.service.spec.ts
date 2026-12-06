@@ -40,6 +40,7 @@ const lineOf = (id: string): MaintainedLine => ({
   searchMaxOpen: 1,
   needsStation: false,
   stationWarning: null,
+  stationDelivers: null,
   station: null,
   stations: [],
   source: null,

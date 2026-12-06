@@ -5932,6 +5932,11 @@ export type PatternFromUsageDetailResponseDto = {
   configChangedAt: string | null;
 };
 
+/**
+ * How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station
+ */
+export type StationDelivers = 'itself' | 'passing-on' | 'never';
+
 export type MaintenanceMeasuresResponseDto = {
   /**
    * Patterns filed as a maintenance task, a station search or a memory
@@ -5994,6 +5999,10 @@ export type LineMaintenanceResponseDto = {
    * What a person should know about the maintenance station, as when it cannot open a pull request itself. None when it opens one itself
    */
   stationWarning: string | null;
+  /**
+   * How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station
+   */
+  stationDelivers: StationDelivers | null;
   /**
    * Corrections per run on the line in the last 30 days against the 30 before
    */
@@ -6141,11 +6150,6 @@ export type PatternMatchResponseDto = {
   summary: string;
   state: PatternState;
 };
-
-/**
- * How a maintenance task here can end in a pull request: the station opens it itself, a station it passes the task to does, or none can. Filing at a station that never can is refused
- */
-export type StationDelivers = 'itself' | 'passing-on' | 'never';
 
 export type PatternTaskStationResponseDto = {
   id: string;

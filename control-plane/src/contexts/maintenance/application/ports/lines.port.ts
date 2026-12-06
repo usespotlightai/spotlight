@@ -33,6 +33,8 @@ export interface MaintainedLine {
   readonly needsStation: boolean;
   // What a person should know about the maintenance station, as when it cannot open a pull request itself.
   readonly stationWarning: string | null;
+  // How the maintenance station's tasks reach a pull request; null without one.
+  readonly stationDelivers: StationDelivers | null;
   readonly station: MaintainedStation | null;
   readonly stations: readonly MaintainedStation[];
   // The Terraform that the station config of the line comes from, when the line names it.
