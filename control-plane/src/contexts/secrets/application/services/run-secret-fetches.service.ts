@@ -4,10 +4,7 @@ import type {
   FetchedSecrets,
   RunSecretFetch,
 } from '@secrets/application/contracts/run-secret-fetch.contract';
-import type {
-  RunSealed,
-  RunSecretFetchesPort,
-} from '@secrets/application/ports/run-secret-fetches.port';
+import type { RunSecretFetchesPort } from '@secrets/application/ports/run-secret-fetches.port';
 import type {
   SealingRecipient,
   SecretSealingPort,
@@ -25,7 +22,6 @@ import { RunLease } from '@secrets/domain/value-objects/run-lease.vo';
 import { SecretFetcher } from '@secrets/domain/value-objects/secret-fetcher.vo';
 import type { SecretGrant } from '@secrets/domain/value-objects/secret-grant.vo';
 import { SecretTargets } from '@secrets/domain/value-objects/secret-targets.vo';
-import { SecretValue } from '@secrets/domain/value-objects/secret-value.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { SecretName } from '@shared-kernel/domain/value-objects/secret-name.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -106,14 +102,6 @@ export class RunSecretFetches implements RunSecretFetchesPort {
     }
 
     return { secrets, denied };
-  }
-
-  sealedFor(sealed: RunSealed): string {
-    return this.sealing.seal(
-      SecretValue.of(sealed.value.revealed()),
-      this.sealing.recipientOf(sealed.recipient),
-      { subject: sealed.runId, secretName: sealed.name },
-    );
   }
 
   private async fetched(

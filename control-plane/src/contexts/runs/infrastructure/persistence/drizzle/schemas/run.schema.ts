@@ -4,7 +4,6 @@ import {
   literals,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
-import type { RunApiGrantParts } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RUN_ASKS } from '@runs/domain/value-objects/run-policy.vo';
 import {
   RUN_STATES,
@@ -115,7 +114,6 @@ export const run = pgTable(
       .default({}),
     lineId: text('line_id'),
     lineFingerprint: text('line_fingerprint'),
-    apiGrant: jsonb('api_grant').$type<RunApiGrantParts>(),
     orderFingerprint: text('order_fingerprint'),
     state: runState('state').notNull(),
     spec: jsonb('spec').$type<unknown>().notNull(),

@@ -11,18 +11,6 @@ describe('InstallationPermissions', () => {
     ).toBe(false);
   });
 
-  it('sets repository variables only with Variables: read and write', () => {
-    expect(
-      InstallationPermissions.of({
-        actions_variables: 'write',
-      }).setsVariables(),
-    ).toBe(true);
-    expect(
-      InstallationPermissions.of({ actions_variables: 'read' }).setsVariables(),
-    ).toBe(false);
-    expect(InstallationPermissions.of({}).setsVariables()).toBe(false);
-  });
-
   it('ignores what is not a level', () => {
     expect(
       InstallationPermissions.of({ workflows: true }).changesWorkflows(),
@@ -60,7 +48,6 @@ describe('InstallationPermissions', () => {
     });
 
     expect(answered.changesWorkflows()).toBe(true);
-    expect(answered.setsVariables()).toBe(true);
   });
 
   it('grants beyond another only in what Spotlight relies on', () => {
@@ -70,12 +57,6 @@ describe('InstallationPermissions', () => {
       InstallationPermissions.of({
         contents: 'write',
         workflows: 'write',
-      }).grantsBeyond(code),
-    ).toBe(true);
-    expect(
-      InstallationPermissions.of({
-        contents: 'write',
-        actions_variables: 'write',
       }).grantsBeyond(code),
     ).toBe(true);
     expect(

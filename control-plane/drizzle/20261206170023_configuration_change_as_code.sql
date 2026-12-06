@@ -1,0 +1,1 @@
+ALTER TABLE "configuration_change" ADD COLUMN "as_code" boolean DEFAULT false NOT NULL;

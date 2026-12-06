@@ -2,11 +2,160 @@ import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
   RunningReplayCheckDto,
+  RunningReplayCheckPlanDto,
   RunningSearchDto,
+  RunningSearchPatternDto,
+  RunningSearchPlanDto,
   StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
+import type { PatternReproduction } from '@replays/domain/value-objects/pattern-aim.vo';
 import { SEARCH_STATES } from '@replays/domain/value-objects/search-state';
 import { SEARCH_TRIGGERS } from '@replays/domain/value-objects/search-trigger';
+
+export class RunningSearchPlanResponseDto {
+  @ApiProperty({
+    description:
+      'Tasks the pattern was found on that it replays; 0 when it aims at no pattern, or proposes a change for a canary',
+  })
+  readonly patternTasks: number;
+
+  @ApiProperty({
+    description:
+      'Its other tasks, which catch a candidate that makes the rest of the work worse',
+  })
+  readonly otherTasks: number;
+
+  @ApiProperty({
+    description:
+      'Of all its tasks, those held out from the search agent to prove its pick on',
+  })
+  readonly heldOutTasks: number;
+
+  @ApiProperty({ description: 'Replays of each task per candidate' })
+  readonly repeats: number;
+
+  @ApiProperty({ description: 'Replays of each task of the live config' })
+  readonly seedRepeats: number;
+
+  @ApiProperty({ description: 'The most candidates it may try' })
+  readonly candidates: number;
+
+  @ApiProperty({
+    description:
+      'The most replay runs it takes: the tasks times the repeats, for the live config and each candidate',
+  })
+  readonly runs: number;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'Those runs priced by a run of the live config, as its replays measured it so far, and at most its ceiling',
+  })
+  readonly expected: MoneyResponseDto;
+
+  constructor(plan: RunningSearchPlanDto) {
+    this.patternTasks = plan.patternTasks;
+    this.otherTasks = plan.otherTasks;
+    this.heldOutTasks = plan.heldOutTasks;
+    this.repeats = plan.repeats;
+    this.seedRepeats = plan.seedRepeats;
+    this.candidates = plan.candidates;
+    this.runs = plan.runs;
+    this.expected = new MoneyResponseDto(plan.expected);
+  }
+}
+
+export class PatternReproductionResponseDto {
+  @ApiProperty({ description: 'The pattern’s tasks the live config replayed' })
+  readonly tasks: number;
+
+  @ApiProperty({
+    description: 'Replays of those tasks that showed the pattern',
+  })
+  readonly shown: number;
+
+  @ApiProperty({ description: 'Replays of those tasks it could score' })
+  readonly scored: number;
+
+  @ApiProperty({
+    description: 'Replays of the other tasks that showed the pattern',
+  })
+  readonly otherShown: number;
+
+  @ApiProperty({ description: 'Replays of the other tasks it could score' })
+  readonly otherScored: number;
+
+  constructor(reproduction: PatternReproduction) {
+    this.tasks = reproduction.tasks;
+    this.shown = reproduction.shown;
+    this.scored = reproduction.scored;
+    this.otherShown = reproduction.otherShown;
+    this.otherScored = reproduction.otherScored;
+  }
+}
+
+export class RunningSearchPatternResponseDto {
+  @ApiProperty({
+    enum: ['replay', 'canary'],
+    description:
+      'replay: it proves a fix by replaying the pattern’s tasks; canary: no replay can show the pattern, so it proposes one change for a canary on live tasks',
+  })
+  readonly proof: RunningSearchPatternDto['proof'];
+
+  @ApiProperty({
+    type: PatternReproductionResponseDto,
+    nullable: true,
+    description:
+      'How often the live config’s replays showed the pattern, once its pattern tasks were replayed; a search whose seed does not reproduce it stops before any candidate',
+  })
+  readonly reproduction: PatternReproductionResponseDto | null;
+
+  @ApiProperty({
+    enum: ['task-bound', 'station-wide', 'rate', 'unmeasured', null],
+    nullable: true,
+    description:
+      'What the reproduction showed: task-bound or station-wide patterns are proven by replay; a rate pattern only by its live rate',
+  })
+  readonly failureKind: RunningSearchPatternDto['failureKind'];
+
+  constructor(pattern: RunningSearchPatternDto) {
+    this.proof = pattern.proof;
+    this.reproduction = pattern.reproduction
+      ? new PatternReproductionResponseDto(pattern.reproduction)
+      : null;
+    this.failureKind = pattern.failureKind;
+  }
+}
+
+export class RunningReplayCheckPlanResponseDto {
+  @ApiProperty({ description: 'The tasks it replays' })
+  readonly tasks: number;
+
+  @ApiProperty({ description: 'Replays of each task of the change' })
+  readonly repeats: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Replays of each task of the live config, when it measures against a baseline of its own',
+  })
+  readonly baselineRepeats: number | null;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'The most it may spend, its own baseline included: the line’s ceiling grows with the baseline’s repeats',
+  })
+  readonly ceiling: MoneyResponseDto;
+
+  constructor(plan: RunningReplayCheckPlanDto) {
+    this.tasks = plan.tasks;
+    this.repeats = plan.repeats;
+    this.baselineRepeats = plan.baselineRepeats;
+    this.ceiling = new MoneyResponseDto(plan.ceiling);
+  }
+}
 
 export class StationRunningSearchResponseDto {
   @ApiProperty()
@@ -40,6 +189,20 @@ export class StationRunningSearchResponseDto {
   })
   readonly ceiling: MoneyResponseDto;
 
+  @ApiProperty({
+    type: RunningSearchPlanResponseDto,
+    description: 'What it set out to replay, and what that is expected to cost',
+  })
+  readonly plan: RunningSearchPlanResponseDto;
+
+  @ApiProperty({
+    type: RunningSearchPatternResponseDto,
+    nullable: true,
+    description:
+      'Where it stands on the pattern it aims at; none when it aims at no pattern',
+  })
+  readonly pattern: RunningSearchPatternResponseDto | null;
+
   constructor(search: RunningSearchDto) {
     this.searchId = search.searchId;
     this.trigger = search.trigger;
@@ -48,6 +211,10 @@ export class StationRunningSearchResponseDto {
     this.requested = [...search.requested];
     this.spent = new MoneyResponseDto(search.spent);
     this.ceiling = new MoneyResponseDto(search.ceiling);
+    this.plan = new RunningSearchPlanResponseDto(search.plan);
+    this.pattern = search.pattern
+      ? new RunningSearchPatternResponseDto(search.pattern)
+      : null;
   }
 }
 
@@ -72,11 +239,22 @@ export class RunningReplayCheckResponseDto {
   @ApiProperty()
   readonly startedAt: string;
 
+  @ApiProperty({
+    type: RunningReplayCheckPlanResponseDto,
+    nullable: true,
+    description:
+      'What it replays and the most it may spend; none once the station’s replay set moved on',
+  })
+  readonly plan: RunningReplayCheckPlanResponseDto | null;
+
   constructor(check: RunningReplayCheckDto) {
     this.checkId = check.checkId;
     this.pullRequest = check.pullRequest;
     this.commit = check.commit;
     this.startedAt = check.startedAt;
+    this.plan = check.plan
+      ? new RunningReplayCheckPlanResponseDto(check.plan)
+      : null;
   }
 }
 

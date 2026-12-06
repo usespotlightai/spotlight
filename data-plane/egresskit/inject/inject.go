@@ -31,8 +31,6 @@ type injected struct {
 	prefix   string
 	standIns []string
 	fromHost bool
-	plainOn  string
-	basic    bool
 }
 
 func (w *injected) matchesPlaceholder(header http.Header) bool {
@@ -40,13 +38,7 @@ func (w *injected) matchesPlaceholder(header http.Header) bool {
 		return false
 	}
 
-	sent := header.Get(w.name)
-	return slices.Contains(w.standIns, sent) || (w.basic && slices.Contains(w.standIns, basicPassword(sent)))
-}
-
-func basicPassword(sent string) string {
-	_, password, _ := strings.Cut(basicCredentials(sent), ":")
-	return password
+	return slices.Contains(w.standIns, header.Get(w.name))
 }
 
 func basicCredentials(sent string) string {
@@ -183,71 +175,6 @@ func (w *Injector) problem(host, location, name string, hosts Hosts) string {
 	}
 }
 
-func (w *Injector) ForControlPlane(api *protocol.SpotlightAPI, controlPlane *url.URL, runID string, opener Opener) error {
-	if api == nil {
-		return nil
-	}
-
-	host := allowlist.Normal(controlPlane.Hostname())
-	const prefix, header = "Bearer ", "Authorization"
-
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
-	target := (&injected{location: protocol.LocationHeader, name: header}).target()
-	for _, each := range w.byHost[host] {
-		if each.fromHost {
-			return fmt.Errorf("the host has a key of its own for %s", host)
-		}
-		if each.target() == target {
-			return fmt.Errorf("another secret is already injected in %s for %s", target, host)
-		}
-	}
-
-	value, err := opener.Open(api.Sealed, runID, protocol.SpotlightAPISecret)
-	if err != nil {
-		return err
-	}
-
-	w.byHost[host] = append(w.byHost[host], &injected{
-		secret:   protocol.SpotlightAPISecret,
-		location: protocol.LocationHeader,
-		name:     header,
-		value:    []byte(prefix + value),
-		bare:     []byte(value),
-		prefix:   prefix,
-		standIns: []string{protocol.SpotlightAPIStandIn, prefix + protocol.SpotlightAPIStandIn},
-		plainOn:  plainPort(controlPlane),
-		basic:    true,
-	})
-	w.log.Info("stores the run's Spotlight token", "host", host)
-
-	return nil
-}
-
-func plainPort(controlPlane *url.URL) string {
-	if controlPlane.Scheme != "http" {
-		return ""
-	}
-	if port := controlPlane.Port(); port != "" {
-		return port
-	}
-	return "80"
-}
-
-func (w *Injector) InjectPlain(host, port string, r *http.Request) {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
-
-	var plain []*injected
-	for _, each := range w.byHost[allowlist.Normal(host)] {
-		if each.plainOn != "" && each.plainOn == port {
-			plain = append(plain, each)
-		}
-	}
-	w.injectHeader(host, plain, r.Header)
-}
-
 func (w *Injector) Hosts() []string {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
@@ -282,6 +209,11 @@ func (w *Injector) Inject(host string, r *http.Request) {
 	secrets := w.byHost[allowlist.Normal(host)]
 	w.injectHeader(host, secrets, r.Header)
 	w.injectQuery(host, secrets, r.URL)
+}
+
+func (w *Injector) Strip(host string, r *http.Request) {
+	w.injectHeader(host, nil, r.Header)
+	w.injectQuery(host, nil, r.URL)
 }
 
 func (w *Injector) injectHeader(host string, secrets []*injected, header http.Header) {

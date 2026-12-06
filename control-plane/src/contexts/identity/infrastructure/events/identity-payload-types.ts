@@ -37,7 +37,6 @@ import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-gr
 import { JobFunction } from '@identity/domain/value-objects/job-function.vo';
 import { OidcTrustId } from '@identity/domain/value-objects/oidc-trust-id.vo';
 import { OidcTrustKey } from '@identity/domain/value-objects/oidc-trust-key.vo';
-import { RunTokenDetail } from '@identity/domain/value-objects/run-token-detail.vo';
 import { SignupSurvey } from '@identity/domain/value-objects/signup-survey.vo';
 import { TeamKey } from '@identity/domain/value-objects/team-key.vo';
 import { TeamName } from '@identity/domain/value-objects/team-name.vo';
@@ -64,7 +63,6 @@ export const IDENTITY_PAYLOAD_TYPES = [
   TokenScopes,
   WorkspaceTokenId,
   JobFunction,
-  RunTokenDetail,
   SignupSurvey,
   TeamKey,
   TeamName,

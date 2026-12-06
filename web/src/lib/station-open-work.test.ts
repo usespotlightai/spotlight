@@ -3,13 +3,17 @@ import { describe, expect, it } from 'vitest';
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   capsOpenWork,
+  checkPlanOf,
   notKnownHealthy,
   checkTitleOf,
   type OpenWork,
   openPatternsAt,
   openWorkAt,
+  type RunningCheck,
   type RunningSearch,
   searchDetailOf,
+  searchPatternOf,
+  searchPlanOf,
   searchTitleOf,
   shownOpenWork,
   type StationRunningReplays,
@@ -43,6 +47,17 @@ const SEARCH: RunningSearch = {
   requested: ['back-to-haiku-low'],
   spent: { amount: 3.44, currency: 'USD' },
   ceiling: { amount: 10, currency: 'USD' },
+  plan: {
+    patternTasks: 0,
+    otherTasks: 10,
+    heldOutTasks: 3,
+    repeats: 1,
+    seedRepeats: 3,
+    candidates: 1,
+    runs: 42,
+    expected: { amount: 2.1, currency: 'USD' },
+  },
+  pattern: null,
 };
 
 describe('openPatternsAt', () => {
@@ -92,6 +107,7 @@ describe('notKnownHealthy', () => {
               pullRequest: 42,
               commit: null,
               startedAt: SEARCH.startedAt,
+              plan: null,
             },
           ],
         },
@@ -101,11 +117,12 @@ describe('notKnownHealthy', () => {
   });
 });
 
-const CHECK = {
+const CHECK: RunningCheck = {
   checkId: 'check_1',
   pullRequest: 42,
   commit: null,
   startedAt: '2026-12-03T00:20:00.000Z',
+  plan: null,
 };
 
 const labelOf = (work: OpenWork): string =>
@@ -161,6 +178,62 @@ describe('a running search', () => {
     );
   });
 
+  it('says what it plans to replay and what that is expected to cost (R7-5)', () => {
+    expect(searchPlanOf(SEARCH)).toBe(
+      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10',
+    );
+    expect(
+      searchPlanOf({
+        ...SEARCH,
+        plan: {
+          ...SEARCH.plan,
+          patternTasks: 4,
+          otherTasks: 10,
+          repeats: 2,
+          candidates: 4,
+        },
+      }),
+    ).toBe(
+      'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 42 runs, about $2.10',
+    );
+  });
+
+  it('says whether the live config shows the pattern it aims at, before any candidate runs (R7-5)', () => {
+    const aimed = (pattern: RunningSearch['pattern']): RunningSearch => ({
+      ...SEARCH,
+      pattern,
+    });
+
+    expect(searchPatternOf(SEARCH)).toBeNull();
+    expect(
+      searchPatternOf(
+        aimed({ proof: 'replay', reproduction: null, failureKind: null }),
+      ),
+    ).toBe('Checking that the live config shows the pattern on its tasks.');
+    expect(
+      searchPatternOf(
+        aimed({
+          proof: 'replay',
+          reproduction: {
+            tasks: 4,
+            shown: 6,
+            scored: 8,
+            otherShown: 1,
+            otherScored: 20,
+          },
+          failureKind: 'task-bound',
+        }),
+      ),
+    ).toBe(
+      'The live config showed the pattern in 6 of 8 replays of its tasks, and 1 of 20 on the others.',
+    );
+    expect(
+      searchPatternOf(
+        aimed({ proof: 'canary', reproduction: null, failureKind: null }),
+      ),
+    ).toBe('A replay can’t show this pattern, so one change goes to a canary.');
+  });
+
   it('says a scheduled search looks for a better config', () => {
     expect(
       searchTitleOf({ ...SEARCH, trigger: 'schedule', requested: [] }),
@@ -170,16 +243,37 @@ describe('a running search', () => {
 
 describe('a running replay check', () => {
   it('names its pull request, or else its commit', () => {
-    const check = {
-      checkId: 'check_1',
-      pullRequest: 42,
-      commit: null,
-      startedAt: SEARCH.startedAt,
-    };
+    const check: RunningCheck = { ...CHECK, startedAt: SEARCH.startedAt };
 
     expect(checkTitleOf(check)).toBe('Replay check of pull request #42');
     expect(
       checkTitleOf({ ...check, pullRequest: null, commit: 'abcdef1234' }),
     ).toBe('Replay check of commit abcdef1');
+  });
+
+  it('says what it replays and the most it may spend, its baseline included (R7-5)', () => {
+    expect(checkPlanOf(CHECK)).toBeNull();
+    expect(
+      checkPlanOf({
+        ...CHECK,
+        plan: {
+          tasks: 14,
+          repeats: 1,
+          baselineRepeats: 3,
+          ceiling: { amount: 40, currency: 'USD' },
+        },
+      }),
+    ).toBe('Plan: 14 tasks, 1 repeat, live config 3 times, up to $40.00');
+    expect(
+      checkPlanOf({
+        ...CHECK,
+        plan: {
+          tasks: 1,
+          repeats: 2,
+          baselineRepeats: null,
+          ceiling: { amount: 10, currency: 'USD' },
+        },
+      }),
+    ).toBe('Plan: 1 task, 2 repeats, up to $10.00');
   });
 });

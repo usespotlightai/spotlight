@@ -42,6 +42,17 @@ describe('event subscriptions', () => {
     ]);
   });
 
+  it('lets an integration event matcher hear only own domain events or a sanctioned matcher', () => {
+    expect(
+      problemsIn(`import { publishingWhere } from '@shared-kernel/application/ports/integration-event-mapper.port';
+        import { changesConfiguration } from '@shared-kernel/domain/events/configuration-changed';
+        const asCode = (event) => changesConfiguration(event) && fromATool(event);
+        const opened = (event) => event.kind === 'task.opened';
+        publishingWhere('memory.a', asCode, publish);
+        publishingWhere('memory.b', opened, publish);`),
+    ).toEqual(['memory.b hears the domain event task.opened of work']);
+  });
+
   it('finds a change notice built by hand or registered through a member', () => {
     expect(
       problemsIn(`const custom = { name: 'memory.a', kinds: ['memory.used'], notices };

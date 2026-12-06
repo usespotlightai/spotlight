@@ -3,7 +3,6 @@ import type { LeasedRunFacts } from '@runs/application/ports/run-leases.port';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import type { GitService } from '@work/application/dto/git-call.dto';
 import type { ConnectionMissingDto } from '@work/application/ports/integration-tool-calls.port';
 import type { ChatToolContext } from '@work/application/ports/integration-tools.port';
 import { ChatRefused } from '@work/application/rendering/chat-refused';
@@ -54,13 +53,8 @@ export class ChatRunWork implements RunWork {
     );
   }
 
-  async repositoryNamed(
-    name: string,
-    service: GitService,
-  ): Promise<Repository | null> {
-    return service === 'git-receive-pack'
-      ? this.chat.pushableNamed(name)
-      : this.chat.repositoryNamed(name);
+  async repositoryNamed(name: string): Promise<Repository | null> {
+    return this.chat.repositoryNamed(name);
   }
 
   readonly limitsPushes = true;

@@ -1,3 +1,5 @@
+import { atAddress } from '@/lib/cli-command';
+
 export type SandboxTarget = {
   readonly kind: 'task' | 'chat';
   readonly id: string;
@@ -17,16 +19,11 @@ export type EditorSetupReason = 'not-opened' | 'not-connected';
 export const isEditorApp = (value: string): value is EditorApp =>
   (EDITOR_APPS as readonly string[]).includes(value);
 
-const SPOTLIGHT_ADDRESS = 'https://app.usespotlight.ai';
-
 export const sandboxAlias = (target: SandboxTarget, slug: string): string =>
   `${target.kind}-${target.id}.${slug}.spotlight`;
 
 export const editorLink = (app: EditorApp, alias: string): string =>
   `${app}://vscode-remote/ssh-remote+${alias}/workspace`;
-
-const atAddress = (command: string, origin: string): string =>
-  origin === SPOTLIGHT_ADDRESS ? command : `${command} --url ${origin}`;
 
 export type SetupStep = {
   readonly title: string;

@@ -219,7 +219,6 @@ const chatOf = (
   effort: null,
   repositories: [],
   targetStation: null,
-  setup: null,
   updatedAt: over.createdAt,
   progress: null,
   waiting: null,
@@ -766,45 +765,6 @@ const onboardingChat = (): ChatRecord => {
   };
 };
 
-const SETUP_PULL_REQUEST = 'https://github.com/acme/infra/pull/12';
-
-const setupChat = (): ChatRecord => {
-  const sentAt = hoursAgo(4300);
-  const answer = chatTurn('run_chat_setup_1', sentAt, [
-    { kind: 'tool', tool: 'read', text: 'api/.github/workflows/ci.yml' },
-    { kind: 'tool', tool: 'bash', text: 'spotlight tools call linear.labels' },
-    {
-      kind: 'message',
-      text: 'The API runs `npm test` and `npm run lint` in CI, and Linear issues are triaged with the `bug`, `feature` and `chore` labels. I adapted the triage prompt to those labels and gave Implementation the CI commands as its check.\n\nThe pull request is open: https://github.com/acme/infra/pull/12',
-    },
-  ]);
-
-  return {
-    chat: chatOf({
-      id: 'chat_setup',
-      title:
-        'Set up our configuration as code in acme/infra, under spotlight/.',
-      repositories: ['acme/infra', 'acme/api'],
-      setup: {
-        repository: 'acme/infra',
-        folder: 'spotlight',
-        pullRequest: SETUP_PULL_REQUEST,
-      },
-      createdAt: sentAt,
-      updatedAt: turnEndsAt(answer),
-      messages: [
-        messageBy(
-          SAM,
-          0,
-          'Set up our configuration as code in acme/infra, under spotlight/.',
-          sentAt,
-        ),
-      ],
-    }),
-    journals: [answer],
-  };
-};
-
 const PASTED_LOG = Array.from(
   { length: 80 },
   (_, at) =>
@@ -1011,7 +971,6 @@ const longChat = (id = 'chat_long', proposes = true): ChatRecord => {
 
 const seededChats = (): Record<string, ChatRecord[]> => ({
   [PLATFORM_ID]: [
-    setupChat(),
     retriesChat(),
     implementationChat(),
     rateLimitsChat(),

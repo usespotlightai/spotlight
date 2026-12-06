@@ -6,6 +6,7 @@ import {
   ATTENTION_ICON,
   AttentionRow,
 } from '@/components/features/stations/activity/AttentionRow';
+import { StopRunning } from '@/components/features/stations/activity/StopRunning';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import type { LineMaintenance } from '@/lib/maintenance';
@@ -13,11 +14,14 @@ import { patternPath, stateOf } from '@/lib/maintenance';
 import {
   capsOpenWork,
   checkDetailOf,
+  checkPlanOf,
   checkTitleOf,
   OPEN_WORK_LABEL,
   type OpenWork,
   openWorkAt,
   searchDetailOf,
+  searchPatternOf,
+  searchPlanOf,
   searchTitleOf,
   shownOpenWork,
   type StationRunningReplays,
@@ -90,6 +94,9 @@ export function StationOpenWork({
   );
 }
 
+const nonNull = (note: string | null): string[] =>
+  note === null ? [] : [note];
+
 const keyOf = (work: OpenWork): string => {
   switch (work.kind) {
     case 'search':
@@ -117,6 +124,17 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={searchTitleOf(work.search)}
           detail={searchDetailOf(work.search)}
+          notes={[
+            searchPlanOf(work.search),
+            ...nonNull(searchPatternOf(work.search)),
+          ]}
+          action={
+            <StopRunning
+              kind="search"
+              teamId={teamId}
+              id={work.search.searchId}
+            />
+          }
         />
       );
     case 'check':
@@ -125,6 +143,10 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={checkTitleOf(work.check)}
           detail={checkDetailOf(work.check)}
+          notes={nonNull(checkPlanOf(work.check))}
+          action={
+            <StopRunning kind="check" teamId={teamId} id={work.check.checkId} />
+          }
         />
       );
     case 'pattern':

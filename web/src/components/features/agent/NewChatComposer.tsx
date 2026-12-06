@@ -7,7 +7,7 @@ import { useHarnesses } from '@/hooks/api/useHarnesses';
 import { useRepositories } from '@/hooks/api/useRepositories';
 import { useStartChat } from '@/hooks/api/useStartChat';
 import { useChatDraft } from '@/hooks/useChatDraft';
-import type { ChatSetup, SharedTrace, TargetStation } from '@/lib/chat';
+import type { SharedTrace, TargetStation } from '@/lib/chat';
 import { prefillSignature, validSettings } from '@/lib/chat-draft';
 import { stationReference, traceReference } from '@/lib/chat-input';
 import { nonEmpty } from '@/lib/non-empty';
@@ -18,8 +18,6 @@ type NewChatComposerProps = {
   traces: readonly SharedTrace[];
   defaultTargetStation: TargetStation | null;
   defaultPrompt?: string | null;
-  defaultRepositories?: readonly string[];
-  setup?: ChatSetup | null;
   onStarted: (chatId: string) => void;
 };
 
@@ -29,8 +27,6 @@ export function NewChatComposer({
   traces: handed,
   defaultTargetStation,
   defaultPrompt,
-  defaultRepositories = [],
-  setup,
   onStarted,
 }: NewChatComposerProps) {
   const { data: harnesses, isError: harnessesFailed } = useHarnesses();
@@ -46,8 +42,6 @@ export function NewChatComposer({
     prefillSignature({
       text: defaultPrompt,
       references,
-      repositories: defaultRepositories,
-      setup,
     }),
   );
   const [chosen, setChosen] = useState({
@@ -55,19 +49,14 @@ export function NewChatComposer({
     model: draft.settings.model ?? '',
     effort: draft.settings.effort ?? '',
   });
-  const [picked, setPicked] = useState<readonly string[]>(() =>
-    draft.fresh && defaultRepositories.length > 0
-      ? defaultRepositories
-      : (draft.settings.repositories ?? defaultRepositories),
+  const [picked, setPicked] = useState<readonly string[]>(
+    () => draft.settings.repositories ?? [],
   );
 
   const { harness, model, effort } = harnesses
     ? validSettings(chosen, harnesses, harnesses[0]?.id ?? '')
     : { harness: '', model: '', effort: '' };
-  const offered = new Set([
-    ...defaultRepositories,
-    ...(available ?? []).map((each) => each.fullName),
-  ]);
+  const offered = new Set((available ?? []).map((each) => each.fullName));
   const repositories = available
     ? picked.filter((each) => offered.has(each))
     : [...picked];
@@ -123,7 +112,6 @@ export function NewChatComposer({
             attachments,
             traces,
             ...(nonEmpty(targetStation) ? { targetStation } : {}),
-            ...(setup ? { setup } : {}),
           },
           {
             onSuccess: (chat) => onStarted(chat.id),

@@ -21,7 +21,6 @@ import { searchHolds } from '@/mocks/search';
 import { taskOfRun, world } from '@/mocks/world';
 import { memoryUpkeeps } from '@/mocks/world/memory-upkeeps';
 import { SAM } from '@/mocks/world/people';
-import { SETUP_CI, settingsWorld } from '@/mocks/world/settings';
 import {
   type ChatRecord,
   chatTurn,
@@ -516,15 +515,6 @@ const chatHandlers = [
       if (!input.harness) {
         return problem(422, 'A chat needs a harness.');
       }
-      if (input.setup && !settingsWorld().viewerIsAdmin) {
-        return problem(
-          403,
-          'Only a workspace owner or admin can set up configuration as code. The setup creates the OIDC trusts that GitHub Actions signs in with.',
-        );
-      }
-      if (input.setup) {
-        settingsWorld().setupCi ??= { ...SETUP_CI };
-      }
 
       const traces = tracesOf(teamId, input.traces ?? []);
       const at = now();
@@ -535,14 +525,8 @@ const chatHandlers = [
           harness: input.harness,
           model: input.model ?? null,
           effort: input.effort ?? null,
-          repositories: [
-            ...new Set([
-              ...(input.setup ? [input.setup.repository] : []),
-              ...(input.repositories ?? []),
-            ]),
-          ],
+          repositories: [...new Set(input.repositories ?? [])],
           targetStation,
-          setup: input.setup ? { ...input.setup, pullRequest: null } : null,
           createdAt: at,
           updatedAt: at,
           progress: null,

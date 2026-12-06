@@ -2,38 +2,22 @@ import { Check, ChevronDown } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useParams } from 'react-router';
 
-import { ConfigFolderForm } from '@/components/features/onboarding/ConfigFolderForm';
 import { InstallGitHubLink } from '@/components/features/onboarding/InstallGitHubLink';
-import { MissingAppPermissions } from '@/components/features/onboarding/MissingAppPermissions';
 import {
   SetupAbout,
   type SetupAboutProps,
 } from '@/components/features/onboarding/SetupAbout';
+import { SetupSkillCommand } from '@/components/features/onboarding/SetupSkillCommand';
 import { SetupStepsSkeleton } from '@/components/features/onboarding/SetupStepsSkeleton';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
-import { DisabledReasonTooltip } from '@/components/shared/DisabledReasonTooltip';
-import { Button } from '@/components/ui/button';
 import { ButtonLink } from '@/components/ui/button-link';
 import { useGitHub } from '@/hooks/api/useGitHub';
 import { useOnboarding } from '@/hooks/api/useOnboarding';
-import type {
-  OnboardingResponseDto,
-  SetupStepResponseDto,
-} from '@/lib/api/types.gen';
-import { chatPath } from '@/lib/chat';
+import type { SetupStepResponseDto } from '@/lib/api/types.gen';
 import { nonEmpty } from '@/lib/non-empty';
 import { failed, loading } from '@/lib/query';
 import { runnersPath } from '@/lib/runner';
 import { cn } from '@/lib/utils';
-
-type SetupRefusal = NonNullable<OnboardingResponseDto['setupRefusal']>;
-
-type WaitingRefusal = Exclude<SetupRefusal, 'needs-an-admin'>;
-
-const SETUP_REFUSALS: Readonly<Record<WaitingRefusal, string>> = {
-  'code-unreachable': 'Install the GitHub App first.',
-  'needs-egress': 'Connect a host first.',
-};
 
 type SetupStepsProps = {
   teamId: string;
@@ -168,74 +152,13 @@ export function SetupSteps({ teamId, body, about, resolved }: SetupStepsProps) {
     );
   }
 
-  const configuring = (): ReactNode => {
-    const chat = onboarding.setupChat;
-
-    if (nonEmpty(chat?.pullRequest)) {
-      return (
-        <ButtonLink href={chat.pullRequest} variant="outline">
-          Open pull request
-        </ButtonLink>
-      );
-    }
-
-    if (nonEmpty(chat?.id)) {
-      return (
-        <ButtonLink to={chatPath(slug, teamId, chat.id)} variant="outline">
-          Open setup chat
-        </ButtonLink>
-      );
-    }
-
-    if (chat) {
-      return (
-        <p className="text-muted-foreground text-sm leading-6">
-          {chat.startedBy || 'A former member'} is setting this up.
-        </p>
-      );
-    }
-
-    const refusal = onboarding.setupRefusal;
-
-    if (refusal === null) {
-      return (
-        <div className="flex flex-col gap-4">
-          <MissingAppPermissions
-            slug={slug}
-            teamId={teamId}
-            missing={onboarding.missingPermissions}
-          />
-          <ConfigFolderForm slug={slug} teamId={teamId} />
-        </div>
-      );
-    }
-
-    if (refusal === 'needs-an-admin') {
-      return (
-        <p className="text-muted-foreground text-sm leading-6">
-          Only a workspace owner or admin can set up configuration as code.
-        </p>
-      );
-    }
-
-    return (
-      <DisabledReasonTooltip reason={SETUP_REFUSALS[refusal]}>
-        {(describedBy) => (
-          <Button disabled aria-describedby={describedBy}>
-            Continue in chat
-          </Button>
-        )}
-      </DisabledReasonTooltip>
-    );
-  };
-
   const goAndDoIt = (step: SetupStepResponseDto): ReactNode => {
     if (step.key === 'github') {
       return <InstallGitHubLink slug={slug} teamId={teamId} />;
     }
 
     if (step.key === 'configuration') {
-      return configuring();
+      return <SetupSkillCommand origin={window.location.origin} />;
     }
 
     return (

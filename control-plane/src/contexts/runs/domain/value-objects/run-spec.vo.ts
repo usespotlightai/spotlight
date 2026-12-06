@@ -145,7 +145,6 @@ export interface RunSpecParts {
   readonly injectedSecrets?: readonly string[];
   readonly sandboxEnv?: readonly RunSandboxVariable[];
   readonly harnessKeys?: readonly string[];
-  readonly spotlightApi?: boolean;
   /** The agent commands the briefing has the agent run, as in `maintenance check`; a runner whose CLI lacks one refuses the run. */
   readonly agentCommands?: readonly string[];
 }
@@ -171,7 +170,6 @@ export const RUN_SPEC_FIELDS = [
   'injectedSecrets',
   'sandboxEnv',
   'harnessKeys',
-  'spotlightApi',
   'agentCommands',
 ] as const satisfies readonly (keyof RunSpecParts)[];
 
@@ -338,7 +336,6 @@ const copied = (parts: RunSpecParts): RunSpecParts => ({
   ...(parts.harnessKeys !== undefined && parts.harnessKeys.length > 0
     ? { harnessKeys: [...parts.harnessKeys] }
     : {}),
-  ...(parts.spotlightApi ? { spotlightApi: true } : {}),
   ...(parts.agentCommands !== undefined && parts.agentCommands.length > 0
     ? { agentCommands: [...parts.agentCommands] }
     : {}),
@@ -351,10 +348,6 @@ export const actsBeyondItselfIn = (parts: RunSpecParts): string | null => {
 
   if ((parts.sandboxEnv?.length ?? 0) > 0) {
     return 'puts secrets in its sandbox';
-  }
-
-  if (parts.spotlightApi) {
-    return 'uses Spotlight’s API';
   }
 
   if (
@@ -757,10 +750,6 @@ export class RunSpec {
 
   get sandboxEnv(): readonly RunSandboxVariable[] {
     return this.parts.sandboxEnv ?? [];
-  }
-
-  get injectsSpotlightApi(): boolean {
-    return this.parts.spotlightApi === true;
   }
 
   get reportsStartingPoint(): boolean {

@@ -10,7 +10,6 @@ import type {
   OnboardingResponseDto,
   SetToolRuleRequestDto,
 } from '@/lib/api';
-import { nonEmpty } from '@/lib/non-empty';
 import { daysAgo } from '@/mocks/clock';
 import { api, json, noContent, notFound, problem } from '@/mocks/http';
 import { scenario } from '@/mocks/scenario';
@@ -27,7 +26,6 @@ import {
   workspaceToken,
 } from '@/mocks/world/settings';
 import { newRunnerPool } from '@/mocks/world/settings-runners';
-import { teamChats } from '@/mocks/world/team-chats';
 
 const SECRET = 'q3Vd0n8yXbT2c4kPzR7mW1sLhA9eJ5gUfN6oYiC0xEw';
 
@@ -59,26 +57,6 @@ const connectionsOf = (teamId: string): TeamConnections => {
 const configured = (teamId: string): IntegrationViewResponseDto[] =>
   settingsWorld().integrations[teamId] ?? [];
 
-const setupChatOf = (teamId: string): OnboardingResponseDto['setupChat'] => {
-  const chats = (teamChats()[teamId] ?? []).flatMap(({ chat }) =>
-    chat.setup
-      ? [
-          {
-            id: chat.id,
-            repository: chat.setup.repository,
-            pullRequest: chat.setup.pullRequest,
-            ci: settingsWorld().setupCi,
-            startedBy: SIGNED_IN.name,
-          },
-        ]
-      : [],
-  );
-
-  return (
-    chats.find((each) => nonEmpty(each.pullRequest)) ?? chats.at(0) ?? null
-  );
-};
-
 const onboarding = (teamId: string): OnboardingResponseDto => ({
   provisioning: settingsWorld().settingUp.includes(teamId) ? 'pending' : 'done',
   steps: [
@@ -102,22 +80,10 @@ const onboarding = (teamId: string): OnboardingResponseDto => ({
       key: 'configuration',
       title: 'Set up configuration as code',
       description:
-        'Pick a repository and folder for the team’s Terraform, and the repositories the team works in. The agent learns how the team works from its code and tools, then opens a pull request.',
-      done: Boolean(setupChatOf(teamId)?.pullRequest),
+        'Your own agent drafts the Terraform from your team’s code and opens a pull request.',
+      done: settingsWorld().terraformApplied,
     },
   ],
-  canSetUp:
-    settingsWorld().gitHubConnected && settingsWorld().fleet.hosts.length > 0,
-  setupRefusal: !settingsWorld().viewerIsAdmin
-    ? 'needs-an-admin'
-    : !settingsWorld().gitHubConnected
-      ? 'code-unreachable'
-      : settingsWorld().fleet.hosts.length === 0
-        ? 'needs-egress'
-        : null,
-  missingPermissions: [],
-  viewerIsAdmin: settingsWorld().viewerIsAdmin,
-  setupChat: setupChatOf(teamId),
 });
 
 const linkedAccountOf = (integration: string) =>

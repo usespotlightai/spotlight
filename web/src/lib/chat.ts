@@ -1,7 +1,6 @@
 import type {
   ChatMessageResponseDto,
   ChatResponseDto,
-  ChatSetupRequestDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
@@ -73,29 +72,6 @@ export const promptHandedOver = (state: unknown): string | null => {
   const prompt = fieldOf(state, 'prompt');
 
   return typeof prompt === 'string' && prompt.trim() !== '' ? prompt : null;
-};
-
-export type ChatSetup = ChatSetupRequestDto;
-
-const isChatSetup = (given: unknown): given is ChatSetup =>
-  isRecord(given) &&
-  typeof given.repository === 'string' &&
-  typeof given.folder === 'string';
-
-export const setupHandedOver = (state: unknown): ChatSetup | null => {
-  const setup = fieldOf(state, 'setup');
-
-  return isChatSetup(setup)
-    ? { repository: setup.repository, folder: setup.folder }
-    : null;
-};
-
-export const repositoriesHandedOver = (state: unknown): string[] => {
-  const repositories = fieldOf(state, 'repositories');
-
-  return Array.isArray(repositories)
-    ? repositories.filter((each): each is string => typeof each === 'string')
-    : [];
 };
 
 export type ChatMoment =

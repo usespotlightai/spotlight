@@ -4,7 +4,7 @@ import { perWorld } from '@/mocks/world';
 
 const NOTHING: StationRunningReplaysResponseDto = { search: null, checks: [] };
 
-// A change test someone asked for at Implementation, and a replay check of a pull request there.
+// A pattern search at Implementation, and a replay check of a pull request there.
 const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
   station_implementation: {
     search: {
@@ -15,6 +15,27 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
       requested: ['back-to-haiku-low'],
       spent: { amount: 3.44, currency: 'USD' },
       ceiling: { amount: 10, currency: 'USD' },
+      plan: {
+        patternTasks: 4,
+        otherTasks: 10,
+        heldOutTasks: 4,
+        repeats: 2,
+        seedRepeats: 3,
+        candidates: 4,
+        runs: 138,
+        expected: { amount: 6.9, currency: 'USD' },
+      },
+      pattern: {
+        proof: 'replay',
+        reproduction: {
+          tasks: 4,
+          shown: 6,
+          scored: 8,
+          otherShown: 1,
+          otherScored: 20,
+        },
+        failureKind: 'task-bound',
+      },
     },
     checks: [
       {
@@ -22,6 +43,12 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
         pullRequest: 214,
         commit: null,
         startedAt: hoursAgo(0.5),
+        plan: {
+          tasks: 14,
+          repeats: 1,
+          baselineRepeats: 3,
+          ceiling: { amount: 40, currency: 'USD' },
+        },
       },
     ],
   },

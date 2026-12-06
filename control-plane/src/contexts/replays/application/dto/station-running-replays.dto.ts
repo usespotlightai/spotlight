@@ -1,4 +1,9 @@
 import type { MoneyDto } from '@replays/application/dto/replays.dto';
+import type {
+  PatternFailureKind,
+  PatternProof,
+  PatternReproduction,
+} from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchState } from '@replays/domain/value-objects/search-state';
 import type { SearchTrigger } from '@replays/domain/value-objects/search-trigger';
 
@@ -10,6 +15,32 @@ export interface RunningSearchDto {
   readonly requested: readonly string[];
   readonly spent: MoneyDto;
   readonly ceiling: MoneyDto;
+  readonly plan: RunningSearchPlanDto;
+  readonly pattern: RunningSearchPatternDto | null;
+}
+
+export interface RunningSearchPlanDto {
+  readonly patternTasks: number;
+  readonly otherTasks: number;
+  readonly heldOutTasks: number;
+  readonly repeats: number;
+  readonly seedRepeats: number;
+  readonly candidates: number;
+  readonly runs: number;
+  readonly expected: MoneyDto;
+}
+
+export interface RunningSearchPatternDto {
+  readonly proof: PatternProof;
+  readonly reproduction: PatternReproduction | null;
+  readonly failureKind: PatternFailureKind | null;
+}
+
+export interface RunningReplayCheckPlanDto {
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly baselineRepeats: number | null;
+  readonly ceiling: MoneyDto;
 }
 
 export interface RunningReplayCheckDto {
@@ -17,6 +48,7 @@ export interface RunningReplayCheckDto {
   readonly pullRequest: number | null;
   readonly commit: string | null;
   readonly startedAt: string;
+  readonly plan: RunningReplayCheckPlanDto | null;
 }
 
 export interface StationRunningReplaysDto {

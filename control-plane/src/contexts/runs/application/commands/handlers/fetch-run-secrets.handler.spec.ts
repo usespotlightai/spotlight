@@ -1,4 +1,3 @@
-import type { RunTokenWanted } from '@identity/application/ports/run-tokens.port';
 import type {
   EgressAuthentication,
   RunnerEgressPort,
@@ -20,7 +19,6 @@ import {
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunOutcome } from '@runs/domain/value-objects/run-outcome.vo';
 import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import type { RunSecretFetch } from '@secrets/application/contracts/run-secret-fetch.contract';
@@ -29,7 +27,6 @@ import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -54,29 +51,19 @@ const FETCHED = {
 const leasedRun = (
   workspace = 'ws_1',
   by = RUNNER,
-  over: { spotlightApi?: boolean; injectedSecrets?: string[] } = {},
+  over: { injectedSecrets?: string[] } = {},
 ) =>
   Run.enqueue({
     id: RunId.of('run_1'),
     workspaceId: WorkspaceId.of(workspace),
     harness: HarnessId.of('dev'),
-    ...(over.spotlightApi
-      ? orderedFor.conversing('chat_1')
-      : orderedFor.spec()),
-    apiGrant: over.spotlightApi
-      ? RunApiGrant.of({
-          actingFor: 'user_1',
-          scopes: ['plan'],
-          lifetimeMs: 60 * 60 * 1_000,
-        })
-      : null,
+    ...orderedFor.spec(),
     spec: RunSpec.of({
       command: { executable: 'sh', args: [] },
       briefing: 'do the thing',
       handover: { options: [], noteLimit: 4_000 },
       resume: {},
       injectedSecrets: over.injectedSecrets ?? ['LINEAR_API_KEY', 'GONE'],
-      ...(over.spotlightApi ? { spotlightApi: true } : {}),
     }),
   }).claim(claimer(RunnerId.of(by), workspace), NOW);
 
@@ -94,8 +81,6 @@ const fetching = (
 ) => {
   const fetchesMade: RunSecretFetch[] = [];
   const lost: string[] = [];
-  const issued: RunTokenWanted[] = [];
-  const revoked: string[] = [];
   const found = [run, after];
   const egress: RunnerEgressPort = {
     authenticate: async (token) =>
@@ -118,8 +103,6 @@ const fetching = (
         fetchesMade.push(wanted);
         return FETCHED;
       },
-      sealedFor: (sealed) =>
-        `sealed(${sealed.name}=${sealed.value.revealed()})`,
     },
     {
       leaseLost: async (lease) => {
@@ -128,26 +111,12 @@ const fetching = (
       endedFor: async () => {},
     },
     { hosts: () => ['storage.example.com'] },
-    {
-      issueFor: async (wanted) => {
-        issued.push(wanted);
-        return { id: 'token_1', token: 'run-token' };
-      },
-      revoke: async (workspaceId, tokenId) => {
-        revoked.push(`${workspaceId.value}/${tokenId}`);
-      },
-      revokeFor: async (workspaceId, runId, attempt) => {
-        revoked.push(`${workspaceId.value}/${runId.value}#${String(attempt)}`);
-      },
-    },
-    partial<ClockPort>({ now: () => NOW }),
-    'app.example.com',
   );
   const clock = partial<ClockPort>({ now: () => NOW });
   const handler = new FetchRunSecretsHandler(egress, fetches, clock);
   const through = new FetchSharedRunSecretsHandler(egress, fetches, clock);
 
-  return { handler, through, fetches: fetchesMade, lost, issued, revoked };
+  return { handler, through, fetches: fetchesMade, lost };
 };
 
 const LEASED_RUN: EgressAuthentication = {
@@ -170,7 +139,6 @@ describe('FetchRunSecretsHandler', () => {
       extraAllowedHosts: ['storage.example.com'],
       bound: ['mcp.linear.app'],
       ...FETCHED,
-      spotlightApi: null,
     });
     expect(fetches).toEqual([
       {
@@ -210,7 +178,6 @@ describe('FetchRunSecretsHandler', () => {
       bound: [],
       secrets: [],
       denied: [],
-      spotlightApi: null,
     });
     expect(fetches).toEqual([]);
   });
@@ -276,77 +243,6 @@ describe('FetchRunSecretsHandler', () => {
       expect(fetches).toHaveLength(1);
       expect(lost).toEqual(['ws_1/run_1#1']);
     }
-  });
-
-  it('issues a plan token for a run that uses Spotlight’s API, as whoever started its chat, sealed to egress', async () => {
-    const { handler, issued } = fetching(
-      LEASED_RUN,
-      leasedRun('ws_1', RUNNER, { spotlightApi: true, injectedSecrets: [] }),
-    );
-
-    await expect(
-      handler.execute(
-        new FetchRunSecretsCommand('egress-token', 'recipient-key'),
-      ),
-    ).resolves.toMatchObject({
-      outcome: 'fetched',
-      runId: 'run_1',
-      spotlightApi: { sealed: 'sealed(spotlight-api=run-token)' },
-    });
-    expect(issued).toEqual([
-      {
-        workspaceId: WorkspaceId.of('ws_1'),
-        runId: RunId.of('run_1'),
-        attempt: 1,
-        issuedBy: UserId.of('user_1'),
-        scopes: ['plan'],
-        expiresAt: new Date('2026-09-25T13:00:00.000Z'),
-      },
-    ]);
-  });
-
-  it('revokes the earlier token of the lease before it issues another', async () => {
-    const usingApi = leasedRun('ws_1', RUNNER, {
-      spotlightApi: true,
-      injectedSecrets: [],
-    });
-    const { handler, revoked, issued } = fetching(
-      LEASED_RUN,
-      usingApi,
-      usingApi,
-    );
-
-    await handler.execute(
-      new FetchRunSecretsCommand('egress-token', 'recipient-key'),
-    );
-
-    expect(revoked).toEqual(['ws_1/run_1#1']);
-    expect(issued).toHaveLength(1);
-  });
-
-  it('issues no token for a run that does not use Spotlight’s API', async () => {
-    const { handler, issued } = fetching(LEASED_RUN);
-
-    await expect(
-      handler.execute(
-        new FetchRunSecretsCommand('egress-token', 'recipient-key'),
-      ),
-    ).resolves.toMatchObject({ spotlightApi: null });
-    expect(issued).toEqual([]);
-  });
-
-  it('revokes the token it issued when the run is cancelled while it fetches', async () => {
-    const usingApi = () =>
-      leasedRun('ws_1', RUNNER, { spotlightApi: true, injectedSecrets: [] });
-    const expired = usingApi().expireLease(leaseEndOf(usingApi()));
-    const { handler, revoked } = fetching(LEASED_RUN, usingApi(), expired);
-
-    await expect(
-      handler.execute(
-        new FetchRunSecretsCommand('egress-token', 'recipient-key'),
-      ),
-    ).resolves.toMatchObject({ runId: null, spotlightApi: null });
-    expect(revoked).toEqual(['ws_1/run_1#1', 'ws_1/token_1']);
   });
 });
 
@@ -439,27 +335,6 @@ describe('FetchSharedRunSecretsHandler', () => {
       outcome: 'fetched',
       runId: 'run_1',
       bound: [],
-    });
-  });
-
-  it('binds the control plane host when the run uses Spotlight’s API', async () => {
-    const usingApi = leasedRun('ws_1', RUNNER, {
-      spotlightApi: true,
-      injectedSecrets: [],
-    });
-    const { through } = fetching(null, usingApi, usingApi, SHARED);
-
-    await expect(
-      through.execute(
-        new FetchSharedRunSecretsCommand(
-          'shared-token',
-          'proxy-credential',
-          'node-key',
-        ),
-      ),
-    ).resolves.toMatchObject({
-      bound: ['app.example.com', 'mcp.linear.app'],
-      spotlightApi: { sealed: 'sealed(spotlight-api=run-token)' },
     });
   });
 

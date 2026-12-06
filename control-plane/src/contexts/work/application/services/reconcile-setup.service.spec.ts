@@ -223,7 +223,7 @@ describe('ReconcileSetup', () => {
 
     await service.wherever();
 
-    expect(setup.stateFor).toHaveBeenCalledWith(WORKSPACE, TEAM);
+    expect(setup.stateFor).toHaveBeenCalledWith(WORKSPACE);
   });
 
   it('goes through the lists of one workspace alone', async () => {
@@ -250,15 +250,5 @@ describe('ReconcileSetup', () => {
 
     await expect(service.forWorkspace(WORKSPACE)).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalled();
-  });
-
-  it('reconciles only the list of the team that the request names', async () => {
-    const { service, tasks, save } = reconciling();
-
-    await service.forTeam(TEAM);
-
-    expect(tasks.settingUpFor).toHaveBeenCalledWith(TEAM);
-    expect(tasks.settingUpIn).not.toHaveBeenCalled();
-    expect(save).toHaveBeenCalledTimes(1);
   });
 });

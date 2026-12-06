@@ -136,7 +136,6 @@ describe('useChatDraft', () => {
     const { result } = renderHook(() => useChatDraft('acme', 'new', 'two'));
 
     expect(result.current.content).toBeNull();
-    expect(result.current.fresh).toBe(true);
     expect(result.current.settings.model).toBe('opus');
   });
 
@@ -148,7 +147,6 @@ describe('useChatDraft', () => {
     const { result } = renderHook(() => useChatDraft('acme', 'new', 'one'));
 
     expect(result.current.content?.text).toBe('Edited');
-    expect(result.current.fresh).toBe(false);
   });
 
   it('drops an attachment older than the upload life and says so', () => {

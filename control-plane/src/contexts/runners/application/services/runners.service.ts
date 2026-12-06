@@ -93,7 +93,7 @@ const NO_EGRESS_NAMED: ProvisionedRunner = {
   outcome: 'failed',
   kind: 'unusable',
   detail:
-    'The pool names no egress now. A run whose secrets egress injects, or that uses the Spotlight API, needs one.',
+    'The pool names no egress now. A run whose secrets egress injects needs one.',
 };
 
 export interface RunnersSettings {

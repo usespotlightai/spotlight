@@ -1,5 +1,4 @@
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
-import type { Release } from '@shared-kernel/domain/value-objects/release.vo';
 import type {
   BriefedMemory,
   MemoryFolder,
@@ -7,7 +6,6 @@ import type {
 import { Attached } from '@work/application/rendering/attached';
 import { ConfiguringSpotlight } from '@work/application/rendering/configuring-spotlight';
 import { Learned } from '@work/application/rendering/learned';
-import { SettingUp } from '@work/application/rendering/setting-up';
 import { SpotlightCli } from '@work/application/rendering/spotlight-cli';
 import { TeamLines } from '@work/application/rendering/team-lines';
 import { Traced } from '@work/application/rendering/traced';
@@ -125,29 +123,16 @@ export const ChatBriefing = {
     lines: readonly LineMap[];
     memories: readonly BriefedMemory[];
     memoryFolder: MemoryFolder | null;
-    spotlightUrl: string;
-    release: Release | null;
     extensions: readonly string[];
   }): string {
     const messages = input.chat.messages.filter(
       (message) => message.kind === 'message' || message.kind === 'happened',
     );
 
-    const setup = input.chat.setup;
-
     return [
-      setup ? SettingUp.opening(input.team) : opening(input.team),
+      opening(input.team),
       linesOf(input.lines),
       workingCopyOf(input.chat),
-      setup
-        ? SettingUp.section(
-            setup,
-            input.chat.workspaceId.value,
-            input.chat.repositories,
-            input.spotlightUrl,
-            input.release,
-          )
-        : null,
       ...input.extensions,
       Learned.section(input.memories),
       Learned.rest({
@@ -157,7 +142,7 @@ export const ChatBriefing = {
       SpotlightCli.section,
       ConfiguringSpotlight.section,
       proposing,
-      setup ? null : changing,
+      changing,
       proposedSoFar(input.chat, input.lines),
       openedSoFar(input.chat),
       tracing(messages) ? Traced.reading : null,
