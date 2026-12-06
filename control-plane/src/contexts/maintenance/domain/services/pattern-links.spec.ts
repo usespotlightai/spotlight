@@ -15,6 +15,7 @@ import {
   overlapOf,
   patternLinksOf,
   searchAskerOf,
+  searchAskersFirst,
   searchesLeftAt,
   unlinkingOf,
 } from '@maintenance/domain/services/pattern-links';
@@ -423,6 +424,44 @@ describe('linking patterns that go to a station search (R9)', () => {
         station,
       ).map((each) => each.value),
     ).toEqual(['pattern_loop']);
+  });
+
+  it('settles the pattern that asked for a search before those that went to it, since one back with the team joins a search its lead still leads', () => {
+    const searching = promptLoop()
+      .claimedForSearch(LATER)
+      .filedToSearch(LATER, LATER);
+    const joined = failing()
+      .linkedTo(searching, 'Same command', LATER)
+      .searchJoined(searching, LATER);
+    const ended = 'No candidate beat the live config.';
+    const followerBack = joined.searchEnded(ended, LATER);
+    // The follower settled first: the link pass sends it back into the search the lead has not left yet.
+    const [plan] = patternLinksOf([searching, followerBack], LATER);
+
+    expect(
+      joinedLeadFiling(
+        followerBack.linkedTo(searching, 'Same command', LATER),
+        searching,
+        LATER,
+      ).state,
+    ).toBe('fixing');
+    expect([plan.pattern.id.value, plan.link?.to.id.value]).toEqual([
+      'pattern_failing',
+      'pattern_loop',
+    ]);
+    // The lead settled first: the follower stays with the team.
+    const leadBack = searching.searchEnded(ended, LATER);
+
+    expect(
+      joinedLeadFiling(
+        followerBack.linkedTo(leadBack, 'Same command', LATER),
+        leadBack,
+        LATER,
+      ).state,
+    ).toBe('surfaced');
+    expect(
+      searchAskersFirst([joined, searching]).map((each) => each.id.value),
+    ).toEqual(['pattern_loop', 'pattern_failing']);
   });
 
   it('keeps the search a pattern went to when a person unlinks it, and never links it again', () => {

@@ -2284,6 +2284,22 @@ describe('following one station search asked for linked patterns (R9)', () => {
     return { service, saved, asked };
   };
 
+  it('settles the pattern that asked for the search before the one that went to it, whatever the order read', async () => {
+    const { service, saved } = following([...linkedSearch()].reverse(), {
+      state: 'ended',
+      reason: ENDED,
+      waitsFor: 'team',
+      comparedOn: null,
+    });
+
+    await service.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved.map((each) => each.id.value)).toEqual([
+      'pattern_loop',
+      'pattern_failing',
+    ]);
+  });
+
   it('sends every pattern of the link back to the team, with why, when the search ends', async () => {
     const { service, saved, asked } = following(linkedSearch(), {
       state: 'ended',

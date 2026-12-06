@@ -364,6 +364,12 @@ export const followersFiledWith = (
       each.filingBlock(now) === null,
   );
 
+// The patterns that follow station searches, those that asked for one before those that went to another's. A pattern that went to another's search and is back with the team is linked again while the one that asked still leads that search, and joins it again: so the one that asked settles first.
+export const searchAskersFirst = (patterns: readonly Pattern[]): Pattern[] =>
+  [...patterns].sort(
+    (a, b) => Number(a.searchedWith !== null) - Number(b.searchedWith !== null),
+  );
+
 // The patterns filed to one task, the lead first: the one not linked under another.
 export const leadFirst = (filed: readonly Pattern[]): Pattern[] =>
   [...filed].sort(
