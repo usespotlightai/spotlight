@@ -2175,7 +2175,7 @@ export class Search extends EventRecorder {
   }
 
   // One agent iteration proposes the change a canary tries, also once a quiet station's seed found only a canary can prove it.
-  private get iterationLimit(): number {
+  get iterationLimit(): number {
     return this.state.aim?.provesOnCanary ? 1 : this.state.budget.iterations;
   }
 

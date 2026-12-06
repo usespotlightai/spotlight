@@ -113,6 +113,63 @@ export const checkTitleOf = (check: RunningCheck): string => {
 export const checkDetailOf = (check: RunningCheck): string =>
   `Started ${startedOf(check.startedAt)}, replaying`;
 
+const counted = (count: number, one: string, many: string): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+const moneyOf = (money: { amount: number; currency: string }): string =>
+  spentIn(money.amount, money.currency);
+
+// What a search set out to replay and is expected to cost, so a person sees what repeats and candidates multiply.
+export const searchPlanOf = (search: RunningSearch): string => {
+  const { plan } = search;
+  const tasks =
+    plan.patternTasks > 0
+      ? `${counted(plan.patternTasks, 'pattern task', 'pattern tasks')} and ${plan.otherTasks} others`
+      : counted(plan.otherTasks, 'task', 'tasks');
+
+  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}, up to ${counted(plan.candidates, 'candidate', 'candidates')}: ${plan.runs} runs, about ${moneyOf(plan.expected)}`;
+};
+
+// Whether a pattern search's seed shows the pattern on the pattern's own tasks, which it must before any candidate runs.
+export const searchPatternOf = (search: RunningSearch): string | null => {
+  const { pattern } = search;
+
+  if (pattern === null) {
+    return null;
+  }
+
+  const found = pattern.reproduction;
+
+  if (found === null) {
+    return pattern.proof === 'canary'
+      ? 'A replay can’t show this pattern, so one change goes to a canary.'
+      : 'Checking that the live config shows the pattern on its tasks.';
+  }
+
+  const others =
+    found.otherScored > 0
+      ? `, and ${found.otherShown} of ${found.otherScored} on the others`
+      : '';
+
+  return `The live config showed the pattern in ${found.shown} of ${found.scored} replays of its tasks${others}.`;
+};
+
+// What a replay check replays and the most it may spend, its own baseline included.
+export const checkPlanOf = (check: RunningCheck): string | null => {
+  const { plan } = check;
+
+  if (plan === null) {
+    return null;
+  }
+
+  const baseline =
+    plan.baselineRepeats === null
+      ? ''
+      : `, live config ${counted(plan.baselineRepeats, 'time', 'times')}`;
+
+  return `Plan: ${counted(plan.tasks, 'task', 'tasks')}, ${counted(plan.repeats, 'repeat', 'repeats')}${baseline}, up to ${moneyOf(plan.ceiling)}`;
+};
+
 export const notKnownHealthy = (
   maintenance: LineMaintenance | undefined,
   running: StationRunningReplays | undefined,

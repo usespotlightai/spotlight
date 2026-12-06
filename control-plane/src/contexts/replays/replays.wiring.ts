@@ -1198,7 +1198,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   ...bindQueryHandler(
     ReadStationRunningReplaysQuery,
     ReadStationRunningReplaysHandler,
-    [ReplaysAccess, DrizzleSearchRepository, DrizzleReplayCheckRepository],
+    [
+      ReplaysAccess,
+      DrizzleSearchRepository,
+      DrizzleReplayCheckRepository,
+      DrizzleReplaySetRepository,
+    ],
   ),
   {
     provide: DeleteReplayChecks,

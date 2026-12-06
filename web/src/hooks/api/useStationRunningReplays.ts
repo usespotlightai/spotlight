@@ -8,7 +8,8 @@ import type { StationRunningReplays } from '@/lib/station-open-work';
 
 const POLL_MS = 30_000;
 
-const runningReplaysKeys = {
+export const runningReplaysKeys = {
+  all: ['station-running-replays'] as const,
   forStation: (teamId?: string, lineId?: string, stationId?: string) =>
     [
       'station-running-replays',
