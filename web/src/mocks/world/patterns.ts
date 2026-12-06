@@ -1102,7 +1102,7 @@ export const patternRecords = perWorld((kind): Record<string, PatternRecord> =>
 const MAX_OPEN = 2;
 
 const passingOn = (station: string): string =>
-  `${station} cannot open a pull request itself. Its maintenance tasks reach Code Review, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.`;
+  `${station} can't open pull requests; its fixes reach one only through Code Review.`;
 
 export const lineMaintenanceOf = (
   lineId: string,
@@ -1126,9 +1126,7 @@ export const lineMaintenanceOf = (
     station: needsStation ? null : 'Implementation',
     needsStation,
     stationDelivers: needsStation ? null : 'passing-on',
-    stationWarning: needsStation
-      ? null
-      : `Maintenance tasks go to Implementation. ${passingOn('Implementation')}`,
+    stationWarning: needsStation ? null : passingOn('Implementation'),
     correctionRate: noRunsBefore
       ? { before: null, after: 0.02, verdict: 'insufficient' }
       : { before: 0.31, after: 0.18, verdict: 'better' },

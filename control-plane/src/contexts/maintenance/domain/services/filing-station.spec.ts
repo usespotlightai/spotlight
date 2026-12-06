@@ -69,7 +69,7 @@ describe('a station a maintenance task can deliver its fix from (R7-6)', () => {
         GLOSSARY.id,
       ),
     ).toThrow(
-      'The pattern cannot be filed: Glossary cannot open a pull request, and no station it passes to can, so a maintenance task there could never deliver its fix. File it at a station that opens pull requests.',
+      "The pattern cannot be filed: Glossary can't open pull requests, nor can any station it hands to.",
     );
     expect(() =>
       filingStationOf({ station: GLOSSARY, stations: [GLOSSARY] }, null),

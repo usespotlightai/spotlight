@@ -745,7 +745,7 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(await filing(made.body.id)).toMatchObject({ automatic: true });
   });
 
-  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that hands its tasks on with a heads-up (R7-6)', async () => {
+  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that hands its tasks on with a warning naming Code Review (R7-6)', async () => {
     const triage = DELIVERY.stations.find((each) => each.key === 'triage');
     const refused = await create({
       ...DELIVERY,
@@ -762,9 +762,8 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(refused.body.errors).toEqual([
       expect.objectContaining({
         path: 'maintenance.station',
-        message: expect.stringContaining(
-          'Maintenance station names Triage, which cannot deliver a fix',
-        ) as unknown,
+        message:
+          "Maintenance station names Triage, which can't open pull requests, nor can any station it hands to.",
       }),
     ]);
 
@@ -787,7 +786,7 @@ describe('a line, created through the resource API (e2e)', () => {
         path: 'maintenance.station',
         severity: 'warning',
         message:
-          "Heads-up, not an error: Implementation has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Code Review. Check that Implementation's prompt takes on any fix.",
+          "Implementation can't open pull requests; its fixes reach one only through Code Review.",
       },
     ]);
     expect(opening.status).toBe(200);

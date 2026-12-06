@@ -27,9 +27,9 @@ const noteOf = (station: Station, delivery: ChangeDelivery): string | null => {
     case 'opens':
       return null;
     case 'passes-on':
-      return `${name} cannot open a pull request itself. Its maintenance tasks reach ${delivery.opener.name.value}, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.`;
+      return `${name} can't open pull requests; its fixes reach one only through ${delivery.opener.name.value}.`;
     case 'never':
-      return `${name} cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix.`;
+      return `${name} can't open pull requests, nor can any station it hands to.`;
   }
 };
 
@@ -56,19 +56,7 @@ export const maintenanceWarningOf = (
   const { station: key, delivery } = maintenance;
   const station = key && stations.find((each) => each.key.equals(key));
 
-  if (!station || !delivery) {
-    return null;
-  }
-
-  const note = noteOf(station, delivery);
-  const instead =
-    delivery.kind === 'never'
-      ? ' Name a station that opens pull requests as maintenance.station, or turn maintenance off.'
-      : '';
-
-  return note === null
-    ? null
-    : `Maintenance tasks go to ${station.name.value}. ${note}${instead}`;
+  return station && delivery ? noteOf(station, delivery) : null;
 };
 
 // A station from which no pull request can open is a fault of the config; one that passes its tasks on is a usual layout, worth a note where the station is chosen but not a warning on every apply.
@@ -76,26 +64,3 @@ export const deliversOf = (
   maintenance: LineMaintenance,
 ): DeliversChange | null =>
   maintenance.delivery && DELIVERS[maintenance.delivery.kind];
-
-/**
- * The warning a Terraform apply shows at maintenance.station, or null when the station opens pull requests itself.
- * A station that hands its tasks on gets a short heads-up: the line is valid, but its prompt decides whether the fix
- * ever reaches the station that opens the pull request.
- */
-export const applyWarningOf = (
-  stations: readonly Station[],
-  maintenance: LineMaintenance,
-): string | null => {
-  const { station: key, delivery } = maintenance;
-  const station = key && stations.find((each) => each.key.equals(key));
-
-  if (!station || delivery?.kind !== 'passes-on') {
-    return delivery?.kind === 'never'
-      ? maintenanceWarningOf(stations, maintenance)
-      : null;
-  }
-
-  const name = station.name.value;
-
-  return `Heads-up, not an error: ${name} has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to ${delivery.opener.name.value}. Check that ${name}'s prompt takes on any fix.`;
-};

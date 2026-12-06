@@ -13,7 +13,7 @@ export type ChangeDelivery =
   | { readonly kind: 'passes-on'; readonly opener: Station }
   | { readonly kind: 'never' };
 
-export const opensPullRequests = (station: Station): boolean =>
+const opensPullRequests = (station: Station): boolean =>
   station.kind === 'work' &&
   station.tools.some((each) => each.equals(PULL_REQUEST_TOOL));
 

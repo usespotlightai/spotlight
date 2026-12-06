@@ -94,7 +94,7 @@ export const handMoveHint = (
     return 'Sends it back with a reason';
   }
   if (move.reroutes) {
-    return 'Moves this maintenance task here by hand';
+    return 'Reroutes this maintenance task';
   }
 
   const skips = new Set(move.skips);

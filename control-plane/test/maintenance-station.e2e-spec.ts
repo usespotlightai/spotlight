@@ -91,7 +91,7 @@ describe('the maintenance station of a line with no maintenance block', () => {
       station: 'Build',
       needsStation: false,
       stationWarning:
-        'Maintenance tasks go to Build. Build cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix. Name a station that opens pull requests as maintenance.station, or turn maintenance off.',
+        "Build can't open pull requests, nor can any station it hands to.",
       stationDelivers: 'never',
     });
 

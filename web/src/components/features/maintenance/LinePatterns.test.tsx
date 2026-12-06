@@ -52,12 +52,12 @@ describe('LinePatterns', () => {
     showing({
       ...lineMaintenanceOf(DELIVERY_ID, []),
       stationWarning:
-        'Maintenance tasks go to Glossary. Glossary cannot open a pull request, and no station it passes to can.',
+        "Glossary can't open pull requests, nor can any station it hands to.",
       stationDelivers: 'never',
     });
 
     expect(
-      screen.getByText(/Maintenance tasks go to Glossary\./),
+      screen.getByText(/Glossary can't open pull requests/),
     ).toHaveTextContent('Line setting: maintenance.station');
   });
 

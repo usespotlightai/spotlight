@@ -153,7 +153,7 @@ describe('handMoveHint', () => {
 
   it('says that a person moves a maintenance task off its station by hand (R7-6)', () => {
     expect(handMoveHint(allowed('build', [], false, true), stations)).toBe(
-      'Moves this maintenance task here by hand',
+      'Reroutes this maintenance task',
     );
   });
 

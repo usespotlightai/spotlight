@@ -20,7 +20,7 @@ const ensureDelivers = <Station extends WorkStation>(
 ): Station => {
   if (station.delivers === 'never') {
     throw new PatternNotRoutableError(
-      `${station.name} cannot open a pull request, and no station it passes to can, so a maintenance task there could never deliver its fix. File it at a station that opens pull requests`,
+      `${station.name} can't open pull requests, nor can any station it hands to`,
     );
   }
 

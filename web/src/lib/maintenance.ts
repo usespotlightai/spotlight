@@ -253,7 +253,7 @@ export const fileLabelOf = (pattern: Pattern): string => {
 
 // Why a pattern about a station's config goes to a station search and not to a maintenance task, while it waits for the team to send it there.
 const SEARCH_ROUTE =
-  'Its cause is in the station config, which a maintenance task cannot change. A station search tries config changes on replays of the station’s tasks and proposes the one that helps as a pull request to the line’s Terraform.';
+  'The cause is in the station config, so a station search fixes it, not a task.';
 
 export const searchRouteOf = (pattern: Pattern): string | null =>
   pattern.filesTo === 'search' &&

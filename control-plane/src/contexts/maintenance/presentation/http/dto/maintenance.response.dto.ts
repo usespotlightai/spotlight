@@ -1424,7 +1424,7 @@ export class LineMaintenanceResponseDto {
     type: String,
     nullable: true,
     example:
-      'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself. Its maintenance tasks reach Fixes, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.',
+      "Glossary can't open pull requests; its fixes reach one only through Fixes.",
     description:
       'What a person should know about the maintenance station, as when it cannot open a pull request itself. None when it opens one itself',
   })

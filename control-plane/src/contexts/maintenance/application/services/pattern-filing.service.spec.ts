@@ -375,7 +375,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
       ...BUILD,
       name: 'Glossary',
       delivers: 'never' as const,
-      deliveryNote: 'Glossary cannot open a pull request.',
+      deliveryNote: "Glossary can't open pull requests.",
     };
     const { service, filed, stored } = checksFiling({
       patterns: [pattern],
@@ -392,7 +392,7 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(filed).toEqual([]);
     expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
     await expect(service.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
-      'Glossary cannot open a pull request',
+      "Glossary can't open pull requests",
     );
   });
 

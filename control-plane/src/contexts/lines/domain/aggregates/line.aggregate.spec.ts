@@ -934,7 +934,7 @@ describe('the maintenance station must be able to deliver a fix (R7-6)', () => {
     expect(() => made(lab(), 'glossary')).toThrow(
       new InvalidMaintenancePolicyError(
         'station',
-        'names Glossary, which cannot deliver a fix: neither it nor any station it passes to has the pull-request tool, so its maintenance tasks could never open a pull request. Name a station that opens pull requests (Fixes), or give Glossary the pull-request tool or a route to a station that has it',
+        "names Glossary, which can't open pull requests, nor can any station it hands to",
       ),
     );
   });
@@ -972,14 +972,14 @@ describe('the maintenance station must be able to deliver a fix (R7-6)', () => {
     ).not.toThrow();
   });
 
-  it('names what to do when no station of the line opens pull requests', () => {
+  it('refuses it the same way when no station of the line opens pull requests', () => {
     expect(() =>
       made(
         [backlog(), at(1, 'Glossary', { key: 'glossary' }), completed(2)],
         'glossary',
       ),
     ).toThrow(
-      'No station of the line has the pull-request tool: give one to Glossary or to a station it passes to, or turn maintenance off.',
+      "Maintenance station names Glossary, which can't open pull requests, nor can any station it hands to.",
     );
   });
 });

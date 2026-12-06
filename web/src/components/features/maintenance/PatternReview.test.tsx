@@ -42,7 +42,7 @@ const draft = {
         id: 'station_glossary',
         name: 'Glossary',
         delivers: 'never',
-        note: 'Glossary cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix.',
+        note: "Glossary can't open pull requests, nor can any station it hands to.",
       },
     ],
   },
@@ -676,7 +676,7 @@ describe('PatternReview', () => {
     );
 
     expect(
-      within(dialog).getByText(/Glossary cannot open a pull request/),
+      within(dialog).getByText(/Glossary can't open pull requests/),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole('button', { name: 'File the task' }),
@@ -730,7 +730,7 @@ describe('PatternReview', () => {
 
     expect(
       screen.getByText(
-        /Its cause is in the station config, which a maintenance task cannot change\./,
+        /The cause is in the station config, so a station search fixes it, not a task\./,
       ),
     ).toBeInTheDocument();
 

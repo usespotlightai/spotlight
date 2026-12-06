@@ -1,5 +1,4 @@
 import {
-  applyWarningOf,
   maintenanceWarningOf,
   stationDeliveriesOf,
 } from '@lines/application/rendering/maintenance-delivery';
@@ -51,15 +50,15 @@ const warningAt = (key: string | null) =>
   );
 
 describe('maintenanceWarningOf', () => {
-  it('warns that a maintenance station that only passes tasks on needs a prompt that takes any fix', () => {
+  it('says through which station a maintenance station that hands its tasks on reaches a pull request', () => {
     expect(warningAt('glossary')).toBe(
-      'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself. Its maintenance tasks reach Fixes, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.',
+      "Glossary can't open pull requests; its fixes reach one only through Fixes.",
     );
   });
 
-  it('warns that a station from which no pull request opens can never deliver, as on a line stored before the rule', () => {
+  it('says when no station on the way can open one, as on a line stored before the rule', () => {
     expect(warningAt('heavy')).toBe(
-      'Maintenance tasks go to Heavy. Heavy cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix. Name a station that opens pull requests as maintenance.station, or turn maintenance off.',
+      "Heavy can't open pull requests, nor can any station it hands to.",
     );
   });
 
@@ -90,24 +89,5 @@ describe('stationDeliveriesOf', () => {
       ['heavy', 'never', true],
       ['fixes', 'itself', false],
     ]);
-  });
-});
-
-describe('applyWarningOf', () => {
-  const applied = (key: string) =>
-    applyWarningOf(
-      lab,
-      lineMaintenanceOf(lab, MaintenancePolicy.withDefaults({ station: key })),
-    );
-
-  it('gives a short heads-up naming the station that opens the pull request, for a station that hands its tasks on', () => {
-    expect(applied('glossary')).toBe(
-      "Heads-up, not an error: Glossary has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Fixes. Check that Glossary's prompt takes on any fix.",
-    );
-  });
-
-  it('warns of a station that can never deliver, and says nothing of one that opens pull requests', () => {
-    expect(applied('heavy')).toContain('Heavy cannot open a pull request');
-    expect(applied('fixes')).toBeNull();
   });
 });

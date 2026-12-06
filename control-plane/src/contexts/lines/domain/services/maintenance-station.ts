@@ -3,7 +3,6 @@ import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-
 import {
   type ChangeDelivery,
   changeDeliveryOf,
-  opensPullRequests,
 } from '@lines/domain/services/change-delivery';
 import {
   FILE_BY_DEFAULT,
@@ -111,16 +110,9 @@ export const undeliverableMaintenance = (
   const name =
     stations.find((each) => each.key.equals(station))?.name.value ??
     station.value;
-  const openers = workingOf(stations)
-    .filter(opensPullRequests)
-    .map((each) => each.name.value);
-  const instead =
-    openers.length > 0
-      ? `Name a station that opens pull requests (${openers.join(', ')}), or give ${name} the pull-request tool or a route to a station that has it`
-      : `No station of the line has the pull-request tool: give one to ${name} or to a station it passes to, or turn maintenance off`;
 
   return new InvalidMaintenancePolicyError(
     'station',
-    `${policy.station ? 'names' : 'falls to'} ${name}, which cannot deliver a fix: neither it nor any station it passes to has the pull-request tool, so its maintenance tasks could never open a pull request. ${instead}`,
+    `${policy.station ? 'names' : 'falls to'} ${name}, which can't open pull requests, nor can any station it hands to`,
   );
 };

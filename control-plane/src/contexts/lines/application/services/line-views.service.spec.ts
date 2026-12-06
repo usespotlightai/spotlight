@@ -62,7 +62,7 @@ describe('LineViews', () => {
     );
   });
 
-  it('warns, at maintenance.station, of a maintenance station from which no pull request can open, gives a heads-up for one that hands its tasks on, and says nothing of one that opens pull requests (R7-6)', () => {
+  it('warns, at maintenance.station, of a maintenance station from which no pull request can open, says through which station one that hands its tasks on delivers, and says nothing of one that opens pull requests (R7-6)', () => {
     const station = (
       key: string,
       name: string,
@@ -109,9 +109,8 @@ describe('LineViews', () => {
         path: 'lines/delivery',
         field: FieldPath.of(['maintenance', 'station']),
         severity: 'warning',
-        reason: expect.stringContaining(
-          'Maintenance tasks go to Glossary. Glossary cannot open a pull request, and no station it passes to can',
-        ) as unknown,
+        reason:
+          "Glossary can't open pull requests, nor can any station it hands to.",
       }),
     ]);
     expect(warnings(lab('glossary', ['fixes']))).toEqual([
@@ -119,7 +118,7 @@ describe('LineViews', () => {
         field: FieldPath.of(['maintenance', 'station']),
         severity: 'warning',
         reason:
-          "Heads-up, not an error: Glossary has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Fixes. Check that Glossary's prompt takes on any fix.",
+          "Glossary can't open pull requests; its fixes reach one only through Fixes.",
       }),
     ]);
     expect(warnings(lab('fixes', []))).toEqual([]);
