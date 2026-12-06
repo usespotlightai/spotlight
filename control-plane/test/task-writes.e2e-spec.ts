@@ -219,6 +219,7 @@ describe('a person moving a task by hand', () => {
         name: 'Ship',
         position: 2,
         kind: 'work',
+        harness: 'dev',
       },
       {
         id: randomUUID(),
@@ -236,7 +237,10 @@ describe('a person moving a task by hand', () => {
     await app.close();
   });
 
-  const taskAt = async (stationId: string) => {
+  const taskAt = async (
+    stationId: string,
+    openedFrom: 'person' | 'spotlight:maintenance' = 'person',
+  ) => {
     const id = randomUUID();
 
     await app
@@ -245,7 +249,7 @@ describe('a person moving a task by hand', () => {
       .values({
         id,
         branch: `feat/test-${id}`,
-        openedFrom: 'person',
+        openedFrom,
         workspaceId: team.workspaceId.value,
         stationId,
         title: 'Drain the queue',
@@ -277,6 +281,31 @@ describe('a person moving a task by hand', () => {
       (await app.get(DrizzleTaskRepository).find(TaskId.of(taskId)))?.stationId
         .value,
     ).toBe(BUILD);
+  });
+
+  it('moves a maintenance task from the station it was filed at to another work station, and says so in its moves (R7-6)', async () => {
+    const taskId = await taskAt(BUILD, 'spotlight:maintenance');
+
+    const read = bodyOf<{
+      handMoves: readonly {
+        stationId: string;
+        denial: string | null;
+        reroutes: boolean;
+      }[];
+    }>(
+      await served(app)
+        .get(`/api/teams/${team.teamId.value}/tasks/${taskId}`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+    expect(read.handMoves.find((each) => each.stationId === SHIP)).toEqual(
+      expect.objectContaining({ denial: null, reroutes: true }),
+    );
+
+    const moved = await moving(taskId, SHIP).expect(200);
+
+    expect(bodyOf<{ stationId: string }>(moved).stationId).toBe(SHIP);
   });
 
   it('parks work from a work station back in the backlog', async () => {

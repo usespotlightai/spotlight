@@ -4,6 +4,7 @@ import { InsightsTilesSkeleton } from '@/components/features/insights/InsightsTi
 import { MAINTENANCE_TILES } from '@/components/features/maintenance/maintenance-tiles';
 import { MaintenanceTiles } from '@/components/features/maintenance/MaintenanceTiles';
 import { PatternTable } from '@/components/features/maintenance/PatternTable';
+import { StationDeliveryWarning } from '@/components/features/maintenance/StationDeliveryWarning';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { useLineMaintenance } from '@/hooks/api/useMaintenance';
@@ -82,6 +83,13 @@ export function LinePatterns({
   return (
     <InsightsSection title={name}>
       {needsStation}
+      {line.stationWarning !== null && (
+        <StationDeliveryWarning
+          warning={line.stationWarning}
+          delivers={line.stationDelivers}
+          setting
+        />
+      )}
       <MaintenanceTiles line={line} />
       <PatternTable
         slug={slug}

@@ -58,6 +58,8 @@ const at = (key: string, finished = false): HandMovedTask => ({
   awaiting: null,
   finished,
   blocked: false,
+  maintenance: false,
+  filedAt: keyed(key).id,
 });
 
 const QUESTION = { ask: { approval: null, connectionAsk: null } };
@@ -102,6 +104,99 @@ describe('HandMoves', () => {
       'code-review': { denial: 'between-work-stations', skips: [] },
       completed: { denial: null, skips: [] },
     });
+  });
+
+  it('lets a person move a maintenance task to any work station, which runs leave to a run for other tasks (R7-6)', () => {
+    const filed = { ...at('triage'), maintenance: true };
+
+    expect(movesOf(filed)).toEqual({
+      backlog: { denial: null, skips: [] },
+      triage: { denial: null, skips: [] },
+      spec: { denial: null, skips: [] },
+      implementation: { denial: null, skips: [] },
+      'code-review': { denial: null, skips: [] },
+      completed: { denial: null, skips: [] },
+    });
+    expect(
+      HandMoves.of(filed, line, viewer())
+        .filter((each) => each.reroutes)
+        .map((each) => each.to.key.value),
+    ).toEqual(['spec', 'implementation', 'code-review']);
+    expect(
+      HandMoves.denial(filed, line, keyed('code-review'), LEON),
+    ).toBeNull();
+    expect(
+      HandMoves.denial(at('triage'), line, keyed('code-review'), LEON),
+    ).toBe('between-work-stations');
+  });
+
+  it('follows the routes again once a maintenance task moved on from the station it was filed at', () => {
+    const movedOn = {
+      ...at('code-review'),
+      maintenance: true,
+      filedAt: keyed('implementation').id,
+    };
+
+    expect(HandMoves.denial(movedOn, line, keyed('triage'), LEON)).toBe(
+      'between-work-stations',
+    );
+    expect(
+      HandMoves.of(movedOn, line, viewer()).some((each) => each.reroutes),
+    ).toBe(false);
+  });
+
+  it('keeps a maintenance task out of a station that runs nothing, and keeps the other denials', () => {
+    const station = (
+      id: string,
+      position: number,
+      over: Partial<Parameters<typeof stationOf>[0]> = {},
+    ) =>
+      stationOf({
+        id: StationId.of(id),
+        key: StationKey.of(id),
+        name: StationName.of(id),
+        position,
+        color: '#a3a8b0',
+        ...over,
+      });
+    const idle = lineMapOf({
+      id: LineId.of('line_idle'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('idle'),
+      name: LineName.of('Idle'),
+      stations: [
+        station('backlog', 0, { kind: 'backlog' }),
+        station('fix', 1, { harness: HarnessId.of('dev') }),
+        station('manual', 2, { harness: null }),
+        station('closed', 3, { kind: 'completed' }),
+      ],
+    });
+
+    expect(
+      HandMoves.denial(
+        {
+          stationId: StationId.of('fix'),
+          hold: null,
+          awaiting: null,
+          finished: true,
+          blocked: false,
+          maintenance: true,
+          filedAt: StationId.of('fix'),
+        },
+        idle,
+        present(idle.stationAt(StationId.of('manual'))),
+        LEON,
+      ),
+    ).toBe('between-work-stations');
+    expect(
+      HandMoves.denial(
+        { ...at('implementation'), maintenance: true, blocked: true },
+        line,
+        keyed('code-review'),
+        LEON,
+      ),
+    ).toBe('blocked');
   });
 
   it('sends a finished task back to an earlier work station, or to one its station passes to', () => {
@@ -233,6 +328,8 @@ describe('HandMoves', () => {
           awaiting: QUESTION,
           finished: false,
           blocked: false,
+          maintenance: false,
+          filedAt: null,
         },
         odd,
         present(work),
@@ -276,6 +373,8 @@ describe('HandMoves', () => {
           awaiting: null,
           finished: false,
           blocked: false,
+          maintenance: false,
+          filedAt: null,
         },
         line,
         keyed('backlog'),
@@ -327,6 +426,8 @@ describe('HandMoves', () => {
             awaiting: null,
             finished,
             blocked: false,
+            maintenance: false,
+            filedAt: null,
           },
           line,
           viewer(),

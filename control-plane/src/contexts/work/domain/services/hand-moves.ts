@@ -19,6 +19,10 @@ export interface HandMovedTask {
   readonly awaiting: { readonly ask: OpenAsk | null } | null;
   readonly finished: boolean;
   readonly blocked: boolean;
+  // Spotlight filed it to fix a pattern, at the station the line names for maintenance.
+  readonly maintenance: boolean;
+  // The station it was filed or created at.
+  readonly filedAt: StationId | null;
 }
 
 export const HAND_MOVE_DENIALS = [
@@ -35,6 +39,8 @@ export interface HandMove {
   readonly denial: HandMoveDenial | null;
   readonly skips: readonly Station[];
   readonly sendsBack: boolean;
+  // A person moves a maintenance task to a work station that its station does not pass to.
+  readonly reroutes: boolean;
 }
 
 type EndsHold = (hold: HeldFor) => boolean;
@@ -45,6 +51,26 @@ export const blockedMoveTo = (
   task: { readonly blocked: boolean },
   to: Station,
 ): boolean => task.blocked && !to.isBacklog && !to.isCompleted;
+
+/**
+ * Runs move a task between work stations, so that a task follows the line's routes. A maintenance task did not come
+ * down those routes: Spotlight filed it at the station the line names for maintenance, which may turn out unable to
+ * take it, as when its prompt only does one narrow job. While it is still at that station, a person may move it to any
+ * work station that runs an agent. Once it has moved on, it follows the routes like any task, so that a fix that
+ * reached review is not taken past it by hand.
+ */
+const reroutes = (
+  task: HandMovedTask,
+  line: LineMap,
+  from: Station,
+  to: Station,
+): boolean =>
+  task.maintenance &&
+  task.filedAt !== null &&
+  task.filedAt.equals(from.id) &&
+  line.moveDenial(from, to) === 'between-work-stations' &&
+  to.isAgentStation &&
+  to.harness !== null;
 
 const denialBetween = (
   task: HandMovedTask,
@@ -70,7 +96,8 @@ const denialBetween = (
 
   if (
     denial === 'between-work-stations' &&
-    PassOn.allows({ ...task, onHold: task.hold !== null }, line, to)
+    (PassOn.allows({ ...task, onHold: task.hold !== null }, line, to) ||
+      reroutes(task, line, from, to))
   ) {
     return null;
   }
@@ -111,11 +138,18 @@ export const HandMoves = {
         HoldRights.ends(hold, viewer),
       );
 
+      const sendsBack = denial === null && SendBack.allows(task, line, to);
+
       return {
         to,
         denial,
         skips: denial ? [] : line.skips(from, to),
-        sendsBack: denial === null && SendBack.allows(task, line, to),
+        sendsBack,
+        reroutes:
+          denial === null &&
+          !sendsBack &&
+          !PassOn.allows({ ...task, onHold: task.hold !== null }, line, to) &&
+          reroutes(task, line, from, to),
       };
     });
   },

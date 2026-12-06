@@ -1,5 +1,6 @@
 import { type SubmitEvent, useRef, useState } from 'react';
 
+import { StationDeliveryWarning } from '@/components/features/maintenance/StationDeliveryWarning';
 import { AutoGrowTextarea } from '@/components/shared/form/AutoGrowTextarea';
 import { ChoiceSelect } from '@/components/shared/form/ChoiceSelect';
 import { MarkdownEditor } from '@/components/shared/form/MarkdownEditor';
@@ -38,7 +39,13 @@ export function PatternTaskForm({
   const [filing, setFiling] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  const unfileable = !title.trim() || stationId === null || filing;
+  const chosen = draft.stations.find((each) => each.id === stationId);
+  // A station from which no pull request can open is refused, so the form does not offer to file there.
+  const unfileable =
+    !title.trim() ||
+    stationId === null ||
+    chosen?.delivers === 'never' ||
+    filing;
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -73,8 +80,17 @@ export function PatternTaskForm({
           label: each.name,
         }))}
         value={stationId}
-        onChange={setStationId}
+        onChange={(chose) => {
+          setStationId(chose);
+          setRefusal(null);
+        }}
       />
+      {nonEmpty(chosen?.note) && (
+        <StationDeliveryWarning
+          warning={chosen.note}
+          delivers={chosen.delivers}
+        />
+      )}
 
       <AutoGrowTextarea
         value={title}

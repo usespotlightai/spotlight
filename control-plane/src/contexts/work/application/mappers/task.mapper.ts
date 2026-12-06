@@ -116,6 +116,9 @@ export const TaskMapper = {
           awaiting: summary.awaitingReview,
           finished: summary.finished,
           blocked: summary.blocked,
+          maintenance: summary.origin === 'maintenance',
+          filedAt:
+            summary.filedAt === null ? null : StationId.of(summary.filedAt),
         },
         reading.lineOf(summary.stationId),
         viewer,
@@ -124,6 +127,7 @@ export const TaskMapper = {
         denial: move.denial,
         skips: move.skips.map((each) => each.id.value),
         sendsBack: move.sendsBack,
+        reroutes: move.reroutes,
       })),
       blockedBy: summary.blockedBy.map((each) => seenBy(each, teamsSeen)),
       blocks: summary.blocks.map((each) => seenBy(each, teamsSeen)),

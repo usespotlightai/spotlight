@@ -95,6 +95,7 @@ interface TaskHandMoveDto {
   readonly denial: HandMoveDenial | null;
   readonly skips: readonly string[];
   readonly sendsBack: boolean;
+  readonly reroutes: boolean;
 }
 
 interface TaskRunNotStartedDto {

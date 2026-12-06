@@ -203,6 +203,8 @@ beforeAll(async () => {
     maxOpen: 5,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
+    stationDelivers: null,
     station: null,
     stations: [],
     source: { repository: REPOSITORY, path: 'spotlight/line-core.tf' },

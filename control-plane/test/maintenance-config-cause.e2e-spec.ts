@@ -204,6 +204,10 @@ beforeAll(async () => {
     kind: 'work',
     agentPrompt: `You implement one task.\n\n${NOT_CHECKED}`,
   });
+  // A maintenance station opens the pull request of its fix (R7-6).
+  await db
+    .insert(schema.stationTool)
+    .values({ stationId, tool: 'pull-request', position: 0 });
 });
 
 afterAll(async () => {

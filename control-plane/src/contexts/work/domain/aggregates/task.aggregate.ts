@@ -3614,6 +3614,8 @@ export class Task extends EventRecorder {
         awaiting: this.awaitingReview ? { ask: this.openAsk } : null,
         finished: this.finished,
         blocked: this.blocked,
+        maintenance: this.openedFrom.kind === 'maintenance',
+        filedAt: this.originStationId,
       },
       line,
       into,

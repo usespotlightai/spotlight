@@ -30,7 +30,13 @@ const dto: TaskDto = {
   hold: null,
   runNotStarted: null,
   handMoves: [
-    { stationId: 'station_2', denial: null, skips: [], sendsBack: false },
+    {
+      stationId: 'station_2',
+      denial: null,
+      skips: [],
+      sendsBack: false,
+      reroutes: false,
+    },
   ],
   blockedBy: [
     {

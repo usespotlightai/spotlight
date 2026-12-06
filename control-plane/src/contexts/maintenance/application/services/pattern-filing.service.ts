@@ -259,7 +259,9 @@ export class PatternFiling {
                 maxOpen: line.maxOpen,
                 searchMaxOpen: line.searchMaxOpen,
                 searchesOver,
-                tasks: line.station !== null,
+                // A station from which no pull request can open would only refuse the task.
+                tasks:
+                  line.station !== null && line.station.delivers !== 'never',
                 searches: line.searches,
               },
               now,

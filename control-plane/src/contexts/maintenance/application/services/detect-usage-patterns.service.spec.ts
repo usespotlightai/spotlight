@@ -91,12 +91,16 @@ const BUILD = {
   id: StationId.of('station_build'),
   name: 'Implementation',
   prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
 };
 
 const REVIEW = {
   id: StationId.of('station_review'),
   name: 'Review',
   prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
 };
 
 const LINE: MaintainedLine = {
@@ -111,6 +115,8 @@ const LINE: MaintainedLine = {
   maxOpen: 2,
   searchMaxOpen: 1,
   needsStation: false,
+  stationWarning: null,
+  stationDelivers: null,
   station: BUILD,
   stations: [BUILD, REVIEW],
   source: null,

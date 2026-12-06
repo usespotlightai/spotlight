@@ -48,6 +48,15 @@ export const LineProblems = {
     });
   },
 
+  maintenanceStation(key: string, warning: string): ConfigurationProblem {
+    return ConfigurationProblem.of({
+      path: lineAt(key),
+      at: FieldPath.of(['maintenance', 'station']),
+      reason: warning,
+      severity: 'warning',
+    });
+  },
+
   unapplied(key: string, at: FieldPath, error: Error): ConfigurationProblem {
     return ConfigurationProblem.of({
       path: lineAt(key),

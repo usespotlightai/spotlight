@@ -335,7 +335,13 @@ beforeEach(async () => {
     installationId: String(installation),
     version: 1,
   });
-  const build = { id: StationId.of(randomUUID()), name: 'Build', prompt: null };
+  const build = {
+    id: StationId.of(randomUUID()),
+    name: 'Build',
+    prompt: null,
+    delivers: 'itself' as const,
+    deliveryNote: null,
+  };
   work.lineId = team.line.id;
   work.stationId = build.id;
   lines.maintained = {
@@ -350,6 +356,8 @@ beforeEach(async () => {
     maxOpen: 2,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
+    stationDelivers: null,
     station: build,
     stations: [build],
     source: null,

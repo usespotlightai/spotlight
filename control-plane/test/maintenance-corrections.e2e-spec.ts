@@ -516,7 +516,13 @@ beforeAll(async () => {
   );
   work.lineId = LineId.of(lineId);
   work.stationId = StationId.of(buildId);
-  const build = { id: work.stationId, name: 'Build', prompt: null };
+  const build = {
+    id: work.stationId,
+    name: 'Build',
+    prompt: null,
+    delivers: 'itself' as const,
+    deliveryNote: null,
+  };
   lines.maintained = {
     id: work.lineId,
     workspaceId: team.workspaceId,
@@ -529,6 +535,8 @@ beforeAll(async () => {
     maxOpen: 2,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
+    stationDelivers: null,
     station: build,
     stations: [build],
     source: null,
@@ -1110,7 +1118,13 @@ describe('maintenance from corrections', () => {
     lines.maintained = {
       ...maintained,
       stations: [
-        { id: implementation, name: 'Implementation', prompt: null },
+        {
+          id: implementation,
+          name: 'Implementation',
+          prompt: null,
+          delivers: 'itself' as const,
+          deliveryNote: null,
+        },
         ...maintained.stations,
       ],
     };
@@ -1240,7 +1254,13 @@ describe('maintenance from corrections', () => {
     lines.maintained = {
       ...maintained,
       stations: [
-        { id: implementation, name: 'Implementation', prompt: null },
+        {
+          id: implementation,
+          name: 'Implementation',
+          prompt: null,
+          delivers: 'itself' as const,
+          deliveryNote: null,
+        },
         ...maintained.stations,
       ],
     };
@@ -1526,6 +1546,8 @@ describe('maintenance from corrections', () => {
       id: StationId.of(randomUUID()),
       name: 'Code Review',
       prompt: null,
+      delivers: 'itself' as const,
+      deliveryNote: null,
     };
     const maintained = lines.maintained ?? never();
     lines.maintained = {

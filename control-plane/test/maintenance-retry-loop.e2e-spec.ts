@@ -420,6 +420,8 @@ beforeAll(async () => {
     id: StationId.of(stationId),
     name: 'Implementation',
     prompt: null,
+    delivers: 'itself' as const,
+    deliveryNote: null,
   };
   maintained = {
     id: team.line.id,
@@ -433,6 +435,8 @@ beforeAll(async () => {
     maxOpen: 1,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
+    stationDelivers: null,
     station,
     stations: [station],
     source: null,

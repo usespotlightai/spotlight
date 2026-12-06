@@ -3,6 +3,7 @@ import { Station } from '@lines/domain/entities/station.entity';
 import { LineCreated } from '@lines/domain/events/line-created.event';
 import { LineDeleted } from '@lines/domain/events/line-deleted.event';
 import { LineUpdated } from '@lines/domain/events/line-updated.event';
+import { InvalidMaintenancePolicyError } from '@lines/domain/exceptions/invalid-maintenance-policy.error';
 import { InvalidStationLayoutError } from '@lines/domain/exceptions/invalid-station-layout.error';
 import { InvalidStationSearchError } from '@lines/domain/exceptions/invalid-station-search.error';
 import { LineInUseError } from '@lines/domain/exceptions/line-in-use.error';
@@ -36,6 +37,7 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
+import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -44,7 +46,7 @@ const BUILT_IN_STATIONS = BUILT_IN_LINES[0]?.stations ?? [];
 const at = (
   position: number,
   name = `Station ${position}`,
-  ways: { passesTo?: string[]; key?: string } = {},
+  ways: { passesTo?: string[]; key?: string; tools?: string[] } = {},
 ) =>
   Station.of({
     id: StationId.of(`station_${position}`),
@@ -55,6 +57,7 @@ const at = (
     routes: StationRoutes.of({
       stations: (ways.passesTo ?? []).map(StationId.of),
     }),
+    tools: (ways.tools ?? []).map((each) => Tool.of(each)),
   });
 
 const backlog = (position = 0) =>
@@ -798,7 +801,7 @@ describe('a line’s search policy', () => {
 describe('how a line files maintenance when its config leaves file out (DOP-1)', () => {
   const working = () => [
     backlog(),
-    at(1, 'Build', { key: 'build' }),
+    at(1, 'Build', { key: 'build', tools: ['pull-request'] }),
     completed(2),
   ];
 
@@ -879,5 +882,104 @@ describe('the built-in lines (DOP-1)', () => {
       }
     }
     expect(created().replayCheck).toEqual(ReplayCheckPolicy.withDefaults({}));
+  });
+});
+
+describe('the maintenance station must be able to deliver a fix (R7-6)', () => {
+  const lab = (glossaryPassesTo: string[] = []) => [
+    backlog(),
+    at(1, 'Glossary', { key: 'glossary', passesTo: glossaryPassesTo }),
+    at(2, 'Fixes', { key: 'fixes', tools: ['pull-request'] }),
+    completed(3),
+  ];
+
+  const made = (stations: Station[], station: string) =>
+    Line.createFromLayout({
+      id: LineId.of('line_lab'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('lab'),
+      name: LineName.of('Lab'),
+      stations,
+      maintenance: MaintenancePolicy.withDefaults({ station }),
+      by: changeActorIn(),
+    });
+
+  const stored = (stations: Station[], station: string) =>
+    Line.rehydrate({
+      id: LineId.of('line_lab'),
+      workspaceId: WorkspaceId.of('ws_1'),
+      teamId: TeamId.of('team_1'),
+      key: LineKey.of('lab'),
+      name: LineName.of('Lab'),
+      stations,
+      maintenance: MaintenancePolicy.withDefaults({ station }),
+      fileByDefault: 'automatic',
+      version: 3,
+    });
+
+  const changedTo = (line: Line, stations: Station[], station: string) =>
+    line.update(
+      {
+        key: line.key,
+        name: line.name,
+        stations,
+        maintenance: MaintenancePolicy.withDefaults({ station }),
+      },
+      NO_TASKS,
+      changeActorIn(),
+    );
+
+  it('refuses a new line whose maintenance station, and every station it passes to, cannot open a pull request', () => {
+    expect(() => made(lab(), 'glossary')).toThrow(
+      new InvalidMaintenancePolicyError(
+        'station',
+        "names Glossary, which can't open pull requests, nor can any station it hands to",
+      ),
+    );
+  });
+
+  it('takes a maintenance station that opens pull requests, or passes its tasks to one that does', () => {
+    expect(made(lab(), 'fixes').maintenanceInEffect.delivery).toEqual({
+      kind: 'opens',
+    });
+    expect(
+      made(lab(['station_2']), 'glossary').maintenanceInEffect.delivery,
+    ).toMatchObject({
+      kind: 'passes-on',
+      opener: { name: { value: 'Fixes' } },
+    });
+  });
+
+  it('refuses a change that moves maintenance to such a station, or takes the route its fix needed', () => {
+    const fit = stored(lab(['station_2']), 'glossary');
+
+    expect(() => changedTo(fit, lab(['station_2']), 'glossary')).not.toThrow();
+    expect(() => changedTo(fit, lab(), 'glossary')).toThrow(
+      InvalidMaintenancePolicyError,
+    );
+    expect(() => changedTo(stored(lab(), 'fixes'), lab(), 'glossary')).toThrow(
+      InvalidMaintenancePolicyError,
+    );
+  });
+
+  it('still loads and changes a line stored with such a station, which its view warns of instead', () => {
+    const unfit = stored(lab(), 'glossary');
+
+    expect(unfit.maintenanceInEffect.delivery).toEqual({ kind: 'never' });
+    expect(
+      () => changedTo(unfit, lab(), 'glossary').maintenanceInEffect,
+    ).not.toThrow();
+  });
+
+  it('refuses it the same way when no station of the line opens pull requests', () => {
+    expect(() =>
+      made(
+        [backlog(), at(1, 'Glossary', { key: 'glossary' }), completed(2)],
+        'glossary',
+      ),
+    ).toThrow(
+      "Maintenance station names Glossary, which can't open pull requests, nor can any station it hands to.",
+    );
   });
 });

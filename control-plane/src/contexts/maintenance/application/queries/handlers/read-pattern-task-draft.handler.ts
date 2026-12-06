@@ -28,6 +28,8 @@ export class ReadPatternTaskDraftHandler implements QueryHandlerPort<
         stations: draft.stations.map((each) => ({
           id: each.id.value,
           name: each.name,
+          delivers: each.delivers,
+          note: each.deliveryNote,
         })),
         addressed: draft.addressed,
       };

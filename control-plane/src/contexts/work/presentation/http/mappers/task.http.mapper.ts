@@ -92,6 +92,7 @@ export const TaskHttpMapper = {
             each.denial,
             each.skips,
             each.sendsBack,
+            each.reroutes,
           ),
       ),
       dto.blockedBy.map(linkedOf),

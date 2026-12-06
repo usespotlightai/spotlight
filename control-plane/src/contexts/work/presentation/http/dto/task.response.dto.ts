@@ -132,7 +132,7 @@ export class TaskHandMoveResponseDto {
     type: String,
     example: 'between-work-stations',
     description:
-      'Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.',
+      'Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations (except a maintenance task, which a person may move to any work station), the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.',
   })
   readonly denial: string | null;
 
@@ -151,16 +151,25 @@ export class TaskHandMoveResponseDto {
   })
   readonly sendsBack: boolean;
 
+  @ApiProperty({
+    example: false,
+    description:
+      'Whether the move takes a maintenance task to a work station that its station does not pass to. Spotlight filed it at the line’s maintenance station, and a person may move it to any work station that runs an agent',
+  })
+  readonly reroutes: boolean;
+
   constructor(
     stationId: string,
     denial: string | null,
     skips: readonly string[],
     sendsBack: boolean,
+    reroutes: boolean,
   ) {
     this.stationId = stationId;
     this.denial = denial;
     this.skips = skips;
     this.sendsBack = sendsBack;
+    this.reroutes = reroutes;
   }
 }
 

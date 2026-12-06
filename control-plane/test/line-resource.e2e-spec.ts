@@ -745,6 +745,54 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(await filing(made.body.id)).toMatchObject({ automatic: true });
   });
 
+  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that hands its tasks on with a warning naming Code Review (R7-6)', async () => {
+    const triage = DELIVERY.stations.find((each) => each.key === 'triage');
+    const refused = await create({
+      ...DELIVERY,
+      key: 'lab',
+      role: undefined,
+      stations: DELIVERY.stations.map((each) =>
+        each.key === 'triage' ? { ...each, passesTo: [] } : each,
+      ),
+      maintenance: { station: 'triage' },
+    });
+
+    expect(triage).toBeDefined();
+    expect(refused.status).toBe(422);
+    expect(refused.body.errors).toEqual([
+      expect.objectContaining({
+        path: 'maintenance.station',
+        message:
+          "Maintenance station names Triage, which can't open pull requests, nor can any station it hands to.",
+      }),
+    ]);
+
+    const passing = await create({
+      ...DELIVERY,
+      key: 'passing',
+      role: undefined,
+      maintenance: { station: 'implementation' },
+    });
+    const opening = await change(passing.body.id, passing.body.version, {
+      ...DELIVERY,
+      key: 'passing',
+      role: undefined,
+      maintenance: { station: 'code-review' },
+    });
+
+    expect(passing.status).toBe(201);
+    expect(passing.body.warnings).toEqual([
+      {
+        path: 'maintenance.station',
+        severity: 'warning',
+        message:
+          "Implementation can't open pull requests; its fixes reach one only through Code Review.",
+      },
+    ]);
+    expect(opening.status).toBe(200);
+    expect(opening.body.warnings).toEqual([]);
+  });
+
   it('stores where the line’s Terraform lives, shows it on the team’s lines, and clears it once set to null', async () => {
     const source = {
       repository: 'acme/platform',

@@ -4164,7 +4164,7 @@ export type TaskRunNotStartedResponseDto = {
 export type TaskHandMoveResponseDto = {
   stationId: string;
   /**
-   * Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations, the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.
+   * Why a person may not move the task to this station: a completed task stays completed, only runs move a task between work stations (except a maintenance task, which a person may move to any work station), the task is on hold for someone else, or it waits for the tasks it is blocked by. Null where the person may move it there.
    */
   denial: 'out-of-completed' | 'between-work-stations' | 'on-hold' | 'blocked' | null;
   /**
@@ -4175,6 +4175,10 @@ export type TaskHandMoveResponseDto = {
    * Whether the move sends the finished task back to this station, with a reason that the next run reads: an earlier work station, or one its station passes to
    */
   sendsBack: boolean;
+  /**
+   * Whether the move takes a maintenance task to a work station that its station does not pass to. Spotlight filed it at the line’s maintenance station, and a person may move it to any work station that runs an agent
+   */
+  reroutes: boolean;
 };
 
 export type LinkedStationResponseDto = {
@@ -5903,6 +5907,11 @@ export type PatternFromUsageDetailResponseDto = {
   filingBlock: 'not-waiting' | 'search-asked' | 'no-station' | 'slots-full' | null;
 };
 
+/**
+ * How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station
+ */
+export type StationDelivers = 'itself' | 'passing-on' | 'never';
+
 export type MaintenanceMeasuresResponseDto = {
   /**
    * Patterns filed as a maintenance task, a station search or a memory
@@ -5961,6 +5970,14 @@ export type LineMaintenanceResponseDto = {
    * Whether maintenance is off because the line has several work stations and names none for maintenance tasks
    */
   needsStation: boolean;
+  /**
+   * What a person should know about the maintenance station, as when it cannot open a pull request itself. None when it opens one itself
+   */
+  stationWarning: string | null;
+  /**
+   * How a maintenance task at the maintenance station reaches a pull request: the station opens it itself, a station it passes the task to does, or none can. None when the line has no maintenance station
+   */
+  stationDelivers: StationDelivers | null;
   /**
    * Corrections per run on the line in the last 30 days against the 30 before
    */
@@ -6112,6 +6129,14 @@ export type PatternMatchResponseDto = {
 export type PatternTaskStationResponseDto = {
   id: string;
   name: string;
+  /**
+   * How a maintenance task here can end in a pull request: the station opens it itself, a station it passes the task to does, or none can. Filing at a station that never can is refused
+   */
+  delivers: StationDelivers;
+  /**
+   * What a person filing a task here should know about how it reaches a pull request. None when the station opens one itself
+   */
+  note: string | null;
 };
 
 export type PatternTaskDraftResponseDto = {
@@ -20221,7 +20246,7 @@ export type MoveTaskErrors = {
    */
   404: unknown;
   /**
-   * A person may only start a task from the backlog, park it back there, close it, or send a finished task back to an earlier station
+   * A person may only start a task from the backlog, park it back there, close it, send a finished task back to an earlier station, or move a maintenance task to any work station
    */
   422: unknown;
 };

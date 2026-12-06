@@ -18,6 +18,7 @@ import {
   type LineMaintenance,
   lineMaintenanceOf,
   maintenanceProblem,
+  undeliverableMaintenance,
 } from '@lines/domain/services/maintenance-station';
 import type { ConfigSource } from '@lines/domain/value-objects/config-source.vo';
 import type { DefaultAssignee } from '@lines/domain/value-objects/default-assignee.vo';
@@ -176,6 +177,8 @@ export class Line extends EventRecorder {
   ): Line {
     const created = Line.build(input, input, 0);
 
+    created.guardMaintenanceDelivers(null);
+
     created.record(
       new LineCreated(
         created.id,
@@ -310,6 +313,7 @@ export class Line extends EventRecorder {
 
     const updated = this.changed(layout);
 
+    updated.guardMaintenanceDelivers(this);
     updated.record(
       new LineUpdated(
         this.id,
@@ -338,6 +342,22 @@ export class Line extends EventRecorder {
     return this.stations
       .filter((each) => !next.stationAt(each.id))
       .map((each) => each.id);
+  }
+
+  // Checked when a config is written, not when a line is read: a line stored before the rule loads and warns instead.
+  private guardMaintenanceDelivers(previous: Line | null): void {
+    const refusal = undeliverableMaintenance(
+      this.stations,
+      this.maintenance,
+      previous && {
+        stations: previous.stations,
+        policy: previous.maintenance,
+      },
+    );
+
+    if (refusal) {
+      throw refusal;
+    }
   }
 
   private guardNothingStranded(

@@ -35,6 +35,7 @@ const task: TaskSummary = {
   note: null,
   source: null,
   origin: 'person',
+  filedAt: null,
   hold: null,
   runNotStarted: null,
   keepsSession: false,

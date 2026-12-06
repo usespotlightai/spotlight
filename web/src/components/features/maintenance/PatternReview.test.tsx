@@ -31,8 +31,19 @@ const draft = {
     stationId: 'station_build',
     addressed: null as AddressedCorrections | null,
     stations: [
-      { id: 'station_spec', name: 'Spec' },
-      { id: 'station_build', name: 'Implementation' },
+      { id: 'station_spec', name: 'Spec', delivers: 'itself', note: null },
+      {
+        id: 'station_build',
+        name: 'Implementation',
+        delivers: 'itself',
+        note: null,
+      },
+      {
+        id: 'station_glossary',
+        name: 'Glossary',
+        delivers: 'never',
+        note: "Glossary can't open pull requests, nor can any station it hands to.",
+      },
     ],
   },
   isPending: false,
@@ -646,6 +657,26 @@ describe('PatternReview', () => {
     );
   });
 
+  it('says why a station cannot take the task, and does not file it there (R7-6)', async () => {
+    showing(pattern({}));
+
+    await userEvent.click(screen.getByRole('button', { name: 'File a task' }));
+    const dialog = await screen.findByRole('dialog', { name: 'File a task' });
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Station: Implementation' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', { name: 'Glossary' }),
+    );
+
+    expect(
+      within(dialog).getByText(/Glossary can't open pull requests/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: 'File the task' }),
+    ).toBeDisabled();
+  });
+
   it('keeps the task open and says why when filing is refused', async () => {
     decide.mutateAsync.mockRejectedValueOnce(
       new Error('Each maintenance slot on this line is taken.'),
@@ -688,8 +719,14 @@ describe('PatternReview', () => {
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeEnabled();
   });
 
-  it('sends a station pattern to a station search', async () => {
+  it('sends a station pattern to a station search, saying why it needs one rather than a task (R7-6)', async () => {
     showing(pattern({ type: 'station' }));
+
+    expect(
+      screen.getByText(
+        /The cause is in the station config, so a station search fixes it, not a task\./,
+      ),
+    ).toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Search the station' }),

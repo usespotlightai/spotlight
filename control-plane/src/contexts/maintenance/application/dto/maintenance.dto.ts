@@ -5,6 +5,7 @@ import type {
 } from '@maintenance/domain/services/config-change-verdict';
 import type { RateVerdict } from '@maintenance/domain/services/correction-rate';
 import type { FilingBlock } from '@maintenance/domain/services/filing-block';
+import type { StationDelivers } from '@maintenance/domain/services/filing-station';
 import type {
   FixProofConclusion,
   FixProofKind,
@@ -272,6 +273,8 @@ export interface LineMaintenanceDto {
   readonly searchMaxOpen: number;
   readonly station: string | null;
   readonly needsStation: boolean;
+  readonly stationWarning: string | null;
+  readonly stationDelivers: StationDelivers | null;
   readonly measures: MaintenanceMeasures;
   readonly correctionRate: RateChangeDto;
   readonly patterns: readonly PatternDto[];
@@ -281,8 +284,15 @@ export interface PatternTaskDraftDto {
   readonly title: string;
   readonly description: string;
   readonly stationId: string | null;
-  readonly stations: readonly { readonly id: string; readonly name: string }[];
+  readonly stations: readonly PatternTaskStationDto[];
   readonly addressed: AddressedCorrectionsDto | null;
+}
+
+interface PatternTaskStationDto {
+  readonly id: string;
+  readonly name: string;
+  readonly delivers: StationDelivers;
+  readonly note: string | null;
 }
 
 export interface CheckCorrectionDto {
