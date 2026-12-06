@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
+import { StationAlert } from '@/components/features/inbox/alerts/StationAlert';
 import { InboxDetailLayout } from '@/components/features/inbox/InboxDetailLayout';
 import { MemoryThread } from '@/components/features/inbox/memories/MemoryThread';
 import { TaskProposalThread } from '@/components/features/inbox/proposals/TaskProposalThread';
@@ -53,8 +53,9 @@ function RequestBody({
       );
     case 'alert':
       return (
-        <InboxDetailLayout trail={trail}>
-          <StationAlertCard
+        <InboxDetailLayout trail={trail} heading={false}>
+          <StationAlert
+            standalone
             slug={slug}
             teamId={item.teamId}
             alertId={inboxRequest.about}

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   alertOnInsightsPath,
+  alertFacts,
   formatFiring,
-  formatLimit,
   formatMeasureValue,
   formatResolved,
   type StationAlertFiring,
@@ -30,7 +30,9 @@ const alert = (over: Partial<StationAlertFiring>): StationAlertFiring =>
 
 describe('formatFiring', () => {
   it('says what the runs it watches came to', () => {
-    expect(formatFiring(alert({}))).toBe('The last run cost $2.50.');
+    expect(formatFiring(alert({}))).toBe(
+      'The last run cost $2.50, above the $2.00 alert level.',
+    );
   });
 
   it('says how many runs did it, and the rise from the runs before', () => {
@@ -56,7 +58,7 @@ describe('formatFiring', () => {
           },
         }),
       ),
-    ).toBe('40% of the last 5 runs failed, up from 20% in the 5 before.');
+    ).toBe('40% of the last 5 runs failed, up from 20%.');
   });
 
   it('names timed out as the cause of the failed runs that timed out', () => {
@@ -75,7 +77,9 @@ describe('formatFiring', () => {
           timedOut: 2,
         }),
       ),
-    ).toBe('40% of the last 5 runs failed. 2 of them timed out.');
+    ).toBe(
+      '40% of the last 5 runs failed, above the 30% alert level. 2 of them timed out.',
+    );
   });
 
   it('says the runs stayed level with the ones before when the server reads no move', () => {
@@ -100,14 +104,14 @@ describe('formatFiring', () => {
           },
         }),
       ),
-    ).toBe('The last run cost $2.50, the same as $2.50 in the one before.');
+    ).toBe('The last run cost $2.50, the same as $2.50.');
   });
 });
 
 describe('formatResolved', () => {
   it('says the runs came back under a level or rise, and back over a floor or fall', () => {
     expect(formatResolved(alert({}), '4 Oct')).toBe(
-      'The station has been back under the threshold since 4 Oct.',
+      'Back under the $2.00 alert level since 4 Oct',
     );
     expect(
       formatResolved(
@@ -123,40 +127,46 @@ describe('formatResolved', () => {
         }),
         '4 Oct',
       ),
-    ).toBe('The station has been back over the threshold since 4 Oct.');
+    ).toBe('Back over the 40% alert level since 4 Oct');
   });
 });
 
-describe('formatLimit', () => {
-  it('says a level the alert is set at', () => {
-    expect(formatLimit(alert({}))).toBe('The alert is set at above $2.00.');
+describe('alertFacts', () => {
+  const days = { fired: '1 Oct', resolved: null };
+
+  it('lists the state, the value, and the rule of a level alert', () => {
+    expect(alertFacts(alert({}), days)).toEqual([
+      ['State', 'Firing since 1 Oct'],
+      ['Cost per run', '$2.50 for the last run'],
+      ['Alert', 'Goes above $2.00 in a single run'],
+    ]);
   });
 
-  it('says a rise in points, or a fall in the runs’ currency', () => {
-    const rule = {
-      measure: 'failed_rate',
-      risesBy: 0.15,
-      fallsBy: null,
-      above: null,
-      below: null,
-      over: 5,
-    } as const;
-
-    expect(formatLimit(alert({ rule }))).toBe(
-      'The alert is set at a 15-point rise.',
-    );
+  it('adds the runs before, the timed-out runs, and the day it resolved', () => {
     expect(
-      formatLimit(
+      alertFacts(
         alert({
           rule: {
-            ...rule,
-            measure: 'cost_per_run',
-            risesBy: null,
-            fallsBy: 0.5,
+            measure: 'failed_rate',
+            risesBy: 0.15,
+            fallsBy: null,
+            above: null,
+            below: null,
+            over: 5,
           },
+          value: 0.4,
+          baseline: 0.2,
+          timedOut: 2,
         }),
+        { fired: '1 Oct', resolved: '4 Oct' },
       ),
-    ).toBe('The alert is set at a fall of $0.50.');
+    ).toEqual([
+      ['State', 'Back under the alert since 4 Oct'],
+      ['Failed rate', '40% of the last 5 runs'],
+      ['Timed out', '2 runs'],
+      ['Before', '20% over the 5 runs before'],
+      ['Alert', expect.stringMatching(/^Rises .* over 5 runs$/)],
+    ]);
   });
 });
 

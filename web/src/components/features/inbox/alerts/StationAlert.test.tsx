@@ -1,9 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
+import { StationAlert } from '@/components/features/inbox/alerts/StationAlert';
 import type { StationAlertFiring } from '@/lib/station-alert';
 import { partial } from '@/test/partial';
 
@@ -98,7 +98,12 @@ const showing = () =>
         <Route
           path="/w/:slug/inbox/:itemId"
           element={
-            <StationAlertCard slug="acme" teamId="team_1" alertId="alert_1" />
+            <StationAlert
+              slug="acme"
+              teamId="team_1"
+              alertId="alert_1"
+              standalone
+            />
           }
         />
       </Routes>
@@ -109,7 +114,7 @@ beforeEach(() => {
   answer.alert = queried(ALERT);
 });
 
-describe('StationAlertCard', () => {
+describe('StationAlert', () => {
   it('shows a faithful skeleton while it loads', () => {
     answer.alert = queried(undefined);
 
@@ -143,44 +148,33 @@ describe('StationAlertCard', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says what each line on the chart means', () => {
-    showing();
-
-    expect(
-      within(screen.getByRole('list', { name: 'Legend' })).getByText(
-        'The run it fired at',
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it('says what the runs did, and where the alert is set, in one sentence', () => {
+  it('heads the page like a notice, and lists what the runs did as facts', () => {
     showing();
 
     expect(
       screen.getByRole('heading', {
-        level: 2,
+        level: 1,
         name: 'Alert fired at Implementation',
       }),
     ).toBeInTheDocument();
+    expect(screen.getByText('Firing since Sep 30')).toBeInTheDocument();
+    expect(screen.getByText('Sent-back rate')).toBeInTheDocument();
+    expect(screen.getByText('40% of the last 10 runs')).toBeInTheDocument();
+    expect(screen.getByText('20% over the 10 runs before')).toBeInTheDocument();
     expect(
-      screen.getByText(
-        '40% of the last 10 runs were sent back, up from 20% in the 10 before. The alert is set at a 15-point rise. It fired on Sep 30.',
-      ),
+      screen.getByRole('heading', { level: 2, name: 'Recent runs' }),
     ).toBeInTheDocument();
     expect(
       document.querySelector('[data-slot="alert-chart"]'),
     ).toBeInTheDocument();
   });
 
-  it('links to the station, to it on Insights over the period the alert says, and to a chat that improves it', () => {
+  it('links to the station on Insights over the period the alert says, and to a chat that improves it', () => {
     showing();
 
     expect(
-      screen.getByRole('link', { name: 'Open the station' }),
-    ).toHaveAttribute(
-      'href',
-      '/w/acme/team/team_1/lines/line_1/stations/station_impl',
-    );
+      screen.queryByRole('link', { name: 'Open the station' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Open in Insights' }),
     ).toHaveAttribute(
@@ -193,7 +187,7 @@ describe('StationAlertCard', () => {
     );
   });
 
-  it('says when the station alert resolved, and when its runs are gone', () => {
+  it('says when the station alert resolved, drops the agent link, and says when its runs are gone', () => {
     answer.alert = queried({
       ...ALERT,
       resolvedAt: '2026-10-01T10:00:00.000Z',
@@ -202,13 +196,12 @@ describe('StationAlertCard', () => {
 
     showing();
 
+    expect(screen.getByText(/Back under the alert since/)).toBeInTheDocument();
     expect(
-      screen.getByText(/back under the threshold since/),
+      screen.getByText('The runs behind this alert are deleted.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'There is no chart to show. The runs behind this alert are deleted.',
-      ),
-    ).toBeInTheDocument();
+      screen.queryByRole('link', { name: 'Ask the agent' }),
+    ).not.toBeInTheDocument();
   });
 });

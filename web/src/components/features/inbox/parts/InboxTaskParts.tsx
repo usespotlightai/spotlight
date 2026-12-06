@@ -1,4 +1,4 @@
-import { StationAlertCard } from '@/components/features/inbox/alerts/StationAlertCard';
+import { StationAlert } from '@/components/features/inbox/alerts/StationAlert';
 import { ProposedMemories } from '@/components/features/inbox/memories/ProposedMemories';
 import { RunProposedTasks } from '@/components/features/inbox/proposals/RunProposedTasks';
 import type { ProposalWaits } from '@/hooks/useProposalWaits';
@@ -57,9 +57,7 @@ function PartBody({
         />
       );
     case 'alert':
-      return (
-        <StationAlertCard slug={slug} teamId={item.teamId} alertId={about} />
-      );
+      return <StationAlert slug={slug} teamId={item.teamId} alertId={about} />;
     case 'task-proposals':
       return (
         <RunProposedTasks
