@@ -8,6 +8,7 @@ import {
   patternIdOfLink,
   patternPath,
   rateChangeOf,
+  refusalOf,
   stateOf,
 } from '@/lib/maintenance';
 import {
@@ -203,5 +204,31 @@ describe('the corrections per run against the 30 days before', () => {
       rateChangeOf({ before: null, after: null, verdict: 'insufficient' })
         .value,
     ).toBe('No runs');
+  });
+});
+
+describe('refusalOf (R7-5)', () => {
+  it('keeps the first sentence of why a search or filing was refused', () => {
+    expect(
+      refusalOf(
+        'The pattern cannot be filed: Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back. Please start a calibration again.',
+      ),
+    ).toBe(
+      'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station.',
+    );
+  });
+
+  it('keeps amounts whole', () => {
+    expect(
+      refusalOf(
+        "The pattern cannot be filed: The line's canaries reached their monthly canary ceiling: 20.49 USD committed of 30.00 USD. Next month starts: 2027-02-01.",
+      ),
+    ).toBe(
+      "The line's canaries reached their monthly canary ceiling: 20.49 USD committed of 30.00 USD.",
+    );
+  });
+
+  it('keeps a message that is one sentence already', () => {
+    expect(refusalOf('Not found')).toBe('Not found');
   });
 });

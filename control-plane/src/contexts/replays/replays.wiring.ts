@@ -129,6 +129,10 @@ import {
   type PairJudgePort,
 } from '@replays/application/ports/pair-judge.port';
 import {
+  PATTERN_AIMS,
+  type PatternAimsPort,
+} from '@replays/application/ports/pattern-aims.port';
+import {
   PATTERN_SIGNALS,
   type PatternSignalsPort,
 } from '@replays/application/ports/pattern-signals.port';
@@ -1122,11 +1126,18 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: CheckEvaluations,
-    inject: [DrizzleReplayRepository, DrizzleReplaySetRepository],
+    inject: [
+      DrizzleReplayRepository,
+      DrizzleReplaySetRepository,
+      PATTERN_SIGNALS,
+      LOGGER,
+    ],
     useFactory: (
       replays: DrizzleReplayRepository,
       sets: DrizzleReplaySetRepository,
-    ) => new CheckEvaluations(replays, sets),
+      signals: PatternSignalsPort,
+      logger: LoggerPort,
+    ) => new CheckEvaluations(replays, sets, signals, logger),
   },
   ...bindCommandHandler(StartReplayCheckCommand, StartReplayCheckHandler, [
     ReplaysAccess,
@@ -1148,6 +1159,8 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     DEPENDENCY_FACTS,
     PLANNED_HOOKS,
     RefreshReplaySets,
+    ReplayCalibrations,
+    PATTERN_AIMS,
   ]),
   ...bindCommandHandler(StopReplayCheckCommand, StopReplayCheckHandler, [
     ReplaysAccess,
@@ -2001,9 +2014,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   },
   {
     provide: TestStationChange,
-    inject: [StationChangeTests, REPLAYS_LINES],
-    useFactory: (tests: StationChangeTests, lines: ReplaysLinesPort) =>
-      new TestStationChange(tests, lines),
+    inject: [StationChangeTests, REPLAYS_LINES, PATTERN_AIMS],
+    useFactory: (
+      tests: StationChangeTests,
+      lines: ReplaysLinesPort,
+      aims: PatternAimsPort,
+    ) => new TestStationChange(tests, lines, aims),
   },
   {
     provide: TestStationChangeExtension,

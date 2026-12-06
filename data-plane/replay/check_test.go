@@ -226,6 +226,11 @@ func checkAnswer(result string) string {
     "skippedHooks":[{"hook":"ticket","because":"Step open calls linear.create-issue, which is not read-only."}],`
 		baselineUsage = `"usage":{"runs":3,"pricedRuns":3,"totalCost":{"amount":0.8,"currency":"USD"},"meteredCost":{"amount":0,"currency":"USD"},"tokens":60000,"ms":140000},`
 	}
+	pattern := ``
+	if result == "patterned" {
+		result = "failed"
+		pattern = `"pattern":{"shows":"The run calls cat on a path that is not there.","reason":"The change showed the pattern in 5 of 6 runs of its tasks, no fewer than the live config’s 5 of 6."},`
+	}
 	if result == "stopped" {
 		result = "undecided"
 		undecided = `"stopped"`
@@ -235,7 +240,7 @@ func checkAnswer(result string) string {
 	return `{"id":"check_1",` + replays + `,"scoringPinnedToLive":["check","judge"],
   "result":"` + result + `","undecidedBecause":` + undecided + `,"taskCount":3,"compared":3,
   "threshold":{"maxRegressions":0,"minGain":0.05,"ceiling":{"amount":10,"currency":"USD"}},
-  "repeats":3,"gain":{"gain":-0.3333,"low":-1,"high":0,"significance":"within-noise","minGain":0.05,"tasks":3},
+  "repeats":3,` + pattern + `"gain":{"gain":-0.3333,"low":-1,"high":0,"significance":"within-noise","minGain":0.05,"tasks":3},
   "candidate":{"state":"finished",` + stopped + candidateUsage + `"entries":9,"scored":9,"succeeded":6,"successRate":0.6667,"interval":{"rate":0.6667,"low":0.3333,"high":1},"tasksScored":3,"spent":{"amount":1.5,"currency":"USD"}},
   "baseline":{"state":"finished",` + baselineUsage + `"entries":3,"scored":3,"succeeded":3,"successRate":1,"interval":{"rate":1,"low":1,"high":1},"tasksScored":3,"spent":{"amount":1.2,"currency":"USD"}},
   "tasks":[
@@ -427,6 +432,28 @@ func TestCheckSaysWhenItReusesASearchsReplays(t *testing.T) {
 	}
 }
 
+func TestCheckSaysHowThePlanDidOnThePatternItFixes(t *testing.T) {
+	s := &checkServer{t: t, result: []string{"patterned"}}
+	server := s.serve()
+	defer server.Close()
+
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	env := map[string]string{urlVar: server.URL, tokenVar: token, "GITHUB_STEP_SUMMARY": summary}
+	got := runCheck(t, env, withoutUnknowns(t, planFixture(t)))
+
+	want := "pattern: The run calls cat on a path that is not there. The change showed the pattern in 5 of 6 runs of its tasks, no fewer than the live config’s 5 of 6."
+	if !strings.Contains(got.out, want) {
+		t.Fatalf("output lacks %q:\n%s", want, got.out)
+	}
+	written, err := os.ReadFile(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(written), "Pattern: The run calls cat on a path that is not there.") {
+		t.Fatalf("summary lacks the pattern:\n%s", written)
+	}
+}
+
 func TestCheckComparesRunUsageAndNamesTheHooksReplaysSkipped(t *testing.T) {
 	s := &checkServer{t: t, result: []string{"hooked"}}
 	server := s.serve()
@@ -525,6 +552,14 @@ func TestCheckExitsByTheWorstResult(t *testing.T) {
 				return true
 			},
 			want: undecidedExit, contains: "Station build has no replay set yet",
+		},
+		"a ceiling that cannot pay for a check": {
+			post: func(w http.ResponseWriter) bool {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, `{"type":"urn:spotlight:problem:check-ceiling-too-low","status":409,"detail":"The line's replay_check ceiling of 10.00 USD cannot pay for the 5 paired tasks a check needs, about 14.00 USD."}`)
+				return true
+			},
+			want: undecidedExit, contains: "cannot pay for the 5 paired tasks",
 		},
 		"planned changes too large to send": {
 			post: func(w http.ResponseWriter) bool {

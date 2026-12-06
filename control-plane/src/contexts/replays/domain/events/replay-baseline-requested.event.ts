@@ -3,6 +3,7 @@ import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { DomainEvent } from '@shared-kernel/domain/events/domain-event';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
 export class ReplayBaselineRequested implements DomainEvent {
@@ -18,5 +19,7 @@ export class ReplayBaselineRequested implements DomainEvent {
     readonly unpricedRate: Money | null,
     readonly repeats: number,
     readonly baselineRepeats: number,
+    // Tasks the baseline replays before the others, as the replay that wants it does.
+    readonly firstTasks: readonly TaskId[],
   ) {}
 }

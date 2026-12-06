@@ -4,6 +4,7 @@ import type {
   RateIntervalDto,
 } from '@replays/application/dto/replays.dto';
 import type { TaskRow } from '@replays/application/dto/task-rows.dto';
+import type { CheckPatternVerdict } from '@replays/domain/services/check-pattern-reading';
 import type {
   CheckResult,
   FailedBecause,
@@ -83,6 +84,7 @@ export interface ReplayCheckDto {
   readonly result: CheckResult;
   readonly undecidedBecause: UndecidedBecause | null;
   readonly failedBecause: FailedBecause | null;
+  readonly pattern: CheckPatternDto | null;
   readonly taskCount: number;
   readonly compared: number;
   readonly candidate: CheckSideDto;
@@ -90,4 +92,13 @@ export interface ReplayCheckDto {
   readonly usageChange: RunUsageChangeDto | null;
   readonly tasks: readonly TaskRow[];
   readonly createdAt: string;
+}
+
+export interface CheckPatternDto {
+  readonly shows: string;
+  readonly tasks: number;
+  readonly live: { readonly shown: number; readonly scored: number };
+  readonly change: { readonly shown: number; readonly scored: number };
+  readonly verdict: CheckPatternVerdict;
+  readonly reason: string;
 }

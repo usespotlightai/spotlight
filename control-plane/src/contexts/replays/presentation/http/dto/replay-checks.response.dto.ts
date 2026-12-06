@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
   CheckSideDto,
+  CheckPatternDto,
   ReplayCheckDto,
   ReplayProgressDto,
   RunUsageChangeDto,
@@ -13,6 +14,7 @@ import {
   type TaskRow,
   type TaskSide,
 } from '@replays/application/dto/task-rows.dto';
+import { CHECK_PATTERN_VERDICTS } from '@replays/domain/services/check-pattern-reading';
 import { SCORING_FIELDS } from '@replays/domain/services/live-scoring';
 import {
   CHECK_RESULTS,
@@ -499,6 +501,54 @@ export class ReplayCheckTaskResponseDto {
   }
 }
 
+class ReplayCheckPatternShownResponseDto {
+  @ApiProperty({ description: 'Runs of the pattern’s tasks that showed it' })
+  readonly shown: number;
+
+  @ApiProperty({
+    description: 'Runs of the pattern’s tasks scored on its signal',
+  })
+  readonly scored: number;
+
+  constructor(shown: { shown: number; scored: number }) {
+    this.shown = shown.shown;
+    this.scored = shown.scored;
+  }
+}
+
+export class ReplayCheckPatternResponseDto {
+  @ApiProperty({ description: 'What the pattern is' })
+  readonly shows: string;
+
+  @ApiProperty({ description: 'The pattern’s tasks the check replayed' })
+  readonly tasks: number;
+
+  @ApiProperty({ type: ReplayCheckPatternShownResponseDto })
+  readonly live: ReplayCheckPatternShownResponseDto;
+
+  @ApiProperty({ type: ReplayCheckPatternShownResponseDto })
+  readonly change: ReplayCheckPatternShownResponseDto;
+
+  @ApiProperty({
+    enum: CHECK_PATTERN_VERDICTS,
+    description:
+      'running until both replays end; unmeasured when no run of its tasks was scored; not-reproduced when the live config showed it in fewer than half its replays, so only its live rate can prove a fix; dropped or not-dropped by whether the change showed it in a smaller share of runs',
+  })
+  readonly verdict: string;
+
+  @ApiProperty({ description: 'Why, in one sentence' })
+  readonly reason: string;
+
+  constructor(pattern: CheckPatternDto) {
+    this.shows = pattern.shows;
+    this.tasks = pattern.tasks;
+    this.live = new ReplayCheckPatternShownResponseDto(pattern.live);
+    this.change = new ReplayCheckPatternShownResponseDto(pattern.change);
+    this.verdict = pattern.verdict;
+    this.reason = pattern.reason;
+  }
+}
+
 export class ReplayCheckResponseDto {
   @ApiProperty({ example: '6a2d9f4c-1e83-4b7a-9c5d-2f8e0b3a7d61' })
   readonly id: string;
@@ -610,6 +660,14 @@ export class ReplayCheckResponseDto {
   readonly failedBecause: string | null;
 
   @ApiProperty({
+    type: ReplayCheckPatternResponseDto,
+    nullable: true,
+    description:
+      'When the checked pull request is a maintenance task’s fix for a pattern: how the change did on the pattern’s tasks, by its per-run signal. A change that shows it no less often than the live config fails',
+  })
+  readonly pattern: ReplayCheckPatternResponseDto | null;
+
+  @ApiProperty({
     description: 'How many tasks the station’s replay set replays',
   })
   readonly taskCount: number;
@@ -670,6 +728,8 @@ export class ReplayCheckResponseDto {
     this.result = check.result;
     this.undecidedBecause = check.undecidedBecause;
     this.failedBecause = check.failedBecause;
+    this.pattern =
+      check.pattern && new ReplayCheckPatternResponseDto(check.pattern);
     this.taskCount = check.taskCount;
     this.compared = check.compared;
     this.candidate = new ReplayCheckSideResponseDto(check.candidate);

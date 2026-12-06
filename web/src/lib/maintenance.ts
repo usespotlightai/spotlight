@@ -525,3 +525,18 @@ export const fixProofsOf = (pattern: Pattern): readonly FixProofView[] =>
     title: each.title,
     summary: each.summary,
   }));
+
+const REFUSED_PREFIX = 'The pattern cannot be filed: ';
+
+// A sentence ends at a stop followed by a space or the end, so amounts such as 20.49 stay whole.
+const SENTENCE_END = /[.!?](?=\s|$)/;
+
+// Why Spotlight refused to file the pattern or start its search, in its first sentence.
+export const refusalOf = (message: string): string => {
+  const reason = message.startsWith(REFUSED_PREFIX)
+    ? message.slice(REFUSED_PREFIX.length)
+    : message;
+  const end = SENTENCE_END.exec(reason);
+
+  return end ? reason.slice(0, end.index + 1) : reason;
+};

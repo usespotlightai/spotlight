@@ -1,11 +1,13 @@
 import type { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
 import type {
+  CheckCeilingTooLow,
   NoRunsToReplay,
   ReplayCheckStartedOutcome,
 } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
 import type { HashPort } from '@replays/application/ports/hash.port';
 import type { StationView } from '@replays/application/ports/lines.port';
+import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import type { PeoplePort } from '@replays/application/ports/people.port';
 import type {
   LiveStartingHook,
@@ -14,7 +16,9 @@ import type {
 } from '@replays/application/ports/planned-hooks.port';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { SearchReplaysToReuse } from '@replays/application/services/search-replays-to-reuse.service';
 import type { StartCheckReplays } from '@replays/application/services/start-check-replays.service';
@@ -31,6 +35,7 @@ import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import { perRunOf } from '@replays/domain/services/comparable-sample';
 import {
   dependenciesChanged,
   hooksToReplay,
@@ -40,8 +45,10 @@ import {
   type ScoringField,
   scoredLive,
 } from '@replays/domain/services/live-scoring';
+import { checkShortfallOf } from '@replays/domain/services/replay-check-plan';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import {
   type Dependency,
   PlannedChanges,
@@ -50,6 +57,7 @@ import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
@@ -179,6 +187,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     private readonly dependencies: DependencyFactsPort,
     private readonly plannedHooks: PlannedHooksPort,
     private readonly refreshing: RefreshReplaySets,
+    private readonly calibrations: ReplayCalibrations,
+    private readonly aims: PatternAimsPort,
   ) {}
 
   async execute(
@@ -256,7 +266,8 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return prepared;
     }
 
-    const gated = withRunsToReplay(await this.refreshed(opened));
+    const aim = await this.aimOf(opened.station, planned);
+    const gated = withRunsToReplay(await this.refreshed(opened, aim));
 
     if ('outcome' in gated) {
       return gated;
@@ -269,6 +280,15 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       repeats: planned.repeats,
     });
     const reusable = await this.reusable(gated, prepared, planned, reused);
+
+    if (!reusable) {
+      const short = await this.shortOf(gated, planned, reused);
+
+      if (short) {
+        return short;
+      }
+    }
+
     const candidate = reusable
       ? null
       : this.candidateOf(gated, prepared, planned);
@@ -284,7 +304,11 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
             return reusable?.value ?? '';
           }
 
-          return this.started(gated, prepared, planned, { candidate, by });
+          return this.started(gated, prepared, planned, {
+            candidate,
+            by,
+            aim,
+          });
         }),
       );
       const started =
@@ -324,14 +348,17 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
   }
 
-  private async refreshed(opened: Opened): Promise<Opened> {
+  private async refreshed(
+    opened: Opened,
+    aim: PatternAim | null,
+  ): Promise<Opened> {
     const { set } = opened;
 
     if (!set || set.isAtGoneStation) {
       return opened;
     }
     try {
-      if (await this.refreshing.refreshBefore(set.id)) {
+      if (await this.refreshing.refreshBefore(set.id, aim?.tasks ?? [])) {
         return { ...opened, set: await this.sets.find(set.id) };
       }
       this.logger.info(
@@ -346,6 +373,35 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
 
     return opened;
+  }
+
+  // A maintenance task's pull request for a pattern is checked on the pattern's tasks and per-run signal.
+  private async aimOf(
+    station: StationView,
+    planned: Planned,
+  ): Promise<PatternAim | null> {
+    const { pullRequest } = planned.ref;
+
+    if (pullRequest === null) {
+      return null;
+    }
+
+    try {
+      const found = await this.aims.ofPullRequest({
+        workspaceId: station.workspaceId.value,
+        lineId: station.lineId.value,
+        stationId: station.stationId.value,
+        pullRequest,
+      });
+
+      return found && patternAimOf(found);
+    } catch (error) {
+      this.logger.warn(
+        { pullRequest, error },
+        'The pattern of a checked pull request could not be read; the check replays the set as for any change',
+      );
+      return null;
+    }
   }
 
   private async opened(station: StationView): Promise<Opened> {
@@ -485,6 +541,32 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       : { hooks: hooksToReplay(planned.changed, facts), readings };
   }
 
+  // A check that could not compare enough tasks would end undecided after spending its ceiling.
+  private async shortOf(
+    { set, threshold }: Gated,
+    planned: Planned,
+    reused: ReusedReplays | null,
+  ): Promise<CheckCeilingTooLow | null> {
+    const { ceiling } = threshold;
+    const tasks = reused
+      ? set.runs.filter((run) => !reused.covers(run)).length
+      : set.runs.length;
+
+    if (tasks === 0) {
+      return null;
+    }
+
+    const needed = checkShortfallOf({
+      ceiling,
+      perRun: perRunOf(await this.calibrations.priceOf(set, ceiling.currency)),
+      tasks,
+      repeats: planned.repeats,
+      baselineRepeats: reused ? null : baselineRepeatsFor(planned.repeats),
+    });
+
+    return needed && { outcome: 'ceiling-too-low', ceiling, needed };
+  }
+
   private async reusable(
     gated: Gated,
     { validated }: Prepared,
@@ -546,6 +628,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     made: {
       readonly candidate: Candidate;
       readonly by: ChangeActor;
+      readonly aim: PatternAim | null;
     },
   ): Promise<string> {
     const set = await this.sets.locked(gated.set.id);
@@ -582,6 +665,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       threshold: gated.threshold,
       repeats: planned.repeats,
       scoringPinnedToLive: scored.scoringPinnedToLive,
+      aim: made.aim,
       createdAt: this.clock.now(),
       by: made.by,
     });

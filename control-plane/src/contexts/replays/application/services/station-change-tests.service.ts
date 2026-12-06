@@ -255,6 +255,10 @@ export class StationChangeTests {
       );
     }
 
+    if (request.pattern) {
+      return this.refused('search-running');
+    }
+
     return (
       (await this.earlierAnswer(active, checked.proposal)) ??
       this.joined(active, request, checked.proposal, policy)
@@ -279,15 +283,19 @@ export class StationChangeTests {
       return this.refused('no-replay-set');
     }
 
-    const asked = 'ask' in opening ? (request.pattern ?? null) : null;
+    const pattern = request.pattern ?? null;
+    // A person's own fix waits for no new failing tasks: the pattern's evidence tasks it holds out gate it.
+    const byPerson = 'proposal' in opening && pattern !== null;
     const proven =
-      asked &&
-      provenAimOf(asked, {
-        needed: policy.gateTasks,
-        waitDays: policy.gateWaitDays,
-      });
+      pattern &&
+      (byPerson
+        ? pattern.atQuietStation()
+        : provenAimOf(pattern, {
+            needed: policy.gateTasks,
+            waitDays: policy.gateWaitDays,
+          }));
     let aim =
-      proven?.quiet === true
+      proven?.quiet === true && !byPerson
         ? await this.quietAimOf(proven, {
             set,
             schedule,
@@ -375,7 +383,8 @@ export class StationChangeTests {
       checked.outcome.outcome === 'refused' &&
       SET_REFUSALS.has(checked.outcome.code) &&
       aim?.quiet === true &&
-      !aim.provesOnCanary
+      !aim.provesOnCanary &&
+      !byPerson
     ) {
       const canary = aim.forCanary();
       const canaryRoom = await this.roomOf(

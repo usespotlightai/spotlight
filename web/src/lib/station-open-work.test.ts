@@ -258,17 +258,33 @@ describe('a running replay check', () => {
         ...CHECK,
         plan: {
           tasks: 14,
+          patternTasks: 0,
           repeats: 1,
           baselineRepeats: 3,
-          ceiling: { amount: 40, currency: 'USD' },
+          ceiling: { amount: 10, currency: 'USD' },
         },
       }),
-    ).toBe('Plan: 14 tasks, 1 repeat, live config 3 times, up to $40.00');
+    ).toBe('Plan: 14 tasks, 1 repeat, live config 3 times, up to $10.00');
+    expect(
+      checkPlanOf({
+        ...CHECK,
+        plan: {
+          tasks: 14,
+          patternTasks: 4,
+          repeats: 1,
+          baselineRepeats: 3,
+          ceiling: { amount: 10, currency: 'USD' },
+        },
+      }),
+    ).toBe(
+      'Plan: 4 pattern tasks and 10 others, 1 repeat, live config 3 times, up to $10.00',
+    );
     expect(
       checkPlanOf({
         ...CHECK,
         plan: {
           tasks: 1,
+          patternTasks: 0,
           repeats: 2,
           baselineRepeats: null,
           ceiling: { amount: 10, currency: 'USD' },

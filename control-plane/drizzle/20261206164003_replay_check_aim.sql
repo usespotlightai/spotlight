@@ -1,0 +1,1 @@
+ALTER TABLE "replay_check" ADD COLUMN "aim" jsonb;
