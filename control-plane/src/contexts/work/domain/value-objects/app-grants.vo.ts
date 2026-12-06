@@ -1,16 +1,11 @@
-export type AppGrant = 'workflows' | 'variables';
+export type AppGrant = 'workflows';
 
 export class AppGrants {
-  static readonly SETUP_NEEDS: readonly AppGrant[] = ['workflows', 'variables'];
-
   private constructor(private readonly lacking: ReadonlySet<AppGrant>) {}
 
-  static of(granted: { workflows: boolean; variables: boolean }): AppGrants {
+  static of(granted: { workflows: boolean }): AppGrants {
     return new AppGrants(
-      new Set<AppGrant>([
-        ...(granted.workflows ? [] : ['workflows' as const]),
-        ...(granted.variables ? [] : ['variables' as const]),
-      ]),
+      new Set<AppGrant>(granted.workflows ? [] : ['workflows']),
     );
   }
 
@@ -20,10 +15,6 @@ export class AppGrants {
 
   lacks(grant: AppGrant): boolean {
     return this.lacking.has(grant);
-  }
-
-  missingForSetup(): readonly AppGrant[] {
-    return AppGrants.SETUP_NEEDS.filter((each) => this.lacks(each));
   }
 
   equals(other: AppGrants): boolean {

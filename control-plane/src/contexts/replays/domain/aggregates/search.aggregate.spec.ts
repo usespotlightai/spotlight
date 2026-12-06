@@ -2539,6 +2539,52 @@ describe('a search that aims at a pattern', () => {
     expect(ended.aim?.failureKind).toBe('unmeasured');
   });
 
+  it('tests a person’s own fix on the pattern’s tasks with no agent, gated on the evidence tasks it holds out rather than on new ones (R7-5)', () => {
+    const runIds = searchRunIds();
+    const fix = SearchRequest.of({
+      candidateId: CandidateId.of('candidate_fix'),
+      name: CandidateName.searched('fix'),
+      requestedBy: UserId.of('user_fixing'),
+    });
+    const personAim = aim.atQuietStation();
+    const started = Search.start({
+      id: SEARCH_ID,
+      calibrates: false,
+      set: set.snapshot,
+      agent: null,
+      budget: SearchBudget.agentless({
+        ceiling: Money.of(100, 'USD'),
+        repeats: null,
+      }),
+      objective: 'pattern',
+      aim: personAim,
+      split: HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: set.entries,
+        hash: sha256,
+        excluding: gatedTasksOf(personAim, set.entries),
+      }),
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [fix],
+      at: NOW,
+      by: BY,
+    });
+
+    expect(started.gate).toBeNull();
+    expect(started.aim?.quiet).toBe(true);
+
+    const going = searching(started, runIds).reproduced(
+      seen(4, 6),
+      later(1),
+      runIds,
+    );
+
+    expect(going.stopReason).toBeNull();
+    expect(going.wantedIteration?.kind).toBe('request');
+    expect(going.takesRequests).toBe(false);
+  });
+
   it('answers only its own ask: it takes no other ask or requested candidate', () => {
     const runIds = searchRunIds();
     const going = searching(startedFor(), runIds).reproduced(

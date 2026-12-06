@@ -129,7 +129,6 @@ const listing = (
     {
       readyToRun,
       hasPlatformRunners: vi.fn(),
-      hasEgressCapableRunner: vi.fn(),
     },
     partial<RunnerRepository>({ aliveInWorkspace }),
     { lastRanIn },

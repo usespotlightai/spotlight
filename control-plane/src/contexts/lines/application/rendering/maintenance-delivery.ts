@@ -59,7 +59,7 @@ export const maintenanceWarningOf = (
   return station && delivery ? noteOf(station, delivery) : null;
 };
 
-// A station from which no pull request can open is a fault of the config; one that passes its tasks on is a usual layout, worth a note where the station is chosen but not a warning on every apply.
+// How the maintenance station's tasks reach a pull request, so that a page tells a fault of the config (never) from a usual layout (passing-on); both carry the warning above.
 export const deliversOf = (
   maintenance: LineMaintenance,
 ): DeliversChange | null =>

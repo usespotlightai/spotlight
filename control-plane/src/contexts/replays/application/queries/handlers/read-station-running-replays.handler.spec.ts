@@ -116,16 +116,17 @@ describe('ReadStationRunningReplaysHandler', () => {
     expect((await read()).checks).toEqual([]);
   });
 
-  it('reads what a replay check plans to replay, with its baseline’s share of the ceiling (R7-5)', async () => {
+  it('reads what a replay check plans to replay, and the line’s ceiling, which its baseline shares (R7-5)', async () => {
     await memory.replayRepository.add(aReplay());
     await memory.setRepository.add(aSet(4));
     checks.stored.set('check_1', aCheck());
 
     expect((await read()).checks[0]?.plan).toEqual({
       tasks: 4,
+      patternTasks: 0,
       repeats: 1,
       baselineRepeats: 3,
-      ceiling: { amount: 40, currency: 'USD' },
+      ceiling: { amount: 10, currency: 'USD' },
     });
   });
 

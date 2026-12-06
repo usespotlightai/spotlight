@@ -36,7 +36,6 @@ import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { HandoverReport } from '@runs/domain/value-objects/handover-report.vo';
 import { RequeueCount } from '@runs/domain/value-objects/requeue-count.vo';
 import type { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import type {
   BriefingSection,
@@ -148,7 +147,6 @@ export interface RunOrdered {
   readonly tags: RunTags;
   readonly line: LineId | null;
   readonly lineFingerprint: WarmFingerprint | null;
-  readonly apiGrant: RunApiGrant | null;
   readonly storeFollows: StoreSource | null;
 }
 
@@ -168,7 +166,7 @@ const orderProblem = (
   spec: RunSpec,
   placement: RunnerPlacement,
 ): string | null => {
-  const { requester, policy, workingCopy, apiGrant } = ordered;
+  const { requester, policy, workingCopy } = ordered;
 
   if (ordered.lineFingerprint && !ordered.line) {
     return 'fingerprints a line it names no line for';
@@ -188,10 +186,6 @@ const orderProblem = (
 
   if (workingCopy && !workingCopy.key.owner.equals(requester.owner)) {
     return `names working copy ${workingCopy.key.value}, which belongs to another requester than ${requester.owner.value}`;
-  }
-
-  if ((apiGrant !== null) !== spec.injectsSpotlightApi) {
-    return 'must grant Spotlight’s API exactly when its spec uses it';
   }
 
   const beyond = policy.actsBeyondItself
@@ -241,7 +235,6 @@ export class Run extends EventRecorder {
     extensions?: RunExtensions;
     tags?: RunTags;
     line?: LineId | null;
-    apiGrant?: RunApiGrant | null;
     storeFollows?: StoreSource | null;
     spec: RunSpec;
     placement?: RunnerPlacement;
@@ -369,7 +362,6 @@ export class Run extends EventRecorder {
     tags?: RunTags;
     line?: LineId | null;
     lineFingerprint?: WarmFingerprint | null;
-    apiGrant?: RunApiGrant | null;
     storeFollows?: StoreSource | null;
   }): RunOrdered {
     return {
@@ -381,7 +373,6 @@ export class Run extends EventRecorder {
       tags: input.tags ?? RunTags.none(),
       line: input.line ?? null,
       lineFingerprint: input.lineFingerprint ?? null,
-      apiGrant: input.apiGrant ?? null,
       storeFollows: input.storeFollows ?? null,
     };
   }
@@ -399,7 +390,6 @@ export class Run extends EventRecorder {
     tags?: RunTags;
     line?: LineId | null;
     lineFingerprint?: WarmFingerprint | null;
-    apiGrant?: RunApiGrant | null;
     storeFollows?: StoreSource | null;
     spec: RunSpec;
     placement?: RunnerPlacement;
@@ -642,10 +632,6 @@ export class Run extends EventRecorder {
 
   get lineFingerprint(): WarmFingerprint | null {
     return this.ordered.lineFingerprint;
-  }
-
-  get apiGrant(): RunApiGrant | null {
-    return this.ordered.apiGrant;
   }
 
   get workingCopyKey(): WorkingCopyKey | null {
@@ -1788,7 +1774,7 @@ export class Run extends EventRecorder {
   }
 
   get injectsSecrets(): boolean {
-    return this.spec.injectedSecrets.length > 0 || this.apiGrant !== null;
+    return this.spec.injectedSecrets.length > 0;
   }
 
   isLeasedBy(runner: RunnerId): boolean {
@@ -1814,10 +1800,6 @@ export class Run extends EventRecorder {
 
   injectedSecretsFor(runner: RunnerId): readonly SecretName[] {
     return this.isLeasedBy(runner) ? this.spec.injectedSecrets : [];
-  }
-
-  apiGrantFor(runner: RunnerId): RunApiGrant | null {
-    return this.isLeasedBy(runner) ? this.apiGrant : null;
   }
 
   isEnabled(tool: Tool): boolean {

@@ -54,7 +54,7 @@ import {
   patternCeilingNeeded,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
-import { provenAimOf } from '@replays/domain/services/pattern-gate';
+import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonth,
   poolOf,
@@ -255,6 +255,10 @@ export class StationChangeTests {
       );
     }
 
+    if (request.pattern) {
+      return this.refused('search-running');
+    }
+
     return (
       (await this.earlierAnswer(active, checked.proposal)) ??
       this.joined(active, request, checked.proposal, policy)
@@ -279,15 +283,16 @@ export class StationChangeTests {
       return this.refused('no-replay-set');
     }
 
-    const asked = 'ask' in opening ? (request.pattern ?? null) : null;
+    const pattern = request.pattern ?? null;
+    const byPerson = 'proposal' in opening && pattern !== null;
     const proven =
-      asked &&
-      provenAimOf(asked, {
+      pattern &&
+      requestedAimOf(pattern, byPerson ? 'person' : 'spotlight', {
         needed: policy.gateTasks,
         waitDays: policy.gateWaitDays,
       });
     let aim =
-      proven?.quiet === true
+      proven?.quiet === true && !byPerson
         ? await this.quietAimOf(proven, {
             set,
             schedule,
@@ -375,7 +380,8 @@ export class StationChangeTests {
       checked.outcome.outcome === 'refused' &&
       SET_REFUSALS.has(checked.outcome.code) &&
       aim?.quiet === true &&
-      !aim.provesOnCanary
+      !aim.provesOnCanary &&
+      !byPerson
     ) {
       const canary = aim.forCanary();
       const canaryRoom = await this.roomOf(

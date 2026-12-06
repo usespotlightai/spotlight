@@ -26,6 +26,10 @@ import { SetEntriesDigest } from '@replays/domain/value-objects/set-entries-dige
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { StationHashes } from '@replays/domain/value-objects/station-hashes.vo';
 import {
+  aimOf,
+  storedAim,
+} from '@replays/infrastructure/persistence/drizzle/pattern-aim.mapper';
+import {
   replay,
   type ReusedReplaysRow,
   replayCheck,
@@ -116,6 +120,7 @@ const toCheck = (row: CheckRow): ReplayCheck =>
     repeats: row.repeats,
     scoringPinnedToLive: row.scoringPinnedToLive.map(scoringFieldOf),
     baseline: row.baseline,
+    aim: aimOf(row.aim),
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -241,6 +246,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           repeats: added.repeats,
           scoringPinnedToLive: [...added.scoringPinnedToLive],
           baseline: added.baseline,
+          aim: storedAim(added.aim),
           createdAt: added.createdAt,
           version: added.version,
         })

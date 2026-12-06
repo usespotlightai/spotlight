@@ -1,5 +1,4 @@
 import type {
-  RunApiGrantContract,
   RunOrderContract,
   RunPlacementContract,
   RunPolicyContract,
@@ -404,7 +403,6 @@ const specOf = (value: JsonValue | undefined): RunSpecShape => {
     ...present('sandboxEnv', spec.sandboxEnv, (each) =>
       listAt(each, 'spec sandbox env', sandboxVariableOf),
     ),
-    ...present('spotlightApi', spec.spotlightApi, flag('spec spotlight api')),
     ...present(
       'agentCommands',
       spec.agentCommands,
@@ -500,29 +498,6 @@ const restoreOf = (value: JsonValue | undefined): RunRestoreContract | null =>
     ? null
     : { archive: textAt(objectAt(value, 'restore').archive, 'archive') };
 
-const apiGrantJson = (grant: RunApiGrantContract | null): JsonObject | null =>
-  grant && {
-    actingFor: grant.actingFor,
-    scopes: [...grant.scopes],
-    lifetimeMs: grant.lifetimeMs,
-  };
-
-const apiGrantOf = (
-  value: JsonValue | undefined,
-): RunApiGrantContract | null => {
-  if (value === null) {
-    return null;
-  }
-
-  const grant = objectAt(value, 'api grant');
-
-  return {
-    actingFor: textAt(grant.actingFor, 'api grant actor'),
-    scopes: textsAt(grant.scopes, 'api grant scopes'),
-    lifetimeMs: numberAt(grant.lifetimeMs, 'api grant lifetime'),
-  };
-};
-
 const refusalJson = (
   refusal: readonly RunRefusalContract[] | null,
 ): JsonValue =>
@@ -598,7 +573,6 @@ export const RunOrdersMapper = {
         workingCopy: workingCopyJson(order.workingCopy),
         restore: restoreJson(order.restore),
         extensions: jsonOf(order.extensions, 'extensions'),
-        apiGrant: apiGrantJson(order.apiGrant),
         tags: { ...order.tags },
         line: order.line,
         refusal: refusalJson(order.refusal),
@@ -625,7 +599,6 @@ export const RunOrdersMapper = {
       workingCopy: workingCopyOf(stored.workingCopy),
       restore: restoreOf(stored.restore),
       extensions: objectAt(stored.extensions, 'extensions'),
-      apiGrant: apiGrantOf(stored.apiGrant),
       tags: textRecordAt(stored.tags, 'tags'),
       line: stored.line === null ? null : textAt(stored.line, 'line'),
       refusal: refusalOf(stored.refusal),

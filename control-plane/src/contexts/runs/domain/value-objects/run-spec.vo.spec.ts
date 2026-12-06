@@ -176,7 +176,6 @@ describe('RunSpec', () => {
     expect(
       actsBeyondItselfIn(parts({ injectedSecrets: ['LINEAR_API_KEY'] })),
     ).not.toBeNull();
-    expect(actsBeyondItselfIn(parts({ spotlightApi: true }))).not.toBeNull();
     expect(
       actsBeyondItselfIn(parts({ catalog: ['linear.comment'] })),
     ).not.toBeNull();

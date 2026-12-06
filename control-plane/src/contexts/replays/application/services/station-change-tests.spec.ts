@@ -356,6 +356,33 @@ describe('StationChangeTests', () => {
     ]);
   });
 
+  it('tests a person’s own fix on its pattern’s tasks, gated on the evidence tasks it holds out, with no wait for new ones and no agent (R7-5)', async () => {
+    const pattern = PatternAim.of({
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls cat on a path that is not there',
+      gate: 'yes',
+      tasks: [0, 1, 2, 3].map((at) => TaskId.of(`task_${at}`)),
+      runs: [],
+    });
+
+    expect(await asked({ pattern })).toMatchObject({
+      outcome: 'started',
+      mode: 'test',
+      iterations: 1,
+    });
+
+    const [search] = searches();
+
+    expect(search.objective).toBe('pattern');
+    expect(search.aim?.quiet).toBe(true);
+    expect(search.aim?.provesOnCanary).toBe(false);
+    expect(search.gate).toBeNull();
+    expect(search.agent).toBeNull();
+    expect(search.requests.map((each) => each.requestedBy.value)).toEqual([
+      'user_asking',
+    ]);
+  });
+
   it('refuses a search with no agent, but not a test', async () => {
     suppliers.dispatch.invalidAgent = {
       field: 'harness',

@@ -165,6 +165,7 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
+import { FixReplayAims } from '@maintenance/application/services/fix-replay-aims.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
@@ -217,6 +218,7 @@ import { HandOffs } from '@maintenance/infrastructure/acl/hand-offs.adapter';
 import { HandedOverChecks } from '@maintenance/infrastructure/acl/handed-over-checks.adapter';
 import { HeldRuns } from '@maintenance/infrastructure/acl/held-runs.adapter';
 import { Lines } from '@maintenance/infrastructure/acl/lines.adapter';
+import { PatternAims } from '@maintenance/infrastructure/acl/pattern-aims.adapter';
 import { PatternNotices } from '@maintenance/infrastructure/acl/pattern-notices.adapter';
 import { PatternSignalRuns } from '@maintenance/infrastructure/acl/pattern-signals.adapter';
 import { People } from '@maintenance/infrastructure/acl/people.adapter';
@@ -268,6 +270,7 @@ import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port';
 import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
+import { PATTERN_AIMS } from '@replays/application/ports/pattern-aims.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import {
@@ -461,6 +464,16 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     inject: [PatternSignals, LOGGER],
     useFactory: (signals: PatternSignals, logger: LoggerPort) =>
       new PatternSignalRuns(signals, logger),
+  },
+  {
+    provide: PATTERN_AIMS,
+    inject: [PATTERNS, CORRECTIONS, WORK, CLOCK],
+    useFactory: (
+      patterns: PatternRepository,
+      corrections: CorrectionRepository,
+      work: WorkPort,
+      clock: ClockPort,
+    ) => new PatternAims(new FixReplayAims(patterns, corrections, work, clock)),
   },
   {
     provide: CORRECTED_RUNS,

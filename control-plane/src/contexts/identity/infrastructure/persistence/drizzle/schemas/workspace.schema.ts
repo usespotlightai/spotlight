@@ -195,33 +195,20 @@ export const workspaceToken = pgTable(
     expiresAt: timestamptz('expires_at'),
     issuedByTrustId: text('issued_by_trust_id'),
     trustVersion: integer('trust_version'),
-    runId: text('run_id'),
-    runAttempt: integer('run_attempt'),
     version: integer('version').default(0).notNull(),
   },
   (table) => [
     uniqueIndex('workspace_token_workspace_name_idx')
       .on(table.workspaceId, table.name)
-      .where(sql`${table.issuedByTrustId} is null and ${table.runId} is null`),
-    index('workspace_token_run_id_idx').on(table.runId),
+      .where(sql`${table.issuedByTrustId} is null`),
     index('workspace_token_issued_by_trust_id_idx').on(table.issuedByTrustId),
     check(
       'workspace_token_trust_version',
       sql`(${table.issuedByTrustId} is null) = (${table.trustVersion} is null)`,
     ),
-    check(
-      'workspace_token_run_attempt',
-      sql`(${table.runId} is null) = (${table.runAttempt} is null)`,
-    ),
-    check(
-      'workspace_token_issued_once',
-      sql`${table.issuedByTrustId} is null or ${table.runId} is null`,
-    ),
     index('workspace_token_issued_expiry_idx')
       .on(table.expiresAt)
-      .where(
-        sql`${table.issuedByTrustId} is not null or ${table.runId} is not null`,
-      ),
+      .where(sql`${table.issuedByTrustId} is not null`),
   ],
 );
 

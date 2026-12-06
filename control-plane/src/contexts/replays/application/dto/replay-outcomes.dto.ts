@@ -1,3 +1,4 @@
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ResourceCreated } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 
@@ -34,7 +35,15 @@ export type ReplayCheckStartedOutcome =
       readonly outcome: 'dependency-changed';
       readonly changed: readonly ChangedDependency[];
     }
-  | NoRunsToReplay;
+  | NoRunsToReplay
+  | CheckCeilingTooLow;
+
+// Its ceiling cannot pay for the paired tasks the gain test needs.
+export interface CheckCeilingTooLow {
+  readonly outcome: 'ceiling-too-low';
+  readonly ceiling: Money;
+  readonly needed: Money;
+}
 
 export interface NoRunsToReplay {
   readonly outcome: 'no-runs-to-replay';

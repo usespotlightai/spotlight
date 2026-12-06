@@ -67,7 +67,6 @@ import { ChatHttpMapper } from '@work/presentation/http/mappers/chat.http.mapper
 import { choiceInput } from '@work/presentation/http/mappers/choice-input';
 import { idsInput } from '@work/presentation/http/mappers/ids-input';
 import { RunJournalHttpMapper } from '@work/presentation/http/mappers/run-journal.http.mapper';
-import { setupInput } from '@work/presentation/http/mappers/setup-input';
 import { ApiPageQuery, pageRequestOf } from '@work/presentation/http/paging';
 
 @ApiTags('chats')
@@ -133,13 +132,11 @@ export class ChatController {
   })
   @ApiCreatedResponse({ type: ChatResponseDto })
   @ApiBadRequestResponse({
-    description:
-      'A model or effort that is not text, or a setup without a repository and a folder',
+    description: 'A model or effort that is not text',
   })
   @ApiNotFoundResponse({ description: 'No such team for this caller' })
   @ApiUnprocessableEntityResponse({
-    description:
-      'An unknown harness, model, effort or repository, or a setup the GitHub App cannot access or no host can run',
+    description: 'An unknown harness, model, effort or repository',
   })
   async start(
     @Param('teamId') teamId: string,
@@ -163,7 +160,6 @@ export class ChatController {
         typeof body.targetStation === 'string' && body.targetStation.trim()
           ? body.targetStation.trim()
           : null,
-        setupInput(body.setup),
       ),
     );
 

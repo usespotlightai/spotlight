@@ -14,8 +14,6 @@ import type { OnboardingDto } from '@work/application/dto/onboarding.dto';
 import { OnboardingQuery } from '@work/application/queries/onboarding.query';
 import {
   OnboardingResponseDto,
-  SetupChatResponseDto,
-  SetupCiResponseDto,
   SetupStepResponseDto,
 } from '@work/presentation/http/dto/onboarding.response.dto';
 
@@ -57,25 +55,6 @@ export class OnboardingController {
             each.done,
           ),
       ),
-      read.canSetUp,
-      read.setupRefusal,
-      read.missingPermissions,
-      read.viewerIsAdmin,
-      read.setupChat
-        ? new SetupChatResponseDto(
-            read.setupChat.id,
-            read.setupChat.repository,
-            read.setupChat.pullRequest,
-            read.setupChat.ci
-              ? new SetupCiResponseDto(
-                  read.setupChat.ci.defaultBranch,
-                  read.setupChat.ci.defaultBranchProtected,
-                  read.setupChat.ci.variables,
-                )
-              : null,
-            read.setupChat.startedBy,
-          )
-        : null,
     );
   }
 }

@@ -10,6 +10,10 @@
         "watchAssets": true
       },
       {
+        "include": "contexts/configuration/infrastructure/skills/local/**/*",
+        "watchAssets": true
+      },
+      {
         "include": "platform/hcl/grammar/*"
       },
       {

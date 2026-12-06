@@ -3,7 +3,6 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import type { Effort } from '@shared-kernel/domain/value-objects/effort.vo';
 import type { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import type { HarnessModel } from '@shared-kernel/domain/value-objects/harness-model.vo';
-import type { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import type { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
@@ -13,7 +12,6 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { ChatMessage } from '@work/domain/entities/chat-message.entity';
 import type { TaskProposal } from '@work/domain/entities/task-proposal.entity';
-import { ChatCiSetUp } from '@work/domain/events/chat-ci-set-up.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
@@ -30,14 +28,11 @@ import { ProposalBecameTask } from '@work/domain/events/proposal-became-task.eve
 import { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
 import { ProposalRestored } from '@work/domain/events/proposal-restored.event';
 import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
-import { SetupPullRequestMerged } from '@work/domain/events/setup-pull-request-merged.event';
-import { SetupPullRequestOpened } from '@work/domain/events/setup-pull-request-opened.event';
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat-transition.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
-import { NotASetupChatError } from '@work/domain/exceptions/not-a-setup-chat.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
@@ -57,8 +52,6 @@ import type { ChatMessageBody } from '@work/domain/value-objects/chat-message-bo
 import type { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import type { ChatRefusal } from '@work/domain/value-objects/chat-refusal';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import type { CiSetup } from '@work/domain/value-objects/ci-setup.vo';
-import type { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import type { DeclaredTool } from '@work/domain/value-objects/declared-tool.vo';
 import type { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
@@ -66,7 +59,6 @@ import { MessagePosition } from '@work/domain/value-objects/message-position.vo'
 import { ProposalOrigin } from '@work/domain/value-objects/proposal-origin.vo';
 import type { ProposalPlacement } from '@work/domain/value-objects/proposal-placement.vo';
 import { ProposalPosition } from '@work/domain/value-objects/proposal-position.vo';
-import type { PullRequestStep } from '@work/domain/value-objects/pull-request-step';
 import { Resume } from '@work/domain/value-objects/resume.vo';
 import type { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import type { TaskDescription } from '@work/domain/value-objects/task-description.vo';
@@ -87,11 +79,6 @@ export interface ChatAfterRun {
 }
 
 export class Chat extends EventRecorder {
-  static readonly RUN_API_GRANT = {
-    scopes: ['plan'] as const,
-    lifetimeMs: 60 * 60 * 1_000,
-  };
-
   private constructor(
     readonly id: ChatId,
     readonly workspaceId: WorkspaceId,
@@ -103,7 +90,6 @@ export class Chat extends EventRecorder {
     readonly effort: Effort | null,
     readonly repositories: readonly Repository[],
     readonly targetStation: TargetStation | null,
-    readonly setup: ConfigFolder | null,
     readonly messages: readonly ChatMessage[],
     readonly marks: readonly ChatMark[],
     readonly currentRunId: RunId | null,
@@ -130,7 +116,6 @@ export class Chat extends EventRecorder {
     attachments?: readonly Attachment[];
     traces?: readonly TraceReference[];
     targetStation?: TargetStation | null;
-    setup?: ConfigFolder | null;
     marks?: readonly ChatMark[];
     lines: readonly LineMap[];
     now: Date;
@@ -139,10 +124,7 @@ export class Chat extends EventRecorder {
     Chat.assertNoForeignTraces(input.teamId, input.traces ?? []);
     Chat.assertNoForeignStation(input.teamId, input.targetStation ?? null);
 
-    const repositories = Chat.distinct([
-      ...(input.setup ? [input.setup.repository] : []),
-      ...(input.repositories ?? []),
-    ]);
+    const repositories = Chat.distinct(input.repositories ?? []);
 
     switch (chatPlacementConflict(repositories, input.lines)) {
       case 'images':
@@ -173,7 +155,6 @@ export class Chat extends EventRecorder {
       input.effort ?? null,
       repositories,
       input.targetStation ?? null,
-      input.setup ?? null,
       [opening],
       Chat.distinctMarks(input.marks ?? []),
       null,
@@ -210,7 +191,6 @@ export class Chat extends EventRecorder {
     effort: Effort | null;
     repositories: readonly Repository[];
     targetStation?: TargetStation | null;
-    setup?: ConfigFolder | null;
     messages: readonly ChatMessage[];
     marks?: readonly ChatMark[];
     currentRunId: RunId | null;
@@ -242,15 +222,6 @@ export class Chat extends EventRecorder {
       throw new InconsistentStateError('chat', 'was resolved before it began');
     }
 
-    const setUpIn = input.setup?.repository ?? null;
-
-    if (setUpIn && !input.repositories.some((each) => each.equals(setUpIn))) {
-      throw new InconsistentStateError(
-        'chat',
-        'sets up a repository it does not work in',
-      );
-    }
-
     return new Chat(
       input.id,
       input.workspaceId,
@@ -262,7 +233,6 @@ export class Chat extends EventRecorder {
       input.effort,
       input.repositories,
       input.targetStation ?? null,
-      input.setup ?? null,
       input.messages,
       input.marks ?? [],
       input.currentRunId,
@@ -344,7 +314,6 @@ export class Chat extends EventRecorder {
       this.resolvedAt === null &&
       !this.running &&
       this.nothingWaits &&
-      this.setup === null &&
       !this.proposals.some(({ proposal }) => proposal.awaitsTask) &&
       !this.messages.some((message) => message.kind === 'opened') &&
       (this.reopenedAt === null || this.reopenedAt < answeredAt)
@@ -441,16 +410,6 @@ export class Chat extends EventRecorder {
     );
   }
 
-  pushableNamed(name: string): Repository | null {
-    const named = this.repositoryNamed(name);
-
-    if (!named) {
-      return null;
-    }
-
-    return !this.setup || this.setup.repository.equals(named) ? named : null;
-  }
-
   get fromChannel(): boolean {
     return this.marks.length > 0;
   }
@@ -493,12 +452,6 @@ export class Chat extends EventRecorder {
   }
 
   mayOpenPullRequestFrom(runId: RunId, named: string | null): Repository {
-    if (this.setup) {
-      throw new InvalidChatTransitionError(
-        `Chat ${this.id.value} sets up the team. It opens its pull request with setup-pull-request.`,
-      );
-    }
-
     if (!this.hasCurrentRun(runId)) {
       throw new InvalidChatTransitionError(
         `Run ${runId.value} no longer works chat ${this.id.value}.`,
@@ -537,12 +490,6 @@ export class Chat extends EventRecorder {
     pullRequest: ChatPullRequest;
     at: Date;
   }): Chat {
-    if (this.setup) {
-      throw new InvalidChatTransitionError(
-        `Chat ${this.id.value} sets up the team. It opens its pull request with setup-pull-request.`,
-      );
-    }
-
     if (!this.repositories.some((each) => each.equals(input.repository))) {
       throw new InvalidChatTransitionError(
         `${input.repository.value} is not a repository of chat ${this.id.value}.`,
@@ -598,97 +545,6 @@ export class Chat extends EventRecorder {
     return told;
   }
 
-  get setupPullRequestStep(): PullRequestStep {
-    const pullRequest = this.setup?.pullRequest;
-
-    return pullRequest ? { kind: 'keep', pullRequest } : { kind: 'open' };
-  }
-
-  mayOpenSetupFrom(runId: RunId): ConfigFolder {
-    const setup = this.setup;
-
-    if (!setup) {
-      throw new NotASetupChatError(this.id.value);
-    }
-
-    if (!this.hasCurrentRun(runId)) {
-      throw new InvalidChatTransitionError(
-        `Run ${runId.value} no longer works chat ${this.id.value}.`,
-      );
-    }
-
-    return setup;
-  }
-
-  ciSetUp(ci: CiSetup): Chat {
-    if (!this.setup) {
-      throw new NotASetupChatError(this.id.value);
-    }
-
-    if (this.setup.ci) {
-      throw new InvalidChatTransitionError(
-        `Chat ${this.id.value} has set up CI already.`,
-      );
-    }
-
-    const setUp = this.with({ setup: this.setup.withCi(ci) });
-
-    setUp.record(new ChatCiSetUp(this.id, this.workspaceId, this.startedBy));
-
-    return setUp;
-  }
-
-  openSetup(runId: RunId, pullRequest: PullRequestUrl, at: Date): Chat {
-    const setup = this.mayOpenSetupFrom(runId);
-
-    if (!pullRequest.repository?.equals(setup.repository)) {
-      throw new InvalidChatTransitionError(
-        `Pull request ${pullRequest.value} is not in ${setup.repository.value}.`,
-      );
-    }
-
-    if (setup.pullRequest) {
-      return this;
-    }
-
-    const opened = this.with({ setup: setup.opened(pullRequest) });
-
-    opened.record(
-      new SetupPullRequestOpened(
-        this.id,
-        this.workspaceId,
-        this.startedBy,
-        this.teamId,
-        pullRequest,
-        at,
-      ),
-    );
-
-    return opened;
-  }
-
-  setupPullRequestClosed(
-    pullRequest: PullRequestUrl,
-    merged: boolean,
-    at: Date,
-  ): Chat {
-    if (
-      !merged ||
-      !this.setup?.pullRequest?.equals(pullRequest) ||
-      this.resolvedAt
-    ) {
-      return this;
-    }
-
-    const resolved = this.with({ resolvedAt: at, readAt: at });
-
-    resolved.record(
-      new SetupPullRequestMerged(this.id, this.workspaceId, this.startedBy),
-    );
-
-    return resolved;
-  }
-
   assignRun(runId: RunId, at: Date): Chat {
     if (this.running) {
       throw new InvalidChatTransitionError(
@@ -712,6 +568,19 @@ export class Chat extends EventRecorder {
     );
 
     return assigned;
+  }
+
+  runFailed(runId: RunId, reason: ChatMessageBody, at: Date): Chat {
+    if (!this.hasCurrentRun(runId)) {
+      return this;
+    }
+
+    return this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.failed({ position: this.nextPosition, runId, reason, at }),
+      ],
+    });
   }
 
   runEndedWithoutSession(runId: RunId): Chat {
@@ -1142,7 +1011,6 @@ export class Chat extends EventRecorder {
     currentRunId?: RunId | null;
     session?: HarnessSession | null;
     claimedBy?: RunnerId | null;
-    setup?: ConfigFolder | null;
     resolvedAt?: Date | null;
     readAt?: Date | null;
     reopenedAt?: Date | null;
@@ -1158,7 +1026,6 @@ export class Chat extends EventRecorder {
       part.effort !== undefined ? part.effort : this.effort,
       this.repositories,
       this.targetStation,
-      part.setup !== undefined ? part.setup : this.setup,
       part.messages ?? this.messages,
       this.marks,
       part.currentRunId !== undefined ? part.currentRunId : this.currentRunId,

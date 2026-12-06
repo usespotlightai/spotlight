@@ -1,7 +1,7 @@
 import {
-  PULL_REQUEST_CLOSED,
-  type PullRequestClosedIntegrationEvent,
-} from '@shared-kernel/application/integration-events/pull-request-closed.integration-event';
+  CONFIGURATION_CHANGED_AS_CODE,
+  type ConfigurationChangedAsCodeIntegrationEvent,
+} from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
 import {
   PULL_REQUEST_UPDATED,
   type PullRequestUpdatedIntegrationEvent,
@@ -17,12 +17,10 @@ import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { requestedBy } from '@work/application/ports/runs.fake-spec';
 import { ChatResolved } from '@work/domain/events/chat-resolved.event';
-import { SetupPullRequestOpened } from '@work/domain/events/setup-pull-request-opened.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskCompleted } from '@work/domain/events/task-completed.event';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -32,28 +30,24 @@ import { describe, expect, it, vi } from 'vitest';
 type Reactions = Parameters<typeof workSubscribers>[0];
 
 describe('workSubscribers', () => {
-  it('reconciles the setup list of the team whose setup chat opened its pull request', async () => {
-    const forTeam = vi.fn(async () => undefined);
+  it('reconciles the setup lists of a workspace whose configuration changed as code', async () => {
+    const forWorkspace = vi.fn(async () => undefined);
     const reconciling = workSubscribers(
       partial<Reactions>({
-        setup: partial<Reactions['setup']>({ forTeam }),
+        setup: partial<Reactions['setup']>({ forWorkspace }),
       }),
-    ).find((each) => each.name === 'work.reconcile-setup-on-pull-request');
-
-    await reconciling?.handle(
-      new SetupPullRequestOpened(
-        ChatId.of('chat_1'),
-        WorkspaceId.of('ws_1'),
-        UserId.of('user_1'),
-        TeamId.of('team_1'),
-        PullRequestUrl.of('https://github.com/acme/infra/pull/12'),
-        new Date('2026-10-11T09:00:00.000Z'),
-      ),
-      anOutboxRecord(),
+    ).find(
+      (each) => each.name === 'work.reconcile-setup-on-configuration-as-code',
     );
+    const changed: ConfigurationChangedAsCodeIntegrationEvent = {
+      kind: CONFIGURATION_CHANGED_AS_CODE,
+      workspaceId: 'ws_1',
+    };
 
-    expect(reconciling?.kinds).toEqual(['chat.setup-pull-request-opened']);
-    expect(forTeam).toHaveBeenCalledWith(TeamId.of('team_1'));
+    await reconciling?.handle(changed, anOutboxRecord());
+
+    expect(reconciling?.kinds).toEqual([CONFIGURATION_CHANGED_AS_CODE]);
+    expect(forWorkspace).toHaveBeenCalledWith(WorkspaceId.of('ws_1'));
   });
 
   it('retires the sandbox of a chat when it is resolved, when its run ends and when it is deleted', async () => {
@@ -210,35 +204,5 @@ describe('workSubscribers', () => {
       ],
       [WorkspaceId.of('ws_1'), { url, open: true }, null],
     ]);
-  });
-
-  it('tells the setup chats of the workspace that a pull request closed', async () => {
-    const setupPullRequests = { closed: vi.fn(async () => {}) };
-    const resolving = workSubscribers(
-      partial<Reactions>({
-        setupPullRequests:
-          partial<Reactions['setupPullRequests']>(setupPullRequests),
-      }),
-    ).find((each) => each.name === 'work.resolve-merged-setup-chat');
-    const closed: PullRequestClosedIntegrationEvent = {
-      kind: PULL_REQUEST_CLOSED,
-      workspaceId: 'ws_1',
-      pullRequest: 'https://github.com/acme/infra/pull/12',
-      repository: 'acme/infra',
-      gitHubId: 12,
-      closedAt: '2026-11-07T10:00:00.000Z',
-      merged: true,
-      mergeCommit: 'abc123',
-    };
-
-    await resolving?.handle(closed, anOutboxRecord());
-
-    expect(resolving?.kinds).toEqual([PULL_REQUEST_CLOSED]);
-    expect(setupPullRequests.closed).toHaveBeenCalledWith(
-      WorkspaceId.of('ws_1'),
-      PullRequestUrl.of('https://github.com/acme/infra/pull/12'),
-      new Date('2026-11-07T10:00:00.000Z'),
-      true,
-    );
   });
 });

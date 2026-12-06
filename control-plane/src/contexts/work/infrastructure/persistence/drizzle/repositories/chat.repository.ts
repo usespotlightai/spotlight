@@ -40,8 +40,6 @@ import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { CiSetup } from '@work/domain/value-objects/ci-setup.vo';
-import { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import type { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import { Mark } from '@work/domain/value-objects/mark.vo';
@@ -55,14 +53,13 @@ import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { claimAttachments } from '@work/infrastructure/persistence/drizzle/attachment-claims';
 import { proposalStageOf } from '@work/infrastructure/persistence/drizzle/mappers/task-proposal-stage.mapper';
 import {
-  type ChatSetupRow,
   chat,
   chatAttachment,
   chatMark,
   chatMessage,
   type ProposalRow,
 } from '@work/infrastructure/persistence/drizzle/schemas/chat.schema';
-import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, eq, or } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -157,25 +154,6 @@ const toMessage = (
   });
 };
 
-const setupRow = (setup: ConfigFolder | null): ChatSetupRow | null =>
-  setup
-    ? {
-        repository: setup.repository.value,
-        folder: setup.folder,
-        pullRequest: setup.pullRequest?.value ?? null,
-        ci: setup.ci
-          ? {
-              defaultBranch: setup.ci.defaultBranch,
-              defaultBranchProtected: setup.ci.defaultBranchProtected,
-              pullRequestsTrustId: setup.ci.pullRequestsTrustId,
-              defaultBranchTrustId: setup.ci.defaultBranchTrustId,
-              variables: setup.ci.variables,
-              workflows: setup.ci.workflows,
-            }
-          : null,
-      }
-    : null;
-
 const toChat = (
   row: Row,
   messages: readonly MessageRow[],
@@ -201,16 +179,6 @@ const toChat = (
           stationId: StationId.of(row.targetStation.stationId),
           stationKey: StationKey.of(row.targetStation.stationKey),
           stationName: StationName.of(row.targetStation.stationName),
-        })
-      : null,
-    setup: row.setup
-      ? ConfigFolder.rehydrate({
-          repository: Repository.of(row.setup.repository),
-          folder: row.setup.folder,
-          pullRequest: nonEmpty(row.setup.pullRequest)
-            ? PullRequestUrl.of(row.setup.pullRequest)
-            : null,
-          ci: row.setup.ci ? CiSetup.of(row.setup.ci) : null,
         })
       : null,
     messages: messages.map((each) => toMessage(each, attachments)),
@@ -265,7 +233,6 @@ export class DrizzleChatRepository implements ChatRepository {
             stationName: added.targetStation.stationName.value,
           }
         : null,
-      setup: setupRow(added.setup),
       currentRunId: added.currentRunId?.value ?? null,
       sessionId: added.session?.value ?? null,
       workingCopyReleasedAt: added.workingCopyRelease.releasedAt,
@@ -316,7 +283,6 @@ export class DrizzleChatRepository implements ChatRepository {
       .update(chat)
       .set({
         version: saved.version + 1,
-        setup: setupRow(saved.setup),
         model: saved.model?.value ?? null,
         effort: saved.effort?.value ?? null,
         currentRunId: saved.currentRunId?.value ?? null,
@@ -367,28 +333,6 @@ export class DrizzleChatRepository implements ChatRepository {
     }
 
     return chats;
-  }
-
-  async owningSetupPullRequest(
-    workspaceId: WorkspaceId,
-    pullRequest: PullRequestUrl,
-  ): Promise<Chat | null> {
-    const found = firstOf(
-      await this.context.db
-        .select()
-        .from(chat)
-        .where(
-          and(
-            eq(chat.workspaceId, workspaceId.value),
-            eq(sql`${chat.setup}->>'pullRequest'`, pullRequest.value),
-          ),
-        )
-        .orderBy(desc(chat.createdAt), chat.id)
-        .limit(1)
-        .for('update'),
-    );
-
-    return found ? this.whole(found) : null;
   }
 
   async find(id: ChatId): Promise<Chat | null> {

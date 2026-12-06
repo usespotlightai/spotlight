@@ -1,7 +1,6 @@
 import type {
   ChatMessageResponseDto,
   ChatResponseDto,
-  ChatSetupRequestDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
@@ -75,29 +74,6 @@ export const promptHandedOver = (state: unknown): string | null => {
   return typeof prompt === 'string' && prompt.trim() !== '' ? prompt : null;
 };
 
-export type ChatSetup = ChatSetupRequestDto;
-
-const isChatSetup = (given: unknown): given is ChatSetup =>
-  isRecord(given) &&
-  typeof given.repository === 'string' &&
-  typeof given.folder === 'string';
-
-export const setupHandedOver = (state: unknown): ChatSetup | null => {
-  const setup = fieldOf(state, 'setup');
-
-  return isChatSetup(setup)
-    ? { repository: setup.repository, folder: setup.folder }
-    : null;
-};
-
-export const repositoriesHandedOver = (state: unknown): string[] => {
-  const repositories = fieldOf(state, 'repositories');
-
-  return Array.isArray(repositories)
-    ? repositories.filter((each): each is string => typeof each === 'string')
-    : [];
-};
-
 export type ChatMoment =
   | {
       readonly kind: 'message';
@@ -118,6 +94,12 @@ export type ChatMoment =
       readonly at: string;
       readonly message: ChatMessage;
       readonly pullRequest: ChatPullRequest;
+    }
+  | {
+      readonly kind: 'failed';
+      readonly key: string;
+      readonly at: string;
+      readonly reason: string;
     }
   | {
       readonly kind: 'answered';
@@ -149,11 +131,17 @@ export const chatPath = (
 
 const QUEUED_AFTER_MESSAGE_MS = 1_000;
 
-const momentOf = (message: ChatMessage): ChatMoment =>
-  message.proposal
+const momentOf = (message: ChatMessage): ChatMoment => {
+  const key = `message:${message.position}`;
+
+  if (message.kind === 'failed') {
+    return { kind: 'failed', key, at: message.at, reason: message.body };
+  }
+
+  return message.proposal
     ? {
         kind: 'proposed',
-        key: `message:${message.position}`,
+        key,
         at: message.at,
         message,
         proposal: message.proposal,
@@ -161,17 +149,13 @@ const momentOf = (message: ChatMessage): ChatMoment =>
     : message.pullRequest
       ? {
           kind: 'opened',
-          key: `message:${message.position}`,
+          key,
           at: message.at,
           message,
           pullRequest: message.pullRequest,
         }
-      : {
-          kind: 'message',
-          key: `message:${message.position}`,
-          at: message.at,
-          message,
-        };
+      : { kind: 'message', key, at: message.at, message };
+};
 
 const later = (at: string, floor: string | null): string =>
   nonEmpty(floor) && Date.parse(floor) > Date.parse(at) ? floor : at;

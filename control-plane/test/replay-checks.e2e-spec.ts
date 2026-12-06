@@ -63,9 +63,10 @@ const BUILD = randomUUID();
 const SHIP = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
+// R7-5: the check spends 16 in all, 4 on the change's 1 repeat and 12 on its baseline's 3.
 const LIVE_CHECK = {
   maxRegressions: 0,
-  ceiling: 4,
+  ceiling: 16,
   currency: 'USD',
   minGain: 0.05,
 };
@@ -638,7 +639,7 @@ describe('a replay check', () => {
       scoringPinnedToLive: ['check', 'judge', 'diffs'],
       threshold: {
         maxRegressions: 0,
-        ceiling: { amount: 4, currency: 'USD' },
+        ceiling: { amount: 16, currency: 'USD' },
       },
       taskCount: 3,
     });
@@ -660,6 +661,7 @@ describe('a replay check', () => {
           // R7-5: what it replays, and the most it may spend with its own baseline.
           plan: {
             tasks: 3,
+            patternTasks: 0,
             repeats: 1,
             baselineRepeats: 3,
             ceiling: { amount: 16, currency: 'USD' },
@@ -714,7 +716,7 @@ describe('a replay check', () => {
     try {
       expect((await readCheck(check.id)).threshold).toMatchObject({
         maxRegressions: 0,
-        ceiling: { amount: 4, currency: 'USD' },
+        ceiling: { amount: 16, currency: 'USD' },
       });
     } finally {
       await db

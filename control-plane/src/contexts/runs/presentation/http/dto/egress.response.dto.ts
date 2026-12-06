@@ -66,18 +66,6 @@ export class DeniedSecretResponseDto {
   }
 }
 
-export class SpotlightApiResponseDto {
-  @ApiProperty({
-    description:
-      'A read and plan token for this run alone, sealed to the recipient; egress injects it for the control plane as a bearer token',
-  })
-  readonly sealed: string;
-
-  constructor(sealed: string) {
-    this.sealed = sealed;
-  }
-}
-
 export class EgressSecretsResponseDto {
   @ApiProperty({
     type: String,
@@ -100,7 +88,7 @@ export class EgressSecretsResponseDto {
     type: [String],
     example: ['mcp.linear.app'],
     description:
-      'The hosts the secrets are bound to. Egress decrypts only these hosts, and also the control plane host when spotlightApi is set',
+      'The hosts the secrets are bound to. Egress decrypts only these hosts',
   })
   readonly bound: readonly string[];
 
@@ -113,28 +101,18 @@ export class EgressSecretsResponseDto {
   })
   readonly denied: readonly DeniedSecretResponseDto[];
 
-  @ApiProperty({
-    type: SpotlightApiResponseDto,
-    nullable: true,
-    description:
-      'Where the run uses Spotlight’s own API, the token that it uses',
-  })
-  readonly spotlightApi: SpotlightApiResponseDto | null;
-
   constructor(
     runId: string | null,
     extraAllowedHosts: readonly string[],
     bound: readonly string[],
     secrets: readonly FetchedSecretResponseDto[],
     denied: readonly DeniedSecretResponseDto[],
-    spotlightApi: SpotlightApiResponseDto | null,
   ) {
     this.runId = runId;
     this.extraAllowedHosts = extraAllowedHosts;
     this.bound = bound;
     this.secrets = secrets;
     this.denied = denied;
-    this.spotlightApi = spotlightApi;
   }
 }
 

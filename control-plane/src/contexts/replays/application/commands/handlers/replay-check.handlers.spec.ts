@@ -4,11 +4,14 @@ import { StartReplayCheckCommand } from '@replays/application/commands/start-rep
 import { StopReplayCheckCommand } from '@replays/application/commands/stop-replay-check.command';
 import type { ReplayCheckStartedOutcome } from '@replays/application/dto/replay-outcomes.dto';
 import type { DependencyFactsPort } from '@replays/application/ports/dependency-facts.port';
+import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
+import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type {
   LiveStartingHook,
   PlannedHookReading,
   PlannedHooksPort,
 } from '@replays/application/ports/planned-hooks.port';
+import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
@@ -17,6 +20,7 @@ import {
   ACTOR,
   accessFor,
   CLOCK,
+  calibrationsFor,
   FakePulledChanges,
   FakeSuppliers,
   IDS,
@@ -123,7 +127,8 @@ const PLAN = {
 const threshold = (maxRegressions: number) =>
   ReplayThreshold.of({
     maxRegressions,
-    ceiling: 7.5,
+    // R7-5: the check spends 30 in all, 7.5 on the change's 1 repeat and 22.5 on its baseline's 3.
+    ceiling: 30,
     currency: 'USD',
     minGain: 0.05,
   });
@@ -137,6 +142,22 @@ let asked: { station: string; hooks: readonly unknown[] }[];
 let hookReadings: PlannedHookReading[];
 let liveStartingHooks: LiveStartingHook[];
 let pulled: FakePulledChanges;
+let aimed: SearchedPattern | null;
+// The runs that show the pattern, by run id.
+let showing: Set<string>;
+const signals: PatternSignalsPort = {
+  scored: async ({ runs }) =>
+    new Map(
+      runs.map((each) => [
+        each.runId,
+        showing.has(each.runId) ? ('shown' as const) : ('clear' as const),
+      ]),
+    ),
+};
+const aims: PatternAimsPort = {
+  ofPattern: async () => ({ kind: 'unknown' }),
+  ofPullRequest: async () => aimed,
+};
 
 const texts = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((each) => typeof each === 'string') : [];
@@ -220,7 +241,12 @@ const keptAtStation = (set: ReplaySet = aSet(3)): ReplaySet => {
 };
 
 const evaluations = () =>
-  new CheckEvaluations(memory.replayRepository, memory.setRepository);
+  new CheckEvaluations(
+    memory.replayRepository,
+    memory.setRepository,
+    signals,
+    QUIET,
+  );
 
 const start = async (
   station: unknown = PLAN,
@@ -265,6 +291,8 @@ const start = async (
     factsOf,
     plannedHooksOf,
     refreshingFor(memory, suppliers, suppliers.insights, pulled),
+    calibrationsFor(memory, suppliers),
+    aims,
   ).execute(
     new StartReplayCheckCommand(
       'team_1',
@@ -351,6 +379,8 @@ const finished = async (replayId: ReplayId, succeeds = true) => {
 
 beforeEach(() => {
   memory = new InMemoryReplays();
+  aimed = null;
+  showing = new Set();
   suppliers = new FakeSuppliers();
   checks = new InMemoryChecks(memory.events);
   validated = [];
@@ -600,6 +630,31 @@ describe('StartReplayCheckHandler', () => {
 
     expect(await errorOf(start())).toBe('conflict');
     expect(checks.stored.size).toBe(0);
+  });
+
+  it('refuses, starting nothing, when its ceiling cannot pay for the paired tasks the gain test needs (R7-5)', async () => {
+    keptAtStation();
+    // 3 tasks, the change once and its baseline 3 times, at 2.5 a run with half again for headroom: 45, over the 30 ceiling.
+    memory.liveRunsOfConfig = {
+      onConfig: 3,
+      onOtherConfigs: 0,
+      latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
+    };
+
+    expect(await start()).toEqual({
+      outcome: 'ceiling-too-low',
+      ceiling: Money.of(30, 'USD'),
+      needed: Money.of(45, 'USD'),
+    });
+    expect(checks.stored.size).toBe(0);
+
+    memory.liveRunsOfConfig = {
+      onConfig: 3,
+      onOtherConfigs: 0,
+      latestCosts: [1, 1, 1].map((each) => Money.of(each, 'USD')),
+    };
+
+    expect(await start()).toMatchObject({ outcome: 'created' });
   });
 
   it('says there are no runs to replay, starting nothing, when the station has no replay set yet', async () => {
@@ -1163,7 +1218,7 @@ describe('ReadReplayCheckHandler', () => {
       baselineReplayId: null,
       threshold: {
         maxRegressions: 1,
-        ceiling: { amount: 7.5, currency: 'USD' },
+        ceiling: { amount: 30, currency: 'USD' },
       },
       reference: { commit: null, pullRequest: 42 },
       scoringPinnedToLive: ['check', 'runners'],
@@ -1387,6 +1442,81 @@ describe('StartReplayCheckHandler, after a search', () => {
 });
 
 describe('StopFailedChecks', () => {
+  it('checks a maintenance task’s pull request on its pattern’s tasks and per-run signal, and fails a change that does not cut it (R7-5)', async () => {
+    const set = keptAtStation();
+    const [, first, second] = set.entries;
+    aimed = {
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls cat on a path that is not there',
+      gate: 'yes',
+      tasks: [first.taskId.value, second.taskId.value],
+      runs: [],
+    };
+    const id = idOf(await start());
+
+    expect(checkOf(id).aim?.tasks.map((each) => each.value)).toEqual([
+      first.taskId.value,
+      second.taskId.value,
+    ]);
+
+    // The pattern's tasks run first, on both sides.
+    expect(
+      present(memory.replays.get(ownReplayOf(id).value))
+        .entries.slice(0, 2)
+        .map((each) => each.taskId.value),
+    ).toEqual([first.taskId.value, second.taskId.value]);
+    expect(wantedBaselines()[0]?.firstTasks).toEqual([
+      first.taskId,
+      second.taskId,
+    ]);
+
+    await startingBaselines();
+    const baseline = present(
+      [...memory.replays.values()].find((each) => each.baseline),
+    );
+    expect(baseline.entries[0]?.taskId).toEqual(first.taskId);
+    let n = 0;
+    const liveIds = () => RunId.of(`live_run_${n++}`);
+    memory.replays.set(
+      baseline.id.value,
+      replayedAs(baseline, () => 'completed', 1, 'USD', undefined, liveIds),
+    );
+    // The live config shows the pattern on every run; the change on every run too.
+    showing = new Set([
+      ...Array.from({ length: 9 }, (_, at) => `live_run_${at}`),
+      ...Array.from({ length: 3 }, (_, at) => `replay_run_${at}`),
+    ]);
+    await finished(ownReplayOf(id));
+
+    expect(await read(id)).toMatchObject({
+      result: 'failed',
+      failedBecause: 'pattern-not-dropped',
+      pattern: {
+        tasks: 2,
+        live: { shown: 6, scored: 6 },
+        change: { shown: 2, scored: 2 },
+        verdict: 'not-dropped',
+      },
+    });
+
+    // The change shows it on none of its runs: it passes.
+    showing = new Set(Array.from({ length: 9 }, (_, at) => `live_run_${at}`));
+
+    expect(await read(id)).toMatchObject({
+      result: 'passed',
+      pattern: { change: { shown: 0, scored: 2 }, verdict: 'dropped' },
+    });
+
+    // The live config shows it on none of its runs: replay cannot prove the fix, so the check decides nothing.
+    showing = new Set();
+
+    expect(await read(id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'pattern-not-reproduced',
+      pattern: { verdict: 'not-reproduced' },
+    });
+  });
+
   it('stops the rest of a check’s replay once more tasks regressed than its threshold allows', async () => {
     suppliers.lines.threshold = threshold(0);
     const set = keptAtStation();

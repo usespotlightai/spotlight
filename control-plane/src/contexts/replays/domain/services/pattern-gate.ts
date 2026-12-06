@@ -306,6 +306,14 @@ export const provenAimOf = (
     ? aim.atQuietStation()
     : aim;
 
+// The aim a requested search compares on. A person's own fix waits for no new failing tasks: the pattern's evidence tasks, held out at a quiet station, gate it. Spotlight's ask is gated as provenAimOf decides.
+export const requestedAimOf = (
+  aim: PatternAim,
+  by: 'person' | 'spotlight',
+  gate: { readonly needed: number; readonly waitDays: number },
+): PatternAim =>
+  by === 'person' ? aim.atQuietStation() : provenAimOf(aim, gate);
+
 // Whether its tasks could decide gate (a): even a win on every task that was not a tie would not pass, so a failed test says nothing yet. On the smaller bar, a task the candidate showed the pattern on decides.
 export const gateDecides = (
   gate: SignTally & {

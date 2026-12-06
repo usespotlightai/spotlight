@@ -142,7 +142,6 @@ describe('a task run whose order the catalog refuses (e2e)', () => {
       workingCopy: WorkRequesters.taskWorkingCopy(TaskId.of(taskId)),
       restore: null,
       extensions: {},
-      apiGrant: null,
       tags: { taskId },
       line: null,
       refusal: [{ description: DENIED }],

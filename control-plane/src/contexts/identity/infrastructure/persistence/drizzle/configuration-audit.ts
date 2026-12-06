@@ -6,6 +6,7 @@ import type {
   AuditPage,
   ConfigurationAuditPort,
 } from '@identity/application/ports/configuration-audit.port';
+import { changedAsCode } from '@identity/domain/services/configuration-as-code';
 import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-grant.vo';
 import { configurationChange } from '@identity/infrastructure/persistence/drizzle/schemas/configuration-change.schema';
 import { Injectable } from '@nestjs/common';
@@ -75,6 +76,7 @@ export class DrizzleConfigurationAudit implements ConfigurationAuditPort {
       key: change.key,
       action: change.action,
       details: change.recordedDetail,
+      asCode: changedAsCode(change),
       ...actorColumns(change.by.actor),
     });
   }

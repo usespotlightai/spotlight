@@ -21,7 +21,7 @@ export interface StationChangeTestRequest {
   readonly name: string;
   readonly hypothesis: string;
   readonly fields: unknown;
-  // Spotlight asks for a search that compares on this pattern: it starts its own search, never joins one.
+  // The search compares on this pattern, for Spotlight's ask or a person's own fix: it starts its own search, never joins one.
   readonly pattern?: PatternAim | null;
 }
 

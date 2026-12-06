@@ -21,10 +21,6 @@ export class InstallationPermissions {
     return this.granted.get('workflows') === WRITE;
   }
 
-  setsVariables(): boolean {
-    return this.granted.get('actions_variables') === WRITE;
-  }
-
   writesChecks(): boolean {
     return this.granted.get('checks') === WRITE;
   }
@@ -32,7 +28,6 @@ export class InstallationPermissions {
   grantsBeyond(other: InstallationPermissions): boolean {
     return (
       (this.changesWorkflows() && !other.changesWorkflows()) ||
-      (this.setsVariables() && !other.setsVariables()) ||
       (this.writesChecks() && !other.writesChecks())
     );
   }

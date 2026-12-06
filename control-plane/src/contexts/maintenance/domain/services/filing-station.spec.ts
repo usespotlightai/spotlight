@@ -5,6 +5,7 @@ import {
   ensureTaskChangeFits,
   ensureTaskTextGiven,
   filingStationOf,
+  takesMaintenanceTasks,
 } from '@maintenance/domain/services/filing-station';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -80,6 +81,13 @@ describe('a station a maintenance task can deliver its fix from (R7-6)', () => {
     expect(
       filingStationOf({ station: BUILD, stations: [TRIAGE, BUILD] }, TRIAGE.id),
     ).toBe(TRIAGE);
+  });
+
+  it('is what automatic filing asks of the maintenance station before it files a task there', () => {
+    expect(takesMaintenanceTasks(BUILD)).toBe(true);
+    expect(takesMaintenanceTasks(TRIAGE)).toBe(true);
+    expect(takesMaintenanceTasks(GLOSSARY)).toBe(false);
+    expect(takesMaintenanceTasks(null)).toBe(false);
   });
 });
 

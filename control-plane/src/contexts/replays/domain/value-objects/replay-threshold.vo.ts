@@ -43,10 +43,6 @@ export class ReplayThreshold {
     );
   }
 
-  unpricedRunIn(runs: number): Money {
-    return this.ceiling.scaled(1, Math.max(runs, 1));
-  }
-
   allows(regressions: number): boolean {
     return regressions <= this.maxRegressions;
   }

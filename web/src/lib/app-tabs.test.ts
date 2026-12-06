@@ -142,7 +142,7 @@ describe('visited and titled', () => {
   });
 
   it('keep what the page was opened with', () => {
-    const state = { prompt: 'Set up our configuration as code.' };
+    const state = { prompt: 'Plan the retries.' };
     const place = placeAt('/w/acme/team/team_1/agent', state);
 
     expect(visited(three, place).tabs[1]?.state).toBe(state);
