@@ -91,7 +91,7 @@ const ALERT = partial<StationAlertFiring>({
   ],
 });
 
-const showing = () =>
+const showing = (standalone = true) =>
   render(
     <MemoryRouter initialEntries={['/w/acme/inbox/request_1']}>
       <Routes>
@@ -102,7 +102,7 @@ const showing = () =>
               slug="acme"
               teamId="team_1"
               alertId="alert_1"
-              standalone
+              standalone={standalone}
             />
           }
         />
@@ -202,6 +202,41 @@ describe('StationAlert', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: 'Ask the agent' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('heads the alert in a task thread with an h3, no time, and its runs under an h4', () => {
+    showing(false);
+
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Alert fired at Implementation',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    expect(document.querySelector('time')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 4, name: 'Recent runs' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says no run has a reading where no run in the series has a value', () => {
+    answer.alert = queried({
+      ...ALERT,
+      baseline: null,
+      series: [
+        { runId: 'run_1', endedAt: '2026-09-29T10:00:00.000Z', value: null },
+      ],
+    });
+
+    showing();
+
+    expect(
+      screen.getByText('No run behind this alert has a reading.'),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelector('[data-slot="alert-chart"]'),
     ).not.toBeInTheDocument();
   });
 });

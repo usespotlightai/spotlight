@@ -54,6 +54,8 @@ export function StationAlert({
   const firing = alert.data;
   const named = names.get(firing.stationId);
   const resolved = nonEmpty(firing.resolvedAt);
+  const RunsHeading = standalone ? 'h2' : 'h4';
+  const charted = firing.series.some((point) => point.value !== null);
   const title = `Alert fired at ${formatStation(names, firing.stationId)}`;
   const facts = alertFacts(firing, {
     fired: formatDay(firing.firedAt.slice(0, 10)),
@@ -102,16 +104,16 @@ export function StationAlert({
         aria-labelledby={`alert-${firing.alertId}-runs`}
         className="flex flex-col gap-2"
       >
-        <h2
+        <RunsHeading
           id={`alert-${firing.alertId}-runs`}
           className="font-medium text-foreground text-sm"
         >
           Recent runs
-        </h2>
-        {firing.series.length > 0 ? (
+        </RunsHeading>
+        {charted ? (
           <AlertChart alert={firing} />
         ) : (
-          <AlertChartEmpty />
+          <AlertChartEmpty deleted={firing.series.length === 0} />
         )}
       </section>
 
