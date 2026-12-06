@@ -227,16 +227,22 @@ export class JudgeProposals implements PendingJobsPort {
     const judge = await this.healths.judgeOf(set);
 
     // Read on a replay older than the station's reading, the judge is read again on the newer one first: its runs are judged twice, and rewrites are proved there.
-    if (judge?.unstable === true && judge.newer) {
+    const newer = judge?.unstable === true ? judge.newer : null;
+    const older = newer !== null;
+
+    if (newer) {
       // A search's seed calibration judges its runs twice anyway.
       if (!(await this.searches.activeAtStation(station.stationId))) {
-        await this.judgedTwice(judge.newer.replayId, set, policy);
+        await this.judgedTwice(newer.replayId, set, policy);
       }
-      return null;
+      // Claims for the reading's shortfalls go ahead meanwhile; rewrites wait.
+      if (status.shortfalls.length === 0) {
+        return null;
+      }
     }
 
     // Rewrites are read once every run is judged twice.
-    const unstable = judge?.unstable === true && judge.pending === 0;
+    const unstable = !older && judge?.unstable === true && judge.pending === 0;
 
     if (status.shortfalls.length === 0 && !unstable) {
       return null;
