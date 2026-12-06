@@ -1,11 +1,16 @@
+import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import {
   checkReplaysOf,
   checkShortfallOf,
+  replayCheckPlanOf,
 } from '@replays/domain/services/replay-check-plan';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const RUNS = ['run_1', 'run_2', 'run_3'].map((each) => RunId.of(each));
@@ -54,5 +59,61 @@ describe('a check whose ceiling cannot pay for the gain test (R7-5)', () => {
     expect(
       checkShortfallOf({ ...plan, ceiling: usd(2), perRun: null }),
     ).toBeNull();
+  });
+});
+
+describe('what a running replay check plans to replay (R7-5)', () => {
+  const ENTRIES = ['1', '2', '3'].map((n) => ({
+    runId: RunId.of(`run_${n}`),
+    taskId: TaskId.of(`task_${n}`),
+  }));
+  const aim = PatternAim.of({
+    code: '{"mode":"failing-tool-call","failure":"f"}',
+    shows: 'The run calls bash, and the call fails',
+    gate: 'yes',
+    tasks: [TaskId.of('task_1'), TaskId.of('task_3')],
+    runs: [],
+  });
+  const checkOf = (change: Partial<ReplayCheck>) =>
+    partial<ReplayCheck>({
+      runSubsetIn: () => null,
+      needsOwnBaseline: true,
+      aim: null,
+      repeats: 1,
+      baselineRepeats: 3,
+      threshold: partial<ReplayThreshold>({ ceiling: usd(8) }),
+      ...change,
+    });
+
+  it('replays every task of the set, and its own baseline, within the line’s ceiling for both', () => {
+    expect(replayCheckPlanOf(checkOf({}), ENTRIES)).toEqual({
+      tasks: 3,
+      patternTasks: 0,
+      repeats: 1,
+      baselineRepeats: 3,
+      ceiling: usd(8),
+    });
+  });
+
+  it('counts the tasks of the pattern its pull request fixes', () => {
+    expect(replayCheckPlanOf(checkOf({ aim }), ENTRIES).patternTasks).toBe(2);
+  });
+
+  it('replays only the tasks no reused search replay covers, with no baseline of its own', () => {
+    const plan = replayCheckPlanOf(
+      checkOf({
+        aim,
+        needsOwnBaseline: false,
+        runSubsetIn: () => [RunId.of('run_3')],
+      }),
+      ENTRIES,
+    );
+
+    expect(plan).toMatchObject({
+      tasks: 1,
+      patternTasks: 1,
+      baselineRepeats: null,
+      ceiling: usd(8),
+    });
   });
 });
