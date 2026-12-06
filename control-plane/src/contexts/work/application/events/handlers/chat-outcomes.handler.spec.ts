@@ -254,4 +254,108 @@ describe('ChatOutcomes', () => {
     ]);
     expect(takenUp).not.toHaveBeenCalled();
   });
+
+  describe('when the run fails', () => {
+    const failuresIn = (saved: Chat | undefined) =>
+      saved?.messages
+        .filter((each) => each.kind === 'failed')
+        .map((each) => ({
+          body: each.body.value,
+          runId: each.runId?.value,
+          at: each.at,
+        }));
+
+    it('records the reason the run gave, as of the run end', async () => {
+      const { outcomes, save } = outcomesOf(working());
+
+      await outcomes.onRunEnded(
+        runFailed({
+          requester: IN_CHAT,
+          session: 'session_1',
+          message: "Internal error: You've hit your weekly limit",
+          endedAt: '2026-09-14T09:07:00.000Z',
+        }),
+      );
+
+      expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([
+        {
+          body: "Internal error: You've hit your weekly limit",
+          runId: 'run_1',
+          at: new Date('2026-09-14T09:07:00.000Z'),
+        },
+      ]);
+    });
+
+    it('records the exit code of a run that gave no reason', async () => {
+      const { outcomes, save } = outcomesOf(working());
+
+      await outcomes.onRunEnded(
+        runFailed({ requester: IN_CHAT, exitCode: 2, message: null }),
+      );
+
+      expect(
+        failuresIn(firstOf(save.mock.calls)?.[0])?.map((each) => each.body),
+      ).toEqual(['Exit code: 2']);
+    });
+
+    it('records the failure of a run that ended without a session', async () => {
+      const { outcomes, save } = outcomesOf(handedAgain());
+
+      await outcomes.onRunEnded(
+        runFailed({
+          runId: 'run_2',
+          requester: IN_CHAT,
+          message: 'checkout failed',
+          endedAt: '2026-09-14T09:07:00.000Z',
+        }),
+      );
+
+      expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([
+        {
+          body: 'checkout failed',
+          runId: 'run_2',
+          at: new Date('2026-09-14T09:07:00.000Z'),
+        },
+      ]);
+    });
+
+    it('records the attempts of a run no runner finished', async () => {
+      const { outcomes, save } = outcomesOf(handedAgain());
+
+      await outcomes.onRunEnded(
+        runExhausted({
+          runId: 'run_2',
+          requester: IN_CHAT,
+          failure: 'runner-lost',
+        }),
+      );
+
+      expect(
+        failuresIn(firstOf(save.mock.calls)?.[0])?.map((each) => each.body),
+      ).toEqual(['The run did not finish after 3 attempts.']);
+    });
+
+    it('records nothing when a person stopped the run', async () => {
+      const { outcomes, save } = outcomesOf(working());
+
+      await outcomes.onRunEnded(
+        completed({
+          stopped: true,
+          handsOver: false,
+          failure: 'cancelled',
+          message: 'A person stopped the run.',
+        }),
+      );
+
+      expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([]);
+    });
+
+    it('records nothing for a run that ended well', async () => {
+      const { outcomes, save } = outcomesOf(working());
+
+      await outcomes.onRunEnded(completed());
+
+      expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([]);
+    });
+  });
 });

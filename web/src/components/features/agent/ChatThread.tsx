@@ -6,6 +6,7 @@ import { ChatEmpty } from '@/components/features/agent/ChatEmpty';
 import { ChatPersonMessage } from '@/components/features/agent/ChatPersonMessage';
 import { ChatProposal } from '@/components/features/agent/ChatProposal';
 import { ChatPullRequest } from '@/components/features/agent/ChatPullRequest';
+import { ChatRunFailed } from '@/components/features/agent/ChatRunFailed';
 import {
   StepsWork,
   StepsWorkPending,
@@ -223,6 +224,10 @@ export function ChatThread({
 
                           {moment.kind === 'answered' && (
                             <AgentText text={moment.text} />
+                          )}
+
+                          {moment.kind === 'failed' && (
+                            <ChatRunFailed reason={moment.reason} />
                           )}
 
                           {moment.kind === 'pending' && (

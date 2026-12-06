@@ -19,6 +19,7 @@ export const CHAT_MESSAGE_KINDS = [
   'proposed',
   'opened',
   'happened',
+  'failed',
 ] as const;
 
 export type ChatMessageKind = (typeof CHAT_MESSAGE_KINDS)[number];
@@ -139,6 +140,28 @@ export class ChatMessage {
     );
   }
 
+  static failed(input: {
+    position: MessagePosition;
+    runId: RunId;
+    reason: ChatMessageBody;
+    at: Date;
+  }): ChatMessage {
+    return new ChatMessage(
+      input.position,
+      'failed',
+      input.reason,
+      input.at,
+      null,
+      input.runId,
+      [],
+      [],
+      null,
+      input.at,
+      null,
+      null,
+    );
+  }
+
   static rehydrate(input: {
     position: MessagePosition;
     kind: ChatMessageKind;
@@ -214,6 +237,16 @@ export class ChatMessage {
       throw new InconsistentStateError(
         'chat message',
         'is an event with a person or a run as its author',
+      );
+    }
+
+    if (
+      input.kind === 'failed' &&
+      (input.runId === null || input.author !== null)
+    ) {
+      throw new InconsistentStateError(
+        'chat message',
+        'is a failure not of a run',
       );
     }
 

@@ -213,7 +213,12 @@ export class ChatMessageResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
 
-  @ApiProperty({ enum: CHAT_MESSAGE_KIND_NAMES, example: 'message' })
+  @ApiProperty({
+    enum: CHAT_MESSAGE_KIND_NAMES,
+    example: 'message',
+    description:
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.',
+  })
   readonly kind: string;
 
   @ApiProperty({ example: 'Let’s plan how retries should back off.' })
@@ -228,7 +233,7 @@ export class ChatMessageResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The run that proposed it',
+    description: 'The run that proposed it, opened it or failed',
   })
   readonly runId: string | null;
 

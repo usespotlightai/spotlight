@@ -570,6 +570,19 @@ export class Chat extends EventRecorder {
     return assigned;
   }
 
+  runFailed(runId: RunId, reason: ChatMessageBody, at: Date): Chat {
+    if (!this.hasCurrentRun(runId)) {
+      return this;
+    }
+
+    return this.with({
+      messages: [
+        ...this.messages,
+        ChatMessage.failed({ position: this.nextPosition, runId, reason, at }),
+      ],
+    });
+  }
+
   runEndedWithoutSession(runId: RunId): Chat {
     if (!this.hasCurrentRun(runId)) {
       return this;
