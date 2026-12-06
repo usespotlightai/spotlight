@@ -209,12 +209,21 @@ const flippedOf = (flips: readonly ClaimFlips[]): string =>
         .join('; ')}.`
     : '';
 
+const minuteOf = (at: string): string =>
+  `${at.slice(0, 16).replace('T', ' ')} UTC`;
+
+// Figures read on a replay older than the station's reading say so.
+const olderOf = ({ readAt, newerAt }: JudgeUnstable): string =>
+  readAt !== undefined && newerAt !== undefined && newerAt !== null
+    ? ` These figures come from a replay that ended ${minuteOf(readAt)}, before the station's newer reading (${minuteOf(newerAt)}), whose runs are not judged twice yet.`
+    : '';
+
 // How often the judge agreed with itself against its bar, and the least stable claims.
 export const judgeUnstableFigures = (
   warning: JudgeUnstable,
   flips: readonly ClaimFlips[],
 ): string =>
-  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(flips)}`;
+  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${flippedOf(flips)}`;
 
 // What the judge-unstable refusal says, with its figures, then what helps.
 export const judgeUnstableAdvice = (

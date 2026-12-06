@@ -223,6 +223,102 @@ describe('setHealthOf', () => {
     });
   });
 
+  describe('on a newer reading of the live config judged once (DOP-76)', () => {
+    const unstable = () => {
+      const calibration = calibrated(() => true);
+
+      return calibration.entries.reduce(
+        (built, entry, place) =>
+          built.recordRejudgment(present(entry.run), verdictOf(place >= 3)),
+        calibration,
+      );
+    };
+    const newer = () => {
+      const plain = started('replay_newer', SCORED, 2);
+
+      return plain.entries.reduce((built, entry) => {
+        const run = present(entry.run);
+
+        return built
+          .confirm(run, FINGERPRINT, NOW)
+          .recordRunEnd(run, endOf('completed'))
+          .measure(run, measuresOf(1), later(120_000))
+          .recordReview(run, checksOf('passed'), null, later(121_000))
+          .recordVerdict(run, verdictOf(true), later(122_000));
+      }, plain);
+    };
+    const rejudged = (replay: Replay, agreeing: (place: number) => boolean) =>
+      replay.entries.reduce(
+        (built, entry, place) =>
+          built.recordRejudgment(
+            present(entry.run),
+            verdictOf(agreeing(place)),
+          ),
+        replay.rejudgingRequested(),
+      );
+
+    it('reads the judge on the older calibration and says a newer reading is not judged twice', () => {
+      const judge = setHealthOf(
+        [unstable().outcome(), newer().outcome()],
+        [SCORED],
+        FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+      expect(judge).toMatchObject({ agreement: 0.75, unstable: true });
+      expect(judge?.replayId.value).toBe('replay_calibration');
+      expect(judge?.newer?.replayId.value).toBe('replay_newer');
+      expect(judge?.newer?.at).toEqual(later(122_000));
+    });
+
+    it('says nothing of a newer reading that has no run left to judge twice', () => {
+      const failed = newer()
+        .rejudgingRequested()
+        .entries.reduce(
+          (built, entry) =>
+            built.recordRejudgingFailure(present(entry.run), 'errored'),
+          newer().rejudgingRequested(),
+        );
+      const judge = setHealthOf(
+        [unstable().outcome(), failed.outcome()],
+        [SCORED],
+        FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+      expect(judge?.replayId.value).toBe('replay_calibration');
+      expect(judge?.newer).toBeNull();
+    });
+
+    it('keeps the older reading while the newer one is judged twice, then reads the newer one', () => {
+      const asked = newer().rejudgingRequested();
+      const waiting = setHealthOf(
+        [unstable().outcome(), asked.outcome()],
+        [SCORED],
+        FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+      expect(waiting?.replayId.value).toBe('replay_calibration');
+      expect(waiting?.newer?.replayId.value).toBe('replay_newer');
+
+      const read = setHealthOf(
+        [unstable().outcome(), rejudged(newer(), () => true).outcome()],
+        [SCORED],
+        FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+      expect(read).toMatchObject({
+        compared: 12,
+        agreed: 12,
+        unstable: false,
+        newer: null,
+      });
+      expect(read?.replayId.value).toBe('replay_newer');
+    });
+  });
+
   it('lists the runs whose check came out differently the second time', () => {
     const calibration = calibrated(() => true);
     const rechecked = calibration.entries.reduce(

@@ -88,6 +88,9 @@ export interface JudgeConsistency {
   readonly pending: number;
   readonly agreement: number | null;
   readonly unstable: boolean;
+  readonly readAt: Date;
+  // A newer replay of the live config, of the kind a calibration reads, by when it ended, whose runs are not all judged twice yet: the reading above is older than the station's.
+  readonly newer: { readonly replayId: ReplayId; readonly at: Date } | null;
 }
 
 interface FlakyCheck {
@@ -205,8 +208,28 @@ const saturationOf = (live: readonly ReplayOutcome[]): SetSaturation | null => {
   return null;
 };
 
+const endedAt = (replay: ReplayOutcome): Date =>
+  replay.endedAt ?? replay.startedAt;
+
+const judgedTwice = (replay: ReplayOutcome): boolean =>
+  replay.entries.some((each) => each.secondJudging !== null);
+
+// A run judged once, or judged a second time still: the replay can still read the judge.
+const toJudgeTwice = (replay: ReplayOutcome): boolean =>
+  replay.entries.some(
+    (each) =>
+      (each.secondJudging === null && each.verdict !== null) ||
+      each.secondJudging?.pending === true,
+  );
+
+// Every second judging is back, and at least one with a verdict to compare.
+const judgedBack = (replay: ReplayOutcome): boolean =>
+  replay.entries.every((each) => each.secondJudging?.pending !== true) &&
+  replay.entries.some((each) => each.judgeAgreed !== null);
+
 const judgeConsistencyOf = (
   calibration: ReplayOutcome,
+  newest: ReplayOutcome | null,
 ): JudgeConsistency | null => {
   const requested = calibration.entries.filter(
     (each) => each.secondJudging !== null,
@@ -228,7 +251,30 @@ const judgeConsistencyOf = (
       .length,
     agreement,
     unstable: agreement !== null && agreement < JUDGE_UNSTABLE_BELOW,
+    readAt: endedAt(calibration),
+    newer:
+      newest && !newest.id.equals(calibration.id)
+        ? { replayId: newest.id, at: endedAt(newest) }
+        : null,
   };
+};
+
+// The judge is read on the newest replay of the live config whose runs were
+// judged twice, all of them back, else still coming; against the newest one
+// a calibration reads, so a reading older than the station's says so.
+const judgeOf = (live: readonly ReplayOutcome[]): JudgeConsistency | null => {
+  const twice = live.filter(judgedTwice);
+  const read = twice.find(judgedBack) ?? firstOf(twice);
+  const newest = live.find((each) => each.repeats >= 2) ?? null;
+
+  return read
+    ? judgeConsistencyOf(
+        read,
+        newest && endedAt(newest) > endedAt(read) && toJudgeTwice(newest)
+          ? newest
+          : null,
+      )
+    : null;
 };
 
 const checksOf = (calibration: ReplayOutcome): CheckConsistency | null => {
@@ -353,7 +399,7 @@ export const setHealthOf = (
   return {
     noise: noise && noiseReadingOf(noise, minGain),
     saturation: saturationOf(live),
-    judge: calibration && judgeConsistencyOf(calibration),
+    judge: judgeOf(live),
     checks: calibration && checksOf(calibration),
     oracle:
       oracle && oracleOf(oracle.replay, oracle.candidate, replays, minGain),

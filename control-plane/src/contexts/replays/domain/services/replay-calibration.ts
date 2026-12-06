@@ -458,6 +458,29 @@ const countsOf = (
   }
 };
 
+// A figure is clearly worse only when its interval of one standard error lies
+// wholly on the worse side of the one it had: a move within both their
+// sampling errors is noise (DOP-49's rule, read against the earlier figure).
+export const clearlyWorseOf = (
+  figure: CalibrationShortfall,
+  before: CalibrationFigures,
+  after: CalibrationFigures,
+): boolean => {
+  const was = countsOf(before, figure);
+  const is = countsOf(after, figure);
+
+  if (was.of === 0 || is.of === 0) {
+    return false;
+  }
+
+  const earlier = wilsonBoundsOf(was.count, was.of, Math.max(1, was.samples));
+  const later = wilsonBoundsOf(is.count, is.of, Math.max(1, is.samples));
+
+  return figure === 'success'
+    ? later.high < earlier.low
+    : later.low > earlier.high;
+};
+
 // Where a figure reads against its bar, by one rule for every figure (DOP-49):
 // it meets the bar, misses it within one standard error by Wilson's interval
 // (a caveat), or misses it clearly.

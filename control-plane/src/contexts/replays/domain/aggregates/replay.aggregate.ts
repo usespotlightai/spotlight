@@ -1379,8 +1379,28 @@ export class Replay extends EventRecorder {
   }
 
   private recalibrated(): Replay {
+    return this.secondRoundRequested(true);
+  }
+
+  // Each run judged once is judged again, so the judge's agreement with itself is read on this replay too (DOP-76).
+  rejudgingRequested(): Replay {
+    if (this.isInProgress) {
+      throw new InvalidReplayError('is judged twice only once it ended');
+    }
+
+    return this.state.entries.some((each) => each.wantsRejudging)
+      ? this.secondRoundRequested(false)
+      : this;
+  }
+
+  // Runs judged twice cost a judge session each.
+  get toRejudge(): number {
+    return this.state.entries.filter((each) => each.wantsRejudging).length;
+  }
+
+  private secondRoundRequested(recheck: boolean): Replay {
     const entries = this.state.entries.map((entry) => {
-      const rechecked = entry.recheckRequested();
+      const rechecked = recheck ? entry.recheckRequested() : entry;
 
       return entry.wantsRejudging ? rechecked.rejudgingRequested() : rechecked;
     });

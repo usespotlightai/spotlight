@@ -23,6 +23,9 @@ export type SearchWarning =
       readonly kind: 'judge-unstable';
       readonly agreement: number;
       readonly compared: number;
+      // When the replay read ended, and the newer one the station reads whose runs are not judged twice yet; absent on warnings raised before DOP-76.
+      readonly readAt?: string;
+      readonly newerAt?: string | null;
     }
   | {
       readonly kind: 'flaky-checks';
@@ -147,6 +150,8 @@ const healthWarnings = (health: SetHealth): readonly SearchWarning[] => {
             kind: 'judge-unstable' as const,
             agreement: judge.agreement,
             compared: judge.compared,
+            readAt: judge.readAt.toISOString(),
+            newerAt: judge.newer?.at.toISOString() ?? null,
           },
         ]
       : []),

@@ -7,6 +7,7 @@ import {
 import {
   barReadingOf,
   borderlinesOf,
+  clearlyWorseOf,
   calibrationFiguresOf,
   calibrationShortfallsOf,
   figuresOf,
@@ -654,5 +655,30 @@ describe('replayPairsOf and patternNoiseOf (DOP-72)', () => {
         STANDARD,
       ),
     ).toBeNull();
+  });
+});
+
+describe('clearlyWorseOf (DOP-76)', () => {
+  const read = (succeeded: number, discordant: number) =>
+    figuresOf({
+      runs: 30,
+      succeeded,
+      uncorrectedTasks: 10,
+      pairedTasks: 10,
+      discordantTasks: discordant,
+    });
+
+  it('reads A/A 3 to 5 of 10 as within sampling error, and 3 to 7 as clearly worse', () => {
+    expect(clearlyWorseOf('discordance', read(7, 3), read(7, 5))).toBe(false);
+    expect(clearlyWorseOf('discordance', read(7, 3), read(7, 7))).toBe(true);
+  });
+
+  it('reads the accepted side on its tasks, lower being worse', () => {
+    expect(clearlyWorseOf('success', read(24, 3), read(7, 3))).toBe(true);
+    expect(clearlyWorseOf('success', read(7, 3), read(24, 3))).toBe(false);
+  });
+
+  it('reads nothing as worse on a figure read on no runs', () => {
+    expect(clearlyWorseOf('sent-back', read(7, 3), read(7, 3))).toBe(false);
   });
 });

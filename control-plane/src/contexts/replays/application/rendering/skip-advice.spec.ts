@@ -1,5 +1,6 @@
 import {
   calibrationCaveatText,
+  judgeUnstableFigures,
   noisyReason,
 } from '@replays/application/rendering/skip-advice';
 import { describe, expect, it } from 'vitest';
@@ -83,5 +84,31 @@ describe('noisyReason', () => {
     expect(noisyReason(null)).toBe(
       'Two replays of the live config on the same task disagree too often, so Spotlight cannot tell configs apart on the replay set. Please make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work.',
     );
+  });
+});
+
+describe('judgeUnstableFigures (DOP-76)', () => {
+  const warning = {
+    kind: 'judge-unstable' as const,
+    agreement: 23 / 30,
+    compared: 30,
+    readAt: '2026-12-04T16:35:46.889Z',
+  };
+
+  it('says the figures come from a replay older than the station’s reading', () => {
+    expect(
+      judgeUnstableFigures(
+        { ...warning, newerAt: '2026-12-04T23:16:23.022Z' },
+        [],
+      ),
+    ).toBe(
+      "Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. These figures come from a replay that ended 2026-12-04 16:35 UTC, before the station's newer reading (2026-12-04 23:16 UTC), whose runs are not judged twice yet.",
+    );
+  });
+
+  it('says nothing of age when the reading is the station’s newest', () => {
+    expect(
+      judgeUnstableFigures({ ...warning, newerAt: null }, []),
+    ).not.toContain('newer reading');
   });
 });

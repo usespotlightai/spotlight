@@ -934,7 +934,12 @@ describe('AutoSearches', () => {
       expect.objectContaining({
         reason: 'judge-unstable',
         detail: {
-          warning: { kind: 'judge-unstable', agreement: 0.75, compared: 20 },
+          warning: expect.objectContaining({
+            kind: 'judge-unstable',
+            agreement: 0.75,
+            compared: 20,
+            newerAt: null,
+          }) as unknown,
           claimFlips: [
             { claim: 'It keeps the order of the jobs.', flipped: 5 },
             {
