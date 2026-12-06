@@ -104,6 +104,9 @@ describe('recording a pattern search’s replay that ended', () => {
             partial<ReplayOutcome['entries'][number]>({
               hasEnded: true,
               claimMarking: marking.current,
+              measures: partial<
+                NonNullable<ReplayOutcome['entries'][number]['measures']>
+              >({ steps: 4 }),
             }),
           ],
         }),

@@ -5,8 +5,6 @@ const WHY = {
   'not-its-own':
     'runs only on replays of a search, so stopping that search stops it',
   judging: 'has no runs left to stop; its replays are only being judged',
-  'shared-baseline':
-    'waits only for a baseline it shares with other checks or a search',
 } as const;
 
 export type UnstoppableBecause = keyof typeof WHY;

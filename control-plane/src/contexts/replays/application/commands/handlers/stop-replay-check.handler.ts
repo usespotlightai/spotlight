@@ -81,6 +81,7 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     }
 
     const { evaluation, replay, baseline } = await this.evaluations.of(check);
+    const at = this.clock.now();
     const stopped = check.stop(
       {
         result: evaluation.result,
@@ -90,8 +91,8 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
           baseline !== null && (await this.measuredByOthers(check, baseline)),
       },
       by,
+      at,
     );
-    const at = this.clock.now();
 
     for (const each of stopped.replays) {
       await this.replays.save(each.stop(at, by, 'requested'));
@@ -104,15 +105,18 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     baseline: Replay,
   ): Promise<boolean> {
     for (const other of await this.checks.ofSet(check.setId)) {
-      if (other.id.equals(check.id) || !other.needsOwnBaseline) {
+      if (other.id.equals(check.id) || other.wasStopped) {
         continue;
       }
 
-      const evaluated = await this.evaluations.of(other);
+      const { evaluation, baseline: measured } =
+        await this.evaluations.of(other);
 
       if (
-        evaluated.evaluation.result === 'running' &&
-        (evaluated.baseline?.id.equals(baseline.id) ?? false)
+        other.keepsRunning(baseline, {
+          result: evaluation.result,
+          baseline: measured,
+        })
       ) {
         return true;
       }

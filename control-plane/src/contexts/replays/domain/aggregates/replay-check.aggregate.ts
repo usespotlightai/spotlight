@@ -3,10 +3,7 @@ import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { ReplayCheckStarted } from '@replays/domain/events/replay-check-started.event';
 import { ReplayCheckStopRequested } from '@replays/domain/events/replay-check-stop-requested.event';
 import { InvalidReplayCheckError } from '@replays/domain/exceptions/invalid-replay-check.error';
-import {
-  ReplayCheckUnstoppableError,
-  type UnstoppableBecause,
-} from '@replays/domain/exceptions/replay-check-unstoppable.error';
+import { ReplayCheckUnstoppableError } from '@replays/domain/exceptions/replay-check-unstoppable.error';
 import {
   SCORING_FIELDS,
   type ScoringField,
@@ -59,6 +56,8 @@ interface State {
   readonly baseline: BaselineStatus;
   // The pattern the checked pull request fixes: the check replays the pattern's tasks, among the others, and compares its per-run signal.
   readonly aim: PatternAim | null;
+  // When a person stopped it: it then ends undecided, whatever its replays or a baseline it shares do next.
+  readonly stoppedAt: Date | null;
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -68,6 +67,13 @@ export interface CheckStopping {
   readonly replay: Replay | null;
   readonly baseline: Replay | null;
   readonly baselineMeasuredByOthers: boolean;
+}
+
+export interface StoppedCheck {
+  readonly check: ReplayCheck;
+  readonly replays: readonly Replay[];
+  // Its baseline runs on, because another running check measures against it.
+  readonly keptBaseline: boolean;
 }
 
 const REUSABLE: readonly CheckResult[] = ['running', 'passed', 'failed'];
@@ -90,7 +96,10 @@ export class ReplayCheck extends EventRecorder {
   }
 
   static start(
-    input: Omit<State, 'replayId' | 'baseline' | 'version' | 'aim'> & {
+    input: Omit<
+      State,
+      'replayId' | 'baseline' | 'version' | 'aim' | 'stoppedAt'
+    > & {
       setRuns: readonly RunId[];
       replayId: ReplayId;
       by: ChangeActor;
@@ -101,6 +110,7 @@ export class ReplayCheck extends EventRecorder {
     const state: State = {
       ...rest,
       aim: aim ?? null,
+      stoppedAt: null,
       replayId: rest.reused?.coversAll(setRuns) ? null : replayId,
       baseline: 'awaiting',
       version: 0,
@@ -342,7 +352,52 @@ export class ReplayCheck extends EventRecorder {
   }
 
   wantsBaselineFor(checked: Replay): boolean {
-    return !checked.wasStopped;
+    return !this.wasStopped && !checked.wasStopped;
+  }
+
+  get stoppedAt(): Date | null {
+    return this.state.stoppedAt;
+  }
+
+  get wasStopped(): boolean {
+    return this.state.stoppedAt !== null;
+  }
+
+  // The baselines it may measure against: once stopped, only those that started before, so a later check's baseline never reopens it.
+  baselinesAmong<T extends { readonly startedAt: Date }>(
+    replays: readonly T[],
+  ): readonly T[] {
+    const { stoppedAt } = this.state;
+
+    return stoppedAt === null
+      ? replays
+      : replays.filter((each) => each.startedAt <= stoppedAt);
+  }
+
+  // Stopped while the baseline it started for itself runs on, as another running check measures against it.
+  leftBaselineRunning(baseline: Replay | null): boolean {
+    return (
+      this.wasStopped &&
+      this.needsOwnBaseline &&
+      (baseline?.baseline ?? false) &&
+      (baseline?.isStoppable ?? false)
+    );
+  }
+
+  // Whether this check is a reason to keep a baseline running: it is running and measures against it. A stopped check never is.
+  keepsRunning(
+    baseline: Replay,
+    measured: {
+      readonly result: CheckResult;
+      readonly baseline: Replay | null;
+    },
+  ): boolean {
+    return (
+      !this.wasStopped &&
+      this.needsOwnBaseline &&
+      measured.result === 'running' &&
+      (measured.baseline?.id.equals(baseline.id) ?? false)
+    );
   }
 
   recordBaseline(): ReplayCheck {
@@ -364,39 +419,41 @@ export class ReplayCheck extends EventRecorder {
     return evidence.own ? this.recordBaseline() : this;
   }
 
-  // A stop ends the check's own replay, and the baseline it started for itself unless another running check measures against it.
-  stop(
-    stopping: CheckStopping,
-    by: ChangeActor,
-  ): { readonly check: ReplayCheck; readonly replays: readonly Replay[] } {
+  /**
+   * A stop ends the check: it stops the check's own replay, and the baseline
+   * it started for itself unless another running check measures against it.
+   * That baseline then runs on for the other check, and only this check's
+   * own runs stop.
+   */
+  stop(stopping: CheckStopping, by: ChangeActor, at: Date): StoppedCheck {
     const { result, replay, baseline } = stopping;
     const ownBaseline =
-      baseline &&
-      this.needsOwnBaseline &&
-      baseline.baseline &&
-      !stopping.baselineMeasuredByOthers
-        ? baseline
-        : null;
-    const replays = [replay, ownBaseline].filter(
+      baseline && this.needsOwnBaseline && baseline.baseline ? baseline : null;
+    const keptBaseline =
+      (ownBaseline?.isStoppable ?? false) && stopping.baselineMeasuredByOthers;
+    const replays = [replay, keptBaseline ? null : ownBaseline].filter(
       (each): each is Replay => each?.isStoppable ?? false,
     );
     const awaiting = result === 'running' && this.awaitsBaseline;
 
     if (
+      this.wasStopped ||
       result === 'passed' ||
       result === 'failed' ||
       (result === 'undecided' && replays.length === 0)
     ) {
       throw new ReplayCheckUnstoppableError(this.id.value, 'ended');
     }
-    if (replays.length === 0 && !awaiting) {
+    if (replays.length === 0 && !awaiting && !keptBaseline) {
       throw new ReplayCheckUnstoppableError(
         this.id.value,
-        this.nothingToStopBecause(baseline),
+        this.state.replayId ? 'judging' : 'not-its-own',
       );
     }
 
-    const stopped = awaiting ? this.markBaselineUnavailable() : this.with({});
+    const stopped = (awaiting ? this.markBaselineUnavailable() : this).with({
+      stoppedAt: at,
+    });
 
     stopped.record(
       new ReplayCheckStopRequested(
@@ -406,15 +463,7 @@ export class ReplayCheck extends EventRecorder {
       ),
     );
 
-    return { check: stopped, replays };
-  }
-
-  private nothingToStopBecause(baseline: Replay | null): UnstoppableBecause {
-    if (!this.state.replayId) {
-      return 'not-its-own';
-    }
-
-    return baseline?.isStoppable ? 'shared-baseline' : 'judging';
+    return { check: stopped, replays, keptBaseline };
   }
 
   private get whatChanged() {

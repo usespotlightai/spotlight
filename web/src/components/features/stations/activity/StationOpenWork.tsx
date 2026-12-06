@@ -51,7 +51,13 @@ export function StationOpenWork({
   onRetry,
 }: StationOpenWorkProps) {
   const [all, setAll] = useState(false);
+  const [stopNote, setStopNote] = useState<string | null>(null);
   const work = openWorkAt(maintenance, running, stationId);
+  const stopped = stopNote !== null ? (
+    <p role="status" className="text-muted-foreground text-xs">
+      {stopNote}
+    </p>
+  ) : null;
   const couldNotLoad = failed ? (
     <CouldNotLoad
       what="The station’s patterns and tests"
@@ -62,7 +68,12 @@ export function StationOpenWork({
   ) : null;
 
   if (work.length === 0) {
-    return couldNotLoad;
+    return (
+      <>
+        {stopped}
+        {couldNotLoad}
+      </>
+    );
   }
 
   return (
@@ -78,9 +89,11 @@ export function StationOpenWork({
               work={each}
               slug={slug}
               teamId={teamId}
+              onStopped={setStopNote}
             />
           ))}
         </ul>
+        {stopped}
         {capsOpenWork(work) && (
           <ShowAllToggle
             all={all}
@@ -112,10 +125,12 @@ function OpenWorkRow({
   work,
   slug,
   teamId,
+  onStopped,
 }: {
   work: OpenWork;
   slug: string;
   teamId: string;
+  onStopped: (note: string | null) => void;
 }) {
   switch (work.kind) {
     case 'search':
@@ -133,6 +148,7 @@ function OpenWorkRow({
               kind="search"
               teamId={teamId}
               id={work.search.searchId}
+              onStopped={onStopped}
             />
           }
         />
@@ -145,7 +161,12 @@ function OpenWorkRow({
           detail={checkDetailOf(work.check)}
           notes={nonNull(checkPlanOf(work.check))}
           action={
-            <StopRunning kind="check" teamId={teamId} id={work.check.checkId} />
+            <StopRunning
+              kind="check"
+              teamId={teamId}
+              id={work.check.checkId}
+              onStopped={onStopped}
+            />
           }
         />
       );

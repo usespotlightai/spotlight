@@ -26,6 +26,7 @@ import {
   type SeenRun,
   searchRunEnding,
 } from '@replays/domain/services/search-reconciliation';
+import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
@@ -35,6 +36,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 export interface SearchRunEnded {
   readonly runId: string;
@@ -46,6 +48,8 @@ export interface SearchRunEnded {
 
 interface PatternRead {
   readonly seedRuns: readonly SignalledRun[] | null;
+  // The tasks of the seed's runs whose agent never started, when its runs were read.
+  readonly seedUnstarted: readonly TaskId[];
   // The seed had ended when its runs were read.
   readonly seedEnded: boolean;
   readonly drops: ReadonlyMap<string, PatternDrop> | null;
@@ -58,6 +62,7 @@ interface PatternWants {
 
 const NO_PATTERN_READ: PatternRead = {
   seedRuns: null,
+  seedUnstarted: [],
   seedEnded: false,
   drops: null,
 };
@@ -261,6 +266,7 @@ export class RecordSearchProgress {
         wants.seed && seen.aim.reproduction === null && known
           ? await this.signalled.of(seen, seed)
           : null,
+      seedUnstarted: unstartedTasksOf(seed),
       seedEnded: seed !== null && seed.endedAt !== null,
       drops: wants.drops ? await this.signalled.dropsOf(seen, outcomes) : null,
     };
@@ -279,6 +285,7 @@ export class RecordSearchProgress {
         aim,
         read.seedRuns,
         search.split.heldOut.map((each) => each.taskId),
+        read.seedUnstarted,
       ),
       this.clock.now(),
       this.runIds,

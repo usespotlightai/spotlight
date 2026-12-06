@@ -91,13 +91,15 @@ export const evaluationOf = (
 ): CheckEvaluation => {
   if (!replay) {
     return {
-      ...(awaitingBaseline
-        ? { result: 'running', because: null, failedBecause: null }
-        : {
-            result: 'undecided',
-            because: 'replay-gone',
-            failedBecause: null,
-          }),
+      ...(check.wasStopped
+        ? { result: 'undecided', because: 'stopped', failedBecause: null }
+        : awaitingBaseline
+          ? { result: 'running', because: null, failedBecause: null }
+          : {
+              result: 'undecided',
+              because: 'replay-gone',
+              failedBecause: null,
+            }),
       entries: 0,
       compared: 0,
       tasks: [],
@@ -135,7 +137,8 @@ export const evaluationOf = (
       failedBecause: 'too-many-regressions',
     };
   }
-  if (replay.current === 'stopped') {
+  // A person's stop ends it, though a baseline it shares runs on.
+  if (check.wasStopped || replay.current === 'stopped') {
     return {
       ...evaluation,
       result: 'undecided',

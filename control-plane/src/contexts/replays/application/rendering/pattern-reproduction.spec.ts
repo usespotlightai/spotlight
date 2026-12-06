@@ -1,5 +1,6 @@
 import {
   notReplayProvable,
+  patternUnmeasured,
   seededForCanary,
 } from '@replays/application/rendering/pattern-reproduction';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -74,6 +75,33 @@ describe('why a quiet station’s seed sent a pattern on to a canary (DOP-59)', 
       ),
     ).toBe(
       'No replay of the live config on the pattern’s tasks could be scored on its signal; it scored 4 replays of other tasks.',
+    );
+  });
+});
+
+describe('why a search could not tell whether a replay proves a fix (R9)', () => {
+  const unstarted = (scored: number, count: number) =>
+    PatternAim.of({
+      code: '{"mode":"failing-tool-call","failure":"f"}',
+      shows: 'The run calls bash, and the call fails',
+      gate: 'yes',
+      tasks: [TaskId.of('a'), TaskId.of('b')],
+      runs: [],
+    }).reproducedAs({
+      tasks: Math.min(scored, 2),
+      shown: 0,
+      scored,
+      otherShown: 0,
+      otherScored: 0,
+      unstarted: count,
+    });
+
+  it('says how few of the pattern’s replays started, not that the pattern did not show', () => {
+    expect(patternUnmeasured(unstarted(1, 5))).toBe(
+      'The search could not tell whether a replay can prove a fix for this pattern. Only 1 of the 6 replays of the pattern’s tasks started. Spotlight asks for another search after a day.',
+    );
+    expect(patternUnmeasured(unstarted(0, 4))).toBe(
+      'The search could not tell whether a replay can prove a fix for this pattern. None of the 4 replays of the pattern’s tasks started. Spotlight asks for another search after a day.',
     );
   });
 });

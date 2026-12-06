@@ -1671,6 +1671,7 @@ export class InMemoryChecks implements ReplayCheckRepository {
           scoringPinnedToLive: check.scoringPinnedToLive,
           baseline: check.baseline,
           aim: check.aim,
+          stoppedAt: check.stoppedAt,
           createdAt: check.createdAt,
           version: check.version + 1,
         }),

@@ -73,6 +73,29 @@ describe('checkPatternReadingOf (R7-5)', () => {
     ).toBe('not-reproduced');
   });
 
+  it('is unmeasured, not unreproduced, when most of the live config’s runs of its tasks never started their agent (R9)', () => {
+    const live = runs(0).slice(0, 2);
+
+    expect(
+      checkPatternReadingOf({
+        aim,
+        change: runs(0),
+        live,
+        ended: true,
+        liveUnstarted: [task(0), task(1), task(2), task(2)],
+      }).verdict,
+    ).toBe('unmeasured');
+    expect(
+      checkPatternReadingOf({
+        aim,
+        change: runs(0),
+        live,
+        ended: true,
+        liveUnstarted: [task(0), task(9)],
+      }).verdict,
+    ).toBe('not-reproduced');
+  });
+
   it('runs until both replays ended, and is unmeasured when no run of its tasks was scored', () => {
     expect(
       checkPatternReadingOf({ aim, change: [], live: runs(5), ended: false })

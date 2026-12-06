@@ -2,6 +2,7 @@ import {
   reproductionOf,
   type SignalledRun,
 } from '@replays/domain/services/pattern-recurrence';
+import { agentStarted } from '@replays/domain/services/started-runs';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -18,7 +19,8 @@ export const CHECK_PATTERN_VERDICTS = [
 /**
  * How a check's change did on the pattern its pull request fixes:
  * - `running` until both replays of the pattern's tasks ended;
- * - `unmeasured` when no run of them could be scored on its signal;
+ * - `unmeasured` when no run of them could be scored on its signal, or too
+ *   few of the live config's runs of them started their agent;
  * - `not-reproduced` when the live config showed the pattern in fewer than
  *   half its replays of them, so only its live rate can prove a fix;
  * - `dropped` when the change showed it in a smaller share of them than the
@@ -55,8 +57,7 @@ export const replayEnded = (outcome: ReplayOutcome | null): boolean =>
 
 /**
  * The runs of a check's replay to score on its pattern's signal: the ended
- * runs of the pattern's tasks that took a step. A run that took no step, as
- * when its harness refused to start, tells nothing of the pattern. A claim is
+ * runs of the pattern's tasks whose agent started. A claim is
  * marked only by a search's judge, so a check reads no run of a pattern that
  * compares on one.
  */
@@ -70,17 +71,18 @@ export const checkPatternRunsOf = (
         each.hasEnded &&
         each.run !== null &&
         aim.isPatternTask(each.taskId) &&
-        (each.measures?.steps ?? 0) > 0
+        agentStarted(each)
           ? [{ run: each.run, taskId: each.taskId }]
           : [],
       );
 
-// ended: both the change's and the live config's replays ended, so every run of the pattern's tasks that will be scored was.
+// ended: both the change's and the live config's replays ended, so every run of the pattern's tasks that will be scored was. liveUnstarted: the tasks of the live config's runs whose agent never started.
 export const checkPatternReadingOf = (input: {
   readonly aim: PatternAim;
   readonly change: readonly SignalledRun[];
   readonly live: readonly SignalledRun[];
   readonly ended: boolean;
+  readonly liveUnstarted?: readonly TaskId[];
 }): CheckPatternReading => {
   const { aim } = input;
   const own = (runs: readonly SignalledRun[]) =>
@@ -97,12 +99,14 @@ export const checkPatternReadingOf = (input: {
   if (!input.ended) {
     return { ...reading, verdict: 'running' };
   }
-  if (live.scored === 0 || change.scored === 0) {
+  const reproduced = aim.reproducedAs(
+    reproductionOf(aim, input.live, [], input.liveUnstarted),
+  ).failureKind;
+
+  if (change.scored === 0 || reproduced === 'unmeasured') {
     return { ...reading, verdict: 'unmeasured' };
   }
-  if (
-    aim.reproducedAs(reproductionOf(aim, input.live, [])).failureKind === 'rate'
-  ) {
+  if (reproduced === 'rate') {
     return { ...reading, verdict: 'not-reproduced' };
   }
 

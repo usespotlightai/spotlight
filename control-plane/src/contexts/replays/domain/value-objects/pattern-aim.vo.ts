@@ -20,6 +20,8 @@ export interface PatternReproduction {
   readonly otherScored: number;
   // The other tasks scored; absent on reproductions kept before it was counted.
   readonly otherTasks?: number;
+  // The replays of the pattern's tasks whose agent never started, so none was scored; absent on reproductions kept before R9.
+  readonly unstarted?: number;
 }
 
 // How often the pattern came before the search: the tasks it was found on, over how many days.
@@ -33,7 +35,7 @@ export interface PatternRun {
   readonly taskId: TaskId;
 }
 
-// Task-bound: it recurs on its own tasks, so replay can prove a fix on new ones. Station-wide: it shows on most runs of every task, so replay can prove a fix on any task. Rate: neither, so only a canary can. Unmeasured: no seed replay of its tasks could be scored.
+// Task-bound: it recurs on its own tasks, so replay can prove a fix on new ones. Station-wide: it shows on most runs of every task, so replay can prove a fix on any task. Rate: neither, so only a canary can. Unmeasured: no seed replay of its tasks could be scored, or fewer than half of them started.
 export type PatternFailureKind =
   | 'task-bound'
   | 'station-wide'
@@ -54,6 +56,10 @@ const rateOf = (shown: number, scored: number): number =>
 
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
+
+// Runs whose agent never started tell nothing either way; with more of them than scored runs, what was scored is too little to class the pattern.
+const tooFewStarted = (found: PatternReproduction): boolean =>
+  found.scored === 0 || found.scored < (found.unstarted ?? 0);
 
 const showsOnMost = (shown: number, scored: number): boolean =>
   scored > 0 && upperTailOf(shown, scored) <= MOSTLY_ALPHA;
@@ -158,6 +164,7 @@ export class PatternAim {
         reproduction.otherShown,
         reproduction.otherScored,
         reproduction.otherTasks ?? 0,
+        reproduction.unstarted ?? 0,
       ].every(counted) ||
         reproduction.shown > reproduction.scored ||
         reproduction.otherShown > reproduction.otherScored ||
@@ -262,7 +269,7 @@ export class PatternAim {
     if (found === null) {
       return null;
     }
-    if (found.scored === 0) {
+    if (tooFewStarted(found)) {
       return 'unmeasured';
     }
     if (
@@ -284,7 +291,7 @@ export class PatternAim {
   private get causeOfRate(): PatternRateCause | null {
     const found = this.reproduction;
 
-    if (found === null || found.scored === 0) {
+    if (found === null || tooFewStarted(found)) {
       return null;
     }
     if (found.shown === 0 || found.shown * 2 < found.scored) {

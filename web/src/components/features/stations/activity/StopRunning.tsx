@@ -13,6 +13,8 @@ type StopRunningProps = {
   kind: 'search' | 'check';
   teamId: string;
   id: string;
+  // Called with the stop's note, if it has one, once the stop went through.
+  onStopped?: (note: string | null) => void;
 };
 
 const WORDS = {
@@ -31,14 +33,14 @@ const WORDS = {
 } as const;
 
 // Stops a running search or replay check at the station, after asking once.
-export function StopRunning({ kind, teamId, id }: StopRunningProps) {
+export function StopRunning({ kind, teamId, id, onStopped }: StopRunningProps) {
   const [open, setOpen] = useState(false);
   const stopping = useStopRunningReplays();
   const words = WORDS[kind];
 
   const stop = () => {
     setOpen(false);
-    stopping.mutate({ kind, teamId, id });
+    stopping.mutate({ kind, teamId, id }, { onSuccess: onStopped });
   };
 
   return (

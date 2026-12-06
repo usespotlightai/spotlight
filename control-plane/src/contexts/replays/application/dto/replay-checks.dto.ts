@@ -91,6 +91,8 @@ export interface ReplayCheckDto {
   readonly baseline: CheckSideDto;
   readonly usageChange: RunUsageChangeDto | null;
   readonly tasks: readonly TaskRow[];
+  readonly stoppedAt: string | null;
+  readonly stopNote: string | null;
   readonly createdAt: string;
 }
 

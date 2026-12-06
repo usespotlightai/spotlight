@@ -1,6 +1,6 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -65,8 +65,8 @@ export const checkReplaysOf = (input: {
       };
 };
 
-// A replayed run may cost more than the live config's run it is priced by.
-const HEADROOM = 1.5;
+// A replayed run may cost more than the live config's run it is priced by: half as much again.
+const HEADROOM = { parts: 3, of: 2 } as const;
 
 /**
  * What a check needs to compare the change with the live config on as many
@@ -89,10 +89,9 @@ export const checkShortfallOf = (input: {
   const runs =
     Math.min(MIN_PAIRED_TASKS, input.tasks) *
     (input.repeats + (input.baselineRepeats ?? 0));
-  const needed = Money.of(
-    Math.ceil(perRun.amount * HEADROOM * runs * 100) / 100,
-    perRun.currency,
-  );
+  const needed = perRun
+    .scaledUp(HEADROOM.parts * runs, HEADROOM.of)
+    .roundedUpToCent();
 
   return needed.isWithin(input.ceiling) ? null : needed;
 };
