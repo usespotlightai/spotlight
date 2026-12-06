@@ -1,5 +1,6 @@
 import type { HashPort } from '@replays/application/ports/hash.port';
 import type {
+  ControlShortfall,
   LiveRunsAwaited,
   SplitTasks,
 } from '@replays/application/rendering/station-change-refusals';
@@ -61,6 +62,7 @@ export type SearchReadiness =
       readonly shortfall: SearchShortfall | null;
       readonly setTasks: SplitTasks | null;
       readonly liveRuns: LiveRunsAwaited | null;
+      readonly control: ControlShortfall | null;
     }
   | {
       readonly kind: 'go';
@@ -211,6 +213,7 @@ export class CheckSearchReadiness {
         ...verdict,
         shortfall: verdict.reason === 'ceiling-too-low' ? shortfall : null,
         liveRuns: verdict.reason === 'awaiting-live-runs' ? awaited : null,
+        control: null,
         setTasks:
           verdict.reason === 'set-too-small'
             ? this.splitTasksOf(set, aim)
@@ -231,10 +234,13 @@ export class CheckSearchReadiness {
         shortfall: null,
         setTasks: split === 'too-small' ? this.splitTasksOf(set, aim) : null,
         liveRuns: null,
+        control: null,
       };
     }
 
-    if (this.underpowered(set, aim, calibration, policy, budget)) {
+    const control = this.underpowered(set, aim, calibration, policy, budget);
+
+    if (control) {
       return {
         kind: 'skip',
         reason: 'control-underpowered',
@@ -244,6 +250,7 @@ export class CheckSearchReadiness {
         shortfall: null,
         setTasks: null,
         liveRuns: null,
+        control,
       };
     }
 
@@ -290,10 +297,10 @@ export class CheckSearchReadiness {
     calibration: CalibrationStatus | null,
     policy: SearchPolicy,
     budget: SearchBudget,
-  ): boolean {
+  ): ControlShortfall | null {
     // Proposing for a canary, a bound it cannot power is only noted: the canary is the proof.
     if (aim?.provesOnCanary) {
-      return false;
+      return null;
     }
 
     const control = new Set(
@@ -308,9 +315,16 @@ export class CheckSearchReadiness {
       { candidate: budget.repeats, seed: budget.seedRepeats },
     );
 
-    return (
-      this.calibrations.standard.refuses && measured && control < sizing.needed
-    );
+    return this.calibrations.standard.refuses &&
+      measured &&
+      control < sizing.needed
+      ? {
+          tasks: control,
+          needed: sizing.needed,
+          discordance: sizing.discordance,
+          margin: sizing.margin,
+        }
+      : null;
   }
 
   private agentOf(

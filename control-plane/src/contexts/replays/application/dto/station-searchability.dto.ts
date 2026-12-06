@@ -6,6 +6,6 @@ export interface StationSearchabilityDto {
   readonly searchable: boolean;
   readonly calibration: CalibrationStatus['kind'] | null;
   readonly reasons: readonly NotSearchableText[];
-  // Set while the station is calibrated with a caveat and searches go on.
+  // Set whenever a search is not refused and the live config does not plainly track live.
   readonly caveat: string | null;
 }

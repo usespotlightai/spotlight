@@ -61,6 +61,15 @@ export interface RefusalDetail {
   readonly setTasks?: SplitTasks | null;
   readonly liveRuns?: LiveRunsAwaited | null;
   readonly holder?: SetHolder | null;
+  readonly control?: ControlShortfall | null;
+}
+
+// The control tasks gate (b) has outside the pattern, against what bounding a loss within the line's margin needs at the measured A/A discordance.
+export interface ControlShortfall {
+  readonly tasks: number;
+  readonly needed: number;
+  readonly discordance: number;
+  readonly margin: number;
 }
 
 // The live runs a new live config has had, and needs before its calibration is priced from them.
@@ -263,6 +272,16 @@ const awaitingLiveRuns = (live: LiveRunsAwaited | null | undefined): string =>
 const tasksOf = (count: number): string =>
   `${count} ${count === 1 ? 'task' : 'tasks'}`;
 
+const controlUnderpowered = (
+  control: ControlShortfall | null | undefined,
+): string => {
+  const [said, fix] = SKIP_ADVICE['control-underpowered'];
+
+  return control
+    ? `The replay set has ${tasksOf(control.tasks)} outside the pattern; bounding how much a candidate could lose within the line's margin of ${percent(control.margin)} needs ${control.needed}, at the live config's A/A discordance of ${percent(control.discordance)} (gate (b)). ${fix}`
+    : `${said} ${fix}`;
+};
+
 const stepsOf = (shortfall: SearchShortfall): string[] => [
   ...(shortfall.calibratedTasks === null
     ? []
@@ -437,6 +456,7 @@ const REASONS: Readonly<
       | 'replay-set-in-use'
       | 'source-drifted'
       | 'noisy'
+      | 'control-underpowered'
     >,
     string
   >
@@ -463,7 +483,6 @@ const REASONS: Readonly<
     'Too few tasks of the replay set can be held out: a pattern’s own tasks, and those an earlier gate for it used, never are.',
   'ceiling-too-low': advised('ceiling-too-low'),
   'flaky-checks': advised('flaky-checks'),
-  'control-underpowered': advised('control-underpowered'),
   calibrating:
     'A replay of the live config is measuring whether replays at this station track how its runs went live. Spotlight searches once it ends.',
   'no-headroom':
@@ -515,6 +534,9 @@ export const stationChangeRefusalReason = (
   }
   if (refusal === 'awaiting-live-runs') {
     return awaitingLiveRuns(detail.liveRuns);
+  }
+  if (refusal === 'control-underpowered') {
+    return controlUnderpowered(detail.control);
   }
 
   return refusal === 'judge-unstable'

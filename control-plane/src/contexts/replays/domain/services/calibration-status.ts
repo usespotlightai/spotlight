@@ -211,6 +211,39 @@ export const searchCaveatOf = (
   return status.kind === 'tracks-live' ? null : { kind: 'replay-unread' };
 };
 
+// How far a calibration of the station is from a new reading: one measuring, or a borderline one waiting to grow.
+export type CaveatProgress = 'measuring' | 'growing' | null;
+
+export interface SearchabilityCaveat {
+  readonly caveat: CalibrationCaveat;
+  readonly progress: CaveatProgress;
+}
+
+// What a station's searchability says about its calibration whenever searches are not refused, waiting on a calibration or not (DOP-74).
+export const searchabilityCaveatOf = (
+  gate: CalibrationGate | null,
+  status: CalibrationStatus | null,
+  standard: CalibrationStandard,
+  live: LiveConfigKey | null,
+): SearchabilityCaveat | null => {
+  const caveat =
+    gate && gate.kind !== 'refused'
+      ? searchCaveatOf(status, standard, live)
+      : null;
+
+  if (!caveat) {
+    return null;
+  }
+  if (status?.measuring) {
+    return { caveat, progress: 'measuring' };
+  }
+
+  return {
+    caveat,
+    progress: gate?.kind === 'calibrating' ? 'growing' : null,
+  };
+};
+
 // A reading off live on A/A discordance alone, whose noise sits on a
 // pattern's own tasks, lets that pattern's search try a fix with the noise
 // stated: the fix may remove it.
