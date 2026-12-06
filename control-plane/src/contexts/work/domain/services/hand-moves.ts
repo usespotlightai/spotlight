@@ -22,7 +22,7 @@ export interface HandMovedTask {
   // Spotlight filed it to fix a pattern, at the station the line names for maintenance.
   readonly maintenance: boolean;
   // The station it was filed or created at.
-  readonly filedAt: StationId | null;
+  readonly originStationId: StationId | null;
 }
 
 export const HAND_MOVE_DENIALS = [
@@ -66,8 +66,8 @@ const reroutes = (
   to: Station,
 ): boolean =>
   task.maintenance &&
-  task.filedAt !== null &&
-  task.filedAt.equals(from.id) &&
+  task.originStationId !== null &&
+  task.originStationId.equals(from.id) &&
   line.moveDenial(from, to) === 'between-work-stations' &&
   to.isAgentStation &&
   to.harness !== null;
