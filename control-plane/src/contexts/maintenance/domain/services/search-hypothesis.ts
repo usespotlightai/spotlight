@@ -83,7 +83,10 @@ const LINKED_HEAD = [
   'The same cause, also seen as these patterns linked to it. One config change should remove them all; Spotlight checks each one on its own afterwards:',
 ];
 
-// The patterns linked to the one searched for, with what their runs show while it fits, else their summaries alone.
+const leftOut = (count: number): string =>
+  `- And ${count} more linked ${count === 1 ? 'pattern' : 'patterns'}, left out for length.`;
+
+// The patterns linked to the one searched for: with what their runs show while it all fits, else as many summaries as fit and how many were left out.
 const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
   if (linked.length === 0) {
     return hypothesis;
@@ -99,11 +102,21 @@ const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
     return full;
   }
 
-  const short = [hypothesis, ...LINKED_HEAD, ...linked.map(linkedHeadOf)].join(
-    '\n',
-  );
+  for (let shown = linked.length; shown >= 0; shown -= 1) {
+    const rest = linked.length - shown;
+    const short = [
+      hypothesis,
+      ...LINKED_HEAD,
+      ...linked.slice(0, shown).map(linkedHeadOf),
+      ...(rest > 0 ? [leftOut(rest)] : []),
+    ].join('\n');
 
-  return short.length <= MAX_HYPOTHESIS ? short : hypothesis;
+    if (short.length <= MAX_HYPOTHESIS) {
+      return short;
+    }
+  }
+
+  return hypothesis;
 };
 
 const ownHypothesisOf = (
