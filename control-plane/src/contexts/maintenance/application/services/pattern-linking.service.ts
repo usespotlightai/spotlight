@@ -1,12 +1,11 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
-import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
-  followersOf,
-  leadOf,
+  joinedLeadTask,
   patternLinksOf,
+  unlinkingOf,
 } from '@maintenance/domain/services/pattern-links';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -72,7 +71,7 @@ export class PatternLinking implements PendingJobsPort {
 
       for (const { pattern, link } of patternLinksOf(onLine, now)) {
         const next = link
-          ? this.joined(
+          ? joinedLeadTask(
               pattern.linkedTo(link.to, link.reason, now),
               link.to,
               now,
@@ -114,23 +113,7 @@ export class PatternLinking implements PendingJobsPort {
           throw new UnknownPatternError(patternId.value);
         }
 
-        const lead = leadOf(pattern, onLine);
-        const group = [lead, ...followersOf(lead, onLine)].filter(
-          (each) => !each.id.equals(pattern.id),
-        );
-
-        if (group.length === 0) {
-          throw new InvalidPatternError(
-            'is unlinked only while it is linked to another pattern',
-          );
-        }
-
-        // Unlinking the lead leaves the others linked to each other: they move under the next of them.
-        const others =
-          lead === pattern
-            ? group.map((each) => each.separated([pattern]))
-            : [lead.separated([pattern])];
-        const separated = pattern.separated(group);
+        const { separated, others } = unlinkingOf(pattern, onLine);
 
         await this.patterns.save(separated);
 
@@ -158,14 +141,5 @@ export class PatternLinking implements PendingJobsPort {
 
         return (await this.patterns.find(separated.id)) ?? separated;
       });
-  }
-
-  // A pattern that waits for the team joins the task its lead is filed to.
-  private joined(pattern: Pattern, lead: Pattern, now: Date): Pattern {
-    const taskId = lead.state === 'filed' ? lead.fixedIn : null;
-
-    return taskId !== null && pattern.state === 'surfaced'
-      ? pattern.filed({ kind: 'task', taskId }, now)
-      : pattern;
   }
 }

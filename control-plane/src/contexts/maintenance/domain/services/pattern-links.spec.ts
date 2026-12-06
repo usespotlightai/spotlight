@@ -1,10 +1,17 @@
 import { aSurfacedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  followersFiledWith,
   followersOf,
+  joinedLeadTask,
+  leadFirst,
   leadOf,
+  leadTaskOf,
+  linkGroupOf,
   overlapOf,
   patternLinksOf,
+  unlinkingOf,
 } from '@maintenance/domain/services/pattern-links';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -179,5 +186,81 @@ describe('linking a chain of patterns', () => {
       },
       { id: 'pattern_c', to: null, reason: null },
     ]);
+  });
+});
+
+describe('filing and unlinking a link', () => {
+  const FIX = TaskId.of('fix_lint');
+
+  it('puts a waiting follower into the task its lead is filed to, and only while the lead is filed', () => {
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+    const filedLead = lead.filed({ kind: 'task', taskId: FIX }, NOW);
+
+    expect(leadTaskOf(lead)).toBeNull();
+    expect(joinedLeadTask(follower, lead, LATER)).toBe(follower);
+    expect(leadTaskOf(filedLead)?.equals(FIX)).toBe(true);
+
+    const joined = joinedLeadTask(follower, filedLead, LATER);
+
+    expect(joined.state).toBe('filed');
+    expect(joined.fixedIn?.equals(FIX)).toBe(true);
+  });
+
+  it('files with the lead only the followers that wait and could be filed now', () => {
+    const lead = failing();
+    const waiting = looping().linkedTo(lead, 'Same command', LATER);
+    const filed = looping('pattern_filed')
+      .linkedTo(lead, 'Same command', LATER)
+      .filed({ kind: 'task', taskId: TaskId.of('fix_other') }, LATER);
+
+    expect(followersFiledWith(lead, [lead, waiting, filed], LATER)).toEqual([
+      waiting,
+    ]);
+  });
+
+  it('lists the patterns filed to one task with the lead first', () => {
+    const lead = failing('pattern_z');
+    const follower = looping('pattern_a').linkedTo(lead, 'Same command', LATER);
+
+    expect(leadFirst([follower, lead])).toEqual([lead, follower]);
+    expect(linkGroupOf(follower, [follower, lead])).toEqual([lead, follower]);
+  });
+
+  it('separates an unlinked follower from its lead, and leaves the other followers linked', () => {
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+    const other = looping('pattern_other').linkedTo(
+      lead,
+      'Same command',
+      LATER,
+    );
+    const { separated, others } = unlinkingOf(follower, [
+      lead,
+      follower,
+      other,
+    ]);
+
+    expect(separated.link).toBeNull();
+    expect(separated.separatedBy(lead)).toBe(true);
+    expect(separated.separatedBy(other)).toBe(true);
+    expect(others.map((each) => each.id.value)).toEqual(['pattern_failing']);
+  });
+
+  it('separates an unlinked lead from every follower, which lose their link to it', () => {
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+    const { separated, others } = unlinkingOf(lead, [lead, follower]);
+
+    expect(separated.separatedBy(follower)).toBe(true);
+    expect(others.map((each) => [each.id.value, each.link])).toEqual([
+      ['pattern_loop', null],
+    ]);
+  });
+
+  it('refuses to unlink a pattern linked to none', () => {
+    const alone = failing();
+
+    expect(() => unlinkingOf(alone, [alone])).toThrow(InvalidPatternError);
   });
 });

@@ -46,8 +46,8 @@ import {
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
 import {
-  followersOf,
   leadOf,
+  linkGroupOf,
 } from '@maintenance/domain/services/pattern-links';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
@@ -241,7 +241,7 @@ const linkedOf = (
   onLine: readonly Pattern[],
 ): LinkedPatternDto[] => {
   const lead = leadOf(pattern, onLine);
-  const group = [lead, ...followersOf(lead, onLine)];
+  const group = linkGroupOf(pattern, onLine);
 
   return group.length < 2
     ? []

@@ -1,9 +1,11 @@
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // Two patterns found on this many of the same tasks, and on most of each one's tasks, have the same cause.
 const MIN_SHARED_TASKS = 3;
@@ -200,4 +202,83 @@ export const leadOf = (
   const to: PatternId | undefined = pattern.link?.to;
 
   return (to && patterns.find((each) => each.id.equals(to))) ?? pattern;
+};
+
+// The lead and the patterns linked to it: those filed together with the pattern.
+export const linkGroupOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): Pattern[] => {
+  const lead = leadOf(pattern, patterns);
+
+  return [lead, ...followersOf(lead, patterns)];
+};
+
+// The task a pattern linked under the lead joins: the one the lead is filed to, while it is filed.
+export const leadTaskOf = (lead: Pattern): TaskId | null =>
+  lead.state === 'filed' ? lead.fixedIn : null;
+
+// A pattern linked under a lead filed to a task joins that task once it waits for the team.
+export const joinedLeadTask = (
+  pattern: Pattern,
+  lead: Pattern,
+  now: Date,
+): Pattern => {
+  const taskId = leadTaskOf(lead);
+
+  return taskId !== null && pattern.state === 'surfaced'
+    ? pattern.filed({ kind: 'task', taskId }, now)
+    : pattern;
+};
+
+// The patterns linked to the lead that go into its task with it: those that wait and could be filed now.
+export const followersFiledWith = (
+  lead: Pattern,
+  patterns: readonly Pattern[],
+  now: Date,
+): Pattern[] =>
+  followersOf(lead, patterns).filter(
+    (each) =>
+      (each.state === 'surfaced' || each.state === 'watching') &&
+      each.filingBlock(now) === null,
+  );
+
+// The patterns filed to one task, the lead first: the one not linked under another.
+export const leadFirst = (filed: readonly Pattern[]): Pattern[] =>
+  [...filed].sort(
+    (a, b) =>
+      Number(a.link !== null) - Number(b.link !== null) ||
+      a.id.value.localeCompare(b.id.value),
+  );
+
+export interface PatternUnlinking {
+  // The pattern a person unlinked, separated from the others of its group.
+  readonly separated: Pattern;
+  // The others it is separated from that change with it.
+  readonly others: readonly Pattern[];
+}
+
+// A person unlinks a pattern from the others of its group: it is filed on its own from now on, and never linked to them again. Unlinking the lead leaves the others linked to each other: they move under the next of them once the line is linked again.
+export const unlinkingOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): PatternUnlinking => {
+  const lead = leadOf(pattern, patterns);
+  const group = linkGroupOf(pattern, patterns).filter(
+    (each) => !each.id.equals(pattern.id),
+  );
+
+  if (group.length === 0) {
+    throw new InvalidPatternError(
+      'is unlinked only while it is linked to another pattern',
+    );
+  }
+
+  return {
+    separated: pattern.separated(group),
+    others:
+      lead === pattern
+        ? group.map((each) => each.separated([pattern]))
+        : [lead.separated([pattern])],
+  };
 };

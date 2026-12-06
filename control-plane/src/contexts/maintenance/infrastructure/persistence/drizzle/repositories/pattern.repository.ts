@@ -4,6 +4,7 @@ import type {
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { leadFirst } from '@maintenance/domain/services/pattern-links';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
@@ -238,16 +239,14 @@ export class DrizzlePatternRepository implements PatternRepository {
     return firstOf(await this.allFixedIn(taskId)) ?? null;
   }
 
-  // The lead first: the pattern filed to the task that no other one is linked under.
   async allFixedIn(taskId: TaskId): Promise<Pattern[]> {
-    const filed = await this.where(
-      and(eq(pattern.routeKind, 'task'), eq(pattern.routeTaskId, taskId.value)),
-    );
-
-    return filed.sort(
-      (a, b) =>
-        Number(a.link !== null) - Number(b.link !== null) ||
-        a.id.value.localeCompare(b.id.value),
+    return leadFirst(
+      await this.where(
+        and(
+          eq(pattern.routeKind, 'task'),
+          eq(pattern.routeTaskId, taskId.value),
+        ),
+      ),
     );
   }
 

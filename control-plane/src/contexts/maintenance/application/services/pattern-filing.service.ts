@@ -42,8 +42,9 @@ import {
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import {
-  followersOf,
+  followersFiledWith,
   leadOf,
+  leadTaskOf,
 } from '@maintenance/domain/services/pattern-links';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchAgainOf } from '@maintenance/domain/services/search-again';
@@ -124,7 +125,7 @@ export class PatternFiling {
       pattern,
       line.source,
       addressed,
-      this.followersFiledWith(pattern, onLine, this.clock.now()),
+      followersFiledWith(pattern, onLine, this.clock.now()),
     );
 
     return {
@@ -404,7 +405,7 @@ export class PatternFiling {
     now: Date,
   ): Promise<Pattern> {
     const lead = leadOf(pattern, onLine);
-    const leadTask = lead.state === 'filed' ? lead.fixedIn : null;
+    const leadTask = leadTaskOf(lead);
 
     if (lead === pattern) {
       return this.filedToTask(pattern, line, onLine, by, edit);
@@ -432,26 +433,6 @@ export class PatternFiling {
     return filed;
   }
 
-  // The patterns linked to the lead that go into its task with it.
-  private followersFiledWith(
-    lead: Pattern,
-    onLine: readonly Pattern[],
-    now: Date,
-  ): Pattern[] {
-    return followersOf(lead, onLine).filter((each) => {
-      if (each.state !== 'surfaced' && each.state !== 'watching') {
-        return false;
-      }
-
-      try {
-        each.ensureFileable(now);
-        return true;
-      } catch {
-        return false;
-      }
-    });
-  }
-
   private async filedToTask(
     pattern: Pattern,
     line: MaintainedLine,
@@ -463,11 +444,7 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
-    const followers = this.followersFiledWith(
-      pattern,
-      onLine,
-      this.clock.now(),
-    );
+    const followers = followersFiledWith(pattern, onLine, this.clock.now());
     const brief = await this.briefOf(
       pattern,
       line.source,
