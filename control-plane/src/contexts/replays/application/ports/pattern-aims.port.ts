@@ -1,5 +1,9 @@
 import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 
+export type PatternAimFound =
+  | { readonly kind: 'found'; readonly pattern: SearchedPattern }
+  | { readonly kind: 'unknown' | 'not-replayable' };
+
 export const PATTERN_AIMS = Symbol('REPLAYS_PATTERN_AIMS');
 
 /**
@@ -9,12 +13,12 @@ export const PATTERN_AIMS = Symbol('REPLAYS_PATTERN_AIMS');
  * replay cannot show it.
  */
 export interface PatternAimsPort {
-  // A pattern of the team, by its id.
+  // A pattern of the team, by its id: unknown when the team has none of that id.
   ofPattern(input: {
     readonly workspaceId: string;
     readonly teamId: string;
     readonly patternId: string;
-  }): Promise<SearchedPattern | null>;
+  }): Promise<PatternAimFound>;
 
   // The one pattern whose maintenance task opened the pull request of this number, at this station.
   ofPullRequest(input: {

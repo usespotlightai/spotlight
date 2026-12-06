@@ -9809,7 +9809,7 @@ export type ReplayCheckResponseDto = {
    * failed as soon as more tasks regressed than the threshold allows; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise
    */
   result: 'running' | 'passed' | 'failed' | 'undecided';
-  undecidedBecause: 'replay-gone' | 'stopped' | 'over-ceiling' | 'baseline-unfinished' | 'no-baseline' | 'too-few-scored' | null;
+  undecidedBecause: 'replay-gone' | 'stopped' | 'over-ceiling' | 'baseline-unfinished' | 'no-baseline' | 'too-few-scored' | 'pattern-not-reproduced' | 'pattern-unmeasured' | null;
   /**
    * Why the check failed; none unless it failed
    */

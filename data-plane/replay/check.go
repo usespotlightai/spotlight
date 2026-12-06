@@ -687,6 +687,10 @@ func describeUndecided(because string) string {
 		return "fewer than half the tasks were scored on both sides"
 	case "replay-gone":
 		return "the replay is gone"
+	case "pattern-not-reproduced":
+		return "the live config did not show the pattern in replay, so only its live rate can prove the fix"
+	case "pattern-unmeasured":
+		return "no run of the pattern's tasks could be scored, so the fix is unproven"
 	default:
 		return because
 	}

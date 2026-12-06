@@ -1,4 +1,7 @@
-import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
+import type {
+  PatternAimFound,
+  PatternAimsPort,
+} from '@replays/application/ports/pattern-aims.port';
 import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import {
@@ -45,7 +48,7 @@ const INPUTS = {
 
 describe('TestStationChange, for a pattern (R7-5)', () => {
   let request: ReturnType<typeof vi.fn<StationChangeTests['request']>>;
-  let found: SearchedPattern | null;
+  let found: PatternAimFound;
   let change: TestStationChange;
 
   beforeEach(() => {
@@ -56,7 +59,7 @@ describe('TestStationChange, for a pattern (R7-5)', () => {
       heldOutTasks: 3,
       iterations: 1,
     }));
-    found = PATTERN;
+    found = { kind: 'found', pattern: PATTERN };
 
     const aims: PatternAimsPort = {
       ofPattern: async () => found,
@@ -83,8 +86,14 @@ describe('TestStationChange, for a pattern (R7-5)', () => {
     ]);
   });
 
-  it('refuses, in one sentence, a pattern no replay can show, or a search for one', async () => {
-    found = null;
+  it('refuses, in one sentence, a pattern the team does not have, one no replay can show, or a search for one', async () => {
+    found = { kind: 'unknown' };
+
+    expect(
+      await change.call(CHAT, { ...INPUTS, pattern: 'pattern_1' }),
+    ).toMatchObject({ started: false, refusal: 'unknown-pattern' });
+
+    found = { kind: 'not-replayable' };
 
     expect(
       await change.call(CHAT, { ...INPUTS, pattern: 'pattern_1' }),
@@ -93,7 +102,7 @@ describe('TestStationChange, for a pattern (R7-5)', () => {
       refusal: 'pattern-not-replayable',
     });
 
-    found = PATTERN;
+    found = { kind: 'found', pattern: PATTERN };
 
     expect(
       await change.call(CHAT, {

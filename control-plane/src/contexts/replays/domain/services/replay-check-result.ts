@@ -30,6 +30,8 @@ export const UNDECIDED_BECAUSE = [
   'baseline-unfinished',
   'no-baseline',
   'too-few-scored',
+  'pattern-not-reproduced',
+  'pattern-unmeasured',
 ] as const;
 
 export type UndecidedBecause = (typeof UNDECIDED_BECAUSE)[number];
@@ -166,6 +168,21 @@ export const evaluationOf = (
       result: 'failed',
       because: null,
       failedBecause: 'pattern-not-dropped',
+    };
+  }
+  // A pull request for a pattern its replays cannot show is no proven fix: its live rate decides.
+  if (
+    pattern?.verdict === 'not-reproduced' ||
+    pattern?.verdict === 'unmeasured'
+  ) {
+    return {
+      ...evaluation,
+      result: 'undecided',
+      because:
+        pattern.verdict === 'not-reproduced'
+          ? 'pattern-not-reproduced'
+          : 'pattern-unmeasured',
+      failedBecause: null,
     };
   }
   if (pattern?.verdict === 'running') {

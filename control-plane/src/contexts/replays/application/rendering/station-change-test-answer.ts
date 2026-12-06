@@ -11,7 +11,8 @@ export type StationChangeToolRefusal =
   | 'other-station'
   | 'invalid-mode'
   | 'invalid-change'
-  | 'pattern-not-replayable';
+  | 'pattern-not-replayable'
+  | 'unknown-pattern';
 
 const INBOX =
   'The result arrives in the inbox of the person. Tell them what happens next. Do not show a Terraform diff.';

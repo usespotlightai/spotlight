@@ -155,7 +155,7 @@ const signals: PatternSignalsPort = {
     ),
 };
 const aims: PatternAimsPort = {
-  ofPattern: async () => null,
+  ofPattern: async () => ({ kind: 'unknown' }),
   ofPullRequest: async () => aimed,
 };
 
@@ -1505,6 +1505,15 @@ describe('StopFailedChecks', () => {
     expect(await read(id)).toMatchObject({
       result: 'passed',
       pattern: { change: { shown: 0, scored: 2 }, verdict: 'dropped' },
+    });
+
+    // The live config shows it on none of its runs: replay cannot prove the fix, so the check decides nothing.
+    showing = new Set();
+
+    expect(await read(id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'pattern-not-reproduced',
+      pattern: { verdict: 'not-reproduced' },
     });
   });
 

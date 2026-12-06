@@ -5,7 +5,10 @@ import type { PatternRepository } from '@maintenance/domain/repositories/pattern
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { searchedPatternOf } from '@maintenance/infrastructure/acl/searched-pattern';
-import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
+import type {
+  PatternAimFound,
+  PatternAimsPort,
+} from '@replays/application/ports/pattern-aims.port';
 import type { SearchedPattern } from '@replays/application/ports/station-search-requests.port';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -35,13 +38,19 @@ export class PatternAims implements PatternAimsPort {
     readonly workspaceId: string;
     readonly teamId: string;
     readonly patternId: string;
-  }): Promise<SearchedPattern | null> {
+  }): Promise<PatternAimFound> {
     const pattern = await this.patterns.find(PatternId.of(input.patternId));
 
-    return pattern?.workspaceId.value === input.workspaceId &&
-      pattern.teamId.value === input.teamId
-      ? this.aimOf(pattern)
-      : null;
+    if (
+      pattern?.workspaceId.value !== input.workspaceId ||
+      pattern.teamId.value !== input.teamId
+    ) {
+      return { kind: 'unknown' };
+    }
+
+    const aim = await this.aimOf(pattern);
+
+    return aim ? { kind: 'found', pattern: aim } : { kind: 'not-replayable' };
   }
 
   async ofPullRequest(input: {

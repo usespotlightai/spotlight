@@ -9,9 +9,9 @@ export const checkPatternReasonOf = (reading: CheckPatternReading): string => {
     case 'running':
       return 'Checking whether the change shows the pattern less on its tasks.';
     case 'unmeasured':
-      return 'No run of the pattern’s tasks could be scored on its signal.';
+      return 'No run of the pattern’s tasks could be scored, so the fix is unproven.';
     case 'not-reproduced':
-      return 'The live config didn’t show the pattern in replay, so its live rate proves the fix.';
+      return 'The live config didn’t show the pattern in replay, so only its live rate can prove the fix.';
     case 'dropped':
       return `The change showed the pattern in ${ofRuns(reading.change)} runs of its tasks, against ${ofRuns(reading.live)} for the live config.`;
     case 'not-dropped':

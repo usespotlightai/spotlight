@@ -52,7 +52,7 @@ export class StartWantedBaseline {
           baseline: true,
           ceiling: event.ceiling,
           repeats: event.baselineRepeats,
-          firstTasks: event.firstTasks ?? [],
+          firstTasks: event.firstTasks,
           ...(event.unpricedRate ? { unpricedRate: event.unpricedRate } : {}),
           at: this.clock.now(),
           by: ChangeActor.spotlight(set.workspaceId),

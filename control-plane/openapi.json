@@ -50044,6 +50044,8 @@
               "baseline-unfinished",
               "no-baseline",
               "too-few-scored",
+              "pattern-not-reproduced",
+              "pattern-unmeasured",
               null
             ],
             "nullable": true

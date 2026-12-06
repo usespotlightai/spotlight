@@ -107,7 +107,7 @@ export class TestStationChange {
     }
 
     const patternId = inputs.pattern ?? null;
-    const pattern =
+    const found =
       patternId === null
         ? null
         : await this.aims.ofPattern({
@@ -116,14 +116,26 @@ export class TestStationChange {
             patternId,
           });
 
-    if (patternId !== null && (pattern === null || mode !== 'test')) {
+    if (found?.kind === 'unknown') {
       return StationChangeTestAnswer.refused(
-        'pattern-not-replayable',
-        pattern === null
-          ? 'A replay can’t show this pattern, so only its live rate can prove a fix.'
-          : 'A fix for a pattern is tested in test mode only.',
+        'unknown-pattern',
+        `The team has no pattern ${patternId ?? ''}.`,
       );
     }
+    if (found?.kind === 'not-replayable') {
+      return StationChangeTestAnswer.refused(
+        'pattern-not-replayable',
+        'A replay can’t show this pattern, so only its live rate can prove a fix.',
+      );
+    }
+    if (found && mode !== 'test') {
+      return StationChangeTestAnswer.refused(
+        'pattern-not-replayable',
+        'A fix for a pattern is tested in test mode only.',
+      );
+    }
+
+    const pattern = found?.kind === 'found' ? found.pattern : null;
 
     return StationChangeTestAnswer.of(
       await this.tests.request({
