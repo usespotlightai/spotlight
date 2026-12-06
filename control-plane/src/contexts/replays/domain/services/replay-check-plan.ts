@@ -1,6 +1,8 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
+import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -38,6 +40,29 @@ export const replayCheckPlanOf = (
     baselineRepeats: own ? check.baselineRepeats : null,
     ceiling: check.threshold.ceiling,
   };
+};
+
+/**
+ * What a check about to start would replay: the runs of its set that no
+ * reused search replay covers, and the repeats of its own baseline, which it
+ * needs only when it reuses none.
+ */
+export const checkReplaysOf = (input: {
+  readonly setRuns: readonly RunId[];
+  readonly reused: ReusedReplays | null;
+  readonly repeats: number;
+}): { readonly tasks: number; readonly baselineRepeats: number | null } => {
+  const { reused } = input;
+
+  return reused
+    ? {
+        tasks: input.setRuns.filter((run) => !reused.covers(run)).length,
+        baselineRepeats: null,
+      }
+    : {
+        tasks: input.setRuns.length,
+        baselineRepeats: baselineRepeatsFor(input.repeats),
+      };
 };
 
 // A replayed run may cost more than the live config's run it is priced by.

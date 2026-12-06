@@ -163,6 +163,7 @@ import { DetectUsagePatterns } from '@maintenance/application/services/detect-us
 import { DigestRuns } from '@maintenance/application/services/digest-runs.service';
 import { EraseMaintenance } from '@maintenance/application/services/erase-maintenance.service';
 import { FixProofs } from '@maintenance/application/services/fix-proofs.service';
+import { FixReplayAims } from '@maintenance/application/services/fix-replay-aims.service';
 import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { GroupCorrections } from '@maintenance/application/services/group-corrections.service';
 import { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
@@ -469,7 +470,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       corrections: CorrectionRepository,
       work: WorkPort,
       clock: ClockPort,
-    ) => new PatternAims(patterns, corrections, work, clock),
+    ) => new PatternAims(new FixReplayAims(patterns, corrections, work, clock)),
   },
   {
     provide: CORRECTED_RUNS,

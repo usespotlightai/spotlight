@@ -54,7 +54,7 @@ import {
   patternCeilingNeeded,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
-import { provenAimOf } from '@replays/domain/services/pattern-gate';
+import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonth,
   poolOf,
@@ -284,16 +284,13 @@ export class StationChangeTests {
     }
 
     const pattern = request.pattern ?? null;
-    // A person's own fix waits for no new failing tasks: the pattern's evidence tasks it holds out gate it.
     const byPerson = 'proposal' in opening && pattern !== null;
     const proven =
       pattern &&
-      (byPerson
-        ? pattern.atQuietStation()
-        : provenAimOf(pattern, {
-            needed: policy.gateTasks,
-            waitDays: policy.gateWaitDays,
-          }));
+      requestedAimOf(pattern, byPerson ? 'person' : 'spotlight', {
+        needed: policy.gateTasks,
+        waitDays: policy.gateWaitDays,
+      });
     let aim =
       proven?.quiet === true && !byPerson
         ? await this.quietAimOf(proven, {

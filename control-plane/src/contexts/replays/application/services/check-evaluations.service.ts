@@ -11,6 +11,8 @@ import { baselineFor } from '@replays/domain/services/baseline';
 import {
   type CheckPatternReading,
   checkPatternReadingOf,
+  checkPatternRunsOf,
+  replayEnded,
 } from '@replays/domain/services/check-pattern-reading';
 import {
   checkedOutcomeOf,
@@ -24,8 +26,6 @@ import {
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-
-const IN_PROGRESS: readonly string[] = ['queued', 'running'];
 
 export interface EvaluatedCheck {
   readonly evaluation: CheckEvaluation;
@@ -94,14 +94,11 @@ export class CheckEvaluations {
       return null;
     }
 
-    const ended = (outcome: ReplayOutcome | null) =>
-      outcome !== null && !IN_PROGRESS.includes(outcome.current);
-
     return checkPatternReadingOf({
       aim,
       change: await this.signalled(check, aim, change),
       live: await this.signalled(check, aim, live),
-      ended: ended(change) && ended(live),
+      ended: replayEnded(change) && replayEnded(live),
     });
   }
 
@@ -110,18 +107,9 @@ export class CheckEvaluations {
     aim: PatternAim,
     outcome: ReplayOutcome | null,
   ): Promise<readonly SignalledRun[]> {
-    // A run that took no step, as when its harness refused to start, tells nothing of the pattern.
-    const ran = (outcome?.entries ?? []).flatMap((each) =>
-      each.hasEnded &&
-      each.run !== null &&
-      aim.isPatternTask(each.taskId) &&
-      (each.measures?.steps ?? 0) > 0
-        ? [{ run: each.run, taskId: each.taskId }]
-        : [],
-    );
+    const ran = checkPatternRunsOf(aim, outcome);
 
-    // A claim is marked only by a search's judge, so a check cannot read it.
-    if (ran.length === 0 || aim.claim !== null) {
+    if (ran.length === 0) {
       return [];
     }
 

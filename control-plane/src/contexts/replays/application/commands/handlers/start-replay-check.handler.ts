@@ -45,7 +45,10 @@ import {
   type ScoringField,
   scoredLive,
 } from '@replays/domain/services/live-scoring';
-import { checkShortfallOf } from '@replays/domain/services/replay-check-plan';
+import {
+  checkReplaysOf,
+  checkShortfallOf,
+} from '@replays/domain/services/replay-check-plan';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -57,7 +60,6 @@ import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
-import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
@@ -548,20 +550,22 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     reused: ReusedReplays | null,
   ): Promise<CheckCeilingTooLow | null> {
     const { ceiling } = threshold;
-    const tasks = reused
-      ? set.runs.filter((run) => !reused.covers(run)).length
-      : set.runs.length;
+    const replays = checkReplaysOf({
+      setRuns: set.runs,
+      reused,
+      repeats: planned.repeats,
+    });
 
-    if (tasks === 0) {
+    if (replays.tasks === 0) {
       return null;
     }
 
     const needed = checkShortfallOf({
       ceiling,
       perRun: perRunOf(await this.calibrations.priceOf(set, ceiling.currency)),
-      tasks,
+      tasks: replays.tasks,
       repeats: planned.repeats,
-      baselineRepeats: reused ? null : baselineRepeatsFor(planned.repeats),
+      baselineRepeats: replays.baselineRepeats,
     });
 
     return needed && { outcome: 'ceiling-too-low', ceiling, needed };

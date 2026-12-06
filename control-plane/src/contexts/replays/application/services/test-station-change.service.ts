@@ -7,6 +7,7 @@ import type { StationChangeTests } from '@replays/application/services/station-c
 import {
   admitsStation,
   stationChangeTestModeOf,
+  testsPatternIn,
 } from '@replays/domain/services/station-change-test';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -128,7 +129,7 @@ export class TestStationChange {
         'A replay can’t show this pattern, so only its live rate can prove a fix.',
       );
     }
-    if (found && mode !== 'test') {
+    if (found && !testsPatternIn(mode)) {
       return StationChangeTestAnswer.refused(
         'pattern-not-replayable',
         'A fix for a pattern is tested in test mode only.',

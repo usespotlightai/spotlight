@@ -7,6 +7,7 @@ import {
   heldOutGateOf,
   patternGateOf,
   provenAimOf,
+  requestedAimOf,
   signalDropOf,
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
@@ -492,6 +493,17 @@ describe('how a pattern search proves its fix', () => {
   it('waits for new tasks when the pattern came often enough to show on enough of them within the wait', () => {
     expect(provenAimOf(at(6, 14), gate).proof).toBe('replay');
     expect(provenAimOf(AIM, gate).proof).toBe('replay');
+  });
+
+  it('waits for no new tasks for a person’s own fix, which its held-out evidence tasks gate at a quiet station (R7-5)', () => {
+    const often = at(6, 14);
+
+    expect(requestedAimOf(often, 'spotlight', gate)).toEqual(
+      provenAimOf(often, gate),
+    );
+    expect(requestedAimOf(often, 'spotlight', gate).quiet).toBe(false);
+    expect(requestedAimOf(often, 'person', gate).quiet).toBe(true);
+    expect(requestedAimOf(often, 'person', gate).proof).toBe('replay');
   });
 
   it('waits for no new tasks when it came too rarely to show on enough of them in time, but replays its tasks so the seed can class it first (DOP-59)', () => {
