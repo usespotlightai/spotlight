@@ -81,6 +81,7 @@ export type SearchWarning =
     }
   | {
       readonly kind: 'replay-uncalibrated';
+      /** Distinct tasks the reading scored twice, read against minTasks; off-live's pairedTasks counts A/A pairs (DOP-78). */
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
