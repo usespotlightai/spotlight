@@ -195,6 +195,8 @@ interface PatternBaseDto {
   readonly stationIds: readonly string[];
   readonly link: PatternLinkDto | null;
   readonly linked: readonly LinkedPatternDto[];
+  // Where its link goes, a task or one station search, and why; null while it is not linked.
+  readonly linkRoute: string | null;
   readonly merges: readonly PatternMergeDto[];
 }
 

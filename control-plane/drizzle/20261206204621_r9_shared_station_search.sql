@@ -1,0 +1,1 @@
+ALTER TABLE "pattern" ADD COLUMN "searched_with" text;

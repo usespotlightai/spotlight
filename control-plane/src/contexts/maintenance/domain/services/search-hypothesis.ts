@@ -65,7 +65,48 @@ const appliedFromOf = (source: ConfigSource | null): string =>
     ? `The station config is applied from Terraform: \`${source.path}\` in the \`${source.repository}\` repository. A config change reaches the runs only when a person applies it there.`
     : 'The station config is applied from the Terraform of the team, and the line does not say where it is. A config change reaches the runs only when a person applies it there.';
 
-export const searchHypothesisOf = (
+// The longest hypothesis a station search takes.
+const MAX_HYPOTHESIS = 4_000;
+
+const linkedHeadOf = (each: Pattern): string =>
+  `- ${each.summary} (linked: ${each.link?.reason ?? 'the same cause'})`;
+
+const linkedFactsOf = (each: Pattern): string[] =>
+  each.evidence.source === 'usage'
+    ? each.evidence.finding.shownFacts.map(
+        (fact) => `  - ${fact.label}: ${fact.value}`,
+      )
+    : [];
+
+const LINKED_HEAD = [
+  '',
+  'The same cause, also seen as these patterns linked to it. One config change should remove them all; Spotlight checks each one on its own afterwards:',
+];
+
+// The patterns linked to the one searched for, with what their runs show while it fits, else their summaries alone.
+const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
+  if (linked.length === 0) {
+    return hypothesis;
+  }
+
+  const full = [
+    hypothesis,
+    ...LINKED_HEAD,
+    ...linked.flatMap((each) => [linkedHeadOf(each), ...linkedFactsOf(each)]),
+  ].join('\n');
+
+  if (full.length <= MAX_HYPOTHESIS) {
+    return full;
+  }
+
+  const short = [hypothesis, ...LINKED_HEAD, ...linked.map(linkedHeadOf)].join(
+    '\n',
+  );
+
+  return short.length <= MAX_HYPOTHESIS ? short : hypothesis;
+};
+
+const ownHypothesisOf = (
   pattern: Pattern,
   source: ConfigSource | null,
 ): string => {
@@ -97,3 +138,10 @@ export const searchHypothesisOf = (
     appliedFromOf(source),
   ].join('\n');
 };
+
+// What a station search for the pattern is asked to find, with the patterns linked to it that go to the same search.
+export const searchHypothesisOf = (
+  pattern: Pattern,
+  source: ConfigSource | null,
+  linked: readonly Pattern[] = [],
+): string => withLinked(ownHypothesisOf(pattern, source), linked);

@@ -467,6 +467,8 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
           }
         : null,
     separatedFrom: row.separatedFrom.map((each) => PatternId.of(each)),
+    searchedWith:
+      row.searchedWith === null ? null : PatternId.of(row.searchedWith),
     merges: row.merges.map((each) => ({
       summary: each.summary,
       reason: each.reason,

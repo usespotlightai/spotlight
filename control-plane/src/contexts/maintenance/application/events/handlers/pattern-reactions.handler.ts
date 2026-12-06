@@ -19,6 +19,7 @@ import {
   FIX_PROOF_CHECK,
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
+import { searchesLeftAt } from '@maintenance/domain/services/pattern-links';
 import { UpstreamError } from '@shared-kernel/application/errors/upstream.error';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -108,19 +109,14 @@ export class PatternReactions {
     });
   }
 
-  // A pattern no longer waits for the search at the station: the search stops once no station pattern of the workspace waits for it.
+  // A pattern no longer waits for the search at the station: the search stops once no pattern of the workspace waits for it, linked ones that went to it included.
   async onSearchLeft(event: PatternSearchEnded): Promise<void> {
     const patterns = await this.patterns.ofWorkspace(event.workspaceId);
 
     await this.routes.withdraw({
       workspaceId: event.workspaceId,
       stationId: event.stationId,
-      patternIds: patterns
-        .filter(
-          (each) =>
-            each.type === 'station' && !each.waitsForSearchAt(event.stationId),
-        )
-        .map((each) => each.id),
+      patternIds: searchesLeftAt(patterns, event.stationId),
     });
   }
 

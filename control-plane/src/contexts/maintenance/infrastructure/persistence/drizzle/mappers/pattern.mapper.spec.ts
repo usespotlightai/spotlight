@@ -88,6 +88,7 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   linkReason: null,
   linkedAt: null,
   separatedFrom: [],
+  searchedWith: null,
   merges: [],
   version: 0,
   ...over,

@@ -3,8 +3,10 @@ import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-patt
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import { toolCallOf } from '@maintenance/domain/services/usage-pattern-type';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
+import type { PatternFilingKind } from '@maintenance/domain/value-objects/pattern-route';
 import { USAGE_DETECTOR_RULES } from '@maintenance/domain/value-objects/usage-detector';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // Two patterns found on this many of the same tasks, and on most of each one's tasks, have the same cause.
@@ -113,28 +115,61 @@ export const overlapOf = (a: Pattern, b: Pattern): string | null => {
     : null;
 };
 
-// A pattern that may join a link: one that still waits to be filed, or one filed to a task that another may join. Only patterns whose cause is in the code go to a task.
+// Whether it goes to a task or a station search: those are the routes a link files to. A pattern whose cause is in the code goes to a task, one whose cause is in the station config to a search.
+const linkable = (pattern: Pattern): boolean =>
+  pattern.filesTo === 'task' || pattern.filesTo === 'search';
+
+// It asked for a station search that has not changed the config yet, which the others of its link may join.
+export const leadsSearch = (pattern: Pattern): boolean =>
+  pattern.type === 'station' &&
+  pattern.awaitsConfigChange &&
+  pattern.searchedWith === null;
+
+// A pattern that may join a link: one that still waits to be filed, or one filed to a task or a station search that another may join.
 const joinable = (pattern: Pattern): boolean =>
-  pattern.filesTo === 'task' &&
+  linkable(pattern) &&
   (pattern.state === 'watching' ||
     pattern.state === 'surfaced' ||
-    (pattern.state === 'filed' && pattern.fixedIn !== null));
+    (pattern.state === 'filed' && pattern.fixedIn !== null) ||
+    leadsSearch(pattern));
 
 // A link of a pattern that waits is worked out again from its evidence; a filed pattern keeps the link it was filed with.
 const open = (pattern: Pattern): boolean =>
   pattern.state === 'watching' || pattern.state === 'surfaced';
 
-const STATE_ORDER: Readonly<Record<string, number>> = {
-  filed: 0,
-  surfaced: 1,
-  watching: 2,
+// Whether the pattern can go where the lead's link goes. A link with a pattern about the station config goes to one station search, of that station; a task already filed takes only patterns whose cause is in the code.
+const takes = (lead: Pattern, pattern: Pattern): boolean => {
+  if (lead.state === 'filed') {
+    return pattern.filesTo === 'task';
+  }
+
+  if (pattern.filesTo === 'search' && lead.filesTo !== 'search') {
+    return false;
+  }
+
+  return (
+    (lead.filesTo === 'task' && pattern.filesTo === 'task') ||
+    lead.searchedStation.equals(pattern.searchedStation)
+  );
 };
 
-// The pattern a link is filed under: one already filed, else one that waits for the team, the highest ranked, then the first seen.
+// Filed patterns lead first, then those that wait for the team, then those still watching; among each, one about the station config first, so that a link with one of them goes to its search.
+const leadRankOf = (pattern: Pattern): number => {
+  if (!open(pattern)) {
+    return 0;
+  }
+
+  return (
+    (pattern.state === 'surfaced' ? 1 : 3) +
+    (pattern.filesTo === 'search' ? 0 : 1)
+  );
+};
+
+// The pattern a link is filed under: one already filed, else one that waits for the team, else one still watching, one about the station config first, then the highest ranked, then the first seen.
 const leadOrder =
   (now: Date) =>
   (a: Pattern, b: Pattern): number =>
-    (STATE_ORDER[a.state] ?? 3) - (STATE_ORDER[b.state] ?? 3) ||
+    leadRankOf(a) - leadRankOf(b) ||
     b.rank(now) - a.rank(now) ||
     (a.surfacedAt?.getTime() ?? Infinity) -
       (b.surfacedAt?.getTime() ?? Infinity) ||
@@ -162,9 +197,11 @@ export const patternLinksOf = (
     const joined = groups
       .map((group) => ({
         group,
-        reason: group.members.some((each) => each.separatedBy(pattern))
-          ? null
-          : overlapOf(group.lead, pattern),
+        reason:
+          group.members.some((each) => each.separatedBy(pattern)) ||
+          !takes(group.lead, pattern)
+            ? null
+            : overlapOf(group.lead, pattern),
       }))
       .find((each) => each.reason !== null);
 
@@ -218,17 +255,97 @@ export const linkGroupOf = (
 export const leadTaskOf = (lead: Pattern): TaskId | null =>
   lead.state === 'filed' ? lead.fixedIn : null;
 
-// A pattern linked under a lead filed to a task joins that task once it waits for the team.
-export const joinedLeadTask = (
+// A pattern linked under a lead filed to a task joins that task once it waits for the team; one linked under a lead whose station search runs joins that search.
+export const joinedLeadFiling = (
   pattern: Pattern,
   lead: Pattern,
   now: Date,
 ): Pattern => {
+  if (pattern.state !== 'surfaced' || pattern.filingBlock(now) !== null) {
+    return pattern;
+  }
+
   const taskId = leadTaskOf(lead);
 
-  return taskId !== null && pattern.state === 'surfaced'
-    ? pattern.filed({ kind: 'task', taskId }, now)
+  if (taskId !== null) {
+    return pattern.filed({ kind: 'task', taskId }, now);
+  }
+
+  return leadsSearch(lead) ? pattern.searchJoined(lead, now) : pattern;
+};
+
+// Where filing the pattern sends it: where its link goes, which is where its lead goes while the lead takes it. A pattern the lead cannot take, as one retyped since the line was last linked, or one whose lead moved on, goes on its own.
+export const filingKindOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): PatternFilingKind => {
+  const lead = leadOf(pattern, patterns);
+
+  return lead !== pattern &&
+    linkable(pattern) &&
+    joinable(lead) &&
+    takes(lead, pattern)
+    ? lead.filesTo
+    : pattern.filesTo;
+};
+
+// The pattern a station search for this one is asked for: its lead, when its link goes to that search, else itself.
+export const searchAskerOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): Pattern => {
+  const lead = leadOf(pattern, patterns);
+
+  return lead !== pattern &&
+    lead.filesTo === 'search' &&
+    filingKindOf(pattern, patterns) === 'search'
+    ? lead
     : pattern;
+};
+
+const SEARCH_FOR_ALL =
+  'One station search, since one cause is in the station config';
+const SEARCH_OF_STATION = 'One station search, as all are about its config';
+const ONE_TASK = 'One task, since each cause is in the code';
+
+// Where a link of patterns goes and why, in one short line; null for a pattern not linked to another.
+export const linkRouteOf = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): string | null => {
+  const group = linkGroupOf(pattern, patterns);
+  const lead = leadOf(pattern, patterns);
+
+  if (group.length < 2) {
+    return null;
+  }
+
+  if (lead.filesTo !== 'search') {
+    return ONE_TASK;
+  }
+
+  return group.some((each) => each.filesTo !== 'search')
+    ? SEARCH_FOR_ALL
+    : SEARCH_OF_STATION;
+};
+
+// The station searches the patterns of a workspace no longer wait for at the station: those asked for by a pattern about the station config that left its search, unless another pattern of its link still follows it.
+export const searchesLeftAt = (
+  patterns: readonly Pattern[],
+  stationId: StationId,
+): PatternId[] => {
+  const followed = patterns
+    .filter((each) => each.waitsForSearchAt(stationId))
+    .map((each) => each.searchAsk);
+
+  return patterns
+    .filter(
+      (each) =>
+        each.type === 'station' &&
+        !each.waitsForSearchAt(stationId) &&
+        !followed.some((ask) => ask.equals(each.id)),
+    )
+    .map((each) => each.id);
 };
 
 // The patterns linked to the lead that go into its task with it: those that wait and could be filed now.

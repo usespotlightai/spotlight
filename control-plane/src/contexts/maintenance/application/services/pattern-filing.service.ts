@@ -43,9 +43,13 @@ import {
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
 import {
+  filingKindOf,
   followersFiledWith,
+  joinedLeadFiling,
   leadOf,
+  leadsSearch,
   leadTaskOf,
+  searchAskerOf,
 } from '@maintenance/domain/services/pattern-links';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchAgainOf } from '@maintenance/domain/services/search-again';
@@ -65,6 +69,8 @@ import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 
 interface SearchClaim {
   readonly pattern: Pattern;
+  // The patterns linked to it that go to its search with it.
+  readonly linked: readonly Pattern[];
   // Null when Spotlight asks by itself.
   readonly by: UserId | null;
   readonly at: Date;
@@ -116,10 +122,11 @@ export class PatternFiling {
       throw new UnknownPatternError(patternId.value);
     }
 
-    ensureFilesTask(found.filesTo);
-
     // A linked pattern is filed with the others, under its lead.
     const onLine = await this.patterns.ofLine(found.lineId);
+
+    ensureFilesTask(filingKindOf(found, onLine));
+
     const pattern = leadOf(found, onLine);
     const addressed = await addressedOf(this.work, pattern);
     const { title, description } = await this.briefOf(
@@ -150,10 +157,12 @@ export class PatternFiling {
 
         pattern.ensureFileable(now);
 
-        ensureTaskChangeFits(pattern.filesTo, edits(edit));
+        const filesTo = filingKindOf(pattern, onLine);
+
+        ensureTaskChangeFits(filesTo, edits(edit));
         ensureTaskTextGiven(edit);
 
-        switch (pattern.filesTo) {
+        switch (filesTo) {
           case 'task':
             return {
               kind: 'filed',
@@ -173,10 +182,7 @@ export class PatternFiling {
               );
             }
 
-            return {
-              kind: 'claimed',
-              claim: await this.claimedForSearch(pattern, line, by, now),
-            };
+            return this.searchFiling(pattern, line, onLine, by, now);
           case 'memory':
             return {
               kind: 'filed',
@@ -204,9 +210,58 @@ export class PatternFiling {
       },
     );
 
-    return filing.kind === 'filed'
-      ? filing.pattern
-      : this.searched(filing.claim);
+    if (filing.kind === 'filed') {
+      return filing.pattern;
+    }
+
+    const asked = await this.searched(filing.claim);
+
+    return asked.id.equals(patternId) ? asked : this.filedWithAsker(patternId);
+  }
+
+  // A pattern whose link goes to a station search goes to the one its lead asked for: it joins that search while it runs, or the lead asks for one for them all.
+  private async searchFiling(
+    pattern: Pattern,
+    line: MaintainedLine,
+    onLine: readonly Pattern[],
+    by: UserId,
+    now: Date,
+  ): Promise<Filing> {
+    const asker = searchAskerOf(pattern, onLine);
+
+    if (asker !== pattern && leadsSearch(asker)) {
+      const joined = joinedLeadFiling(pattern, asker, now);
+
+      if (joined === pattern) {
+        throw new PatternNotRoutableError(
+          'a linked pattern goes to the search of the pattern it is linked to only while it waits for the team',
+        );
+      }
+
+      await this.patterns.save(joined);
+      return { kind: 'filed', pattern: joined };
+    }
+
+    return {
+      kind: 'claimed',
+      claim: await this.claimedForSearch(asker, line, by, now, onLine),
+    };
+  }
+
+  private async filedWithAsker(patternId: PatternId): Promise<Pattern> {
+    const filed = await this.patterns.find(patternId);
+
+    if (!filed) {
+      throw new UnknownPatternError(patternId.value);
+    }
+
+    if (filed.searchedWith === null) {
+      throw new PatternNotRoutableError(
+        'a linked pattern goes to the search of the pattern it is linked to, and that search left this one out',
+      );
+    }
+
+    return filed;
   }
 
   // A line whose settings changed (a raised request limit or ceiling, say) asks again at once for the searches its stations refused, then fills its slots.
@@ -299,7 +354,13 @@ export class PatternFiling {
             return waiting.filesTo === 'search'
               ? {
                   kind: 'claimed',
-                  claim: await this.claimedForSearch(waiting, line, null, now),
+                  claim: await this.claimedForSearch(
+                    waiting,
+                    line,
+                    null,
+                    now,
+                    onLine,
+                  ),
                 }
               : {
                   kind: 'filed',
@@ -349,7 +410,7 @@ export class PatternFiling {
         id: each.id,
         state: (
           await this.routes.progress({
-            patternId: each.id,
+            patternId: each.searchAsk,
             workspaceId: each.workspaceId,
             stationId: each.searchedStation,
           })
@@ -406,7 +467,7 @@ export class PatternFiling {
     const lead = leadOf(pattern, onLine);
     const leadTask = leadTaskOf(lead);
 
-    if (lead === pattern) {
+    if (lead === pattern || lead.filesTo !== 'task') {
       return this.filedToTask(pattern, line, onLine, by, edit);
     }
 
@@ -593,12 +654,20 @@ export class PatternFiling {
     line: MaintainedLine,
     by: UserId | null,
     now: Date,
+    onLine: readonly Pattern[],
   ): Promise<SearchClaim> {
     const again = by === null ? searchAgainOf(pattern, now) : null;
     const claimed = pattern.claimedForSearch(now);
 
     await this.patterns.save(claimed);
-    return { pattern: claimed, by, at: now, source: line.source, again };
+    return {
+      pattern: claimed,
+      linked: followersFiledWith(pattern, onLine, now),
+      by,
+      at: now,
+      source: line.source,
+      again,
+    };
   }
 
   private async searched(claim: SearchClaim): Promise<Pattern> {
@@ -647,7 +716,7 @@ export class PatternFiling {
         lineId: pattern.lineId,
         stationId: pattern.searchedStation,
         requester: by,
-        hypothesis: searchHypothesisOf(pattern, source),
+        hypothesis: searchHypothesisOf(pattern, source, claim.linked),
         evidence: searchEvidenceOf(
           pattern,
           this.clock.now(),
@@ -677,16 +746,23 @@ export class PatternFiling {
       .map((each) => ({ runId: each.runId, taskId: each.taskId }));
   }
 
+  // The patterns linked to it that its search was asked for go to that search with it, those that still wait.
   private filedToSearch(claim: SearchClaim): Promise<Pattern> {
     return this.transaction.inTransaction(async () => {
-      const { pattern: current } = await this.lockedOrUnknown(claim.pattern.id);
-      const filed = current.filedToSearch(
-        claim.at,
-        this.clock.now(),
-        claim.again,
+      const { pattern: current, onLine } = await this.lockedOrUnknown(
+        claim.pattern.id,
       );
+      const now = this.clock.now();
+      const filed = current.filedToSearch(claim.at, now, claim.again);
 
       await this.patterns.save(filed);
+
+      for (const each of followersFiledWith(current, onLine, now)) {
+        if (claim.linked.some((asked) => asked.id.equals(each.id))) {
+          await this.patterns.save(each.searchJoined(filed, now));
+        }
+      }
+
       return filed;
     });
   }

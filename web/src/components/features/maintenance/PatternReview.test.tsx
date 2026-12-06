@@ -123,6 +123,7 @@ const pattern = (
   stationIds: ['station_build'],
   link: null,
   linked: [],
+  linkRoute: null,
   merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -168,6 +169,7 @@ const usage = (
   stationIds: ['station_build'],
   link: null,
   linked: [],
+  linkRoute: null,
   merges: [],
   settling: null,
   finding: {
@@ -281,6 +283,35 @@ describe('PatternReview', () => {
       teamId: 'team_1',
       patternId: 'pattern_loop',
     });
+  });
+
+  it('says where a link goes and why: one station search, when a cause is in the station config (R9)', () => {
+    const route =
+      'One station search, since one cause is in the station config';
+    showing(
+      usage({
+        filesTo: 'search',
+        linkRoute: route,
+        linked: [
+          {
+            id: 'pattern_loop',
+            summary: 'Glossary runs repeat bash up to 4 times in a row',
+            state: 'surfaced',
+            reason: null,
+            lead: true,
+          },
+        ],
+      }),
+    );
+
+    const links = screen.getByText('Filed together with').closest('section');
+    if (!links) {
+      throw new Error('No section of linked patterns');
+    }
+    expect(within(links).getByText(route)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Search the station' }),
+    ).toBeInTheDocument();
   });
 
   it('shows the patterns merged into it and why', () => {

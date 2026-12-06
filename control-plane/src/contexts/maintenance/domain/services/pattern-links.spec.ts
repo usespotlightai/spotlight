@@ -2,17 +2,22 @@ import { aSurfacedPattern } from '@maintenance/domain/aggregates/pattern.fake-sp
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { InvalidPatternError } from '@maintenance/domain/exceptions/invalid-pattern.error';
 import {
+  filingKindOf,
   followersFiledWith,
   followersOf,
-  joinedLeadTask,
+  joinedLeadFiling,
   leadFirst,
   leadOf,
   leadTaskOf,
   linkGroupOf,
+  linkRouteOf,
   overlapOf,
   patternLinksOf,
+  searchAskerOf,
+  searchesLeftAt,
   unlinkingOf,
 } from '@maintenance/domain/services/pattern-links';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -198,10 +203,10 @@ describe('filing and unlinking a link', () => {
     const filedLead = lead.filed({ kind: 'task', taskId: FIX }, NOW);
 
     expect(leadTaskOf(lead)).toBeNull();
-    expect(joinedLeadTask(follower, lead, LATER)).toBe(follower);
+    expect(joinedLeadFiling(follower, lead, LATER)).toBe(follower);
     expect(leadTaskOf(filedLead)?.equals(FIX)).toBe(true);
 
-    const joined = joinedLeadTask(follower, filedLead, LATER);
+    const joined = joinedLeadFiling(follower, filedLead, LATER);
 
     expect(joined.state).toBe('filed');
     expect(joined.fixedIn?.equals(FIX)).toBe(true);
@@ -262,5 +267,177 @@ describe('filing and unlinking a link', () => {
     const alone = failing();
 
     expect(() => unlinkingOf(alone, [alone])).toThrow(InvalidPatternError);
+  });
+});
+
+describe('linking patterns that go to a station search (R9)', () => {
+  const PROMPT = 'Run the docs lint again until it passes.';
+
+  // The R7-7 case once the prompt causes the loop: the loop goes to a station search, the failing call to a task.
+  const promptLoop = (id = 'pattern_loop', tasks = GLOSSARY_TASKS) =>
+    aToolCallPattern({
+      id,
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks,
+      at: LATER,
+      promptAsks: PROMPT,
+    });
+
+  it('links a pattern about the station config with one from the code across routes, led by the station one', () => {
+    const loop = promptLoop();
+    const call = failing();
+
+    expect(loop.filesTo).toBe('search');
+    expect(call.filesTo).toBe('task');
+    expect(linksOf([call, loop])).toEqual([
+      {
+        id: 'pattern_failing',
+        to: 'pattern_loop',
+        reason: 'Same failing command, bash, on the same tasks',
+      },
+      { id: 'pattern_loop', to: null, reason: null },
+    ]);
+  });
+
+  it('sends the whole link to one station search, and says why in one line', () => {
+    const loop = promptLoop();
+    const call = failing().linkedTo(loop, 'Same command', LATER);
+    const line = [loop, call];
+
+    expect(filingKindOf(call, line)).toBe('search');
+    expect(searchAskerOf(call, line)).toBe(loop);
+    expect(linkRouteOf(call, line)).toBe(
+      'One station search, since one cause is in the station config',
+    );
+    expect(linkRouteOf(loop, line)).toBe(
+      'One station search, since one cause is in the station config',
+    );
+  });
+
+  it('files a link of patterns from the code to one task, and says so', () => {
+    const lead = failing();
+    const follower = looping().linkedTo(lead, 'Same command', LATER);
+    const line = [lead, follower];
+
+    expect(filingKindOf(follower, line)).toBe('task');
+    expect(linkRouteOf(follower, line)).toBe(
+      'One task, since each cause is in the code',
+    );
+    expect(linkRouteOf(failing('pattern_alone'), [])).toBeNull();
+  });
+
+  it('links two station patterns of one station into one search, and not those of two stations', () => {
+    const loop = promptLoop();
+    const other = aToolCallPattern({
+      id: 'pattern_other_loop',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: GLOSSARY_TASKS,
+      at: LATER,
+      promptAsks: PROMPT,
+    });
+    const elsewhere = aToolCallPattern({
+      id: 'pattern_elsewhere',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks: GLOSSARY_TASKS,
+      at: LATER,
+      station: 'station_terms',
+      promptAsks: PROMPT,
+    });
+    const line = [loop, other, elsewhere];
+    const linked = linksOf(line);
+
+    expect(linked.find((each) => each.id === 'pattern_elsewhere')?.to).toBe(
+      null,
+    );
+    // One of the two at the Glossary station leads, the other follows it into its search.
+    expect(
+      linked
+        .filter((each) => each.to !== null)
+        .map((each) =>
+          [each.id, each.to].sort((a, b) => String(a).localeCompare(String(b))),
+        ),
+    ).toEqual([['pattern_loop', 'pattern_other_loop']]);
+    expect(
+      linkRouteOf(loop, [
+        loop,
+        other.linkedTo(
+          loop,
+          'Same failing command, bash, on the same tasks',
+          LATER,
+        ),
+      ]),
+    ).toBe('One station search, as all are about its config');
+  });
+
+  it('never puts a station pattern into a task already filed: it leads its own search', () => {
+    const filed = failing().filed(
+      { kind: 'task', taskId: TaskId.of('fix_lint') },
+      NOW,
+    );
+
+    expect(linksOf([filed, promptLoop()])).toEqual([
+      { id: 'pattern_loop', to: null, reason: null },
+    ]);
+  });
+
+  it('has a waiting pattern join the search its lead asked for, and follow that search', () => {
+    const asked = promptLoop().claimedForSearch(LATER);
+    const searching = asked.filedToSearch(LATER, LATER);
+    const call = failing().linkedTo(searching, 'Same command', LATER);
+
+    expect(linksOf([searching, failing()])).toEqual([
+      {
+        id: 'pattern_failing',
+        to: 'pattern_loop',
+        reason: 'Same failing command, bash, on the same tasks',
+      },
+    ]);
+
+    const joined = joinedLeadFiling(call, searching, LATER);
+
+    expect(joined.state).toBe('fixing');
+    expect(joined.route).toEqual({ kind: 'search' });
+    expect(joined.searchAsk.equals(searching.id)).toBe(true);
+    expect(joined.awaitsConfigChange).toBe(true);
+  });
+
+  it('withdraws a search only once no pattern that went to it waits for it', () => {
+    const station = StationId.of('station_glossary');
+    const searching = promptLoop()
+      .claimedForSearch(LATER)
+      .filedToSearch(LATER, LATER);
+    const joined = failing().searchJoined(searching, LATER);
+    const ended = searching.searchEnded('Stopped by a person.', LATER, 'team');
+
+    expect(searchesLeftAt([ended, joined], station)).toEqual([]);
+    expect(
+      searchesLeftAt(
+        [ended, joined.searchEnded('Stopped by a person.', LATER, 'team')],
+        station,
+      ).map((each) => each.value),
+    ).toEqual(['pattern_loop']);
+  });
+
+  it('keeps the search a pattern went to when a person unlinks it, and never links it again', () => {
+    const searching = promptLoop()
+      .claimedForSearch(LATER)
+      .filedToSearch(LATER, LATER);
+    const joined = failing()
+      .linkedTo(searching, 'Same command', LATER)
+      .searchJoined(searching, LATER);
+    const { separated } = unlinkingOf(joined, [searching, joined]);
+
+    expect(separated.link).toBeNull();
+    expect(separated.searchAsk.equals(searching.id)).toBe(true);
+    expect(separated.awaitsConfigChange).toBe(true);
+
+    const waitingAgain = failing('pattern_failing').separated([searching]);
+
+    expect(linksOf([searching, waitingAgain])).toEqual([
+      { id: 'pattern_failing', to: null, reason: null },
+    ]);
   });
 });

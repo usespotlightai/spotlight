@@ -400,6 +400,8 @@ interface PatternFields {
   // The patterns a person unlinked this one from: Spotlight never links them again.
   readonly separatedFrom?: readonly PatternId[];
   readonly merges?: readonly PatternMerge[];
+  // The pattern of its link whose station search it went to, when it did not ask for that search itself. Kept after the search ended, so that it follows that search if it looks again.
+  readonly searchedWith?: PatternId | null;
 }
 
 interface PatternPlace {
@@ -708,13 +710,15 @@ export class Pattern extends EventRecorder {
       );
     }
 
-    if (
-      stage.kind === 'surfaced' &&
-      stage.searchEnd !== null &&
-      fields.type !== 'station'
-    ) {
+    const searches = fields.type === 'station' || !!fields.searchedWith;
+
+    if (fields.searchedWith?.equals(fields.id)) {
+      throw inconsistent('went to a station search with itself');
+    }
+
+    if (stage.kind === 'surfaced' && stage.searchEnd !== null && !searches) {
       throw inconsistent(
-        'keeps how its station search ended while it does not wait for the team, or is not about a station config',
+        'keeps how its station search ended while it does not wait for the team, or neither is about a station config nor went to a search of its link',
       );
     }
 
@@ -758,7 +762,7 @@ export class Pattern extends EventRecorder {
 
     if (
       searchFix !== null &&
-      (fields.type !== 'station' ||
+      (!searches ||
         (searchFix.verdict !== null &&
           searchFix.verdict.at.getTime() < searchFix.mergedAt.getTime()))
     ) {
@@ -1051,6 +1055,16 @@ export class Pattern extends EventRecorder {
 
   get merges(): readonly PatternMerge[] {
     return this.s.merges ?? [];
+  }
+
+  // The pattern of its link whose station search it went to, or null when it asked for its search itself.
+  get searchedWith(): PatternId | null {
+    return this.s.searchedWith ?? null;
+  }
+
+  // The pattern whose ask the station search it went to answers: its own, or that of the pattern of its link that asked for it.
+  get searchAsk(): PatternId {
+    return this.s.searchedWith ?? this.s.id;
   }
 
   // Whether a person unlinked the two, so that Spotlight never links them again.
@@ -1601,6 +1615,28 @@ export class Pattern extends EventRecorder {
     return filed;
   }
 
+  // It goes to the station search another pattern of its link asked for, and follows that search by its own rule. A pattern whose cause is in the code goes too, since the search changes the config of its station.
+  searchJoined(asker: Pattern, now: Date): Pattern {
+    if (
+      asker.id.equals(this.s.id) ||
+      !asker.lineId.equals(this.s.lineId) ||
+      asker.type !== 'station' ||
+      !asker.searchedStation.equals(this.searchedStation) ||
+      (this.filesTo !== 'task' && this.filesTo !== 'search')
+    ) {
+      throw new InvalidPatternError(
+        'goes to the station search of another pattern of its line only at its own station, when that one is about the station config and this one goes to a task or a search',
+      );
+    }
+
+    return this.settledFiled(
+      this.fileable(now),
+      { kind: 'search' },
+      now,
+      asker.id,
+    );
+  }
+
   filed(route: PatternRoute, now: Date): Pattern {
     const waiting = this.fileable(now);
     this.ensureRouteFits(route);
@@ -1636,6 +1672,7 @@ export class Pattern extends EventRecorder {
     waiting: SurfacedStage,
     route: PatternRoute,
     now: Date,
+    searchedWith: PatternId | null = null,
   ): Pattern {
     const history = { ...this.s.history, filed: this.s.history.filed + 1 };
     const { surfacedAt } = waiting;
@@ -1664,8 +1701,13 @@ export class Pattern extends EventRecorder {
                 configFix: null,
               },
       history,
-      searchFix: route.kind === 'search' ? null : this.s.searchFix,
+      // A pattern not about a station config keeps a search's change only while it follows that search.
+      searchFix:
+        route.kind === 'search' || this.s.type !== 'station'
+          ? null
+          : this.s.searchFix,
       canaryVerdict: route.kind === 'search' ? null : this.s.canaryVerdict,
+      searchedWith,
     });
     filed.record(new PatternSettled(this.s.id, this.s.teamId, 'filed'));
     return filed;

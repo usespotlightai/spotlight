@@ -5583,7 +5583,7 @@ export type PatternFromCorrectionsResponseDto = {
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
    */
   filesTo: PatternFilingKind;
   /**
@@ -5591,13 +5591,17 @@ export type PatternFromCorrectionsResponseDto = {
    */
   stationIds: Array<string>;
   /**
-   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule
+   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task or one station search; each settles by its own rule
    */
   link: PatternLinkResponseDto | null;
   /**
    * The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns
    */
   linked: Array<LinkedPatternResponseDto>;
+  /**
+   * Where its link goes, one task or one station search, and why in one short line; null while it is not linked
+   */
+  linkRoute: string | null;
   /**
    * Patterns of corrections folded into this one as the same mistake, and why, the latest last
    */
@@ -5821,7 +5825,7 @@ export type PatternFromUsageResponseDto = {
    */
   route: PatternRouteResponseDto | null;
   /**
-   * Where filing it sends the fix
+   * Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config
    */
   filesTo: PatternFilingKind;
   /**
@@ -5829,13 +5833,17 @@ export type PatternFromUsageResponseDto = {
    */
   stationIds: Array<string>;
   /**
-   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule
+   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task or one station search; each settles by its own rule
    */
   link: PatternLinkResponseDto | null;
   /**
    * The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns
    */
   linked: Array<LinkedPatternResponseDto>;
+  /**
+   * Where its link goes, one task or one station search, and why in one short line; null while it is not linked
+   */
+  linkRoute: string | null;
   /**
    * Patterns of corrections folded into this one as the same mistake, and why, the latest last
    */

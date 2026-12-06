@@ -17,6 +17,8 @@ export const aToolCallPattern = (input: {
   at: Date;
   station?: string;
   surfaces?: boolean;
+  // A sentence of the station prompt that asks for it, which makes it a pattern about the station config.
+  promptAsks?: string;
   place?: {
     readonly workspaceId: WorkspaceId;
     readonly teamId: TeamId;
@@ -58,6 +60,9 @@ export const aToolCallPattern = (input: {
       from: new Date(input.at.getTime() - 60 * 60_000),
       to: input.at,
       agentFingerprint: null,
+      ...(input.promptAsks !== undefined
+        ? { configCause: { kind: 'prompt' as const, quote: input.promptAsks } }
+        : {}),
       facts: [{ label: 'Command', value: input.command }],
       examples: input.tasks.slice(0, 3).map((task) => ({
         runId: RunId.of(`run_${station.value}_${task}`),

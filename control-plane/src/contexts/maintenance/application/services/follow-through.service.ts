@@ -365,7 +365,7 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     const progress = await this.routes.progress({
-      patternId: pattern.id,
+      patternId: pattern.searchAsk,
       workspaceId: pattern.workspaceId,
       stationId: pattern.searchedStation,
     });
@@ -391,7 +391,7 @@ export class FollowThrough implements PendingJobsPort {
   // A search that ended without a change and then reopened its gate (a) waits for new tasks or proposed a change: the pattern follows it again.
   private async searchLookedAgain(pattern: Pattern): Promise<Pattern> {
     const progress = await this.routes.progress({
-      patternId: pattern.id,
+      patternId: pattern.searchAsk,
       workspaceId: pattern.workspaceId,
       stationId: pattern.searchedStation,
     });
