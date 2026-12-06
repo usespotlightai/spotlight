@@ -1106,21 +1106,30 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
       ).every((each) => each.second !== null),
     ).toBe(true);
 
-    // The second judgings of the later replay come back, with the vague claim flipping on six runs again.
-    await db
-      .update(schema.replayEntry)
-      .set({
-        secondJudging: sql`jsonb_build_object('verdict', (${schema.replayEntry.judging})->'verdict', 'unjudged', null)`,
-      })
-      .where(eq(schema.replayEntry.replayId, later));
-    await db
-      .update(schema.replayEntry)
-      .set({
-        secondJudging: storedVerdictOf(judge, [true, false]),
-      })
-      .where(
-        sql`${schema.replayEntry.replayId} = ${later} and ${schema.replayEntry.position} < 6`,
-      );
+    // The second judgings of the later replay come back, with the vague claim flipping on six runs again. The version moves on, so a judging request still in flight cannot write over them.
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.replay.id })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, later))
+        .for('update');
+      await tx
+        .update(schema.replayEntry)
+        .set({
+          secondJudging: sql`jsonb_build_object('verdict', (${schema.replayEntry.judging})->'verdict', 'unjudged', null)`,
+        })
+        .where(eq(schema.replayEntry.replayId, later));
+      await tx
+        .update(schema.replayEntry)
+        .set({ secondJudging: storedVerdictOf(judge, [true, false]) })
+        .where(
+          sql`${schema.replayEntry.replayId} = ${later} and ${schema.replayEntry.position} < 6`,
+        );
+      await tx
+        .update(schema.replay)
+        .set({ version: sql`${schema.replay.version} + 1` })
+        .where(eq(schema.replay.id, later));
+    });
     await app
       .get(DrizzleReplayOutcomes)
       .put(
