@@ -27,6 +27,12 @@ vi.mock('@/hooks/api/useMaintenance', () => ({
     isError: false,
     error: null,
   }),
+  useUnlinkPattern: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
 }));
 
 const pattern = (
@@ -62,6 +68,9 @@ const pattern = (
   route: null,
   filesTo: 'task',
   stationIds: ['station_build'],
+  link: null,
+  linked: [],
+  merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,

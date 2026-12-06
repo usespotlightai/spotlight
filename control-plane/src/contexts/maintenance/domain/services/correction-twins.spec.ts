@@ -1,6 +1,7 @@
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aFixingPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
 import {
+  TWIN_REASON,
   twinFoldsOf,
   twinTextOf,
 } from '@maintenance/domain/services/correction-twins';
@@ -80,8 +81,16 @@ describe('folding patterns the same words were sorted into', () => {
         texts,
       ),
     ).toEqual([
-      { key: 'missing-test-with-change', into: 'change-without-test' },
-      { key: 'tests-left-out-of-change', into: 'change-without-test' },
+      {
+        key: 'missing-test-with-change',
+        into: 'change-without-test',
+        why: TWIN_REASON,
+      },
+      {
+        key: 'tests-left-out-of-change',
+        into: 'change-without-test',
+        why: TWIN_REASON,
+      },
     ]);
   });
 
@@ -101,7 +110,11 @@ describe('folding patterns the same words were sorted into', () => {
         texts,
       ),
     ).toEqual([
-      { key: 'missing-tests-for-change', into: 'change-without-test' },
+      {
+        key: 'missing-tests-for-change',
+        into: 'change-without-test',
+        why: TWIN_REASON,
+      },
     ]);
   });
 
@@ -180,7 +193,9 @@ describe('folding patterns the same words were sorted into', () => {
 
     expect(
       twinFoldsOf([fixing, watching('change-without-test', ['c2', 2])], texts),
-    ).toEqual([{ key: 'change-without-test', into: fixing.key }]);
+    ).toEqual([
+      { key: 'change-without-test', into: fixing.key, why: TWIN_REASON },
+    ]);
   });
 
   it('folds into what absorption keeps, so every fold names the same pattern', () => {
@@ -212,8 +227,8 @@ describe('folding patterns the same words were sorted into', () => {
         texts,
       ),
     ).toEqual([
-      { key: 'old-watching', into: one.key },
-      { key: 'newer', into: one.key },
+      { key: 'old-watching', into: one.key, why: TWIN_REASON },
+      { key: 'newer', into: one.key, why: TWIN_REASON },
     ]);
   });
 

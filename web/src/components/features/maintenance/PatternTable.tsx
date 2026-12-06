@@ -10,10 +10,12 @@ import { useSelectedPattern } from '@/hooks/useSelectedPattern';
 import {
   causeOf,
   foundByOf,
+  linkedLineOf,
   type Pattern,
   NO_PATTERNS,
   PATTERN_HEADINGS,
   PATTERNS_NOTE,
+  patternRowsOf,
   seenOf,
   stateOf,
   waitsForTeam,
@@ -40,23 +42,25 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
         <p className="text-muted-foreground text-sm">{NO_PATTERNS}</p>
       ) : (
         <NestedTable label="Patterns" headings={PATTERN_HEADINGS}>
-          {patterns.map((pattern) => {
+          {patternRowsOf(patterns).map(({ pattern, linked }) => {
             const current = pattern.id === selected;
 
             return (
               <li
                 key={pattern.id}
                 data-slot="pattern"
+                data-linked={linked !== null ? 'true' : undefined}
                 className={cn(
                   'col-span-full grid grid-cols-2 items-baseline gap-x-6 gap-y-2 py-2 pr-2 @4xl:grid-cols-subgrid',
-                  ROW_DIVIDER,
+                  linked === null && ROW_DIVIDER,
                   current && 'bg-selected',
                 )}
               >
-                <p
+                <div
                   className={cn(
                     'col-span-full min-w-0 @4xl:col-span-1',
                     EDGE_INDENT,
+                    linked !== null && 'border-border border-l-2 pl-3',
                   )}
                 >
                   <TrailLink
@@ -66,7 +70,12 @@ export function PatternTable({ slug, teamId, patterns }: PatternTableProps) {
                   >
                     {pattern.summary}
                   </TrailLink>
-                </p>
+                  {linked !== null && (
+                    <p className="mt-0.5 text-muted-foreground text-xs">
+                      {linkedLineOf(linked)}
+                    </p>
+                  )}
+                </div>
                 <NestedCell heading="Seen" numeric={false}>
                   {seenOf(pattern)}
                 </NestedCell>

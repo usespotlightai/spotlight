@@ -1,6 +1,7 @@
 import type { LinesPort } from '@maintenance/application/ports/lines.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
 import { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -144,6 +145,7 @@ describe('a memory drafted from runs, as the memory context takes it', () => {
         partial<RetirementProposalsPort>({}),
       ),
       noLessons,
+      noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (work) => work() },
     );

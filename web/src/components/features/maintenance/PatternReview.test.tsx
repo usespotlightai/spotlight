@@ -61,10 +61,18 @@ const decide = {
   variables: undefined,
 };
 
+const unlink = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  isPending: false,
+  isError: false,
+  error: null,
+}));
+
 vi.mock('@/hooks/api/useMaintenance', () => ({
   usePattern: () => found,
   usePatternTaskDraft: () => draft,
   useDecidePattern: () => decide,
+  useUnlinkPattern: () => unlink,
 }));
 
 const FILES_TO = {
@@ -106,6 +114,9 @@ const pattern = (
   route: null,
   filesTo: FILES_TO[over.type ?? 'codebase'],
   stationIds: ['station_build'],
+  link: null,
+  linked: [],
+  merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -148,6 +159,9 @@ const usage = (
   route: null,
   filesTo: 'search',
   stationIds: ['station_build'],
+  link: null,
+  linked: [],
+  merges: [],
   settling: null,
   finding: {
     proposal: null,
@@ -229,6 +243,56 @@ const theAddressedWarning = (): HTMLElement => {
 };
 
 describe('PatternReview', () => {
+  it('shows the patterns filed with it and why, and lets a person unlink one (R7-7)', async () => {
+    const reason = 'Same failing command, bash, on the same tasks';
+    showing(
+      usage({
+        linked: [
+          {
+            id: 'pattern_loop',
+            summary: 'Glossary runs repeat bash up to 4 times in a row',
+            state: 'surfaced',
+            reason,
+            lead: false,
+          },
+        ],
+      }),
+    );
+
+    const links = screen.getByText('Filed together with').closest('section');
+    if (!links) {
+      throw new Error('No section of linked patterns');
+    }
+    expect(within(links).getByText(`Linked: ${reason}`)).toBeInTheDocument();
+
+    await userEvent.click(
+      within(links).getByRole('button', { name: 'Unlink' }),
+    );
+    expect(unlink.mutate).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      patternId: 'pattern_loop',
+    });
+  });
+
+  it('shows the patterns merged into it and why', () => {
+    showing(
+      pattern({
+        merges: [
+          {
+            summary: 'Entry placed outside docs/glossary/',
+            reason: 'Sorted from the same correction',
+            at: '2026-11-27T10:00:00.000Z',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText('Merged in')).toBeInTheDocument();
+    expect(
+      screen.getByText('Sorted from the same correction'),
+    ).toBeInTheDocument();
+  });
+
   it('shows the corrections behind a pattern', () => {
     showing(pattern({}));
 

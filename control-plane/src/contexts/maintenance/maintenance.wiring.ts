@@ -49,9 +49,11 @@ import { FilePatternHandler } from '@maintenance/application/commands/handlers/f
 import { RebuildRunDigestsHandler } from '@maintenance/application/commands/handlers/rebuild-run-digests.handler';
 import { RecordHistoryCheckHandler } from '@maintenance/application/commands/handlers/record-history-check.handler';
 import { SweepLineUsageHandler } from '@maintenance/application/commands/handlers/sweep-line-usage.handler';
+import { UnlinkPatternHandler } from '@maintenance/application/commands/handlers/unlink-pattern.handler';
 import { RebuildRunDigestsCommand } from '@maintenance/application/commands/rebuild-run-digests.command';
 import { RecordHistoryCheckCommand } from '@maintenance/application/commands/record-history-check.command';
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
+import { UnlinkPatternCommand } from '@maintenance/application/commands/unlink-pattern.command';
 import { PatternReactions } from '@maintenance/application/events/handlers/pattern-reactions.handler';
 import {
   CONFIG_APPLIES,
@@ -168,6 +170,7 @@ import { GroupCorrections } from '@maintenance/application/services/group-correc
 import { LearnLessons } from '@maintenance/application/services/learn-lessons.service';
 import { MaintenanceAccess } from '@maintenance/application/services/maintenance-access.service';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import { PatternSignals } from '@maintenance/application/services/pattern-signals.service';
 import { PatternViews } from '@maintenance/application/services/pattern-views.service';
 import { PurgeRunDigests } from '@maintenance/application/services/purge-run-digests.service';
@@ -731,6 +734,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       WORK,
       ROUTES,
       BriefLessons,
+      PatternLinking,
       CLOCK,
       TRANSACTION,
     ],
@@ -741,6 +745,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       work: WorkPort,
       routes: RoutesPort,
       lessons: BriefLessons,
+      linking: PatternLinking,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -751,9 +756,23 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
         work,
         routes,
         lessons,
+        linking,
         clock,
         transaction,
       ),
+  },
+  {
+    provide: PatternLinking,
+    inject: [PATTERNS, LINES, GroupCorrections, CLOCK, TRANSACTION, LOGGER],
+    useFactory: (
+      patterns: PatternRepository,
+      lines: LinesPort,
+      grouping: GroupCorrections,
+      clock: ClockPort,
+      transaction: TransactionPort,
+      logger: LoggerPort,
+    ) =>
+      new PatternLinking(patterns, lines, grouping, clock, transaction, logger),
   },
   {
     provide: StationConfigChecks,
@@ -1029,6 +1048,10 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     TeamPatterns,
     PatternFiling,
   ]),
+  ...bindCommandHandler(UnlinkPatternCommand, UnlinkPatternHandler, [
+    TeamPatterns,
+    PatternLinking,
+  ]),
   ...bindCommandHandler(DismissPatternCommand, DismissPatternHandler, [
     TeamPatterns,
     PATTERNS,
@@ -1097,6 +1120,7 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       FollowThrough,
       UsageDetectionSchedules,
       PurgeRunDigests,
+      PatternLinking,
       LOGGER,
     ],
     useFactory: (
@@ -1106,10 +1130,19 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
       following: FollowThrough,
       detecting: UsageDetectionSchedules,
       purging: PurgeRunDigests,
+      linking: PatternLinking,
       logger: LoggerPort,
     ) =>
       new PendingJobWorker(
-        [catchingUp, attributing, grouping, following, detecting, purging],
+        [
+          catchingUp,
+          attributing,
+          grouping,
+          following,
+          detecting,
+          purging,
+          linking,
+        ],
         logger,
       ),
   },

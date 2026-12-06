@@ -54,7 +54,7 @@ const textsOf = (subject: string): readonly (string | null)[] => {
 };
 
 // The tool, command and error a tool call pattern names: a failing call keys all three, a retried one the first two.
-const callOf = (
+export const toolCallOf = (
   detector: UsageDetector,
   subject: string,
 ): {
@@ -88,7 +88,7 @@ export const namedConfigElementOf = (
     return null;
   }
 
-  const call = callOf(detector, subject);
+  const call = toolCallOf(detector, subject);
 
   if (!call) {
     return null;

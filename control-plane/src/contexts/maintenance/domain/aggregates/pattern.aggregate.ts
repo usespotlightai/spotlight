@@ -363,6 +363,24 @@ export interface PatternCanaryVerdict {
   readonly from: 'canary' | 'unused-removal';
 }
 
+// The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why in one short line.
+export interface PatternLink {
+  readonly to: PatternId;
+  readonly reason: string;
+  readonly at: Date;
+}
+
+// A pattern of corrections folded into this one as the same mistake, and why.
+export interface PatternMerge {
+  readonly summary: string;
+  readonly reason: string;
+  readonly at: Date;
+}
+
+const MAX_LINK_REASON = 200;
+
+const MAX_MERGES_KEPT = 10;
+
 interface PatternFields {
   readonly id: PatternId;
   readonly workspaceId: WorkspaceId;
@@ -378,6 +396,10 @@ interface PatternFields {
   readonly searchBlock: PatternSearchBlock | null;
   readonly history: PatternHistory;
   readonly version: number;
+  readonly link?: PatternLink | null;
+  // The patterns a person unlinked this one from: Spotlight never links them again.
+  readonly separatedFrom?: readonly PatternId[];
+  readonly merges?: readonly PatternMerge[];
 }
 
 interface PatternPlace {
@@ -386,6 +408,9 @@ interface PatternPlace {
   readonly teamId: TeamId;
   readonly lineId: LineId;
 }
+
+const linkReasonFits = (reason: string): boolean =>
+  nonEmpty(reason.trim()) && reason.length <= MAX_LINK_REASON;
 
 const tallyOf = (members: readonly PatternMember[]): PatternTally => ({
   seen: members.length,
@@ -774,6 +799,15 @@ export class Pattern extends EventRecorder {
       throw inconsistent('went to a change of another memory than its own');
     }
 
+    if (
+      fields.link &&
+      (fields.link.to.equals(fields.id) || !linkReasonFits(fields.link.reason))
+    ) {
+      throw inconsistent(
+        'is linked to itself, or without a short reason why it is linked',
+      );
+    }
+
     return new Pattern(fields);
   }
 
@@ -1007,6 +1041,78 @@ export class Pattern extends EventRecorder {
     return this.s.version;
   }
 
+  get link(): PatternLink | null {
+    return this.s.link ?? null;
+  }
+
+  get separatedFrom(): readonly PatternId[] {
+    return this.s.separatedFrom ?? [];
+  }
+
+  get merges(): readonly PatternMerge[] {
+    return this.s.merges ?? [];
+  }
+
+  // Whether a person unlinked the two, so that Spotlight never links them again.
+  separatedBy(other: Pattern): boolean {
+    return (
+      this.separatedFrom.some((each) => each.equals(other.id)) ||
+      other.separatedFrom.some((each) => each.equals(this.s.id))
+    );
+  }
+
+  // Linked to another pattern of its line whose evidence overlaps, so that the two are filed once, together. Each keeps its own state and settles by its own rule.
+  linkedTo(lead: Pattern, reason: string, now: Date): Pattern {
+    if (
+      lead.id.equals(this.s.id) ||
+      !lead.lineId.equals(this.s.lineId) ||
+      this.separatedBy(lead)
+    ) {
+      throw new InvalidPatternError(
+        'is linked only to another pattern of its line that a person did not unlink it from',
+      );
+    }
+
+    if (!linkReasonFits(reason)) {
+      throw new InvalidPatternError(
+        `is linked with a reason of at most ${MAX_LINK_REASON} characters`,
+      );
+    }
+
+    const link = this.link;
+
+    if (link && link.to.equals(lead.id) && link.reason === reason) {
+      return this;
+    }
+
+    return this.with({ link: { to: lead.id, reason, at: now } });
+  }
+
+  // Its evidence no longer overlaps that of the pattern it was linked to.
+  unlinked(): Pattern {
+    return this.link === null ? this : this.with({ link: null });
+  }
+
+  // A person unlinked it from these patterns: it is filed on its own from now on, and never linked to them again. A task it was already filed to keeps it.
+  separated(from: readonly Pattern[]): Pattern {
+    const added = from
+      .map((each) => each.id)
+      .filter(
+        (id) =>
+          !id.equals(this.s.id) &&
+          !this.separatedFrom.some((each) => each.equals(id)),
+      );
+
+    if (this.link === null && added.length === 0) {
+      return this;
+    }
+
+    return this.with({
+      link: null,
+      separatedFrom: [...this.separatedFrom, ...added],
+    });
+  }
+
   get tally(): PatternTally {
     const { evidence } = this.s;
 
@@ -1133,7 +1239,12 @@ export class Pattern extends EventRecorder {
     );
   }
 
-  absorbed(other: Pattern, now: Date, surfaces: boolean): Pattern {
+  absorbed(
+    other: Pattern,
+    now: Date,
+    surfaces: boolean,
+    reason: string | null = null,
+  ): Pattern {
     const evidence = this.correctionEvidence(
       'takes in another pattern only when it comes from corrections',
     );
@@ -1156,8 +1267,17 @@ export class Pattern extends EventRecorder {
       return this;
     }
 
+    const merge: PatternMerge = {
+      summary: other.summary,
+      reason:
+        reason !== null && linkReasonFits(reason.trim())
+          ? reason.trim()
+          : 'The same mistake',
+      at: now,
+    };
     const joined = this.with({
       evidence: { ...evidence, members: [...evidence.members, ...added] },
+      merges: [...this.merges, merge].slice(-MAX_MERGES_KEPT),
     });
 
     switch (this.state) {

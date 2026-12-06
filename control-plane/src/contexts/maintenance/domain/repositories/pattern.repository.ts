@@ -18,7 +18,10 @@ export interface PatternRepository {
     source: PatternSource,
     key: string,
   ): Promise<Pattern | null>;
+  // The pattern filed to the task, the lead of those filed together.
   fixedIn(taskId: TaskId): Promise<Pattern | null>;
+  // Every pattern filed to the task, the lead first: linked patterns are filed together.
+  allFixedIn(taskId: TaskId): Promise<Pattern[]>;
   withTask(taskId: TaskId): Promise<Pattern[]>;
   fixing(): Promise<Pattern[]>;
   filedToTasks(): Promise<Pattern[]>;

@@ -5514,6 +5514,38 @@ export type PatternRouteResponseDto = {
   upkeepId: string | null;
 };
 
+export type PatternLinkResponseDto = {
+  /**
+   * The lead it is filed under
+   */
+  patternId: string;
+  reason: string;
+  at: string;
+};
+
+export type LinkedPatternResponseDto = {
+  id: string;
+  summary: string;
+  state: PatternState;
+  /**
+   * Why Spotlight linked it, from the evidence the two share; null for the lead, the pattern the others are filed under
+   */
+  reason: string | null;
+  /**
+   * Whether it is the lead, which the others are filed under
+   */
+  lead: boolean;
+};
+
+export type PatternMergeResponseDto = {
+  /**
+   * The summary of the pattern folded into this one
+   */
+  summary: string;
+  reason: string;
+  at: string;
+};
+
 export type HistoryCheckResponseDto = {
   command: string;
   at: string;
@@ -5656,6 +5688,18 @@ export type PatternFromCorrectionsResponseDto = {
    * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
    */
   stationIds: Array<string>;
+  /**
+   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule
+   */
+  link: PatternLinkResponseDto | null;
+  /**
+   * The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns
+   */
+  linked: Array<LinkedPatternResponseDto>;
+  /**
+   * Patterns of corrections folded into this one as the same mistake, and why, the latest last
+   */
+  merges: Array<PatternMergeResponseDto>;
   /**
    * People or reviewing agents corrected the agents for the same thing
    */
@@ -5882,6 +5926,18 @@ export type PatternFromUsageResponseDto = {
    * The stations it is about: the station of its runs, or the stations its corrections were made at, most corrections first
    */
   stationIds: Array<string>;
+  /**
+   * The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule
+   */
+  link: PatternLinkResponseDto | null;
+  /**
+   * The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns
+   */
+  linked: Array<LinkedPatternResponseDto>;
+  /**
+   * Patterns of corrections folded into this one as the same mistake, and why, the latest last
+   */
+  merges: Array<PatternMergeResponseDto>;
   /**
    * A detector found it in the runs
    */
@@ -21502,6 +21558,41 @@ export type DismissPatternResponses = {
 };
 
 export type DismissPatternResponse = DismissPatternResponses[keyof DismissPatternResponses];
+
+export type UnlinkPatternData = {
+  body?: never;
+  path: {
+    teamId: string;
+    patternId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/maintenance/patterns/{patternId}/unlink';
+};
+
+export type UnlinkPatternErrors = {
+  /**
+   * No valid session
+   */
+  401: unknown;
+  /**
+   * No such team, line, task or pattern for this caller
+   */
+  404: unknown;
+  /**
+   * The pattern is not linked to another
+   */
+  422: unknown;
+};
+
+export type UnlinkPatternResponses = {
+  200: ({
+    source: 'corrections';
+  } & PatternFromCorrectionsDetailResponseDto) | ({
+    source: 'usage';
+  } & PatternFromUsageDetailResponseDto);
+};
+
+export type UnlinkPatternResponse = UnlinkPatternResponses[keyof UnlinkPatternResponses];
 
 export type ReadTaskMaintenanceData = {
   body?: never;

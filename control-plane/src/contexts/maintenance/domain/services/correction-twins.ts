@@ -3,9 +3,12 @@ import { patternAbsorptionOf } from '@maintenance/domain/services/pattern-absorp
 
 const MIN_TWIN_WORDS = 6;
 
+export const TWIN_REASON = 'Sorted from the same correction';
+
 export interface TwinFold {
   readonly key: string;
   readonly into: string;
+  readonly why: string;
 }
 
 export const twinTextOf = (text: string | null): string | null => {
@@ -96,6 +99,6 @@ export const twinFoldsOf = (
   return patterns.flatMap((each) => {
     const into = root(each.key);
 
-    return into === each.key ? [] : [{ key: each.key, into }];
+    return into === each.key ? [] : [{ key: each.key, into, why: TWIN_REASON }];
   });
 };

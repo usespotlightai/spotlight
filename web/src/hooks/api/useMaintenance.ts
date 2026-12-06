@@ -20,6 +20,7 @@ import {
   readTaskMaintenance,
   searchTeamPatterns,
   type TaskMaintenanceResponseDto,
+  unlinkPattern,
 } from '@/lib/api';
 import type {
   GroupingSpend,
@@ -209,6 +210,40 @@ export function useDecidePattern(): UseMutationResult<
       });
       void queryClient.invalidateQueries({
         queryKey: inboxKeys.forWorkspace(slug),
+      });
+    },
+  });
+}
+
+type UnlinkPatternInput = {
+  teamId: string;
+  patternId: string;
+};
+
+// A person unlinks a pattern Spotlight filed with others: it is filed on its own from now on.
+export function useUnlinkPattern(): UseMutationResult<
+  PatternDetail,
+  Error,
+  UnlinkPatternInput
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ teamId, patternId }: UnlinkPatternInput) => {
+      const { data } = await unlinkPattern({
+        path: { teamId, patternId },
+        throwOnError: true,
+      });
+      return data;
+    },
+
+    onSuccess: (detail, { teamId, patternId }) => {
+      queryClient.setQueryData(
+        maintenanceKeys.pattern(teamId, patternId),
+        detail,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: maintenanceKeys.all(teamId),
       });
     },
   });

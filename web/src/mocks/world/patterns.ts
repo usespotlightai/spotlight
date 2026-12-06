@@ -103,6 +103,9 @@ const pattern = (
   route: null,
   filesTo: FILES_TO[over.type],
   stationIds: [BUILD_STATION_ID],
+  link: null,
+  linked: [],
+  merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
   fix: null,
@@ -149,6 +152,9 @@ const usagePattern = (
   filesTo: 'search',
   settling: null,
   stationIds: [over.stationId],
+  link: null,
+  linked: [],
+  merges: [],
   ...over,
 });
 
