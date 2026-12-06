@@ -13,6 +13,7 @@ import {
   figuresOf,
   calibrationOriginalsOf,
   grownEntriesOf,
+  pooledReadingOf,
   growthRunsOf,
   measuredBy,
   patternNoiseOf,
@@ -507,6 +508,41 @@ describe('grownEntriesOf (DOP-49)', () => {
     expect(verdictAt(5)?.claimResults).toEqual([false]);
     expect(verdictAt(6)?.claimResults).toEqual([true]);
     expect(verdictAt(10)).toBeNull();
+  });
+});
+
+describe('pooledReadingOf (DOP-77)', () => {
+  const readingOf = (replay: ReturnType<typeof liveReplay>) => [
+    {
+      entries: replay.outcome().entries,
+      verdicts: new Map(replay.entries.map((each) => [each.position, null])),
+    },
+  ];
+
+  it('adds up the runs of every reading, pairs repeats within each, and counts each task once', () => {
+    const quiet = liveReplay(4, 2, []);
+    const noisy = liveReplay(4, 3, [
+      'original_0#1',
+      'original_1#2',
+      'original_2#3',
+    ]);
+    const { figures } = pooledReadingOf(
+      [readingOf(quiet), readingOf(noisy)],
+      allOf(quiet.outcome()),
+    );
+
+    expect(figures).toMatchObject({
+      runs: 20,
+      succeeded: 17,
+      uncorrectedTasks: 4,
+      pairedTasks: 8,
+      discordantTasks: 2,
+      discordance: 0.25,
+    });
+    // Alone, the noisy reading pairs only its first two repeats: a third does not add discordance.
+    expect(
+      pooledReadingOf([readingOf(noisy)], allOf(noisy.outcome())).figures,
+    ).toMatchObject({ pairedTasks: 4, discordantTasks: 2, discordance: 0.5 });
   });
 });
 

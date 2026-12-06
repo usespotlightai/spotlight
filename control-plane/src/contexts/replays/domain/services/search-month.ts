@@ -1,4 +1,5 @@
 import type { Canary } from '@replays/domain/aggregates/canary.aggregate';
+import type { ReplayJudgeSpend } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpend } from '@replays/domain/repositories/search-judge-spend.repository';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
@@ -60,6 +61,8 @@ export interface MonthSpending {
   readonly canaryExtra: Money;
   // What judging the line's judge proposals of this month cost, or holds while one proves.
   readonly judgeProposals: Money;
+  // What judging its stations' calibrations outside a search cost this month (DOP-77).
+  readonly calibrationJudging: Money;
 }
 
 // A judge proposal that proves its claims holds its estimate until it spends past it; a concluded one counts what it cost.
@@ -88,12 +91,13 @@ const canaryCommitment = (canary: Canary): number => {
   return canary.isRunning ? Math.max(canary.plan.ceiling, extra) : extra;
 };
 
-// The month of a line from its searches, what judging their runs cost, its canaries and its judge proposals, in the line's currency.
+// The month of a line from its searches, what judging their runs cost, its canaries, its judge proposals and judging its calibrations outside a search, in the line's currency.
 export const monthSpendingOf = (input: {
   readonly searches: readonly SpendingSearch[];
   readonly judgeSpends: readonly SearchJudgeSpend[];
   readonly canaries: readonly Canary[];
   readonly proposals?: readonly SpendingProposal[];
+  readonly replayJudgeSpends?: readonly ReplayJudgeSpend[];
   readonly currency: string;
 }): MonthSpending => {
   const { currency } = input;
@@ -121,6 +125,10 @@ export const monthSpendingOf = (input: {
       ),
     judgeProposals: inCurrency(
       (input.proposals ?? []).map(proposalCommitment),
+      currency,
+    ),
+    calibrationJudging: inCurrency(
+      (input.replayJudgeSpends ?? []).map((each) => each.spent),
       currency,
     ),
   };
@@ -156,7 +164,12 @@ export const monthTallyOf = (
     );
 
   return {
-    search: of('search').plus(inCurrency([spending.judgeProposals], currency)),
+    search: of('search').plus(
+      inCurrency(
+        [spending.judgeProposals, spending.calibrationJudging],
+        currency,
+      ),
+    ),
     canary: of('canary').plus(inCurrency([spending.canaryExtra], currency)),
   };
 };

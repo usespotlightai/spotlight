@@ -4,6 +4,7 @@ import type {
   JudgeProposalRepository,
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
+import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
@@ -28,7 +29,7 @@ export interface SearchMonth {
   readonly tally: MonthTally;
 }
 
-// What a line may spend on searches and canaries this month, and what it committed so far.
+// What a line may spend on searches and canaries this month, and what it committed so far, judging its stations' calibrations outside a search included.
 export class SearchMonths {
   constructor(
     private readonly searches: SearchRepository,
@@ -37,6 +38,7 @@ export class SearchMonths {
     private readonly liveSpend: LiveSpendPort,
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
+    private readonly replaySpends: ReplayJudgeSpendRepository,
   ) {}
 
   async of(
@@ -90,6 +92,7 @@ export class SearchMonths {
         searches.map((each) => each.id),
       ),
       canaries: await this.canaries.ofLineStartedSince(lineId, month),
+      replayJudgeSpends: await this.replaySpends.ofLineSince(lineId, month),
       proposals: proposals.map((each) => ({
         proving: each.isProving,
         estimate: each.estimate,

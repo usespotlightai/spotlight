@@ -6,11 +6,14 @@ import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SideBySideJudgingRound } from '@replays/domain/value-objects/side-by-side-judging-round.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-12-03T18:00:00.000Z');
@@ -19,7 +22,22 @@ const SEARCHED_RUN = RunId.of('run_searched');
 
 const CHECKED_RUN = RunId.of('run_checked');
 
-const replayOf = (searchId: SearchId | null) => partial<Replay>({ searchId });
+const CALIBRATING_RUN = RunId.of('run_calibrating');
+
+const BASELINE_RUN = RunId.of('run_baseline');
+
+const STATION = {
+  lineId: LineId.of('line_1'),
+  stationId: StationId.of('station_1'),
+};
+
+const replayOf = (searchId: SearchId | null, calibrates = false) =>
+  partial<Replay>({
+    id: ReplayId.of(`replay_${calibrates}`),
+    searchId,
+    calibratesOutsideSearch: calibrates,
+    station: partial<Replay['station']>(STATION),
+  });
 
 const recorder = (memory: InMemoryReplays) =>
   new RecordJudgeSpend(
@@ -47,14 +65,17 @@ const recorder = (memory: InMemoryReplays) =>
       ranAs: async (run) =>
         run.equals(SEARCHED_RUN)
           ? replayOf(SearchId.of('search_1'))
-          : run.equals(CHECKED_RUN)
+          : run.equals(CHECKED_RUN) || run.equals(BASELINE_RUN)
             ? replayOf(null)
-            : null,
+            : run.equals(CALIBRATING_RUN)
+              ? replayOf(null, true)
+              : null,
     }),
     memory.judgeSpendRepository,
     partial<ClockPort>({ now: () => NOW }),
     memory.proposalRepository,
     memory.proposalSpendRepository,
+    memory.replaySpendRepository,
   );
 
 const spent = (purpose: string, key: string, amount: number) => ({
@@ -100,5 +121,35 @@ describe('RecordJudgeSpend', () => {
     await recording.spent(spent('insights.judge', SEARCHED_RUN.value, 0.05));
 
     expect(memory.judgeSpends.size).toBe(0);
+    expect(memory.replaySpends.size).toBe(0);
+  });
+
+  it('counts judging a calibration outside a search against its line once a session, and no search’s run there (DOP-77)', async () => {
+    const memory = new InMemoryReplays();
+    const recording = recorder(memory);
+
+    await recording.spent(
+      spent('replays.change-judge', CALIBRATING_RUN.value, 0.05),
+    );
+    await recording.spent(
+      spent('replays.change-judge', CALIBRATING_RUN.value, 0.07),
+    );
+    await recording.spent(
+      spent('replays.change-judge', BASELINE_RUN.value, 0.05),
+    );
+    await recording.spent(
+      spent('replays.change-judge', SEARCHED_RUN.value, 0.05),
+    );
+
+    const spends = await memory.replaySpendRepository.ofLineSince(
+      STATION.lineId,
+      NOW,
+    );
+
+    expect(
+      spends.map((each) => [each.replayId.value, each.stationId.value]),
+    ).toEqual([['replay_true', 'station_1']]);
+    expect(spends.map((each) => each.spent)).toEqual([Money.of(0.07, 'USD')]);
+    expect(memory.judgeSpends.size).toBe(1);
   });
 });

@@ -5,6 +5,7 @@ import type {
   JudgeProposalRepository,
   JudgeProposalSpendRepository,
 } from '@replays/domain/repositories/judge-proposal.repository';
+import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import { isProposalAttempt } from '@replays/domain/value-objects/judging-attempt';
@@ -18,7 +19,7 @@ export interface JudgeSessionSpent extends SettledSession {
   readonly currency: string;
 }
 
-// Counts what judging a search's replay runs cost against the search, and what marking a judge proposal's claims cost against the proposal, so that its line's month sees it.
+// Counts what judging a search's replay runs cost against the search, what marking a judge proposal's claims cost against the proposal, and what judging a calibration outside a search cost against its replay, so that its line's month sees each once.
 export class RecordJudgeSpend {
   constructor(
     private readonly changeJudge: ChangeJudgePort,
@@ -28,6 +29,7 @@ export class RecordJudgeSpend {
     private readonly clock: ClockPort,
     private readonly proposals: JudgeProposalRepository,
     private readonly proposalSpends: JudgeProposalSpendRepository,
+    private readonly replaySpends: ReplayJudgeSpendRepository,
   ) {}
 
   async spent(session: JudgeSessionSpent): Promise<void> {
@@ -40,20 +42,29 @@ export class RecordJudgeSpend {
 
     const run = round?.runId ?? this.pairJudge.roundOf(session)?.runId;
     const replay = run && (await this.replays.ranAs(run));
-    const searchId = replay?.searchId;
 
-    if (!searchId) {
+    if (!replay) {
       return;
     }
 
-    await this.spends.record({
+    const spent = {
       workspaceId: WorkspaceId.of(session.workspaceId),
       purpose: session.purpose,
       key: session.key,
-      searchId,
       spent: Money.of(session.amount, session.currency),
       at: this.clock.now(),
-    });
+    };
+
+    if (replay.searchId) {
+      await this.spends.record({ ...spent, searchId: replay.searchId });
+    } else if (replay.calibratesOutsideSearch) {
+      await this.replaySpends.record({
+        ...spent,
+        replayId: replay.id,
+        lineId: replay.station.lineId,
+        stationId: replay.station.stationId,
+      });
+    }
   }
 
   private async proposalSpent(

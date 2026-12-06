@@ -466,11 +466,12 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
     expect(read).toMatchObject({
       status: 'tracks-live',
       sidesRead: ['accepted', 'sent-back'],
+      // Both calibrations are read together (DOP-77): the first one's replays of the newly corrected tasks passed.
       reading: {
         uncorrectedTasks: 9,
         sentBackTasks: 7,
-        sentBackRuns: 14,
-        sentBackSucceeded: 0,
+        sentBackRuns: 28,
+        sentBackSucceeded: 4,
       },
     });
   }, 180_000);

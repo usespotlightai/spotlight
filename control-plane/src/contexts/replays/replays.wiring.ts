@@ -315,6 +315,7 @@ import { REPLAYS_PAYLOAD_TYPES } from '@replays/infrastructure/events/replays-pa
 import { Sha256Hash } from '@replays/infrastructure/hashing/sha256-hash';
 import { AssistChangeJudge } from '@replays/infrastructure/judging/assist-change-judge';
 import { AssistSideBySideJudge } from '@replays/infrastructure/judging/assist-side-by-side-judge';
+import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayedCandidatesReader } from '@replays/infrastructure/persistence/drizzle/readers/replayed-candidates.reader';
@@ -602,6 +603,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
   DrizzleStationSearchScheduleRepository,
   DrizzleLineSearchBudgetRepository,
   DrizzleSearchJudgeSpends,
+  DrizzleReplayJudgeSpends,
   DrizzleStationCalibrationRepository,
   DrizzleJudgeProposalRepository,
   DrizzleJudgeProposalSpends,
@@ -614,6 +616,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       LIVE_SPEND,
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
+      DrizzleReplayJudgeSpends,
     ],
     useFactory: (
       searches: DrizzleSearchRepository,
@@ -622,6 +625,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       liveSpend: LiveSpendPort,
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
+      replaySpends: DrizzleReplayJudgeSpends,
     ) =>
       new SearchMonths(
         searches,
@@ -630,6 +634,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         liveSpend,
         proposals,
         proposalSpends,
+        replaySpends,
       ),
   },
   {
@@ -828,6 +833,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       CLOCK,
       DrizzleJudgeProposalRepository,
       DrizzleJudgeProposalSpends,
+      DrizzleReplayJudgeSpends,
     ],
     useFactory: (
       changeJudge: ChangeJudgePort,
@@ -837,6 +843,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       clock: ClockPort,
       proposals: DrizzleJudgeProposalRepository,
       proposalSpends: DrizzleJudgeProposalSpends,
+      replaySpends: DrizzleReplayJudgeSpends,
     ) =>
       new RecordJudgeSpend(
         changeJudge,
@@ -846,6 +853,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         clock,
         proposals,
         proposalSpends,
+        replaySpends,
       ),
   },
   DrizzleChangeJudgingRepository,

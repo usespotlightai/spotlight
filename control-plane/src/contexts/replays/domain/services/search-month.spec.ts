@@ -11,9 +11,12 @@ import {
   type SpendingSearch,
 } from '@replays/domain/services/search-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -53,6 +56,7 @@ const spending = (over: Partial<MonthSpending> = {}): MonthSpending => ({
   judged: new Map(),
   canaryExtra: usd(0),
   judgeProposals: usd(0),
+  calibrationJudging: usd(0),
   ...over,
 });
 
@@ -126,6 +130,7 @@ describe('the month tally', () => {
         judged: new Map([['canary', usd(1)]]),
         canaryExtra: usd(2.5),
         judgeProposals: usd(0),
+        calibrationJudging: usd(0),
       }),
       'USD',
     );
@@ -198,5 +203,35 @@ describe('the month tally', () => {
     );
     // Running canaries hold their ceiling of 10 until they spend past it.
     expect(spent.canaryExtra).toEqual(usd(3 + 10 + 12));
+  });
+
+  it('counts judging the line’s calibrations outside a search in the search pool, in the line’s currency (DOP-77)', () => {
+    const judging = (key: string, amount: number, currency = 'USD') => ({
+      workspaceId: WorkspaceId.of('ws_1'),
+      purpose: 'replays.change-judge',
+      key,
+      replayId: ReplayId.of('replay_calibration'),
+      lineId: LineId.of('line_1'),
+      stationId: StationId.of('station_1'),
+      spent: Money.of(amount, currency),
+      at: new Date(),
+    });
+    const spent = monthSpendingOf({
+      searches: [search('a')],
+      judgeSpends: [],
+      canaries: [],
+      replayJudgeSpends: [
+        judging('run_1', 0.25),
+        judging('run_2', 0.5),
+        judging('run_3', 4, 'EUR'),
+      ],
+      currency: 'USD',
+    });
+
+    expect(spent.calibrationJudging).toEqual(usd(0.75));
+    expect(monthTallyOf(spent, 'USD')).toEqual({
+      search: usd(5.75),
+      canary: usd(0),
+    });
   });
 });

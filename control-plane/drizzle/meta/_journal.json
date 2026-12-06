@@ -876,6 +876,13 @@
       "when": 1796513403429,
       "tag": "20261205233003_dop_73_calibration_agent_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1796541044476,
+      "tag": "20261206071044_dop_77_replay_judge_spend",
+      "breakpoints": true
     }
   ]
 }
