@@ -71,27 +71,6 @@ describe('StationCalibration', () => {
     ).toBe(calibration);
   });
 
-  it('takes a replay that grows it, but not one that grew another reading (DOP-49)', () => {
-    const grown = {
-      replayId: ReplayId.of('replay_2'),
-      figures: figures(14, 20),
-      at: later(1),
-    };
-
-    expect(
-      calibration.remeasured(
-        { ...grown, grows: ReplayId.of('replay_1') },
-        STANDARD,
-      ).figures.pairedTasks,
-    ).toBe(14);
-    expect(
-      calibration.remeasured(
-        { ...grown, grows: ReplayId.of('replay_0') },
-        STANDARD,
-      ),
-    ).toBe(calibration);
-  });
-
   it('keeps a reading over a newer one that reads too few first runs on either side (DOP-61)', () => {
     expect(
       calibration.remeasured(

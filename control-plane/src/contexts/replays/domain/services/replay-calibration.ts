@@ -174,6 +174,9 @@ export const grownEntriesOf = (
   };
 };
 
+// The newest readings of a config read together, at most, so the reading costs no more as the station's history grows.
+export const MOST_POOLED = 6;
+
 // Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.
 export const MOST_GROWTHS = 2;
 

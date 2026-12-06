@@ -44,6 +44,7 @@ import {
   grownBy,
   growthRunsOf,
   MOST_GROWTHS,
+  MOST_POOLED,
   measuredBy,
   measuresCalibration,
   type PatternNoise,
@@ -324,8 +325,13 @@ export class ReplayCalibrations {
     const read = (await this.liveReplaysOf(replays, key)).filter(
       (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
     );
+    // A growth sits in its chain with what it grows, so a few more replays than readings are read.
     const chains = (
-      await Promise.all(read.map((each) => this.chainOf(each)))
+      await Promise.all(
+        read
+          .slice(0, MOST_POOLED * (MOST_GROWTHS + 1))
+          .map((each) => this.chainOf(each)),
+      )
     ).filter((each) => each !== null);
     const outermost = chains.filter(
       (chain) =>
@@ -334,13 +340,15 @@ export class ReplayCalibrations {
         ),
     );
     const newest = firstOf(outermost);
-    const readings = outermost.filter(
-      (chain) =>
-        chain === newest ||
-        replaysOf(chain).every((replay) =>
-          replay.originals.every((run) => set.includes(run)),
-        ),
-    );
+    const readings = outermost
+      .filter(
+        (chain) =>
+          chain === newest ||
+          replaysOf(chain).every((replay) =>
+            replay.originals.every((run) => set.includes(run)),
+          ),
+      )
+      .slice(0, MOST_POOLED);
 
     if (!newest) {
       return null;
@@ -369,7 +377,6 @@ export class ReplayCalibrations {
       figures,
       passRule,
       at: newest.replay.endedAt ?? this.clock.now(),
-      grows: null,
     };
   }
 

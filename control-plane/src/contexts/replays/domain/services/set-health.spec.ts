@@ -405,6 +405,23 @@ describe('setHealthOf', () => {
       });
     });
 
+    it('asks for a calibration again when a replay of the live config compared no second verdict', () => {
+      const asked = judgedOnce('replay_once', false).rejudgingRequested();
+      const failed = asked.entries.reduce(
+        (built, entry) =>
+          built.recordRejudgingFailure(present(entry.run), 'errored'),
+        asked,
+      );
+
+      expect(
+        judgeOf([earlierWith((place) => place >= 3), failed]),
+      ).toMatchObject({
+        earlierConfig: true,
+        measuring: false,
+        newer: null,
+      });
+    });
+
     it('reads the live config once a replay of it judged its runs twice', () => {
       const asked = judgedOnce('replay_once', false).rejudgingRequested();
       const read = asked.entries.reduce(
