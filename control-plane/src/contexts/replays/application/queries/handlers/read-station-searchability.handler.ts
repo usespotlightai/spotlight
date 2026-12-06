@@ -2,6 +2,7 @@ import type { StationSearchabilityDto } from '@replays/application/dto/station-s
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import { calibrationCaveatText } from '@replays/application/rendering/skip-advice';
+import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -23,7 +24,8 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     private readonly access: ReplaysAccess,
     private readonly sets: ReplaySetRepository,
     private readonly configs: StationConfigs,
-    private readonly calibrations: ReplayCalibrations,
+    private readonly calibrations: Pick<ReplayCalibrations, 'standard'>,
+    private readonly readiness: Pick<CheckSearchReadiness, 'gatesAt'>,
   ) {}
 
   async execute(
@@ -39,23 +41,28 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       }
 
       const set = await this.sets.ofStation(station.stationId);
-      const status = set ? await this.calibrations.statusOf(set) : null;
-      const gate =
-        set && status ? await this.calibrations.gateOf(set, status) : null;
+      // The gates the schedule meets, so a station it refuses never reads as searchable.
+      const gates = set
+        ? await this.readiness.gatesAt(set, live.search?.objective ?? null)
+        : null;
+      const status = gates?.calibration ?? null;
       const reasons = notSearchableOf({
         searchesOn: live.search?.enabled === true,
         judged: live.scoring.judge.claims.length > 0,
         replayCheck: live.threshold !== null,
         runsToReplay: set?.entries.length ?? 0,
-        calibration: gate,
+        refusals: gates?.refusals ?? [],
+        claimFlips: gates?.claimFlips ?? [],
       });
-
-      const caveat = searchabilityCaveatOf(
-        gate,
-        status,
-        this.calibrations.standard,
-        live,
-      );
+      const caveat =
+        (gates?.refusals.length ?? 0) === 0
+          ? searchabilityCaveatOf(
+              gates?.gate ?? null,
+              status,
+              this.calibrations.standard,
+              live,
+            )
+          : null;
 
       return {
         stationId: station.stationId.value,

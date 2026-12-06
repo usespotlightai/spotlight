@@ -11,6 +11,7 @@ import {
   HEALTH_SAMPLES_PER_GROUP,
   healthReplaysOf,
   healthSamplesOf,
+  type JudgeConsistency,
   missingReferencesOf,
   type SetHealth,
   setHealthOf,
@@ -95,6 +96,11 @@ export class SetHealths {
       standard.fingerprint,
       standard.minGain,
     );
+  }
+
+  // How often the judge agreed with itself on the live config's newest calibration, as the search gate reads it.
+  async judgeOf(set: ReplaySet): Promise<JudgeConsistency | null> {
+    return (await this.ofSet(set, await this.standardAt(set.station))).judge;
   }
 
   async claimFlipsIn(replayId: ReplayId): Promise<readonly ClaimFlips[]> {

@@ -1,9 +1,13 @@
 import { CONFIRMED_AFTER_MERGE } from '@replays/application/rendering/after-merge.text';
 import { proofLinesOf } from '@replays/application/rendering/candidate-proof.text';
 import type { NoticeWords } from '@replays/application/rendering/reflection-notice';
-import { SKIP_ADVICE } from '@replays/application/rendering/skip-advice';
+import {
+  judgeUnstableAdvice,
+  SKIP_ADVICE,
+} from '@replays/application/rendering/skip-advice';
 import { CHECK_SKIPS } from '@replays/application/rendering/task-rows';
 import { BLOCKED_FOR_MS } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { SkipDetail } from '@replays/domain/events/station-search-skipped.event';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type {
   ReplayChecks,
@@ -555,10 +559,22 @@ export const SearchResultWording = {
     };
   },
 
-  skipped(stationName: string | null, reason: LastingSkipReason): NoticeWords {
+  skipped(
+    stationName: string | null,
+    reason: LastingSkipReason,
+    detail: SkipDetail | null = null,
+  ): NoticeWords {
+    const warning = detail?.warning;
+
     return {
       headline: `Spotlight cannot search ${stationOf(stationName)}`,
-      points: SKIP_ADVICE[reason],
+      points:
+        reason === 'judge-unstable'
+          ? judgeUnstableAdvice(
+              warning?.kind === 'judge-unstable' ? warning : null,
+              detail?.claimFlips ?? [],
+            )
+          : SKIP_ADVICE[reason],
     };
   },
 

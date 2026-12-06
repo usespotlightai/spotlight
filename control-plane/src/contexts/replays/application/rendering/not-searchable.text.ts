@@ -1,10 +1,13 @@
 import {
+  discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
+  judgeUnstableFigures,
   MORE_DECIDED,
   moreAcceptedTasks,
   offLiveFixes,
   oneSidedReading,
+  SKIP_ADVICE,
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
@@ -124,6 +127,48 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
   };
 };
 
+type Refused<K extends NotSearchable['kind']> = Extract<
+  NotSearchable,
+  { readonly kind: K }
+>;
+
+// The judge's own figures say why, then what helps, as the schedule's notice says them.
+const judgeUnstableWords = (reason: Refused<'judge-unstable'>): Words => {
+  const [said, asked] = SKIP_ADVICE['judge-unstable'];
+
+  return {
+    reason: said,
+    todo: `${judgeUnstableFigures(reason, reason.claimFlips)} ${asked}`,
+  };
+};
+
+const noisyWords = (reason: Refused<'noisy'>): Words => {
+  const [said, fix] = SKIP_ADVICE.noisy;
+
+  return {
+    reason: said,
+    todo:
+      reason.pairedTasks > 0
+        ? `${discordanceSaid(reason.discordantTasks, reason.pairedTasks, reason.maxDiscordance)} ${fix}`
+        : fix,
+  };
+};
+
+const flakyWords = (reason: Refused<'flaky-checks'>): Words => {
+  const [said, fix] = SKIP_ADVICE['flaky-checks'];
+
+  return {
+    reason: said,
+    todo: `Calibration checked ${reason.rechecked} runs twice, and the check gave a different result for ${reason.flaky} of them. ${fix}`,
+  };
+};
+
+const noHeadroomWords = (reason: Refused<'no-headroom'>): Words => ({
+  reason:
+    'The live config already does about as well as the best past runs on the replay set.',
+  todo: `Replays given the accepted change succeeded ${percent(reason.gain)} more often on ${reason.answered} tasks (${percent(reason.low)} to ${percent(reason.high)}), so a change cannot show a gain in success. Please let a search aim at cost: set objective = "cost" in the search block of the line.`,
+});
+
 const wordsOf = (reason: NotSearchable): Words => {
   switch (reason.kind) {
     case 'searches-off':
@@ -150,6 +195,14 @@ const wordsOf = (reason: NotSearchable): Words => {
       return offLiveWords(reason);
     case 'replay-uncalibrated':
       return uncalibratedWords(reason);
+    case 'judge-unstable':
+      return judgeUnstableWords(reason);
+    case 'noisy':
+      return noisyWords(reason);
+    case 'flaky-checks':
+      return flakyWords(reason);
+    case 'no-headroom':
+      return noHeadroomWords(reason);
   }
 };
 

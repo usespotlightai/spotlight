@@ -7,6 +7,7 @@ import type { StartSearch } from '@replays/application/services/start-search.ser
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { StationSearchSchedule } from '@replays/domain/aggregates/station-search-schedule.aggregate';
+import type { SkipDetail } from '@replays/domain/events/station-search-skipped.event';
 import { MonthlyCeilingReachedError } from '@replays/domain/exceptions/monthly-ceiling-reached.error';
 import { SearchInCooldownError } from '@replays/domain/exceptions/search-in-cooldown.error';
 import { SearchInProgressError } from '@replays/domain/exceptions/search-in-progress.error';
@@ -18,7 +19,9 @@ import { fitsMonth } from '@replays/domain/services/search-month';
 import {
   BUSY_RECHECK_MS,
   dueVerdict,
+  isHealthSkip,
   nextMonthStartOf,
+  refusedRecheckAfter,
   schedulesCrowded,
   SET_RECHECK_MS,
 } from '@replays/domain/services/search-schedule';
@@ -30,6 +33,7 @@ import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { PendingJobsPort } from '@shared-kernel/application/ports/pending-jobs.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -148,6 +152,10 @@ export class AutoSearches implements PendingJobsPort {
     stationAgent: SearchAgent | null,
     trigger: SearchTrigger,
   ): Promise<void> {
+    if (await this.stillRefused(due, found, policy)) {
+      return;
+    }
+
     const drift = await this.drifts.of(
       found.station.lineId,
       found.station.stationId,
@@ -175,7 +183,15 @@ export class AutoSearches implements PendingJobsPort {
     });
 
     if (readiness.kind === 'skip') {
-      await this.skipped(due, readiness.reason, readiness.checkAfter);
+      await this.skipped(
+        due,
+        readiness.reason,
+        readiness.checkAfter,
+        readiness.warning && {
+          warning: readiness.warning,
+          claimFlips: readiness.claimFlips,
+        },
+      );
       return;
     }
     if (readiness.calibrationWarning) {
@@ -225,6 +241,36 @@ export class AutoSearches implements PendingJobsPort {
     }
   }
 
+  // A station its set's gates refused is looked at again on those gates alone, before its source and set are fetched, while they still refuse it.
+  private async stillRefused(
+    due: StationSearchSchedule,
+    set: ReplaySet,
+    policy: SearchPolicy,
+  ): Promise<boolean> {
+    if (!due.lastSkip || !isHealthSkip(due.lastSkip.reason)) {
+      return false;
+    }
+
+    const gates = await this.readiness.gatesAt(set, policy.objective);
+    const refusal = firstOf(gates.refusals);
+
+    // A calibration measuring again goes first, as in the full look.
+    if (!refusal || gates.gate?.kind === 'calibrating') {
+      return false;
+    }
+
+    await this.skipped(
+      due,
+      refusal.reason,
+      refusedRecheckAfter(this.clock.now(), policy.periodMilliseconds),
+      {
+        warning: refusal.warning,
+        claimFlips: refusal.reason === 'judge-unstable' ? gates.claimFlips : [],
+      },
+    );
+    return true;
+  }
+
   private async fitsMonth(
     lineId: LineId,
     policy: SearchPolicy,
@@ -239,9 +285,10 @@ export class AutoSearches implements PendingJobsPort {
     due: StationSearchSchedule,
     reason: SearchSkipReason,
     checkAfter: Date,
+    detail: SkipDetail | null = null,
   ): Promise<void> {
     return this.changed(due, (schedule) =>
-      schedule.skipped(reason, this.clock.now(), checkAfter),
+      schedule.skipped(reason, this.clock.now(), checkAfter, detail),
     );
   }
 

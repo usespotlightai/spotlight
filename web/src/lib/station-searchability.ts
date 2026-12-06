@@ -41,6 +41,13 @@ const PROMPTS: Readonly<Record<Kind, string | null>> = {
     'Replays of the live config of this station don’t track live runs. Find what makes replays fail where live runs passed, and propose a fix.',
   'replay-uncalibrated':
     'Too few tasks at this station were calibrated. Find out why, and propose a change to the replay_check block of the line if it helps.',
+  noisy:
+    'Two replays of the same task at this station often end differently. Find out why, and propose a fix.',
+  'judge-unstable':
+    'The judge of this station gives different verdicts for the same run. Propose more exact wording for the claims whose result changes most.',
+  'flaky-checks':
+    'The check of this station gives different results on the same change. Find what makes it flaky, and propose a fix.',
+  'no-headroom': null,
 };
 
 export const promptOf = (reason: Reason): string | null => PROMPTS[reason.kind];

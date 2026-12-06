@@ -3,6 +3,7 @@ import {
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
+  judgeUnstableAdvice,
   MORE_DECIDED,
   noisyReason,
   moreAcceptedTasks,
@@ -21,14 +22,12 @@ import type {
   PricedFrom,
   SearchShortfall,
 } from '@replays/domain/services/comparable-sample';
-import { MOST_FLIPPED } from '@replays/domain/services/judge-claim-tightening';
 import {
   type CalibrationShortfall,
   readsEitherSide,
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
-import { JUDGE_UNSTABLE_BELOW } from '@replays/domain/services/set-health';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import {
   MAX_CEILING,
@@ -108,8 +107,6 @@ export interface SplitTasks {
 
 const NO_DETAIL: RefusalDetail = {};
 
-const MAX_CLAIM = 120;
-
 const advised = (reason: keyof typeof SKIP_ADVICE): string =>
   SKIP_ADVICE[reason].join(' ');
 
@@ -123,29 +120,11 @@ const percent = (value: number): string => `${Math.round(value * 100)}%`;
 const runsOf = (count: number): string =>
   `${count} ${count === 1 ? 'run' : 'runs'}`;
 
-const clipped = (text: string): string =>
-  text.length > MAX_CLAIM ? `${text.slice(0, MAX_CLAIM - 1)}…` : text;
-
-const flippedOf = (flips: readonly ClaimFlips[]): string =>
-  flips.length > 0
-    ? ` The claims whose result changed most between the two verdicts: ${flips
-        .slice(0, MOST_FLIPPED)
-        .map((each) => `“${clipped(each.claim)}” in ${runsOf(each.flipped)}`)
-        .join('; ')}.`
-    : '';
-
-const judgeUnstable = (detail: RefusalDetail): string => {
-  const { warning } = detail;
-
-  if (warning?.kind !== 'judge-unstable') {
-    return advised('judge-unstable');
-  }
-
-  const [said, asked] = SKIP_ADVICE['judge-unstable'];
-  const agreed = Math.round(warning.agreement * warning.compared);
-
-  return `${said} Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${agreed} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${flippedOf(detail.claimFlips ?? [])} ${asked}`;
-};
+const judgeUnstable = (detail: RefusalDetail): string =>
+  judgeUnstableAdvice(
+    detail.warning?.kind === 'judge-unstable' ? detail.warning : null,
+    detail.claimFlips ?? [],
+  ).join(' ');
 
 type OffLive = Extract<SearchWarning, { readonly kind: 'replay-off-live' }>;
 

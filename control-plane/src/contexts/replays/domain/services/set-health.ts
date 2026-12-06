@@ -205,7 +205,7 @@ const saturationOf = (live: readonly ReplayOutcome[]): SetSaturation | null => {
   return null;
 };
 
-export const judgeConsistencyOf = (
+const judgeConsistencyOf = (
   calibration: ReplayOutcome,
 ): JudgeConsistency | null => {
   const requested = calibration.entries.filter(

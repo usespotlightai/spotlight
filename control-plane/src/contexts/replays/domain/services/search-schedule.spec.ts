@@ -1,6 +1,8 @@
 import {
   type DueInput,
   dueVerdict,
+  healthRefusalsOf,
+  refusedRecheckAfter,
   schedulesCrowded,
   monthStartOf,
   nextMonthStartOf,
@@ -60,6 +62,7 @@ const due = (over: Partial<DueInput> = {}): DueInput => ({
 
 const set = (over: Partial<SetInput> = {}): SetInput => ({
   now: NOW,
+  periodMs: 7 * DAY,
   tooSmall: false,
   calibrating: false,
   awaitingLiveRuns: false,
@@ -270,6 +273,53 @@ describe('setVerdict', () => {
         warning: over.warnings?.find((each) => each.kind === reason) ?? null,
       });
     }
+  });
+
+  it('looks again at a refused station after its policy period, when that is shorter than a day (DOP-75)', () => {
+    const unstable = {
+      kind: 'judge-unstable',
+      agreement: 23 / 30,
+      compared: 30,
+    } as const;
+
+    expect(setVerdict(set({ periodMs: HOUR, warnings: [unstable] }))).toEqual({
+      kind: 'skip',
+      reason: 'judge-unstable',
+      checkAfter: ahead(HOUR),
+      warning: unstable,
+    });
+    expect(refusedRecheckAfter(NOW, 365 * DAY)).toEqual(ahead(DAY));
+  });
+
+  it('names every gate the set refuses for, in the order the schedule skips for them, without headroom off success (DOP-75)', () => {
+    const flaky = { kind: 'flaky-checks', flaky: 1, rechecked: 5 } as const;
+    const unstable = {
+      kind: 'judge-unstable',
+      agreement: 0.5,
+      compared: 5,
+    } as const;
+    const noHeadroom = {
+      kind: 'no-headroom',
+      gain: 0,
+      low: -0.1,
+      high: 0.1,
+      answered: 5,
+    } as const;
+    const warnings = [
+      noHeadroom,
+      flaky,
+      { kind: 'saturated', rate: 1 } as const,
+      unstable,
+    ];
+
+    expect(healthRefusalsOf(warnings, 'success')).toEqual([
+      { reason: 'judge-unstable', warning: unstable },
+      { reason: 'flaky-checks', warning: flaky },
+      { reason: 'no-headroom', warning: noHeadroom },
+    ]);
+    expect(
+      healthRefusalsOf(warnings, 'cost').map((each) => each.reason),
+    ).toEqual(['judge-unstable', 'flaky-checks']);
   });
 
   it('waits an hour for live runs of a new live config before calibrating it, once nothing waiting cannot fix stands in the way (DOP-43)', () => {

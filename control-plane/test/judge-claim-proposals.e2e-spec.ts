@@ -13,6 +13,8 @@ import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -42,6 +44,7 @@ const NO_BETTER = randomUUID();
 const HOLD = randomUUID();
 const MIXED = randomUUID();
 const STEADY = randomUUID();
+const LATER = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -237,6 +240,7 @@ const judgedReplay = async (
   judge: StationJudge,
   marksOf: (original: string) => readonly boolean[],
   secondMarksOf?: (position: number) => readonly boolean[],
+  proposes = true,
 ): Promise<void> => {
   await db.transaction(async (tx) => {
     await tx
@@ -308,19 +312,31 @@ const judgedReplay = async (
       .set({
         state: 'finished',
         endedAt: new Date(),
+        // Only a calibration a search's seed makes judges its runs twice.
+        ...(secondMarksOf ? { calibration: true } : {}),
         version: sql`${schema.replay.version} + 1`,
       })
       .where(eq(schema.replay.id, replayId));
   });
+  // The set's health reads ended replays from their outcomes, as a saved replay leaves them.
+  await app
+    .get(DrizzleReplayOutcomes)
+    .put(
+      present(
+        await app.get(DrizzleReplayRepository).find(ReplayId.of(replayId)),
+      ),
+    );
 
   await subscriber('replays.record-replay-calibration').handle(
     replayEnded(replayId),
     anOutboxRecord(),
   );
-  await subscriber('replays.propose-judge-claims').handle(
-    replayEnded(replayId),
-    anOutboxRecord(),
-  );
+  if (proposes) {
+    await subscriber('replays.propose-judge-claims').handle(
+      replayEnded(replayId),
+      anOutboxRecord(),
+    );
+  }
 };
 
 // Ends a calibration replay: every run passes the task, and a run fails "Adds a test." where its original is in `untested`.
@@ -501,6 +517,12 @@ beforeAll(async () => {
         judge: { claims: [CLAIMS[0], VAGUE_CLAIM], passThreshold: 1 },
       },
       {
+        id: LATER,
+        key: 'later',
+        name: 'Later',
+        judge: { claims: [CLAIMS[0], VAGUE_CLAIM], passThreshold: 1 },
+      },
+      {
         id: HOLD,
         key: 'hold',
         name: 'Hold',
@@ -525,7 +547,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 8,
+      position: 9,
       kind: 'completed',
     },
   ]);
@@ -1011,5 +1033,73 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
         .from(schema.configPullRequest)
         .where(eq(schema.configPullRequest.stationId, STEADY)),
     ).toEqual([{ proposal: present(proposed).id }]);
+  }, 180_000);
+
+  it('reads the judge the search gate refuses on, so a later replay without second judgings neither hides it from searchability nor stops the rewrite (DOP-75)', async () => {
+    const judge = {
+      claims: [CLAIMS[0] ?? '', VAGUE_CLAIM],
+      passThreshold: 1,
+      mustHold: [],
+    };
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(LATER, await aTask(LATER), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: LATER },
+      accepted,
+    );
+
+    const calibrated = await startedCalibration(LATER);
+
+    await judgedReplay(
+      calibrated,
+      judge,
+      () => [true, true],
+      (position) => [true, position >= 6],
+      false,
+    );
+
+    // A calibration started by hand reads the station again later, without judging its runs twice.
+    const later = await startedCalibration(LATER);
+
+    await judgedReplay(later, judge, () => [true, true]);
+
+    const searchability = bodyOf<{
+      searchable: boolean;
+      caveat: string | null;
+      reasons: { kind: string; todo: string; blocking: boolean }[];
+    }>(
+      await http()
+        .get(`/api/teams/${team.teamId.value}/stations/${LATER}/searchability`)
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+    expect(searchability).toMatchObject({
+      searchable: false,
+      caveat: null,
+      reasons: [
+        {
+          kind: 'judge-unstable',
+          blocking: true,
+          todo: expect.stringContaining(
+            'the two verdicts agreed for 14 of them (70%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note says',
+          ) as unknown,
+        },
+      ],
+    });
+    await expect
+      .poll(async () => (await proposalsAt(LATER))[0]?.stage)
+      .toBe('proving');
+    expect((await proposalsAt(LATER))[0]).toMatchObject({
+      replayId: calibrated,
+      tightened: [{ claim: VAGUE_CLAIM, flipped: 6 }],
+    });
   }, 180_000);
 });
