@@ -6,6 +6,7 @@ import {
   steadier,
 } from '@replays/domain/services/judge-self-agreement';
 import {
+  noSideClearlyWorse,
   noSideWorse,
   type RejudgedReading,
   readingMoveOf,
@@ -45,25 +46,30 @@ const tightens = (change: ClaimRef): boolean => change.change === 'tighten';
 
 /**
  * Toward live, and on the side each change is for: added and must-hold claims
- * fail more sent-back work, removed ones pass more accepted work.
+ * fail more sent-back work, removed ones pass more accepted work. Read with
+ * rewrites, a side may move within its sampling error.
  */
 const movesTowardLiveWith = (
   changes: readonly ClaimRef[],
   reading: RejudgedReading,
   standard: CalibrationStandard,
+  withRewrites: boolean,
 ): boolean => {
   const move = readingMoveOf(reading.before, reading.after, standard);
 
   return (
     changes.length > 0 &&
-    move.toward &&
+    (withRewrites
+      ? move.improves &&
+        noSideClearlyWorse(reading.before, reading.after, standard)
+      : move.toward) &&
     (!changes.some((each) => each.change !== 'remove') ||
       move.sentBackBetter) &&
     (!changes.some((each) => each.change === 'remove') || move.acceptedBetter)
   );
 };
 
-// A rewrite changes no side of the two-way reading for the worse, and its claim flips less; any other change moves the reading toward live.
+// A rewrite makes no side of the two-way reading clearly worse, and its claim flips less; any other change moves the reading toward live.
 const fits = (
   changes: readonly ClaimRef[],
   reading: ProvenReading,
@@ -75,8 +81,13 @@ const fits = (
   return (
     changes.length > 0 &&
     (others.length > 0
-      ? movesTowardLiveWith(others, reading, standard)
-      : noSideWorse(reading.before, reading.after, standard)) &&
+      ? movesTowardLiveWith(
+          others,
+          reading,
+          standard,
+          others.length < changes.length,
+        )
+      : noSideClearlyWorse(reading.before, reading.after, standard)) &&
     (agreement === null
       ? !changes.some(tightens)
       : changes.some(tightens)
@@ -100,7 +111,8 @@ export const provesWith = (
 
 /**
  * The changes a proposal takes: each helps on its own and makes no side worse,
- * and each taken one leaves the reading of those taken before it no worse.
+ * and each taken one leaves the reading of those taken before it no worse; a
+ * rewrite only no clearly worse, beyond sampling error.
  * Changes are tried in the proposal's order: adds, then must-holds, then
  * removals, then rewrites. Rewrites are kept only if, together, they raise how
  * often the judge agrees with itself.
@@ -128,7 +140,11 @@ export const claimSelectionOf = (
     if (
       fits(trial, read, standard) &&
       (current === null ||
-        (noSideWorse(current.after, read.after, standard) &&
+        ((tightens(change) ? noSideClearlyWorse : noSideWorse)(
+          current.after,
+          read.after,
+          standard,
+        ) &&
           (!current.agreement ||
             !read.agreement ||
             agreementNoWorse(current.agreement, read.agreement))))

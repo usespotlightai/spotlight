@@ -4,6 +4,7 @@ import {
   type CalibrationShortfall,
   calibrationFiguresOf,
   calibrationShortfallsOf,
+  clearlyWorseOf,
   sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -151,6 +152,8 @@ export const rejudgedReadingOf = (
 
 export interface ReadingMove {
   readonly toward: boolean;
+  // A side the reading fell short on gets better.
+  readonly improves: boolean;
   // The side a change is for: added claims should fail what people sent back, removed ones pass what they accepted.
   readonly acceptedBetter: boolean;
   readonly sentBackBetter: boolean;
@@ -195,6 +198,21 @@ export const noSideWorse = (
   sidesReadOf(after, standard).length >= sidesReadOf(before, standard).length;
 
 /**
+ * Whether no side gets clearly worse: a figure may move within its sampling
+ * error, as a rewrite read on a few tasks does by chance; nor does a side read
+ * before go unread.
+ */
+export const noSideClearlyWorse = (
+  before: CalibrationFigures,
+  after: CalibrationFigures,
+  standard: CalibrationStandard,
+): boolean =>
+  !clearlyWorseOf('success', before, after) &&
+  !clearlyWorseOf('sent-back', before, after) &&
+  !clearlyWorseOf('discordance', before, after) &&
+  sidesReadOf(after, standard).length >= sidesReadOf(before, standard).length;
+
+/**
  * Whether the candidate claims move the reading toward on-live: no side gets
  * worse, and a side it fell short on gets better.
  */
@@ -218,6 +236,7 @@ export const readingMoveOf = (
 
   return {
     toward: noSideWorse(before, after, standard) && improves,
+    improves,
     acceptedBetter: accepted && better(before.success, after.success, true),
     sentBackBetter:
       sentBack && better(before.sentBackSuccess, after.sentBackSuccess, false),

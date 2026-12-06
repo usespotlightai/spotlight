@@ -111,12 +111,12 @@ const agreement = (
 });
 
 describe('rewrites of claims the judge marks differently twice (DOP-71)', () => {
-  it('takes each rewrite that flips less and makes no side worse, and leaves out one that fails accepted work', () => {
+  it('takes each rewrite that flips less and makes no side worse, and leaves out one that makes A/A clearly worse', () => {
     const selection = claimSelectionOf(
       [FINDINGS, PRODUCTION],
       (changes) => ({
         before: BEFORE,
-        after: has(changes, PRODUCTION) ? figures(0, 16) : BEFORE,
+        after: has(changes, PRODUCTION) ? figures(2, 16, 6) : BEFORE,
         agreement: has(changes, PRODUCTION)
           ? agreement(47, changes.length + 3, changes.length - 1)
           : agreement(46, 5, 1),
@@ -193,6 +193,98 @@ describe('rewrites of claims the judge marks differently twice (DOP-71)', () => 
     const selection = claimSelectionOf(
       [FINDINGS],
       () => ({ before: BEFORE, after: BEFORE, agreement: null }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([]);
+  });
+});
+
+// tp-f Spec, proposal 4c5825e4: 7 of 30 accepted on 10 tasks, A/A 3 of 10, the judge agreeing with itself on 23 of 30.
+const tpF = (succeeded: number, discordant: number) =>
+  figuresOf({
+    runs: 30,
+    succeeded,
+    uncorrectedTasks: 10,
+    pairedTasks: 10,
+    discordantTasks: discordant,
+  });
+
+const selfAgreement = (
+  agreed: number,
+  flipsBefore: number,
+  flipsAfter: number,
+) => ({
+  before: { compared: 30, agreed: 23 },
+  after: { compared: 30, agreed },
+  flips: { before: flipsBefore, after: flipsAfter },
+});
+
+describe('rewrites read against sampling error (DOP-76)', () => {
+  it('takes a rewrite that raises self-agreement although A/A rose from 3 to 5 of 10, within sampling error', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS],
+      () => ({
+        before: tpF(7, 3),
+        after: tpF(24, 5),
+        agreement: selfAgreement(25, 16, 3),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([FINDINGS]);
+  });
+
+  it('leaves out a rewrite that makes A/A clearly worse, 3 to 8 of 10', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS],
+      () => ({
+        before: tpF(7, 3),
+        after: tpF(24, 8),
+        agreement: selfAgreement(25, 16, 3),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([]);
+  });
+
+  it('leaves out a rewrite that makes the accepted side clearly worse', () => {
+    const selection = claimSelectionOf(
+      [FINDINGS],
+      () => ({
+        before: tpF(24, 3),
+        after: tpF(7, 3),
+        agreement: selfAgreement(25, 16, 3),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([]);
+  });
+
+  it('keeps a rewrite taken with an added claim when, together, A/A moves only within sampling error', () => {
+    const selection = claimSelectionOf(
+      [DOCS, FINDINGS],
+      (changes) => ({
+        before: BEFORE,
+        after: figures(
+          2,
+          has(changes, DOCS) ? 0 : 16,
+          has(changes, FINDINGS) ? 1 : 0,
+        ),
+        agreement: agreement(has(changes, FINDINGS) ? 47 : 43, 5, 1),
+      }),
+      STANDARD,
+    );
+
+    expect(selection.taken).toEqual([DOCS, FINDINGS]);
+  });
+
+  it('still leaves out an added claim that raises A/A within sampling error', () => {
+    const selection = claimSelectionOf(
+      [DOCS],
+      readingOf(() => figures(2, 0, 2)),
       STANDARD,
     );
 

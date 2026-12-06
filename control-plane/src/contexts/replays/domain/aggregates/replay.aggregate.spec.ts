@@ -1974,5 +1974,36 @@ describe('Replay', () => {
       ).toEqual([]);
       expect(plain.entries[0]?.secondJudging).toBeNull();
     });
+
+    it('judges the runs of an ended replay that is no calibration twice when asked, and no run twice again (DOP-76)', () => {
+      const plain = judgedRun(
+        reserved(aReplay({ count: 1, candidate: live }), 1),
+        0,
+        checksOf('passed'),
+        true,
+      );
+
+      plain.pullEvents();
+      expect(plain.toRejudge).toBe(1);
+
+      const asked = plain.rejudgingRequested();
+
+      expect(asked.pullEvents()).toEqual([
+        new ReplayRejudgingRequested(plain.id, plain.workspaceId, run(0)),
+      ]);
+      expect(asked.entries[0]?.secondJudging?.pending).toBe(true);
+      expect(asked.entries[0]?.recheck).toBeNull();
+      expect(asked.toRejudge).toBe(0);
+      expect(asked.rejudgingRequested()).toBe(asked);
+    });
+
+    it('judges no run twice while the replay is in progress', () => {
+      expect(() =>
+        reserved(
+          aReplay({ count: 1, candidate: live }),
+          1,
+        ).rejudgingRequested(),
+      ).toThrow(InvalidReplayError);
+    });
   });
 });

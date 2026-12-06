@@ -124,6 +124,8 @@ describe('searchWarningsOf', () => {
             pending: 0,
             agreement: 0.7,
             unstable: true,
+            readAt: NOW,
+            newer: null,
           },
           checks: {
             replayId: CALIBRATION,
@@ -165,7 +167,13 @@ describe('searchWarningsOf', () => {
       ),
     ).toEqual([
       { kind: 'saturated', rate: 0.97 },
-      { kind: 'judge-unstable', agreement: 0.7, compared: 10 },
+      {
+        kind: 'judge-unstable',
+        agreement: 0.7,
+        compared: 10,
+        readAt: NOW.toISOString(),
+        newerAt: null,
+      },
       { kind: 'flaky-checks', flaky: 1, rechecked: 10 },
       {
         kind: 'no-headroom',
@@ -195,6 +203,8 @@ describe('searchWarningsOf', () => {
             pending: 4,
             agreement: null,
             unstable: false,
+            readAt: NOW,
+            newer: null,
           },
           checks: {
             replayId: CALIBRATION,

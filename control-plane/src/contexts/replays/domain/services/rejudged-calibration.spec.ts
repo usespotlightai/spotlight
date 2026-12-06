@@ -152,6 +152,7 @@ describe('the calibration read again with an added claim', () => {
     });
     expect(readingMoveOf(before, after, STANDARD)).toEqual({
       toward: true,
+      improves: true,
       acceptedBetter: false,
       sentBackBetter: true,
       onLive: true,

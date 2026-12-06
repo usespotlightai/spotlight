@@ -4,6 +4,7 @@ import type { SearchNoticesPort } from '@replays/application/ports/search-notice
 import type { StationThemesPort } from '@replays/application/ports/station-themes.port';
 import { keptLine } from '@replays/application/rendering/judge-proposal-body';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import { reviseReplay } from '@replays/application/services/replay-revisions';
 import { resultPendingAt } from '@replays/application/services/result-pending';
 import type { SearchMonths } from '@replays/application/services/search-months.service';
 import type { SetHealths } from '@replays/application/services/set-healths.service';
@@ -63,6 +64,8 @@ import {
   type ProposalMarkIndex,
 } from '@replays/domain/value-objects/judging-attempt';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -220,8 +223,18 @@ export class JudgeProposals implements PendingJobsPort {
       return null;
     }
 
-    // The judge reading the search gate refuses on. Only a search seed's calibration judges runs twice, so a later calibration started by hand does not replace it.
+    // The judge reading the search gate refuses on.
     const judge = await this.healths.judgeOf(set);
+
+    // Read on a replay older than the station's reading, the judge is read again on the newer one first: its runs are judged twice, and rewrites are proved there.
+    if (judge?.unstable === true && judge.newer) {
+      // A search's seed calibration judges its runs twice anyway.
+      if (!(await this.searches.activeAtStation(station.stationId))) {
+        await this.judgedTwice(judge.newer.replayId, set, policy);
+      }
+      return null;
+    }
+
     // Rewrites are read once every run is judged twice.
     const unstable = judge?.unstable === true && judge.pending === 0;
 
@@ -399,6 +412,41 @@ export class JudgeProposals implements PendingJobsPort {
     });
 
     return toMark.length === 0 ? this.concluded(started) : started;
+  }
+
+  private async judgedTwice(
+    replayId: ReplayId,
+    set: ReplaySet,
+    policy: SearchPolicy,
+  ): Promise<void> {
+    const now = this.clock.now();
+    const replay = await this.replays.find(replayId);
+
+    if (!replay || replay.isInProgress || replay.toRejudge === 0) {
+      return;
+    }
+
+    const estimate = Money.of(
+      replay.toRejudge * MARK_ESTIMATE,
+      policy.currency,
+    );
+    const month = await this.months.of(set.station.lineId, policy, now);
+
+    if (!fitsMonth(month.ceilings, month.tally, 'search', estimate)) {
+      this.logger.info(
+        { stationId: set.station.stationId.value },
+        "Judging the station's newest reading twice waits: it would pass the line's monthly search ceiling",
+      );
+      return;
+    }
+
+    await reviseReplay(
+      this.replays,
+      this.transaction,
+      this.clock,
+      () => this.replays.find(replayId),
+      (found) => (found.isInProgress ? found : found.rejudgingRequested()),
+    );
   }
 
   // A proposal still proving concludes once its marks are in, or as unjudged once it waited too long for them.

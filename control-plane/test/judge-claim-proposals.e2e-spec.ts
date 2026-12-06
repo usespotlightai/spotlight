@@ -1035,7 +1035,7 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
     ).toEqual([{ proposal: present(proposed).id }]);
   }, 180_000);
 
-  it('reads the judge the search gate refuses on, so a later replay without second judgings neither hides it from searchability nor stops the rewrite (DOP-75)', async () => {
+  it('reads the judge on a later replay without second judgings only once the proposal judged it twice, and says the gate reads older evidence meanwhile (DOP-75, DOP-76)', async () => {
     const judge = {
       claims: [CLAIMS[0] ?? '', VAGUE_CLAIM],
       passThreshold: 1,
@@ -1088,17 +1088,56 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
         {
           kind: 'judge-unstable',
           blocking: true,
-          todo: expect.stringContaining(
-            'the two verdicts agreed for 14 of them (70%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note says',
+          todo: expect.stringMatching(
+            /the two verdicts agreed for 14 of them \(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, before the station's newer reading \(.+\), whose runs are not judged twice yet\. The claims whose result changed most between the two verdicts: “The note says/,
           ) as unknown,
         },
       ],
     });
+
+    // No rewrite is proved on the older replay: the proposal asks for the later one's runs to be judged twice.
+    expect(await proposalsAt(LATER)).toEqual([]);
+    expect(
+      (
+        await db
+          .select({ second: schema.replayEntry.secondJudging })
+          .from(schema.replayEntry)
+          .where(eq(schema.replayEntry.replayId, later))
+      ).every((each) => each.second !== null),
+    ).toBe(true);
+
+    // The second judgings of the later replay come back, with the vague claim flipping on six runs again.
+    await db
+      .update(schema.replayEntry)
+      .set({
+        secondJudging: sql`jsonb_build_object('verdict', (${schema.replayEntry.judging})->'verdict', 'unjudged', null)`,
+      })
+      .where(eq(schema.replayEntry.replayId, later));
+    await db
+      .update(schema.replayEntry)
+      .set({
+        secondJudging: storedVerdictOf(judge, [true, false]),
+      })
+      .where(
+        sql`${schema.replayEntry.replayId} = ${later} and ${schema.replayEntry.position} < 6`,
+      );
+    await app
+      .get(DrizzleReplayOutcomes)
+      .put(
+        present(
+          await app.get(DrizzleReplayRepository).find(ReplayId.of(later)),
+        ),
+      );
+    await subscriber('replays.propose-judge-claims').handle(
+      replayEnded(later),
+      anOutboxRecord(),
+    );
+
     await expect
       .poll(async () => (await proposalsAt(LATER))[0]?.stage)
       .toBe('proving');
     expect((await proposalsAt(LATER))[0]).toMatchObject({
-      replayId: calibrated,
+      replayId: later,
       tightened: [{ claim: VAGUE_CLAIM, flipped: 6 }],
     });
   }, 180_000);
