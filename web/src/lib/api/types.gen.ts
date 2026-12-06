@@ -9806,6 +9806,14 @@ export type ReplayCheckResponseDto = {
    * True when starting a check answered one this change already had against the same live config, set runs and threshold, rather than starting another; always false on a read
    */
   reused: boolean;
+  /**
+   * When a person stopped the check; it then ends undecided, whatever its replays or a baseline it shares do next
+   */
+  stoppedAt: string | null;
+  /**
+   * One sentence on a stopped check whose baseline runs on, because another running check measures against it
+   */
+  stopNote: string | null;
   createdAt: string;
 };
 
@@ -24125,7 +24133,7 @@ export type StopReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays
+   * The check has already ended or was stopped, waits only for judging, or runs only on a search’s replays
    */
   409: ProblemResponseDto;
 };

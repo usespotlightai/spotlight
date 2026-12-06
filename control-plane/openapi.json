@@ -22179,7 +22179,7 @@
     },
     "/teams/{teamId}/replay-checks/{checkId}/stop": {
       "post": {
-        "description": "Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.",
+        "description": "Also stops the baseline replay the check started for itself, unless another running check measures against it: then only the check’s own runs stop, and stopNote says so. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check stays undecided, and is never a reason to keep a baseline running.",
         "operationId": "stopReplayCheck",
         "parameters": [
           {
@@ -22274,7 +22274,7 @@
             }
           },
           "409": {
-            "description": "The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays",
+            "description": "The check has already ended or was stopped, waits only for judging, or runs only on a search’s replays",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -50106,6 +50106,18 @@
             "type": "boolean",
             "description": "True when starting a check answered one this change already had against the same live config, set runs and threshold, rather than starting another; always false on a read"
           },
+          "stoppedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-10-02T09:30:00.000Z",
+            "description": "When a person stopped the check; it then ends undecided, whatever its replays or a baseline it shares do next"
+          },
+          "stopNote": {
+            "type": "string",
+            "nullable": true,
+            "example": "Its baseline keeps running for another check.",
+            "description": "One sentence on a stopped check whose baseline runs on, because another running check measures against it"
+          },
           "createdAt": {
             "type": "string",
             "example": "2026-10-02T09:00:00.000Z"
@@ -50141,6 +50153,8 @@
           "usageChange",
           "tasks",
           "reused",
+          "stoppedAt",
+          "stopNote",
           "createdAt"
         ]
       },

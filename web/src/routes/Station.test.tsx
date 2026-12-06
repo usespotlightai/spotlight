@@ -243,7 +243,13 @@ vi.mock('@/hooks/api/useMaintenance', () => ({
   }),
 }));
 
-const stopRunning = vi.fn<(input: unknown) => void>();
+const stopRunning =
+  vi.fn<
+    (
+      input: unknown,
+      options?: { onSuccess?: (note: string | null) => void },
+    ) => void
+  >();
 
 vi.mock('@/hooks/api/useStopRunningReplays', () => ({
   useStopRunningReplays: () => ({
@@ -1154,19 +1160,37 @@ describe('Station', () => {
 
       await user.click(searchStop);
       await user.click(screen.getByRole('button', { name: 'Stop search' }));
-      expect(stopRunning).toHaveBeenCalledWith({
-        kind: 'search',
-        teamId: 'team_1',
-        id: 'search_1',
-      });
+      expect(stopRunning).toHaveBeenCalledWith(
+        { kind: 'search', teamId: 'team_1', id: 'search_1' },
+        expect.anything(),
+      );
 
       await user.click(checkStop);
       await user.click(screen.getByRole('button', { name: 'Stop check' }));
-      expect(stopRunning).toHaveBeenLastCalledWith({
-        kind: 'check',
-        teamId: 'team_1',
-        id: 'check_1',
-      });
+      expect(stopRunning).toHaveBeenLastCalledWith(
+        { kind: 'check', teamId: 'team_1', id: 'check_1' },
+        expect.anything(),
+      );
+    });
+
+    it('says when a stopped check’s baseline keeps running for another check (R9-5a)', async () => {
+      const user = userEvent.setup();
+      running.mockReturnValue(CHANGE_TEST);
+      stopRunning.mockImplementationOnce((_input, options) =>
+        options?.onSuccess?.('Its baseline keeps running for another check.'),
+      );
+
+      renderAt('station_2');
+
+      const [, checkStop] = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      ).getAllByRole('button', { name: 'Stop' });
+
+      await user.click(checkStop);
+      await user.click(screen.getByRole('button', { name: 'Stop check' }));
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Its baseline keeps running for another check.',
+      );
     });
 
     it('shows the first 5 of a long list, waiting ones first, and all on request', async () => {

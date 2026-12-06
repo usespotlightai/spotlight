@@ -339,6 +339,8 @@ export interface StoredPatternAim {
     readonly otherScored: number;
     // Absent on reproductions kept before DOP-52.
     readonly otherTasks?: number;
+    // Absent on reproductions kept before R9.
+    readonly unstarted?: number;
   } | null;
 }
 
@@ -865,6 +867,7 @@ export const replayCheck = pgTable(
     baseline: replayCheckBaseline('baseline').notNull(),
     // The pattern the checked pull request fixes, when a maintenance task opened it: its tasks and per-run signal.
     aim: jsonb('aim').$type<StoredPatternAim>(),
+    stoppedAt: timestamptz('stopped_at'),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },

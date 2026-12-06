@@ -301,10 +301,13 @@ const replayStarted = (replayId: string) =>
     60_000,
   );
 
-const startCheck = async (station: unknown): Promise<CheckRead> => {
+const startCheck = async (
+  station: unknown,
+  pullRequest = 42,
+): Promise<CheckRead> => {
   const started = bodyOf<CheckRead>(
     await bearing(planToken)
-      .post(`${teamPath()}/replay-checks`, checkBody(station))
+      .post(`${teamPath()}/replay-checks`, checkBody(station, pullRequest))
       .expect(201),
   );
 
@@ -1033,6 +1036,105 @@ describe('a replay check', () => {
       ['replay-check', 'updated'],
     ]);
     await bearing(planToken).post(stop, {}, null).expect(409);
+  });
+
+  it('stops a check that waits only for a baseline an earlier check, already stopped, would otherwise pick up (R9-5a)', async () => {
+    await createSet([originals[0], await anOriginal()]);
+    const first = await startCheck(planned({ prompt: 'Build it, first.' }));
+    const firstBaseline = await baselineOf(first);
+
+    await endReplay(first.replayId, () => true);
+    await bearing(planToken)
+      .post(`${teamPath()}/replay-checks/${first.id}/stop`, {}, null)
+      .expect(200);
+
+    const second = await startCheck(planned({ prompt: 'Build it, second.' }));
+    // The stopped baseline is no baseline for a new check, so it starts its own.
+    const secondBaseline = await eventually(async () => {
+      const found = (await readCheck(second.id)).baselineReplayId;
+
+      return found !== firstBaseline && found;
+    });
+
+    await eventually(async () => {
+      const row = firstOf(
+        await db
+          .select()
+          .from(schema.replayCheck)
+          .where(eq(schema.replayCheck.id, second.id)),
+      );
+
+      return row?.baseline === 'found';
+    });
+    await endReplay(second.replayId, () => true);
+
+    const stopped = bodyOf<
+      CheckRead & {
+        baseline: { state: string };
+        stopNote: string | null;
+      }
+    >(
+      await bearing(planToken)
+        .post(`${teamPath()}/replay-checks/${second.id}/stop`, {}, null)
+        .expect(200),
+    );
+
+    expect(stopped).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      baselineReplayId: secondBaseline,
+      baseline: { state: 'stopped' },
+      stopNote: null,
+    });
+    expect(await readCheck(first.id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      baselineReplayId: firstBaseline,
+    });
+  });
+
+  it('stops only a check’s own runs while another running check measures against its baseline, and says so (R9-5a)', async () => {
+    await createSet([originals[2], await anOriginal()]);
+    // Of two pull requests, so the later does not supersede the earlier.
+    const [one, two] = await Promise.all([
+      startCheck(planned({ prompt: 'Build it, sharing.' }), 51),
+      startCheck(planned({ prompt: 'Build it, sharing too.' }), 52),
+    ]);
+    const shared = await baselineOf(one);
+
+    expect(await baselineOf(two)).toBe(shared);
+
+    type Stopped = CheckRead & {
+      candidate: { state: string };
+      baseline: { state: string };
+      stoppedAt: string | null;
+      stopNote: string | null;
+    };
+    const stopOf = async (id: string) =>
+      bodyOf<Stopped>(
+        await bearing(planToken)
+          .post(`${teamPath()}/replay-checks/${id}/stop`, {}, null)
+          .expect(200),
+      );
+
+    const first = await stopOf(one.id);
+
+    expect(first).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: { state: 'stopped' },
+      stopNote: 'Its baseline keeps running for another check.',
+    });
+    expect(first.baseline.state).not.toBe('stopped');
+    expect(first.stoppedAt).not.toBeNull();
+    expect((await readCheck(two.id)).result).toBe('running');
+    expect(await stopOf(two.id)).toMatchObject({
+      result: 'undecided',
+      undecidedBecause: 'stopped',
+      candidate: { state: 'stopped' },
+      baseline: { state: 'stopped' },
+      stopNote: null,
+    });
   });
 
   it('are no longer listed per set, and the line shows its threshold', async () => {

@@ -91,13 +91,15 @@ export const evaluationOf = (
 ): CheckEvaluation => {
   if (!replay) {
     return {
-      ...(awaitingBaseline
-        ? { result: 'running', because: null, failedBecause: null }
-        : {
-            result: 'undecided',
-            because: 'replay-gone',
-            failedBecause: null,
-          }),
+      ...(check.wasStopped
+        ? { result: 'undecided', because: 'stopped', failedBecause: null }
+        : awaitingBaseline
+          ? { result: 'running', because: null, failedBecause: null }
+          : {
+              result: 'undecided',
+              because: 'replay-gone',
+              failedBecause: null,
+            }),
       entries: 0,
       compared: 0,
       tasks: [],
@@ -127,6 +129,15 @@ export const evaluationOf = (
     pattern,
   };
 
+  // A person's stop ends it, whatever its replays or a baseline it shares do next.
+  if (check.wasStopped) {
+    return {
+      ...evaluation,
+      result: 'undecided',
+      because: 'stopped',
+      failedBecause: null,
+    };
+  }
   if (!check.threshold.allows(regressions.length)) {
     return {
       ...evaluation,

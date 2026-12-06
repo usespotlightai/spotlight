@@ -1,6 +1,6 @@
 {
-  "id": "02b561a2-8549-4edd-9b95-708d27545070",
-  "prevId": "a2eb6589-4f28-40ef-b203-e4af9e968b81",
+  "id": "12b7e019-e70f-4d29-bf7e-0435b1d27f0e",
+  "prevId": "732ba1ca-7ea4-4935-a53b-e9d891674ecc",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -15682,6 +15682,12 @@
         "aim": {
           "name": "aim",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stopped_at": {
+          "name": "stopped_at",
+          "type": "timestamp (3) with time zone",
           "primaryKey": false,
           "notNull": false
         },

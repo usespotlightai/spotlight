@@ -160,6 +160,40 @@ describe('evaluationOf', () => {
     });
   });
 
+  it('is undecided once a person stopped it, though its own replay ended and the baseline it shares still runs (R9-5a)', () => {
+    const ended = replayedAs(candidate(), () => 'completed');
+    const running = replayFor(SET, 'replay_base', 'candidate_live', null, true);
+    const stopped = checkOf().stop(
+      {
+        result: 'running',
+        replay: ended,
+        baseline: running,
+        baselineMeasuredByOthers: true,
+      },
+      BY,
+      NOW,
+    ).check;
+
+    expect(
+      evaluationOf(checkOf(), ended.outcome(), running.outcome(), false).result,
+    ).toBe('running');
+    expect(
+      evaluationOf(stopped, ended.outcome(), running.outcome(), false),
+    ).toMatchObject({ result: 'undecided', because: 'stopped' });
+    expect(
+      evaluationOf(
+        stopped,
+        replayedAs(candidate(), () => 'failed').outcome(),
+        running.outcome(),
+        false,
+      ),
+    ).toMatchObject({ result: 'undecided', because: 'stopped' });
+    expect(evaluationOf(stopped, null, null, true)).toMatchObject({
+      result: 'undecided',
+      because: 'stopped',
+    });
+  });
+
   it('is undecided as soon as its replay stopped, though its baseline still runs', () => {
     const stopped = candidate().stop(NOW, BY, 'requested');
     const running = replayFor(SET, 'replay_base', 'candidate_live', null, true);

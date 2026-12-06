@@ -31,15 +31,21 @@ export interface SignalledRun {
   readonly shown: boolean;
 }
 
-// heldOut: the tasks gate (a) may count, left out so the same runs do not both class the pattern and gate its fix.
+/**
+ * heldOut: the tasks gate (a) may count, left out so the same runs do not
+ * both class the pattern and gate its fix. unstarted: the tasks of the seed's
+ * runs whose agent never started, which are not scored but tell how few of
+ * the pattern's replays could be.
+ */
 export const reproductionOf = (
   aim: PatternAim,
   seed: readonly SignalledRun[],
   heldOut: readonly TaskId[],
+  unstarted: readonly TaskId[],
 ): PatternReproduction => {
-  const counted = seed.filter(
-    (each) => !heldOut.some((task) => task.equals(each.taskId)),
-  );
+  const notHeldOut = (taskId: TaskId) =>
+    !heldOut.some((task) => task.equals(taskId));
+  const counted = seed.filter((each) => notHeldOut(each.taskId));
   const own = counted.filter((each) => aim.isPatternTask(each.taskId));
   const other = counted.filter((each) => !aim.isPatternTask(each.taskId));
 
@@ -50,6 +56,9 @@ export const reproductionOf = (
     otherShown: other.filter((each) => each.shown).length,
     otherScored: other.length,
     otherTasks: new Set(other.map((each) => each.taskId.value)).size,
+    unstarted: unstarted.filter(
+      (task) => notHeldOut(task) && aim.isPatternTask(task),
+    ).length,
   };
 };
 

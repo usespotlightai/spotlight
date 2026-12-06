@@ -23,6 +23,7 @@ import {
   type CheckEvaluation,
   evaluationOf,
 } from '@replays/domain/services/replay-check-result';
+import { unstartedTasksOf } from '@replays/domain/services/started-runs';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -99,6 +100,7 @@ export class CheckEvaluations {
       change: await this.signalled(check, aim, change),
       live: await this.signalled(check, aim, live),
       ended: replayEnded(change) && replayEnded(live),
+      liveUnstarted: unstartedTasksOf(live),
     });
   }
 
@@ -186,7 +188,7 @@ export class CheckEvaluations {
     }
 
     return baselineFor(
-      await this.replays.ofSet(check.setId),
+      check.baselinesAmong(await this.replays.ofSet(check.setId)),
       check.liveHashes.scoring,
       outcome.originals,
       check.baselineRepeats,

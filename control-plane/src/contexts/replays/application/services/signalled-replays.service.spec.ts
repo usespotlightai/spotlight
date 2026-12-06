@@ -31,6 +31,9 @@ const ran = (...runs: readonly (string | null)[]) =>
       run: run === null ? null : RunId.of(run),
       taskId: TaskId.of(`task_${at + 1}`),
       hasEnded: true,
+      measures: partial<
+        NonNullable<ReplayOutcome['entries'][number]['measures']>
+      >({ steps: 3 }),
     })),
   });
 
@@ -54,6 +57,59 @@ describe('replay runs scored on a pattern signal', () => {
       { taskId: TaskId.of('task_1'), shown: true },
       { taskId: TaskId.of('task_2'), shown: false },
     ]);
+  });
+
+  it('leaves out runs whose agent never started, on the signal and on a judged claim alike, so they count neither way (R9)', async () => {
+    const asked: string[][] = [];
+    const signalled = new SignalledReplays(
+      {
+        scored: async (request) => {
+          asked.push(request.runs.map((each) => each.runId));
+          return new Map([
+            ['run_1', 'shown'],
+            ['run_2', 'clear'],
+          ]);
+        },
+      },
+      QUIET,
+    );
+    const steps = [3, 0, null];
+    const outcome = partial<ReplayOutcome>({
+      entries: steps.map((taken, at) => ({
+        ...partial<ReplayOutcome['entries'][number]>({}),
+        run: RunId.of(`run_${at + 1}`),
+        taskId: TaskId.of(`task_${at + 1}`),
+        hasEnded: true,
+        claimShown: false,
+        measures:
+          taken === null
+            ? null
+            : partial<
+                NonNullable<ReplayOutcome['entries'][number]['measures']>
+              >({ steps: taken }),
+      })),
+    });
+
+    expect(await signalled.of(SEARCH, outcome)).toEqual([
+      { taskId: TaskId.of('task_1'), shown: true },
+    ]);
+    expect(asked).toEqual([['run_1']]);
+    expect(
+      await signalled.of(
+        partial<Search>({
+          ...SEARCH,
+          aim: PatternAim.of({
+            code: 'code',
+            shows: 'A judge finds the run makes the mistake',
+            gate: 'conditional',
+            tasks: [TaskId.of('task_1')],
+            runs: [],
+            claim: 'The run does the work without the mistake.',
+          }),
+        }),
+        outcome,
+      ),
+    ).toEqual([{ taskId: TaskId.of('task_1'), shown: false }]);
   });
 
   it('answers null when the signal could not be read, so the search tries again later', async () => {
@@ -100,6 +156,9 @@ describe('replay runs scored on a pattern signal', () => {
         taskId: TaskId.of(`task_${at + 1}`),
         hasEnded: true,
         claimShown,
+        measures: partial<
+          NonNullable<ReplayOutcome['entries'][number]['measures']>
+        >({ steps: 3 }),
       })),
     });
 

@@ -19,10 +19,9 @@ export interface CeilingShortfall {
   readonly tasks: number;
 }
 
-const CENTS = 100;
-
+// Held as money first, to the micro, so float noise in a ratio never rounds a whole cent up to the next.
 const roundedUp = (amount: number, currency: string): Money =>
-  Money.of(Math.ceil(amount * CENTS) / CENTS, currency);
+  Money.of(amount, currency).roundedUpToCent();
 
 // Older replays may predate a price change, and one cut short may have run only its cheap runs.
 export const observedCostPerRun = (
@@ -45,7 +44,7 @@ export const observedCostPerRun = (
   );
 
   return costs.length > 0 && spent.amount > 0
-    ? Money.of(spent.amount / costs.length, currency)
+    ? spent.scaled(1, costs.length)
     : null;
 };
 
@@ -116,7 +115,7 @@ export const configPriceOf = (
   return costs.length > 0 && spent.amount > 0
     ? {
         kind: 'priced',
-        perRun: Money.of(spent.amount / costs.length, currency),
+        perRun: spent.scaled(1, costs.length),
         from: 'live-runs',
       }
     : { kind: 'unpriced' };
@@ -141,26 +140,38 @@ export const comparableShortfall = (
   const { ceiling } = budget;
   const tasks = Math.min(MIN_PAIRED_TASKS, split.searched.length);
   const shares = budget.splitCeiling(split, calibrates);
-  const seedFull =
-    perRun.amount * split.runs * budget.seedRepeats + shares.oracle.amount;
-  const seedLeast =
-    (perRun.amount * tasks * split.runs) / split.searched.length;
-  const seedShare = shares.seedReplay.amount;
-  const fixed =
-    budget.comparisonCost(perRun, tasks).amount +
-    budget.comparisonCost(
-      perRun,
-      Math.min(MIN_PAIRED_TASKS, split.heldOut.length),
-    ).amount;
-  const agentRun = shares.agentRun.amount;
-  const seedSpend = Math.min(seedFull, seedShare);
+  // Whether it pays is told in money; how much it would need, a ratio, below.
+  const seedFullCost = perRun
+    .scaled(split.runs * budget.seedRepeats, 1)
+    .plus(shares.oracle);
+  const seedLeastCost = perRun.scaledUp(
+    tasks * split.runs,
+    split.searched.length,
+  );
+  const fixedCost = budget
+    .comparisonCost(perRun, tasks)
+    .plus(
+      budget.comparisonCost(
+        perRun,
+        Math.min(MIN_PAIRED_TASKS, split.heldOut.length),
+      ),
+    );
+  const seedSpendCost = seedFullCost.isWithin(shares.seedReplay)
+    ? seedFullCost
+    : shares.seedReplay;
 
   if (
-    seedLeast <= seedShare &&
-    seedSpend + fixed + agentRun <= ceiling.amount
+    seedLeastCost.isWithin(shares.seedReplay) &&
+    seedSpendCost.plus(fixedCost).plus(shares.agentRun).isWithin(ceiling)
   ) {
     return null;
   }
+
+  const seedFull = seedFullCost.amount;
+  const seedLeast = seedLeastCost.amount;
+  const seedShare = shares.seedReplay.amount;
+  const fixed = fixedCost.amount;
+  const agentRun = shares.agentRun.amount;
 
   const seedPart = seedShare / ceiling.amount;
   const agentPart = agentRun / ceiling.amount;

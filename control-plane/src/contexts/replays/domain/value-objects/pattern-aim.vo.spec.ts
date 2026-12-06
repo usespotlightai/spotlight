@@ -37,6 +37,35 @@ describe('the pattern a search aims at', () => {
     expect(aim().reproducedAs(seen(0, 0)).failureKind).toBe('unmeasured');
   });
 
+  it('is unmeasured when more of its replays never started their agent than were scored, whatever the few scored showed (R9)', () => {
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 3 }).failureKind,
+    ).toBe('unmeasured');
+    expect(aim().reproducedAs({ ...seen(2, 2), unstarted: 3 }).rateCause).toBe(
+      null,
+    );
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 2 }).failureKind,
+    ).toBe('rate');
+    expect(
+      aim().reproducedAs({ ...seen(2, 3), unstarted: 3 }).failureKind,
+    ).toBe('task-bound');
+  });
+
+  it('tells why it is unmeasured: too few replays started, or none was scored (R9)', () => {
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 3 }).unmeasuredCause,
+    ).toBe('unstarted');
+    expect(
+      aim().reproducedAs({ ...seen(0, 0), unstarted: 1 }).unmeasuredCause,
+    ).toBe('unstarted');
+    expect(aim().reproducedAs(seen(0, 0)).unmeasuredCause).toBe('unscored');
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 2 }).unmeasuredCause,
+    ).toBe(null);
+    expect(aim().unmeasuredCause).toBe(null);
+  });
+
   it('keeps that its signal counts failing tool calls once reproduced, and when it goes to a canary', () => {
     const failing = PatternAim.of({
       code: 'code',

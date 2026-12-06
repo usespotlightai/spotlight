@@ -11,9 +11,9 @@ export type StopRunningInput =
   | { kind: 'search'; teamId: string; id: string }
   | { kind: 'check'; teamId: string; id: string };
 
-// Stops a station's running search or replay check; its queued replay runs are dropped.
+// Stops a station's running search or replay check; its queued replay runs are dropped. Answers the stop's note: for a check whose baseline runs on for another check, one sentence saying so.
 export function useStopRunningReplays(): UseMutationResult<
-  void,
+  string | null,
   Error,
   StopRunningInput
 > {
@@ -26,13 +26,15 @@ export function useStopRunningReplays(): UseMutationResult<
           path: { teamId: input.teamId, searchId: input.id },
           throwOnError: true,
         });
-        return;
+        return null;
       }
 
-      await stopReplayCheck({
+      const { data } = await stopReplayCheck({
         path: { teamId: input.teamId, checkId: input.id },
         throwOnError: true,
       });
+
+      return data.stopNote;
     },
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: runningReplaysKeys.all }),

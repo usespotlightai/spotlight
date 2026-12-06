@@ -45,7 +45,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 
 const ATTEMPT_OF_CHANGE = 'replay_check_attempt_idx';
 
@@ -121,6 +121,7 @@ const toCheck = (row: CheckRow): ReplayCheck =>
     scoringPinnedToLive: row.scoringPinnedToLive.map(scoringFieldOf),
     baseline: row.baseline,
     aim: aimOf(row.aim),
+    stoppedAt: row.stoppedAt,
     createdAt: row.createdAt,
     version: row.version,
   });
@@ -198,6 +199,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
     return this.where(
       and(
         eq(replayCheck.stationId, stationId.value),
+        isNull(replayCheck.stoppedAt),
         inArray(
           replayCheck.replayId,
           this.context.db
@@ -247,6 +249,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           scoringPinnedToLive: [...added.scoringPinnedToLive],
           baseline: added.baseline,
           aim: storedAim(added.aim),
+          stoppedAt: added.stoppedAt,
           createdAt: added.createdAt,
           version: added.version,
         })
@@ -276,7 +279,11 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
             .returning({ id: replayCheck.id })
         : await this.context.db
             .update(replayCheck)
-            .set({ baseline: saved.baseline, version: saved.version + 1 })
+            .set({
+              baseline: saved.baseline,
+              stoppedAt: saved.stoppedAt,
+              version: saved.version + 1,
+            })
             .where(at)
             .returning({ id: replayCheck.id });
 

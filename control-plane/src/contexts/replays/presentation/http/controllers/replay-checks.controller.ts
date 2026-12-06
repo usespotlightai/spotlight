@@ -259,7 +259,7 @@ export class ReplayChecksController {
     summary:
       'Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped',
     description:
-      'Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.',
+      'Also stops the baseline replay the check started for itself, unless another running check measures against it: then only the check’s own runs stop, and stopNote says so. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check stays undecided, and is never a reason to keep a baseline running.',
   })
   @ApiParam({ name: 'checkId', type: String })
   @ApiOkResponse({
@@ -268,7 +268,7 @@ export class ReplayChecksController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The check has already ended, waits only for judging or for a baseline other running checks share, or runs only on a search’s replays',
+    'The check has already ended or was stopped, waits only for judging, or runs only on a search’s replays',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,

@@ -53,6 +53,7 @@ describe('how often replays show a pattern', () => {
           ...runs('y', true, true, true),
         ],
         [TaskId.of('y')],
+        [],
       ),
     ).toEqual({
       tasks: 2,
@@ -61,7 +62,19 @@ describe('how often replays show a pattern', () => {
       otherShown: 1,
       otherScored: 3,
       otherTasks: 1,
+      unstarted: 0,
     });
+  });
+
+  it('counts the seed’s runs of the pattern’s own tasks whose agent never started, leaving out held-out and other tasks (R9)', () => {
+    expect(
+      reproductionOf(
+        AIM,
+        runs('a', false),
+        [TaskId.of('b')],
+        ['a', 'a', 'b', 'x'].map((each) => TaskId.of(each)),
+      ),
+    ).toMatchObject({ shown: 0, scored: 1, unstarted: 2 });
   });
 
   it('compares a candidate with the seed on the pattern tasks both replayed, each task recurring in at least half its replays', () => {
