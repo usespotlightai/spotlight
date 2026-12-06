@@ -1,4 +1,7 @@
 import type {
+  LinkedPatternDto,
+  PatternLinkDto,
+  PatternMergeDto,
   LessonDto,
   LessonEvidenceDto,
   AddressedCorrectionsDto,
@@ -611,6 +614,81 @@ export class PatternMatchResponseDto {
   }
 }
 
+class LinkedPatternResponseDto {
+  @ApiProperty({ example: 'pattern_2' })
+  readonly id: string;
+
+  @ApiProperty({
+    example: 'Glossary runs repeat bash up to 4 times in a row on 4 tasks',
+  })
+  readonly summary: string;
+
+  @ApiProperty({ enum: PATTERN_STATES, enumName: 'PatternState' })
+  readonly state: LinkedPatternDto['state'];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Same failing command, bash, on the same tasks',
+    description:
+      'Why Spotlight linked it, from the evidence the two share; null for the lead, the pattern the others are filed under',
+  })
+  readonly reason: string | null;
+
+  @ApiProperty({
+    description: 'Whether it is the lead, which the others are filed under',
+  })
+  readonly lead: boolean;
+
+  constructor(linked: LinkedPatternDto) {
+    this.id = linked.id;
+    this.summary = linked.summary;
+    this.state = linked.state;
+    this.reason = linked.reason;
+    this.lead = linked.lead;
+  }
+}
+
+class PatternLinkResponseDto {
+  @ApiProperty({
+    example: 'pattern_1',
+    description: 'The lead it is filed under',
+  })
+  readonly patternId: string;
+
+  @ApiProperty({ example: 'Same failing command, bash, on the same tasks' })
+  readonly reason: string;
+
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly at: string;
+
+  constructor(link: PatternLinkDto) {
+    this.patternId = link.patternId;
+    this.reason = link.reason;
+    this.at = link.at;
+  }
+}
+
+class PatternMergeResponseDto {
+  @ApiProperty({
+    example: 'New glossary entry left out the required In the API section',
+    description: 'The summary of the pattern folded into this one',
+  })
+  readonly summary: string;
+
+  @ApiProperty({ example: 'Sorted from the same correction' })
+  readonly reason: string;
+
+  @ApiProperty({ example: '2026-11-20T10:00:00.000Z' })
+  readonly at: string;
+
+  constructor(merge: PatternMergeDto) {
+    this.summary = merge.summary;
+    this.reason = merge.reason;
+    this.at = merge.at;
+  }
+}
+
 class PatternBaseResponseDto {
   @ApiProperty({ example: 'pattern_1' })
   readonly id: string;
@@ -773,6 +851,30 @@ class PatternBaseResponseDto {
   })
   readonly stationIds: string[];
 
+  @ApiProperty({
+    type: PatternLinkResponseDto,
+    nullable: true,
+    description:
+      'The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule',
+  })
+  readonly link: PatternLinkResponseDto | null;
+
+  @ApiProperty({
+    type: LinkedPatternResponseDto,
+    isArray: true,
+    description:
+      'The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns',
+  })
+  readonly linked: LinkedPatternResponseDto[];
+
+  @ApiProperty({
+    type: PatternMergeResponseDto,
+    isArray: true,
+    description:
+      'Patterns of corrections folded into this one as the same mistake, and why, the latest last',
+  })
+  readonly merges: PatternMergeResponseDto[];
+
   constructor(pattern: PatternDto) {
     this.id = pattern.id;
     this.lineId = pattern.lineId;
@@ -822,6 +924,13 @@ class PatternBaseResponseDto {
       : null;
     this.filesTo = pattern.filesTo;
     this.stationIds = [...pattern.stationIds];
+    this.link = pattern.link ? new PatternLinkResponseDto(pattern.link) : null;
+    this.linked = pattern.linked.map(
+      (each) => new LinkedPatternResponseDto(each),
+    );
+    this.merges = pattern.merges.map(
+      (each) => new PatternMergeResponseDto(each),
+    );
   }
 }
 

@@ -10,6 +10,7 @@ import type {
 import type { WorkPort } from '@maintenance/application/ports/work.port';
 import { addressedOf } from '@maintenance/application/services/addressed-patterns';
 import type { BriefLessons } from '@maintenance/application/services/brief-lessons.service';
+import type { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
@@ -26,6 +27,7 @@ import {
   takesMaintenanceTasks,
 } from '@maintenance/domain/services/filing-station';
 import {
+  type LinkedEvidence,
   listedCorrections,
   MAINTENANCE_AGENT_COMMANDS,
   maintenanceBrief,
@@ -40,6 +42,11 @@ import {
   filedNext,
 } from '@maintenance/domain/services/maintenance-slots';
 import { memoryDraftOf } from '@maintenance/domain/services/memory-draft';
+import {
+  followersFiledWith,
+  leadOf,
+  leadTaskOf,
+} from '@maintenance/domain/services/pattern-links';
 import { retirementReasonOf } from '@maintenance/domain/services/retirement-reason';
 import { searchAgainOf } from '@maintenance/domain/services/search-again';
 import { searchEvidenceOf } from '@maintenance/domain/services/search-evidence';
@@ -96,25 +103,30 @@ export class PatternFiling {
     private readonly work: WorkPort,
     private readonly routes: RoutesPort,
     private readonly lessons: BriefLessons,
+    private readonly linking: PatternLinking,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
 
   async draft(patternId: PatternId): Promise<TaskDraft> {
-    const pattern = await this.patterns.find(patternId);
-    const line = pattern && (await this.lines.line(pattern.lineId));
+    const found = await this.patterns.find(patternId);
+    const line = found && (await this.lines.line(found.lineId));
 
-    if (!pattern || !line) {
+    if (!found || !line) {
       throw new UnknownPatternError(patternId.value);
     }
 
-    ensureFilesTask(pattern.filesTo);
+    ensureFilesTask(found.filesTo);
 
+    // A linked pattern is filed with the others, under its lead.
+    const onLine = await this.patterns.ofLine(found.lineId);
+    const pattern = leadOf(found, onLine);
     const addressed = await addressedOf(this.work, pattern);
     const { title, description } = await this.briefOf(
       pattern,
       line.source,
       addressed,
+      followersFiledWith(pattern, onLine, this.clock.now()),
     );
 
     return {
@@ -145,7 +157,14 @@ export class PatternFiling {
           case 'task':
             return {
               kind: 'filed',
-              pattern: await this.filedToTask(pattern, line, onLine, by, edit),
+              pattern: await this.filedWithItsLink(
+                pattern,
+                line,
+                onLine,
+                by,
+                edit,
+                now,
+              ),
             };
           case 'search':
             if (!by) {
@@ -232,6 +251,10 @@ export class PatternFiling {
   async fillSlots(lineId: LineId): Promise<void> {
     const failed: PatternId[] = [];
     let failure: { error: unknown } | null = null;
+
+    // Patterns of one cause are linked first, so that they go into one slot, together.
+    await this.linking.linked(lineId);
+
     const maintained = await this.lines.line(lineId);
 
     if (!maintained?.files) {
@@ -371,6 +394,44 @@ export class PatternFiling {
     return pattern ? { pattern, line, onLine } : null;
   }
 
+  // A linked pattern is filed with its lead: into the task the lead was filed to, or into one new task for them all.
+  private async filedWithItsLink(
+    pattern: Pattern,
+    line: MaintainedLine,
+    onLine: readonly Pattern[],
+    by: UserId | null,
+    edit: TaskEdit,
+    now: Date,
+  ): Promise<Pattern> {
+    const lead = leadOf(pattern, onLine);
+    const leadTask = leadTaskOf(lead);
+
+    if (lead === pattern) {
+      return this.filedToTask(pattern, line, onLine, by, edit);
+    }
+
+    if (leadTask !== null) {
+      return this.filedTo(pattern, { kind: 'task', taskId: leadTask });
+    }
+
+    lead.ensureFileable(now);
+    await this.filedToTask(lead, line, onLine, by, edit);
+
+    const filed = await this.patterns.find(pattern.id);
+
+    if (!filed) {
+      throw new UnknownPatternError(pattern.id.value);
+    }
+
+    if (filed.state !== 'filed') {
+      throw new PatternNotRoutableError(
+        'a linked pattern is filed with the pattern it is linked to, and that filing left this one out',
+      );
+    }
+
+    return filed;
+  }
+
   private async filedToTask(
     pattern: Pattern,
     line: MaintainedLine,
@@ -382,10 +443,12 @@ export class PatternFiling {
 
     ensureSlotFree(onLine, line.maxOpen);
 
+    const followers = followersFiledWith(pattern, onLine, this.clock.now());
     const brief = await this.briefOf(
       pattern,
       line.source,
       await addressedOf(this.work, pattern),
+      followers,
     );
     const taskId = await this.work.file({
       lineId: pattern.lineId,
@@ -395,20 +458,70 @@ export class PatternFiling {
       filedBy: by,
       agentCommands: brief.agentCommands,
     });
+    const filed = await this.filedTo(pattern, { kind: 'task', taskId });
 
-    return this.filedTo(pattern, { kind: 'task', taskId });
+    for (const each of followers) {
+      await this.filedTo(each, { kind: 'task', taskId });
+    }
+
+    return filed;
+  }
+
+  private async linkedEvidenceOf(
+    followers: readonly Pattern[],
+  ): Promise<LinkedEvidence[]> {
+    return Promise.all(
+      followers.map(async (each): Promise<LinkedEvidence> => {
+        const { evidence } = each;
+        const reason = each.link?.reason ?? 'The same cause';
+
+        if (evidence.source === 'usage') {
+          if (!filesTasks(evidence.detector)) {
+            throw new PatternNotRoutableError(
+              'a pattern from the runs goes to a task only when its cause is in the code',
+            );
+          }
+
+          return {
+            source: 'usage',
+            summary: each.summary,
+            reason,
+            detector: evidence.detector,
+            finding: evidence.finding,
+          };
+        }
+
+        const corrections = await this.corrections.find(
+          each.members.map((member) => member.correctionId),
+        );
+
+        return {
+          source: 'corrections',
+          summary: each.summary,
+          reason,
+          corrections,
+          names: await this.taskNamesOf(corrections),
+        };
+      }),
+    );
   }
 
   private async briefOf(
     pattern: Pattern,
     source: ConfigSource | null,
     addressed: AddressedCorrections | null,
+    followers: readonly Pattern[] = [],
   ): Promise<{
     title: string;
     description: string;
     agentCommands: readonly string[];
   }> {
     const { evidence } = pattern;
+    const linked = await this.linkedEvidenceOf(followers);
+    // A linked pattern of corrections has the agent run the maintenance check too.
+    const linkedCommands = linked.some((each) => each.source === 'corrections')
+      ? MAINTENANCE_AGENT_COMMANDS
+      : [];
 
     if (evidence.source === 'usage') {
       const { detector, finding } = evidence;
@@ -427,8 +540,11 @@ export class PatternFiling {
           source,
           pattern.fixRevert,
           await this.lessons.forPattern(pattern, pattern.searchedStation),
+          linked,
         ),
-        agentCommands: USAGE_MAINTENANCE_AGENT_COMMANDS,
+        agentCommands: [
+          ...new Set([...USAGE_MAINTENANCE_AGENT_COMMANDS, ...linkedCommands]),
+        ],
       };
     }
 
@@ -445,6 +561,7 @@ export class PatternFiling {
         source,
         addressed,
         await this.lessons.forPattern(pattern, pattern.searchedStation),
+        linked,
       ),
       agentCommands: MAINTENANCE_AGENT_COMMANDS,
     };

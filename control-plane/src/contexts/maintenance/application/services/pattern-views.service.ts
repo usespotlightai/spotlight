@@ -1,6 +1,7 @@
 import type {
   CheckCorrectionDto,
   CorrectionDto,
+  LinkedPatternDto,
   PatternChangeVerdictDto,
   PatternDetailDto,
   PatternDto,
@@ -44,6 +45,10 @@ import {
   conclusionOf,
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
+import {
+  leadOf,
+  linkGroupOf,
+} from '@maintenance/domain/services/pattern-links';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
   DAY_MS,
@@ -230,6 +235,27 @@ const changeVerdictViewOf = (
   };
 };
 
+// The other patterns of its line filed with it: its lead and the lead's other followers, or its own followers.
+const linkedOf = (
+  pattern: Pattern,
+  onLine: readonly Pattern[],
+): LinkedPatternDto[] => {
+  const lead = leadOf(pattern, onLine);
+  const group = linkGroupOf(pattern, onLine);
+
+  return group.length < 2
+    ? []
+    : group
+        .filter((each) => !each.id.equals(pattern.id))
+        .map((each) => ({
+          id: each.id.value,
+          summary: each.summary,
+          state: each.state,
+          reason: each === lead ? null : (each.link?.reason ?? null),
+          lead: each === lead,
+        }));
+};
+
 const sum = (values: readonly number[]): number =>
   values.reduce((total, each) => total + each, 0);
 
@@ -246,9 +272,15 @@ export class PatternViews {
   async summaries(patterns: readonly Pattern[]): Promise<PatternDto[]> {
     const now = this.clock.now();
     const addressed = await addressedOfEach(this.work, patterns);
+    const onLines = await this.onLinesOf(patterns);
     const viewed = await Promise.all(
       patterns.map((each) =>
-        this.summaryOf(each, now, addressed.get(each.id.value) ?? null),
+        this.summaryOf(
+          each,
+          now,
+          addressed.get(each.id.value) ?? null,
+          onLines.get(each.lineId.value) ?? patterns,
+        ),
       ),
     );
 
@@ -260,12 +292,13 @@ export class PatternViews {
   async detail(pattern: Pattern): Promise<PatternDetailDto> {
     const now = this.clock.now();
     const { evidence } = pattern;
-    const filingBlock = await this.filingBlockOf(pattern, now);
+    const onLine = await this.patterns.ofLine(pattern.lineId);
+    const filingBlock = await this.filingBlockOf(pattern, now, onLine);
 
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
-        pattern: this.fromUsageOf(pattern, evidence, now),
+        pattern: this.fromUsageOf(pattern, evidence, now, onLine),
         filingBlock,
       };
     }
@@ -286,6 +319,7 @@ export class PatternViews {
         evidence,
         now,
         await addressedOf(this.work, pattern),
+        onLine,
       ),
       filingBlock,
       corrections: corrections.map((each): CorrectionDto => ({
@@ -341,9 +375,29 @@ export class PatternViews {
     );
   }
 
+  private async onLinesOf(
+    patterns: readonly Pattern[],
+  ): Promise<ReadonlyMap<string, readonly Pattern[]>> {
+    const lines = [
+      ...new Map(
+        patterns.map((each) => [each.lineId.value, each.lineId]),
+      ).values(),
+    ];
+
+    return new Map(
+      await Promise.all(
+        lines.map(
+          async (lineId) =>
+            [lineId.value, await this.patterns.ofLine(lineId)] as const,
+        ),
+      ),
+    );
+  }
+
   private async filingBlockOf(
     pattern: Pattern,
     now: Date,
+    onLine: readonly Pattern[],
   ): Promise<FilingBlock | null> {
     const line = await this.lines.line(pattern.lineId);
 
@@ -353,7 +407,7 @@ export class PatternViews {
         hasStation: (line?.station ?? null) !== null,
         maxOpen: line?.maxOpen ?? 0,
       },
-      await this.patterns.ofLine(pattern.lineId),
+      onLine,
       now,
     );
   }
@@ -401,15 +455,16 @@ export class PatternViews {
     pattern: Pattern,
     now: Date,
     addressed: AddressedCorrections | null,
+    onLine: readonly Pattern[],
   ): Promise<PatternDto> {
     const { evidence } = pattern;
 
     return evidence.source === 'usage'
-      ? this.fromUsageOf(pattern, evidence, now)
-      : this.fromCorrectionsOf(pattern, evidence, now, addressed);
+      ? this.fromUsageOf(pattern, evidence, now, onLine)
+      : this.fromCorrectionsOf(pattern, evidence, now, addressed, onLine);
   }
 
-  private baseOf(pattern: Pattern, now: Date) {
+  private baseOf(pattern: Pattern, now: Date, onLine: readonly Pattern[]) {
     const tally = pattern.tally;
     const recent = pattern.recentTally(now);
     const route = pattern.route;
@@ -501,6 +556,19 @@ export class PatternViews {
         : null,
       filesTo: pattern.filesTo,
       stationIds: pattern.stations.map((each) => each.value),
+      link: pattern.link
+        ? {
+            patternId: pattern.link.to.value,
+            reason: pattern.link.reason,
+            at: pattern.link.at.toISOString(),
+          }
+        : null,
+      linked: linkedOf(pattern, onLine),
+      merges: pattern.merges.map((each) => ({
+        summary: each.summary,
+        reason: each.reason,
+        at: each.at.toISOString(),
+      })),
     };
   }
 
@@ -508,9 +576,10 @@ export class PatternViews {
     pattern: Pattern,
     evidence: UsageEvidence,
     now: Date,
+    onLine: readonly Pattern[],
   ): PatternFromUsageDto {
     return {
-      ...this.baseOf(pattern, now),
+      ...this.baseOf(pattern, now, onLine),
       source: 'usage',
       detector: evidence.detector,
       stationId: evidence.stationId.value,
@@ -524,11 +593,12 @@ export class PatternViews {
     evidence: CorrectionEvidence,
     now: Date,
     addressed: AddressedCorrections | null,
+    onLine: readonly Pattern[],
   ): Promise<PatternFromCorrectionsDto> {
     const check = evidence.historyCheck;
 
     return {
-      ...this.baseOf(pattern, now),
+      ...this.baseOf(pattern, now, onLine),
       source: 'corrections',
       threshold: {
         seen: READY_AT.seen,

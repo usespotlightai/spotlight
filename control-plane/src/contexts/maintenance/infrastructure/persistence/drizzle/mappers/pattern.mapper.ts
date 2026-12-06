@@ -458,6 +458,20 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
       since: new Date(row.searchBlock.since),
       reason: row.searchBlock.reason,
     },
+    link:
+      row.linkedTo !== null && row.linkReason !== null && row.linkedAt !== null
+        ? {
+            to: PatternId.of(row.linkedTo),
+            reason: row.linkReason,
+            at: row.linkedAt,
+          }
+        : null,
+    separatedFrom: row.separatedFrom.map((each) => PatternId.of(each)),
+    merges: row.merges.map((each) => ({
+      summary: each.summary,
+      reason: each.reason,
+      at: new Date(each.at),
+    })),
     history: {
       filed: row.filedCount,
       merged: row.mergedCount,

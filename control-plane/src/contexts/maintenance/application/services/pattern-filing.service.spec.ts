@@ -14,11 +14,13 @@ import type {
 } from '@maintenance/application/ports/work.port';
 import { noLessons } from '@maintenance/application/services/brief-lessons.fake-spec';
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
+import { noLinking } from '@maintenance/application/services/pattern-linking.fake-spec';
 import {
   ON_STATION_SUCCESS,
   Pattern,
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aSearchedPattern } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternSearchedAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { MaintenanceSlotsFullError } from '@maintenance/domain/exceptions/maintenance-slots-full.error';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
@@ -116,6 +118,7 @@ const filing = (pattern: Pattern) => {
   const patterns = partial<PatternRepository>({
     find: async () => pattern,
     ofLineLocked: async () => [pattern],
+    ofLine: async () => [pattern],
     save: async (each) => {
       saved.push(each);
     },
@@ -167,6 +170,7 @@ const filing = (pattern: Pattern) => {
       work,
       routes,
       noLessons,
+      noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (work) => work() },
     ),
@@ -309,6 +313,7 @@ const checksFiling = (input: {
       work,
       partial<RoutesPort>({}),
       noLessons,
+      noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -636,6 +641,7 @@ const rememberingFiling = (pattern: Pattern) => {
       partial<PatternRepository>({
         find: async () => pattern,
         ofLineLocked: async () => [pattern],
+        ofLine: async () => [pattern],
         save: async (each) => {
           saved.push(each);
         },
@@ -650,6 +656,7 @@ const rememberingFiling = (pattern: Pattern) => {
         },
       }),
       noLessons,
+      noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -733,6 +740,7 @@ const watchedFiling = (
     service: new PatternFiling(
       partial<PatternRepository>({
         find: async (id) => stored.get(id.value) ?? null,
+        ofLine: async () => [...stored.values()],
         ofLineLocked: async () => [...stored.values()],
         save: async (pattern) => {
           stored.set(pattern.id.value, pattern);
@@ -758,6 +766,7 @@ const watchedFiling = (
       }),
       partial<RoutesPort>({}),
       noLessons,
+      noLinking,
       { now: () => NOW, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -971,6 +980,7 @@ const searchFiling = (input: {
       }),
       routes,
       noLessons,
+      noLinking,
       { now: () => clock.at, sleep: async () => {} },
       { inTransaction: (each) => each() },
     ),
@@ -1332,5 +1342,77 @@ describe('filing station patterns to searches by itself', () => {
       'a station search needs a person to ask for it',
     );
     expect(asked).toEqual([]);
+  });
+});
+
+describe('filing patterns linked by their evidence (R7-7)', () => {
+  const TASKS = ['task_a', 'task_b', 'task_c', 'task_d'];
+  const REASON = 'Same failing command, bash, on the same tasks';
+  const linkedPair = () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+    });
+    const follower = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+    }).linkedTo(lead, REASON, NOW);
+
+    return { lead, follower };
+  };
+
+  it('files the lead and the pattern linked to it into one task, with both their evidence in the brief', async () => {
+    const { lead, follower } = linkedPair();
+    const { service, filed, stored } = checksFiling({
+      patterns: [lead, follower],
+    });
+
+    await service.file(lead.id, UserId.of('user_1'));
+
+    expect(filed).toHaveLength(1);
+    expect(filed[0].description).toContain('## The same cause, also seen as');
+    expect(filed[0].description).toContain(`Linked: ${REASON}.`);
+    expect(filed[0].description).toContain(follower.summary);
+    expect(
+      [...stored.values()].map((each) => [each.state, each.fixedIn?.value]),
+    ).toEqual([
+      ['filed', 'task_fix_1'],
+      ['filed', 'task_fix_1'],
+    ]);
+  });
+
+  it('files the whole link when a person files the linked pattern', async () => {
+    const { lead, follower } = linkedPair();
+    const { service, filed, stored } = checksFiling({
+      patterns: [lead, follower],
+    });
+
+    const after = await service.file(follower.id, UserId.of('user_1'));
+
+    expect(filed).toHaveLength(1);
+    expect(filed[0].title).toContain(lead.summary);
+    expect(after.fixedIn?.value).toBe('task_fix_1');
+    expect(stored.get(lead.id.value)?.fixedIn?.value).toBe('task_fix_1');
+  });
+
+  it('fills one slot with the link, never the linked pattern on its own', async () => {
+    const { lead, follower } = linkedPair();
+    const { service, filed, stored } = checksFiling({
+      patterns: [lead, follower],
+      line: { ...CHECKS_LINE, files: true, maxOpen: 2 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toHaveLength(1);
+    expect([...stored.values()].every((each) => each.state === 'filed')).toBe(
+      true,
+    );
   });
 });

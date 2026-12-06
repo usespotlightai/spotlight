@@ -1,0 +1,231 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  LINES,
+  type LinesPort,
+  type MaintainedLine,
+} from '@maintenance/application/ports/lines.port';
+import {
+  type FiledMaintenanceTask,
+  WORK,
+  type WorkPort,
+} from '@maintenance/application/ports/work.port';
+import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
+import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
+import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
+import {
+  PATTERNS,
+  type PatternRepository,
+} from '@maintenance/domain/repositories/pattern.repository';
+import type { INestApplication } from '@nestjs/common';
+import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { openApp, served, TEST_USER_HEADER } from './support/app';
+import { bodyOf } from './support/body';
+import { eventually } from './support/eventually';
+import { type CreatedTeam, createTeam } from './support/team';
+
+const REASON = 'Same failing command, bash, on the same tasks';
+
+const STATION = {
+  id: StationId.of(randomUUID()),
+  name: 'Glossary',
+  prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
+};
+
+interface PatternBody {
+  readonly id: string;
+  readonly state: string;
+  readonly route: { readonly taskId: string | null } | null;
+  readonly link: { readonly patternId: string; readonly reason: string } | null;
+  readonly linked: readonly {
+    readonly id: string;
+    readonly reason: string | null;
+    readonly lead: boolean;
+  }[];
+}
+
+const filed: FiledMaintenanceTask[] = [];
+
+const work = partial<WorkPort>({
+  file: async (task) => {
+    filed.push(task);
+    return TaskId.of(randomUUID());
+  },
+  completedTask: async () => null,
+  handBackAwaited: async () => null,
+  task: async () => null,
+  taskNames: async () => new Map(),
+});
+
+let maintained: MaintainedLine | null = null;
+
+const lines: LinesPort = {
+  line: async (lineId) =>
+    maintained?.id.equals(lineId) === true ? maintained : null,
+  all: async () => (maintained ? [maintained] : []),
+  countOfTeam: async () => 1,
+};
+
+let app: INestApplication;
+let team: CreatedTeam;
+let patterns: PatternRepository;
+
+// A failing call of one command and the retry loop on it, at one station, on the same tasks: one cause.
+const oneCause = async (
+  command = 'bash',
+): Promise<{ failing: Pattern; loop: Pattern }> => {
+  const tasks = [1, 2, 3, 4].map(() => `task_${randomUUID()}`);
+  const place = {
+    workspaceId: team.workspaceId,
+    teamId: team.teamId,
+    lineId: team.line.id,
+  };
+  const failing = aToolCallPattern({
+    id: randomUUID(),
+    detector: 'failing-tool-call',
+    command,
+    tasks,
+    // Surfaced first, so it leads.
+    at: new Date(Date.now() - 60_000),
+    station: STATION.id.value,
+    place,
+  });
+  const loop = aToolCallPattern({
+    id: randomUUID(),
+    detector: 'retry-loop',
+    command,
+    tasks,
+    at: new Date(),
+    station: STATION.id.value,
+    place,
+  });
+
+  await patterns.add(failing);
+  await patterns.add(loop);
+
+  return { failing, loop };
+};
+
+const patternOf = async (id: string): Promise<PatternBody> =>
+  bodyOf<{ pattern: PatternBody }>(
+    await served(app)
+      .get(`/api/teams/${team.teamId.value}/maintenance/patterns/${id}`)
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(200),
+  ).pattern;
+
+const lineWith = (files: boolean): MaintainedLine => ({
+  id: team.line.id,
+  workspaceId: team.workspaceId,
+  teamId: team.teamId,
+  name: 'Lab',
+  repositories: ['acme/api'],
+  enabled: true,
+  files,
+  searches: false,
+  maxOpen: 2,
+  searchMaxOpen: 1,
+  needsStation: false,
+  stationWarning: null,
+  stationDelivers: null,
+  station: STATION,
+  stations: [STATION],
+  source: null,
+});
+
+beforeAll(async () => {
+  app = await openApp((module) =>
+    module
+      .overrideProvider(WORK)
+      .useValue(work)
+      .overrideProvider(LINES)
+      .useValue(lines),
+  );
+  patterns = app.get<PatternRepository>(PATTERNS);
+  team = await createTeam(
+    app.get(DRIZZLE),
+    app.get(DrizzleTaskRepository),
+    `linked-patterns-${randomUUID().slice(0, 8)}`,
+  );
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('patterns of one cause (R7-7)', () => {
+  it('links them, shows why, and files them once, into one task', async () => {
+    maintained = lineWith(true);
+    const before = filed.length;
+    const { failing, loop } = await oneCause();
+
+    await eventually(async () =>
+      (
+        await Promise.all([failing, loop].map((each) => patterns.find(each.id)))
+      ).every((each) => each?.state === 'filed'),
+    );
+
+    const lead = await patternOf(failing.id.value);
+    const follower = await patternOf(loop.id.value);
+
+    expect(filed.length - before).toBe(1);
+    expect(follower.link).toMatchObject({
+      patternId: failing.id.value,
+      reason: REASON,
+    });
+    expect(follower.route?.taskId).toBe(lead.route?.taskId);
+    expect(lead.linked).toEqual([
+      {
+        id: loop.id.value,
+        summary: loop.summary,
+        state: 'filed',
+        reason: REASON,
+        lead: false,
+      },
+    ]);
+    expect(filed[filed.length - 1].description).toContain(
+      '## The same cause, also seen as',
+    );
+  });
+
+  it('lets a person unlink a pattern, which is never linked again', async () => {
+    maintained = lineWith(false);
+    const { failing, loop } = await oneCause('npm test');
+    const linking = app.get(PatternLinking);
+
+    await linking.linked(team.line.id);
+    expect((await patternOf(loop.id.value)).link?.reason).toBe(
+      'Same failing command, npm test, on the same tasks',
+    );
+
+    const unlinked = bodyOf<{ pattern: PatternBody }>(
+      await served(app)
+        .post(
+          `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}/unlink`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    ).pattern;
+
+    await linking.linked(team.line.id);
+
+    expect(unlinked.link).toBeNull();
+    expect((await patternOf(loop.id.value)).link).toBeNull();
+    expect((await patternOf(failing.id.value)).linked).toEqual([]);
+
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${loop.id.value}/unlink`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .expect(422);
+  });
+});

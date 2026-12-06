@@ -4,6 +4,7 @@ import type {
 } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
+import { leadFirst } from '@maintenance/domain/services/pattern-links';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import type { PatternSource } from '@maintenance/domain/value-objects/pattern-source';
 import { toPattern } from '@maintenance/infrastructure/persistence/drizzle/mappers/pattern.mapper';
@@ -150,6 +151,15 @@ const columnsOf = (written: Pattern) => {
       since: written.searchBlock.since.toISOString(),
       reason: written.searchBlock.reason,
     },
+    linkedTo: written.link?.to.value ?? null,
+    linkReason: written.link?.reason ?? null,
+    linkedAt: written.link?.at ?? null,
+    separatedFrom: written.separatedFrom.map((each) => each.value),
+    merges: written.merges.map((each) => ({
+      summary: each.summary,
+      reason: each.reason,
+      at: each.at.toISOString(),
+    })),
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
       head: each.head,
@@ -226,15 +236,17 @@ export class DrizzlePatternRepository implements PatternRepository {
   }
 
   async fixedIn(taskId: TaskId): Promise<Pattern | null> {
-    return (
-      firstOf(
-        await this.where(
-          and(
-            eq(pattern.routeKind, 'task'),
-            eq(pattern.routeTaskId, taskId.value),
-          ),
+    return firstOf(await this.allFixedIn(taskId)) ?? null;
+  }
+
+  async allFixedIn(taskId: TaskId): Promise<Pattern[]> {
+    return leadFirst(
+      await this.where(
+        and(
+          eq(pattern.routeKind, 'task'),
+          eq(pattern.routeTaskId, taskId.value),
         ),
-      ) ?? null
+      ),
     );
   }
 

@@ -5,6 +5,7 @@ import { AddressedWarning } from '@/components/features/maintenance/AddressedWar
 import { CorrectionList } from '@/components/features/maintenance/CorrectionList';
 import { PatternDecision } from '@/components/features/maintenance/PatternDecision';
 import { PatternFacts } from '@/components/features/maintenance/PatternFacts';
+import { PatternLinks } from '@/components/features/maintenance/PatternLinks';
 import { PatternSkeleton } from '@/components/features/maintenance/PatternSkeleton';
 import { UsageFindingDetails } from '@/components/features/maintenance/UsageFindingDetails';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -76,6 +77,8 @@ export function PatternReview({
       )}
 
       <PatternFacts slug={slug} teamId={teamId} pattern={pattern} />
+
+      <PatternLinks slug={slug} teamId={teamId} pattern={pattern} />
 
       {detail.source === 'usage' ? (
         <UsageFindingDetails

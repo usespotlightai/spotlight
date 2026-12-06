@@ -526,6 +526,34 @@ export const fixProofsOf = (pattern: Pattern): readonly FixProofView[] =>
     summary: each.summary,
   }));
 
+export type PatternRow = {
+  pattern: Pattern;
+  // Why it is filed with the pattern above it, when it is linked under one shown here.
+  linked: string | null;
+};
+
+// The patterns in their order, each linked one right under the pattern it is filed with.
+export const patternRowsOf = (
+  patterns: readonly Pattern[],
+): readonly PatternRow[] => {
+  const shown = new Set(patterns.map((each) => each.id));
+  const under = (pattern: Pattern): string | null =>
+    pattern.link !== null && shown.has(pattern.link.patternId)
+      ? pattern.link.patternId
+      : null;
+
+  return patterns
+    .filter((each) => under(each) === null)
+    .flatMap((lead) => [
+      { pattern: lead, linked: null },
+      ...patterns
+        .filter((each) => under(each) === lead.id)
+        .map((each) => ({ pattern: each, linked: each.link?.reason ?? null })),
+    ]);
+};
+
+export const linkedLineOf = (reason: string): string => `Linked: ${reason}`;
+
 const REFUSED_PREFIX = 'The pattern cannot be filed: ';
 
 // A sentence ends at a stop followed by a space or the end, so amounts such as 20.49 stay whole.

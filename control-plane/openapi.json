@@ -17163,6 +17163,69 @@
         ]
       }
     },
+    "/teams/{teamId}/maintenance/patterns/{patternId}/unlink": {
+      "post": {
+        "description": "A task the pattern was already filed to with them keeps it, and it follows that task as before.",
+        "operationId": "unlinkPattern",
+        "parameters": [
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "patternId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/PatternFromCorrectionsDetailResponseDto"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "source",
+                    "mapping": {
+                      "corrections": "#/components/schemas/PatternFromCorrectionsDetailResponseDto",
+                      "usage": "#/components/schemas/PatternFromUsageDetailResponseDto"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "No such team, line, task or pattern for this caller"
+          },
+          "422": {
+            "description": "The pattern is not linked to another"
+          }
+        },
+        "summary": "Unlink a pattern from the patterns Spotlight linked it to: it is filed on its own, and never linked to them again",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
     "/teams/{teamId}/tasks/{taskId}/maintenance": {
       "get": {
         "operationId": "readTaskMaintenance",
@@ -39253,6 +39316,89 @@
           "upkeepId"
         ]
       },
+      "PatternLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "patternId": {
+            "type": "string",
+            "example": "pattern_1",
+            "description": "The lead it is filed under"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Same failing command, bash, on the same tasks"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "patternId",
+          "reason",
+          "at"
+        ]
+      },
+      "LinkedPatternResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "pattern_2"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Glossary runs repeat bash up to 4 times in a row on 4 tasks"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternState"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "example": "Same failing command, bash, on the same tasks",
+            "description": "Why Spotlight linked it, from the evidence the two share; null for the lead, the pattern the others are filed under"
+          },
+          "lead": {
+            "type": "boolean",
+            "description": "Whether it is the lead, which the others are filed under"
+          }
+        },
+        "required": [
+          "id",
+          "summary",
+          "state",
+          "reason",
+          "lead"
+        ]
+      },
+      "PatternMergeResponseDto": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string",
+            "example": "New glossary entry left out the required In the API section",
+            "description": "The summary of the pattern folded into this one"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Sorted from the same correction"
+          },
+          "at": {
+            "type": "string",
+            "example": "2026-11-20T10:00:00.000Z"
+          }
+        },
+        "required": [
+          "summary",
+          "reason",
+          "at"
+        ]
+      },
       "HistoryCheckResponseDto": {
         "type": "object",
         "properties": {
@@ -39572,6 +39718,30 @@
               "type": "string"
             }
           },
+          "link": {
+            "nullable": true,
+            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternLinkResponseDto"
+              }
+            ]
+          },
+          "linked": {
+            "description": "The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPatternResponseDto"
+            }
+          },
+          "merges": {
+            "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatternMergeResponseDto"
+            }
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -39646,6 +39816,9 @@
           "route",
           "filesTo",
           "stationIds",
+          "link",
+          "linked",
+          "merges",
           "source",
           "historyCheck",
           "fix",
@@ -40173,6 +40346,30 @@
               "type": "string"
             }
           },
+          "link": {
+            "nullable": true,
+            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternLinkResponseDto"
+              }
+            ]
+          },
+          "linked": {
+            "description": "The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPatternResponseDto"
+            }
+          },
+          "merges": {
+            "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatternMergeResponseDto"
+            }
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -40237,6 +40434,9 @@
           "route",
           "filesTo",
           "stationIds",
+          "link",
+          "linked",
+          "merges",
           "source",
           "detector",
           "stationId",
