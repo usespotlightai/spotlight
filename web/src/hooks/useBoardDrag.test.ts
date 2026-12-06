@@ -40,6 +40,7 @@ const task = (over: Partial<Task> = {}) =>
       denial: null,
       skips: [],
       sendsBack: false,
+      reroutes: false,
     })),
     ...over,
   });

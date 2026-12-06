@@ -11,6 +11,7 @@ import {
   filesNow,
   filesTask,
   type PatternDecision as Decision,
+  searchRouteOf,
   type PatternTaskEdit,
   waitsForTeam,
 } from '@/lib/maintenance';
@@ -42,6 +43,7 @@ export function PatternDecision({
   }
 
   const filesFirst = !failedFixOf(pattern);
+  const searchRoute = searchRouteOf(pattern);
 
   const fileTask = async (task: PatternTaskEdit) => {
     await onFileTask(task);
@@ -75,6 +77,9 @@ export function PatternDecision({
   return (
     <div className="flex flex-col gap-3">
       <PatternFailedFix pattern={pattern} />
+      {searchRoute !== null && (
+        <p className="text-muted-foreground text-sm">{searchRoute}</p>
+      )}
       {waits && pattern.fixesInConfig && configChange !== null && (
         <p className="text-muted-foreground text-sm">{configChange}</p>
       )}

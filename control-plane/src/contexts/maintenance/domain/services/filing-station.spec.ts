@@ -9,9 +9,17 @@ import {
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { describe, expect, it } from 'vitest';
 
-const BUILD = { id: StationId.of('station_build'), name: 'Implementation' };
+const BUILD = {
+  id: StationId.of('station_build'),
+  name: 'Implementation',
+  delivers: 'itself' as const,
+};
 
-const SPEC = { id: StationId.of('station_spec'), name: 'Spec' };
+const SPEC = {
+  id: StationId.of('station_spec'),
+  name: 'Spec',
+  delivers: 'itself' as const,
+};
 
 describe('the station a maintenance task is filed at', () => {
   it('is the maintenance station of the line when nobody chose one', () => {
@@ -39,6 +47,39 @@ describe('the station a maintenance task is filed at', () => {
     expect(() =>
       filingStationOf({ station: null, stations: [BUILD] }, null),
     ).toThrow(PatternNotRoutableError);
+  });
+});
+
+describe('a station a maintenance task can deliver its fix from (R7-6)', () => {
+  const GLOSSARY = {
+    id: StationId.of('station_glossary'),
+    name: 'Glossary',
+    delivers: 'never' as const,
+  };
+  const TRIAGE = {
+    id: StationId.of('station_triage'),
+    name: 'Triage',
+    delivers: 'passing-on' as const,
+  };
+
+  it('refuses a station from which no pull request can open, chosen or named by the line', () => {
+    expect(() =>
+      filingStationOf(
+        { station: BUILD, stations: [GLOSSARY, BUILD] },
+        GLOSSARY.id,
+      ),
+    ).toThrow(
+      'The pattern cannot be filed: Glossary cannot open a pull request, and no station it passes to can, so a maintenance task there could never deliver its fix. File it at a station that opens pull requests.',
+    );
+    expect(() =>
+      filingStationOf({ station: GLOSSARY, stations: [GLOSSARY] }, null),
+    ).toThrow(PatternNotRoutableError);
+  });
+
+  it('takes a station that passes its tasks on to one that opens pull requests', () => {
+    expect(
+      filingStationOf({ station: BUILD, stations: [TRIAGE, BUILD] }, TRIAGE.id),
+    ).toBe(TRIAGE);
   });
 });
 

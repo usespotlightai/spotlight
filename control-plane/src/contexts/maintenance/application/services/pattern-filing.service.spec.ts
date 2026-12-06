@@ -48,15 +48,25 @@ const BUILD = {
   id: StationId.of('station_build'),
   name: 'Implementation',
   prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
 };
 
 const REVIEW = {
   id: StationId.of('station_review'),
   name: 'Review',
   prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
 };
 
-const SPEC = { id: StationId.of('station_spec'), name: 'Spec', prompt: null };
+const SPEC = {
+  id: StationId.of('station_spec'),
+  name: 'Spec',
+  prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
+};
 
 const bounced = (): Pattern =>
   Pattern.ofFinding({
@@ -123,6 +133,7 @@ const filing = (pattern: Pattern) => {
       maxOpen: 0,
       searchMaxOpen: 1,
       needsStation: false,
+      stationWarning: null,
       station: BUILD,
       stations: [BUILD, REVIEW],
       source: null,
@@ -207,6 +218,7 @@ const CHECKS_LINE: MaintainedLine = {
   maxOpen: 1,
   searchMaxOpen: 1,
   needsStation: false,
+  stationWarning: null,
   station: BUILD,
   stations: [BUILD],
   source: null,
@@ -353,6 +365,33 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     expect(filed.map((each) => each.filedBy)).toEqual([null]);
     expect(stored.get(first.id.value)?.state).toBe('filed');
     expect(stored.get(second.id.value)?.state).toBe('surfaced');
+  });
+
+  it('files nothing by itself at a maintenance station from which no pull request can open, and refuses a person too (R7-6)', async () => {
+    const pattern = checksPattern();
+    const glossary = {
+      ...BUILD,
+      name: 'Glossary',
+      delivers: 'never' as const,
+      deliveryNote: 'Glossary cannot open a pull request.',
+    };
+    const { service, filed, stored } = checksFiling({
+      patterns: [pattern],
+      line: {
+        ...CHECKS_LINE,
+        files: true,
+        station: glossary,
+        stations: [glossary],
+      },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toEqual([]);
+    expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
+    await expect(service.file(pattern.id, UserId.of('user_1'))).rejects.toThrow(
+      'Glossary cannot open a pull request',
+    );
   });
 
   it('files the highest ranked waiting pattern once a slot frees', async () => {

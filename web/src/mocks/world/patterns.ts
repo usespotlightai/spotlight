@@ -1101,6 +1101,9 @@ export const patternRecords = perWorld((kind): Record<string, PatternRecord> =>
 
 const MAX_OPEN = 2;
 
+const passingOn = (station: string): string =>
+  `${station} cannot open a pull request itself. Its maintenance tasks reach Code Review, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.`;
+
 export const lineMaintenanceOf = (
   lineId: string,
   records: readonly PatternRecord[],
@@ -1122,6 +1125,9 @@ export const lineMaintenanceOf = (
     open: patterns.filter((each) => each.state === 'filed').length,
     station: needsStation ? null : 'Implementation',
     needsStation,
+    stationWarning: needsStation
+      ? null
+      : `Maintenance tasks go to Implementation. ${passingOn('Implementation')}`,
     correctionRate: noRunsBefore
       ? { before: null, after: 0.02, verdict: 'insufficient' }
       : { before: 0.31, after: 0.18, verdict: 'better' },
@@ -1209,9 +1215,24 @@ export const patternTaskDraftOf = (
   addressed:
     record.pattern.source === 'corrections' ? record.pattern.addressed : null,
   stations: [
-    { id: 'station_spec', name: 'Spec' },
-    { id: BUILD_STATION_ID, name: 'Implementation' },
-    { id: REVIEW_STATION_ID, name: 'Code Review' },
+    {
+      id: 'station_spec',
+      name: 'Spec',
+      delivers: 'passing-on',
+      note: passingOn('Spec'),
+    },
+    {
+      id: BUILD_STATION_ID,
+      name: 'Implementation',
+      delivers: 'passing-on',
+      note: passingOn('Implementation'),
+    },
+    {
+      id: REVIEW_STATION_ID,
+      name: 'Code Review',
+      delivers: 'itself',
+      note: null,
+    },
   ],
 });
 

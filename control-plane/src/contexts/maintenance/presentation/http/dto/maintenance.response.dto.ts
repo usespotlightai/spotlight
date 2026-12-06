@@ -44,6 +44,10 @@ import {
   FILING_BLOCKS,
   type FilingBlock,
 } from '@maintenance/domain/services/filing-block';
+import {
+  STATION_DELIVERIES,
+  type StationDelivers,
+} from '@maintenance/domain/services/filing-station';
 import { FIX_PROOF_KINDS } from '@maintenance/domain/services/fix-proof';
 import { CORRECTION_SOURCES } from '@maintenance/domain/value-objects/correction-source';
 import { CORRECTION_UNCHECKABLE_REASONS } from '@maintenance/domain/value-objects/correction-uncheckable';
@@ -1417,6 +1421,16 @@ export class LineMaintenanceResponseDto {
   readonly needsStation: boolean;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example:
+      'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself. Its maintenance tasks reach Fixes, which can, only when its agent passes them on, so its prompt has to let it take on any fix: a narrow prompt refuses them.',
+    description:
+      'What a person should know about the maintenance station, as when it cannot open a pull request itself. None when it opens one itself',
+  })
+  readonly stationWarning: string | null;
+
+  @ApiProperty({
     type: CorrectionRateChangeResponseDto,
     description:
       'Corrections per run on the line in the last 30 days against the 30 before',
@@ -1439,6 +1453,7 @@ export class LineMaintenanceResponseDto {
     this.searchMaxOpen = line.searchMaxOpen;
     this.station = line.station;
     this.needsStation = line.needsStation;
+    this.stationWarning = line.stationWarning;
     this.measures = new MaintenanceMeasuresResponseDto(line.measures);
     this.correctionRate = new CorrectionRateChangeResponseDto(
       line.correctionRate,
@@ -1565,9 +1580,27 @@ export class PatternTaskStationResponseDto {
   @ApiProperty({ example: 'Implementation' })
   readonly name: string;
 
+  @ApiProperty({
+    enum: STATION_DELIVERIES,
+    enumName: 'StationDelivers',
+    description:
+      'How a maintenance task here can end in a pull request: the station opens it itself, a station it passes the task to does, or none can. Filing at a station that never can is refused',
+  })
+  readonly delivers: StationDelivers;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'What a person filing a task here should know about how it reaches a pull request. None when the station opens one itself',
+  })
+  readonly note: string | null;
+
   constructor(station: PatternTaskDraftDto['stations'][number]) {
     this.id = station.id;
     this.name = station.name;
+    this.delivers = station.delivers;
+    this.note = station.note;
   }
 }
 

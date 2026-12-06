@@ -1246,6 +1246,7 @@ describe('following maintenance through', () => {
     maxOpen: 2,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
     station: null,
     stations: [],
     source: null,

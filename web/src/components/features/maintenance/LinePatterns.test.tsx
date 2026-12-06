@@ -48,6 +48,18 @@ describe('LinePatterns', () => {
     ).toHaveTextContent('Line setting required: maintenance.station');
   });
 
+  it('warns of a maintenance station that cannot open a pull request itself, next to the setting (R7-6)', () => {
+    showing({
+      ...lineMaintenanceOf(DELIVERY_ID, []),
+      stationWarning:
+        'Maintenance tasks go to Glossary. Glossary cannot open a pull request itself.',
+    });
+
+    expect(
+      screen.getByText(/Maintenance tasks go to Glossary\./),
+    ).toHaveTextContent('Line setting: maintenance.station');
+  });
+
   it('lists each pattern as a row that opens it beside the table, and leaves the decision to the panel', () => {
     const line = lineMaintenanceOf(DELIVERY_ID, []);
     showing({

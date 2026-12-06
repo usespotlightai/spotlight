@@ -25,6 +25,7 @@ interface LineBody {
   readonly enabled: boolean;
   readonly station: string | null;
   readonly needsStation: boolean;
+  readonly stationWarning: string | null;
 }
 
 let app: INestApplication;
@@ -88,6 +89,8 @@ describe('the maintenance station of a line with no maintenance block', () => {
       enabled: true,
       station: 'Build',
       needsStation: false,
+      stationWarning:
+        'Maintenance tasks go to Build. Build cannot open a pull request, and no station it passes to can, so a maintenance task there can never deliver its fix.',
     });
 
     await workStation('plan', 'Plan', 2);

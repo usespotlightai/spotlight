@@ -107,17 +107,19 @@ const allowed = (
   stationId: string,
   skips: string[] = [],
   sendsBack = false,
+  reroutes = false,
 ) => ({
   stationId,
   denial: null,
   skips,
   sendsBack,
+  reroutes,
 });
 
 const denied = (
   stationId: string,
   denial: NonNullable<Task['handMoves'][number]['denial']>,
-) => ({ stationId, denial, skips: [], sendsBack: false });
+) => ({ stationId, denial, skips: [], sendsBack: false, reroutes: false });
 
 describe('mayLand', () => {
   it('lets a task land only where the server says a person may move it', () => {
@@ -147,6 +149,12 @@ describe('handMoveHint', () => {
       handMoveHint(allowed('completed', ['spec', 'build']), stations),
     ).toBe('Skips Spec and Build');
     expect(handMoveHint(allowed('backlog'), stations)).toBeNull();
+  });
+
+  it('says that a person moves a maintenance task off its station by hand (R7-6)', () => {
+    expect(handMoveHint(allowed('build', [], false, true), stations)).toBe(
+      'Moves this maintenance task here by hand',
+    );
   });
 
   it('says that a move sends the task back with a reason', () => {

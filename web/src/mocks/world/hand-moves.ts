@@ -42,10 +42,22 @@ const denialOf = (
   const starts = from.kind === 'backlog' && to.kind === 'work';
   const parks = from.kind === 'work' && to.kind === 'backlog';
 
-  return starts || parks || to.kind === 'completed'
+  return starts || parks || to.kind === 'completed' || reroutes(task, from, to)
     ? null
     : 'between-work-stations';
 };
+
+// A person may move a maintenance task to any work station that runs an agent.
+const reroutes = (
+  task: TaskResponseDto,
+  from: StationResponseDto,
+  to: StationResponseDto,
+): boolean =>
+  task.origin === 'maintenance' &&
+  from.kind === 'work' &&
+  to.kind === 'work' &&
+  from.id !== to.id &&
+  to.harness !== null;
 
 export const withHandMoves = (
   teamId: string,
@@ -75,6 +87,7 @@ export const withHandMoves = (
                     .map((each) => each.id)
                 : [],
             sendsBack: back,
+            reroutes: denial === null && !back && reroutes(task, from, to),
           };
         })
       : [],

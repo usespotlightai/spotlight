@@ -41,11 +41,14 @@ export class ListLineResourcesHandler implements QueryHandlerPort<
       );
 
       const kept = await this.stores.keptIn(workspace.workspaceId);
+      const lines = await this.views.linesOf(teams.map((team) => team.id));
 
       return resources.flatMap((each) => {
         const key = keys.get(each.teamId.value);
 
-        return key === undefined ? [] : [this.views.onTeam(each, key, kept)];
+        return key === undefined
+          ? []
+          : [this.views.onTeam(each, key, kept, lines.get(each.id) ?? null)];
       });
     } catch (error) {
       rethrowAsApplicationError(error);

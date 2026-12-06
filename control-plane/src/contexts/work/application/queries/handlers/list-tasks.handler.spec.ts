@@ -497,32 +497,48 @@ describe('ListTasksHandler', () => {
     );
 
     expect(moves?.items[0]?.handMoves).toEqual([
-      { stationId: at('backlog'), denial: null, skips: [], sendsBack: false },
+      {
+        stationId: at('backlog'),
+        denial: null,
+        skips: [],
+        sendsBack: false,
+        reroutes: false,
+      },
       {
         stationId: at('triage'),
         denial: 'between-work-stations',
         skips: [],
         sendsBack: false,
+        reroutes: false,
       },
       {
         stationId: at('spec'),
         denial: 'between-work-stations',
         skips: [],
         sendsBack: false,
+        reroutes: false,
       },
       {
         stationId: at('implementation'),
         denial: null,
         skips: [],
         sendsBack: false,
+        reroutes: false,
       },
       {
         stationId: at('code-review'),
         denial: 'between-work-stations',
         skips: [],
         sendsBack: false,
+        reroutes: false,
       },
-      { stationId: at('completed'), denial: null, skips: [], sendsBack: false },
+      {
+        stationId: at('completed'),
+        denial: null,
+        skips: [],
+        sendsBack: false,
+        reroutes: false,
+      },
     ]);
   });
 

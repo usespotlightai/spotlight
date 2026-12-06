@@ -93,6 +93,9 @@ export const handMoveHint = (
   if (move.sendsBack) {
     return 'Sends it back with a reason';
   }
+  if (move.reroutes) {
+    return 'Moves this maintenance task here by hand';
+  }
 
   const skips = new Set(move.skips);
   const skipped = stations

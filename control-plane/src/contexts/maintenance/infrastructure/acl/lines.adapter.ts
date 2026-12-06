@@ -11,15 +11,30 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
+type StationView = LineView['stations'][number];
+
+const maintainedStationOf = (
+  line: LineView,
+  station: StationView,
+): MaintainedStation => {
+  const delivery = line.maintenance.deliveries.find(
+    (each) => each.station === station.key,
+  );
+
+  return {
+    id: StationId.of(station.id),
+    name: station.name,
+    prompt: station.agentPrompt,
+    delivers: delivery?.delivers ?? 'itself',
+    deliveryNote: delivery?.note ?? null,
+  };
+};
+
 const maintainedLineOf = (line: LineView): MaintainedLine => {
   const work = [...line.stations]
     .filter((each) => each.kind === 'work')
     .sort((a, b) => a.position - b.position);
-  const stations: MaintainedStation[] = work.map((each) => ({
-    id: StationId.of(each.id),
-    name: each.name,
-    prompt: each.agentPrompt,
-  }));
+  const stations = work.map((each) => maintainedStationOf(line, each));
   const files =
     line.maintenance.enabled && line.maintenance.file === 'automatic';
   const named = line.maintenance.station;
@@ -39,13 +54,8 @@ const maintainedLineOf = (line: LineView): MaintainedLine => {
     maxOpen: line.maintenance.maxOpen,
     searchMaxOpen: line.maintenance.searchMaxOpen,
     needsStation: line.maintenance.needsStation,
-    station: target
-      ? {
-          id: StationId.of(target.id),
-          name: target.name,
-          prompt: target.agentPrompt,
-        }
-      : null,
+    stationWarning: line.maintenance.warning,
+    station: target ? maintainedStationOf(line, target) : null,
     stations,
     source: line.source && {
       repository: line.source.repository,

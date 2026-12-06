@@ -3,9 +3,29 @@ import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-
 import type { PatternRouteKind } from '@maintenance/domain/value-objects/pattern-route';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
+// How a task at a station can end in a pull request: the station opens it itself, a station it passes the task to does, or no station on its way can.
+export const STATION_DELIVERIES = ['itself', 'passing-on', 'never'] as const;
+
+export type StationDelivers = (typeof STATION_DELIVERIES)[number];
+
 interface WorkStation {
   readonly id: StationId;
+  readonly name: string;
+  readonly delivers: StationDelivers;
 }
+
+// A maintenance task delivers its fix as a pull request: a station from which none can open never finishes one.
+const ensureDelivers = <Station extends WorkStation>(
+  station: Station,
+): Station => {
+  if (station.delivers === 'never') {
+    throw new PatternNotRoutableError(
+      `${station.name} cannot open a pull request, and no station it passes to can, so a maintenance task there could never deliver its fix. File it at a station that opens pull requests`,
+    );
+  }
+
+  return station;
+};
 
 export const filingStationOf = <Station extends WorkStation>(
   line: {
@@ -21,7 +41,7 @@ export const filingStationOf = <Station extends WorkStation>(
       );
     }
 
-    return line.station;
+    return ensureDelivers(line.station);
   }
 
   const station = line.stations.find((each) => each.id.equals(chosen));
@@ -32,7 +52,7 @@ export const filingStationOf = <Station extends WorkStation>(
     );
   }
 
-  return station;
+  return ensureDelivers(station);
 };
 
 export const ensureFilesTask = (filesTo: PatternRouteKind): void => {

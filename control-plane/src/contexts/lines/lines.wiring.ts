@@ -185,9 +185,12 @@ export const LINES_PROVIDERS: readonly Provider[] = [
 
   {
     provide: LineViews,
-    inject: [TEAM_DIRECTORY, KEPT_WORKING_COPY_STORES],
-    useFactory: (teams: TeamDirectoryPort, stores: KeptWorkingCopyStoresPort) =>
-      new LineViews(teams, stores),
+    inject: [TEAM_DIRECTORY, KEPT_WORKING_COPY_STORES, DrizzleLineRepository],
+    useFactory: (
+      teams: TeamDirectoryPort,
+      stores: KeptWorkingCopyStoresPort,
+      lines: DrizzleLineRepository,
+    ) => new LineViews(teams, stores, lines),
   },
 
   {

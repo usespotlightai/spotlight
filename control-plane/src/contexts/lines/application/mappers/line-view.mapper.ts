@@ -4,33 +4,46 @@ import type {
   StationView,
 } from '@lines/application/contracts/line-view.contract';
 import type { ContentHashPort } from '@lines/application/ports/content-hash.port';
+import {
+  maintenanceWarningOf,
+  stationDeliveriesOf,
+} from '@lines/application/rendering/maintenance-delivery';
 import type { Line } from '@lines/domain/aggregates/line.aggregate';
 import type { Station } from '@lines/domain/entities/station.entity';
 import type { LineMaintenance } from '@lines/domain/services/maintenance-station';
 import type { SearchPolicy } from '@lines/domain/value-objects/search-policy.vo';
 
-const maintenanceViewOf = ({
-  policy,
-  station,
-  needsStation,
-}: LineMaintenance) => ({
-  enabled: policy.enabled,
-  station: station?.value ?? null,
-  maxOpen: policy.maxOpen,
-  searchMaxOpen: policy.searchMaxOpen,
-  file: policy.file,
-  search: policy.search,
-  canary: {
-    enabled: policy.canary.enabled,
-    share: policy.canary.share,
-    window: policy.canary.window.text,
-    windowMilliseconds: policy.canary.window.milliseconds,
-    margin: policy.canary.margin,
-    harmMargin: policy.canary.harmMargin,
-    onPass: policy.canary.onPass,
-  },
-  needsStation,
-});
+const maintenanceViewOf = (
+  stations: readonly Station[],
+  maintenance: LineMaintenance,
+) => {
+  const { policy, station, needsStation } = maintenance;
+
+  return {
+    enabled: policy.enabled,
+    station: station?.value ?? null,
+    maxOpen: policy.maxOpen,
+    searchMaxOpen: policy.searchMaxOpen,
+    file: policy.file,
+    search: policy.search,
+    canary: {
+      enabled: policy.canary.enabled,
+      share: policy.canary.share,
+      window: policy.canary.window.text,
+      windowMilliseconds: policy.canary.window.milliseconds,
+      margin: policy.canary.margin,
+      harmMargin: policy.canary.harmMargin,
+      onPass: policy.canary.onPass,
+    },
+    needsStation,
+    warning: maintenanceWarningOf(stations, maintenance),
+    deliveries: stationDeliveriesOf(stations).map((each) => ({
+      station: each.station.key.value,
+      delivers: each.delivers,
+      note: each.note,
+    })),
+  };
+};
 
 const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
   policy && {
@@ -133,7 +146,7 @@ export const LineViewMapper = {
         currency: line.replayCheck.currency,
         minGain: line.replayCheck.minGain,
       },
-      maintenance: maintenanceViewOf(line.maintenanceInEffect),
+      maintenance: maintenanceViewOf(line.stations, line.maintenanceInEffect),
       source: line.source && {
         repository: line.source.repository.value,
         path: line.source.path,

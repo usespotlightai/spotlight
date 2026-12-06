@@ -251,6 +251,17 @@ export const fileLabelOf = (pattern: Pattern): string => {
     : 'File a new task';
 };
 
+// Why a pattern about a station's config goes to a station search and not to a maintenance task, while it waits for the team to send it there.
+const SEARCH_ROUTE =
+  'Its cause is in the station config, which a maintenance task cannot change. A station search tries config changes on replays of the station’s tasks and proposes the one that helps as a pull request to the line’s Terraform.';
+
+export const searchRouteOf = (pattern: Pattern): string | null =>
+  pattern.filesTo === 'search' &&
+  (waitsForTeam(pattern) || filesNow(pattern)) &&
+  searchEndedOf(pattern) === null
+    ? SEARCH_ROUTE
+    : null;
+
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
 export const searchEndedOf = (pattern: Pattern): string | null =>
   pattern.state === 'surfaced' && pattern.searchEnd !== null
@@ -430,6 +441,8 @@ export const NO_PATTERNS =
   'No repeated correction and no usage pattern in the runs.';
 
 export const NEEDS_STATION = 'Line setting required: maintenance.station';
+
+export const MAINTENANCE_STATION_SETTING = 'Line setting: maintenance.station';
 
 type FilingBlock = NonNullable<PatternDetail['filingBlock']>;
 

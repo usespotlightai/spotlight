@@ -776,7 +776,7 @@ export class TaskController {
   })
   @ApiUnprocessableEntityResponse({
     description:
-      'A person may only start a task from the backlog, park it back there, close it, or send a finished task back to an earlier station',
+      'A person may only start a task from the backlog, park it back there, close it, send a finished task back to an earlier station, or move a maintenance task to any work station',
   })
   @HttpCode(HttpStatus.OK)
   @ApiForbiddenResponse({

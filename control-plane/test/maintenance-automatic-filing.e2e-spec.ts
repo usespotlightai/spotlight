@@ -81,6 +81,8 @@ const STATION = {
   id: StationId.of(randomUUID()),
   name: 'Implementation',
   prompt: null,
+  delivers: 'itself' as const,
+  deliveryNote: null,
 };
 
 let maintained: MaintainedLine | null = null;
@@ -173,6 +175,7 @@ beforeAll(async () => {
     maxOpen: 1,
     searchMaxOpen: 1,
     needsStation: false,
+    stationWarning: null,
     station: STATION,
     stations: [STATION],
     source: null,
