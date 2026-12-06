@@ -101,7 +101,6 @@ const trialOrderOf = (run: RunId, trial: WorkTrialRun): RunOrderContract => {
         asOf: trial.asOf?.toISOString() ?? null,
       },
     },
-    apiGrant: null,
     tags: {},
     line: null,
   };
@@ -168,7 +167,6 @@ export class Runs implements RunsPort {
         workingCopy: workingCopyOf(`search-${order.run.value}`),
         restore: null,
         extensions: { search: {} },
-        apiGrant: null,
         tags: {},
         line: null,
         refusal: null,

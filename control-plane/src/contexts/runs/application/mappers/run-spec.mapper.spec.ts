@@ -248,12 +248,8 @@ describe('RunSpecMapper.ordered', () => {
     ).toBe('scratch');
   });
 
-  it('refuses what only Spotlight orders: grants, restores, extensions, injected secrets and secrets in the sandbox', () => {
+  it('refuses what only Spotlight orders: restores, extensions, injected secrets and secrets in the sandbox', () => {
     for (const [name, field] of [
-      [
-        'apiGrant',
-        { apiGrant: { actingFor: 'user_1', scopes: ['plan'], lifetimeMs: 1 } },
-      ],
       ['restore', { restore: { archive: 'archive_1' } }],
       ['extensions', { extensions: { replay: {} } }],
       ['injectedSecrets', { injectedSecrets: ['LINEAR_API_KEY'] }],

@@ -5,11 +5,9 @@ import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.p
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
-import { Release } from '@shared-kernel/domain/value-objects/release.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { RunSpecPartsMapper } from '@work/application/mappers/run-spec-parts.mapper';
 import { toolManifestOf } from '@work/application/mappers/tool-manifest.mapper';
-import type { ControlPlaneReleasePort } from '@work/application/ports/control-plane-release.port';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { SavepointPort } from '@work/application/ports/savepoint.port';
 import {
@@ -58,8 +56,6 @@ export class DispatchChat implements ChatDispatching {
     private readonly memories: TeamMemoriesPort,
     private readonly logger: LoggerPort,
     private readonly savepoint: SavepointPort,
-    private readonly spotlightUrl: string,
-    private readonly controlPlane: ControlPlaneReleasePort,
     private readonly extensions: ChatToolExtensions,
   ) {}
 
@@ -141,13 +137,6 @@ export class DispatchChat implements ChatDispatching {
       requester: WorkRequesters.chat(chat.id, chat.teamId),
       policy: WorkRequesters.chatPolicy,
       workingCopy: WorkRequesters.chatWorkingCopy(chat.id),
-      apiGrant: chat.setup
-        ? {
-            actingFor: chat.startedBy.value,
-            scopes: [...Chat.RUN_API_GRANT.scopes],
-            lifetimeMs: Chat.RUN_API_GRANT.lifetimeMs,
-          }
-        : null,
       tags: {},
       line: null,
       placement,
@@ -175,13 +164,10 @@ export class DispatchChat implements ChatDispatching {
         handover: { options: [], noteLimit: 0 },
         resume: RunSpecPartsMapper.resume(resume, followUp),
         manifest: [
-          ...builtInToolsForChat({ settingUp: chat.setup !== null }).map(
-            (each) => each.declared,
-          ),
+          ...builtInToolsForChat().map((each) => each.declared),
           ...offered.map((each) => each.declared),
         ].map(toolManifestOf),
         attachments: Attached.shapes(chat.sharedAttachments),
-        ...(chat.setup ? { spotlightApi: true } : {}),
       },
     });
 
@@ -213,8 +199,6 @@ export class DispatchChat implements ChatDispatching {
       lines,
       memories,
       memoryFolder,
-      spotlightUrl: this.spotlightUrl,
-      release: Release.published(this.controlPlane.release),
       extensions: offered.flatMap((each) => each.briefing ?? []),
     });
   }

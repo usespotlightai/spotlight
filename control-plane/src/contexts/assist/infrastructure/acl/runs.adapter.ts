@@ -105,7 +105,6 @@ export class Runs implements RunsPort {
       extensions: {
         assist: { purpose: order.purpose.value, files: { ...order.files } },
       },
-      apiGrant: null,
       tags: {},
       line: null,
       refusal: null,

@@ -27,7 +27,6 @@ import type {
   ChatReaderPort,
   ChatSummary,
   ChatView,
-  SetupChatView,
 } from '@work/application/ports/chat-reader.port';
 import { chatPullRequestState } from '@work/application/read-models/chat-pull-request-state';
 import { inboxSectionOf } from '@work/application/read-models/inbox-section';
@@ -55,7 +54,7 @@ import {
   task,
   taskHold,
 } from '@work/infrastructure/persistence/drizzle/schemas/task.schema';
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 
 type Row = typeof chat.$inferSelect;
 
@@ -81,7 +80,6 @@ const summaryOf = (
     effort: row.effort,
     repositories: row.repositories,
     targetStation: row.targetStation ?? null,
-    setup: row.setup ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     progress,
@@ -112,45 +110,6 @@ export class DrizzleChatReader implements ChatReaderPort {
     return row
       ? { startedBy: UserId.of(row.startedById), teamId: TeamId.of(row.teamId) }
       : null;
-  }
-
-  async setupChatsOf(teamId: TeamId): Promise<readonly SetupChatView[]> {
-    const rows = await this.db
-      .select({
-        id: chat.id,
-        setup: chat.setup,
-        startedById: chat.startedById,
-        createdAt: chat.createdAt,
-      })
-      .from(chat)
-      .where(and(eq(chat.teamId, teamId.value), isNotNull(chat.setup)))
-      .orderBy(desc(chat.createdAt));
-    const starters = new Map(
-      await Promise.all(
-        [...new Set(rows.map((each) => each.startedById))].map(
-          async (id) =>
-            [id, (await this.people.find(UserId.of(id)))?.name ?? ''] as const,
-        ),
-      ),
-    );
-
-    return rows.map((row) => {
-      const ci = row.setup?.ci ?? null;
-
-      return {
-        id: row.id,
-        repository: row.setup?.repository ?? '',
-        pullRequest: row.setup?.pullRequest ?? null,
-        ci: ci && {
-          defaultBranch: ci.defaultBranch,
-          defaultBranchProtected: ci.defaultBranchProtected,
-          variables: ci.variables,
-        },
-        startedById: row.startedById,
-        startedBy: starters.get(row.startedById) ?? '',
-        startedAt: row.createdAt,
-      };
-    });
   }
 
   async startedBy(

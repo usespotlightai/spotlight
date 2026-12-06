@@ -36,7 +36,6 @@ import { NetworkCallId } from '@runs/domain/value-objects/network-call-id.vo';
 import { NetworkResponse } from '@runs/domain/value-objects/network-response.vo';
 import { RequeueCount } from '@runs/domain/value-objects/requeue-count.vo';
 import { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { BriefingSection } from '@runs/domain/value-objects/run-briefing.vo';
 import { RunConnection } from '@runs/domain/value-objects/run-connection.vo';
@@ -88,7 +87,6 @@ export const RUNS_PAYLOAD_TYPES = [
   NetworkResponse,
   NetworkCallId,
   RunAttempt,
-  RunApiGrant,
   RunExtensions,
   RunTags,
   RunWorkingCopy,

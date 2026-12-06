@@ -1,4 +1,8 @@
 import {
+  CONFIGURATION_CHANGED_AS_CODE,
+  type ConfigurationChangedAsCodeIntegrationEvent,
+} from '@shared-kernel/application/integration-events/configuration-changed-as-code.integration-event';
+import {
   HOST_BECAME_READY,
   type HostBecameReadyIntegrationEvent,
 } from '@shared-kernel/application/integration-events/host-became-ready.integration-event';
@@ -87,7 +91,6 @@ import {
 } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import type { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
 import type { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
-import type { TrackSetupPullRequests } from '@work/application/events/handlers/track-setup-pull-requests.handler';
 import type { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import {
   type NewTeam,
@@ -112,7 +115,6 @@ import type { InboxRequestOpened } from '@work/domain/events/inbox-request-opene
 import type { NoticeRaised } from '@work/domain/events/notice-raised.event';
 import type { ProposalAccepted } from '@work/domain/events/proposal-accepted.event';
 import type { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
-import type { SetupPullRequestOpened } from '@work/domain/events/setup-pull-request-opened.event';
 import type { TaskAnswered } from '@work/domain/events/task-answered.event';
 import type { TaskCompleted } from '@work/domain/events/task-completed.event';
 import type { TaskDeleted } from '@work/domain/events/task-deleted.event';
@@ -176,7 +178,6 @@ export const workSubscribers = (reactions: {
   notices: Notices;
   takenMarks: ReleaseTakenMarks;
   taskPullRequests: TrackTaskPullRequests;
-  setupPullRequests: TrackSetupPullRequests;
   stackedTasks: RetargetStackedTasks;
   chatsOfTasks: TellChatOfTask;
   blockedTasks: ReleaseBlockedTasks;
@@ -281,12 +282,6 @@ export const workSubscribers = (reactions: {
     'work.reconcile-setup-on-connection',
     [WORKSPACE_CONNECTED],
     (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
-    { callsOut: true },
-  ),
-  subscribing<SetupPullRequestOpened>(
-    'work.reconcile-setup-on-pull-request',
-    ['chat.setup-pull-request-opened'],
-    (event) => reactions.setup.forTeam(event.teamId),
     { callsOut: true },
   ),
   subscribing<ProposalAccepted>(
@@ -396,17 +391,6 @@ export const workSubscribers = (reactions: {
       ),
   ),
   subscribing<PullRequestClosedIntegrationEvent>(
-    'work.resolve-merged-setup-chat',
-    [PULL_REQUEST_CLOSED],
-    (event) =>
-      reactions.setupPullRequests.closed(
-        WorkspaceId.of(event.workspaceId),
-        PullRequestUrl.of(event.pullRequest),
-        event.closedAt !== null ? new Date(event.closedAt) : null,
-        event.merged,
-      ),
-  ),
-  subscribing<PullRequestClosedIntegrationEvent>(
     'work.retarget-stacked-tasks',
     [PULL_REQUEST_CLOSED],
     (event) =>
@@ -501,6 +485,12 @@ export const workSubscribers = (reactions: {
   subscribing<HostBecameReadyIntegrationEvent>(
     'work.reconcile-setup-on-host-ready',
     [HOST_BECAME_READY],
+    (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
+    { callsOut: true },
+  ),
+  subscribing<ConfigurationChangedAsCodeIntegrationEvent>(
+    'work.reconcile-setup-on-configuration-as-code',
+    [CONFIGURATION_CHANGED_AS_CODE],
     (event) => reactions.setup.forWorkspace(WorkspaceId.of(event.workspaceId)),
     { callsOut: true },
   ),

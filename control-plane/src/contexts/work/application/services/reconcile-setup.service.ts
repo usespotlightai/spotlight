@@ -1,7 +1,6 @@
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
-import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import type { LineMapsPort } from '@work/application/ports/line-maps.port';
 import type { SetupStatus } from '@work/application/services/setup-status.service';
@@ -25,14 +24,6 @@ export class ReconcileSetup {
     await this.looking(workspaceId.value, async () =>
       this.each(await this.tasks.settingUpIn(workspaceId)),
     );
-  }
-
-  async forTeam(teamId: TeamId): Promise<void> {
-    await this.looking(teamId.value, async () => {
-      const task = await this.tasks.settingUpFor(teamId);
-
-      await this.each(task ? [task] : []);
-    });
   }
 
   async wherever(): Promise<void> {
@@ -69,7 +60,7 @@ export class ReconcileSetup {
         return;
       }
 
-      const state = await this.setup.stateFor(task.workspaceId, line.teamId);
+      const state = await this.setup.stateFor(task.workspaceId);
       const newNote = setupDoneNote(task.notes, state, this.clock.now(), line);
 
       if (newNote) {

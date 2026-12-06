@@ -13,7 +13,6 @@ export type EgressSecretsDto =
       readonly bound: readonly string[];
       readonly secrets: readonly FetchedSecret[];
       readonly denied: readonly DeniedSecret[];
-      readonly spotlightApi: { readonly sealed: string } | null;
     };
 
 export type FetchedEgressSecrets = Extract<

@@ -5,6 +5,7 @@ import type {
   PatternProof,
   PatternReproduction,
 } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 /**
  * What a search set out to replay, fixed when it started: its tasks, split
@@ -32,15 +33,17 @@ export interface SearchPatternStanding {
   readonly failureKind: PatternFailureKind | null;
 }
 
-const tasksIn = (entries: readonly { readonly taskId: { value: string } }[]) =>
-  new Set(entries.map((each) => each.taskId.value));
+const tasksIn = (
+  entries: readonly { readonly taskId: TaskId }[],
+): ReadonlyMap<string, TaskId> =>
+  new Map(entries.map((each) => [each.taskId.value, each.taskId]));
 
 export const searchPlanOf = (search: Search): SearchPlan => {
   const { split, budget, aim } = search;
   const searched = tasksIn(split.searched);
   const heldOut = tasksIn(split.heldOut);
-  const pattern = [...searched, ...heldOut].filter(
-    (task) => aim?.tasks.some((each) => each.value === task) ?? false,
+  const pattern = [...searched.values(), ...heldOut.values()].filter(
+    (task) => aim?.isPatternTask(task) ?? false,
   ).length;
   const candidates = search.iterationLimit * budget.perIteration;
   const runs =

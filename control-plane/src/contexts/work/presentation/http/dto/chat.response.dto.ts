@@ -10,32 +10,6 @@ import { ProposalResponseDto } from '@work/presentation/http/dto/proposal.respon
 import { RunWaitingResponseDto } from '@work/presentation/http/dto/run-waiting.response.dto';
 import { pageResponseOf } from '@work/presentation/http/paging';
 
-export class ChatSetupResponseDto {
-  @ApiProperty({ example: 'acme/infra' })
-  readonly repository: string;
-
-  @ApiProperty({ example: 'spotlight' })
-  readonly folder: string;
-
-  @ApiProperty({
-    type: String,
-    nullable: true,
-    example: 'https://github.com/acme/infra/pull/12',
-    description: 'The pull request the chat opened with the configuration',
-  })
-  readonly pullRequest: string | null;
-
-  constructor(from: {
-    repository: string;
-    folder: string;
-    pullRequest: string | null;
-  }) {
-    this.repository = from.repository;
-    this.folder = from.folder;
-    this.pullRequest = from.pullRequest;
-  }
-}
-
 export class ChatTargetStationResponseDto {
   @ApiProperty()
   readonly lineId: string;
@@ -98,14 +72,6 @@ export class ChatSummaryResponseDto {
   })
   readonly targetStation: ChatTargetStationResponseDto | null;
 
-  @ApiProperty({
-    type: () => ChatSetupResponseDto,
-    nullable: true,
-    description:
-      'Where the chat sets up the team’s configuration as code, for a setup chat',
-  })
-  readonly setup: ChatSetupResponseDto | null;
-
   @ApiProperty({ example: '2026-09-14T09:00:00.000Z' })
   readonly createdAt: string;
 
@@ -145,7 +111,6 @@ export class ChatSummaryResponseDto {
     effort: string | null,
     repositories: readonly string[],
     targetStation: ChatTargetStationResponseDto | null,
-    setup: ChatSetupResponseDto | null,
     createdAt: string,
     updatedAt: string,
     progress: string | null,
@@ -159,7 +124,6 @@ export class ChatSummaryResponseDto {
     this.effort = effort;
     this.repositories = repositories;
     this.targetStation = targetStation;
-    this.setup = setup;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.progress = progress;
@@ -249,7 +213,12 @@ export class ChatMessageResponseDto {
   @ApiProperty({ example: 0 })
   readonly position: number;
 
-  @ApiProperty({ enum: CHAT_MESSAGE_KIND_NAMES, example: 'message' })
+  @ApiProperty({
+    enum: CHAT_MESSAGE_KIND_NAMES,
+    example: 'message',
+    description:
+      'What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.',
+  })
   readonly kind: string;
 
   @ApiProperty({ example: 'Let’s plan how retries should back off.' })
@@ -264,7 +233,7 @@ export class ChatMessageResponseDto {
   @ApiProperty({
     type: String,
     nullable: true,
-    description: 'The run that proposed it',
+    description: 'The run that proposed it, opened it or failed',
   })
   readonly runId: string | null;
 
@@ -346,7 +315,6 @@ export class ChatResponseDto extends ChatSummaryResponseDto {
       summary.effort,
       summary.repositories,
       summary.targetStation,
-      summary.setup,
       summary.createdAt,
       summary.updatedAt,
       summary.progress,

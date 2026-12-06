@@ -18,7 +18,6 @@ import type {
   SandboxRouting,
 } from '@runs/domain/value-objects/claimant';
 import { RequeueCount } from '@runs/domain/value-objects/requeue-count.vo';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunExtensions } from '@runs/domain/value-objects/run-extensions.vo';
 import { RunPolicy } from '@runs/domain/value-objects/run-policy.vo';
 import { RunPriority } from '@runs/domain/value-objects/run-priority.vo';
@@ -407,15 +406,8 @@ const orderedOf = (added: Run) => {
     tags: added.tags.value,
     lineId: added.line?.value ?? null,
     lineFingerprint: added.lineFingerprint?.value ?? null,
-    apiGrant: added.apiGrant?.parts ?? null,
     storeFollows: added.ordered.storeFollows,
   };
-};
-
-const apiGrantFrom = (row: Row): RunApiGrant | null => {
-  const grant = row.apiGrant;
-
-  return grant ? storedAs(row.id, () => RunApiGrant.of(grant)) : null;
 };
 
 const workingCopyFrom = (row: Row): RunWorkingCopy | null => {
@@ -539,7 +531,6 @@ export const toRun = ({ run: row }: Selected): Run =>
       row.lineFingerprint === null
         ? null
         : WarmFingerprint.of(row.lineFingerprint),
-    apiGrant: apiGrantFrom(row),
     storeFollows: row.storeFollows,
     spec: RunSpecPersistence.fromRow(row.spec),
     placement: placementFrom(row),

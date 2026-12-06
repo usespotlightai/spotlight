@@ -104,16 +104,11 @@ export const pruneDrafts = (drafts: ChatDrafts, now: number): ChatDrafts =>
 export const prefillSignature = (prefill: {
   readonly text?: string | null;
   readonly references: readonly Reference[];
-  readonly repositories?: readonly string[];
-  readonly setup?: unknown;
 }): string => {
-  const { text, references, repositories = [], setup } = prefill;
+  const { text, references } = prefill;
 
-  return nonEmpty(text) ||
-    references.length > 0 ||
-    repositories.length > 0 ||
-    Boolean(setup)
-    ? JSON.stringify([text ?? '', references, repositories, setup ?? null])
+  return nonEmpty(text) || references.length > 0
+    ? JSON.stringify([text ?? '', references])
     : '';
 };
 

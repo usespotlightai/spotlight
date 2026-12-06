@@ -26,7 +26,6 @@ import { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 type Json = Record<string, unknown>;
 
 const UNORDERABLE = [
-  'apiGrant',
   'restore',
   'extensions',
   'injectedSecrets',
@@ -433,10 +432,6 @@ const read = (raw: unknown): RunSpec => {
       stringAt(each, 'the agent commands its briefing has the agent run'),
   );
 
-  const spotlightApi =
-    input.spotlightApi === undefined
-      ? undefined
-      : booleanAt(input.spotlightApi, 'whether it uses Spotlight’s API');
   const diffs = input.diffs;
   const check = optionalStringAt(input.check, 'what checks its change');
   const startingPoint = input.startingPoint;
@@ -477,7 +472,6 @@ const read = (raw: unknown): RunSpec => {
     ...(injectedSecrets ? { injectedSecrets } : {}),
     ...(sandboxEnv ? { sandboxEnv } : {}),
     ...(harnessKeys ? { harnessKeys } : {}),
-    ...(spotlightApi ? { spotlightApi } : {}),
     ...(agentCommands ? { agentCommands } : {}),
   });
 };

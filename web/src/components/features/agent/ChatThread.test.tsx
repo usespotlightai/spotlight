@@ -183,4 +183,37 @@ describe('ChatThread', () => {
       screen.queryByRole('region', { name: 'Show video icons' }),
     ).not.toBeInTheDocument();
   });
+
+  it('says a run failed, and why, after its work', () => {
+    render(
+      thread([journalOf('run_1', 1)], [run({ stepCount: 1 })], {
+        messages: [
+          ...chat().messages,
+          partial<ChatMessageResponseDto>({
+            position: 1,
+            kind: 'failed',
+            body: "Internal error: You've hit your weekly limit",
+            at: '2026-08-29T09:01:00.000Z',
+            author: null,
+            runId: 'run_1',
+            takenUpBy: null,
+            attachments: [],
+            traces: [],
+            proposal: null,
+            pullRequest: null,
+          }),
+        ],
+      }),
+    );
+
+    const worked = screen.getByRole('button', { name: 'Worked 1 step' });
+    const failed = screen.getByText('Run failed');
+
+    expect(
+      worked.compareDocumentPosition(failed) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Internal error: You've hit your weekly limit"),
+    ).toBeVisible();
+  });
 });

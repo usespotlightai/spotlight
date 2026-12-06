@@ -29,26 +29,6 @@ export const deleteRunsOf = async (
   await db.delete(schema.run).where(eq(schema.run.workspaceId, workspaceId));
 };
 
-export const deleteChatsOf = async (
-  db: DrizzleDatabase,
-  workspaceId: string,
-): Promise<void> => {
-  for (let attempt = 0; ; attempt++) {
-    await deleteRunsOf(db, workspaceId);
-
-    try {
-      await db
-        .delete(schema.chat)
-        .where(eq(schema.chat.workspaceId, workspaceId));
-      return;
-    } catch (error) {
-      if (attempt >= 4) {
-        throw error;
-      }
-    }
-  }
-};
-
 export const deleteRunnersOf = async (
   db: DrizzleDatabase,
   workspaceId: string,

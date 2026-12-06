@@ -60,7 +60,6 @@ const ORDER: RunOrderContract = {
   },
   restore: null,
   extensions: {},
-  apiGrant: null,
   tags: { taskId: 'task_1' },
   line: null,
   refusal: null,

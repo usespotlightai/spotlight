@@ -1,19 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
-export class ChatSetupRequestDto {
-  @ApiProperty({
-    example: 'acme/infra',
-    description: 'The repository the team’s configuration lives in',
-  })
-  readonly repository!: string;
-
-  @ApiProperty({
-    example: 'spotlight',
-    description: 'The folder in it, from the repository root',
-  })
-  readonly folder!: string;
-}
-
 export class StartChatRequestDto {
   @ApiProperty({
     example: 'claude-code',
@@ -72,13 +58,6 @@ export class StartChatRequestDto {
       'The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station',
   })
   readonly targetStation?: string;
-
-  @ApiPropertyOptional({
-    type: () => ChatSetupRequestDto,
-    description:
-      'Makes this the team’s setup chat: the agent surveys the team’s tools and opens a pull request with its configuration as code there',
-  })
-  readonly setup?: ChatSetupRequestDto;
 }
 
 export class SendChatMessageRequestDto {

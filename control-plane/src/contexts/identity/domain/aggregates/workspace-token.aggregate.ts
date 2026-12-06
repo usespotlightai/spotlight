@@ -8,11 +8,8 @@ import { WorkspaceTokenVersionConflictError } from '@identity/domain/exceptions/
 import { IssuedTokenDetail } from '@identity/domain/value-objects/issued-token-detail.vo';
 import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-grant.vo';
 import type { OidcTrustId } from '@identity/domain/value-objects/oidc-trust-id.vo';
-import type { RunAttempt } from '@identity/domain/value-objects/run-attempt.vo';
-import { RunTokenDetail } from '@identity/domain/value-objects/run-token-detail.vo';
 import { TokenDescription } from '@identity/domain/value-objects/token-description.vo';
 import { TokenName } from '@identity/domain/value-objects/token-name.vo';
-import { TokenScope } from '@identity/domain/value-objects/token-scope.vo';
 import type { TokenScopes } from '@identity/domain/value-objects/token-scopes.vo';
 import type { WorkspaceTokenId } from '@identity/domain/value-objects/workspace-token-id.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
@@ -23,7 +20,6 @@ import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo
 import type { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import { TokenPrincipal } from '@shared-kernel/domain/value-objects/principal.vo';
-import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import type { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import type { WorkloadClaims } from '@shared-kernel/domain/value-objects/workload-claims.vo';
@@ -44,16 +40,12 @@ interface Props extends TokenSpec {
   readonly issuedAt: Date;
   readonly issuedByTrustId: OidcTrustId | null;
   readonly trustVersion: number | null;
-  readonly runId: RunId | null;
-  readonly runAttempt: RunAttempt | null;
   readonly version: number;
 }
 
 interface State extends Props {
   readonly revoked: boolean;
 }
-
-const RUN_TOKEN_LONGEST_MS = 60 * 60 * 1_000;
 
 const IMMUTABLE = 'cannot change after the token is issued';
 
@@ -68,12 +60,7 @@ export class WorkspaceToken extends EventRecorder {
   static issue(
     input: Omit<
       Props,
-      | 'version'
-      | 'issuedAt'
-      | 'issuedByTrustId'
-      | 'trustVersion'
-      | 'runId'
-      | 'runAttempt'
+      'version' | 'issuedAt' | 'issuedByTrustId' | 'trustVersion'
     > & {
       now: Date;
       by: ChangeActor;
@@ -98,8 +85,6 @@ export class WorkspaceToken extends EventRecorder {
       issuedAt: input.now,
       issuedByTrustId: null,
       trustVersion: null,
-      runId: null,
-      runAttempt: null,
       version: 0,
       revoked: false,
     });
@@ -119,15 +104,7 @@ export class WorkspaceToken extends EventRecorder {
   }
 
   static issueByTrust(
-    input: Omit<
-      Props,
-      | 'version'
-      | 'issuedAt'
-      | 'description'
-      | 'expiresAt'
-      | 'runId'
-      | 'runAttempt'
-    > & {
+    input: Omit<Props, 'version' | 'issuedAt' | 'description' | 'expiresAt'> & {
       issuedByTrustId: OidcTrustId;
       trustVersion: number;
       expiresAt: Date;
@@ -148,8 +125,6 @@ export class WorkspaceToken extends EventRecorder {
       issuedAt: input.now,
       issuedByTrustId: input.issuedByTrustId,
       trustVersion: input.trustVersion,
-      runId: null,
-      runAttempt: null,
       version: 0,
       revoked: false,
     });
@@ -180,93 +155,11 @@ export class WorkspaceToken extends EventRecorder {
     return issued;
   }
 
-  static forRun(input: {
-    id: WorkspaceTokenId;
-    workspaceId: WorkspaceId;
-    scopes: TokenScopes;
-    hash: TokenHash;
-    issuedBy: UserId;
-    runId: RunId;
-    attempt: RunAttempt;
-    expiresAt: Date;
-    now: Date;
-  }): WorkspaceToken {
-    if (input.expiresAt.getTime() <= input.now.getTime()) {
-      throw new InvalidWorkspaceTokenError(
-        'expiresAt',
-        'must be in the future',
-      );
-    }
-
-    if (
-      input.expiresAt.getTime() - input.now.getTime() >
-      RUN_TOKEN_LONGEST_MS
-    ) {
-      throw new InvalidWorkspaceTokenError(
-        'expiresAt',
-        'must be at most an hour after it is issued',
-      );
-    }
-
-    if (input.scopes.all.some((each) => !TokenScope.plan.grants(each))) {
-      throw new InvalidWorkspaceTokenError('scopes', 'must be plan or read');
-    }
-
-    const issued = new WorkspaceToken({
-      id: input.id,
-      workspaceId: input.workspaceId,
-      name: TokenName.of(
-        `run-${input.id.value.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      ),
-      description: TokenDescription.of(''),
-      scopes: input.scopes,
-      expiresAt: input.expiresAt,
-      hash: input.hash,
-      issuedBy: input.issuedBy,
-      issuedAt: input.now,
-      issuedByTrustId: null,
-      trustVersion: null,
-      runId: input.runId,
-      runAttempt: input.attempt,
-      version: 0,
-      revoked: false,
-    });
-
-    issued.record(
-      new WorkspaceTokenIssued(
-        issued.id,
-        issued.workspaceId,
-        issued.name,
-        ConfigurationChange.created(
-          issued.whatChanged,
-          ChangeActor.spotlight(issued.workspaceId),
-          RunTokenDetail.of({
-            runId: input.runId,
-            attempt: input.attempt.value,
-            scopes: input.scopes.all.map((each) => each.value),
-            expiresAt: input.expiresAt,
-          }),
-        ),
-        null,
-        input.now,
-      ),
-    );
-
-    return issued;
-  }
-
   static rehydrate(input: Props): WorkspaceToken {
     if (!Number.isInteger(input.version) || input.version < 0) {
       throw new InconsistentStateError(
         'workspace token',
         `has an impossible version (${input.version})`,
-      );
-    }
-
-    if ((input.runId === null) !== (input.runAttempt === null)) {
-      throw new InconsistentStateError(
-        'workspace token',
-        'names the attempt it was issued for when, and only when, it was issued for a run',
       );
     }
 
@@ -444,20 +337,8 @@ export class WorkspaceToken extends EventRecorder {
     return this.state.trustVersion;
   }
 
-  get runId(): RunId | null {
-    return this.state.runId;
-  }
-
-  get runAttempt(): RunAttempt | null {
-    return this.state.runAttempt;
-  }
-
   isStillValidFor(trust: OidcTrust | null): boolean {
     return this.issuedByTrustId === null || trust?.stillGrants(this) === true;
-  }
-
-  isRunTokenIn(workspaceId: WorkspaceId): boolean {
-    return this.runId !== null && this.workspaceId.equals(workspaceId);
   }
 
   get isIssuedBySpotlight(): boolean {
@@ -466,9 +347,8 @@ export class WorkspaceToken extends EventRecorder {
 
   static issuedBySpotlight(token: {
     readonly issuedByTrustId: unknown;
-    readonly runId: unknown;
   }): boolean {
-    return token.issuedByTrustId !== null || token.runId !== null;
+    return token.issuedByTrustId !== null;
   }
 
   get version(): number {

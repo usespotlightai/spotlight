@@ -73,7 +73,6 @@ const order = (resume: RunOrderContract['spec']['resume']) =>
     },
     restore: null,
     extensions: {},
-    apiGrant: null,
     tags: {},
     line: null,
     refusal: null,

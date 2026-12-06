@@ -11,10 +11,6 @@ import {
   type InstallationPermissionsPort,
 } from '@github/application/ports/installation-permissions.port';
 import {
-  INSTALLATION_REPOSITORIES,
-  type InstallationRepositoriesPort,
-} from '@github/application/ports/installation-repositories.port';
-import {
   PULL_REQUEST_RECONCILIATION,
   type PullRequestReconciliationPort,
 } from '@github/application/ports/pull-request-reconciliation.port';
@@ -40,9 +36,9 @@ import {
   type WorkspaceConnectionsPort,
 } from '@github/application/ports/workspace-connections.port';
 import {
-  GITHUB_ACTIONS_TRUSTS,
-  type GitHubActionsTrustsPort,
-} from '@identity/application/ports/github-actions-trusts.port';
+  CONFIGURATION_AS_CODE,
+  type ConfigurationAsCodePort,
+} from '@identity/application/ports/configuration-as-code.port';
 import {
   MEMBER_DIRECTORY,
   type MemberDirectoryPort,
@@ -183,7 +179,6 @@ import {
   TRANSACTION,
   type TransactionPort,
 } from '@shared-kernel/application/ports/transaction.port';
-import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { AckMessagesCommand } from '@work/application/commands/ack-messages.command';
 import { AddTaskCommand } from '@work/application/commands/add-task.command';
 import { AnswerConversationCommand } from '@work/application/commands/answer-conversation.command';
@@ -300,11 +295,9 @@ import { TakeUpAnsweredRun } from '@work/application/events/handlers/take-up-ans
 import { TaskProposalInbox } from '@work/application/events/handlers/task-proposal-inbox.handler';
 import { TellAdminsOfHostOutages } from '@work/application/events/handlers/tell-admins-of-host-outages.handler';
 import { TellChatOfTask } from '@work/application/events/handlers/tell-chat-of-task.handler';
-import { TrackSetupPullRequests } from '@work/application/events/handlers/track-setup-pull-requests.handler';
 import { TrackTaskPullRequests } from '@work/application/events/handlers/track-task-pull-requests.handler';
 import { WelcomeTeam } from '@work/application/events/handlers/welcome-team.handler';
 import { WORK_EVENT_MAPPERS } from '@work/application/integration-events/work.event-mappers';
-import { ACCESSIBLE_REPOSITORIES } from '@work/application/ports/accessible-repositories.port';
 import {
   ATTACHMENT_READER,
   type AttachmentReaderPort,
@@ -340,10 +333,6 @@ import {
   CONTENT_HASH,
   type ContentHashPort,
 } from '@work/application/ports/content-hash.port';
-import {
-  CONTROL_PLANE_RELEASE,
-  type ControlPlaneReleasePort,
-} from '@work/application/ports/control-plane-release.port';
 import {
   DISPATCHED_RUNS,
   type DispatchedRunsPort,
@@ -635,7 +624,6 @@ import { ChatRuns } from '@work/application/services/chat-runs.service';
 import { ChatTaskProposer } from '@work/application/services/chat-task-proposer';
 import { ChatToolExtensions } from '@work/application/services/chat-tool-extensions.service';
 import { ChecksToolUse } from '@work/application/services/checks.tool-use';
-import { CiSetups } from '@work/application/services/ci-setups.service';
 import { ClaimEvidence } from '@work/application/services/claim-evidence.service';
 import { ConnectionsMade } from '@work/application/services/connections-made.service';
 import { ConversationLoader } from '@work/application/services/conversation-loader.service';
@@ -680,7 +668,6 @@ import { RunRouting } from '@work/application/services/run-routing.service';
 import { RunToolUses } from '@work/application/services/run-tool-uses.service';
 import { RunWorks } from '@work/application/services/run-works.service';
 import { SeenBlockers } from '@work/application/services/seen-blockers';
-import { SetupPullRequestToolUse } from '@work/application/services/setup-pull-request.tool-use';
 import { SetupStatus } from '@work/application/services/setup-status.service';
 import { StationConfigCandidates } from '@work/application/services/station-config-candidates.service';
 import { StationOrdering } from '@work/application/services/station-ordering';
@@ -743,7 +730,6 @@ import { DrizzleTaskDraftStates } from '@work/infrastructure/collab/drizzle-task
 import { HocuspocusLiveTaskDrafts } from '@work/infrastructure/collab/hocuspocus-live-task-drafts';
 import { WORK_PAYLOAD_TYPES } from '@work/infrastructure/events/work-payload-types';
 import { GitReceivePack } from '@work/infrastructure/git/receive-pack';
-import { GitHubAccessibleRepositories } from '@work/infrastructure/github/github-accessible-repositories';
 import { GitHubPullRequestChecks } from '@work/infrastructure/github/github-pull-request-checks';
 import { GitHubTaskPullRequestSummaries } from '@work/infrastructure/github/github-task-pull-request-summaries';
 import { WebTaskLinks } from '@work/infrastructure/links/web-task-links';
@@ -1320,14 +1306,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   { provide: OPEN_TASK_READER, useClass: DrizzleOpenTaskReader },
 
   {
-    provide: CONTROL_PLANE_RELEASE,
-    inject: [ENV],
-    useFactory: (env: Env): ControlPlaneReleasePort => ({
-      release: !nonEmpty(env.SPOTLIGHT_RELEASE) ? null : env.SPOTLIGHT_RELEASE,
-    }),
-  },
-
-  {
     provide: ATTACHMENT_STORE,
     inject: [ENV],
     useFactory: (env: Env) => new S3AttachmentStore(s3ClientsOf(env)),
@@ -1487,21 +1465,12 @@ export const WORK_PROVIDERS: readonly Provider[] = [
 
   {
     provide: SetupStatus,
-    inject: [
-      WORKSPACE_CONNECTIONS,
-      INSTALLATION_PERMISSIONS,
-      RUNNER_READINESS,
-      CHAT_READER,
-      CHAT_REPOSITORY,
-    ],
+    inject: [WORKSPACE_CONNECTIONS, RUNNER_READINESS, CONFIGURATION_AS_CODE],
     useFactory: (
       connections: WorkspaceConnectionsPort,
-      permissions: InstallationPermissionsPort,
       runners: RunnerReadinessPort,
-      chats: ChatReaderPort,
-      chatRepository: ChatRepository,
-    ) =>
-      new SetupStatus(connections, permissions, runners, chats, chatRepository),
+      configuration: ConfigurationAsCodePort,
+    ) => new SetupStatus(connections, runners, configuration),
   },
 
   {
@@ -1516,13 +1485,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     inject: [PULL_REQUEST_SUMMARIES],
     useFactory: (summaries: PullRequestSummariesPort) =>
       new GitHubTaskPullRequestSummaries(summaries),
-  },
-
-  {
-    provide: ACCESSIBLE_REPOSITORIES,
-    inject: [INSTALLATION_REPOSITORIES],
-    useFactory: (repositories: InstallationRepositoriesPort) =>
-      new GitHubAccessibleRepositories(repositories),
   },
 
   {
@@ -1743,7 +1705,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       transaction: TransactionPort,
     ) => new ReconcileSetup(tasks, lines, setup, clock, logger, transaction),
   },
-
   {
     provide: RunLoader,
     inject: [RUN_LEASES, DISPATCH_REPOSITORY, TASK_REPOSITORY],
@@ -1842,22 +1803,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
   },
 
   {
-    provide: CiSetups,
-    inject: [
-      REPOSITORY_SETTINGS,
-      GITHUB_ACTIONS_TRUSTS,
-      INSTALLATION_PERMISSIONS,
-      ENV,
-    ],
-    useFactory: (
-      settings: RepositorySettingsPort,
-      trusts: GitHubActionsTrustsPort,
-      permissions: InstallationPermissionsPort,
-      env: Env,
-    ) => new CiSetups(settings, trusts, permissions, publicUrlOf(env)),
-  },
-
-  {
     provide: DispatchChat,
     inject: [
       ID_GENERATOR,
@@ -1870,8 +1815,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       TEAM_MEMORIES,
       LOGGER,
       SAVEPOINT,
-      ENV,
-      CONTROL_PLANE_RELEASE,
       ChatToolExtensions,
     ],
     useFactory: (
@@ -1885,8 +1828,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
       memories: TeamMemoriesPort,
       logger: LoggerPort,
       savepoint: SavepointPort,
-      env: Env,
-      controlPlane: ControlPlaneReleasePort,
       extensions: ChatToolExtensions,
     ) =>
       new DispatchChat(
@@ -1900,8 +1841,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
         memories,
         logger,
         savepoint,
-        publicUrlOf(env),
-        controlPlane,
         extensions,
       ),
   },
@@ -2460,11 +2399,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
             transaction,
             clock,
           ),
-          setupPullRequests: new TrackSetupPullRequests(
-            chats,
-            transaction,
-            clock,
-          ),
           chatsOfTasks: new TellChatOfTask(chats, chatDispatch, transaction),
           hostOutages: new TellAdminsOfHostOutages(hostOutages, notices),
           stackedTasks: new RetargetStackedTasks(
@@ -2893,7 +2827,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
           new ChatTaskProposer(chats, lines, taskRepository, copies, clock),
           proposer,
         ),
-        new SetupPullRequestToolUse(chats, pullRequests, transaction, clock),
         new ChatPullRequestToolUse(
           chats,
           taskRepository,
@@ -3001,9 +2934,6 @@ export const WORK_PROVIDERS: readonly Provider[] = [
     LINE_MAPS,
     DispatchChat,
     HARNESS_LAUNCH,
-    ACCESSIBLE_REPOSITORIES,
-    RUNNER_READINESS,
-    CiSetups,
     ID_GENERATOR,
     CLOCK,
     TRANSACTION,

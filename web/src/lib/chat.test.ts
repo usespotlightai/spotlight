@@ -349,6 +349,39 @@ describe('a pull request the agent opened', () => {
   });
 });
 
+describe('a run that failed', () => {
+  it('ends the turn of the message it took up, after its work, with its reason', () => {
+    const turns = turnsOf(
+      momentsOf(
+        [
+          message({}),
+          message({
+            position: 1,
+            kind: 'failed',
+            body: "Internal error: You've hit your weekly limit",
+            at: '2026-09-14T09:00:09.000Z',
+            author: null,
+            runId: 'run_1',
+          }),
+        ],
+        [journal([step({ startedAt: '2026-09-14T09:00:02.000Z' })])],
+        [],
+      ),
+    );
+
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.moments).toEqual([
+      expect.objectContaining({ kind: 'worked' }),
+      {
+        kind: 'failed',
+        key: 'message:1',
+        at: '2026-09-14T09:00:09.000Z',
+        reason: "Internal error: You've hit your weekly limit",
+      },
+    ]);
+  });
+});
+
 describe('turnsOf', () => {
   it('opens a turn at each message of the person, with what followed it', () => {
     const turns = turnsOf(

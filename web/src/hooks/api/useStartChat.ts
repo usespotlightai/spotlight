@@ -8,7 +8,6 @@ import { chatKeys } from '@/hooks/api/useChats';
 import { inboxKeys } from '@/hooks/api/useInbox';
 import { journalKeys } from '@/hooks/api/useRunJournals';
 import { startChat, type ChatResponseDto } from '@/lib/api';
-import type { ChatSetup } from '@/lib/chat';
 import { countSentMessage } from '@/lib/github-star-prompt';
 import { refreshAfterWrite } from '@/lib/live-writes';
 import { nonEmpty } from '@/lib/non-empty';
@@ -23,7 +22,6 @@ type StartChatInput = {
   attachments: string[];
   traces: string[];
   targetStation?: string;
-  setup?: ChatSetup;
 };
 
 export function useStartChat(): UseMutationResult<

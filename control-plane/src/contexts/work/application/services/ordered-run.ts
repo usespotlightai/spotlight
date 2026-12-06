@@ -1,5 +1,4 @@
 import type {
-  RunApiGrantContract,
   RunOrderContract,
   RunPolicyContract,
   RunRequesterContract,
@@ -41,7 +40,6 @@ export const runOrderOf = (parts: {
   readonly requester: RunRequesterContract;
   readonly policy: RunPolicyContract;
   readonly workingCopy: RunWorkingCopyContract;
-  readonly apiGrant: RunApiGrantContract | null;
   readonly tags: Readonly<Record<string, string>>;
   readonly line: LineId | null;
   readonly refusals: readonly RefusalReason[];
@@ -62,7 +60,6 @@ export const runOrderOf = (parts: {
   workingCopy: parts.workingCopy,
   restore: null,
   extensions: {},
-  apiGrant: parts.apiGrant,
   tags: parts.tags,
   line: parts.line?.value ?? null,
   refusal:

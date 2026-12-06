@@ -37,7 +37,6 @@ import { ProposalBecameTask } from '@work/domain/events/proposal-became-task.eve
 import { ProposalDismissed } from '@work/domain/events/proposal-dismissed.event';
 import { ProposalRestored } from '@work/domain/events/proposal-restored.event';
 import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
-import { SetupPullRequestMerged } from '@work/domain/events/setup-pull-request-merged.event';
 import { TaskProposed } from '@work/domain/events/task-proposed.event';
 import { InvalidAttachmentError } from '@work/domain/exceptions/invalid-attachment.error';
 import { InvalidChatMessageError } from '@work/domain/exceptions/invalid-chat-message.error';
@@ -45,7 +44,6 @@ import { InvalidChatTransitionError } from '@work/domain/exceptions/invalid-chat
 import { InvalidTaskProposalError } from '@work/domain/exceptions/invalid-task-proposal.error';
 import { MixedRunnerImagesError } from '@work/domain/exceptions/mixed-runner-images.error';
 import { MixedWorkingCopyStoresError } from '@work/domain/exceptions/mixed-working-copy-stores.error';
-import { NotASetupChatError } from '@work/domain/exceptions/not-a-setup-chat.error';
 import { NotTheChatStarterError } from '@work/domain/exceptions/not-the-chat-starter.error';
 import { UnknownStationError } from '@work/domain/exceptions/unknown-station.error';
 import { UnknownTaskError } from '@work/domain/exceptions/unknown-task.error';
@@ -55,7 +53,6 @@ import { Branch } from '@work/domain/value-objects/branch.vo';
 import { ChatMark } from '@work/domain/value-objects/chat-mark.vo';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
-import { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
@@ -73,7 +70,6 @@ import { describe, expect, it } from 'vitest';
 
 const NOW = new Date('2026-09-14T09:00:00.000Z');
 const LATER = new Date('2026-09-14T09:05:00.000Z');
-const MERGED_AT = new Date('2026-09-14T10:00:00.000Z');
 const LATEST = new Date('2026-09-14T09:10:00.000Z');
 
 const LEON = UserId.of('user_1');
@@ -541,6 +537,37 @@ describe('Chat', () => {
       true,
     );
     expect(released.wantsFollowUp).toBe(true);
+  });
+
+  it('records the failure of its current run after the messages so far', () => {
+    const failed = working().runFailed(
+      RunId.of('run_1'),
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(
+      failed.messages.map((each) => [
+        each.position.value,
+        each.kind,
+        each.runId?.value ?? null,
+      ]),
+    ).toEqual([
+      [0, 'message', null],
+      [1, 'failed', 'run_1'],
+    ]);
+    expect(failed.messages[1]?.body.value).toBe('Exit code: 1');
+    expect(failed.unacknowledged).toHaveLength(0);
+  });
+
+  it('records no failure of a run it has moved past', () => {
+    const unchanged = working().runFailed(
+      RunId.of('run_2'),
+      ChatMessageBody.of('Exit code: 1'),
+      LATER,
+    );
+
+    expect(unchanged.messages).toHaveLength(1);
   });
 
   it('keeps what a run acknowledged when a run that is not its current run sameModel nothing', () => {
@@ -1540,139 +1567,6 @@ describe('Chat', () => {
     });
   });
 
-  describe('setting up configuration', () => {
-    const settingUp = () =>
-      Chat.start({
-        lines: [],
-        workspaceId: WorkspaceId.of('ws_1'),
-        teamId: TeamId.of('team_1'),
-        startedBy: LEON,
-        harness: HarnessId.of('claude-code'),
-        repositories: [Repository.of('acme/api')],
-        body: ChatMessageBody.fromInput('Set up our configuration.'),
-        setup: ConfigFolder.of({
-          repository: 'acme/infra',
-          folder: 'spotlight',
-        }),
-        now: NOW,
-        newId: () => 'chat_1',
-      }).assignRun(RunId.of('run_1'), NOW);
-
-    const URL = PullRequestUrl.of('https://github.com/acme/infra/pull/12');
-
-    it('reads every repository it checked out, and pushes only to the configuration’s', () => {
-      const chat = settingUp();
-
-      expect(chat.repositoryNamed('api')?.value).toBe('acme/api');
-      expect(chat.pushableNamed('api')).toBeNull();
-      expect(chat.pushableNamed('infra')?.value).toBe('acme/infra');
-    });
-
-    it('lets the run working it open the setup pull request, in its repository', () => {
-      expect(
-        settingUp().mayOpenSetupFrom(RunId.of('run_1')).repository.value,
-      ).toBe('acme/infra');
-      expect(() => settingUp().mayOpenSetupFrom(RunId.of('run_2'))).toThrow(
-        InvalidChatTransitionError,
-      );
-    });
-
-    it('checks out the configuration’s repository first', () => {
-      expect(settingUp().repositories.map((each) => each.value)).toEqual([
-        'acme/infra',
-        'acme/api',
-      ]);
-    });
-
-    it('keeps the pull request its run opened', () => {
-      const opened = settingUp().openSetup(RunId.of('run_1'), URL, LATER);
-
-      expect(opened.setup?.pullRequest?.equals(URL)).toBe(true);
-    });
-
-    it('rejects a pull request in another repository', () => {
-      expect(() =>
-        settingUp().openSetup(
-          RunId.of('run_1'),
-          PullRequestUrl.of('https://github.com/acme/api/pull/3'),
-          LATER,
-        ),
-      ).toThrow(InvalidChatTransitionError);
-    });
-
-    it('rejects a run that no longer works the chat', () => {
-      expect(() =>
-        settingUp().openSetup(RunId.of('run_2'), URL, LATER),
-      ).toThrow(InvalidChatTransitionError);
-    });
-
-    it('rejects a chat that sets nothing up', () => {
-      expect(() =>
-        started()
-          .assignRun(RunId.of('run_1'), NOW)
-          .openSetup(RunId.of('run_1'), URL, LATER),
-      ).toThrow(NotASetupChatError);
-    });
-
-    it('keeps the first pull request, opening no second', () => {
-      const once = settingUp().openSetup(RunId.of('run_1'), URL, LATER);
-      once.pullEvents();
-
-      const again = once.openSetup(
-        RunId.of('run_1'),
-        PullRequestUrl.of('https://github.com/acme/infra/pull/13'),
-        LATER,
-      );
-
-      expect(again.setup?.pullRequest?.equals(URL)).toBe(true);
-      expect(again.pullEvents()).toEqual([]);
-    });
-
-    it('stays open on read, as only merging its pull request resolves it', () => {
-      const answered = settingUp().runEnded(RunId.of('run_1'), {
-        session: HarnessSession.of('session_1'),
-        claimedBy: null,
-        lastWordsAt: null,
-        endedAt: LATER,
-      }).chat;
-
-      expect(answered.markRead(LEON, LATEST).resolvedAt).toBeNull();
-    });
-
-    it('resolves once its pull request is merged', () => {
-      const opened = settingUp().openSetup(RunId.of('run_1'), URL, LATER);
-      opened.pullEvents();
-
-      const merged = opened.setupPullRequestClosed(URL, true, MERGED_AT);
-
-      expect(merged.resolvedAt).toEqual(MERGED_AT);
-      expect(merged.unread).toBe(false);
-      expect(merged.pullEvents()).toEqual([
-        new SetupPullRequestMerged(merged.id, merged.workspaceId, LEON),
-      ]);
-    });
-
-    it('stays open while its pull request closes unmerged, or another one merges', () => {
-      const opened = settingUp().openSetup(RunId.of('run_1'), URL, LATER);
-
-      expect(opened.setupPullRequestClosed(URL, false, MERGED_AT)).toBe(opened);
-      expect(
-        opened.setupPullRequestClosed(
-          PullRequestUrl.of('https://github.com/acme/infra/pull/13'),
-          true,
-          MERGED_AT,
-        ),
-      ).toBe(opened);
-    });
-
-    it('resolves nothing before its pull request opens', () => {
-      const unopened = settingUp();
-
-      expect(unopened.setupPullRequestClosed(URL, true, MERGED_AT)).toBe(
-        unopened,
-      );
-    });
-  });
   describe('saying what changed', () => {
     const WORKSPACE = WorkspaceId.of('ws_1');
     const RUN = RunId.of('run_1');
@@ -1784,8 +1678,8 @@ describe('Chat', () => {
       });
 
     it('pushes to each repository it checked out', () => {
-      expect(working().pushableNamed('api')?.value).toBe('acme/api');
-      expect(working().pushableNamed('billing')).toBeNull();
+      expect(working().repositoryNamed('api')?.value).toBe('acme/api');
+      expect(working().repositoryNamed('billing')).toBeNull();
     });
 
     it('opens one only from its current run, and only in a repository it checked out', () => {

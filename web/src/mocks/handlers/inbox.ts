@@ -201,7 +201,6 @@ const answeredWithNothingToDecide = (chatId: string): boolean => {
   return (
     found !== undefined &&
     found.progress === null &&
-    found.setup === null &&
     found.messages.length > 0 &&
     found.messages.every(
       (message) =>

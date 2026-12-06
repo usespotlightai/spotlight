@@ -155,8 +155,6 @@ export const handIssued = (name: string): WorkspaceToken =>
     expiresAt: null,
     issuedByTrustId: null,
     trustVersion: null,
-    runId: null,
-    runAttempt: null,
     version: 0,
   });
 
@@ -173,8 +171,6 @@ export const issuedBy = (trust: OidcTrust): WorkspaceToken =>
     expiresAt: new Date('2026-09-01T10:00:00.000Z'),
     issuedByTrustId: trust.id,
     trustVersion: trust.grantVersion,
-    runId: null,
-    runAttempt: null,
     version: 0,
   });
 

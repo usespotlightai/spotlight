@@ -63,17 +63,18 @@ import {
   UpdateWorkspaceTokenCommand,
 } from '@identity/application/commands/workspace-token.commands';
 import { IDENTITY_EVENT_MAPPERS } from '@identity/application/integration-events/identity.event-mappers';
+import { IDENTITY_EVENT_MATCHERS } from '@identity/application/integration-events/identity.event-matchers';
 import {
   AVATAR_IMAGES,
   type AvatarImagesPort,
 } from '@identity/application/ports/avatar-images.port';
+import { CONFIGURATION_AS_CODE } from '@identity/application/ports/configuration-as-code.port';
 import {
   CONFIGURATION_AUDIT,
   type ConfigurationAuditPort,
 } from '@identity/application/ports/configuration-audit.port';
 import { CONTENT_HASH } from '@identity/application/ports/content-hash.port';
 import { EMAIL_OWNERS } from '@identity/application/ports/email-owners.port';
-import { GITHUB_ACTIONS_TRUSTS } from '@identity/application/ports/github-actions-trusts.port';
 import { IDENTITY_DEFINITIONS } from '@identity/application/ports/identity-definitions.port';
 import {
   IDENTITY_RESOURCES,
@@ -104,7 +105,6 @@ import {
   PERSON_READER,
   type PersonReaderPort,
 } from '@identity/application/ports/person-reader.port';
-import { RUN_TOKENS } from '@identity/application/ports/run-tokens.port';
 import {
   SIGNUP_SURVEYS,
   type SignupSurveysPort,
@@ -196,13 +196,11 @@ import { AvatarOwners } from '@identity/application/services/avatar-owners.servi
 import { AvatarRemoval } from '@identity/application/services/avatar-removal.service';
 import { DependentsRegistry } from '@identity/application/services/dependents-registry.service';
 import { FirstTeam } from '@identity/application/services/first-team.service';
-import { GitHubActionsTrusts } from '@identity/application/services/github-actions-trusts.service';
 import { InviteMemberships } from '@identity/application/services/invite-memberships.service';
 import { InviteSending } from '@identity/application/services/invite-sending.service';
 import { IssuedTokens } from '@identity/application/services/issued-tokens.service';
 import { MemberNotices } from '@identity/application/services/member-notices.service';
 import { OidcTrustConfiguration } from '@identity/application/services/oidc-trust-configuration.service';
-import { RunTokens } from '@identity/application/services/run-tokens.service';
 import { TeamAdministration } from '@identity/application/services/team-administration.service';
 import { TeamDirectory } from '@identity/application/services/team-directory.service';
 import { TokenAuthenticator } from '@identity/application/services/token-authenticator.service';
@@ -226,6 +224,7 @@ import { WorkspaceOutboundScope } from '@identity/infrastructure/outbound/worksp
 import { DrizzleConfigurationAudit } from '@identity/infrastructure/persistence/drizzle/configuration-audit';
 import { DrizzleVerificationSends } from '@identity/infrastructure/persistence/drizzle/ledgers/verification-send.ledger';
 import { DrizzleOidcTrustUsage } from '@identity/infrastructure/persistence/drizzle/oidc-trust-usage';
+import { DrizzleConfigurationAsCode } from '@identity/infrastructure/persistence/drizzle/readers/configuration-as-code.reader';
 import { DrizzleEmailOwners } from '@identity/infrastructure/persistence/drizzle/readers/email-owners.reader';
 import { DrizzleIdentityResources } from '@identity/infrastructure/persistence/drizzle/readers/identity-resources.reader';
 import { DrizzleInviteReader } from '@identity/infrastructure/persistence/drizzle/readers/invite.reader';
@@ -293,10 +292,7 @@ import {
   CLOCK,
   type ClockPort,
 } from '@shared-kernel/application/ports/clock.port';
-import {
-  ID_GENERATOR,
-  type IdGeneratorPort,
-} from '@shared-kernel/application/ports/id-generator.port';
+import { ID_GENERATOR } from '@shared-kernel/application/ports/id-generator.port';
 import { IDEMPOTENT_CREATES } from '@shared-kernel/application/ports/idempotent-creates.port';
 import {
   LOGGER,
@@ -396,6 +392,7 @@ const adapters: Provider[] = [
   },
   { provide: IDENTITY_RESOURCES, useClass: DrizzleIdentityResources },
   { provide: CONFIGURATION_AUDIT, useClass: DrizzleConfigurationAudit },
+  { provide: CONFIGURATION_AS_CODE, useClass: DrizzleConfigurationAsCode },
   { provide: OIDC_TRUST_USAGE, useClass: DrizzleOidcTrustUsage },
   { provide: SIGNUP_SURVEYS, useClass: DrizzleSignupSurveys },
   {
@@ -481,23 +478,6 @@ const services: Provider[] = [
       clock: ClockPort,
       transaction: TransactionPort,
     ) => new IssuedTokens(tokens, clock, transaction),
-  },
-  {
-    provide: RUN_TOKENS,
-    inject: [
-      DrizzleWorkspaceTokenRepository,
-      TOKEN_ISSUER,
-      ID_GENERATOR,
-      CLOCK,
-      TRANSACTION,
-    ],
-    useFactory: (
-      tokens: DrizzleWorkspaceTokenRepository,
-      issuer: TokenIssuer,
-      ids: IdGeneratorPort,
-      clock: ClockPort,
-      transaction: TransactionPort,
-    ) => new RunTokens(tokens, issuer, ids, clock, transaction),
   },
   {
     provide: ExpiredTokensWorker,
@@ -869,6 +849,7 @@ const published: Provider[] = [
     ) => {
       types.register('identity', IDENTITY_PAYLOAD_TYPES);
       mappers.register(IDENTITY_EVENT_MAPPERS);
+      mappers.registerMatching(IDENTITY_EVENT_MATCHERS);
       changeNotices.register(IDENTITY_CHANGE_NOTICES);
       projections.register(identityProjections(audit, usage, surveys));
       subscribers.register(
@@ -912,23 +893,6 @@ const published: Provider[] = [
       issuer: TokenIssuer,
       clock: ClockPort,
     ) => new TokenAuthenticator(tokens, trusts, issuer, clock),
-  },
-  {
-    provide: GITHUB_ACTIONS_TRUSTS,
-    inject: [
-      WORKSPACE_ACCESS,
-      DrizzleOidcTrustRepository,
-      ID_GENERATOR,
-      TRANSACTION,
-      CLOCK,
-    ],
-    useFactory: (
-      access: WorkspaceAccessPort,
-      trusts: DrizzleOidcTrustRepository,
-      ids: IdGeneratorPort,
-      transaction: TransactionPort,
-      clock: ClockPort,
-    ) => new GitHubActionsTrusts(access, trusts, ids, transaction, clock),
   },
   {
     provide: OIDC_TRUST_CONFIGURATION,

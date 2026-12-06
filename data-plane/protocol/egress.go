@@ -54,17 +54,8 @@ type EgressSecrets struct {
 	ExtraAllowedHosts []string        `json:"extraAllowedHosts"`
 	Secrets           []FetchedSecret `json:"secrets"`
 	Denied            []DeniedSecret  `json:"denied"`
-	SpotlightAPI      *SpotlightAPI   `json:"spotlightApi,omitempty"`
 	Bound             []string        `json:"bound,omitempty"`
 }
-
-type SpotlightAPI struct {
-	Sealed string `json:"sealed"`
-}
-
-const SpotlightAPISecret = "spotlight-api"
-
-const SpotlightAPIStandIn = StandInPrefix + SpotlightAPISecret
 
 type FetchedSecret struct {
 	Secret   string `json:"secret"`

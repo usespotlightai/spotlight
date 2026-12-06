@@ -5,17 +5,14 @@ import { WorkspaceTokenUpdated } from '@identity/domain/events/workspace-token-u
 import { InvalidWorkspaceTokenError } from '@identity/domain/exceptions/invalid-workspace-token.error';
 import { WorkspaceTokenVersionConflictError } from '@identity/domain/exceptions/workspace-token-version-conflict.error';
 import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-grant.vo';
-import { RunAttempt } from '@identity/domain/value-objects/run-attempt.vo';
 import { TokenDescription } from '@identity/domain/value-objects/token-description.vo';
 import { TokenName } from '@identity/domain/value-objects/token-name.vo';
 import { TokenScopes } from '@identity/domain/value-objects/token-scopes.vo';
 import { WorkspaceTokenId } from '@identity/domain/value-objects/workspace-token-id.vo';
 import { ImmutableFieldError } from '@shared-kernel/domain/exceptions/immutable-field.error';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
-import { firstOf } from '@shared-kernel/domain/item-at';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TokenHash } from '@shared-kernel/domain/value-objects/token-hash.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -63,8 +60,6 @@ const stored = (version = 2) =>
     issuedAt: NOW,
     issuedByTrustId: null,
     trustVersion: null,
-    runId: null,
-    runAttempt: null,
     version,
   });
 
@@ -167,76 +162,5 @@ describe('WorkspaceToken', () => {
       ),
     ]);
     expect(() => revoked.revoke(BY)).toThrow(InconsistentStateError);
-  });
-
-  describe('issued for a run', () => {
-    const HOUR_LATER = new Date(NOW.getTime() + 60 * 60 * 1_000);
-
-    const forRun = (expiresAt = HOUR_LATER, scopes = ['plan']) =>
-      WorkspaceToken.forRun({
-        id: ID,
-        workspaceId: WORKSPACE,
-        scopes: TokenScopes.named(scopes),
-        hash: TokenHash.of('a'.repeat(64)),
-        issuedBy: UserId.of('user_1'),
-        runId: RunId.of('run_1'),
-        attempt: RunAttempt.of(1),
-        expiresAt,
-        now: NOW,
-      });
-
-    it('belongs to the run, and counts as issued by Spotlight', () => {
-      const token = forRun();
-
-      expect(token.name.value).toBe('run-token-1');
-      expect(token.isRunTokenIn(WORKSPACE)).toBe(true);
-      expect(token.isRunTokenIn(WorkspaceId.of('ws_other'))).toBe(false);
-      expect(stored().isRunTokenIn(WORKSPACE)).toBe(false);
-
-      expect(token.runId?.value).toBe('run_1');
-      expect(token.issuedByTrustId).toBeNull();
-      expect(token.isIssuedBySpotlight).toBe(true);
-      expect(token.isActiveAt(NOW)).toBe(true);
-    });
-
-    it('records Spotlight issuing it, with the run and when it ends', () => {
-      const issued = firstOf(forRun().pullEvents());
-
-      if (!(issued instanceof WorkspaceTokenIssued)) {
-        throw new Error('expected a WorkspaceTokenIssued');
-      }
-      expect(issued.change.detail?.recorded()).toEqual({
-        run: 'run_1',
-        attempt: 1,
-        scopes: ['plan'],
-        expiresAt: HOUR_LATER.toISOString(),
-      });
-    });
-
-    it('must end after it is issued', () => {
-      expect(() => forRun(NOW)).toThrow(InvalidWorkspaceTokenError);
-    });
-
-    it('lasts at most an hour', () => {
-      expect(() =>
-        forRun(new Date(NOW.getTime() + 60 * 60 * 1_000 + 1)),
-      ).toThrow(InvalidWorkspaceTokenError);
-    });
-
-    it('may plan, never configure or read secrets', () => {
-      expect(() => forRun(HOUR_LATER, ['configure'])).toThrow(
-        InvalidWorkspaceTokenError,
-      );
-      expect(() => forRun(HOUR_LATER, ['plan', 'secrets'])).toThrow(
-        InvalidWorkspaceTokenError,
-      );
-      expect(forRun(HOUR_LATER, ['read']).isIssuedBySpotlight).toBe(true);
-    });
-
-    it('expires once it ends', () => {
-      const token = forRun();
-
-      expect(token.isActiveAt(new Date(HOUR_LATER.getTime() + 1))).toBe(false);
-    });
   });
 });
