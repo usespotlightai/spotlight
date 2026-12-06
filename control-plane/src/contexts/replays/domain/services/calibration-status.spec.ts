@@ -9,6 +9,7 @@ import {
   calibrationGateOf,
   calibrationStatusOf,
   patternNoiseGateOf,
+  searchabilityCaveatOf,
   searchCaveatOf,
   settledReadingOf,
   stopsSearch,
@@ -416,6 +417,61 @@ describe('searchCaveatOf (DOP-73)', () => {
     });
     expect(
       searchCaveatOf(statusOf(measured(14, 2)), REFUSING, live),
+    ).toBeNull();
+  });
+});
+
+describe('searchabilityCaveatOf (DOP-74)', () => {
+  const live = { fingerprint: LIVE_FINGERPRINT, agentFingerprint: FINGERPRINT };
+
+  it('keeps the borderline caveat while the reading waits to grow on more tasks', () => {
+    const status = statusOf(TP_A);
+
+    expect(
+      searchabilityCaveatOf(
+        calibrationGateOf(status, REFUSING, 18, false, undefined, true),
+        status,
+        REFUSING,
+        live,
+      ),
+    ).toMatchObject({
+      caveat: { kind: 'replay-borderline' },
+      progress: 'growing',
+    });
+  });
+
+  it('says a station without a reading is not calibrated while its calibration measures', () => {
+    const status = statusOf(null, null, MEASURING);
+
+    expect(
+      searchabilityCaveatOf(
+        calibrationGateOf(status, REFUSING, 10),
+        status,
+        REFUSING,
+        live,
+      ),
+    ).toEqual({ caveat: { kind: 'replay-unread' }, progress: 'measuring' });
+  });
+
+  it('says nothing once searches are refused, or of a reading that tracks live', () => {
+    const offLive = statusOf(measured(4, 4, 14, 8, { tasks: 6, succeeded: 4 }));
+    const tracking = statusOf(measured(14, 2));
+
+    expect(
+      searchabilityCaveatOf(
+        calibrationGateOf(offLive, REFUSING, 14),
+        offLive,
+        REFUSING,
+        live,
+      ),
+    ).toBeNull();
+    expect(
+      searchabilityCaveatOf(
+        calibrationGateOf(tracking, REFUSING, 10),
+        tracking,
+        REFUSING,
+        live,
+      ),
     ).toBeNull();
   });
 });

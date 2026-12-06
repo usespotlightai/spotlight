@@ -221,12 +221,12 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
     expect(waiting.outcome === 'refused' ? waiting.reason : '').toContain(
       'Spotlight searches once it ends',
     );
-    // DOP-74: a borderline reading keeps its caveat while it grows.
+    // DOP-74: a borderline reading keeps its caveat while the replay growing it runs.
     expect(await searchabilityOf(BUILD)).toMatchObject({
       searchable: true,
       calibration: 'borderline',
       caveat:
-        "Calibrated with a caveat: the accepted side sits within sampling error of its bar (13 of 20 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight first replays more of the set's tasks to read it again, then searches the station with any caveat that reading leaves; its replay scores may track live runs less closely than the standard asks.",
+        'Calibrated with a caveat: the accepted side sits within sampling error of its bar (13 of 20 replays of first runs people accepted succeeded; Spotlight needs at least 70%). A calibration of the station is reading it again now; its replay scores may track live runs less closely than the standard asks.',
     });
 
     const growth = present(

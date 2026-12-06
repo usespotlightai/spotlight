@@ -7,7 +7,7 @@ import type { ReplaysAccess } from '@replays/application/services/replays-access
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
-import { searchCaveatOf } from '@replays/domain/services/calibration-status';
+import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
 import {
   blocksSearch,
   notSearchableOf,
@@ -50,19 +50,19 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         calibration: gate,
       });
 
-      // A search waiting on a calibration still runs under what it reads now.
-      const caveat =
-        gate && gate.kind !== 'refused'
-          ? searchCaveatOf(status, this.calibrations.standard, live)
-          : null;
+      const caveat = searchabilityCaveatOf(
+        gate,
+        status,
+        this.calibrations.standard,
+        live,
+      );
 
       return {
         stationId: station.stationId.value,
         searchable: !reasons.some(blocksSearch),
         calibration: status?.kind ?? null,
         reasons: reasons.map(notSearchableText),
-        caveat:
-          caveat && calibrationCaveatText(caveat, gate?.kind === 'calibrating'),
+        caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
       };
     } catch (error) {
       rethrowAsApplicationError(error);
