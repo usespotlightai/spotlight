@@ -306,11 +306,16 @@ describe('ChatOutcomes', () => {
           runId: 'run_2',
           requester: IN_CHAT,
           message: 'checkout failed',
+          endedAt: '2026-09-14T09:07:00.000Z',
         }),
       );
 
       expect(failuresIn(firstOf(save.mock.calls)?.[0])).toEqual([
-        { body: 'checkout failed', runId: 'run_2', at: expect.any(Date) },
+        {
+          body: 'checkout failed',
+          runId: 'run_2',
+          at: new Date('2026-09-14T09:07:00.000Z'),
+        },
       ]);
     });
 
