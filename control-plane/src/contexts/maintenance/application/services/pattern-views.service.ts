@@ -18,7 +18,6 @@ import {
   addressedOf,
   addressedOfEach,
 } from '@maintenance/application/services/addressed-patterns';
-import type { StationConfigChecks } from '@maintenance/application/services/station-config-checks.service';
 import type { Correction } from '@maintenance/domain/aggregates/correction.aggregate';
 import {
   type CorrectionEvidence,
@@ -36,7 +35,6 @@ import {
   changeOutcomeOf,
   type Recurrences,
 } from '@maintenance/domain/services/config-change-verdict';
-import { CONFIG_FIX_RUNS } from '@maintenance/domain/services/config-fix';
 import { correctionRateChange } from '@maintenance/domain/services/correction-rate';
 import {
   type FilingBlock,
@@ -242,7 +240,6 @@ export class PatternViews {
     private readonly lines: LinesPort,
     private readonly runs: RunCountsPort,
     private readonly work: WorkPort,
-    private readonly configs: StationConfigChecks,
     private readonly clock: ClockPort,
   ) {}
 
@@ -264,14 +261,12 @@ export class PatternViews {
     const now = this.clock.now();
     const { evidence } = pattern;
     const filingBlock = await this.filingBlockOf(pattern, now);
-    const configChangedAt = iso(await this.configChangedAt(pattern, now));
 
     if (evidence.source === 'usage') {
       return {
         source: 'usage',
         pattern: this.fromUsageOf(pattern, evidence, now),
         filingBlock,
-        configChangedAt,
       };
     }
 
@@ -293,7 +288,6 @@ export class PatternViews {
         await addressedOf(this.work, pattern),
       ),
       filingBlock,
-      configChangedAt,
       corrections: corrections.map((each): CorrectionDto => ({
         id: each.id.value,
         taskId: each.taskId.value,
@@ -310,25 +304,6 @@ export class PatternViews {
         checked: checked.get(each.id.value) ?? null,
       })),
     };
-  }
-
-  // The station's config changed since the pattern was last seen, so the person may say that change fixed it.
-  private async configChangedAt(
-    pattern: Pattern,
-    now: Date,
-  ): Promise<Date | null> {
-    if (pattern.state !== 'surfaced' || !pattern.fixesInConfig) {
-      return null;
-    }
-
-    const change = await this.configs.changedSince(
-      pattern,
-      pattern.lastSeenAt,
-      now,
-      CONFIG_FIX_RUNS,
-    );
-
-    return change.kind === 'changed' ? change.at : null;
   }
 
   async lineRate(stations: readonly StationId[]): Promise<RateChangeDto> {
@@ -522,12 +497,10 @@ export class PatternViews {
                 ? route.memoryId
                 : null,
             upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
-            by: route.kind === 'config' ? route.by.value : null,
           }
         : null,
       filesTo: pattern.filesTo,
       stationIds: pattern.stations.map((each) => each.value),
-      fixesInConfig: pattern.fixesInConfig,
     };
   }
 

@@ -18,9 +18,6 @@ export const CONFIG_BEFORE_FIX_WITHIN_MS = 30 * DAY_MS;
 /** How many runs since the merge Spotlight reads to find one on a new config. */
 export const CONFIG_FIX_RUNS = 50;
 
-/** How many runs of a station Spotlight reads back to find when its config changed. */
-export const CONFIG_CHANGE_RUNS = 500;
-
 const TERRAFORM_FILE = /\.tf$/;
 
 const textOrder = (a: string, b: string): number =>
@@ -249,71 +246,4 @@ export const configFixOutcomeOf = (
             : sortedParts(unmoved.flatMap((at) => feeds[at] ?? [])),
       }
     : { kind: 'waiting' };
-};
-
-/** A run of a station, and the agent fingerprint of the config it used. */
-interface FingerprintedRun {
-  readonly beganAt: Date;
-  readonly agentFingerprint: string | null;
-}
-
-/**
- * Whether the runs of a station show another config since a moment.
- * - changed: just before the first run on another config than the run before the moment, so that run reads as one since the change.
- * - unchanged: the runs keep that config, so a change made now must show in the runs from here on.
- * - unknown: no run before shows a config, or the first run on another one may lie before the runs read.
- */
-export type ConfigChange =
-  | { readonly kind: 'changed'; readonly at: Date }
-  | { readonly kind: 'unchanged' | 'unknown' };
-
-// since: the latest runs since the moment; full when there may be earlier ones that were not read.
-export const configChangeOf = (
-  before: FingerprintedRun | null,
-  since: readonly FingerprintedRun[],
-  full: boolean,
-): ConfigChange => {
-  const was = before?.agentFingerprint ?? null;
-
-  if (was === null) {
-    return { kind: 'unknown' };
-  }
-
-  const changed = since
-    .filter(
-      (each) => each.agentFingerprint !== null && each.agentFingerprint !== was,
-    )
-    .map((each) => each.beganAt.getTime());
-
-  if (changed.length === 0) {
-    return { kind: 'unchanged' };
-  }
-
-  const first = Math.min(...changed);
-
-  return full && !since.some((each) => each.beganAt.getTime() < first)
-    ? { kind: 'unknown' }
-    : { kind: 'changed', at: new Date(first - 1) };
-};
-
-/**
- * When a hand fix to the station config was applied, for its took-effect check, from the changes since the pattern was last seen and since it was first seen in its current evidence.
- * - A change since it was last seen is the fix.
- * - None since then, but one while it was still being seen: a correction can come after the change about a run before it, or the change did not fix it. Spotlight cannot tell, so null: it watches the pattern without checking the config.
- * - No change at all: the fix is not in the runs yet, so it is dated now, and the runs from here on must show it.
- * - Null whenever the runs cannot tell.
- */
-export const handFixAppliedAt = (
-  sinceLastSeen: ConfigChange,
-  sinceFirstSeen: ConfigChange,
-  now: Date,
-): Date | null => {
-  if (sinceLastSeen.kind === 'changed') {
-    return sinceLastSeen.at;
-  }
-
-  return sinceLastSeen.kind === 'unchanged' &&
-    sinceFirstSeen.kind === 'unchanged'
-    ? now
-    : null;
 };

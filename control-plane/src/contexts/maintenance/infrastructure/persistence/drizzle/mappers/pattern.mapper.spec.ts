@@ -42,7 +42,6 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   routeTaskId: 'task_9',
   routeMemoryId: null,
   routeUpkeepId: null,
-  routeBy: null,
   surfacedAt: SURFACED,
   fixingSince: FIXING,
   searchClaimedAt: null,
