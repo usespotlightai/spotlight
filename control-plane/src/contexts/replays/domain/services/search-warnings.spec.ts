@@ -106,6 +106,20 @@ describe('searchWarningsOf', () => {
     ]);
   });
 
+  it('reads a pooled reading’s A/A on its distinct tasks, not its pairs (DOP-78)', () => {
+    const pooled = { count: 6, of: 20 };
+
+    expect(
+      searchWarningsOf(healthOf({ noise: null }), WARNING, pooled),
+    ).toMatchObject([{ kind: 'noisy' }]);
+    expect(
+      searchWarningsOf(healthOf({ noise: null }), WARNING, {
+        ...pooled,
+        samples: 10,
+      }),
+    ).toEqual([]);
+  });
+
   it('warns of a saturated set, an unstable judge, flaky checks and a set the answer leaves no room in', () => {
     expect(
       searchWarningsOf(

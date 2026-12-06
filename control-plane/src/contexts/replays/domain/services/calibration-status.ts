@@ -312,7 +312,7 @@ const warningOf = (
 
     return {
       kind: 'replay-uncalibrated',
-      pairedTasks: measured?.figures.pairedTasks ?? 0,
+      pairedTasks: measured?.figures.distinctPairedTasks ?? 0,
       minTasks: standard.minTasks,
       minSideTasks: standard.minSideTasks,
       tasks,
@@ -407,14 +407,18 @@ export const calibrationFrom = (
 export const measuredAaOf = (
   status: CalibrationStatus | null,
   standard: CalibrationStandard,
-): Counted | null => {
+): (Counted & { readonly samples: number }) | null => {
   const measured =
     status && 'calibration' in status && status.kind !== 'stale'
       ? status.calibration.figures
       : null;
 
   return measured && isEnoughToCalibrate(measured, standard)
-    ? { count: measured.discordantTasks, of: measured.pairedTasks }
+    ? {
+        count: measured.discordantTasks,
+        of: measured.pairedTasks,
+        samples: measured.distinctPairedTasks,
+      }
     : null;
 };
 

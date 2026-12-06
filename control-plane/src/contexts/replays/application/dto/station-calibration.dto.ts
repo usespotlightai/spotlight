@@ -32,6 +32,7 @@ export interface CalibrationReadingDto {
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;
+  readonly distinctPairedTasks: number;
   readonly passRule: CalibrationPassRuleDto | null;
 }
 

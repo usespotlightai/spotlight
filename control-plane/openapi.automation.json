@@ -11176,7 +11176,7 @@
           },
           "pairedTasks": {
             "type": "number",
-            "description": "Tasks scored in two repeats of the same config: the A/A"
+            "description": "A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together"
           },
           "discordantTasks": {
             "type": "number",
@@ -11187,6 +11187,10 @@
             "nullable": true,
             "example": 0.2,
             "description": "discordantTasks out of pairedTasks"
+          },
+          "distinctPairedTasks": {
+            "type": "number",
+            "description": "Distinct tasks among the pairs. A reading needs minTasks of them, and A/A discordance is read on them"
           },
           "passRule": {
             "nullable": true,
@@ -11216,6 +11220,7 @@
           "pairedTasks",
           "discordantTasks",
           "discordance",
+          "distinctPairedTasks",
           "passRule"
         ]
       },

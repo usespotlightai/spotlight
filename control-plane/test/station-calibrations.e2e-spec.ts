@@ -103,6 +103,7 @@ describe('DrizzleStationCalibrationRepository', () => {
       pairedTasks: 25,
       discordantTasks: 5,
       discordance: 0.2,
+      distinctPairedTasks: 25,
       sentBackRuns: 12,
       sentBackSucceeded: 3,
       sentBackSuccess: 0.25,
@@ -121,6 +122,19 @@ describe('DrizzleStationCalibrationRepository', () => {
     expect(
       await calibrations.forConfig(STATION.stationId, FINGERPRINT, null),
     ).toBeNull();
+  });
+
+  it('reads a reading stored before DOP-78 as pairing each task once', async () => {
+    await calibrations.add(measured(null));
+    await database.db.execute(
+      'update station_calibration set distinct_paired_tasks = null',
+    );
+
+    expect(
+      present(
+        await calibrations.forConfig(STATION.stationId, LIVE_FINGERPRINT, null),
+      ).figures,
+    ).toMatchObject({ pairedTasks: 25, distinctPairedTasks: 25 });
   });
 
   it('saves a newer reading once, reads the newest of the station, and deletes those of a set', async () => {

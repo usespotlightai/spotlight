@@ -15,6 +15,7 @@ import {
   grownEntriesOf,
   pooledReadingOf,
   growthRunsOf,
+  isEnoughToCalibrate,
   measuredBy,
   patternNoiseOf,
   replayPairsOf,
@@ -80,6 +81,7 @@ describe('calibrationFiguresOf', () => {
       success: 0.5,
       uncorrectedTasks: 4,
       pairedTasks: 4,
+      distinctPairedTasks: 4,
       discordantTasks: 2,
       discordance: 0.5,
       ...NONE_SENT_BACK,
@@ -105,6 +107,7 @@ describe('calibrationFiguresOf', () => {
       success: 1,
       uncorrectedTasks: 2,
       pairedTasks: 4,
+      distinctPairedTasks: 4,
       discordantTasks: 1,
       discordance: 0.25,
       ...NONE_SENT_BACK,
@@ -130,6 +133,7 @@ describe('calibrationFiguresOf', () => {
       success: 0.75,
       uncorrectedTasks: 2,
       pairedTasks: 2,
+      distinctPairedTasks: 2,
       discordantTasks: 1,
       discordance: 0.5,
       ...NONE_SENT_BACK,
@@ -154,6 +158,7 @@ describe('calibrationFiguresOf', () => {
       success: null,
       uncorrectedTasks: 0,
       pairedTasks: 0,
+      distinctPairedTasks: 0,
       discordantTasks: 0,
       discordance: null,
       ...NONE_SENT_BACK,
@@ -543,6 +548,98 @@ describe('pooledReadingOf (DOP-77)', () => {
     expect(
       pooledReadingOf([readingOf(noisy)], allOf(noisy.outcome())).figures,
     ).toMatchObject({ pairedTasks: 4, discordantTasks: 2, discordance: 0.5 });
+  });
+
+  it('counts a task read in several readings once for the minimum and the sampling error (DOP-78)', () => {
+    const quiet = liveReplay(4, 2, []);
+    const noisy = liveReplay(4, 3, ['original_0#1', 'original_1#2']);
+
+    expect(
+      pooledReadingOf(
+        [readingOf(quiet), readingOf(noisy)],
+        allOf(quiet.outcome()),
+      ).figures,
+    ).toMatchObject({ pairedTasks: 8, distinctPairedTasks: 4 });
+  });
+
+  it('reads figures that do not say otherwise as one reading, pairing each task once (DOP-78)', () => {
+    expect(
+      figuresOf({
+        runs: 20,
+        succeeded: 20,
+        uncorrectedTasks: 10,
+        pairedTasks: 10,
+        discordantTasks: 1,
+      }).distinctPairedTasks,
+    ).toBe(10);
+  });
+
+  it('reads one reading as calibrationFiguresOf does (DOP-78)', () => {
+    const noisy = liveReplay(4, 3, [
+      'original_0#1',
+      'original_1#2',
+      'original_2#3',
+    ]);
+    const originals = {
+      firstRuns: allOf(noisy.outcome()).firstRuns,
+      uncorrected: new Set(['original_0', 'original_1']),
+      sentBack: new Set(['original_2', 'original_3']),
+    };
+
+    expect(pooledReadingOf([readingOf(noisy)], originals).figures).toEqual(
+      calibrationFiguresOf(noisy.outcome(), originals),
+    );
+  });
+
+  it('does not read a side of 3 tasks read twice, nor reach the minimum on 6 tasks paired twice (DOP-78)', () => {
+    const twice = (tasks: number, sentBack: readonly string[]) => {
+      const first = liveReplay(tasks, 2, []);
+      const all = allOf(first.outcome());
+
+      return pooledReadingOf(
+        [readingOf(first), readingOf(liveReplay(tasks, 2, []))],
+        {
+          firstRuns: all.firstRuns,
+          uncorrected: new Set(
+            [...all.firstRuns].filter((each) => !sentBack.includes(each)),
+          ),
+          sentBack: new Set(sentBack),
+        },
+      ).figures;
+    };
+    const sentBackThree = twice(13, ['original_0', 'original_1', 'original_2']);
+
+    expect(sentBackThree).toMatchObject({
+      sentBackTasks: 3,
+      sentBackRuns: 12,
+      pairedTasks: 26,
+      distinctPairedTasks: 13,
+    });
+    expect(sidesReadOf(sentBackThree, STANDARD)).toEqual(['accepted']);
+
+    const six = twice(6, []);
+
+    expect(six).toMatchObject({ pairedTasks: 12, distinctPairedTasks: 6 });
+    expect(isEnoughToCalibrate(six, STANDARD)).toBe(false);
+    expect(isEnoughToCalibrate(twice(10, []), STANDARD)).toBe(true);
+  });
+
+  it('reads A/A against its bar on the distinct tasks, not the pairs (DOP-78)', () => {
+    const pooled = figuresOf({
+      runs: 40,
+      succeeded: 40,
+      uncorrectedTasks: 10,
+      pairedTasks: 20,
+      discordantTasks: 6,
+      distinctPairedTasks: 10,
+    });
+
+    expect(borderlinesOf(pooled, STANDARD)).toEqual([
+      { figure: 'discordance', count: 6, of: 20 },
+    ]);
+    expect(
+      borderlinesOf({ ...pooled, distinctPairedTasks: 20 }, STANDARD),
+    ).toEqual([]);
   });
 });
 

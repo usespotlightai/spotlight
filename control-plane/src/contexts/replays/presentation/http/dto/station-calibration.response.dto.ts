@@ -190,7 +190,8 @@ export class CalibrationReadingResponseDto {
   readonly missedClaims: readonly CalibrationClaimMissResponseDto[];
 
   @ApiProperty({
-    description: 'Tasks scored in two repeats of the same config: the A/A',
+    description:
+      'A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together',
   })
   readonly pairedTasks: number;
 
@@ -206,6 +207,12 @@ export class CalibrationReadingResponseDto {
     description: 'discordantTasks out of pairedTasks',
   })
   readonly discordance: number | null;
+
+  @ApiProperty({
+    description:
+      'Distinct tasks among the pairs. A reading needs minTasks of them, and A/A discordance is read on them',
+  })
+  readonly distinctPairedTasks: number;
 
   @ApiProperty({
     nullable: true,
@@ -234,6 +241,7 @@ export class CalibrationReadingResponseDto {
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;
+    this.distinctPairedTasks = reading.distinctPairedTasks;
     this.passRule =
       reading.passRule && new CalibrationPassRuleResponseDto(reading.passRule);
   }

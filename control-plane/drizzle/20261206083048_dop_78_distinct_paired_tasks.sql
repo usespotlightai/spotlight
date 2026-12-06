@@ -1,0 +1,1 @@
+ALTER TABLE "station_calibration" ADD COLUMN "distinct_paired_tasks" integer;

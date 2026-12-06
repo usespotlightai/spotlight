@@ -10865,7 +10865,7 @@ export type CalibrationReadingResponseDto = {
    */
   missedClaims: Array<CalibrationClaimMissResponseDto>;
   /**
-   * Tasks scored in two repeats of the same config: the A/A
+   * A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together
    */
   pairedTasks: number;
   /**
@@ -10876,6 +10876,10 @@ export type CalibrationReadingResponseDto = {
    * discordantTasks out of pairedTasks
    */
   discordance: number | null;
+  /**
+   * Distinct tasks among the pairs. A reading needs minTasks of them, and A/A discordance is read on them
+   */
+  distinctPairedTasks: number;
   /**
    * What the judge’s verdicts on these accepted tasks say about its pass threshold. Null for a rubric without claims, or a reading kept before it was measured
    */

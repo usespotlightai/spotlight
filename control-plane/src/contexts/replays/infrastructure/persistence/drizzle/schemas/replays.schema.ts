@@ -1242,6 +1242,8 @@ export const stationCalibration = pgTable(
     succeeded: integer('succeeded').notNull(),
     pairedTasks: integer('paired_tasks').notNull(),
     discordantTasks: integer('discordant_tasks').notNull(),
+    // Null on readings stored before DOP-78, which paired each task once.
+    distinctPairedTasks: integer('distinct_paired_tasks'),
     uncorrectedTasks: integer('uncorrected_tasks').notNull(),
     sentBackRuns: integer('sent_back_runs').notNull(),
     sentBackSucceeded: integer('sent_back_succeeded').notNull(),

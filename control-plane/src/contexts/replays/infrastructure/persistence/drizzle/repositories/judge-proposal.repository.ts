@@ -108,6 +108,7 @@ const storedFiguresOf = (
   succeeded: figures.succeeded,
   pairedTasks: figures.pairedTasks,
   discordantTasks: figures.discordantTasks,
+  distinctPairedTasks: figures.distinctPairedTasks,
   uncorrectedTasks: figures.uncorrectedTasks,
   sentBackRuns: figures.sentBackRuns,
   sentBackSucceeded: figures.sentBackSucceeded,
