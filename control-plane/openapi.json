@@ -39704,7 +39704,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -39720,7 +39720,7 @@
           },
           "link": {
             "nullable": true,
-            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule",
+            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task or one station search; each settles by its own rule",
             "type": "object",
             "allOf": [
               {
@@ -39734,6 +39734,12 @@
             "items": {
               "$ref": "#/components/schemas/LinkedPatternResponseDto"
             }
+          },
+          "linkRoute": {
+            "type": "string",
+            "nullable": true,
+            "example": "One station search, since one cause is in the station config",
+            "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
@@ -39818,6 +39824,7 @@
           "stationIds",
           "link",
           "linked",
+          "linkRoute",
           "merges",
           "source",
           "historyCheck",
@@ -40332,7 +40339,7 @@
             ]
           },
           "filesTo": {
-            "description": "Where filing it sends the fix",
+            "description": "Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config",
             "allOf": [
               {
                 "$ref": "#/components/schemas/PatternFilingKind"
@@ -40348,7 +40355,7 @@
           },
           "link": {
             "nullable": true,
-            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule",
+            "description": "The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task or one station search; each settles by its own rule",
             "type": "object",
             "allOf": [
               {
@@ -40362,6 +40369,12 @@
             "items": {
               "$ref": "#/components/schemas/LinkedPatternResponseDto"
             }
+          },
+          "linkRoute": {
+            "type": "string",
+            "nullable": true,
+            "example": "One station search, since one cause is in the station config",
+            "description": "Where its link goes, one task or one station search, and why in one short line; null while it is not linked"
           },
           "merges": {
             "description": "Patterns of corrections folded into this one as the same mistake, and why, the latest last",
@@ -40436,6 +40449,7 @@
           "stationIds",
           "link",
           "linked",
+          "linkRoute",
           "merges",
           "source",
           "detector",

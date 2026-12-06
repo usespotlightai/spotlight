@@ -3,7 +3,7 @@ import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import {
-  joinedLeadTask,
+  joinedLeadFiling,
   patternLinksOf,
   unlinkingOf,
 } from '@maintenance/domain/services/pattern-links';
@@ -63,7 +63,7 @@ export class PatternLinking implements PendingJobsPort {
     this.#mergedAt = now;
   }
 
-  // Works the links of the line's waiting patterns out again from their evidence. One linked under a pattern already filed to a task joins that task.
+  // Works the links of the line's waiting patterns out again from their evidence. One linked under a pattern already filed to a task joins that task, and one linked under a pattern whose station search runs joins that search.
   linked(lineId: LineId): Promise<void> {
     return this.transaction.inTransaction(async () => {
       const onLine = await this.patterns.ofLineLocked(lineId);
@@ -71,7 +71,7 @@ export class PatternLinking implements PendingJobsPort {
 
       for (const { pattern, link } of patternLinksOf(onLine, now)) {
         const next = link
-          ? joinedLeadTask(
+          ? joinedLeadFiling(
               pattern.linkedTo(link.to, link.reason, now),
               link.to,
               now,

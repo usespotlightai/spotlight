@@ -249,8 +249,10 @@ export const fileLabelOf = (pattern: Pattern): string => {
 const SEARCH_ROUTE =
   'The cause is in the station config, so a station search fixes it, not a task.';
 
+// A linked pattern says where its link goes instead.
 export const searchRouteOf = (pattern: Pattern): string | null =>
   pattern.filesTo === 'search' &&
+  pattern.linkRoute === null &&
   (waitsForTeam(pattern) || filesNow(pattern)) &&
   searchEndedOf(pattern) === null
     ? SEARCH_ROUTE

@@ -70,6 +70,7 @@ const pattern = (
   stationIds: ['station_build'],
   link: null,
   linked: [],
+  linkRoute: null,
   merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,

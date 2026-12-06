@@ -6,10 +6,17 @@ import {
   type MaintainedLine,
 } from '@maintenance/application/ports/lines.port';
 import {
+  ROUTES,
+  type RoutesPort,
+  type SearchProgress,
+  type SearchRoute,
+} from '@maintenance/application/ports/routes.port';
+import {
   type FiledMaintenanceTask,
   WORK,
   type WorkPort,
 } from '@maintenance/application/ports/work.port';
+import { FollowThrough } from '@maintenance/application/services/follow-through.service';
 import { PatternLinking } from '@maintenance/application/services/pattern-linking.service';
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
@@ -43,6 +50,9 @@ const STATION = {
 interface PatternBody {
   readonly id: string;
   readonly state: string;
+  readonly filesTo: string;
+  readonly linkRoute: string | null;
+  readonly searchEnd: { readonly reason: string } | null;
   readonly route: { readonly taskId: string | null } | null;
   readonly link: { readonly patternId: string; readonly reason: string } | null;
   readonly linked: readonly {
@@ -66,6 +76,20 @@ const work = partial<WorkPort>({
 });
 
 let maintained: MaintainedLine | null = null;
+
+// The station searches maintenance asked for, and where the replays say each ask is.
+const asked: SearchRoute[] = [];
+const progress = new Map<string, SearchProgress>();
+
+const routes = partial<RoutesPort>({
+  search: async (route) => {
+    asked.push(route);
+    return { outcome: 'requested' };
+  },
+  progress: async (ask) =>
+    progress.get(ask.patternId.value) ?? { state: 'gone' },
+  withdraw: async () => {},
+});
 
 const lines: LinesPort = {
   line: async (lineId) =>
@@ -147,7 +171,9 @@ beforeAll(async () => {
       .overrideProvider(WORK)
       .useValue(work)
       .overrideProvider(LINES)
-      .useValue(lines),
+      .useValue(lines)
+      .overrideProvider(ROUTES)
+      .useValue(routes),
   );
   patterns = app.get<PatternRepository>(PATTERNS);
   team = await createTeam(
@@ -227,5 +253,93 @@ describe('patterns of one cause (R7-7)', () => {
       )
       .set(TEST_USER_HEADER, team.owner.value)
       .expect(422);
+  });
+});
+
+describe('patterns of one cause across a station search (R9)', () => {
+  it('sends the link to one station search, says why, and settles each when the search ends', async () => {
+    maintained = lineWith(false);
+    const tasks = [1, 2, 3, 4].map(() => `task_${randomUUID()}`);
+    const place = {
+      workspaceId: team.workspaceId,
+      teamId: team.teamId,
+      lineId: team.line.id,
+    };
+    const failing = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'failing-tool-call',
+      command: 'docs-lint',
+      tasks,
+      at: new Date(Date.now() - 60_000),
+      station: STATION.id.value,
+      place,
+    });
+    // The station prompt asks for the loop, so it goes to a station search, and leads.
+    const loop = aToolCallPattern({
+      id: randomUUID(),
+      detector: 'retry-loop',
+      command: 'docs-lint',
+      tasks,
+      at: new Date(),
+      station: STATION.id.value,
+      place,
+      promptAsks: 'Repeat the docs lint until it passes.',
+    });
+
+    await patterns.add(failing);
+    await patterns.add(loop);
+    await app.get(PatternLinking).linked(team.line.id);
+
+    const route =
+      'One station search, since one cause is in the station config';
+    const before = await patternOf(failing.id.value);
+
+    expect(before.link?.patternId).toBe(loop.id.value);
+    expect(before.filesTo).toBe('search');
+    expect(before.linkRoute).toBe(route);
+    expect((await patternOf(loop.id.value)).linkRoute).toBe(route);
+
+    await served(app)
+      .post(
+        `/api/teams/${team.teamId.value}/maintenance/patterns/${failing.id.value}/file`,
+      )
+      .set(TEST_USER_HEADER, team.owner.value)
+      .send({})
+      .expect(200);
+
+    const searched = asked.filter((each) => each.lineId.equals(team.line.id));
+
+    expect(searched.map((each) => each.patternId.value)).toEqual([
+      loop.id.value,
+    ]);
+    expect(searched[0].hypothesis).toContain(failing.summary);
+    expect((await patterns.find(failing.id))?.searchAsk.value).toBe(
+      loop.id.value,
+    );
+    expect(
+      (
+        await Promise.all(
+          [failing, loop].map((each) => patternOf(each.id.value)),
+        )
+      ).map((each) => each.state),
+    ).toEqual(['fixing', 'fixing']);
+
+    const ended = 'The search found nothing better than the live config.';
+    progress.set(loop.id.value, {
+      state: 'ended',
+      reason: ended,
+      waitsFor: 'team',
+      comparedOn: null,
+    });
+    await app.get(FollowThrough).searchSettled(team.workspaceId);
+
+    for (const each of [failing, loop]) {
+      const after = await patternOf(each.id.value);
+
+      expect([after.state, after.searchEnd?.reason]).toEqual([
+        'surfaced',
+        ended,
+      ]);
+    }
   });
 });

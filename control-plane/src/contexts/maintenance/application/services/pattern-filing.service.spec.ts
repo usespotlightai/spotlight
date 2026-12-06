@@ -1416,3 +1416,107 @@ describe('filing patterns linked by their evidence (R7-7)', () => {
     );
   });
 });
+
+describe('filing linked patterns to one station search (R9)', () => {
+  const TASKS = ['task_a', 'task_b', 'task_c', 'task_d'];
+  const REASON = 'Same failing command, bash, on the same tasks';
+  const place = {
+    workspaceId: CHECKS_LINE.workspaceId,
+    teamId: CHECKS_LINE.teamId,
+    lineId: CHECKS_LINE.id,
+  };
+  // The station prompt makes the loop: it goes to a search, and the failing call, from the code, goes with it.
+  const linkedAcrossRoutes = () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+      place,
+      promptAsks: 'Run the docs lint again until it passes.',
+    });
+    const follower = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks: TASKS,
+      at: NOW,
+      place,
+    }).linkedTo(lead, REASON, NOW);
+
+    return { lead, follower };
+  };
+
+  it('asks one search for the link when a person files the pattern from the code, with both in what it is asked', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const { service, asked, filed, stored } = searchFiling({
+      patterns: [lead, follower],
+    });
+
+    const after = await service.file(follower.id, UserId.of('user_1'));
+
+    expect(filed).toEqual([]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0].patternId.equals(lead.id)).toBe(true);
+    expect(asked[0].hypothesis).toContain(follower.summary);
+    expect(asked[0].hypothesis).toContain(`linked: ${REASON}`);
+    expect(after.searchAsk.equals(lead.id)).toBe(true);
+    expect(
+      [...stored.values()].map((each) => [
+        each.id.value,
+        each.state,
+        each.searchAsk.value,
+      ]),
+    ).toEqual([
+      ['pattern_loop', 'fixing', 'pattern_loop'],
+      ['pattern_failing', 'fixing', 'pattern_loop'],
+    ]);
+  });
+
+  it('files nothing when the station refuses the search, and says why', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const { service, stored } = searchFiling({
+      patterns: [lead, follower],
+      refusal: 'The monthly ceiling of the line is spent.',
+    });
+
+    await expect(
+      service.file(follower.id, UserId.of('user_1')),
+    ).rejects.toThrow('The monthly ceiling of the line is spent.');
+    expect([...stored.values()].map((each) => each.state)).toEqual([
+      'surfaced',
+      'surfaced',
+    ]);
+  });
+
+  it('has a linked pattern join the search its lead already asked for', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const searching = searched(lead);
+    const { service, asked } = searchFiling({
+      patterns: [searching, follower.linkedTo(searching, REASON, NOW)],
+    });
+
+    const after = await service.file(follower.id, UserId.of('user_1'));
+
+    expect(asked).toEqual([]);
+    expect(after.state).toBe('fixing');
+    expect(after.searchAsk.equals(lead.id)).toBe(true);
+  });
+
+  it('fills one search slot with the link when the line searches by itself', async () => {
+    const { lead, follower } = linkedAcrossRoutes();
+    const { service, asked, stored } = searchFiling({
+      patterns: [lead, follower],
+      line: { maxOpen: 2, searchMaxOpen: 1 },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(asked.map((each) => each.patternId.value)).toEqual(['pattern_loop']);
+    expect([...stored.values()].map((each) => each.state)).toEqual([
+      'fixing',
+      'fixing',
+    ]);
+  });
+});

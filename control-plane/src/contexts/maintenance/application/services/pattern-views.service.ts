@@ -46,8 +46,10 @@ import {
   fixProofReport,
 } from '@maintenance/domain/services/fix-proof';
 import {
+  filingKindOf,
   leadOf,
   linkGroupOf,
+  linkRouteOf,
 } from '@maintenance/domain/services/pattern-links';
 import { counted } from '@maintenance/domain/services/usage-detectors/finding-text';
 import {
@@ -554,7 +556,7 @@ export class PatternViews {
             upkeepId: route.kind === 'memory-change' ? route.upkeepId : null,
           }
         : null,
-      filesTo: pattern.filesTo,
+      filesTo: filingKindOf(pattern, onLine),
       stationIds: pattern.stations.map((each) => each.value),
       link: pattern.link
         ? {
@@ -564,6 +566,7 @@ export class PatternViews {
           }
         : null,
       linked: linkedOf(pattern, onLine),
+      linkRoute: linkRouteOf(pattern, onLine),
       merges: pattern.merges.map((each) => ({
         summary: each.summary,
         reason: each.reason,

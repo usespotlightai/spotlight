@@ -29,6 +29,7 @@ import {
   stationHarmOf,
 } from '@maintenance/domain/services/config-change-verdict';
 import { handBackOutcomeOf } from '@maintenance/domain/services/hand-back';
+import { searchAskersFirst } from '@maintenance/domain/services/pattern-links';
 import { patternSignalOf } from '@maintenance/domain/services/pattern-signal';
 import { RUN_DIGEST_RETENTION_MS } from '@maintenance/domain/services/usage-detectors/digest-detection';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -188,9 +189,8 @@ export class FollowThrough implements PendingJobsPort {
   // A search of the workspace came to its result, or the config pull request of one merged, closed or was undone: each pattern that went to one follows it.
   // A pattern a person changed meanwhile is left to them; the others still follow.
   async searchSettled(workspaceId: WorkspaceId): Promise<void> {
-    for (const pattern of await this.patterns.followingSearches(
-      this.followedSince(),
-      workspaceId,
+    for (const pattern of searchAskersFirst(
+      await this.patterns.followingSearches(this.followedSince(), workspaceId),
     )) {
       const followed = await this.searchFollowed(pattern);
 
@@ -221,7 +221,7 @@ export class FollowThrough implements PendingJobsPort {
   }
 
   private async followedThrough(now: Date): Promise<void> {
-    for (const pattern of await this.patterns.fixing()) {
+    for (const pattern of searchAskersFirst(await this.patterns.fixing())) {
       // The config of a fix is read before the pattern counts as resolved, so that a fix that did not reach the runs does not resolve it.
       const next = (
         await this.configRead(
@@ -236,10 +236,10 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     // A merged config change can be undone after its pattern resolved; a search that ended can look again.
-    for (const pattern of [
+    for (const pattern of searchAskersFirst([
       ...(await this.patterns.resolvedBySearch(this.followedSince())),
       ...(await this.patterns.afterEndedSearches(this.followedSince())),
-    ]) {
+    ])) {
       const next = await this.searchFollowed(pattern);
 
       if (next !== pattern) {
@@ -365,7 +365,7 @@ export class FollowThrough implements PendingJobsPort {
     }
 
     const progress = await this.routes.progress({
-      patternId: pattern.id,
+      patternId: pattern.searchAsk,
       workspaceId: pattern.workspaceId,
       stationId: pattern.searchedStation,
     });
@@ -391,7 +391,7 @@ export class FollowThrough implements PendingJobsPort {
   // A search that ended without a change and then reopened its gate (a) waits for new tasks or proposed a change: the pattern follows it again.
   private async searchLookedAgain(pattern: Pattern): Promise<Pattern> {
     const progress = await this.routes.progress({
-      patternId: pattern.id,
+      patternId: pattern.searchAsk,
       workspaceId: pattern.workspaceId,
       stationId: pattern.searchedStation,
     });

@@ -2216,3 +2216,156 @@ describe('following one task filed for linked patterns (R7-7)', () => {
     ]);
   });
 });
+
+describe('following one station search asked for linked patterns (R9)', () => {
+  const tasks = ['task_a', 'task_b', 'task_c'];
+  const ENDED = 'The search found no candidate better than the live config.';
+  const MERGED = new Date(FIXED_AT.getTime() + 60 * 60 * 1000);
+  const linkedSearch = () => {
+    const lead = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks,
+      at: FIXED_AT,
+      promptAsks: 'Run the docs lint again until it passes.',
+    })
+      .claimedForSearch(FIXED_AT)
+      .filedToSearch(FIXED_AT, FIXED_AT);
+    const follower = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks,
+      at: FIXED_AT,
+    })
+      .linkedTo(lead, 'Same failing command, bash, on the same tasks', FIXED_AT)
+      .searchJoined(lead, FIXED_AT);
+
+    return [lead, follower];
+  };
+
+  const following = (
+    patterns: readonly Pattern[],
+    progress: SearchProgress,
+    now = FIXED_AT,
+  ) => {
+    const saved: Pattern[] = [];
+    const asked: string[] = [];
+    const service = new FollowThrough(
+      partial<PatternRepository>({
+        followingSearches: async () => [...patterns],
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({}),
+      partial<WorkPort>({}),
+      partial<RoutesPort>({
+        // Only the lead asked: the search knows no ask of the follower.
+        progress: async (ask) => {
+          asked.push(ask.patternId.value);
+          return ask.patternId.value === 'pattern_loop'
+            ? progress
+            : { state: 'gone' };
+        },
+      }),
+      partial<StationConfigChecks>({ filesOfChange: async () => null }),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
+      { now: () => now, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    return { service, saved, asked };
+  };
+
+  it('settles the pattern that asked for the search before the one that went to it, whatever the order read', async () => {
+    const { service, saved } = following([...linkedSearch()].reverse(), {
+      state: 'ended',
+      reason: ENDED,
+      waitsFor: 'team',
+      comparedOn: null,
+    });
+
+    await service.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved.map((each) => each.id.value)).toEqual([
+      'pattern_loop',
+      'pattern_failing',
+    ]);
+  });
+
+  it('sends every pattern of the link back to the team, with why, when the search ends', async () => {
+    const { service, saved, asked } = following(linkedSearch(), {
+      state: 'ended',
+      reason: ENDED,
+      waitsFor: 'team',
+      comparedOn: null,
+    });
+
+    await service.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(asked).toEqual(['pattern_loop', 'pattern_loop']);
+    expect(
+      saved.map((each) => [each.id.value, each.state, each.searchEnd?.reason]),
+    ).toEqual([
+      ['pattern_loop', 'surfaced', ENDED],
+      ['pattern_failing', 'surfaced', ENDED],
+    ]);
+    expect(saved.flatMap((each) => each.pullEvents())).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'pattern.search-ended',
+          patternId: PatternId.of('pattern_failing'),
+        }),
+      ]),
+    );
+  });
+
+  it('watches every pattern of the link from the merge when the search’s config pull request merges, each by its own rule', async () => {
+    const { service, saved } = following(
+      linkedSearch(),
+      {
+        state: 'proposed',
+        pullRequest: {
+          state: 'merged',
+          url: PullRequestUrl.of('https://github.com/acme/config/pull/7'),
+          repository: 'acme/config',
+          path: 'teams/core/lab.tf',
+          mergedAt: MERGED,
+          revert: null,
+        },
+      },
+      MERGED,
+    );
+
+    await service.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(
+      saved.map((each) => [
+        each.id.value,
+        each.state,
+        each.fixingSince?.toISOString(),
+        each.searchFix?.pullRequest.value,
+      ]),
+    ).toEqual([
+      [
+        'pattern_loop',
+        'fixing',
+        MERGED.toISOString(),
+        'https://github.com/acme/config/pull/7',
+      ],
+      [
+        'pattern_failing',
+        'fixing',
+        MERGED.toISOString(),
+        'https://github.com/acme/config/pull/7',
+      ],
+    ]);
+  });
+});

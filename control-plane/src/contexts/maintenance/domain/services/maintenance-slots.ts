@@ -66,17 +66,29 @@ const holdsSearchSlot = (
   pattern.waitsForSearch(now) &&
   !filing.searchesOver.some((id) => id.equals(pattern.id));
 
+// Linked patterns that went to one station search hold one slot between them, that of the pattern that asked for it.
 const searchSlotFree = (
   patterns: readonly Pattern[],
   filing: AutomaticFiling,
   now: Date,
   forCanary: boolean,
-): boolean =>
-  patterns.filter(
-    (each) =>
-      holdsSearchSlot(each, filing, now) &&
-      proposesForCanary(each) === forCanary,
-  ).length < (forCanary ? CANARY_PROPOSALS_OPEN : filing.searchMaxOpen);
+): boolean => {
+  // The pool of a shared search is that of the pattern that asked for it.
+  const askerOf = (pattern: Pattern): Pattern =>
+    patterns.find((each) => each.id.equals(pattern.searchAsk)) ?? pattern;
+
+  return (
+    new Set(
+      patterns
+        .filter(
+          (each) =>
+            holdsSearchSlot(each, filing, now) &&
+            proposesForCanary(askerOf(each)) === forCanary,
+        )
+        .map((each) => each.searchAsk.value),
+    ).size < (forCanary ? CANARY_PROPOSALS_OPEN : filing.searchMaxOpen)
+  );
+};
 
 // What a line that files patterns itself files next into a free slot: the highest ranked of those waiting for a pool with a free slot, the longest waiting first among equals. A pattern a replay search can prove goes before one only a canary can, since a station runs one search at a time.
 export const filedNext = (

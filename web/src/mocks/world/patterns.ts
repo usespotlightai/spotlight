@@ -105,6 +105,7 @@ const pattern = (
   stationIds: [BUILD_STATION_ID],
   link: null,
   linked: [],
+  linkRoute: null,
   merges: [],
   threshold: { seen: 3, tasks: 2, withinDays: 14 },
   historyCheck: null,
@@ -154,6 +155,7 @@ const usagePattern = (
   stationIds: [over.stationId],
   link: null,
   linked: [],
+  linkRoute: null,
   merges: [],
   ...over,
 });

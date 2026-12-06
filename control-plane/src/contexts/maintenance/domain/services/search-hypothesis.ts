@@ -7,6 +7,7 @@ import {
 import { configCauseTextOf } from '@maintenance/domain/value-objects/config-cause';
 import type { ConfigSource } from '@maintenance/domain/value-objects/config-source';
 import type { UsageFinding } from '@maintenance/domain/value-objects/usage-finding.vo';
+import { MAX_HYPOTHESIS_LENGTH } from '@shared-kernel/domain/value-objects/hypothesis-length';
 
 const thresholdOf = (finding: UsageFinding): string =>
   `${Number(finding.measure.threshold.toFixed(6))} ${finding.measure.unit}`;
@@ -65,7 +66,58 @@ const appliedFromOf = (source: ConfigSource | null): string =>
     ? `The station config is applied from Terraform: \`${source.path}\` in the \`${source.repository}\` repository. A config change reaches the runs only when a person applies it there.`
     : 'The station config is applied from the Terraform of the team, and the line does not say where it is. A config change reaches the runs only when a person applies it there.';
 
-export const searchHypothesisOf = (
+const linkedHeadOf = (each: Pattern): string =>
+  `- ${each.summary} (linked: ${each.link?.reason ?? 'the same cause'})`;
+
+const linkedFactsOf = (each: Pattern): string[] =>
+  each.evidence.source === 'usage'
+    ? each.evidence.finding.shownFacts.map(
+        (fact) => `  - ${fact.label}: ${fact.value}`,
+      )
+    : [];
+
+const LINKED_HEAD = [
+  '',
+  'The same cause, also seen as these patterns linked to it. One config change should remove them all; Spotlight checks each one on its own afterwards:',
+];
+
+const leftOut = (count: number): string =>
+  `- And ${count} more linked ${count === 1 ? 'pattern' : 'patterns'}, left out for length.`;
+
+// The patterns linked to the one searched for: with what their runs show while it all fits, else as many summaries as fit and how many were left out.
+const withLinked = (hypothesis: string, linked: readonly Pattern[]): string => {
+  if (linked.length === 0) {
+    return hypothesis;
+  }
+
+  const full = [
+    hypothesis,
+    ...LINKED_HEAD,
+    ...linked.flatMap((each) => [linkedHeadOf(each), ...linkedFactsOf(each)]),
+  ].join('\n');
+
+  if (full.length <= MAX_HYPOTHESIS_LENGTH) {
+    return full;
+  }
+
+  for (let shown = linked.length; shown >= 0; shown -= 1) {
+    const rest = linked.length - shown;
+    const short = [
+      hypothesis,
+      ...LINKED_HEAD,
+      ...linked.slice(0, shown).map(linkedHeadOf),
+      ...(rest > 0 ? [leftOut(rest)] : []),
+    ].join('\n');
+
+    if (short.length <= MAX_HYPOTHESIS_LENGTH) {
+      return short;
+    }
+  }
+
+  return hypothesis;
+};
+
+const ownHypothesisOf = (
   pattern: Pattern,
   source: ConfigSource | null,
 ): string => {
@@ -97,3 +149,10 @@ export const searchHypothesisOf = (
     appliedFromOf(source),
   ].join('\n');
 };
+
+// What a station search for the pattern is asked to find, with the patterns linked to it that go to the same search.
+export const searchHypothesisOf = (
+  pattern: Pattern,
+  source: ConfigSource | null,
+  linked: readonly Pattern[] = [],
+): string => withLinked(ownHypothesisOf(pattern, source), linked);

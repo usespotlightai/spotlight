@@ -840,7 +840,8 @@ class PatternBaseResponseDto {
   @ApiProperty({
     enum: PATTERN_FILING_KINDS,
     enumName: 'PatternFilingKind',
-    description: 'Where filing it sends the fix',
+    description:
+      'Where filing it sends the fix. A linked pattern goes where its link goes: one task, or one station search when a cause of the link is in the station config',
   })
   readonly filesTo: PatternDto['filesTo'];
 
@@ -855,7 +856,7 @@ class PatternBaseResponseDto {
     type: PatternLinkResponseDto,
     nullable: true,
     description:
-      'The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task; each settles by its own rule',
+      'The pattern it is filed with, because their evidence overlaps (the same runs, tasks or failing command), and why. Filing either files both into one task or one station search; each settles by its own rule',
   })
   readonly link: PatternLinkResponseDto | null;
 
@@ -866,6 +867,15 @@ class PatternBaseResponseDto {
       'The other patterns of the line filed together with it: its lead and the lead’s other linked patterns, or its own linked patterns',
   })
   readonly linked: LinkedPatternResponseDto[];
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'One station search, since one cause is in the station config',
+    description:
+      'Where its link goes, one task or one station search, and why in one short line; null while it is not linked',
+  })
+  readonly linkRoute: string | null;
 
   @ApiProperty({
     type: PatternMergeResponseDto,
@@ -928,6 +938,7 @@ class PatternBaseResponseDto {
     this.linked = pattern.linked.map(
       (each) => new LinkedPatternResponseDto(each),
     );
+    this.linkRoute = pattern.linkRoute;
     this.merges = pattern.merges.map(
       (each) => new PatternMergeResponseDto(each),
     );

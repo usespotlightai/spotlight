@@ -10,7 +10,7 @@ type PatternLinksProps = {
   pattern: Pattern;
 };
 
-// The patterns Spotlight files with this one because their evidence overlaps, and the patterns it merged into it, each with why.
+// The patterns Spotlight files with this one because their evidence overlaps, where they go together and why, and the patterns it merged into it, each with why.
 export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
   const { pathOf } = useSelectedPattern(slug, teamId);
   const unlink = useUnlinkPattern();
@@ -41,6 +41,11 @@ export function PatternLinks({ slug, teamId, pattern }: PatternLinksProps) {
               </Button>
             )}
           </div>
+          {pattern.linkRoute !== null && (
+            <p data-slot="link-route" className="text-muted-foreground text-xs">
+              {pattern.linkRoute}
+            </p>
+          )}
           {pattern.link !== null && (
             <p className="text-muted-foreground text-xs">
               {linkedLineOf(pattern.link.reason)}
