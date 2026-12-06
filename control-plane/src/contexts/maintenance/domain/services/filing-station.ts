@@ -15,10 +15,14 @@ interface WorkStation {
 }
 
 // A maintenance task delivers its fix as a pull request: a station from which none can open never finishes one.
+export const takesMaintenanceTasks = (
+  station: Pick<WorkStation, 'delivers'> | null,
+): boolean => station !== null && station.delivers !== 'never';
+
 const ensureDelivers = <Station extends WorkStation>(
   station: Station,
 ): Station => {
-  if (station.delivers === 'never') {
+  if (!takesMaintenanceTasks(station)) {
     throw new PatternNotRoutableError(
       `${station.name} can't open pull requests, nor can any station it hands to`,
     );

@@ -23,6 +23,7 @@ import {
   ensureTaskChangeFits,
   ensureTaskTextGiven,
   filingStationOf,
+  takesMaintenanceTasks,
 } from '@maintenance/domain/services/filing-station';
 import {
   listedCorrections,
@@ -259,9 +260,7 @@ export class PatternFiling {
                 maxOpen: line.maxOpen,
                 searchMaxOpen: line.searchMaxOpen,
                 searchesOver,
-                // A station from which no pull request can open would only refuse the task.
-                tasks:
-                  line.station !== null && line.station.delivers !== 'never',
+                tasks: takesMaintenanceTasks(line.station),
                 searches: line.searches,
               },
               now,
