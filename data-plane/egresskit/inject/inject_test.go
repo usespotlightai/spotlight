@@ -367,181 +367,29 @@ func TestHandsBackTheStandInWhereverTheHostEchoesASecret(t *testing.T) {
 	}
 }
 
-func controlPlane(t *testing.T, address string) *url.URL {
-	t.Helper()
-	parsed, err := url.Parse(address)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return parsed
-}
-
-func plainRequest(header http.Header) *http.Request {
-	return &http.Request{Header: header, URL: &url.URL{}}
-}
-
-func TestForControlPlaneInjectsTheRunsTokenByReplacingItsStandIn(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://Spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {"Bearer " + protocol.SpotlightAPIStandIn}}
-	injectInto(injector, "spotlight.example.com", header)
-
-	if got := header.Get("Authorization"); got != "Bearer run-token" {
-		t.Fatalf("Authorization = %q, want the run's token", got)
-	}
-	if !injector.InjectsFor("spotlight.example.com") {
-		t.Fatal("egress should inject for the control plane")
-	}
-}
-
-func TestForControlPlaneStoresNothingWithoutAToken(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(nil, controlPlane(t, "https://spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	if injector.InjectsFor("spotlight.example.com") {
-		t.Fatal("egress should store nothing for the control plane")
-	}
-}
-
-func TestForControlPlaneRejectsATokenSealedForAnotherRun(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://spotlight.example.com"), "run_2", opener{}); err == nil {
-		t.Fatal("a token sealed for another run should not open")
-	}
-}
-
-func TestForControlPlaneRejectsAHeaderAnotherSecretUses(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://mcp.linear.app"), "run_1", opener{}); err == nil {
-		t.Fatal("the run's token should not take the Authorization header another secret uses")
-	}
-}
-
-func TestInjectPlainInjectsTheRunsTokenOnlyOnThePlainControlPlanesOwnPort(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "http://control-plane:3000"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {"Bearer " + protocol.SpotlightAPIStandIn}}
-	injector.InjectPlain("control-plane", "3000", plainRequest(header))
-	if got := header.Get("Authorization"); got != "Bearer run-token" {
-		t.Fatalf("Authorization = %q, want the run's token on the control plane's port", got)
-	}
-
-	elsewhere := http.Header{"Authorization": {"Bearer " + protocol.SpotlightAPIStandIn}}
-	injector.InjectPlain("control-plane", "80", plainRequest(elsewhere))
-	if got := elsewhere.Get("Authorization"); got == "Bearer run-token" {
-		t.Fatal("the run's token went to another port of the control plane's host")
-	}
-}
-
-func TestInjectPlainNeverInjectsTheTokenOfAnHTTPSControlPlane(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {"Bearer " + protocol.SpotlightAPIStandIn}}
-	injector.InjectPlain("spotlight.example.com", "80", plainRequest(header))
-
-	if got := header.Get("Authorization"); got == "Bearer run-token" {
-		t.Fatal("the run's token went over plain HTTP to an HTTPS control plane")
-	}
-}
-
-func TestInjectPlainInjectsNoOtherSecret(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-
-	header := http.Header{"X-Workspace": {protocol.StandInPrefix + "LINEAR_WORKSPACE"}}
-	injector.InjectPlain("mcp.linear.app", "80", plainRequest(header))
-
-	if got := header.Get("X-Workspace"); got != "" {
-		t.Fatalf("X-Workspace = %q, want the stand-in taken off rather than injected over plain HTTP", got)
-	}
-}
-
 func basicOf(user, password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))
 }
 
-func TestForControlPlaneSwapsTheStandInSentAsABasicPassword(t *testing.T) {
+func TestRemovesBasicCredentialsThatCarryAStandIn(t *testing.T) {
 	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {basicOf("spotlight", protocol.SpotlightAPIStandIn)}}
-	injectInto(injector, "spotlight.example.com", header)
-
-	if got := header.Get("Authorization"); got != "Bearer run-token" {
-		t.Fatalf("Authorization = %q, want the run's token as a Bearer token", got)
-	}
-}
-
-func TestOnlyTheControlPlaneTakesTheStandInAsABasicPassword(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
 
 	untouched := basicOf("spotlight", "a-password")
 	header := http.Header{"Authorization": {untouched}}
-	injectInto(injector, "spotlight.example.com", header)
+	injectInto(injector, "example.org", header)
 	if got := header.Get("Authorization"); got != untouched {
-		t.Errorf("Authorization = %q, want Basic credentials without the stand-in left as they were", got)
+		t.Errorf("Authorization = %q, want Basic credentials without a stand-in left as they were", got)
 	}
 
 	for _, sent := range []string{
-		basicOf("spotlight", "x"+protocol.SpotlightAPIStandIn),
-		basicOf(protocol.SpotlightAPIStandIn, ""),
+		basicOf("spotlight", protocol.StandInPrefix+"LINEAR_API_KEY"),
+		"basic " + base64.StdEncoding.EncodeToString([]byte(protocol.StandInPrefix+"LINEAR_API_KEY:")),
 	} {
 		header := http.Header{"Authorization": {sent}}
-		injectInto(injector, "spotlight.example.com", header)
+		injectInto(injector, "example.org", header)
 		if got := header.Get("Authorization"); got != "" {
 			t.Errorf("Authorization %q became %q, want it removed", sent, got)
 		}
-	}
-
-	elsewhere := http.Header{"Authorization": {basicOf("spotlight", protocol.SpotlightAPIStandIn)}}
-	injectInto(injector, "example.org", elsewhere)
-	if got := elsewhere.Get("Authorization"); got != "" {
-		t.Fatalf("Authorization to another host = %q, want it removed", got)
-	}
-}
-
-func TestTheBasicSchemeIsReadInAnyCase(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "https://spotlight.example.com"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {"basic " + base64.StdEncoding.EncodeToString([]byte("spotlight:"+protocol.SpotlightAPIStandIn))}}
-	injectInto(injector, "spotlight.example.com", header)
-
-	if got := header.Get("Authorization"); got != "Bearer run-token" {
-		t.Fatalf("Authorization = %q, want the run's token", got)
-	}
-}
-
-func TestInjectPlainSwapsABasicStandInOnThePlainControlPlanesPort(t *testing.T) {
-	injector, _ := injectorWithSecrets(t)
-	if err := injector.ForControlPlane(&protocol.SpotlightAPI{Sealed: "sealed:run-token"}, controlPlane(t, "http://control-plane:3000"), "run_1", opener{}); err != nil {
-		t.Fatal(err)
-	}
-
-	header := http.Header{"Authorization": {basicOf("spotlight", protocol.SpotlightAPIStandIn)}}
-	injector.InjectPlain("control-plane", "3000", plainRequest(header))
-
-	if got := header.Get("Authorization"); got != "Bearer run-token" {
-		t.Fatalf("Authorization = %q, want the run's token", got)
 	}
 }
 
@@ -617,5 +465,30 @@ func TestARedactorHoldsBackTextThatMayStartAValue(t *testing.T) {
 	}
 	if redacted, held = (*Redactor)(nil).Partial("priv"); redacted != "priv" || held != "" {
 		t.Errorf("no redactor redacted %q and held %q", redacted, held)
+	}
+}
+
+func TestStripTakesOffEveryStandInAndInjectsNothing(t *testing.T) {
+	injector, _ := injectorWithSecrets(t)
+
+	header := http.Header{
+		"X-Workspace":   {protocol.StandInPrefix + "LINEAR_WORKSPACE"},
+		"Authorization": {basicOf("spotlight", protocol.StandInPrefix+"LINEAR_API_KEY")},
+		"Accept":        {"application/json"},
+	}
+	target := &url.URL{RawQuery: "key=" + protocol.StandInPrefix + "LINEAR_API_KEY&page=2"}
+	injector.Strip("mcp.linear.app", &http.Request{Header: header, URL: target})
+
+	if got := header.Get("X-Workspace"); got != "" {
+		t.Errorf("X-Workspace = %q, want the stand-in taken off rather than injected over plain HTTP", got)
+	}
+	if got := header.Get("Authorization"); got != "" {
+		t.Errorf("Authorization = %q, want Basic credentials with a stand-in taken off", got)
+	}
+	if got := header.Get("Accept"); got != "application/json" {
+		t.Errorf("Accept = %q, want it left as it was", got)
+	}
+	if target.RawQuery != "page=2" {
+		t.Errorf("query = %q, want the stand-in parameter taken off", target.RawQuery)
 	}
 }

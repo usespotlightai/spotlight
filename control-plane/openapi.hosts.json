@@ -4564,18 +4564,6 @@
           "recipient"
         ]
       },
-      "SpotlightApiResponseDto": {
-        "type": "object",
-        "properties": {
-          "sealed": {
-            "type": "string",
-            "description": "A read and plan token for this run alone, sealed to the recipient; egress injects it for the control plane as a bearer token"
-          }
-        },
-        "required": [
-          "sealed"
-        ]
-      },
       "EgressSecretsResponseDto": {
         "type": "object",
         "properties": {
@@ -4599,7 +4587,7 @@
             "example": [
               "mcp.linear.app"
             ],
-            "description": "The hosts the secrets are bound to. Egress decrypts only these hosts, and also the control plane host when spotlightApi is set",
+            "description": "The hosts the secrets are bound to. Egress decrypts only these hosts",
             "type": "array",
             "items": {
               "type": "string"
@@ -4617,16 +4605,6 @@
             "items": {
               "$ref": "#/components/schemas/DeniedSecretResponseDto"
             }
-          },
-          "spotlightApi": {
-            "nullable": true,
-            "description": "Where the run uses Spotlight’s own API, the token that it uses",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpotlightApiResponseDto"
-              }
-            ]
           }
         },
         "required": [
@@ -4634,8 +4612,7 @@
           "extraAllowedHosts",
           "bound",
           "secrets",
-          "denied",
-          "spotlightApi"
+          "denied"
         ]
       },
       "FetchRunSecretsRequestDto": {

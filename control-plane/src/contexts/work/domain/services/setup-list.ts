@@ -1,4 +1,3 @@
-import { firstOf } from '@shared-kernel/domain/item-at';
 import type { NewNote } from '@work/domain/aggregates/task.aggregate';
 import type { TaskNote } from '@work/domain/entities/task-note.entity';
 import {
@@ -24,28 +23,6 @@ export const TAKEN: Record<SetupStepKey, (state: SetupState) => boolean> = {
   harness: (state) => state.hasHarness,
   configuration: (state) => state.configured,
 };
-
-export interface SetupChatCandidate {
-  readonly pullRequest: string | null;
-  readonly startedAt: Date;
-}
-
-export const setupChatOf = <C extends SetupChatCandidate>(
-  chats: readonly C[],
-): C | null => {
-  const newestFirst = [...chats].sort(
-    (a, b) => b.startedAt.getTime() - a.startedAt.getTime(),
-  );
-
-  return (
-    newestFirst.find((each) => each.pullRequest !== null) ??
-    firstOf(newestFirst) ??
-    null
-  );
-};
-
-export const configuredBy = (setupChat: SetupChatCandidate | null): boolean =>
-  setupChat !== null && setupChat.pullRequest !== null;
 
 const setUp = (state: SetupState): boolean =>
   SETUP_STEPS.every((step) => TAKEN[step](state));

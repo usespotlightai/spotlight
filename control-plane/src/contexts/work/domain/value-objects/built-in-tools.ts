@@ -29,7 +29,6 @@ export const OPEN_TASKS = Tool.of('open-tasks');
 
 export const PROPOSE_TASK = Tool.of('propose-task');
 
-export const SETUP_PULL_REQUEST = Tool.of('setup-pull-request');
 export const OPEN_PULL_REQUEST = Tool.of('open-pull-request');
 
 export const REVIEW_COMMENT = Tool.of('review-comment');
@@ -282,42 +281,6 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
     worksOn: ['chat'],
     skill: null,
     declared: DeclaredTool.of({
-      tool: SETUP_PULL_REQUEST,
-      readOnly: false,
-      description:
-        'Open the pull request with the team’s configuration, from a branch pushed to the configuration’s repository.',
-      inputs: [
-        {
-          name: 'branch',
-          schema: InputSchema.ofType('string'),
-          description: 'The branch pushed, as in spotlight-configuration',
-          required: true,
-          defaulted: false,
-          stdin: false,
-        },
-        {
-          name: 'title',
-          schema: InputSchema.ofType('string'),
-          description: 'What it does',
-          required: true,
-          defaulted: false,
-          stdin: false,
-        },
-        {
-          name: 'body',
-          schema: InputSchema.ofType('string'),
-          description: 'The decisions and the plan, as Markdown',
-          required: false,
-          defaulted: false,
-          stdin: true,
-        },
-      ],
-    }),
-  },
-  {
-    worksOn: ['chat'],
-    skill: null,
-    declared: DeclaredTool.of({
       tool: OPEN_PULL_REQUEST,
       readOnly: false,
       description:
@@ -379,14 +342,8 @@ export const BUILT_IN_TOOLS: readonly BuiltInTool[] = [
   },
 ];
 
-export const builtInToolsForChat = (chat: {
-  readonly settingUp: boolean;
-}): readonly BuiltInTool[] =>
-  builtInToolsFor('chat').filter((each) =>
-    chat.settingUp
-      ? !each.declared.tool.equals(OPEN_PULL_REQUEST)
-      : !each.declared.tool.equals(SETUP_PULL_REQUEST),
-  );
+export const builtInToolsForChat = (): readonly BuiltInTool[] =>
+  builtInToolsFor('chat');
 
 export const builtInTool = (tool: Tool): BuiltInTool | null =>
   BUILT_IN_TOOLS.find((each) => each.declared.tool.equals(tool)) ?? null;

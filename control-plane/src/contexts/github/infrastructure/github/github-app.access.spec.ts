@@ -70,7 +70,7 @@ describe('GitHubAppAccess', () => {
 
     await expect(
       new GitHubAppAccess(env, installed()).of(WORKSPACE),
-    ).resolves.toEqual({ workflows: true, variables: false });
+    ).resolves.toEqual({ workflows: true });
 
     const [url, init] = fetching.mock.calls[0] ?? [];
     expect(url).toBe('https://api.github.com/app/installations/42');
@@ -223,9 +223,9 @@ describe('GitHubAppAccess', () => {
     ]);
 
     expect(answers).toEqual([
-      { workflows: true, variables: false },
-      { workflows: true, variables: false },
-      { workflows: true, variables: false },
+      { workflows: true },
+      { workflows: true },
+      { workflows: true },
     ]);
     expect(fetching).toHaveBeenCalledTimes(1);
   });

@@ -39,7 +39,6 @@ import { IssuedTokenDetail } from '@identity/domain/value-objects/issued-token-d
 import { IssuedTokenGrant } from '@identity/domain/value-objects/issued-token-grant.vo';
 import { OidcTrustId } from '@identity/domain/value-objects/oidc-trust-id.vo';
 import { OidcTrustKey } from '@identity/domain/value-objects/oidc-trust-key.vo';
-import { RunTokenDetail } from '@identity/domain/value-objects/run-token-detail.vo';
 import { SignupSurvey } from '@identity/domain/value-objects/signup-survey.vo';
 import { TeamKey } from '@identity/domain/value-objects/team-key.vo';
 import { TeamName } from '@identity/domain/value-objects/team-name.vo';
@@ -59,7 +58,6 @@ import { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
 import { changeActorIn } from '@shared-kernel/domain/value-objects/change-actor.fake-spec';
 import { Client } from '@shared-kernel/domain/value-objects/client.vo';
 import { ConfigurationChange } from '@shared-kernel/domain/value-objects/configuration-change.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -211,23 +209,6 @@ const EVERY_EVENT: readonly DomainEvent[] = [
       }),
     ),
     TRUST,
-    AT,
-  ),
-  new WorkspaceTokenIssued(
-    TOKEN,
-    WORKSPACE,
-    TokenName.of('run-token-1'),
-    ConfigurationChange.created(
-      changed,
-      BY,
-      RunTokenDetail.of({
-        runId: RunId.of('run_1'),
-        attempt: 1,
-        scopes: ['plan'],
-        expiresAt: AT,
-      }),
-    ),
-    null,
     AT,
   ),
   new WorkspaceTokenUpdated(

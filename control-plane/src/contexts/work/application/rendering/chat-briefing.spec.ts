@@ -3,7 +3,6 @@ import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { LineKey } from '@shared-kernel/domain/value-objects/line-key.vo';
 import { LineName } from '@shared-kernel/domain/value-objects/line-name.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
-import { Release } from '@shared-kernel/domain/value-objects/release.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -22,8 +21,6 @@ import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
-import { CiSetup } from '@work/domain/value-objects/ci-setup.vo';
-import { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
@@ -35,19 +32,6 @@ import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { TaskTitle } from '@work/domain/value-objects/task-title.vo';
 import { TraceReference } from '@work/domain/value-objects/trace-reference.vo';
 import { describe, expect, it } from 'vitest';
-import { parse } from 'yaml';
-import { z } from 'zod';
-
-const WORKFLOW = z.object({
-  jobs: z.record(
-    z.string(),
-    z.object({
-      steps: z.array(
-        z.object({ name: z.string().optional(), run: z.string().optional() }),
-      ),
-    }),
-  ),
-});
 
 const NOW = new Date('2026-09-26T09:00:00.000Z');
 const LEON = UserId.of('user_1');
@@ -77,7 +61,6 @@ const brief = (
   memories: readonly BriefedMemory[] = [],
   memoryFolder: MemoryFolder | null = null,
   lines: readonly LineMap[] = [],
-  release: Release | null = null,
   extensions: readonly string[] = [],
 ) =>
   ChatBriefing.brief({
@@ -86,8 +69,6 @@ const brief = (
     lines,
     memories,
     memoryFolder,
-    spotlightUrl: 'https://app.usespotlight.ai',
-    release,
     extensions,
   });
 
@@ -175,9 +156,13 @@ const IMPLEMENTATION = TargetStation.rehydrate({
 
 describe('ChatBriefing', () => {
   it('briefs a chat with what its offered tool extensions say', () => {
-    const briefed = brief(targetStationChat(), [], null, [DELIVERY], null, [
-      '## Improving a station\n\nRead its history first.',
-    ]);
+    const briefed = brief(
+      targetStationChat(),
+      [],
+      null,
+      [DELIVERY],
+      ['## Improving a station\n\nRead its history first.'],
+    );
 
     expect(briefed).toContain('## Improving a station');
     expect(briefed).toContain('Read its history first.');
@@ -363,281 +348,6 @@ describe('ChatBriefing', () => {
       expect(ChatBriefing.followUp(handed, event?.acknowledged ?? [])).toBe(
         "From the pull request's task:\n\nChecks failed on web.",
       );
-    });
-  });
-
-  describe('a setup chat', () => {
-    const setup = Chat.start({
-      lines: [],
-      workspaceId: WorkspaceId.of('ws_1'),
-      teamId: TeamId.of('team_1'),
-      startedBy: LEON,
-      harness: HarnessId.of('claude-code'),
-      body: ChatMessageBody.fromInput('Set up our configuration.'),
-      setup: ConfigFolder.of({ repository: 'acme/infra', folder: 'spotlight' }),
-      now: NOW,
-      newId: () => 'chat_1',
-    });
-
-    it('requests a pull request with the team’s Terraform, never an apply', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('Spotlight configuration as code');
-      expect(briefing).toContain('Never run `terraform apply`');
-      expect(briefing).not.toContain(
-        'You are not here to make the change yourself',
-      );
-    });
-
-    it('tells where Spotlight’s docs are', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('## Configuring Spotlight');
-      expect(briefing).toContain('https://docs.usespotlight.ai/llms.txt');
-    });
-
-    it('names where the configuration goes, as checked out', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('`acme/infra`, under `spotlight/`');
-      expect(briefing).toContain('`infra/spotlight/`');
-      expect(briefing).toContain('spotlight tools call setup-pull-request');
-      expect(briefing).toContain(
-        '"$SPOTLIGHT_URL/api/v1/resources/workspaces/ws_1/export"',
-      );
-      expect(briefing).toContain('terraform plan');
-    });
-
-    it('offers Spotlight’s state backend, and signs in to it with the run’s token', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('recommend that Spotlight keeps the state');
-      expect(briefing).toContain(
-        '"$SPOTLIGHT_URL/api/v1/resources/workspaces/ws_1"',
-      );
-      expect(briefing).toContain(
-        'address        = "https://app.usespotlight.ai/api/terraform/workspaces/<slug>/states/default"',
-      );
-      expect(briefing).toContain(
-        'lock_address   = "https://app.usespotlight.ai/api/terraform/workspaces/<slug>/states/default/lock"',
-      );
-      expect(briefing).toContain('username       = "spotlight"');
-      expect(briefing).toContain(
-        'keep the `provider "spotlight"` block in `terraform.tf` as the export wrote it',
-      );
-      expect(briefing).toContain('TF_HTTP_PASSWORD=$(spotlight token)');
-      expect(briefing).toContain(
-        'export TF_HTTP_PASSWORD=$SPOTLIGHT_API_TOKEN',
-      );
-    });
-
-    it('suggests Docker Compose as the setup command of a repository that has a Compose file', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('a Compose file (`compose.yaml`');
-      expect(briefing).toContain(
-        'suggest `docker compose up -d --wait` as its `setup` command',
-      );
-      expect(briefing).toContain('needs Docker where their runs run');
-    });
-
-    it('leads the team to own what it ships in production', () => {
-      const briefing = brief(setup);
-
-      expect(briefing).toContain('### 5. Connect operations');
-      expect(briefing).toContain('Always talk about operations.');
-      expect(briefing).toContain('`events[].raise.opens`');
-      expect(briefing).toContain(
-        'Do not connect a tool that the team does not use.',
-      );
-    });
-
-    it('warns when the configuration’s repository is all it can read', () => {
-      expect(brief(setup)).toContain(
-        'Only `acme/infra` is checked out. If the team’s code is in other repositories, you cannot read it in this chat.',
-      );
-    });
-
-    it('does not warn when the team’s repositories are checked out too', () => {
-      const reading = Chat.start({
-        lines: [],
-        workspaceId: WorkspaceId.of('ws_1'),
-        teamId: TeamId.of('team_1'),
-        startedBy: LEON,
-        harness: HarnessId.of('claude-code'),
-        body: ChatMessageBody.fromInput('Set up our configuration.'),
-        repositories: [Repository.of('acme/api')],
-        setup: ConfigFolder.of({
-          repository: 'acme/infra',
-          folder: 'spotlight',
-        }),
-        now: NOW,
-        newId: () => 'chat_1',
-      });
-
-      expect(brief(reading)).not.toContain(
-        'is checked out. If the team’s code',
-      );
-    });
-
-    const withCi = (ci: Partial<Parameters<typeof CiSetup.of>[0]> = {}) =>
-      Chat.start({
-        lines: [],
-        workspaceId: WorkspaceId.of('ws_1'),
-        teamId: TeamId.of('team_1'),
-        startedBy: LEON,
-        harness: HarnessId.of('claude-code'),
-        body: ChatMessageBody.fromInput('Set up our configuration.'),
-        setup: ConfigFolder.of({
-          repository: 'acme/infra',
-          folder: 'spotlight',
-        }).withCi(
-          CiSetup.of({
-            defaultBranch: 'main',
-            defaultBranchProtected: true,
-            pullRequestsTrustId: 'trust_plan',
-            defaultBranchTrustId: 'trust_apply',
-            variables: 'written',
-            workflows: 'permitted',
-            ...ci,
-          }),
-        ),
-        now: NOW,
-        newId: () => 'chat_1',
-      });
-
-    it('adds a workflow that plans pull requests and applies the default branch through the trusts', () => {
-      const briefing = brief(withCi());
-
-      expect(briefing).toContain('### 7. Run Terraform in GitHub Actions');
-      expect(briefing).toContain('`github-pull-requests` (`trust_plan`)');
-      expect(briefing).toContain(
-        '`github-apply` (`trust_apply`): a push to `main` may apply',
-      );
-      expect(briefing).toContain('.github/workflows/spotlight.yml');
-      expect(briefing).toContain(
-        // oxlint-disable-next-line no-template-curly-in-string -- GitHub Actions expression syntax
-        'SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_PLAN_TRUST }}',
-      );
-      expect(briefing).toContain(
-        // oxlint-disable-next-line no-template-curly-in-string -- GitHub Actions expression syntax
-        'SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_APPLY_TRUST }}',
-      );
-      expect(briefing).toContain('working-directory: spotlight');
-      expect(briefing).toContain('### 8. Open the pull request');
-      expect(briefing).toContain('Spotlight set the repository variables');
-    });
-
-    it('downloads the spotlight CLI of the control plane release', () => {
-      const briefing = brief(withCi(), [], null, [], Release.of('v0.1.0'));
-
-      expect(briefing).toContain(
-        'base=https://github.com/usespotlightai/spotlight/releases/download/v0.1.0',
-      );
-    });
-
-    it('downloads the canary spotlight CLI when the control plane has no published release', () => {
-      const briefing = brief(withCi());
-
-      expect(briefing).toContain(
-        'base=https://github.com/usespotlightai/spotlight/releases/download/canary',
-      );
-      expect(briefing).not.toContain('releases/latest');
-    });
-
-    it('signs both jobs in to the state, with a workflow GitHub can read', () => {
-      const briefing = brief(withCi());
-      const workflow = /```yaml\n([\s\S]*?)\n```/.exec(briefing)?.[1] ?? '';
-      const jobs = new Map(
-        Object.entries(WORKFLOW.parse(parse(workflow)).jobs),
-      );
-
-      for (const job of ['plan', 'apply']) {
-        const steps = jobs.get(job)?.steps ?? [];
-        const signIn = steps.findIndex(
-          (step) => step.name === 'Sign in to the state',
-        );
-        const init = steps.findIndex(
-          (step) => step.run?.startsWith('terraform init') === true,
-        );
-
-        expect(signIn).toBeGreaterThan(0);
-        expect(signIn).toBeLessThan(init);
-        expect(steps[signIn]?.run).toContain('spotlight" token)');
-        expect(steps[signIn]?.run).toContain('::add-mask::');
-      }
-      expect(briefing).toContain(
-        'If the team keeps the state elsewhere, replace those two steps',
-      );
-      expect(briefing).toContain(
-        'CI may not change trusts, so an admin changes them',
-      );
-      expect(briefing).toContain(
-        'a pull request from a fork gets no OIDC token from GitHub',
-      );
-    });
-
-    it('asks the person to add the variables when the GitHub App may not', () => {
-      expect(brief(withCi({ variables: 'not-permitted' }))).toContain(
-        '`SPOTLIGHT_PLAN_TRUST` = `trust_plan`, `SPOTLIGHT_APPLY_TRUST` = `trust_apply`',
-      );
-    });
-
-    it('tells the agent to add the workflow when the GitHub App may change workflows', () => {
-      const briefing = brief(withCi());
-
-      expect(briefing).toContain(
-        'Add `.github/workflows/spotlight.yml` at the repository root.',
-      );
-      expect(briefing).not.toContain('may not change workflows');
-    });
-
-    it('tells the agent not to push the workflow, but to put it in the pull request, when the GitHub App may not change workflows', () => {
-      const briefing = brief(withCi({ workflows: 'not-permitted' }));
-
-      expect(briefing).toContain(
-        'The GitHub App may not change workflows, so GitHub refuses a push that adds `.github/workflows/spotlight.yml`',
-      );
-      expect(briefing).toContain(
-        'Do not commit one unless the person tells you that the App may now change workflows.',
-      );
-      expect(briefing).toContain(
-        'Put the workflow in the pull request description instead',
-      );
-      expect(briefing).toContain('accepting its updated permissions on GitHub');
-      expect(briefing).not.toContain(
-        'Add `.github/workflows/spotlight.yml` at the repository root.',
-      );
-      expect(briefing).toContain(
-        // oxlint-disable-next-line no-template-curly-in-string -- GitHub Actions expression syntax
-        'SPOTLIGHT_OIDC_TRUST: ${{ vars.SPOTLIGHT_APPLY_TRUST }}',
-      );
-      expect(briefing).toContain(
-        'the person must add it as `.github/workflows/spotlight.yml` themselves, because the App may not. They can let the App change workflows by accepting its updated permissions on GitHub. Start from this, and add the `TF_VAR_` secrets that the variables need.',
-      );
-      expect(briefing).toContain(
-        'If the team keeps the state elsewhere, replace those two steps',
-      );
-    });
-
-    it('warns first when the default branch has no protection', () => {
-      expect(brief(withCi({ defaultBranchProtected: false }))).toContain(
-        'As far as Spotlight can see, `main` does not require an approving review. Anyone who can push to `main` can change',
-      );
-      expect(brief(withCi())).not.toContain(
-        'does not require an approving review',
-      );
-    });
-
-    it('leaves CI out of a setup that has none', () => {
-      expect(brief(setup)).not.toContain('Run Terraform in GitHub Actions');
-      expect(brief(setup)).toContain('### 7. Open the pull request');
-    });
-
-    it('checks out the configuration’s repository', () => {
-      expect(setup.repositories.map((each) => each.value)).toEqual([
-        'acme/infra',
-      ]);
     });
   });
 

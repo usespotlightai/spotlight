@@ -9,7 +9,4 @@ export interface RunnerReadinessPort {
 
   // The deployment gives the workspace its platform runners: it sets the platform provisioner, and the operator did not disable the workspace's platform pool. The pool can still be on its way, as for a workspace created a moment ago.
   hasPlatformRunners(workspaceId: WorkspaceId): Promise<boolean>;
-
-  // A runner can start work that needs egress.
-  hasEgressCapableRunner(workspaceId: WorkspaceId): Promise<boolean>;
 }

@@ -12,6 +12,8 @@
   "chat-started.integration-event.ts:ChatStartedIntegrationEvent": "export type ChatStartedIntegrationEvent = { readonly kind: typeof CHAT_STARTED; readonly chatId: string; readonly workspaceId: string; readonly teamId: string; readonly by: string; readonly at: string; };",
   "config-pull-request-settled.integration-event.ts:CONFIG_PULL_REQUEST_SETTLED": "export const CONFIG_PULL_REQUEST_SETTLED = 'replays.config-pull-request-settled.v1';",
   "config-pull-request-settled.integration-event.ts:ConfigPullRequestSettledIntegrationEvent": "export type ConfigPullRequestSettledIntegrationEvent = { readonly kind: typeof CONFIG_PULL_REQUEST_SETTLED; readonly pullRequestId: string; readonly workspaceId: string; };",
+  "configuration-changed-as-code.integration-event.ts:CONFIGURATION_CHANGED_AS_CODE": "export const CONFIGURATION_CHANGED_AS_CODE = 'identity.configuration-changed-as-code.v1';",
+  "configuration-changed-as-code.integration-event.ts:ConfigurationChangedAsCodeIntegrationEvent": "export type ConfigurationChangedAsCodeIntegrationEvent = { readonly kind: typeof CONFIGURATION_CHANGED_AS_CODE; readonly workspaceId: string; };",
   "dispatch-briefed.integration-event.ts:DISPATCH_BRIEFED": "export const DISPATCH_BRIEFED = 'work.dispatch-briefed.v1';",
   "dispatch-briefed.integration-event.ts:DispatchBriefedIntegrationEvent": "export type DispatchBriefedIntegrationEvent = { readonly kind: typeof DISPATCH_BRIEFED; readonly runId: string; readonly workspaceId: string; readonly taskId: string | null; readonly memories: readonly string[]; readonly omitted: readonly string[]; readonly driver: 'line' | 'person'; };",
   "dispatch-ended.integration-event.ts:DISPATCH_ENDED": "export const DISPATCH_ENDED = 'work.dispatch-ended.v1';",

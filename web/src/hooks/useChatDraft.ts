@@ -26,7 +26,6 @@ type DraftPatch = Partial<DraftContent> & DraftSettings;
 
 export type DraftHandle = {
   readonly content: DraftContent | null;
-  readonly fresh: boolean;
   readonly settings: DraftSettings;
   readonly save: (patch: DraftPatch) => void;
   readonly discard: () => void;
@@ -155,7 +154,6 @@ export function useChatDraft(
   return useMemo(
     () => ({
       content: start.content,
-      fresh: start.content === null,
       settings: start.draft,
       save,
       discard,

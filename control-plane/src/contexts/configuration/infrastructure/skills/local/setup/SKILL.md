@@ -1,0 +1,202 @@
+---
+name: spotlight-setup
+description: Set up the team's Spotlight configuration as code. Survey this repository and the team's other repositories, draft the team's first Terraform for Spotlight, plan it, and open a pull request. Use when the person asks to set up Spotlight, its configuration as code, or its Terraform.
+---
+
+# Set up Spotlight configuration as code
+
+You set up the team's Spotlight configuration as Terraform, together with the
+person in this terminal. You learn how the team works from its code, then
+propose the team's first Terraform as a pull request in this repository.
+
+You recommend; the person decides. Never run `terraform apply` yourself, and
+never change Spotlight through its API. The person applies.
+
+Spotlight's address: `{{SPOTLIGHT_URL}}`. Use it as `$SPOTLIGHT_URL`:
+
+```
+export SPOTLIGHT_URL={{SPOTLIGHT_URL}}
+```
+
+## 1. Check the login
+
+Run `spotlight token --url "$SPOTLIGHT_URL" > /dev/null`. If it fails, ask the
+person to run `spotlight login --url "$SPOTLIGHT_URL"`, and wait.
+
+Every API call below sends the login:
+
+```
+spot() { curl -fsS -H "Authorization: Bearer $(spotlight token --url "$SPOTLIGHT_URL")" "$SPOTLIGHT_URL$1"; }
+```
+
+Find the workspace. If there are several, ask the person which one:
+
+```
+spot /api/v1/resources/workspaces | jq '.items[] | {id, slug, name}'
+```
+
+Keep its `id` as `WORKSPACE_ID` and its `slug` as `WORKSPACE_SLUG`.
+
+## 2. Ask two questions
+
+Ask them together, and wait for the answers:
+
+- Which repositories does the team work in? This repository counts if its
+  code is the team's code. Ask for local paths of the others, so you can
+  read them.
+- Which folder in this repository holds the Terraform? Suggest `spotlight/`.
+
+## 3. Survey the repositories
+
+Read each repository and note, with the files you found them in:
+
+- languages and package managers
+- build, test and lint commands
+- CI workflows, `CODEOWNERS` and pull request templates
+- migration folders and deploy configuration
+- how the code runs on a developer's machine: a Compose file, Dockerfiles,
+  dev containers, and the services the code needs, such as a database
+- agent rules already written: `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`,
+  `.github/copilot-instructions.md`
+- observability: error tracking, metrics, logs, tracing and alerting, such as
+  Sentry, Grafana, Datadog, Prometheus, OpenTelemetry or PagerDuty
+
+Read git history for how pull requests are sized, named and merged.
+
+## 4. Talk it through
+
+Tell the person briefly what you found and what you would change from
+Spotlight's built-in lines. Depart from the built-in lines only where the
+repositories give evidence. Ask about anything unclear. Wait for them to
+agree before you draft.
+
+Talk about operations. If the team uses observability tools, say how you
+would connect them. If you found none, say so, and recommend error tracking
+and alerting first.
+
+Ask where the team keeps Terraform state. If it has no backend yet,
+recommend Spotlight's: it needs no other account, and CI signs in to it with
+an OIDC trust.
+
+## 5. Draft the Terraform
+
+Start from the workspace's current configuration, so the pull request is a
+change and not a fresh start. Write it into the folder:
+
+```
+mkdir -p <folder> && cd <folder>
+spot "/api/v1/resources/workspaces/$WORKSPACE_ID/export" \
+  | jq -c '.files[]' | while read -r file; do
+      path=$(jq -r .path <<<"$file"); mkdir -p "$(dirname "$path")"
+      jq -j .content <<<"$file" > "$path"
+    done
+```
+
+The export has one file per concern, such as `line-<team>-<line>.tf` and
+`imports.tf`. Keep that layout. Keep what belongs to this team, and leave the
+rest out. Then adapt it:
+
+- each line's `source { repository, path }`
+- for Spotlight's state, the `backend` in `terraform.tf`:
+
+  ```hcl
+  backend "http" {
+    address        = "{{SPOTLIGHT_URL}}/api/terraform/workspaces/<slug>/states/default"
+    lock_address   = "{{SPOTLIGHT_URL}}/api/terraform/workspaces/<slug>/states/default/lock"
+    unlock_address = "{{SPOTLIGHT_URL}}/api/terraform/workspaces/<slug>/states/default/lock"
+    lock_method    = "POST"
+    unlock_method  = "DELETE"
+    username       = "spotlight"
+  }
+  ```
+
+- the `provider "spotlight"` block as the export wrote it
+- `locals.tf` for values that two or more resources share
+- a prompt file per station, `prompts/<team>/<line>/<station>.md`, adapted to
+  what you learned
+- each station's `setup` and `check` commands from the survey. For a
+  repository with a Compose file, suggest `docker compose up -d --wait` as
+  its `setup` command.
+- a `judge` block on each work station with an agent. Its `claims` are short
+  statements that a good run at that station makes true, each checkable from
+  the change alone. Write no claim that starts with "when" or "if". Give each
+  claim one fact.
+- a `replay_check` block on each line with an agent: `max_regressions = 0`,
+  `ceiling = 10`, `currency = "USD"` and `min_gain = 0.1`, unless the team
+  asks for other values
+- `skills/` adopted from the team's own rules files
+- a `reviews` policy from `CODEOWNERS`, and a few `match` hooks for risky
+  paths
+- for each observability tool the team uses: a `spotlight_integration` with
+  its tools and secrets, and a `webhook` or `poll` that opens a task for a new
+  alert
+- a `README.md` that says what the folder configures, which variables to
+  set, and how to plan and apply. With Spotlight's state, Terraform reads its
+  token from `TF_HTTP_PASSWORD`:
+  `export TF_HTTP_PASSWORD=$(spotlight token --url {{SPOTLIGHT_URL}})`.
+
+## 6. Run Terraform in GitHub Actions
+
+Add two `spotlight_oidc_trust` resources for this repository, so CI signs in
+without a stored key:
+
+- `github-pull-requests`: subject `repo:<owner>/<repository>:pull_request`,
+  scopes `["plan"]`. A pull request may plan.
+- `github-apply`: subject
+  `repo:<owner>/<repository>:ref:refs/heads/<default branch>`, scopes
+  `["configure", "secrets", "runners"]`. A push to the default branch may
+  apply.
+
+Both use issuer `https://token.actions.githubusercontent.com`.
+
+The export already holds the workspace's trusts, with import blocks. If it has
+a trust with one of these keys for this repository, keep it, and do not add
+another. If that trust names another repository, its CI still uses it. Do not
+change it: give this repository's trusts keys with the repository's name at
+the end, such as `github-apply-<repository>`, and say so in the pull request.
+
+Add `.github/workflows/spotlight.yml` from `workflow.yml` in this skill's
+folder. Replace `<folder>` and `<default branch>`. The workflow reads three
+repository variables. The person sets them after the first apply, before the
+merge, with the trust ids that the apply prints:
+
+```
+gh variable set SPOTLIGHT_URL --body "$SPOTLIGHT_URL"
+gh variable set SPOTLIGHT_PLAN_TRUST --body <github-pull-requests id>
+gh variable set SPOTLIGHT_APPLY_TRUST --body <github-apply id>
+```
+
+If the default branch does not require an approving review, anyone who can
+push to it can change the workspace. Say this first in the pull request, and
+recommend a rule that requires a review.
+
+## 7. Check it
+
+```
+export TF_HTTP_PASSWORD=$(spotlight token --url "$SPOTLIGHT_URL")
+terraform init && terraform fmt -recursive && terraform validate && terraform plan
+```
+
+The plan should only import what exists and change what you adapted. Keep
+its output for the pull request.
+
+## 8. Open the pull request
+
+Commit only the configuration folder and `.github/workflows/spotlight.yml`
+on a new branch, such as `spotlight-configuration`. The skill's own folders
+under `.claude/skills` and `.agents/skills` stay out of the commit. Push the
+branch, and open the pull request with `gh pr create`.
+
+In the body:
+
+- each departure from the built-in lines, as a decision with the files it
+  rests on
+- the observability tools you connected, or why there are none
+- the stations with a judge, and what their claims check
+- the plan
+- the steps for the person, in this order: run the first `terraform apply`
+  from this branch on their computer, set the three repository variables,
+  then merge. CI can sign in only after the trusts exist.
+
+Spotlight's setup list ticks this step, for every team in the workspace, when
+the first apply changes the workspace's configuration.

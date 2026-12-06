@@ -394,7 +394,7 @@ describe('whether a workspace is ready to run', () => {
     await expect(runners().readyToRun(workspace)).resolves.toBe(false);
   });
 
-  it('is ready with the platform pool while the deployment sets its provisioner, and goes out through its egress', async () => {
+  it('is ready with the platform pool while the deployment sets its provisioner', async () => {
     const workspace = WorkspaceId.of(randomUUID());
 
     await platformPooled(workspace, {
@@ -403,9 +403,6 @@ describe('whether a workspace is ready to run', () => {
     });
 
     await expect(runners(true).readyToRun(workspace)).resolves.toBe(true);
-    await expect(runners(true).hasEgressCapableRunner(workspace)).resolves.toBe(
-      true,
-    );
   });
 
   it('gives a workspace platform runners while the deployment sets the provisioner and the operator did not disable its pool, also before the pool is there', async () => {
@@ -421,17 +418,6 @@ describe('whether a workspace is ready to run', () => {
     await expect(runners(false).hasPlatformRunners(fresh)).resolves.toBe(false);
   });
 
-  it('is ready with the platform pool, yet has no runner for work that needs egress until the operator allows it secrets', async () => {
-    const workspace = WorkspaceId.of(randomUUID());
-
-    await platformPooled(workspace, { egress: 'spotlight' });
-
-    await expect(runners(true).readyToRun(workspace)).resolves.toBe(true);
-    await expect(runners(true).hasEgressCapableRunner(workspace)).resolves.toBe(
-      false,
-    );
-  });
-
   it('is not ready with only the platform pool while the deployment sets no provisioner for it, or once it is disabled', async () => {
     const unset = WorkspaceId.of(randomUUID());
     const disabled = WorkspaceId.of(randomUUID());
@@ -440,9 +426,6 @@ describe('whether a workspace is ready to run', () => {
     await platformPooled(disabled, { disabled: true, egress: 'spotlight' });
 
     await expect(runners(false).readyToRun(unset)).resolves.toBe(false);
-    await expect(runners(false).hasEgressCapableRunner(unset)).resolves.toBe(
-      false,
-    );
     await expect(runners(true).readyToRun(disabled)).resolves.toBe(false);
   });
 

@@ -10000,7 +10000,7 @@
                         "type": "string",
                         "nullable": true,
                         "example": "spotlight",
-                        "description": "The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects, or that use the Spotlight API, do not go to the pool"
+                        "description": "The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects do not go to the pool"
                       },
                       "egressTraffic": {
                         "type": "string",
@@ -10460,7 +10460,7 @@
                         "type": "string",
                         "nullable": true,
                         "example": "spotlight",
-                        "description": "The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects, or that use the Spotlight API, do not go to the pool"
+                        "description": "The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects do not go to the pool"
                       },
                       "egressTraffic": {
                         "type": "string",
@@ -11743,7 +11743,7 @@
                   "workingCopies": {
                     "type": "object",
                     "nullable": true,
-                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -12141,7 +12141,7 @@
                   "workingCopies": {
                     "type": "object",
                     "nullable": true,
-                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
+                    "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage",
                     "properties": {
                       "store": {
                         "type": "string",
@@ -15720,7 +15720,7 @@
             }
           },
           "400": {
-            "description": "A model or effort that is not text, or a setup without a repository and a folder"
+            "description": "A model or effort that is not text"
           },
           "401": {
             "description": "No valid session"
@@ -15729,7 +15729,7 @@
             "description": "No such team for this caller"
           },
           "422": {
-            "description": "An unknown harness, model, effort or repository, or a setup the GitHub App cannot access or no host can run"
+            "description": "An unknown harness, model, effort or repository"
           }
         },
         "summary": "Start planning with the team’s agent",
@@ -30888,18 +30888,6 @@
           "recipient"
         ]
       },
-      "SpotlightApiResponseDto": {
-        "type": "object",
-        "properties": {
-          "sealed": {
-            "type": "string",
-            "description": "A read and plan token for this run alone, sealed to the recipient; egress injects it for the control plane as a bearer token"
-          }
-        },
-        "required": [
-          "sealed"
-        ]
-      },
       "EgressSecretsResponseDto": {
         "type": "object",
         "properties": {
@@ -30923,7 +30911,7 @@
             "example": [
               "mcp.linear.app"
             ],
-            "description": "The hosts the secrets are bound to. Egress decrypts only these hosts, and also the control plane host when spotlightApi is set",
+            "description": "The hosts the secrets are bound to. Egress decrypts only these hosts",
             "type": "array",
             "items": {
               "type": "string"
@@ -30941,16 +30929,6 @@
             "items": {
               "$ref": "#/components/schemas/DeniedSecretResponseDto"
             }
-          },
-          "spotlightApi": {
-            "nullable": true,
-            "description": "Where the run uses Spotlight’s own API, the token that it uses",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpotlightApiResponseDto"
-              }
-            ]
           }
         },
         "required": [
@@ -30958,8 +30936,7 @@
           "extraAllowedHosts",
           "bound",
           "secrets",
-          "denied",
-          "spotlightApi"
+          "denied"
         ]
       },
       "FetchRunSecretsRequestDto": {
@@ -32583,7 +32560,7 @@
           },
           "workingCopies": {
             "nullable": true,
-            "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store",
+            "description": "Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store",
             "type": "object",
             "allOf": [
               {
@@ -37969,30 +37946,6 @@
           "stationName"
         ]
       },
-      "ChatSetupResponseDto": {
-        "type": "object",
-        "properties": {
-          "repository": {
-            "type": "string",
-            "example": "acme/infra"
-          },
-          "folder": {
-            "type": "string",
-            "example": "spotlight"
-          },
-          "pullRequest": {
-            "type": "string",
-            "nullable": true,
-            "example": "https://github.com/acme/infra/pull/12",
-            "description": "The pull request the chat opened with the configuration"
-          }
-        },
-        "required": [
-          "repository",
-          "folder",
-          "pullRequest"
-        ]
-      },
       "ChatSummaryResponseDto": {
         "type": "object",
         "properties": {
@@ -38034,16 +37987,6 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/ChatTargetStationResponseDto"
-              }
-            ]
-          },
-          "setup": {
-            "nullable": true,
-            "description": "Where the chat sets up the team’s configuration as code, for a setup chat",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ChatSetupResponseDto"
               }
             ]
           },
@@ -38091,7 +38034,6 @@
           "effort",
           "repositories",
           "targetStation",
-          "setup",
           "createdAt",
           "updatedAt",
           "progress",
@@ -38117,25 +38059,6 @@
         "required": [
           "items",
           "next"
-        ]
-      },
-      "ChatSetupRequestDto": {
-        "type": "object",
-        "properties": {
-          "repository": {
-            "type": "string",
-            "example": "acme/infra",
-            "description": "The repository the team’s configuration lives in"
-          },
-          "folder": {
-            "type": "string",
-            "example": "spotlight",
-            "description": "The folder in it, from the repository root"
-          }
-        },
-        "required": [
-          "repository",
-          "folder"
         ]
       },
       "StartChatRequestDto": {
@@ -38190,14 +38113,6 @@
           "targetStation": {
             "type": "string",
             "description": "The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station"
-          },
-          "setup": {
-            "description": "Makes this the team’s setup chat: the agent surveys the team’s tools and opens a pull request with its configuration as code there",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ChatSetupRequestDto"
-              }
-            ]
           }
         },
         "required": [
@@ -38419,16 +38334,6 @@
               }
             ]
           },
-          "setup": {
-            "nullable": true,
-            "description": "Where the chat sets up the team’s configuration as code, for a setup chat",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ChatSetupResponseDto"
-              }
-            ]
-          },
           "createdAt": {
             "type": "string",
             "example": "2026-09-14T09:00:00.000Z"
@@ -38484,7 +38389,6 @@
           "effort",
           "repositories",
           "targetStation",
-          "setup",
           "createdAt",
           "updatedAt",
           "progress",
@@ -38696,76 +38600,6 @@
           "done"
         ]
       },
-      "SetupCiResponseDto": {
-        "type": "object",
-        "properties": {
-          "defaultBranch": {
-            "type": "string",
-            "example": "main",
-            "description": "The default branch, whose pushes may apply"
-          },
-          "defaultBranchProtected": {
-            "type": "boolean",
-            "description": "Whether the default branch has branch protection or a ruleset that requires a pull request review"
-          },
-          "variables": {
-            "type": "string",
-            "enum": [
-              "written",
-              "not-permitted"
-            ],
-            "description": "Whether Spotlight wrote the GitHub Actions variables, or the GitHub App may not write variables"
-          }
-        },
-        "required": [
-          "defaultBranch",
-          "defaultBranchProtected",
-          "variables"
-        ]
-      },
-      "SetupChatResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "nullable": true,
-            "description": "The team’s setup chat, when the caller started it. Chats are seen only by whoever started them"
-          },
-          "repository": {
-            "type": "string",
-            "example": "acme/infra",
-            "description": "The repository that holds the configuration"
-          },
-          "pullRequest": {
-            "type": "string",
-            "nullable": true,
-            "example": "https://github.com/acme/infra/pull/12",
-            "description": "The pull request it opened with the configuration"
-          },
-          "ci": {
-            "nullable": true,
-            "description": "The GitHub Actions trusts that the setup created for the repository. Pull requests plan, and pushes to the default branch apply",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SetupCiResponseDto"
-              }
-            ]
-          },
-          "startedBy": {
-            "type": "string",
-            "example": "Ada Lovelace",
-            "description": "Who started it, empty when they have left the workspace"
-          }
-        },
-        "required": [
-          "id",
-          "repository",
-          "pullRequest",
-          "ci",
-          "startedBy"
-        ]
-      },
       "OnboardingResponseDto": {
         "type": "object",
         "properties": {
@@ -38784,60 +38618,11 @@
             "items": {
               "$ref": "#/components/schemas/SetupStepResponseDto"
             }
-          },
-          "canSetUp": {
-            "type": "boolean",
-            "description": "Whether a setup chat can start: the GitHub App is installed and a host runs sandboxes"
-          },
-          "setupRefusal": {
-            "type": "string",
-            "enum": [
-              "needs-an-admin",
-              "code-unreachable",
-              "needs-egress",
-              null
-            ],
-            "nullable": true,
-            "example": "code-unreachable",
-            "description": "What keeps the viewer from starting a setup chat, the first that applies, as the start of one refuses it: needs-an-admin (the viewer is not a workspace owner or admin), code-unreachable (the GitHub App is not installed) or needs-egress (no host serves the workspace, and no push pool names an egress). Null when the viewer can start one"
-          },
-          "missingPermissions": {
-            "type": "array",
-            "example": [
-              "workflows"
-            ],
-            "description": "The GitHub App permissions that the setup uses and the installation has not granted: workflows (to add the GitHub Actions workflow) and variables (to set the repository variables). The setup chat can still start, and its pull request leaves these for a person to add. Empty when the installation has them, or when Spotlight cannot tell",
-            "items": {
-              "type": "string",
-              "enum": [
-                "workflows",
-                "variables"
-              ]
-            }
-          },
-          "viewerIsAdmin": {
-            "type": "boolean",
-            "description": "Whether the viewer is a workspace owner or admin. Only they may set up configuration as code, because the setup creates OIDC trusts"
-          },
-          "setupChat": {
-            "nullable": true,
-            "description": "The chat setting up the team’s configuration as code, the one with a pull request first",
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SetupChatResponseDto"
-              }
-            ]
           }
         },
         "required": [
           "provisioning",
-          "steps",
-          "canSetUp",
-          "setupRefusal",
-          "missingPermissions",
-          "viewerIsAdmin",
-          "setupChat"
+          "steps"
         ]
       },
       "RepositoryResponseDto": {

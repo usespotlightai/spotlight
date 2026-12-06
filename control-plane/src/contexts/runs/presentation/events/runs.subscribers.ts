@@ -51,20 +51,8 @@ export const runsSubscribers = (reactions: {
   subscribing<Ended>('runs.end-secret-grants-of-ended-run', ENDED, (event) =>
     reactions.credentials.endGrantsOf(event),
   ),
-  subscribing<Ended>(
-    'runs.revoke-tokens-of-ended-run',
-    ENDED,
-    (event) => reactions.credentials.revokeTokensOf(event),
-    { callsOut: true },
-  ),
   subscribing<Left>('runs.lose-secret-lease-of-ended-attempt', LEFT, (event) =>
     reactions.credentials.loseGrantLeaseOf(event),
-  ),
-  subscribing<Left>(
-    'runs.revoke-tokens-of-ended-attempt',
-    LEFT,
-    (event) => reactions.credentials.revokeAttemptTokensOf(event),
-    { callsOut: true },
   ),
   subscribing<Ended>('runs.end-runner-of-ended-run', ENDED, (event) =>
     reactions.runners.runEnded(event.runId, event.endedAt),

@@ -53,10 +53,6 @@ vi.mock('@/hooks/api/useConnectGitHubInstallation', () => ({
   }),
 }));
 
-vi.mock('@/components/features/onboarding/ConfigFolderForm', () => ({
-  ConfigFolderForm: () => <p>Choose the config folder</p>,
-}));
-
 const STEPS = [
   {
     key: 'github',
@@ -71,34 +67,13 @@ const STEPS = [
   {
     key: 'configuration',
     title: 'Set up configuration as code',
-    description: 'A repository and folder for the team’s Terraform.',
+    description:
+      'Your own agent drafts the Terraform from your team’s code and opens a pull request. The first terraform apply completes this step for every team.',
   },
 ];
 
-const onboarding = (
-  over: Record<string, unknown> = {},
-  done: string[] = [],
-) => ({
+const onboarding = (done: string[] = []) => ({
   steps: STEPS.map((step) => ({ ...step, done: done.includes(step.key) })),
-  canSetUp: done.includes('github') && done.includes('harness'),
-  setupRefusal: !done.includes('github')
-    ? 'code-unreachable'
-    : done.includes('harness')
-      ? null
-      : 'needs-egress',
-  missingPermissions: [],
-  viewerIsAdmin: true,
-  setupChat: null,
-  ...over,
-});
-
-const chat = (over: Record<string, unknown> = {}) => ({
-  id: 'chat_setup',
-  repository: 'acme/infra',
-  pullRequest: null,
-  ci: null,
-  startedBy: 'Sam',
-  ...over,
 });
 
 const BODY = '1. Install the GitHub App. So Spotlight can read and write.';
@@ -204,7 +179,7 @@ describe('SetupSteps', () => {
       { id: '42', account: 'acme', usedElsewhere: false, usedBy: null },
     ];
     githubState.data = { connected: true, installUrl: INSTALL };
-    onboardingState.data = onboarding({}, ['github']);
+    onboardingState.data = onboarding(['github']);
     showing();
 
     await userEvent.click(
@@ -227,7 +202,7 @@ describe('SetupSteps', () => {
       { id: '42', account: 'acme', usedElsewhere: false, usedBy: null },
     ];
     githubState.data = { connected: true, installUrl: INSTALL };
-    onboardingState.data = onboarding({}, ['github']);
+    onboardingState.data = onboarding(['github']);
     showing();
 
     expect(
@@ -264,7 +239,7 @@ describe('SetupSteps', () => {
   });
 
   it('collapses the harness step once a runner reports one', () => {
-    onboardingState.data = onboarding({}, ['harness']);
+    onboardingState.data = onboarding(['harness']);
     showing();
 
     expect(
@@ -300,7 +275,7 @@ describe('SetupSteps', () => {
 
   it('locks every control once the item is resolved', () => {
     githubState.data = { connected: true, installUrl: INSTALL };
-    onboardingState.data = onboarding({}, ['github', 'harness']);
+    onboardingState.data = onboarding(['github', 'harness']);
     showing(true);
 
     const install = screen.getByRole('link', { name: 'Configure on GitHub' });
@@ -315,171 +290,38 @@ describe('SetupSteps', () => {
     expect(install.closest('[inert]')).toBeNull();
   });
 
-  it('offers the config folder once GitHub and a host are ready', () => {
-    onboardingState.data = onboarding({}, ['github', 'harness']);
-    showing();
-
-    expect(screen.getByText('Choose the config folder')).toBeInTheDocument();
-  });
-
-  it('warns before the chat starts when the GitHub App can’t add the workflow or set the variables, and says how to let it', () => {
-    githubState.data = { connected: true, installUrl: INSTALL };
-    onboardingState.data = onboarding(
-      { missingPermissions: ['workflows', 'variables'] },
-      ['github', 'harness'],
-    );
+  it('gives the command that adds the setup skill', () => {
+    onboardingState.data = onboarding(['github', 'harness']);
     showing();
 
     expect(
       screen.getByText(
-        /The GitHub App can’t add workflows or set repository variables, so the pull request will leave its workflow and variables for you to add\. To allow this, accept the App’s updated permissions on GitHub\./,
+        `spotlight skills add setup --url ${window.location.origin}`,
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: 'Review permissions on GitHub' }),
-    ).toHaveAttribute(
-      'href',
-      installUrlFor(INSTALL, {
-        slug: 'acme',
-        teamId: 'team_1',
-        from: '/w/acme/inbox/item_1',
-      }),
-    );
-    expect(screen.getByText('Choose the config folder')).toBeInTheDocument();
-  });
-
-  it('names only what the App lacks', () => {
-    onboardingState.data = onboarding({ missingPermissions: ['workflows'] }, [
-      'github',
-      'harness',
-    ]);
-    showing();
-
-    expect(
-      screen.getByText(
-        /The GitHub App can’t add workflows, so the pull request will leave its workflow for you to add\./,
-      ),
+      screen.getByRole('button', { name: 'Copy command' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/repository variables/)).toBeNull();
+    expect(screen.getByText(/\/spotlight-setup/)).toBeInTheDocument();
   });
 
-  it('warns about nothing when the App may do what the setup needs', () => {
-    onboardingState.data = onboarding({}, ['github', 'harness']);
-    showing();
-
-    expect(screen.queryByText(/The GitHub App can’t/)).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: 'Review permissions on GitHub' }),
-    ).toBeNull();
-  });
-
-  it('shows the setup disabled, with what to do first, until GitHub and a host are ready', () => {
+  it('gives the command before GitHub and a host are ready', () => {
     onboardingState.data = onboarding();
     showing();
 
     expect(
-      screen.getByRole('button', { name: 'Continue in chat' }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole('button', { name: 'Continue in chat' }),
-    ).toHaveAccessibleDescription('Install the GitHub App first.');
-    expect(screen.queryByText('Choose the config folder')).toBeNull();
-  });
-
-  it('asks for a host first once GitHub is ready', () => {
-    onboardingState.data = onboarding(
-      { canSetUp: false, setupRefusal: 'needs-egress' },
-      ['github', 'harness'],
-    );
-    showing();
-
-    expect(
-      screen.getByRole('button', { name: 'Continue in chat' }),
-    ).toHaveAccessibleDescription('Connect a host first.');
-    expect(screen.queryByText('Choose the config folder')).toBeNull();
-    expect(screen.queryByText(/egress/)).toBeNull();
-  });
-
-  it('names who is setting the team up in a chat only they can open', () => {
-    onboardingState.data = onboarding(
-      { setupChat: chat({ id: null, startedBy: 'Grace' }) },
-      ['github', 'harness'],
-    );
-    showing();
-
-    expect(screen.getByText('Grace is setting this up.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Open setup chat' })).toBeNull();
-    expect(screen.queryByText('Choose the config folder')).toBeNull();
-  });
-
-  it('leads back to the setup chat while it works', () => {
-    onboardingState.data = onboarding(
-      {
-        setupChat: chat(),
-      },
-      ['github', 'harness'],
-    );
-    showing();
-
-    expect(
-      screen.getByRole('link', { name: 'Open setup chat' }),
-    ).toHaveAttribute('href', '/w/acme/team/team_1/agent/chat_setup');
-  });
-
-  it('leads to the pull request once the setup chat opened it', async () => {
-    onboardingState.data = onboarding(
-      {
-        setupChat: chat({
-          pullRequest: 'https://github.com/acme/infra/pull/12',
-        }),
-      },
-      ['github', 'harness', 'configuration'],
-    );
-    showing(true);
-
-    await userEvent.click(
-      screen.getByRole('button', { name: /Set up configuration as code/ }),
-    );
-
-    expect(
-      screen.getByRole('link', { name: 'Open pull request' }),
-    ).toHaveAttribute('href', 'https://github.com/acme/infra/pull/12');
-    expect(
-      screen
-        .getByRole('link', { name: 'Open pull request' })
-        .closest('[inert]'),
-    ).toBeNull();
-  });
-
-  it('keeps the setup to workspace owners and admins', () => {
-    onboardingState.data = onboarding(
-      { viewerIsAdmin: false, setupRefusal: 'needs-an-admin' },
-      ['github', 'harness'],
-    );
-    showing();
-
-    expect(screen.queryByText('Choose the config folder')).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Continue in chat' }),
-    ).toBeNull();
-    expect(
       screen.getByText(
-        'Only a workspace owner or admin can set up configuration as code.',
+        `spotlight skills add setup --url ${window.location.origin}`,
       ),
     ).toBeInTheDocument();
   });
 
-  it('shows a member who is setting the team up', () => {
-    onboardingState.data = onboarding(
-      {
-        viewerIsAdmin: false,
-        setupRefusal: 'needs-an-admin',
-        setupChat: chat({ id: null }),
-      },
-      ['github', 'harness'],
-    );
+  it('collapses the configuration step once Terraform writes the state', () => {
+    onboardingState.data = onboarding(['github', 'harness', 'configuration']);
     showing();
 
-    expect(screen.getByText('Sam is setting this up.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Set up configuration as code/ }),
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 });

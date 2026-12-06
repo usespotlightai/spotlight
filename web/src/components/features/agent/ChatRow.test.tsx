@@ -18,7 +18,6 @@ const chat: ChatSummary = {
   waiting: null,
   waitingForYou: false,
   targetStation: null,
-  setup: null,
 };
 
 const showing = (over: Partial<ChatSummary>) =>

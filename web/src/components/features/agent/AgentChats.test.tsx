@@ -27,19 +27,10 @@ vi.mock('@/hooks/api/useChats', () => ({
 }));
 
 vi.mock('@/components/features/agent/NewChatComposer', () => ({
-  NewChatComposer: ({
-    defaultPrompt,
-    defaultRepositories,
-  }: {
-    defaultPrompt: string | null;
-    defaultRepositories: string[];
-  }) => (
+  NewChatComposer: ({ defaultPrompt }: { defaultPrompt: string | null }) => (
     <>
       <p>Plan with the agent</p>
       {nonEmpty(defaultPrompt) && <p>{defaultPrompt}</p>}
-      {defaultRepositories.length > 0 && (
-        <p>{defaultRepositories.join(', ')}</p>
-      )}
     </>
   ),
 }));
@@ -57,7 +48,6 @@ const chat: ChatSummary = {
   waiting: null,
   waitingForYou: false,
   targetStation: null,
-  setup: null,
 };
 
 const showing = () =>
@@ -181,10 +171,7 @@ describe('AgentChats', () => {
         initialEntries={[
           {
             pathname: '/w/acme/team/team_1/agent',
-            state: {
-              prompt: 'Set up our configuration as code.',
-              repositories: ['acme/api', 'acme/web'],
-            },
+            state: { prompt: 'Make Triage ask fewer questions.' },
           },
         ]}
       >
@@ -193,8 +180,7 @@ describe('AgentChats', () => {
     );
 
     expect(
-      screen.getByText('Set up our configuration as code.'),
+      screen.getByText('Make Triage ask fewer questions.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('acme/api, acme/web')).toBeInTheDocument();
   });
 });

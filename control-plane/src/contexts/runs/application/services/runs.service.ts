@@ -22,7 +22,6 @@ import { RunAlreadyExistsError } from '@runs/domain/exceptions/run-already-exist
 import { RunVersionConflictError } from '@runs/domain/exceptions/run-version-conflict.error';
 import { UnknownRunError } from '@runs/domain/exceptions/unknown-run.error';
 import type { RunRepository } from '@runs/domain/repositories/run.repository';
-import { RunApiGrant } from '@runs/domain/value-objects/run-api-grant.vo';
 import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
 import { RunExtensions } from '@runs/domain/value-objects/run-extensions.vo';
 import { RunPolicy } from '@runs/domain/value-objects/run-policy.vo';
@@ -137,7 +136,6 @@ export class Runs implements RunsPort {
         extensions: RunExtensions.of(order.extensions),
         tags: RunTags.of(order.tags),
         line: order.line === null ? null : LineId.of(order.line),
-        apiGrant: order.apiGrant ? RunApiGrant.of(order.apiGrant) : null,
         storeFollows: order.placement.storeFollows,
         placement: RunnerPlacement.ofLabelGroups(
           order.placement.labelGroups,

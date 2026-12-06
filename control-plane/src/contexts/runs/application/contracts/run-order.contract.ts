@@ -29,12 +29,6 @@ export interface RunRestoreContract {
   readonly archive: string;
 }
 
-export interface RunApiGrantContract {
-  readonly actingFor: string;
-  readonly scopes: readonly string[];
-  readonly lifetimeMs: number;
-}
-
 export interface RunOrderContract {
   readonly runId: string;
   readonly workspaceId: string;
@@ -47,7 +41,6 @@ export interface RunOrderContract {
   readonly workingCopy: RunWorkingCopyContract | null;
   readonly restore: RunRestoreContract | null;
   readonly extensions: Readonly<Record<string, JsonValue>>;
-  readonly apiGrant: RunApiGrantContract | null;
   readonly tags: Readonly<Record<string, string>>;
   readonly line: string | null;
   readonly refusal: readonly RunRefusalContract[] | null;

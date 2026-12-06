@@ -31,12 +31,8 @@ func (w fakeInjector) InjectsFor(host string) bool { return w[host] != nil }
 
 func (w fakeInjector) Redact(string, *http.Response) {}
 
-func (w fakeInjector) InjectPlain(host, port string, r *http.Request) {
-	if values := w["plain:"+host+":"+port]; values != nil {
-		for name, each := range values {
-			r.Header[name] = each
-		}
-	}
+func (w fakeInjector) Strip(_ string, r *http.Request) {
+	r.Header.Del("X-Stand-In")
 }
 
 func (w fakeInjector) Inject(host string, r *http.Request) {
@@ -269,16 +265,20 @@ func TestForwardsPlainHTTPToAnAllowedHostAsItWas(t *testing.T) {
 	}
 }
 
-func TestInjectsWhatMayTravelPlainOverPlainHTTP(t *testing.T) {
-	r := rigged(t, []string{"control-plane"}, fakeInjector{"plain:control-plane:80": {"Authorization": {"Bearer run-token"}}})
+func TestStripsStandInsFromPlainHTTP(t *testing.T) {
+	r := rigged(t, []string{"plain.example.com"}, fakeInjector{})
 
-	response, body := r.get(t, "http://control-plane/api/resources", http.Header{"Authorization": {"Bearer stand-in"}})
+	response, body := r.get(t, "http://plain.example.com/", http.Header{"X-Stand-In": {"spotlight-egress:KEY"}, "Accept": {"text/plain"}})
 	if response == nil || response.StatusCode != http.StatusOK {
 		t.Fatalf("answered %v: %s", response, body)
 	}
 
-	if got := r.upstream.last().Header.Get("Authorization"); got != "Bearer run-token" {
-		t.Errorf("forwarded Authorization %q, want what egress injects over plain HTTP", got)
+	forwarded := r.upstream.last().Header
+	if got := forwarded.Get("X-Stand-In"); got != "" {
+		t.Errorf("forwarded X-Stand-In %q, want the stand-in taken off over plain HTTP", got)
+	}
+	if got := forwarded.Get("Accept"); got != "text/plain" {
+		t.Errorf("forwarded Accept %q, want it as it was", got)
 	}
 }
 

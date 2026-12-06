@@ -101,7 +101,6 @@ export class EnqueueRunHandler implements CommandHandlerPort<
         workingCopy: key === null ? null : workingCopyOf(key),
         restore: null,
         extensions: {},
-        apiGrant: null,
         tags: {},
         line: null,
         refusal: null,

@@ -36,6 +36,7 @@ import {
   INTEGRATION_CONFIGS,
   type IntegrationConfigsPort,
 } from '@configuration/application/ports/integration-configs.port';
+import { LOCAL_SKILLS } from '@configuration/application/ports/local-skills.port';
 import {
   SECRET_NAMES,
   type SecretNamesPort,
@@ -133,12 +134,14 @@ import { DrizzleSkillDefinitions } from '@configuration/infrastructure/persisten
 import { DrizzleTerraformStates } from '@configuration/infrastructure/persistence/drizzle/repositories/terraform-states.repository';
 import { HarnessProfileCompiler } from '@configuration/infrastructure/profiles/harness-profile.compile';
 import { BuiltInSkillFiles } from '@configuration/infrastructure/skills/built-in-skill-files';
+import { LocalSkillFiles } from '@configuration/infrastructure/skills/local-skill-files';
 import { SkillCompiler } from '@configuration/infrastructure/skills/skill.compile';
 import { S3TerraformStateBodies } from '@configuration/infrastructure/storage/s3-terraform-state-bodies';
 import { HclStationSourceEdits } from '@configuration/infrastructure/terraform/hcl-station-source-edits';
 import { PinnedTerraformProvider } from '@configuration/infrastructure/terraform/pinned-terraform-provider';
 import { configurationSubscribers } from '@configuration/presentation/events/configuration.subscribers';
 import { HarnessProfileResourceController } from '@configuration/presentation/http/controllers/harness-profile-resource.controller';
+import { LocalSkillController } from '@configuration/presentation/http/controllers/local-skill.controller';
 import { SkillResourceController } from '@configuration/presentation/http/controllers/skill-resource.controller';
 import { SkillController } from '@configuration/presentation/http/controllers/skill.controller';
 import { TerraformStateController } from '@configuration/presentation/http/controllers/terraform-state.controller';
@@ -226,6 +229,7 @@ const PROFILE_SECRET_USES = Symbol('PROFILE_SECRET_USES');
 
 export const CONFIGURATION_CONTROLLERS: readonly Type[] = [
   SkillController,
+  LocalSkillController,
   SkillResourceController,
   HarnessProfileResourceController,
   TerraformController,
@@ -233,6 +237,11 @@ export const CONFIGURATION_CONTROLLERS: readonly Type[] = [
 ];
 
 const adapters: Provider[] = [
+  {
+    provide: LOCAL_SKILLS,
+    inject: [ENV],
+    useFactory: (env: Env) => new LocalSkillFiles(publicUrlOf(env)),
+  },
   {
     provide: BUILT_IN_SKILLS,
     useFactory: () =>

@@ -3,7 +3,6 @@ import {
   ChatMessageResponseDto,
   ChatPullRequestResponseDto,
   ChatResponseDto,
-  ChatSetupResponseDto,
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
@@ -25,7 +24,6 @@ export const ChatHttpMapper = {
       dto.targetStation
         ? new ChatTargetStationResponseDto(dto.targetStation)
         : null,
-      dto.setup ? new ChatSetupResponseDto(dto.setup) : null,
       dto.createdAt,
       dto.updatedAt,
       dto.progress,

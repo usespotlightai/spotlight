@@ -167,7 +167,6 @@ describe('ChatEditor on a shared draft', () => {
   it('leaves the local draft alone while the draft is shared', async () => {
     const draft: DraftHandle = {
       content: null,
-      fresh: true,
       settings: {},
       save: vi.fn(),
       discard: vi.fn(),
