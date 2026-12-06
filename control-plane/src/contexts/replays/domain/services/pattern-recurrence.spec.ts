@@ -53,6 +53,7 @@ describe('how often replays show a pattern', () => {
           ...runs('y', true, true, true),
         ],
         [TaskId.of('y')],
+        [],
       ),
     ).toEqual({
       tasks: 2,

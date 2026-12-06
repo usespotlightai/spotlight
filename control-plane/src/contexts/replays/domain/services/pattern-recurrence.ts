@@ -41,7 +41,7 @@ export const reproductionOf = (
   aim: PatternAim,
   seed: readonly SignalledRun[],
   heldOut: readonly TaskId[],
-  unstarted: readonly TaskId[] = [],
+  unstarted: readonly TaskId[],
 ): PatternReproduction => {
   const notHeldOut = (taskId: TaskId) =>
     !heldOut.some((task) => task.equals(taskId));

@@ -13,16 +13,16 @@ export const reproductionText = (aim: PatternAim): string | null => {
   if (found === null) {
     return null;
   }
-  const unstarted = found.unstarted ?? 0;
+  const cause = aim.unmeasuredCause;
 
-  if (unstarted > found.scored) {
-    const all = found.scored + unstarted;
+  if (cause === 'unstarted') {
+    const all = found.scored + (found.unstarted ?? 0);
 
     return found.scored === 0
       ? `None of the ${counted(all, 'replay', 'replays')} of the pattern’s tasks started.`
       : `Only ${found.scored} of the ${all} replays of the pattern’s tasks started.`;
   }
-  if (found.scored === 0) {
+  if (cause === 'unscored') {
     return `No replay of the live config on the pattern’s tasks could be scored on its signal; it scored ${counted(found.otherScored, 'replay', 'replays')} of other tasks.`;
   }
 

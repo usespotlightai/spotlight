@@ -41,6 +41,7 @@ describe('checkPatternReadingOf (R7-5)', () => {
         change: runs(1),
         live: runs(5),
         ended: true,
+        liveUnstarted: [],
       }),
     ).toEqual({
       shows: aim.shows,
@@ -58,6 +59,7 @@ describe('checkPatternReadingOf (R7-5)', () => {
         change: runs(5),
         live: runs(5),
         ended: true,
+        liveUnstarted: [],
       }).verdict,
     ).toBe('not-dropped');
   });
@@ -69,6 +71,7 @@ describe('checkPatternReadingOf (R7-5)', () => {
         change: runs(0),
         live: runs(2),
         ended: true,
+        liveUnstarted: [],
       }).verdict,
     ).toBe('not-reproduced');
   });
@@ -98,12 +101,22 @@ describe('checkPatternReadingOf (R7-5)', () => {
 
   it('runs until both replays ended, and is unmeasured when no run of its tasks was scored', () => {
     expect(
-      checkPatternReadingOf({ aim, change: [], live: runs(5), ended: false })
-        .verdict,
+      checkPatternReadingOf({
+        aim,
+        change: [],
+        live: runs(5),
+        ended: false,
+        liveUnstarted: [],
+      }).verdict,
     ).toBe('running');
     expect(
-      checkPatternReadingOf({ aim, change: [], live: runs(5), ended: true })
-        .verdict,
+      checkPatternReadingOf({
+        aim,
+        change: [],
+        live: runs(5),
+        ended: true,
+        liveUnstarted: [],
+      }).verdict,
     ).toBe('unmeasured');
   });
 });

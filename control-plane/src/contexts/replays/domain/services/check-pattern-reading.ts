@@ -82,7 +82,7 @@ export const checkPatternReadingOf = (input: {
   readonly change: readonly SignalledRun[];
   readonly live: readonly SignalledRun[];
   readonly ended: boolean;
-  readonly liveUnstarted?: readonly TaskId[];
+  readonly liveUnstarted: readonly TaskId[];
 }): CheckPatternReading => {
   const { aim } = input;
   const own = (runs: readonly SignalledRun[]) =>

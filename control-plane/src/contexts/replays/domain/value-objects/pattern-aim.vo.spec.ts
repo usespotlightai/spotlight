@@ -52,6 +52,20 @@ describe('the pattern a search aims at', () => {
     ).toBe('task-bound');
   });
 
+  it('tells why it is unmeasured: too few replays started, or none was scored (R9)', () => {
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 3 }).unmeasuredCause,
+    ).toBe('unstarted');
+    expect(
+      aim().reproducedAs({ ...seen(0, 0), unstarted: 1 }).unmeasuredCause,
+    ).toBe('unstarted');
+    expect(aim().reproducedAs(seen(0, 0)).unmeasuredCause).toBe('unscored');
+    expect(
+      aim().reproducedAs({ ...seen(0, 2), unstarted: 2 }).unmeasuredCause,
+    ).toBe(null);
+    expect(aim().unmeasuredCause).toBe(null);
+  });
+
   it('keeps that its signal counts failing tool calls once reproduced, and when it goes to a canary', () => {
     const failing = PatternAim.of({
       code: 'code',

@@ -45,6 +45,9 @@ export type PatternFailureKind =
 // Why a rate failure is one: it showed in fewer than half the replays of its own tasks, or no more often on them than on the other tasks.
 export type PatternRateCause = 'rare' | 'unbound';
 
+// Why the seed could not class the pattern: more of its replays of the pattern's tasks never started than were scored, or none was scored.
+export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
+
 // The one-sided exact test that a rate is above one half, at 0.05: 5 of 5 replays pass it, 4 of 4 do not.
 const MOSTLY_ALPHA = 0.05;
 
@@ -58,8 +61,15 @@ const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
 
 // Runs whose agent never started tell nothing either way; with more of them than scored runs, what was scored is too little to class the pattern.
-const tooFewStarted = (found: PatternReproduction): boolean =>
-  found.scored === 0 || found.scored < (found.unstarted ?? 0);
+const unmeasuredCauseOf = (
+  found: PatternReproduction,
+): PatternUnmeasuredCause | null => {
+  if (found.scored < (found.unstarted ?? 0)) {
+    return 'unstarted';
+  }
+
+  return found.scored === 0 ? 'unscored' : null;
+};
 
 const showsOnMost = (shown: number, scored: number): boolean =>
   scored > 0 && upperTailOf(shown, scored) <= MOSTLY_ALPHA;
@@ -269,7 +279,7 @@ export class PatternAim {
     if (found === null) {
       return null;
     }
-    if (tooFewStarted(found)) {
+    if (unmeasuredCauseOf(found) !== null) {
       return 'unmeasured';
     }
     if (
@@ -284,6 +294,12 @@ export class PatternAim {
     return this.causeOfRate === null ? 'task-bound' : 'rate';
   }
 
+  get unmeasuredCause(): PatternUnmeasuredCause | null {
+    const found = this.reproduction;
+
+    return found && unmeasuredCauseOf(found);
+  }
+
   get rateCause(): PatternRateCause | null {
     return this.failureKind === 'rate' ? this.causeOfRate : null;
   }
@@ -291,7 +307,7 @@ export class PatternAim {
   private get causeOfRate(): PatternRateCause | null {
     const found = this.reproduction;
 
-    if (found === null || tooFewStarted(found)) {
+    if (found === null || unmeasuredCauseOf(found) !== null) {
       return null;
     }
     if (found.shown === 0 || found.shown * 2 < found.scored) {
