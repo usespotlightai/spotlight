@@ -244,9 +244,10 @@ export const calibrationCaveatText = (
   caveat: CalibrationCaveat,
   progress: CaveatProgress = null,
 ): string => {
-  const reading = progress
-    ? 'A calibration of the station is reading it now.'
-    : null;
+  const reading =
+    progress === 'measuring'
+      ? 'A calibration of the station is reading it now.'
+      : null;
 
   switch (caveat.kind) {
     case 'replay-borderline':

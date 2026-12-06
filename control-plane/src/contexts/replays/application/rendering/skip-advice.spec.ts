@@ -58,6 +58,12 @@ describe('calibrationCaveatText', () => {
     );
   });
 
+  it('asks for a calibration when none measures, whatever else waits (DOP-74)', () => {
+    expect(calibrationCaveatText({ kind: 'replay-unread' }, 'growing')).toMatch(
+      /Start a calibration of the station to read it\.$/,
+    );
+  });
+
   it('says how noise on the pattern’s own tasks compares with the others (DOP-72)', () => {
     expect(
       calibrationCaveatText({
