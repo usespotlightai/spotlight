@@ -96,6 +96,22 @@ const policyOf = (over: Partial<Parameters<typeof SearchPolicy.of>[0]> = {}) =>
     ...over,
   });
 
+const readiness = () =>
+  new CheckSearchReadiness(
+    memory.setRepository,
+    memory.searchRepository,
+    new SetHealths(
+      suppliers.configs,
+      memory.replayRepository,
+      memory.candidateRepository,
+    ),
+    suppliers.dispatch,
+    calibrationsFor(memory, suppliers, standard),
+    { sha256 },
+    IDS,
+    clock,
+  );
+
 const auto = () =>
   new AutoSearches(
     memory.scheduleRepository,
@@ -103,20 +119,7 @@ const auto = () =>
     memory.searchRepository,
     pullRequests,
     refreshingFor(memory, suppliers),
-    new CheckSearchReadiness(
-      memory.setRepository,
-      memory.searchRepository,
-      new SetHealths(
-        suppliers.configs,
-        memory.replayRepository,
-        memory.candidateRepository,
-      ),
-      suppliers.dispatch,
-      calibrationsFor(memory, suppliers, standard),
-      { sha256 },
-      IDS,
-      clock,
-    ),
+    readiness(),
     new StartSearch(
       snapshotsFor(memory, suppliers),
       stepsFor(memory, suppliers, clock),
@@ -318,6 +321,24 @@ describe('AutoSearches', () => {
 
       expect(searches()).toEqual([]);
       expect(schedule().lastSkip?.reason).toBe('control-underpowered');
+
+      const set = await memory.setRepository.ofStation(STATION.stationId);
+      const ready = await readiness().check({
+        set: present(set),
+        schedule: schedule(),
+        policy,
+        stationAgent:
+          (await suppliers.configs.live(STATION.lineId, STATION.stationId))
+            ?.agent ?? null,
+        iterations: policy.iterations,
+        agentless: false,
+      });
+
+      // DOP-74: the refusal says how many control tasks gate (b) has and needs.
+      expect(ready).toMatchObject({
+        kind: 'skip',
+        control: { tasks: 10, margin: 0.1 },
+      });
 
       policy = policyOf();
       now = new Date(NOW.getTime() + 8 * DAY);

@@ -71,6 +71,16 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('says how many control tasks gate (b) has and needs at the measured A/A discordance (DOP-74)', () => {
+    expect(
+      stationChangeRefusalReason('control-underpowered', NEXT_MONTH, {
+        control: { tasks: 12, needed: 31, discordance: 0.18, margin: 0.1 },
+      }),
+    ).toBe(
+      "The replay set has 12 tasks outside the pattern; bounding how much a candidate could lose within the line's margin of 10% needs 31, at the live config's A/A discordance of 18% (gate (b)). Please let the replay set grow, start a calibration so the bound is sized from this station, or raise catastrophe_margin in the search block of the line.",
+    );
+  });
+
   it('says a new live config waits for runs of its own, as no run of the replaced one prices it (DOP-43)', () => {
     expect(
       stationChangeRefusalReason('awaiting-live-runs', NEXT_MONTH, {
