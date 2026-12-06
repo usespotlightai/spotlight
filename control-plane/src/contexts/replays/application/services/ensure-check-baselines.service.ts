@@ -120,10 +120,11 @@ export class EnsureCheckBaselines implements PendingJobsPort {
             candidate: snapshot.asReplayed,
             baseline: true,
             ceiling: check.baselineCeiling,
-            unpricedRate: check.threshold.unpricedRunIn(
-              locked.entries.length * check.repeats,
+            unpricedRate: check.baselineUnpricedRunIn(
+              locked.entries.length * check.baselineRepeats,
             ),
             repeats: check.baselineRepeats,
+            firstTasks: check.aim?.tasks ?? [],
             at: this.clock.now(),
             by: ChangeActor.spotlight(locked.workspaceId),
           }),

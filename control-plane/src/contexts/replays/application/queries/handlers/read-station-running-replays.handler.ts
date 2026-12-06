@@ -59,7 +59,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
           return null;
         }
 
-        const plan = replayCheckPlanOf(check, set.runs);
+        const plan = replayCheckPlanOf(check, set.entries);
 
         return { ...plan, ceiling: moneyView(plan.ceiling) };
       };

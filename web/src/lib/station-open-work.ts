@@ -167,7 +167,12 @@ export const checkPlanOf = (check: RunningCheck): string | null => {
       ? ''
       : `, live config ${counted(plan.baselineRepeats, 'time', 'times')}`;
 
-  return `Plan: ${counted(plan.tasks, 'task', 'tasks')}, ${counted(plan.repeats, 'repeat', 'repeats')}${baseline}, up to ${moneyOf(plan.ceiling)}`;
+  const tasks =
+    plan.patternTasks > 0
+      ? `${counted(plan.patternTasks, 'pattern task', 'pattern tasks')} and ${plan.tasks - plan.patternTasks} others`
+      : counted(plan.tasks, 'task', 'tasks');
+
+  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}${baseline}, up to ${moneyOf(plan.ceiling)}`;
 };
 
 export const notKnownHealthy = (

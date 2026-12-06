@@ -11,6 +11,7 @@ import {
   usageChangeView,
   usageView,
 } from '@replays/application/queries/views/replay-views';
+import { checkPatternReasonOf } from '@replays/application/rendering/check-pattern.text';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -100,7 +101,7 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
           minGain: check.threshold.minGain,
           ceiling: moneyView(check.threshold.ceiling),
           unpricedRun: outcome
-            ? moneyView(check.threshold.unpricedRunIn(outcome.entries.length))
+            ? moneyView(check.candidateUnpricedRunIn(outcome.entries.length))
             : null,
         },
         repeats: check.repeats,
@@ -108,6 +109,14 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
         result: evaluation.result,
         undecidedBecause: evaluation.because,
         failedBecause: evaluation.failedBecause,
+        pattern: evaluation.pattern && {
+          shows: evaluation.pattern.shows,
+          tasks: evaluation.pattern.tasks,
+          live: { ...evaluation.pattern.live },
+          change: { ...evaluation.pattern.change },
+          verdict: evaluation.pattern.verdict,
+          reason: checkPatternReasonOf(evaluation.pattern),
+        },
         taskCount: evaluation.entries,
         compared: evaluation.compared,
         candidate: sideOf(

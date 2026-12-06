@@ -131,6 +131,12 @@ export class RunningReplayCheckPlanResponseDto {
   @ApiProperty({ description: 'The tasks it replays' })
   readonly tasks: number;
 
+  @ApiProperty({
+    description:
+      'Of them, the tasks of the pattern its pull request fixes, which it compares on the pattern’s per-run signal; 0 for any other change',
+  })
+  readonly patternTasks: number;
+
   @ApiProperty({ description: 'Replays of each task of the change' })
   readonly repeats: number;
 
@@ -145,12 +151,13 @@ export class RunningReplayCheckPlanResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     description:
-      'The most it may spend, its own baseline included: the line’s ceiling grows with the baseline’s repeats',
+      'The most it may spend: the line’s replay_check ceiling, which its own baseline shares',
   })
   readonly ceiling: MoneyResponseDto;
 
   constructor(plan: RunningReplayCheckPlanDto) {
     this.tasks = plan.tasks;
+    this.patternTasks = plan.patternTasks;
     this.repeats = plan.repeats;
     this.baselineRepeats = plan.baselineRepeats;
     this.ceiling = new MoneyResponseDto(plan.ceiling);

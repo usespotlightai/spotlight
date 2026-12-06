@@ -303,14 +303,9 @@ describe('ReplayCheck', () => {
   });
 
   it('charges a run without a price its share of the ceiling', () => {
-    expect(
-      ReplayThreshold.of({
-        maxRegressions: 0,
-        ceiling: 9,
-        currency: 'USD',
-        minGain: 0.05,
-      }).unpricedRunIn(3).amount,
-    ).toBe(3);
+    // The change's 1 repeat and the baseline's 3 share the line's 10: 2.5 and 7.5.
+    expect(started().candidateUnpricedRunIn(5).amount).toBe(0.5);
+    expect(started().baselineUnpricedRunIn(3).amount).toBe(2.5);
   });
 
   it('awaits its baseline until it is found or cannot come, and then records that baseline status', () => {
@@ -435,11 +430,12 @@ describe('ReplayCheck, reusing a search’s replays', () => {
     ).toBe(false);
   });
 
-  it('measures against a baseline of at least three attempts, at a ceiling scaled to match', () => {
+  it('measures against a baseline of at least three attempts, which shares the line’s ceiling by repeats, so the check spends at most the ceiling in all (R7-5)', () => {
     const check = started();
 
     expect(check.baselineRepeats).toBe(3);
-    expect(check.baselineCeiling.amount).toBe(30);
+    expect(check.candidateCeiling.amount).toBe(2.5);
+    expect(check.baselineCeiling.amount).toBe(7.5);
     expect(started({ repeats: 4 }).baselineRepeats).toBe(4);
   });
 

@@ -35,6 +35,7 @@ const (
 	nothingToReplay   = "urn:spotlight:problem:nothing-to-replay"
 	dependencyChanged = "urn:spotlight:problem:dependency-changed"
 	noRunsToReplay    = "urn:spotlight:problem:no-runs-to-replay"
+	ceilingTooLow     = "urn:spotlight:problem:check-ceiling-too-low"
 )
 
 type checkSide struct {
@@ -93,11 +94,18 @@ type checkRead struct {
 		MinGain        float64 `json:"minGain"`
 		Ceiling        money   `json:"ceiling"`
 	} `json:"threshold"`
-	Repeats   int           `json:"repeats"`
-	Gain      *gainEstimate `json:"gain"`
+	Repeats int           `json:"repeats"`
+	Gain    *gainEstimate `json:"gain"`
+	// The pattern the checked pull request fixes, and how the plan did on its tasks.
+	Pattern   *checkPattern `json:"pattern"`
 	Candidate checkSide     `json:"candidate"`
 	Baseline  checkSide     `json:"baseline"`
 	Tasks     []checkTask   `json:"tasks"`
+}
+
+type checkPattern struct {
+	Shows  string `json:"shows"`
+	Reason string `json:"reason"`
 }
 
 func (r *checkRead) regressions() int {
@@ -343,7 +351,7 @@ func (c *checking) start(checked *stationCheck, each plannedStation, options che
 	case errors.As(err, &answer) && answer.errorBody.Type == nothingToReplay:
 		checked.Status = checkUnchanged
 		checked.Message = answer.errorBody.Detail
-	case errors.As(err, &answer) && (answer.errorBody.Type == dependencyChanged || answer.errorBody.Type == noRunsToReplay):
+	case errors.As(err, &answer) && (answer.errorBody.Type == dependencyChanged || answer.errorBody.Type == noRunsToReplay || answer.errorBody.Type == ceilingTooLow):
 		checked.Status = checkUndecided
 		checked.Message = answer.errorBody.Detail
 	case errors.As(err, &answer) && answer.status == http.StatusRequestEntityTooLarge:
@@ -474,6 +482,9 @@ func (r *checkReport) print(out io.Writer) {
 		if read.UndecidedBecause != nil {
 			fmt.Fprintf(out, "  undecided: %s\n", read.undecided())
 		}
+		if read.Pattern != nil {
+			fmt.Fprintf(out, "  pattern: %s %s\n", read.Pattern.Shows, read.Pattern.Reason)
+		}
 		if read.Repeats > 1 {
 			fmt.Fprintf(out, "  each run replayed %d times\n", read.Repeats)
 		}
@@ -540,7 +551,7 @@ func (r *checkReport) summarise(path string) error {
 	}
 
 	for _, each := range r.Stations {
-		if each.Message == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.usageCompared() == "" && len(each.Check.skippedHooks()) == 0)) {
+		if each.Message == "" && (each.Check == nil || (len(each.Check.Tasks) == 0 && each.Check.Gain == nil && each.Check.Pattern == nil && each.Check.usageCompared() == "" && len(each.Check.skippedHooks()) == 0)) {
 			continue
 		}
 		fmt.Fprintf(&written, "\n### %s\n\n", markdownCell(each.Station))
@@ -549,6 +560,9 @@ func (r *checkReport) summarise(path string) error {
 		}
 		if each.Check != nil && each.Check.UndecidedBecause != nil {
 			fmt.Fprintf(&written, "Undecided: %s\n\n", markdownCell(each.Check.undecided()))
+		}
+		if each.Check != nil && each.Check.Pattern != nil {
+			fmt.Fprintf(&written, "Pattern: %s %s\n\n", markdownCell(each.Check.Pattern.Shows), markdownCell(each.Check.Pattern.Reason))
 		}
 		if each.Check != nil && each.Check.Gain != nil {
 			fmt.Fprintf(&written, "%s\n\n", markdownCell(describeGain(*each.Check.Gain, "the baseline")))

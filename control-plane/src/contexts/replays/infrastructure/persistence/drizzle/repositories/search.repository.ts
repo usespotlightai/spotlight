@@ -15,7 +15,6 @@ import { FailureCause } from '@replays/domain/value-objects/failure-cause.vo';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReflectedTask } from '@replays/domain/value-objects/reflected-task.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -40,12 +39,15 @@ import {
 } from '@replays/infrastructure/persistence/drizzle/mappers/search-pick.mapper';
 import { searchStageOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-stage.mapper';
 import {
+  aimOf,
+  storedAim,
+} from '@replays/infrastructure/persistence/drizzle/pattern-aim.mapper';
+import {
   replaySearch,
   replaySearchIteration,
   type StoredFailureCause,
   type StoredReflectedTask,
   type StoredSearchReplay,
-  type StoredPatternAim,
   type StoredGateTask,
   type StoredSearchGate,
   type StoredSearchAsk,
@@ -234,45 +236,6 @@ const storedAsk = (ask: SearchAsk): StoredSearchAsk => ({
   requestedBy: ask.requestedBy?.value ?? null,
   from: ask.from,
 });
-
-const aimOf = (stored: StoredPatternAim | null): PatternAim | null =>
-  stored &&
-  PatternAim.of({
-    code: stored.code,
-    shows: stored.shows,
-    gate: stored.gate,
-    tasks: stored.tasks.map((each) => TaskId.of(each)),
-    runs: stored.runs.map((each) => ({
-      runId: RunId.of(each.runId),
-      taskId: TaskId.of(each.taskId),
-    })),
-    reproduction: stored.reproduction && { ...stored.reproduction },
-    proof: stored.proof ?? 'replay',
-    recent: stored.recent ?? null,
-    countsToolErrors: stored.countsToolErrors ?? false,
-    unusedSkills: stored.unusedSkills ?? [],
-    claim: stored.claim ?? null,
-    quiet: stored.quiet ?? false,
-  });
-
-const storedAim = (aim: PatternAim | null): StoredPatternAim | null =>
-  aim && {
-    code: aim.code,
-    shows: aim.shows,
-    gate: aim.gate,
-    tasks: aim.tasks.map((each) => each.value),
-    runs: aim.runs.map((each) => ({
-      runId: each.runId.value,
-      taskId: each.taskId.value,
-    })),
-    reproduction: aim.reproduction && { ...aim.reproduction },
-    proof: aim.proof,
-    recent: aim.recent,
-    countsToolErrors: aim.countsToolErrors,
-    unusedSkills: [...aim.unusedSkills],
-    claim: aim.claim,
-    quiet: aim.quiet,
-  };
 
 const gateTaskOf = (stored: StoredGateTask): GateTask => ({
   taskId: TaskId.of(stored.taskId),

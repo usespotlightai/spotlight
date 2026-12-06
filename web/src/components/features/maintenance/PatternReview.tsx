@@ -11,7 +11,7 @@ import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { usePattern, useDecidePattern } from '@/hooks/api/useMaintenance';
 import { notFound } from '@/lib/error';
-import { addressedOf, filingBlockOf } from '@/lib/maintenance';
+import { addressedOf, filingBlockOf, refusalOf } from '@/lib/maintenance';
 import { failed, loading } from '@/lib/query';
 
 type PatternReviewProps = {
@@ -95,7 +95,7 @@ export function PatternReview({
 
       {decide.isError && (
         <p role="alert" className="text-destructive text-sm">
-          {decide.error.message}
+          {refusalOf(decide.error.message)}
         </p>
       )}
 

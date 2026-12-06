@@ -54,6 +54,14 @@ const DECLARATION: ChatToolDeclaration = {
       stdin: false,
     },
     {
+      name: 'pattern',
+      schema: { type: 'string' },
+      description:
+        'The id of the pattern the change fixes. The test then replays the pattern’s own tasks and some others, and passes only if the change shows the pattern less often',
+      required: false,
+      stdin: false,
+    },
+    {
       name: 'line',
       schema: { type: 'string' },
       description: 'The line of the station, by its key',
@@ -113,6 +121,7 @@ export class TestStationChangeExtension implements ChatToolExtension {
       name: namedOf(inputs.name),
       hypothesis: textOf(inputs.hypothesis),
       config: textOf(inputs.config),
+      pattern: namedOf(inputs.pattern),
     });
   }
 }

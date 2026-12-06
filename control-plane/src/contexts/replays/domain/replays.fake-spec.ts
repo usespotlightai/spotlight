@@ -549,8 +549,9 @@ export const replayedAs = (
   currency = 'USD',
   verdictOf: (original: string, repeat: number) => JudgeVerdict = () =>
     REFERENCE_MET,
+  ids: () => RunId = runIds(),
 ): Replay => {
-  const reserved = replay.reserving(slots(replay.entries.length), runIds());
+  const reserved = replay.reserving(slots(replay.entries.length), ids);
 
   return reserved.entries.reduce((built, entry) => {
     const run = present(entry.run);

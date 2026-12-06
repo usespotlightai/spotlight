@@ -1,5 +1,4 @@
 import type {
-  SearchedPattern,
   StationSearchAsk,
   StationSearchProgress,
   StationSearchPullRequest,
@@ -13,6 +12,7 @@ import {
   patternUnmeasured,
 } from '@replays/application/rendering/pattern-reproduction';
 import { SearchResultWording } from '@replays/application/rendering/search-result-notice';
+import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
@@ -24,7 +24,6 @@ import {
   waitsForOf,
 } from '@replays/domain/services/search-ask-progress';
 import type { CanaryEnding } from '@replays/domain/value-objects/canary-state';
-import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
@@ -32,9 +31,7 @@ import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsi
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
-import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
@@ -108,23 +105,6 @@ const pullRequestOf = (
       return { state: 'open', url };
   }
 };
-
-const aimOf = (pattern: SearchedPattern): PatternAim =>
-  PatternAim.of({
-    code: pattern.code,
-    shows: pattern.shows,
-    gate: pattern.gate,
-    tasks: pattern.tasks.map((each) => TaskId.of(each)),
-    runs: pattern.runs.map((each) => ({
-      runId: RunId.of(each.runId),
-      taskId: TaskId.of(each.taskId),
-    })),
-    proof: pattern.proof ?? 'replay',
-    unusedSkills: pattern.unusedSkills ?? [],
-    recent: pattern.recent ?? null,
-    countsToolErrors: pattern.countsToolErrors ?? false,
-    claim: pattern.claim ?? null,
-  });
 
 const canaryVerdictOf = (
   because: CanaryEnding | undefined,
@@ -245,7 +225,7 @@ export class StationSearchRequests implements StationSearchRequestsPort {
       name: request.name,
       hypothesis: request.hypothesis,
       fields: {},
-      pattern: request.pattern ? aimOf(request.pattern) : null,
+      pattern: request.pattern ? patternAimOf(request.pattern) : null,
     });
 
     switch (outcome.outcome) {

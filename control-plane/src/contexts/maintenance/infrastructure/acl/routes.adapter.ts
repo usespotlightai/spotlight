@@ -12,6 +12,7 @@ import type {
 } from '@maintenance/application/ports/routes.port';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { searchAskNameOf } from '@maintenance/infrastructure/acl/search-ask-name';
+import { searchedPatternOf } from '@maintenance/infrastructure/acl/searched-pattern';
 import type { ProposedMemoriesPort } from '@memory/application/ports/proposed-memories.port';
 import type { RetirementProposalsPort } from '@memory/application/ports/retirement-proposals.port';
 import type {
@@ -93,21 +94,7 @@ export class Routes implements RoutesPort {
       requester: route.requester?.value ?? null,
       name: candidateNameOf(route),
       hypothesis: route.hypothesis,
-      pattern: route.evidence && {
-        code: route.evidence.code,
-        shows: route.evidence.shows,
-        gate: route.evidence.gate,
-        proof: route.evidence.proof,
-        unusedSkills: route.evidence.unusedSkills,
-        tasks: route.evidence.tasks.map((each) => each.value),
-        runs: route.evidence.runs.map((each) => ({
-          runId: each.runId.value,
-          taskId: each.taskId.value,
-        })),
-        recent: route.evidence.recent && { ...route.evidence.recent },
-        countsToolErrors: route.evidence.countsToolErrors,
-        claim: route.evidence.claim,
-      },
+      pattern: route.evidence && searchedPatternOf(route.evidence),
     });
 
     return outcome.outcome === 'refused'
