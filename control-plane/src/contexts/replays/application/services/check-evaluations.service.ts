@@ -110,8 +110,12 @@ export class CheckEvaluations {
     aim: PatternAim,
     outcome: ReplayOutcome | null,
   ): Promise<readonly SignalledRun[]> {
+    // A run that took no step, as when its harness refused to start, tells nothing of the pattern.
     const ran = (outcome?.entries ?? []).flatMap((each) =>
-      each.hasEnded && each.run !== null && aim.isPatternTask(each.taskId)
+      each.hasEnded &&
+      each.run !== null &&
+      aim.isPatternTask(each.taskId) &&
+      (each.measures?.steps ?? 0) > 0
         ? [{ run: each.run, taskId: each.taskId }]
         : [],
     );
