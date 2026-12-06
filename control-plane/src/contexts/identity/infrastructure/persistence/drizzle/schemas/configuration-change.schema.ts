@@ -5,6 +5,7 @@ import {
 } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 import {
   bigint,
+  boolean,
   index,
   jsonb,
   pgEnum,
@@ -39,6 +40,7 @@ export const configurationChange = pgTable(
     tokenId: text('token_id'),
     trustId: text('trust_id'),
     client: text('client'),
+    asCode: boolean('as_code').notNull().default(false),
     details: jsonb('details').$type<RecordedDetail>().notNull().default({}),
     recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
   },

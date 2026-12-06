@@ -13,6 +13,8 @@ permissions:
 
 env:
   SPOTLIGHT_URL: ${{ vars.SPOTLIGHT_URL }}
+  SPOTLIGHT_VERSION: <spotlight version>
+  SPOTLIGHT_SHA256: <spotlight sha256>
 
 jobs:
   plan:
@@ -31,10 +33,8 @@ jobs:
       - name: Download spotlight
         working-directory: ${{ runner.temp }}
         run: |
-          base=https://github.com/usespotlightai/spotlight/releases/latest/download
-          curl -fsSL -o spotlight "$base/spotlight-linux-amd64"
-          curl -fsSL -o spotlight.sha256 "$base/spotlight-linux-amd64.sha256"
-          echo "$(cut -d' ' -f1 spotlight.sha256)  spotlight" | sha256sum -c -
+          curl -fsSL -o spotlight "https://github.com/usespotlightai/spotlight/releases/download/$SPOTLIGHT_VERSION/spotlight-linux-amd64"
+          echo "$SPOTLIGHT_SHA256  spotlight" | sha256sum -c -
           chmod +x spotlight
       - name: Sign in to the state
         run: |
@@ -70,10 +70,8 @@ jobs:
       - name: Download spotlight
         working-directory: ${{ runner.temp }}
         run: |
-          base=https://github.com/usespotlightai/spotlight/releases/latest/download
-          curl -fsSL -o spotlight "$base/spotlight-linux-amd64"
-          curl -fsSL -o spotlight.sha256 "$base/spotlight-linux-amd64.sha256"
-          echo "$(cut -d' ' -f1 spotlight.sha256)  spotlight" | sha256sum -c -
+          curl -fsSL -o spotlight "https://github.com/usespotlightai/spotlight/releases/download/$SPOTLIGHT_VERSION/spotlight-linux-amd64"
+          echo "$SPOTLIGHT_SHA256  spotlight" | sha256sum -c -
           chmod +x spotlight
       - name: Sign in to the state
         run: |

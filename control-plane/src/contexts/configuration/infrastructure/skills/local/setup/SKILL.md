@@ -156,7 +156,27 @@ change it: give this repository's trusts keys with the repository's name at
 the end, such as `github-apply-<repository>`, and say so in the pull request.
 
 Add `.github/workflows/spotlight.yml` from `workflow.yml` in this skill's
-folder. Replace `<folder>` and `<default branch>`. The workflow reads three
+folder. Replace `<folder>` and `<default branch>`.
+
+Pin the `spotlight` binary that the workflow downloads. Find the newest release:
+
+```
+gh release list --repo usespotlightai/spotlight --exclude-pre-releases \
+  --limit 1 --json tagName -q '.[0].tagName'
+```
+
+Replace `<spotlight version>` with that tag. Replace `<spotlight sha256>` with
+the checksum of that release's binary, the first word of:
+
+```
+curl -fsSL https://github.com/usespotlightai/spotlight/releases/download/<tag>/spotlight-linux-amd64.sha256
+```
+
+If there is no release, use `canary` and its checksum. Say in the pull request
+that CI fails when the canary binary changes, and that the workflow must move
+to a release tag once one exists.
+
+The workflow reads three
 repository variables. The person sets them after the first apply, before the
 merge, with the trust ids that the apply prints:
 
@@ -199,4 +219,5 @@ In the body:
   then merge. CI can sign in only after the trusts exist.
 
 Spotlight's setup list ticks this step, for every team in the workspace, when
-the first apply changes the workspace's configuration.
+the workspace's configuration first changes as code. An apply that only imports
+changes nothing, so it does not tick the step.

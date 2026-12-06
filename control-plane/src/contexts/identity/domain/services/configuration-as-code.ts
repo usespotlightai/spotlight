@@ -4,9 +4,9 @@ import type {
   ResourceType,
 } from '@shared-kernel/domain/value-objects/configuration-change.vo';
 
-export const OPERATING_CLIENTS: readonly ClientKind[] = ['web', 'cli'];
+const OPERATING_CLIENTS: readonly ClientKind[] = ['web', 'cli'];
 
-export const NOT_CONFIGURATION_RESOURCES: readonly ResourceType[] = [
+const NOT_CONFIGURATION_RESOURCES: readonly ResourceType[] = [
   'workspace-token',
   'terraform-state',
 ];

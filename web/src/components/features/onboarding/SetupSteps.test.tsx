@@ -68,7 +68,7 @@ const STEPS = [
     key: 'configuration',
     title: 'Set up configuration as code',
     description:
-      'Your own agent drafts the Terraform from your team’s code and opens a pull request. The first terraform apply completes this step for every team.',
+      'Your own agent drafts the Terraform from your team’s code and opens a pull request.',
   },
 ];
 
