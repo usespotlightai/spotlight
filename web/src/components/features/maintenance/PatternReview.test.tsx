@@ -52,7 +52,14 @@ const draft = {
   error: null,
   refetch: vi.fn(),
 };
-const decide = {
+const decide: {
+  mutate: ReturnType<typeof vi.fn>;
+  mutateAsync: ReturnType<typeof vi.fn>;
+  isPending: boolean;
+  isError: boolean;
+  error: Error | null;
+  variables: undefined;
+} = {
   mutate: vi.fn(),
   mutateAsync: vi.fn(async () => undefined),
   isPending: false,
@@ -212,6 +219,8 @@ beforeEach(() => {
   draft.data.addressed = null;
   decide.mutate.mockReset();
   decide.mutateAsync.mockClear();
+  decide.isError = false;
+  decide.error = null;
 });
 
 // Other status regions render beside the warning, so find it by its words.
@@ -333,6 +342,18 @@ describe('PatternReview', () => {
 
     expect(decide.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ decision: 'file' }),
+    );
+  });
+
+  it('says in one sentence why the station refused its search (R7-5)', () => {
+    decide.isError = true;
+    decide.error = new Error(
+      'The pattern cannot be filed: A config pull request for the station is open. A person must merge or close it first.',
+    );
+    showing(usage());
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /^A config pull request for the station is open\.$/,
     );
   });
 

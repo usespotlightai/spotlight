@@ -45,9 +45,10 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
         startedAt: hoursAgo(0.5),
         plan: {
           tasks: 14,
+          patternTasks: 4,
           repeats: 1,
           baselineRepeats: 3,
-          ceiling: { amount: 40, currency: 'USD' },
+          ceiling: { amount: 10, currency: 'USD' },
         },
       },
     ],

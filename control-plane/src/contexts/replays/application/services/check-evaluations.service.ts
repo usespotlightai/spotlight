@@ -1,3 +1,4 @@
+import type { PatternSignalsPort } from '@replays/application/ports/pattern-signals.port';
 import type {
   ReplayCheck,
   ReusedEvidence,
@@ -8,14 +9,23 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import { baselineFor } from '@replays/domain/services/baseline';
 import {
+  type CheckPatternReading,
+  checkPatternReadingOf,
+  checkPatternRunsOf,
+  replayEnded,
+} from '@replays/domain/services/check-pattern-reading';
+import {
   checkedOutcomeOf,
   type ReusedOutcome,
 } from '@replays/domain/services/checked-outcome';
+import type { SignalledRun } from '@replays/domain/services/pattern-recurrence';
 import {
   type CheckEvaluation,
   evaluationOf,
 } from '@replays/domain/services/replay-check-result';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
+import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
 
 export interface EvaluatedCheck {
   readonly evaluation: CheckEvaluation;
@@ -30,6 +40,8 @@ export class CheckEvaluations {
   constructor(
     private readonly replays: ReplayRepository,
     private readonly sets: ReplaySetRepository,
+    private readonly signals: PatternSignalsPort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async of(check: ReplayCheck): Promise<EvaluatedCheck> {
@@ -46,12 +58,15 @@ export class CheckEvaluations {
     const awaiting =
       check.awaitsBaseline && set !== null && !set.isAtGoneStation;
 
+    const live = baseline?.outcome() ?? null;
+
     return {
       evaluation: evaluationOf(
         check,
         outcome,
-        baseline?.outcome() ?? null,
+        live,
         awaiting,
+        await this.patternOf(check, outcome, live),
       ),
       replay,
       outcome,
@@ -65,6 +80,64 @@ export class CheckEvaluations {
           }
         : null,
     };
+  }
+
+  // The change's and the live config's runs of the pattern's tasks, each scored on the pattern's signal.
+  private async patternOf(
+    check: ReplayCheck,
+    change: ReplayOutcome | null,
+    live: ReplayOutcome | null,
+  ): Promise<CheckPatternReading | null> {
+    const { aim } = check;
+
+    if (!aim) {
+      return null;
+    }
+
+    return checkPatternReadingOf({
+      aim,
+      change: await this.signalled(check, aim, change),
+      live: await this.signalled(check, aim, live),
+      ended: replayEnded(change) && replayEnded(live),
+    });
+  }
+
+  private async signalled(
+    check: ReplayCheck,
+    aim: PatternAim,
+    outcome: ReplayOutcome | null,
+  ): Promise<readonly SignalledRun[]> {
+    const ran = checkPatternRunsOf(aim, outcome);
+
+    if (ran.length === 0) {
+      return [];
+    }
+
+    try {
+      const scored = await this.signals.scored({
+        workspaceId: check.workspaceId.value,
+        teamId: check.teamId.value,
+        code: aim.code,
+        runs: ran.map((each) => ({
+          runId: each.run.value,
+          taskId: each.taskId.value,
+        })),
+      });
+
+      return ran.flatMap((each) => {
+        const signal = scored.get(each.run.value);
+
+        return signal === 'shown' || signal === 'clear'
+          ? [{ taskId: each.taskId, shown: signal === 'shown' }]
+          : [];
+      });
+    } catch (error) {
+      this.logger.warn(
+        { err: error, checkId: check.id.value },
+        'The runs of a replay check could not be scored on its pattern; the check reads them as unmeasured',
+      );
+      return [];
+    }
   }
 
   private outcomeOf(

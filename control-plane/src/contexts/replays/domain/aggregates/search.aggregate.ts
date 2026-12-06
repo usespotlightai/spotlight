@@ -255,9 +255,13 @@ export class Search extends EventRecorder {
         'searches for fewer runs showing a pattern when, and only when, it aims at one',
       );
     }
-    if (aim !== null && (aim.reproduction !== null || asks.length === 0)) {
+    // A person's own fix is tested on the pattern's tasks as an agent's would be.
+    if (
+      aim !== null &&
+      (aim.reproduction !== null || asks.length + input.requests.length === 0)
+    ) {
       throw new InvalidSearchError(
-        'aims at a pattern only for an ask, before its seed is replayed',
+        'aims at a pattern only for an ask or a person’s requested change, before its seed is replayed',
       );
     }
 

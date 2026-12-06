@@ -863,6 +863,8 @@ export const replayCheck = pgTable(
       .$type<string[]>()
       .notNull(),
     baseline: replayCheckBaseline('baseline').notNull(),
+    // The pattern the checked pull request fixes, when a maintenance task opened it: its tasks and per-run signal.
+    aim: jsonb('aim').$type<StoredPatternAim>(),
     createdAt: timestamptz('created_at').notNull(),
     version: integer('version').notNull().default(0),
   },

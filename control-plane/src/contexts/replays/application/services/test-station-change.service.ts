@@ -1,10 +1,13 @@
 import type { LinesPort } from '@replays/application/ports/lines.port';
+import type { PatternAimsPort } from '@replays/application/ports/pattern-aims.port';
 import { ImproveStation } from '@replays/application/rendering/improve-station';
 import { StationChangeTestAnswer } from '@replays/application/rendering/station-change-test-answer';
+import { patternAimOf } from '@replays/application/services/pattern-aim-of';
 import type { StationChangeTests } from '@replays/application/services/station-change-tests.service';
 import {
   admitsStation,
   stationChangeTestModeOf,
+  testsPatternIn,
 } from '@replays/domain/services/station-change-test';
 import type { JsonObject } from '@shared-kernel/domain/json-value';
 import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
@@ -36,6 +39,8 @@ export interface StationChangeTestInputs {
   readonly name: string | null;
   readonly hypothesis: string | null;
   readonly config: string | null;
+  // The pattern the change fixes, by its id: the test replays the pattern's tasks and compares on its signal.
+  readonly pattern?: string | null;
 }
 
 export interface StationChangeOffer {
@@ -53,8 +58,9 @@ const fieldsOf = (text: string): unknown => {
 
 export class TestStationChange {
   constructor(
-    private readonly tests: StationChangeTests,
-    private readonly lines: LinesPort,
+    private readonly tests: Pick<StationChangeTests, 'request'>,
+    private readonly lines: Pick<LinesPort, 'namedStation'>,
+    private readonly aims: PatternAimsPort,
   ) {}
 
   async offerFor(chat: ImprovingChat): Promise<StationChangeOffer> {
@@ -101,6 +107,37 @@ export class TestStationChange {
       );
     }
 
+    const patternId = inputs.pattern ?? null;
+    const found =
+      patternId === null
+        ? null
+        : await this.aims.ofPattern({
+            workspaceId: chat.workspaceId.value,
+            teamId: target.teamId.value,
+            patternId,
+          });
+
+    if (found?.kind === 'unknown') {
+      return StationChangeTestAnswer.refused(
+        'unknown-pattern',
+        `The team has no pattern ${patternId ?? ''}.`,
+      );
+    }
+    if (found?.kind === 'not-replayable') {
+      return StationChangeTestAnswer.refused(
+        'pattern-not-replayable',
+        'A replay can’t show this pattern, so only its live rate can prove a fix.',
+      );
+    }
+    if (found && !testsPatternIn(mode)) {
+      return StationChangeTestAnswer.refused(
+        'pattern-not-replayable',
+        'A fix for a pattern is tested in test mode only.',
+      );
+    }
+
+    const pattern = found?.kind === 'found' ? found.pattern : null;
+
     return StationChangeTestAnswer.of(
       await this.tests.request({
         workspaceId: chat.workspaceId,
@@ -112,6 +149,7 @@ export class TestStationChange {
         name: inputs.name ?? '',
         hypothesis: inputs.hypothesis ?? '',
         fields: fieldsOf(inputs.config ?? ''),
+        pattern: pattern && patternAimOf(pattern),
       }),
     );
   }

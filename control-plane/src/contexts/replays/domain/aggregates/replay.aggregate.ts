@@ -407,6 +407,7 @@ export class Replay extends EventRecorder {
           input.unpricedRate ?? null,
           repeats,
           wanting.repeats,
+          [...(input.firstTasks ?? [])],
         ),
       );
     }

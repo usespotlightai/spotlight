@@ -38,10 +38,12 @@ import { StopReplayCheckCommand } from '@replays/application/commands/stop-repla
 import type { ReplayCheckDto } from '@replays/application/dto/replay-checks.dto';
 import type {
   ChangedDependency,
+  CheckCeilingTooLow,
   NoRunsToReplay,
   ReplayCheckStartedOutcome,
 } from '@replays/application/dto/replay-outcomes.dto';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import {
   changedIn,
   fieldsOf,
@@ -104,6 +106,18 @@ const noRunsToReplay = ({ stationKey, set }: NoRunsToReplay): never => {
   });
 };
 
+const moneyText = ({ amount, currency }: Money): string =>
+  `${amount.toFixed(2)} ${currency}`;
+
+const ceilingTooLow = ({ ceiling, needed }: CheckCeilingTooLow): never => {
+  throw ProblemException.of({
+    slug: 'check-ceiling-too-low',
+    title: 'Replay check ceiling too low',
+    status: HttpStatus.CONFLICT,
+    detail: `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.`,
+  });
+};
+
 @InAudience('automation')
 @ConventionalApiController('teams/:teamId', 'replays')
 @ApiParam({ name: 'teamId', type: String })
@@ -154,7 +168,7 @@ export class ReplayChecksController {
   )
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead',
+    'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -205,6 +219,10 @@ export class ReplayChecksController {
 
     if (started.outcome === 'no-runs-to-replay') {
       return noRunsToReplay(started);
+    }
+
+    if (started.outcome === 'ceiling-too-low') {
+      return ceilingTooLow(started);
     }
 
     if (started.outcome === 'reused') {

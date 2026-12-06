@@ -9494,6 +9494,38 @@ export type GainEstimateResponseDto = {
   tasks: number;
 };
 
+export type ReplayCheckPatternShownResponseDto = {
+  /**
+   * Runs of the pattern’s tasks that showed it
+   */
+  shown: number;
+  /**
+   * Runs of the pattern’s tasks scored on its signal
+   */
+  scored: number;
+};
+
+export type ReplayCheckPatternResponseDto = {
+  /**
+   * What the pattern is
+   */
+  shows: string;
+  /**
+   * The pattern’s tasks the check replayed
+   */
+  tasks: number;
+  live: ReplayCheckPatternShownResponseDto;
+  change: ReplayCheckPatternShownResponseDto;
+  /**
+   * running until both replays end; unmeasured when no run of its tasks was scored; not-reproduced when the live config showed it in fewer than half its replays, so only its live rate can prove a fix; dropped or not-dropped by whether the change showed it in a smaller share of runs
+   */
+  verdict: 'running' | 'unmeasured' | 'not-reproduced' | 'dropped' | 'not-dropped';
+  /**
+   * Why, in one sentence
+   */
+  reason: string;
+};
+
 export type RateIntervalResponseDto = {
   /**
    * The success rate: per task, the share of its judged repeats that succeeded, averaged over the tasks
@@ -9679,11 +9711,15 @@ export type ReplayCheckResponseDto = {
    * failed as soon as more tasks regressed than the threshold allows; running while either replay runs; undecided when the replay stopped or reached its ceiling, the baseline did not finish, or fewer than half the tasks were scored on both sides; passed otherwise
    */
   result: 'running' | 'passed' | 'failed' | 'undecided';
-  undecidedBecause: 'replay-gone' | 'stopped' | 'over-ceiling' | 'baseline-unfinished' | 'no-baseline' | 'too-few-scored' | null;
+  undecidedBecause: 'replay-gone' | 'stopped' | 'over-ceiling' | 'baseline-unfinished' | 'no-baseline' | 'too-few-scored' | 'pattern-not-reproduced' | 'pattern-unmeasured' | null;
   /**
    * Why the check failed; none unless it failed
    */
-  failedBecause: 'too-many-regressions' | null;
+  failedBecause: 'too-many-regressions' | 'pattern-not-dropped' | null;
+  /**
+   * When the checked pull request is a maintenance task’s fix for a pattern: how the change did on the pattern’s tasks, by its per-run signal. A change that shows it no less often than the live config fails
+   */
+  pattern: ReplayCheckPatternResponseDto | null;
   /**
    * How many tasks the station’s replay set replays
    */
@@ -10972,6 +11008,10 @@ export type RunningReplayCheckPlanResponseDto = {
    */
   tasks: number;
   /**
+   * Of them, the tasks of the pattern its pull request fixes, which it compares on the pattern’s per-run signal; 0 for any other change
+   */
+  patternTasks: number;
+  /**
    * Replays of each task of the change
    */
   repeats: number;
@@ -10980,7 +11020,7 @@ export type RunningReplayCheckPlanResponseDto = {
    */
   baselineRepeats: number | null;
   /**
-   * The most it may spend, its own baseline included: the line’s ceiling grows with the baseline’s repeats
+   * The most it may spend: the line’s replay_check ceiling, which its own baseline shares
    */
   ceiling: MoneyResponseDto;
 };
@@ -23881,7 +23921,7 @@ export type StartReplayCheckErrors = {
    */
   404: ProblemResponseDto;
   /**
-   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
+   * The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead
    */
   409: ProblemResponseDto;
   /**

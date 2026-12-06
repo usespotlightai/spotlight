@@ -114,11 +114,13 @@ export class StartCheckReplays {
           set: set.snapshot,
           candidate: candidate.asReplayed,
           baseline: false,
-          ceiling: check.threshold.ceiling,
-          unpricedRate: check.threshold.unpricedRunIn(
+          ceiling: check.candidateCeiling,
+          unpricedRate: check.candidateUnpricedRunIn(
             runs.length * check.repeats,
           ),
           repeats: check.repeats,
+          // A pull request for a pattern replays the pattern's tasks first, so they are compared within the ceiling.
+          firstTasks: check.aim?.tasks ?? [],
           ...(runSubset ? { runSubset } : {}),
           pairwiseReferenceId: check.pairwiseReferenceFor(
             wanting

@@ -362,9 +362,10 @@ const CHANGE_TEST = {
       startedAt: '2026-12-03T00:20:00.000Z',
       plan: {
         tasks: 14,
+        patternTasks: 4,
         repeats: 1,
         baselineRepeats: 3,
-        ceiling: { amount: 40, currency: 'USD' },
+        ceiling: { amount: 10, currency: 'USD' },
       },
     },
   ],
@@ -1133,7 +1134,7 @@ describe('Station', () => {
       ).toBeInTheDocument();
       expect(
         open.getByText(
-          'Plan: 14 tasks, 1 repeat, live config 3 times, up to $40.00',
+          'Plan: 4 pattern tasks and 10 others, 1 repeat, live config 3 times, up to $10.00',
         ),
       ).toBeInTheDocument();
     });

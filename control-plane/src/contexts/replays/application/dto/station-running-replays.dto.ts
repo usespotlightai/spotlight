@@ -38,6 +38,7 @@ export interface RunningSearchPatternDto {
 
 export interface RunningReplayCheckPlanDto {
   readonly tasks: number;
+  readonly patternTasks: number;
   readonly repeats: number;
   readonly baselineRepeats: number | null;
   readonly ceiling: MoneyDto;

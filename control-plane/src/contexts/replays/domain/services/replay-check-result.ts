@@ -1,4 +1,5 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { CheckPatternReading } from '@replays/domain/services/check-pattern-reading';
 import {
   type GainEstimate,
   gainBetween,
@@ -29,11 +30,16 @@ export const UNDECIDED_BECAUSE = [
   'baseline-unfinished',
   'no-baseline',
   'too-few-scored',
+  'pattern-not-reproduced',
+  'pattern-unmeasured',
 ] as const;
 
 export type UndecidedBecause = (typeof UNDECIDED_BECAUSE)[number];
 
-export const FAILED_BECAUSE = ['too-many-regressions'] as const;
+export const FAILED_BECAUSE = [
+  'too-many-regressions',
+  'pattern-not-dropped',
+] as const;
 
 export type FailedBecause = (typeof FAILED_BECAUSE)[number];
 
@@ -48,6 +54,8 @@ export interface CheckEvaluation {
   readonly baseline: ReplayTotals | null;
   readonly usageChange: RunUsageChange | null;
   readonly gain: GainEstimate | null;
+  // How the change did on the pattern its pull request fixes; null when it fixes none.
+  readonly pattern: CheckPatternReading | null;
 }
 
 const IN_PROGRESS: readonly string[] = ['queued', 'running'];
@@ -79,6 +87,7 @@ export const evaluationOf = (
   replay: ReplayOutcome | null,
   baseline: ReplayOutcome | null,
   awaitingBaseline: boolean,
+  pattern: CheckPatternReading | null = null,
 ): CheckEvaluation => {
   if (!replay) {
     return {
@@ -96,6 +105,7 @@ export const evaluationOf = (
       baseline: baseline && totalsOf(baseline),
       usageChange: null,
       gain: null,
+      pattern,
     };
   }
 
@@ -114,6 +124,7 @@ export const evaluationOf = (
     usageChange:
       baselineTotals && usageChangeOf(candidate.usage, baselineTotals.usage),
     gain: baseline && gainBetween(replay, baseline, check.threshold.minGain),
+    pattern,
   };
 
   if (!check.threshold.allows(regressions.length)) {
@@ -147,7 +158,46 @@ export const evaluationOf = (
 
   const because = undecidedBecause(replay, baseline, entries, scored);
 
-  return because
-    ? { ...evaluation, result: 'undecided', because, failedBecause: null }
-    : { ...evaluation, result: 'passed', because: null, failedBecause: null };
+  if (because) {
+    return { ...evaluation, result: 'undecided', because, failedBecause: null };
+  }
+  // A fix must cut the pattern on its own tasks, where its live config shows it.
+  if (pattern?.verdict === 'not-dropped') {
+    return {
+      ...evaluation,
+      result: 'failed',
+      because: null,
+      failedBecause: 'pattern-not-dropped',
+    };
+  }
+  // A pull request for a pattern its replays cannot show is no proven fix: its live rate decides.
+  if (
+    pattern?.verdict === 'not-reproduced' ||
+    pattern?.verdict === 'unmeasured'
+  ) {
+    return {
+      ...evaluation,
+      result: 'undecided',
+      because:
+        pattern.verdict === 'not-reproduced'
+          ? 'pattern-not-reproduced'
+          : 'pattern-unmeasured',
+      failedBecause: null,
+    };
+  }
+  if (pattern?.verdict === 'running') {
+    return {
+      ...evaluation,
+      result: 'running',
+      because: null,
+      failedBecause: null,
+    };
+  }
+
+  return {
+    ...evaluation,
+    result: 'passed',
+    because: null,
+    failedBecause: null,
+  };
 };

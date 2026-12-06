@@ -16,6 +16,7 @@ import type { BaselineStatus } from '@replays/domain/value-objects/baseline-stat
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
+import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -56,6 +57,8 @@ interface State {
   readonly repeats: number;
   readonly scoringPinnedToLive: readonly ScoringField[];
   readonly baseline: BaselineStatus;
+  // The pattern the checked pull request fixes: the check replays the pattern's tasks, among the others, and compares its per-run signal.
+  readonly aim: PatternAim | null;
   readonly createdAt: Date;
   readonly version: number;
 }
@@ -87,15 +90,17 @@ export class ReplayCheck extends EventRecorder {
   }
 
   static start(
-    input: Omit<State, 'replayId' | 'baseline' | 'version'> & {
+    input: Omit<State, 'replayId' | 'baseline' | 'version' | 'aim'> & {
       setRuns: readonly RunId[];
       replayId: ReplayId;
       by: ChangeActor;
+      aim?: PatternAim | null;
     },
   ): ReplayCheck {
-    const { by, setRuns, replayId, ...rest } = input;
+    const { by, setRuns, replayId, aim, ...rest } = input;
     const state: State = {
       ...rest,
+      aim: aim ?? null,
       replayId: rest.reused?.coversAll(setRuns) ? null : replayId,
       baseline: 'awaiting',
       version: 0,
@@ -241,15 +246,41 @@ export class ReplayCheck extends EventRecorder {
     return this.state.repeats;
   }
 
+  get aim(): PatternAim | null {
+    return this.state.aim;
+  }
+
   get baselineRepeats(): number {
     return baselineRepeatsFor(this.state.repeats);
   }
 
+  // The line's ceiling is what the check spends in all: with a baseline of its own, the change and the baseline share it by their repeats.
+  get candidateCeiling(): Money {
+    const { ceiling } = this.state.threshold;
+
+    return this.needsOwnBaseline
+      ? ceiling.scaled(this.state.repeats, this.sharedRepeats)
+      : ceiling;
+  }
+
   get baselineCeiling(): Money {
-    return this.state.threshold.ceiling.scaledCeiling(
+    return this.state.threshold.ceiling.scaled(
       this.baselineRepeats,
-      this.state.repeats,
+      this.sharedRepeats,
     );
+  }
+
+  // The share of its ceiling a run without a price is charged, over this many runs of the change or of its baseline.
+  candidateUnpricedRunIn(runs: number): Money {
+    return this.candidateCeiling.scaled(1, Math.max(runs, 1));
+  }
+
+  baselineUnpricedRunIn(runs: number): Money {
+    return this.baselineCeiling.scaled(1, Math.max(runs, 1));
+  }
+
+  private get sharedRepeats(): number {
+    return this.state.repeats + this.baselineRepeats;
   }
 
   get scoringPinnedToLive(): readonly ScoringField[] {
