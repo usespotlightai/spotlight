@@ -96,68 +96,76 @@ const endReplay = async (
   replayId: string,
   succeeds: (original: string, repeat: number) => boolean,
 ) => {
-  const entries = await db
-    .select({
-      position: schema.replayEntry.position,
-      original: schema.replayEntry.originalRunId,
-      repeat: schema.replayEntry.repeat,
-    })
-    .from(schema.replayEntry)
-    .where(eq(schema.replayEntry.replayId, replayId));
-
-  for (const { position, original, repeat } of entries) {
-    const succeeded = succeeds(original, repeat);
-
-    await db
-      .update(schema.replayEntry)
-      .set({
-        runId: randomUUID(),
-        queued: true,
-        waiting: false,
-        occupying: false,
-        unconfirmed: false,
-        result: 'completed',
-        stopped: false,
-        asked: false,
-        next: 'ship',
-        endedAt: new Date(),
-        measured: true,
-        steps: 10,
-        ms: 60_000,
-        changedLines: 4,
-        harnessCostAmount: 0.25,
-        harnessCostCurrency: 'USD',
-        checks: { state: 'passed', failedAt: [], why: null },
-        judging: {
-          verdict: {
-            reference: true,
-            claimResults: [succeeded],
-            claims: ['Does the task.'],
-            passThreshold: 1,
-            model: 'stub/judge',
-            reasons: [],
-            guidance: null,
-          },
-          unjudged: null,
-        },
-        succeeded,
-        reasons: succeeded
-          ? []
-          : [{ code: 'judge-failed', detail: 'no', steps: [], hunks: [] }],
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: schema.replay.id })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId))
+      .for('update');
+    const entries = await tx
+      .select({
+        position: schema.replayEntry.position,
+        original: schema.replayEntry.originalRunId,
+        repeat: schema.replayEntry.repeat,
       })
-      .where(
-        sql`${schema.replayEntry.replayId} = ${replayId} and ${schema.replayEntry.position} = ${position}`,
-      );
-  }
+      .from(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
 
-  await db
-    .update(schema.replay)
-    .set({
-      state: 'finished',
-      endedAt: new Date(),
-      version: sql`${schema.replay.version} + 1`,
-    })
-    .where(eq(schema.replay.id, replayId));
+    for (const { position, original, repeat } of entries) {
+      const succeeded = succeeds(original, repeat);
+
+      await tx
+        .update(schema.replayEntry)
+        .set({
+          runId: randomUUID(),
+          queued: true,
+          waiting: false,
+          occupying: false,
+          unconfirmed: false,
+          result: 'completed',
+          stopped: false,
+          asked: false,
+          next: 'ship',
+          endedAt: new Date(),
+          measured: true,
+          steps: 10,
+          ms: 60_000,
+          changedLines: 4,
+          harnessCostAmount: 0.25,
+          harnessCostCurrency: 'USD',
+          checks: { state: 'passed', failedAt: [], why: null },
+          judging: {
+            verdict: {
+              reference: true,
+              claimResults: [succeeded],
+              claims: ['Does the task.'],
+              passThreshold: 1,
+              model: 'stub/judge',
+              reasons: [],
+              guidance: null,
+            },
+            unjudged: null,
+          },
+          succeeded,
+          reasons: succeeded
+            ? []
+            : [{ code: 'judge-failed', detail: 'no', steps: [], hunks: [] }],
+        })
+        .where(
+          sql`${schema.replayEntry.replayId} = ${replayId} and ${schema.replayEntry.position} = ${position}`,
+        );
+    }
+
+    await tx
+      .update(schema.replay)
+      .set({
+        state: 'finished',
+        endedAt: new Date(),
+        version: sql`${schema.replay.version} + 1`,
+      })
+      .where(eq(schema.replay.id, replayId));
+  });
+
   await present(
     app.get(EventSubscribers).named('replays.record-replay-calibration'),
   ).handle(
