@@ -35,7 +35,7 @@ const aim = PatternAim.of({
   runs: [],
 });
 
-const patternSearch = (budget = aBudget()): Search =>
+const patternSearch = (budget = aBudget(), pattern = aim): Search =>
   Search.start({
     id: SEARCH_ID,
     calibrates: false,
@@ -43,10 +43,10 @@ const patternSearch = (budget = aBudget()): Search =>
     agent: AGENT,
     budget,
     objective: 'pattern',
-    aim,
+    aim: pattern,
     split: HeldOutSplit.drawn({
       searchId: SEARCH_ID,
-      entries: set.entries,
+      entries: pattern.splitOf(set.entries),
       hash: sha256,
     }),
     seed: {
@@ -93,6 +93,26 @@ describe('searchPlanOf (R7-5)', () => {
       runs: 10 * 3 + 4 * searched.length * 2 + 2 * heldOut.length * 2,
     });
     expect(plan.ceiling.amount).toBe(50);
+  });
+
+  it('counts one iteration and none of the pattern’s tasks for a search that proposes for a canary, whose candidates replay only the other tasks', () => {
+    const budget = SearchBudget.of({
+      iterations: 3,
+      perIteration: 2,
+      repeats: 1,
+      ceiling: Money.of(50, 'USD'),
+    });
+    const search = patternSearch(budget, aim.forCanary());
+    const plan = searchPlanOf(search);
+    const { searched, heldOut } = search.split;
+
+    expect(searched.length + heldOut.length).toBe(7);
+    expect(plan).toMatchObject({
+      patternTasks: 0,
+      otherTasks: 7,
+      candidates: 2,
+      runs: 7 * 3 + 2 * searched.length + 2 * heldOut.length,
+    });
   });
 
   it('never expects more than the ceiling', () => {

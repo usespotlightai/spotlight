@@ -46,11 +46,7 @@ export function StopRunning({ kind, teamId, id }: StopRunningProps) {
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={stopping.isPending || stopping.isSuccess}
-            >
+            <Button variant="outline" size="sm" disabled={stopping.isPending}>
               {stopping.isPending ? 'Stopping…' : 'Stop'}
             </Button>
           }
