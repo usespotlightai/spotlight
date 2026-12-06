@@ -890,6 +890,20 @@
       "when": 1796545848736,
       "tag": "20261206083048_dop_78_distinct_paired_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796557348892,
+      "tag": "20261206114228_dismiss_hand_fixed_patterns",
+      "breakpoints": true
+    },
+    {
+      "idx": 128,
+      "version": "7",
+      "when": 1796557384557,
+      "tag": "20261206114304_drop_hand_fixed_pattern_route",
+      "breakpoints": true
     }
   ]
 }

@@ -53,11 +53,6 @@ const routeOf = (row: Row): PatternRoute | null => {
       return { kind: 'memory', memoryId: row.routeMemoryId };
     case 'team':
       return { kind: 'team' };
-    case 'config':
-      if (!nonEmpty(row.routeBy)) {
-        throw inconsistent('was fixed by hand by no one it names');
-      }
-      return { kind: 'config', by: UserId.of(row.routeBy) };
     case 'memory-change':
       if (!nonEmpty(row.routeMemoryId) || !nonEmpty(row.routeUpkeepId)) {
         throw inconsistent(
@@ -399,7 +394,7 @@ const stageOf = (row: Row): PatternStage => {
         };
       }
 
-      if (fixedBy.kind === 'config' || fixedBy.kind === 'search') {
+      if (fixedBy.kind === 'search') {
         return { kind: row.state, ...fixed, route: fixedBy, configFix };
       }
 

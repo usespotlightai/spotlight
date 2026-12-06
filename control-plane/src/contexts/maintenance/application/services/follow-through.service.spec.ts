@@ -59,7 +59,6 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -1066,69 +1065,6 @@ describe('following maintenance through', () => {
         saved.map((each) => [each.id.value, each.state, each.type]),
       ).toEqual([['pattern_awaited_stuck', 'surfaced', 'station']]);
     });
-  });
-
-  const handFixSweep = (now: Date) => {
-    const marked = aSearchedPattern('pattern_marked', FIXED_AT)
-      .searchEnded(ENDED_BECAUSE, FIXED_AT)
-      .fixedInConfig(UserId.of('user_1'), FIXED_AT, FIXED_AT);
-    const dated: Date[] = [];
-    const read: Date[] = [];
-    const following = new FollowThrough(
-      partial<PatternRepository>({
-        followingSearches: async () => [],
-        resolvedBySearch: async () => [],
-        awaitingChangeVerdict: async () => [],
-        fixing: async () => [marked],
-        afterEndedSearches: async () => [],
-        filedToTasks: async () => [],
-        save: async () => {},
-      }),
-      partial<CorrectionRepository>({ ofTask: async () => [] }),
-      partial<RecordCorrections>({}),
-      partial<WorkPort>({}),
-      partial<RoutesPort>({}),
-      partial<StationConfigChecks>({
-        handFixAppliedAt: async (_pattern, _now, markedAt) => {
-          dated.push(markedAt ?? _now);
-          return EARLIER;
-        },
-        read: async (_pattern, mergedAt) => {
-          read.push(mergedAt);
-          return { before: null, since: [] };
-        },
-      }),
-      NO_LINES,
-      partial<PatternFiling>({}),
-      partial<RunCountsPort>({}),
-      partial<PatternSignals>({}),
-      { now: () => now, sleep: async () => {} },
-      { inTransaction: (work) => work() },
-      quietLogger,
-    );
-
-    return { following, dated, read };
-  };
-  const EARLIER = new Date(FIXED_AT.getTime() - 60 * 60 * 1000);
-
-  it('dates again on its sweep a hand fix dated when it was marked, from the evidence as it was then, and checks it from there (R8-26b)', async () => {
-    const { following, dated, read } = handFixSweep(COMPLETED_AT);
-
-    await following.processDue();
-
-    expect(dated).toEqual([FIXED_AT]);
-    expect(read).toEqual([EARLIER]);
-  });
-
-  it('leaves a hand fix dated when it was marked to its check once the check can fail it', async () => {
-    const { following, dated, read } = handFixSweep(
-      new Date(FIXED_AT.getTime() + CONFIG_FIX_TAKES_EFFECT_WITHIN_MS),
-    );
-
-    await following.processDue();
-
-    expect(dated).toEqual([]);
-    expect(read).toEqual([FIXED_AT]);
   });
 
   it('leaves a pattern filed while its task is open or has a pull request', async () => {

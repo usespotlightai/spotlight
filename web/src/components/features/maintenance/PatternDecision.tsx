@@ -19,7 +19,6 @@ type PatternDecisionProps = {
   teamId: string;
   pattern: Pattern;
   blocked: string | null;
-  configChange?: string | null;
   pending: boolean;
   onDecide: (decision: Decision) => void;
   onFileTask: (task: PatternTaskEdit) => Promise<unknown>;
@@ -29,7 +28,6 @@ export function PatternDecision({
   teamId,
   pattern,
   blocked,
-  configChange = null,
   pending,
   onDecide,
   onFileTask,
@@ -64,23 +62,22 @@ export function PatternDecision({
       )}
     </DisabledReasonTooltip>
   );
-  const waiting = waits && (
-    <WaitingActions
-      fixesInConfig={pattern.fixesInConfig}
-      pending={pending}
-      onDecide={onDecide}
-    />
+  const dismiss = waits && (
+    <Button
+      variant="outline"
+      disabled={pending}
+      onClick={() => onDecide('dismiss')}
+    >
+      Dismiss
+    </Button>
   );
 
   return (
     <div className="flex flex-col gap-3">
       <PatternFailedFix pattern={pattern} />
-      {waits && pattern.fixesInConfig && configChange !== null && (
-        <p className="text-muted-foreground text-sm">{configChange}</p>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         {file}
-        {waiting}
+        {dismiss}
       </div>
       {filesTask(pattern) && (
         <FilePatternDialog
@@ -92,38 +89,5 @@ export function PatternDecision({
         />
       )}
     </div>
-  );
-}
-
-type WaitingActionsProps = {
-  fixesInConfig: boolean;
-  pending: boolean;
-  onDecide: (decision: Decision) => void;
-};
-
-function WaitingActions({
-  fixesInConfig,
-  pending,
-  onDecide,
-}: WaitingActionsProps) {
-  return (
-    <>
-      {fixesInConfig && (
-        <Button
-          variant="outline"
-          disabled={pending}
-          onClick={() => onDecide('fixed-in-config')}
-        >
-          Fixed in the station config
-        </Button>
-      )}
-      <Button
-        variant="outline"
-        disabled={pending}
-        onClick={() => onDecide('dismiss')}
-      >
-        Dismiss
-      </Button>
-    </>
   );
 }
