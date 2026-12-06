@@ -228,6 +228,31 @@ describe('StationCalibration', () => {
     ).toThrow('counts more successes');
   });
 
+  it('never counts more distinct paired tasks than pairs (DOP-78)', () => {
+    expect(() =>
+      StationCalibration.measured({
+        station: STATION,
+        setId: ReplaySetId.of('set_1'),
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: { ...figures(12), distinctPairedTasks: 13 },
+        at: NOW,
+      }),
+    ).toThrow('counts more');
+    expect(() =>
+      StationCalibration.measured({
+        station: STATION,
+        setId: ReplaySetId.of('set_1'),
+        fingerprint: LIVE_FINGERPRINT,
+        rubricVersion: null,
+        replayId: ReplayId.of('replay_1'),
+        figures: { ...figures(12), distinctPairedTasks: 0 },
+        at: NOW,
+      }),
+    ).toThrow('counts more');
+  });
+
   it('never derives a pass rule from runs it did not score', () => {
     expect(() =>
       StationCalibration.rehydrate({

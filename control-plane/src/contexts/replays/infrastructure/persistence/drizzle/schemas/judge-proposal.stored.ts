@@ -62,6 +62,8 @@ export interface StoredCalibrationFigures {
   readonly succeeded: number;
   readonly pairedTasks: number;
   readonly discordantTasks: number;
+  // Absent on figures stored before DOP-78, which paired each task once.
+  readonly distinctPairedTasks?: number;
   readonly uncorrectedTasks: number;
   readonly sentBackRuns: number;
   readonly sentBackSucceeded: number;

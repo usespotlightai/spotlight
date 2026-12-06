@@ -27,9 +27,12 @@ export interface CalibrationFigures {
   readonly runs: number;
   readonly succeeded: number;
   readonly success: number | null;
+  // A/A pairs: a task pairs once in each reading it is read in.
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;
+  // Tasks paired in any reading, each once: the minimum and A/A's sampling error count these (DOP-78).
+  readonly distinctPairedTasks: number;
   // Tasks, judged at least once, whose replayed run people accepted as it left the work: success is read on these alone.
   readonly uncorrectedTasks: number;
   // Replays of first runs people sent back or corrected: these should not succeed.
@@ -85,7 +88,8 @@ export const figuresOf = (
     | 'discordantTasks'
     | 'uncorrectedTasks'
   > &
-    Partial<SentBackCounts>,
+    Partial<SentBackCounts> &
+    Partial<Pick<CalibrationFigures, 'distinctPairedTasks'>>,
 ): CalibrationFigures => {
   const counts = { ...NONE_SENT_BACK, ...read };
 
@@ -97,6 +101,7 @@ export const figuresOf = (
     discordantTasks: counts.discordantTasks,
     success: shareOf(counts.succeeded, counts.runs),
     discordance: shareOf(counts.discordantTasks, counts.pairedTasks),
+    distinctPairedTasks: counts.distinctPairedTasks ?? counts.pairedTasks,
     sentBackRuns: counts.sentBackRuns,
     sentBackSucceeded: counts.sentBackSucceeded,
     sentBackSuccess: shareOf(counts.sentBackSucceeded, counts.sentBackRuns),
@@ -338,6 +343,9 @@ export const replayPairsOf = (
       : [];
   });
 
+const tasksPairedOf = (pairs: readonly ReplayPair[]): number =>
+  new Set(pairs.map((each) => each.taskId)).size;
+
 export const calibrationFiguresOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   { firstRuns, uncorrected, sentBack }: CalibrationOriginals,
@@ -355,6 +363,7 @@ export const calibrationFiguresOf = (
     uncorrectedTasks: tasksOf(judged),
     pairedTasks: pairs.length,
     discordantTasks: pairs.filter((each) => each.discordant).length,
+    distinctPairedTasks: tasksPairedOf(pairs),
     sentBackRuns: sentBackJudged.length,
     sentBackSucceeded: succeededOf(sentBackJudged),
     sentBackTasks: tasksOf(sentBackJudged),
@@ -365,9 +374,10 @@ export const calibrationFiguresOf = (
 // One reading's replays, oldest first, as grownEntriesOf reads them.
 type ReadingReplays = Parameters<typeof grownEntriesOf>[0];
 
-// Every reading of one config, read as one: runs, sides and missed claims add
-// up, and each reading pairs its own repeats, so one noisy reading does not
-// decide alone and the bars see the larger count (DOP-77).
+// Every reading of one config, read as one: runs and missed claims add up, and
+// each reading pairs its own repeats, so one noisy reading does not decide
+// alone (DOP-77). Readings of a task are not independent of each other, so the
+// minimum and each bar's sampling error count a task once (DOP-78).
 export const pooledReadingOf = (
   readings: readonly ReadingReplays[],
   originals: CalibrationOriginals,
@@ -392,6 +402,7 @@ export const pooledReadingOf = (
       pairedTasks: pairs.length,
       discordantTasks,
       discordance: shareOf(discordantTasks, pairs.length),
+      distinctPairedTasks: tasksPairedOf(pairs),
     },
     passRule: calibrationPassRuleOf({ entries }, originals, verdictAt),
   };
@@ -406,7 +417,7 @@ const calibrationPassRuleOf = (
 export const isEnoughToCalibrate = (
   figures: CalibrationFigures,
   standard: CalibrationStandard,
-): boolean => figures.pairedTasks >= standard.minTasks;
+): boolean => figures.distinctPairedTasks >= standard.minTasks;
 
 export interface SideTasks {
   readonly uncorrectedTasks: number;
@@ -466,7 +477,7 @@ export const wilsonBoundsOf = (
   };
 };
 
-// A task's repeats mostly end alike, so a side's rate is sampled on its tasks, not its runs.
+// A task's repeats mostly end alike, in one reading or across them, so a rate is sampled on its tasks, not its runs or pairs.
 const countsOf = (
   figures: CalibrationFigures,
   figure: CalibrationShortfall,
@@ -491,7 +502,7 @@ const countsOf = (
         figure,
         count: figures.discordantTasks,
         of: figures.pairedTasks,
-        samples: figures.pairedTasks,
+        samples: figures.distinctPairedTasks,
       };
   }
 };

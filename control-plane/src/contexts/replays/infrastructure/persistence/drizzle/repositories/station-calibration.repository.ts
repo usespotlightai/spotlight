@@ -34,7 +34,11 @@ const toCalibration = (row: CalibrationRow): StationCalibration =>
         : StationFingerprint.of(row.agentFingerprint),
     rubricVersion: RubricVersion.optional(row.rubricVersion),
     replayId: ReplayId.of(row.replayId),
-    figures: figuresOf(row),
+    figures: figuresOf({
+      ...row,
+      // Readings stored before DOP-78 paired each task once.
+      distinctPairedTasks: row.distinctPairedTasks ?? row.pairedTasks,
+    }),
     passRule: row.passRule && {
       ...row.passRule,
       claimsMet: [...row.passRule.claimsMet],
@@ -50,6 +54,7 @@ const measureOf = (calibration: StationCalibration) => ({
   succeeded: calibration.figures.succeeded,
   pairedTasks: calibration.figures.pairedTasks,
   discordantTasks: calibration.figures.discordantTasks,
+  distinctPairedTasks: calibration.figures.distinctPairedTasks,
   uncorrectedTasks: calibration.figures.uncorrectedTasks,
   sentBackRuns: calibration.figures.sentBackRuns,
   sentBackSucceeded: calibration.figures.sentBackSucceeded,

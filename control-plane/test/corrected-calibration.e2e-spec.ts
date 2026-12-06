@@ -472,8 +472,17 @@ describe('a calibration of a station whose tasks people correct (DOP-56)', () =>
         sentBackTasks: 7,
         sentBackRuns: 28,
         sentBackSucceeded: 4,
+        pairedTasks: 32,
       },
     });
+
+    // Each task pairs once per reading, but counts once toward the minimum and A/A's sampling error (DOP-78).
+    const stored = await db
+      .select({ distinct: schema.stationCalibration.distinctPairedTasks })
+      .from(schema.stationCalibration)
+      .where(eq(schema.stationCalibration.stationId, BUILD));
+
+    expect(stored).toEqual([{ distinct: 16 }]);
   }, 180_000);
 });
 

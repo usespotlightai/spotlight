@@ -81,6 +81,7 @@ export type SearchWarning =
     }
   | {
       readonly kind: 'replay-uncalibrated';
+      /** Distinct tasks the reading scored twice, read against minTasks; off-live's pairedTasks counts A/A pairs (DOP-78). */
       readonly pairedTasks: number;
       readonly minTasks: number;
       readonly tasks: number;
@@ -108,17 +109,20 @@ type NoiseStandard = Pick<
 // One noise rule: A/A discordance against its bar, by the rule calibration
 // reads it with, on the calibration's own pairs once it read them, else on
 // the set's repeats. A calibration that refuses answers for its noise itself.
+// A/A pairs and the distinct tasks they sample, when a pooled reading pairs a task more than once (DOP-78).
+type CalibratedAa = Counted & { readonly samples?: number };
+
 const noiseWarnings = (
   health: SetHealth,
   standard: NoiseStandard,
-  calibrated: Counted | null,
+  calibrated: CalibratedAa | null,
 ): readonly SearchWarning[] => {
   if (calibrated && standard.refuses) {
     return [];
   }
 
   const { noise } = health;
-  const aa =
+  const aa: CalibratedAa | null =
     calibrated ??
     (noise && { count: noise.discordantTasks, of: noise.pairedTasks });
 
@@ -127,8 +131,11 @@ const noiseWarnings = (
   }
 
   return aa.of > 0 &&
-    barReadingOf('discordance', { ...aa, samples: aa.of }, standard) ===
-      'misses'
+    barReadingOf(
+      'discordance',
+      { count: aa.count, of: aa.of, samples: aa.samples ?? aa.of },
+      standard,
+    ) === 'misses'
     ? [
         {
           kind: 'noisy',
@@ -186,7 +193,7 @@ const healthWarnings = (health: SetHealth): readonly SearchWarning[] => {
 export const searchWarningsOf = (
   health: SetHealth,
   standard: NoiseStandard,
-  calibrated: Counted | null,
+  calibrated: CalibratedAa | null,
 ): readonly SearchWarning[] => [
   ...noiseWarnings(health, standard, calibrated),
   ...healthWarnings(health),

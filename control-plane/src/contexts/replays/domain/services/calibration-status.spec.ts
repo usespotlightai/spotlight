@@ -8,6 +8,7 @@ import {
 import {
   calibrationGateOf,
   calibrationStatusOf,
+  measuredAaOf,
   patternNoiseGateOf,
   searchabilityCaveatOf,
   searchCaveatOf,
@@ -228,6 +229,57 @@ describe('calibrationGateOf', () => {
     expect(calibrationGateOf(statusOf(null, null), REFUSING, 8)).toMatchObject({
       kind: 'refused',
       warning: { kind: 'replay-uncalibrated', tasks: 8, measured: false },
+    });
+  });
+
+  it('reads a pooled reading of 6 tasks paired twice as too few, and says 6 (DOP-78)', () => {
+    const pooled = StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: 24,
+        succeeded: 24,
+        pairedTasks: 12,
+        distinctPairedTasks: 6,
+        uncorrectedTasks: 6,
+        discordantTasks: 0,
+      }),
+      at: NOW,
+    });
+
+    expect(statusOf(pooled).kind).toBe('too-few');
+    expect(calibrationGateOf(statusOf(pooled), REFUSING, 30)).toMatchObject({
+      kind: 'refused',
+      warning: { kind: 'replay-uncalibrated', pairedTasks: 6, measured: true },
+    });
+    expect(measuredAaOf(statusOf(pooled), REFUSING)).toBeNull();
+  });
+
+  it('samples the A/A of a pooled reading on its distinct tasks (DOP-78)', () => {
+    const pooled = StationCalibration.measured({
+      station: STATION,
+      setId: ReplaySetId.of('set_1'),
+      fingerprint: LIVE_FINGERPRINT,
+      rubricVersion: null,
+      replayId: ReplayId.of('replay_1'),
+      figures: figuresOf({
+        runs: 40,
+        succeeded: 40,
+        pairedTasks: 20,
+        distinctPairedTasks: 10,
+        uncorrectedTasks: 10,
+        discordantTasks: 6,
+      }),
+      at: NOW,
+    });
+
+    expect(measuredAaOf(statusOf(pooled), REFUSING)).toEqual({
+      count: 6,
+      of: 20,
+      samples: 10,
     });
   });
 

@@ -81,6 +81,7 @@ export class StationCalibration {
         figures.succeeded,
         figures.pairedTasks,
         figures.discordantTasks,
+        figures.distinctPairedTasks,
         figures.uncorrectedTasks,
         figures.sentBackRuns,
         figures.sentBackSucceeded,
@@ -94,7 +95,9 @@ export class StationCalibration {
       figures.missedClaims.some(
         (each) => each.failed > figures.runs - figures.succeeded,
       ) ||
-      figures.discordantTasks > figures.pairedTasks
+      figures.discordantTasks > figures.pairedTasks ||
+      figures.distinctPairedTasks > figures.pairedTasks ||
+      (figures.distinctPairedTasks === 0 && figures.pairedTasks > 0)
     ) {
       throw new InconsistentStateError(
         'station calibration',
@@ -228,6 +231,7 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.succeeded === other.succeeded &&
   one.uncorrectedTasks === other.uncorrectedTasks &&
   one.pairedTasks === other.pairedTasks &&
+  one.distinctPairedTasks === other.distinctPairedTasks &&
   one.discordantTasks === other.discordantTasks &&
   one.sentBackRuns === other.sentBackRuns &&
   one.sentBackSucceeded === other.sentBackSucceeded &&
