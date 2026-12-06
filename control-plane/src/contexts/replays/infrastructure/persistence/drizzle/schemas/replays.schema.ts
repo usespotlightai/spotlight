@@ -1095,6 +1095,30 @@ export const searchJudgeSpend = pgTable(
   ],
 );
 
+// What judging the runs of a station's calibration outside a search cost, for the line's month (DOP-77).
+export const replayJudgeSpend = pgTable(
+  'replay_judge_spend',
+  {
+    workspaceId: text('workspace_id').notNull(),
+    purpose: text('purpose').notNull(),
+    key: text('key').notNull(),
+    replayId: text('replay_id')
+      .notNull()
+      .references(() => replay.id, { onDelete: 'cascade' }),
+    lineId: text('line_id').notNull(),
+    stationId: text('station_id').notNull(),
+    amount: amount('amount').notNull(),
+    currency: text('currency').notNull(),
+    spentAt: timestamptz('spent_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.workspaceId, table.purpose, table.key] }),
+    index('replay_judge_spend_line_idx').on(table.lineId, table.spentAt),
+    index('replay_judge_spend_replay_idx').on(table.replayId),
+    check('replay_judge_spend_currency_code', isCurrencyCode(table.currency)),
+  ],
+);
+
 export const replayJudgingFailure = pgEnum(
   'replay_judging_failure',
   JUDGING_FAILURE_CODES,

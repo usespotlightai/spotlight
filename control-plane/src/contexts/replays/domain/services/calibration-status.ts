@@ -400,9 +400,7 @@ export const calibrationFrom = (
       return current.remeasured(measure, standard);
     }
 
-    return measure.grows
-      ? null
-      : StationCalibration.measured({ ...config, ...measure });
+    return StationCalibration.measured({ ...config, ...measure });
   }, kept);
 
 // The live config's own A/A pairs, once its reading pairs enough tasks.

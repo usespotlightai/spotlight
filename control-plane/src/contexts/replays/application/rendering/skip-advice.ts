@@ -212,29 +212,56 @@ const flippedOf = (flips: readonly ClaimFlips[]): string =>
 const minuteOf = (at: string): string =>
   `${at.slice(0, 16).replace('T', ' ')} UTC`;
 
-// Figures read on a replay older than the station's reading say so.
-const olderOf = ({ readAt, newerAt }: JudgeUnstable): string =>
-  readAt !== undefined && newerAt !== undefined && newerAt !== null
+// Figures read on a replay older than the station's reading, or under its config before, say so.
+const olderOf = ({
+  readAt,
+  newerAt,
+  earlierConfig,
+  measuring,
+}: JudgeUnstable): string => {
+  if (earlierConfig && readAt !== undefined) {
+    const now = measuring
+      ? ' A calibration that judges runs twice is reading it now.'
+      : newerAt !== undefined && newerAt !== null
+        ? ` The station's newer reading (${minuteOf(newerAt)}) is not judged twice yet; Spotlight reads the judge on it once it is.`
+        : '';
+
+    return ` These figures come from a replay that ended ${minuteOf(readAt)}, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet.${now}`;
+  }
+
+  return readAt !== undefined && newerAt !== undefined && newerAt !== null
     ? ` These figures come from a replay that ended ${minuteOf(readAt)}, before the station's newer reading (${minuteOf(newerAt)}), whose runs are not judged twice yet.`
     : '';
+};
 
-// How often the judge agreed with itself against its bar, and the least stable claims.
+// How often the judge agreed with itself against its bar, and the least stable claims, unless they were the claims of the config before.
 export const judgeUnstableFigures = (
   warning: JudgeUnstable,
   flips: readonly ClaimFlips[],
 ): string =>
-  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${flippedOf(flips)}`;
+  `Calibration judged ${runsOf(warning.compared)} twice, and the two verdicts agreed for ${Math.round(warning.agreement * warning.compared)} of them (${percent(warning.agreement)}). Spotlight needs at least ${percent(JUDGE_UNSTABLE_BELOW)}.${olderOf(warning)}${warning.earlierConfig ? '' : flippedOf(flips)}`;
+
+// A judge read under the config before waits on a calibration of the live one; one running needs nothing more.
+const UNMEASURED_JUDGE_ASKED =
+  'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.';
+
+export const judgeUnstableAsked = (warning: JudgeUnstable | null): string =>
+  warning?.earlierConfig
+    ? warning.measuring
+      ? 'Spotlight looks again once that calibration ends.'
+      : UNMEASURED_JUDGE_ASKED
+    : (SKIP_ADVICE['judge-unstable'][1] ?? '');
 
 // What the judge-unstable refusal says, with its figures, then what helps.
 export const judgeUnstableAdvice = (
   warning: JudgeUnstable | null,
   flips: readonly ClaimFlips[],
 ): readonly [string, string] => {
-  const [said, asked] = SKIP_ADVICE['judge-unstable'];
+  const [said] = SKIP_ADVICE['judge-unstable'];
 
   return [
     warning === null ? said : `${said} ${judgeUnstableFigures(warning, flips)}`,
-    asked,
+    judgeUnstableAsked(warning),
   ];
 };
 

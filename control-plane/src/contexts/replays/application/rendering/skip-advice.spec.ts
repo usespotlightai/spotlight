@@ -1,5 +1,7 @@
 import {
   calibrationCaveatText,
+  judgeUnstableAdvice,
+  judgeUnstableAsked,
   judgeUnstableFigures,
   noisyReason,
 } from '@replays/application/rendering/skip-advice';
@@ -103,6 +105,35 @@ describe('judgeUnstableFigures (DOP-76)', () => {
       ),
     ).toBe(
       "Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. These figures come from a replay that ended 2026-12-04 16:35 UTC, before the station's newer reading (2026-12-04 23:16 UTC), whose runs are not judged twice yet.",
+    );
+  });
+
+  it('says the figures come from the config before the live one, and what reads the live one (DOP-77)', () => {
+    const before = { ...warning, earlierConfig: true, newerAt: null };
+    const figures =
+      'Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. These figures come from a replay that ended 2026-12-04 16:35 UTC, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet.';
+
+    expect(
+      judgeUnstableAdvice({ ...before, measuring: true }, [
+        { claim: 'The note names the real files.', flipped: 4 },
+      ]),
+    ).toEqual([
+      `The judge of the station does not give the same verdict twice for the same run. ${figures} A calibration that judges runs twice is reading it now.`,
+      'Spotlight looks again once that calibration ends.',
+    ]);
+    expect(
+      judgeUnstableFigures(
+        { ...before, measuring: false, newerAt: '2027-01-04T06:13:29.634Z' },
+        [],
+      ),
+    ).toBe(
+      `${figures} The station's newer reading (2027-01-04 06:13 UTC) is not judged twice yet; Spotlight reads the judge on it once it is.`,
+    );
+    expect(judgeUnstableAsked({ ...before, measuring: false })).toBe(
+      'Please start a calibration of the station: while the judge is unmeasured, it judges each run twice.',
+    );
+    expect(judgeUnstableAsked(warning)).toBe(
+      'Please make the claims of the judge more exact.',
     );
   });
 

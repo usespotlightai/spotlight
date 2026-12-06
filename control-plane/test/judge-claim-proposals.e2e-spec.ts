@@ -9,14 +9,18 @@ import {
   type StationTheme,
   type StationThemesPort,
 } from '@replays/application/ports/station-themes.port';
+import { SearchMonths } from '@replays/application/services/search-months.service';
 import { ChangeJudged } from '@replays/domain/events/change-judged.event';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { DrizzleReplayJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -45,6 +49,7 @@ const HOLD = randomUUID();
 const MIXED = randomUUID();
 const STEADY = randomUUID();
 const LATER = randomUUID();
+const CHANGED = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 const CLAIMS = ['Does the task.', 'Adds a test.'];
@@ -312,8 +317,6 @@ const judgedReplay = async (
       .set({
         state: 'finished',
         endedAt: new Date(),
-        // Only a calibration a search's seed makes judges its runs twice.
-        ...(secondMarksOf ? { calibration: true } : {}),
         version: sql`${schema.replay.version} + 1`,
       })
       .where(eq(schema.replay.id, replayId));
@@ -523,6 +526,12 @@ beforeAll(async () => {
         judge: { claims: [CLAIMS[0], VAGUE_CLAIM], passThreshold: 1 },
       },
       {
+        id: CHANGED,
+        key: 'changed',
+        name: 'Changed',
+        judge: { claims: [CLAIMS[0], VAGUE_CLAIM], passThreshold: 1 },
+      },
+      {
         id: HOLD,
         key: 'hold',
         name: 'Hold',
@@ -547,7 +556,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 9,
+      position: 10,
       kind: 'completed',
     },
   ]);
@@ -1065,7 +1074,7 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
       false,
     );
 
-    // A calibration started by hand reads the station again later, without judging its runs twice.
+    // A later calibration reads the station again; its second judgings are not back yet.
     const later = await startedCalibration(LATER);
 
     await judgedReplay(later, judge, () => [true, true]);
@@ -1149,5 +1158,124 @@ describe('rewording the claims a judge marks differently twice (DOP-71)', () => 
       replayId: later,
       tightened: [{ claim: VAGUE_CLAIM, flipped: 6 }],
     });
+  }, 180_000);
+});
+
+describe('a judge changed after an unstable reading (DOP-77)', () => {
+  const searchabilityOf = async () =>
+    bodyOf<{
+      searchable: boolean;
+      caveat: string | null;
+      reasons: { kind: string; todo: string; blocking: boolean }[];
+    }>(
+      await http()
+        .get(
+          `/api/teams/${team.teamId.value}/stations/${CHANGED}/searchability`,
+        )
+        .set(TEST_USER_HEADER, team.owner.value)
+        .expect(200),
+    );
+
+  it('keeps the station from searching until a calibration judging runs twice reads the new judge, and counts that judging in the month', async () => {
+    const judge = {
+      claims: [CLAIMS[0] ?? '', VAGUE_CLAIM],
+      passThreshold: 1,
+      mustHold: [],
+    };
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(CHANGED, await aTask(CHANGED), true, minutesAgo(30)),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: CHANGED },
+      accepted,
+    );
+    await judgedReplay(
+      await startedCalibration(CHANGED),
+      judge,
+      () => [true, true],
+      (position) => [true, position >= 6],
+      false,
+    );
+
+    // The team rewords the claim: the station's judge, and its fingerprint, change.
+    const reworded = {
+      ...judge,
+      claims: [CLAIMS[0] ?? '', `${VAGUE_CLAIM} Say it in so many words.`],
+    };
+
+    await db
+      .update(schema.station)
+      .set({
+        judge: { claims: reworded.claims, passThreshold: 1 },
+      })
+      .where(eq(schema.station.id, CHANGED));
+
+    expect(await searchabilityOf()).toMatchObject({
+      searchable: false,
+      caveat: null,
+      reasons: [
+        {
+          kind: 'judge-unstable',
+          blocking: true,
+          todo: expect.stringMatching(
+            /\(70%\)\. Spotlight needs at least 80%\. These figures come from a replay that ended .+, under the config before the live one: the judge changed since, and no replay of the live config has judged runs twice yet\. Please start a calibration of the station: while the judge is unmeasured, it judges each run twice\.$/,
+          ) as unknown,
+        },
+      ],
+    });
+
+    const measuring = await startedCalibration(CHANGED);
+    const [started] = await db
+      .select({ calibration: schema.replay.calibration })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, measuring));
+
+    expect(started).toEqual({ calibration: true });
+    expect((await searchabilityOf()).reasons[0]?.todo).toMatch(
+      /A calibration that judges runs twice is reading it now\. Spotlight looks again once that calibration ends\.$/,
+    );
+
+    await judgedReplay(
+      measuring,
+      reworded,
+      () => [true, true],
+      () => [true, true],
+      false,
+    );
+
+    expect(
+      (await searchabilityOf()).reasons.map((each) => each.kind),
+    ).not.toContain('judge-unstable');
+
+    const ledger = app.get(DrizzleReplayJudgeSpends);
+    const months = app.get(SearchMonths);
+    const lineId = LineId.of(DELIVERY);
+    const before = await months.spendingOf(lineId, new Date(), 'USD');
+    const spend = {
+      workspaceId: WorkspaceId.of(team.workspaceId.value),
+      purpose: 'replays.change-judge',
+      key: randomUUID(),
+      replayId: ReplayId.of(measuring),
+      lineId,
+      stationId: StationId.of(CHANGED),
+      spent: Money.of(0.25, 'USD'),
+      at: new Date(),
+    };
+
+    // A session reported twice counts once, at its last figure.
+    await ledger.record({ ...spend, spent: Money.of(0.2, 'USD') });
+    await ledger.record(spend);
+
+    const after = await months.spendingOf(lineId, new Date(), 'USD');
+
+    expect(
+      after.calibrationJudging.amount - before.calibrationJudging.amount,
+    ).toBeCloseTo(0.25);
   }, 180_000);
 });

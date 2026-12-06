@@ -41,17 +41,15 @@ import {
   type PricedFrom,
 } from '@replays/domain/services/comparable-sample';
 import {
-  type CalibrationOriginals,
-  calibrationFiguresOf,
-  calibrationPassRuleOf,
   grownBy,
-  grownEntriesOf,
   growthRunsOf,
   MOST_GROWTHS,
+  MOST_POOLED,
   measuredBy,
   measuresCalibration,
   type PatternNoise,
   patternNoiseOf,
+  pooledReadingOf,
   readOriginalsOf,
   readsEitherSide,
   replayPairsOf,
@@ -68,6 +66,7 @@ import type { StationFingerprint } from '@replays/domain/value-objects/station-f
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
 import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -196,20 +195,24 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const chain = await this.chainOf(replay);
+    const set = await this.sets.find(replay.setId);
 
-    if (!chain) {
+    if (!set) {
       return null;
     }
 
-    const measure = this.measureOf(
-      chain,
-      await this.uncorrected.among(
-        uniqueRuns(
-          replaysOf(chain).flatMap((each) => each.outcome().originals),
-        ),
-      ),
+    const measure = await this.pooledMeasureOf(
+      set,
+      {
+        fingerprint: candidate.fingerprint,
+        rubricVersion: replay.rubricVersion,
+      },
+      replay,
     );
+
+    if (!measure) {
+      return null;
+    }
 
     const live = kept
       ? null
@@ -283,35 +286,18 @@ export class ReplayCalibrations {
           ...(
             await this.replays.liveEndedOfSetAfter(set.id, stored.measuredAt)
           ).filter((each) => !each.id.equals(stored.replayId)),
-        ]).sort(newestFirst)
-      : [...(await this.replays.ofSet(set.id))].sort(newestFirst);
+        ])
+      : await this.replays.ofSet(set.id);
     const live = await this.liveReplaysOf(replays, key);
-    // Oldest first, a growth after the reading it grows.
-    const chains = (
-      await Promise.all(
-        live
-          .filter(
-            (each) =>
-              measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
-          )
-          .reverse()
-          .map((each) => this.chainOf(each)),
-      )
+    // A reading keeps the corrections known when it is measured; one ended since reads them all again.
+    const measure = live.some(
+      (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
     )
-      .filter((each) => each !== null)
-      .sort(
-        (one, other) =>
-          newestFirst(other.replay, one.replay) ||
-          one.grown.length - other.grown.length,
-      );
-    const originals = await this.uncorrected.among(
-      uniqueRuns(
-        chains.flatMap(replaysOf).flatMap((each) => each.outcome().originals),
-      ),
-    );
+      ? await this.pooledMeasureOf(set, key)
+      : null;
     const current = calibrationFrom(
       { station: set.station, setId: set.id, ...key },
-      chains.map((each) => this.measureOf(each, originals)),
+      measure ? [measure] : [],
       this.standard,
       stored,
     );
@@ -322,6 +308,76 @@ export class ReplayCalibrations {
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
     });
+  }
+
+  // Every reading of a config on the set as it is, pooled, as of its newest
+  // replay; a growth is read with the reading it grows, never on its own, and
+  // a reading of runs the set no longer holds is left out (DOP-77).
+  private async pooledMeasureOf(
+    set: ReplaySet,
+    key: Pick<LiveKey, 'fingerprint' | 'rubricVersion'>,
+    ended: Replay | null = null,
+  ): Promise<CalibrationMeasure | null> {
+    const replays = uniqueById([
+      ...(ended ? [ended] : []),
+      ...(await this.replays.liveEndedOfSetAfter(set.id, new Date(0))),
+    ]).sort(newestFirst);
+    const read = (await this.liveReplaysOf(replays, key)).filter(
+      (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
+    );
+    // A growth sits in its chain with what it grows, so a few more replays than readings are read.
+    const chains = (
+      await Promise.all(
+        read
+          .slice(0, MOST_POOLED * (MOST_GROWTHS + 1))
+          .map((each) => this.chainOf(each)),
+      )
+    ).filter((each) => each !== null);
+    const outermost = chains.filter(
+      (chain) =>
+        !chains.some((other) =>
+          other.grown.some((each) => each.id.equals(chain.replay.id)),
+        ),
+    );
+    const newest = firstOf(outermost);
+    const readings = outermost
+      .filter(
+        (chain) =>
+          chain === newest ||
+          replaysOf(chain).every((replay) =>
+            replay.originals.every((run) => set.includes(run)),
+          ),
+      )
+      .slice(0, MOST_POOLED);
+
+    if (!newest) {
+      return null;
+    }
+
+    const { figures, passRule } = pooledReadingOf(
+      readings.map((chain) =>
+        replaysOf(chain).map((replay) => ({
+          entries: replay.outcome().entries,
+          verdicts: new Map(
+            replay.entries.map((each) => [each.position, each.verdict]),
+          ),
+        })),
+      ),
+      await this.uncorrected.among(
+        uniqueRuns(
+          readings
+            .flatMap(replaysOf)
+            .flatMap((each) => each.outcome().originals),
+        ),
+      ),
+    );
+
+    return {
+      replayId: newest.replay.id,
+      figures,
+      passRule,
+      at: newest.replay.endedAt ?? this.clock.now(),
+    };
   }
 
   // The set grew past the one whose replay read too few tasks, so a search's seed measures it again.
@@ -588,6 +644,8 @@ export class ReplayCalibrations {
           baseline: false,
           ceiling,
           repeats: TRACKING_REPEATS,
+          // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
+          calibration: true,
           at: this.clock.now(),
           by,
         }),
@@ -684,7 +742,7 @@ export class ReplayCalibrations {
 
   private async liveReplaysOf(
     replays: readonly Replay[],
-    key: LiveKey,
+    key: Pick<LiveKey, 'fingerprint' | 'rubricVersion'>,
   ): Promise<readonly Replay[]> {
     const candidates = await this.candidates.findMany(
       replays.map((each) => each.candidateId),
@@ -717,30 +775,6 @@ export class ReplayCalibrations {
     return {
       uncorrectedTasks: tasksIn(uncorrected),
       sentBackTasks: tasksIn(sentBack),
-    };
-  }
-
-  // A reading keeps the corrections known when it is measured; later ones
-  // count from the next. A grown reading is read on its replays together.
-  private measureOf(
-    { grown, replay: last }: Chain,
-    originals: CalibrationOriginals,
-  ): CalibrationMeasure {
-    const { entries, verdictAt } = grownEntriesOf(
-      [...grown, last].map((replay) => ({
-        entries: replay.outcome().entries,
-        verdicts: new Map(
-          replay.entries.map((each) => [each.position, each.verdict]),
-        ),
-      })),
-    );
-
-    return {
-      replayId: last.id,
-      figures: calibrationFiguresOf({ entries }, originals, verdictAt),
-      passRule: calibrationPassRuleOf({ entries }, originals, verdictAt),
-      at: last.endedAt ?? this.clock.now(),
-      grows: last.grows,
     };
   }
 }

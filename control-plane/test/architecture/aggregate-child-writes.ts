@@ -143,6 +143,13 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'contexts/replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection.ts',
     ],
   },
+  replay_judge_spend: {
+    why: 'Replays ledger of what judging the runs of a station’s calibration outside a search cost, written from assist session spend events and deleted with its replay',
+    childOf: 'replay',
+    writers: [
+      'contexts/replays/infrastructure/persistence/drizzle/ledgers/replay-judge-spends.ledger.ts',
+    ],
+  },
   review_delivery: {
     why: 'Change Review queue of leased deliveries to GitHub, work items and no aggregate',
     writers: [

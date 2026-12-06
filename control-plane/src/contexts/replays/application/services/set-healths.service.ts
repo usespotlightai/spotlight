@@ -12,6 +12,7 @@ import {
   healthReplaysOf,
   healthSamplesOf,
   type JudgeConsistency,
+  measuredUnderway,
   missingReferencesOf,
   type SetHealth,
   setHealthOf,
@@ -90,11 +91,36 @@ export class SetHealths {
             replayed.map((each) => each.candidateId),
           );
 
-    return setHealthOf(
+    const health = setHealthOf(
       replayed,
       candidates,
       standard.fingerprint,
       standard.minGain,
+    );
+
+    return health.judge?.earlierConfig && standard.fingerprint
+      ? this.withCalibrationUnderway(set, health, standard.fingerprint)
+      : health;
+  }
+
+  private async withCalibrationUnderway(
+    set: ReplaySet,
+    health: SetHealth,
+    liveFingerprint: StationFingerprint,
+  ): Promise<SetHealth> {
+    const replays = (await this.replays.inProgressOfTeam(set.teamId)).filter(
+      (each) =>
+        each.setId.equals(set.id) && each.calibration && each.isDispatching,
+    );
+    const candidates = await this.candidates.findMany(
+      replays.map((each) => each.candidateId),
+    );
+
+    return measuredUnderway(
+      health,
+      replays.map((each) => each.outcome()),
+      candidates,
+      liveFingerprint,
     );
   }
 

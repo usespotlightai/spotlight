@@ -91,6 +91,10 @@ export interface JudgeConsistency {
   readonly readAt: Date;
   // A newer replay of the live config, of the kind a calibration reads, by when it ended, whose runs are not all judged twice yet: the reading above is older than the station's.
   readonly newer: { readonly replayId: ReplayId; readonly at: Date } | null;
+  // Read under a config live before this one, as no replay of this one has read the judge yet (DOP-77).
+  readonly earlierConfig: boolean;
+  // A replay of the live config is having its runs judged twice.
+  readonly measuring: boolean;
 }
 
 interface FlakyCheck {
@@ -148,22 +152,28 @@ const candidateOf = (
 ): HealthCandidate | null =>
   candidates.find((each) => each.id.equals(replay.candidateId)) ?? null;
 
-const isWholeLive = (
+// The config a whole-set replay of a live config replayed, outside a search but for its calibration.
+const wholeLiveConfigOf = (
   replay: ReplayOutcome,
   candidates: readonly ScoredCandidate[],
-  liveFingerprint: StationFingerprint,
-): boolean => {
+): StationFingerprint | null => {
   const candidate = candidates.find((each) =>
     each.id.equals(replay.candidateId),
   );
 
-  return (
-    replay.runSubset === null &&
+  return replay.runSubset === null &&
     (replay.searchId === null || replay.calibration) &&
-    candidate?.isLive === true &&
-    candidate.fingerprint.equals(liveFingerprint)
-  );
+    candidate?.isLive === true
+    ? candidate.fingerprint
+    : null;
 };
+
+const isWholeLive = (
+  replay: ReplayOutcome,
+  candidates: readonly ScoredCandidate[],
+  liveFingerprint: StationFingerprint,
+): boolean =>
+  wholeLiveConfigOf(replay, candidates)?.equals(liveFingerprint) === true;
 
 const VALID_CALIBRATION_STATES: readonly ReplayState[] = [
   'queued',
@@ -175,6 +185,9 @@ const coversSet = (replay: ReplayOutcome, set: ReplaySet): boolean =>
   replay.originals.length === set.runs.length &&
   set.runs.every((run) => replay.originals.some((each) => each.equals(run)));
 
+// A search calibrates unless a calibration of the live config, by hand or a
+// search's, already reads or measures the set as it is: both judge and check
+// their runs twice (DOP-77).
 export const wantsCalibration = (
   set: ReplaySet,
   replays: readonly ReplayOutcome[],
@@ -189,6 +202,24 @@ export const wantsCalibration = (
       isWholeLive(each, candidates, liveFingerprint) &&
       coversSet(each, set),
   );
+
+// A judge held from an earlier config is being read: a calibration of the live config under way judges its runs twice once it ends.
+export const measuredUnderway = (
+  health: SetHealth,
+  replays: readonly ReplayOutcome[],
+  candidates: readonly ScoredCandidate[],
+  liveFingerprint: StationFingerprint,
+): SetHealth =>
+  health.judge?.earlierConfig === true &&
+  !health.judge.measuring &&
+  replays.some(
+    (each) =>
+      each.calibration &&
+      (each.current === 'queued' || each.current === 'running') &&
+      isWholeLive(each, candidates, liveFingerprint),
+  )
+    ? { ...health, judge: { ...health.judge, newer: null, measuring: true } }
+    : health;
 
 const saturationOf = (live: readonly ReplayOutcome[]): SetSaturation | null => {
   for (const replay of live) {
@@ -256,6 +287,8 @@ const judgeConsistencyOf = (
       newest && !newest.id.equals(calibration.id)
         ? { replayId: newest.id, at: endedAt(newest) }
         : null,
+    earlierConfig: false,
+    measuring: false,
   };
 };
 
@@ -275,6 +308,39 @@ const judgeOf = (live: readonly ReplayOutcome[]): JudgeConsistency | null => {
           : null,
       )
     : null;
+};
+
+// Until a replay of the live config reads the judge, an unstable reading
+// under a config live before it still holds, so a changed judge is never
+// taken as stable on silence; a stable one does not hold (DOP-77).
+const judgeUnderOf = (
+  live: readonly ReplayOutcome[],
+  earlier: readonly ReplayOutcome[],
+): JudgeConsistency | null => {
+  const current = judgeOf(live);
+
+  // Read in full: a few second verdicts back do not lift the hold.
+  if (current && current.agreement !== null && current.pending === 0) {
+    return current;
+  }
+
+  const before = judgeOf(earlier);
+
+  if (!before?.unstable) {
+    return current;
+  }
+
+  const measuring = (current?.pending ?? 0) > 0;
+  const newest = measuring
+    ? null
+    : (live.find((each) => each.repeats >= 2 && toJudgeTwice(each)) ?? null);
+
+  return {
+    ...before,
+    newer: newest && { replayId: newest.id, at: endedAt(newest) },
+    earlierConfig: true,
+    measuring,
+  };
 };
 
 const checksOf = (calibration: ReplayOutcome): CheckConsistency | null => {
@@ -382,6 +448,11 @@ export const setHealthOf = (
       each.current === 'finished' &&
       isWholeLive(each, candidates, liveFingerprint),
   );
+  const earlier = newest.filter(
+    (each) =>
+      each.current === 'finished' &&
+      wholeLiveConfigOf(each, candidates)?.equals(liveFingerprint) === false,
+  );
   const calibration = live.find((each) => each.calibration) ?? null;
   const oracle =
     firstOf(
@@ -399,7 +470,7 @@ export const setHealthOf = (
   return {
     noise: noise && noiseReadingOf(noise, minGain),
     saturation: saturationOf(live),
-    judge: judgeOf(live),
+    judge: judgeUnderOf(live, earlier),
     checks: calibration && checksOf(calibration),
     oracle:
       oracle && oracleOf(oracle.replay, oracle.candidate, replays, minGain),

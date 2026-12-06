@@ -31,8 +31,6 @@ export interface CalibrationMeasure {
   readonly figures: CalibrationFigures;
   readonly passRule?: PassRule | null;
   readonly at: Date;
-  // The replay of the reading this one grows; its figures hold that reading's too.
-  readonly grows?: ReplayId | null;
 }
 
 const isCount = (value: number): boolean =>
@@ -171,9 +169,9 @@ export class StationCalibration {
     return new StationCalibration(this.state, true);
   }
 
-  // A newer replay replaces the reading, unless it paired too few tasks, or
-  // read too few on either side, to say anything and the one it would
-  // replace did not. A replay that grows a reading replaces only that one.
+  // A newer reading replaces this one, unless it paired too few tasks, or
+  // read too few on either side, to say anything and this one did not. A
+  // reading pools every replay of the config, growths with what they grow.
   remeasured(
     measure: CalibrationMeasure,
     standard: CalibrationStandard,
@@ -183,7 +181,6 @@ export class StationCalibration {
         ? sameFigures(measure.figures, this.state.figures) &&
           samePassRule(measure.passRule ?? null, this.state.passRule)
         : measure.at < this.state.measuredAt ||
-          (!!measure.grows && !measure.grows.equals(this.state.replayId)) ||
           (!readsAnything(measure.figures, standard) &&
             readsAnything(this.state.figures, standard))
     ) {

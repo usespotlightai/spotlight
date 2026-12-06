@@ -241,8 +241,12 @@ export class JudgeProposals implements PendingJobsPort {
       }
     }
 
-    // Rewrites are read once every run is judged twice.
-    const unstable = !older && judge?.unstable === true && judge.pending === 0;
+    // Rewrites are read once every run is judged twice, by the live config's judge.
+    const unstable =
+      !older &&
+      judge?.unstable === true &&
+      !judge.earlierConfig &&
+      judge.pending === 0;
 
     if (status.shortfalls.length === 0 && !unstable) {
       return null;

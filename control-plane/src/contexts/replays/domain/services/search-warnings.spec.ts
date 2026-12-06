@@ -126,6 +126,8 @@ describe('searchWarningsOf', () => {
             unstable: true,
             readAt: NOW,
             newer: null,
+            earlierConfig: true,
+            measuring: true,
           },
           checks: {
             replayId: CALIBRATION,
@@ -173,6 +175,8 @@ describe('searchWarningsOf', () => {
         compared: 10,
         readAt: NOW.toISOString(),
         newerAt: null,
+        earlierConfig: true,
+        measuring: true,
       },
       { kind: 'flaky-checks', flaky: 1, rechecked: 10 },
       {
@@ -205,6 +209,8 @@ describe('searchWarningsOf', () => {
             unstable: false,
             readAt: NOW,
             newer: null,
+            earlierConfig: false,
+            measuring: false,
           },
           checks: {
             replayId: CALIBRATION,

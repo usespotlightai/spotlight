@@ -18,6 +18,7 @@ import {
 import {
   HEALTH_SAMPLES_PER_GROUP,
   healthSamplesOf,
+  measuredUnderway,
   setHealthOf,
   wantsCalibration,
 } from '@replays/domain/services/set-health';
@@ -319,6 +320,153 @@ describe('setHealthOf', () => {
     });
   });
 
+  describe('once the live config changed after an unstable reading (DOP-77)', () => {
+    const NEW = candidateOf(
+      'live',
+      'candidate_new',
+      JUDGE,
+      'npm test',
+      LIVE_FINGERPRINT,
+    );
+    const judgedOnce = (id: string, calibration: boolean) => {
+      const plain = started(id, NEW, 2, calibration);
+
+      return plain.entries.reduce((built, entry) => {
+        const run = present(entry.run);
+
+        return built
+          .confirm(run, LIVE_FINGERPRINT, NOW)
+          .recordRunEnd(run, endOf('completed'))
+          .measure(run, measuresOf(1), later(120_000))
+          .recordReview(run, checksOf('passed'), null, later(121_000))
+          .recordVerdict(run, verdictOf(true), later(122_000));
+      }, plain);
+    };
+    const earlierWith = (agreeing: (place: number) => boolean) => {
+      const calibration = calibrated(() => true);
+
+      return calibration.entries.reduce(
+        (built, entry, place) =>
+          built.recordRejudgment(
+            present(entry.run),
+            verdictOf(agreeing(place)),
+          ),
+        calibration,
+      );
+    };
+    const judgeOf = (replays: readonly Replay[]) =>
+      setHealthOf(
+        replays.map((each) => each.outcome()),
+        [SCORED, NEW],
+        LIVE_FINGERPRINT,
+        MIN_GAIN,
+      ).judge;
+
+    it('holds the unstable reading of the config before until the live one is read', () => {
+      const judge = judgeOf([earlierWith((place) => place >= 3)]);
+
+      expect(judge).toMatchObject({
+        agreement: 0.75,
+        unstable: true,
+        earlierConfig: true,
+        measuring: false,
+        newer: null,
+      });
+      expect(judge?.replayId.value).toBe('replay_calibration');
+    });
+
+    it('holds nothing when the reading before was stable', () => {
+      expect(judgeOf([earlierWith(() => true)])).toBeNull();
+    });
+
+    it('names a later reading of the live config judged once, and says one is being judged twice', () => {
+      const unstable = earlierWith((place) => place >= 3);
+      const once = judgedOnce('replay_once', false);
+
+      expect(judgeOf([unstable, once])?.newer?.replayId.value).toBe(
+        'replay_once',
+      );
+      expect(judgeOf([unstable, once.rejudgingRequested()])).toMatchObject({
+        earlierConfig: true,
+        measuring: true,
+        newer: null,
+      });
+
+      const asked = once.rejudgingRequested();
+      const partly = asked.recordRejudgment(
+        present(asked.entries[0]?.run),
+        verdictOf(true),
+      );
+
+      expect(judgeOf([unstable, partly])).toMatchObject({
+        agreement: 0.75,
+        earlierConfig: true,
+        measuring: true,
+      });
+    });
+
+    it('asks for a calibration again when a replay of the live config compared no second verdict', () => {
+      const asked = judgedOnce('replay_once', false).rejudgingRequested();
+      const failed = asked.entries.reduce(
+        (built, entry) =>
+          built.recordRejudgingFailure(present(entry.run), 'errored'),
+        asked,
+      );
+
+      expect(
+        judgeOf([earlierWith((place) => place >= 3), failed]),
+      ).toMatchObject({
+        earlierConfig: true,
+        measuring: false,
+        newer: null,
+      });
+    });
+
+    it('reads the live config once a replay of it judged its runs twice', () => {
+      const asked = judgedOnce('replay_once', false).rejudgingRequested();
+      const read = asked.entries.reduce(
+        (built, entry) =>
+          built.recordRejudgment(present(entry.run), verdictOf(true)),
+        asked,
+      );
+      const judge = judgeOf([earlierWith((place) => place >= 3), read]);
+
+      expect(judge).toMatchObject({
+        agreement: 1,
+        unstable: false,
+        earlierConfig: false,
+      });
+      expect(judge?.replayId.value).toBe('replay_once');
+    });
+
+    it('says a calibration of the live config under way is reading it', () => {
+      const health = setHealthOf(
+        [earlierWith((place) => place >= 3).outcome()],
+        [SCORED, NEW],
+        LIVE_FINGERPRINT,
+        MIN_GAIN,
+      );
+      const running = started('replay_running', NEW, 2, true);
+
+      expect(
+        measuredUnderway(
+          health,
+          [running.outcome()],
+          [SCORED, NEW],
+          LIVE_FINGERPRINT,
+        ).judge,
+      ).toMatchObject({ earlierConfig: true, measuring: true });
+      expect(
+        measuredUnderway(
+          health,
+          [started('replay_plain', NEW, 2).outcome()],
+          [SCORED, NEW],
+          LIVE_FINGERPRINT,
+        ).judge?.measuring,
+      ).toBe(false);
+    });
+  });
+
   it('lists the runs whose check came out differently the second time', () => {
     const calibration = calibrated(() => true);
     const rechecked = calibration.entries.reduce(
@@ -504,6 +652,25 @@ describe('wantsCalibration', () => {
         FINGER,
       ),
     ).toBe(false);
+  });
+
+  it('wants none after a calibration started by hand of these runs, but one after a replay that judges each run once (DOP-77)', () => {
+    expect(
+      wantsCalibration(
+        SET,
+        [started('replay_hand', SCORED, 2, true).outcome()],
+        [SCORED],
+        FINGER,
+      ),
+    ).toBe(false);
+    expect(
+      wantsCalibration(
+        SET,
+        [started('replay_plain', SCORED, 2).outcome()],
+        [SCORED],
+        FINGER,
+      ),
+    ).toBe(true);
   });
 
   it('wants one again once the live config or the runs of the set changed', () => {

@@ -498,6 +498,15 @@ export class Replay extends EventRecorder {
     return this.state.liveCandidate;
   }
 
+  // A replay of the live config outside a search that is no baseline reads the station's calibration or judge; the line's month counts its judging (DOP-77).
+  get calibratesOutsideSearch(): boolean {
+    return (
+      this.state.liveCandidate &&
+      !this.state.baseline &&
+      this.state.searchId === null
+    );
+  }
+
   get servesAsBaseline(): boolean {
     return (
       this.state.baseline &&

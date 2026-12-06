@@ -174,6 +174,9 @@ export const grownEntriesOf = (
   };
 };
 
+// The newest readings of a config read together, at most, so the reading costs no more as the station's history grows.
+export const MOST_POOLED = 6;
+
 // Replays that grow one reading, at most: a figure still within its sampling error after them stays a caveat.
 export const MOST_GROWTHS = 2;
 
@@ -359,7 +362,42 @@ export const calibrationFiguresOf = (
   });
 };
 
-export const calibrationPassRuleOf = (
+// One reading's replays, oldest first, as grownEntriesOf reads them.
+type ReadingReplays = Parameters<typeof grownEntriesOf>[0];
+
+// Every reading of one config, read as one: runs, sides and missed claims add
+// up, and each reading pairs its own repeats, so one noisy reading does not
+// decide alone and the bars see the larger count (DOP-77).
+export const pooledReadingOf = (
+  readings: readonly ReadingReplays[],
+  originals: CalibrationOriginals,
+): {
+  readonly figures: CalibrationFigures;
+  readonly passRule: PassRule | null;
+} => {
+  const { entries, verdictAt } = grownEntriesOf(readings.flat());
+  const figures = calibrationFiguresOf({ entries }, originals, verdictAt);
+  const pairs = readings.flatMap((reading) =>
+    replayPairsOf(
+      grownEntriesOf(reading).entries.filter((each) =>
+        originals.firstRuns.has(each.original.value),
+      ),
+    ),
+  );
+  const discordantTasks = pairs.filter((each) => each.discordant).length;
+
+  return {
+    figures: {
+      ...figures,
+      pairedTasks: pairs.length,
+      discordantTasks,
+      discordance: shareOf(discordantTasks, pairs.length),
+    },
+    passRule: calibrationPassRuleOf({ entries }, originals, verdictAt),
+  };
+};
+
+const calibrationPassRuleOf = (
   replay: Pick<ReplayOutcome, 'entries'>,
   { uncorrected }: CalibrationOriginals,
   verdictAt: (position: number) => JudgeVerdict | null,

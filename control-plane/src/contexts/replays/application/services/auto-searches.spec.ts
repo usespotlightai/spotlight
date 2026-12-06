@@ -1086,6 +1086,7 @@ describe('AutoSearches', () => {
         judged: new Map(),
         canaryExtra: Money.none('USD'),
         judgeProposals: Money.none('USD'),
+        calibrationJudging: Money.none('USD'),
       },
     );
 

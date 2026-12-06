@@ -26,6 +26,9 @@ export type SearchWarning =
       // When the replay read ended, and the newer one the station reads whose runs are not judged twice yet; absent on warnings raised before DOP-76.
       readonly readAt?: string;
       readonly newerAt?: string | null;
+      // Read under a config live before this one, and whether a calibration judging runs twice reads the live one now; absent before DOP-77.
+      readonly earlierConfig?: boolean;
+      readonly measuring?: boolean;
     }
   | {
       readonly kind: 'flaky-checks';
@@ -152,6 +155,8 @@ const healthWarnings = (health: SetHealth): readonly SearchWarning[] => {
             compared: judge.compared,
             readAt: judge.readAt.toISOString(),
             newerAt: judge.newer?.at.toISOString() ?? null,
+            earlierConfig: judge.earlierConfig,
+            measuring: judge.measuring,
           },
         ]
       : []),

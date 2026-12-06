@@ -254,6 +254,50 @@ describe('ReplayCalibrations', () => {
     });
   });
 
+  it('reads every calibration of a config together, so a later one adds to the reading instead of replacing it (DOP-77)', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+    await ended(
+      'replay_first',
+      Array.from({ length: 6 }, (_, at) => `original_${at}`),
+    );
+    await calibrations.replayEnded(endedOf('replay_first'));
+    await ended('replay_second', [], SEARCH_ID);
+    await calibrations.replayEnded(endedOf('replay_second', SEARCH_ID));
+
+    const [kept] = memory.calibrations.values();
+
+    expect(memory.calibrations.size).toBe(1);
+    expect(kept.figures).toMatchObject({
+      runs: 48,
+      succeeded: 36,
+      pairedTasks: 24,
+      discordantTasks: 0,
+      uncorrectedTasks: 12,
+    });
+    expect(await calibrations.statusOf(SET)).toMatchObject({
+      kind: 'tracks-live',
+    });
+  });
+
+  it('leaves out a reading of runs the set no longer holds (DOP-77)', async () => {
+    const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+    await memory.replayRepository.add(
+      replayedAs(
+        replayFor(aSet(14), 'replay_wider', LIVE.id.value, null, true, 2, null),
+        failingOn(['original_0', 'original_1']),
+      ),
+    );
+    await ended('replay_now', []);
+    await calibrations.replayEnded(endedOf('replay_now'));
+
+    expect([...memory.calibrations.values()][0]?.figures).toMatchObject({
+      runs: 24,
+      succeeded: 24,
+    });
+  });
+
   it('keeps the reading of a search seed too, and none of a replay run once', async () => {
     await ended('replay_seed', ['original_0'], SEARCH_ID);
     await memory.replayRepository.add(
@@ -725,6 +769,9 @@ describe('ReplayCalibrations', () => {
       expect(replay.liveCandidate).toBe(true);
       expect(replay.searchId).toBeNull();
       expect(replay.ceiling.amount).toBe(5);
+      // Judged and checked twice once it ends, as a search's calibration is (DOP-77).
+      expect(replay.calibration).toBe(true);
+      expect(replay.calibratesOutsideSearch).toBe(true);
       expect(await calibrations.start(SET, BY)).toEqual({
         outcome: 'measuring',
         replayId: replay.id,

@@ -2,6 +2,7 @@ import {
   discordanceSaid,
   judgeLooserThanTeam,
   judgeStricterThanTeam,
+  judgeUnstableAsked,
   judgeUnstableFigures,
   MORE_DECIDED,
   moreAcceptedTasks,
@@ -134,11 +135,11 @@ type Refused<K extends NotSearchable['kind']> = Extract<
 
 // The judge's own figures say why, then what helps, as the schedule's notice says them.
 const judgeUnstableWords = (reason: Refused<'judge-unstable'>): Words => {
-  const [said, asked] = SKIP_ADVICE['judge-unstable'];
+  const [said] = SKIP_ADVICE['judge-unstable'];
 
   return {
     reason: said,
-    todo: `${judgeUnstableFigures(reason, reason.claimFlips)} ${asked}`,
+    todo: `${judgeUnstableFigures(reason, reason.claimFlips)} ${judgeUnstableAsked(reason)}`,
   };
 };
 

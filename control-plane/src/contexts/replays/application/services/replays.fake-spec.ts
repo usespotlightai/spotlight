@@ -107,6 +107,10 @@ import type {
 } from '@replays/domain/repositories/judge-proposal.repository';
 import type { LineSearchBudgetRepository } from '@replays/domain/repositories/line-search-budget.repository';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
+import type {
+  ReplayJudgeSpend,
+  ReplayJudgeSpendRepository,
+} from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { ReplayRunDecisionRepository } from '@replays/domain/repositories/replay-run-decision.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
@@ -430,6 +434,24 @@ export class InMemoryReplays {
       ),
   };
 
+  readonly replaySpends = new Map<string, ReplayJudgeSpend>();
+
+  readonly replaySpendRepository: ReplayJudgeSpendRepository = {
+    record: async (spend) => {
+      const key = `${spend.workspaceId.value}|${spend.purpose}|${spend.key}`;
+      const earlier = this.replaySpends.get(key);
+
+      this.replaySpends.set(
+        key,
+        earlier ? { ...spend, at: earlier.at } : spend,
+      );
+    },
+    ofLineSince: async (lineId, since) =>
+      [...this.replaySpends.values()].filter(
+        (each) => each.lineId.equals(lineId) && each.at >= since,
+      ),
+  };
+
   months(): SearchMonths {
     return new SearchMonths(
       this.searchRepository,
@@ -448,6 +470,7 @@ export class InMemoryReplays {
       },
       this.proposalRepository,
       this.proposalSpendRepository,
+      this.replaySpendRepository,
     );
   }
 

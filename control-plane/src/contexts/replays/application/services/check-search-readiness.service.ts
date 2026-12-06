@@ -324,7 +324,8 @@ export class CheckSearchReadiness {
       refusals,
       claimFlips:
         refusals.some((each) => each.reason === 'judge-unstable') &&
-        health.judge
+        health.judge &&
+        !health.judge.earlierConfig
           ? await this.healths.claimFlipsIn(health.judge.replayId)
           : [],
     };
