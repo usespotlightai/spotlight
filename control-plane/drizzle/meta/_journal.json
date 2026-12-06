@@ -904,6 +904,13 @@
       "when": 1796557384557,
       "tag": "20261206114304_drop_hand_fixed_pattern_route",
       "breakpoints": true
+    },
+    {
+      "idx": 129,
+      "version": "7",
+      "when": 1796568415925,
+      "tag": "20261206144655_chat_message_failed",
+      "breakpoints": true
     }
   ]
 }

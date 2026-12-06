@@ -120,6 +120,12 @@ export type ChatMoment =
       readonly pullRequest: ChatPullRequest;
     }
   | {
+      readonly kind: 'failed';
+      readonly key: string;
+      readonly at: string;
+      readonly reason: string;
+    }
+  | {
       readonly kind: 'answered';
       readonly key: string;
       readonly at: string;
@@ -149,11 +155,17 @@ export const chatPath = (
 
 const QUEUED_AFTER_MESSAGE_MS = 1_000;
 
-const momentOf = (message: ChatMessage): ChatMoment =>
-  message.proposal
+const momentOf = (message: ChatMessage): ChatMoment => {
+  const key = `message:${message.position}`;
+
+  if (message.kind === 'failed') {
+    return { kind: 'failed', key, at: message.at, reason: message.body };
+  }
+
+  return message.proposal
     ? {
         kind: 'proposed',
-        key: `message:${message.position}`,
+        key,
         at: message.at,
         message,
         proposal: message.proposal,
@@ -161,17 +173,13 @@ const momentOf = (message: ChatMessage): ChatMoment =>
     : message.pullRequest
       ? {
           kind: 'opened',
-          key: `message:${message.position}`,
+          key,
           at: message.at,
           message,
           pullRequest: message.pullRequest,
         }
-      : {
-          kind: 'message',
-          key: `message:${message.position}`,
-          at: message.at,
-          message,
-        };
+      : { kind: 'message', key, at: message.at, message };
+};
 
 const later = (at: string, floor: string | null): string =>
   nonEmpty(floor) && Date.parse(floor) > Date.parse(at) ? floor : at;

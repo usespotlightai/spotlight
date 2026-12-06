@@ -38297,9 +38297,11 @@
               "message",
               "proposed",
               "opened",
-              "happened"
+              "happened",
+              "failed"
             ],
-            "example": "message"
+            "example": "message",
+            "description": "What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body."
           },
           "body": {
             "type": "string",
@@ -38321,7 +38323,7 @@
           "runId": {
             "type": "string",
             "nullable": true,
-            "description": "The run that proposed it"
+            "description": "The run that proposed it, opened it or failed"
           },
           "takenUpBy": {
             "type": "string",

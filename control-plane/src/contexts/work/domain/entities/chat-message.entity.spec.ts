@@ -82,4 +82,39 @@ describe('ChatMessage', () => {
       }),
     ).toThrow(InconsistentStateError);
   });
+
+  it('is a run failure that waits for no run to take it up', () => {
+    const failed = ChatMessage.failed({
+      position: MessagePosition.of(1),
+      runId: RUN,
+      reason: ChatMessageBody.of('Exit code: 1'),
+      at: NOW,
+    });
+
+    expect(failed.kind).toBe('failed');
+    expect(failed.runId).toEqual(RUN);
+    expect(failed.unacknowledged).toBe(false);
+  });
+
+  it.each([
+    ['no run', null, null],
+    ['a person', RUN, UserId.of('user_1')],
+  ])('is not a run failure by %s', (_, runId, author) => {
+    expect(() =>
+      ChatMessage.rehydrate({
+        position: MessagePosition.of(1),
+        kind: 'failed',
+        body: ChatMessageBody.of('Exit code: 1'),
+        at: NOW,
+        author,
+        runId,
+        attachments: [],
+        traces: [],
+        proposal: null,
+        acknowledgedAt: NOW,
+        acknowledgedBy: null,
+        pullRequest: null,
+      }),
+    ).toThrow(InconsistentStateError);
+  });
 });

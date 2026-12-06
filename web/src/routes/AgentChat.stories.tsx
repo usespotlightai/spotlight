@@ -25,6 +25,7 @@ const meta = {
         chat_proposal_states: 'Every proposal state',
         chat_pull_request: 'A pull request of its own',
         chat_setting_up: 'Setting up the workspace',
+        chat_failed_run: 'A run that failed',
       }),
     },
   }),
@@ -86,6 +87,10 @@ export const ProposalRestored: StoryObj<typeof meta> = {
 
 export const SettingUp: StoryObj<typeof meta> = {
   args: { chat: 'chat_setting_up' },
+};
+
+export const FailedRun: StoryObj<typeof meta> = {
+  args: { chat: 'chat_failed_run' },
 };
 
 export const StepsLoading: StoryObj<typeof meta> = {

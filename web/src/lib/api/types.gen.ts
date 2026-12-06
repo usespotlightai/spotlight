@@ -4995,12 +4995,15 @@ export type ChatPullRequestResponseDto = {
 
 export type ChatMessageResponseDto = {
   position: number;
-  kind: 'message' | 'proposed' | 'opened' | 'happened';
+  /**
+   * What the message is: message from a person, proposed task, opened pull request, happened on a task, or failed run. A failed message holds the reason the run gave in its body.
+   */
+  kind: 'message' | 'proposed' | 'opened' | 'happened' | 'failed';
   body: string;
   at: string;
   author: InboxAuthorResponseDto | null;
   /**
-   * The run that proposed it
+   * The run that proposed it, opened it or failed
    */
   runId: string | null;
   /**
