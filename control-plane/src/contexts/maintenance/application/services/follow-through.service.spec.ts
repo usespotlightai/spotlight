@@ -30,6 +30,7 @@ import {
   aSearchedPattern,
   memberOf,
 } from '@maintenance/domain/aggregates/pattern.fake-spec';
+import { aToolCallPattern } from '@maintenance/domain/aggregates/usage-pattern.fake-spec';
 import { PatternVersionConflictError } from '@maintenance/domain/exceptions/pattern-version-conflict.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -454,6 +455,7 @@ describe('following maintenance through', () => {
       const following = new FollowThrough(
         partial<PatternRepository>({
           fixedIn: async () => filed,
+          allFixedIn: async () => [filed],
           save: async (pattern) => {
             saved.push(pattern);
           },
@@ -696,6 +698,8 @@ describe('following maintenance through', () => {
         filedToTasks: async () => [],
         fixedIn: async (taskId) =>
           fixing.fixedIn?.equals(taskId) ? fixing : null,
+        allFixedIn: async (taskId) =>
+          fixing.fixedIn?.equals(taskId) ? [fixing] : [],
         save: async (pattern) => {
           saved.push(pattern);
         },
@@ -811,6 +815,8 @@ describe('following maintenance through', () => {
         filedToTasks: async () => [filed],
         fixedIn: async (taskId) =>
           filed.fixedIn?.equals(taskId) ? filed : null,
+        allFixedIn: async (taskId) =>
+          filed.fixedIn?.equals(taskId) ? [filed] : [],
         save: async (pattern) => {
           saved.push(pattern);
         },
@@ -870,6 +876,11 @@ describe('following maintenance through', () => {
           const current = saved[saved.length - 1] ?? filed;
 
           return current.fixedIn?.equals(taskId) ? current : null;
+        },
+        allFixedIn: async (taskId) => {
+          const current = saved[saved.length - 1] ?? filed;
+
+          return current.fixedIn?.equals(taskId) ? [current] : [];
         },
         filedToTasks: async () => [filed],
         followingSearches: async () => [],
@@ -2135,5 +2146,73 @@ describe('following maintenance through', () => {
         }),
       );
     });
+  });
+});
+
+describe('following one task filed for linked patterns (R7-7)', () => {
+  it('moves each pattern filed to the task on when its fix merges, each by its own rule', async () => {
+    const taskId = TaskId.of('fix_lint');
+    const tasks = ['task_a', 'task_b', 'task_c'];
+    const lead = aToolCallPattern({
+      id: 'pattern_failing',
+      detector: 'failing-tool-call',
+      command: 'bash',
+      tasks,
+      at: FIXED_AT,
+    }).filed({ kind: 'task', taskId }, FIXED_AT);
+    const follower = aToolCallPattern({
+      id: 'pattern_loop',
+      detector: 'retry-loop',
+      command: 'bash',
+      tasks,
+      at: FIXED_AT,
+    })
+      .linkedTo(lead, 'Same failing command, bash, on the same tasks', FIXED_AT)
+      .filed({ kind: 'task', taskId }, FIXED_AT);
+    const saved: Pattern[] = [];
+    const following = new FollowThrough(
+      partial<PatternRepository>({
+        fixedIn: async () => lead,
+        allFixedIn: async () => [lead, follower],
+        save: async (pattern) => {
+          saved.push(pattern);
+        },
+      }),
+      partial<CorrectionRepository>({ ofTask: async () => [] }),
+      partial<RecordCorrections>({ decided: async () => {} }),
+      partial<WorkPort>({
+        taskWithPullRequest: async () => taskId,
+        task: async () => null,
+      }),
+      partial<RoutesPort>({}),
+      partial<StationConfigChecks>({ configFilesOf: async () => [] }),
+      NO_LINES,
+      partial<PatternFiling>({}),
+      partial<RunCountsPort>({}),
+      partial<PatternSignals>({}),
+      { now: () => FIXED_AT, sleep: async () => {} },
+      { inTransaction: (work) => work() },
+      quietLogger,
+    );
+
+    await following.closed({
+      workspaceId: WorkspaceId.of('ws_1'),
+      pullRequest: 'https://github.com/acme/api/pull/170',
+      merged: true,
+      recordedAt: FIXED_AT,
+    });
+
+    expect(
+      saved.map((each) => [
+        each.id.value,
+        each.state,
+        each.evidence.source === 'usage'
+          ? each.evidence.settling?.waitingFor
+          : null,
+      ]),
+    ).toEqual([
+      ['pattern_failing', 'fixing', 'window-end'],
+      ['pattern_loop', 'fixing', 'window-end'],
+    ]);
   });
 });

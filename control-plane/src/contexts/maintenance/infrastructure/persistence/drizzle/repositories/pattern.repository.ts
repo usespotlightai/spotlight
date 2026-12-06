@@ -150,6 +150,15 @@ const columnsOf = (written: Pattern) => {
       since: written.searchBlock.since.toISOString(),
       reason: written.searchBlock.reason,
     },
+    linkedTo: written.link?.to.value ?? null,
+    linkReason: written.link?.reason ?? null,
+    linkedAt: written.link?.at ?? null,
+    separatedFrom: written.separatedFrom.map((each) => each.value),
+    merges: written.merges.map((each) => ({
+      summary: each.summary,
+      reason: each.reason,
+      at: each.at.toISOString(),
+    })),
     fixProofs: written.fixProofs.map((each) => ({
       pullRequest: each.pullRequest,
       head: each.head,
@@ -226,15 +235,19 @@ export class DrizzlePatternRepository implements PatternRepository {
   }
 
   async fixedIn(taskId: TaskId): Promise<Pattern | null> {
-    return (
-      firstOf(
-        await this.where(
-          and(
-            eq(pattern.routeKind, 'task'),
-            eq(pattern.routeTaskId, taskId.value),
-          ),
-        ),
-      ) ?? null
+    return firstOf(await this.allFixedIn(taskId)) ?? null;
+  }
+
+  // The lead first: the pattern filed to the task that no other one is linked under.
+  async allFixedIn(taskId: TaskId): Promise<Pattern[]> {
+    const filed = await this.where(
+      and(eq(pattern.routeKind, 'task'), eq(pattern.routeTaskId, taskId.value)),
+    );
+
+    return filed.sort(
+      (a, b) =>
+        Number(a.link !== null) - Number(b.link !== null) ||
+        a.id.value.localeCompare(b.id.value),
     );
   }
 

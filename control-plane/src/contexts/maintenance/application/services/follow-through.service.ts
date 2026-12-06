@@ -718,16 +718,20 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
+  // Every pattern filed to the task follows it: linked patterns are filed together, and each settles by its own rule.
   private changed(
     taskId: TaskId,
     change: (pattern: Pattern, now: Date) => Pattern,
   ): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const pattern = await this.patterns.fixedIn(taskId);
-      const next = pattern && change(pattern, this.clock.now());
+      const now = this.clock.now();
 
-      if (pattern && next && next !== pattern) {
-        await this.patterns.save(next);
+      for (const pattern of await this.patterns.allFixedIn(taskId)) {
+        const next = change(pattern, now);
+
+        if (next !== pattern) {
+          await this.patterns.save(next);
+        }
       }
     });
   }

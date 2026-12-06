@@ -96,6 +96,9 @@ describe('LinePatterns', () => {
           route: null,
           filesTo: 'task',
           stationIds: ['station_build'],
+          link: null,
+          linked: [],
+          merges: [],
           threshold: { seen: 3, tasks: 2, withinDays: 14 },
           historyCheck: null,
           fix: null,
@@ -150,6 +153,9 @@ describe('LinePatterns', () => {
       route: null,
       filesTo: 'task' as const,
       stationIds: ['station_build'],
+      link: null,
+      linked: [],
+      merges: [],
       threshold: { seen: 3, tasks: 2, withinDays: 14 },
       historyCheck: null,
       fix: null,
@@ -189,6 +195,76 @@ describe('LinePatterns', () => {
         'No repeated correction and no usage pattern in the runs.',
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows a linked pattern right under the one it is filed with, and why (R7-7)', () => {
+    const line = lineMaintenanceOf(DELIVERY_ID, []);
+    const base = {
+      id: 'pattern_1',
+      lineId: DELIVERY_ID,
+      key: 'key',
+      summary: 'summary',
+      type: 'codebase' as const,
+      state: 'surfaced' as const,
+      source: 'corrections' as const,
+      rank: 1,
+      seen: 3,
+      tasks: 2,
+      recentSeen: 3,
+      recentTasks: 2,
+      lastSeenAt: '2026-11-27T10:00:00.000Z',
+      surfacedAt: '2026-11-27T10:00:00.000Z',
+      fixingSince: null,
+      searchEnd: null,
+      searchRefusal: null,
+      searchBlock: null,
+      configFix: null,
+      fixRevert: null,
+      handBack: null,
+      fixProofs: [],
+      dismissedUntil: null,
+      dismissedReason: null,
+      verdictWait: null,
+      changeVerdict: null,
+      route: null,
+      filesTo: 'task' as const,
+      stationIds: ['station_build'],
+      link: null,
+      linked: [],
+      merges: [],
+      threshold: { seen: 3, tasks: 2, withinDays: 14 },
+      historyCheck: null,
+      fix: null,
+      addressed: null,
+    };
+    const reason = 'Same failing command, bash, on the same tasks';
+    showing({
+      ...line,
+      patterns: [
+        {
+          ...base,
+          id: 'pattern_loop',
+          summary: 'Glossary runs repeat bash up to 4 times in a row',
+          link: { patternId: 'pattern_failing', reason, at: base.lastSeenAt },
+        },
+        { ...base, id: 'pattern_other', summary: 'Another cause' },
+        {
+          ...base,
+          id: 'pattern_failing',
+          summary: 'Glossary runs fail bash on 4 tasks',
+        },
+      ],
+    });
+
+    const rows = within(screen.getByRole('list', { name: 'Patterns' }))
+      .getAllByRole('link')
+      .map((each) => each.textContent);
+    expect(rows).toEqual([
+      'Another cause',
+      'Glossary runs fail bash on 4 tasks',
+      'Glossary runs repeat bash up to 4 times in a row',
+    ]);
+    expect(screen.getByText(`Linked: ${reason}`)).toBeInTheDocument();
   });
 
   it('asks for no station where the line files maintenance at one', () => {

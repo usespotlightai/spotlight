@@ -83,9 +83,7 @@ export class EraseMaintenance {
 
   taskDeleted(taskId: TaskId): Promise<void> {
     return this.transaction.inTransaction(async () => {
-      const filed = await this.patterns.fixedIn(taskId);
-
-      if (filed) {
+      for (const filed of await this.patterns.allFixedIn(taskId)) {
         const abandoned = filed.abandoned(this.clock.now());
 
         if (abandoned !== filed) {

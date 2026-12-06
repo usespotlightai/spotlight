@@ -191,6 +191,7 @@ describe('grouping corrections in an assist session', () => {
         {
           key: 'cli-error-messages-inconsistent-with-sibling-commands',
           into: 'vague-not-found-error-message',
+          why: null,
         },
       ],
       charge: ESTIMATED,

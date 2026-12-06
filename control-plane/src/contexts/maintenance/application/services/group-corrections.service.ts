@@ -304,7 +304,7 @@ export class GroupCorrections implements PendingJobsPort {
           basedOnRun: open[open.length - 1].runId,
           taskTitle: task.title,
           corrections: open.map(groupedOf),
-          patterns: await this.knownWithExamples(known),
+          patterns: await this.knownWithExamples(known, grouping.taskId),
         }),
       } as const;
     });
@@ -378,7 +378,7 @@ export class GroupCorrections implements PendingJobsPort {
     return grouping.grouped(answer.charge);
   }
 
-  private async knownWithExamples(known: readonly Pattern[]) {
+  private async knownWithExamples(known: readonly Pattern[], taskId: TaskId) {
     const ids = known.flatMap((each) =>
       latestOf(each).map((member) => member.correctionId),
     );
@@ -390,6 +390,7 @@ export class GroupCorrections implements PendingJobsPort {
       summary: each.summary,
       type: each.type,
       concerns: each.concerns,
+      onThisTask: each.members.some((member) => member.taskId.equals(taskId)),
       examples: latestOf(each).flatMap((member) => {
         const example = byId.get(member.correctionId.value);
 
@@ -429,7 +430,12 @@ export class GroupCorrections implements PendingJobsPort {
       }
 
       await this.patterns.save(
-        absorption.kept.absorbed(absorption.absorbed, now, surfaces),
+        absorption.kept.absorbed(
+          absorption.absorbed,
+          now,
+          surfaces,
+          each.why ?? null,
+        ),
       );
       await this.patterns.save(absorption.absorbed.withdrawn());
       absorbedInto.set(absorption.absorbed.key, absorption.kept.key);
@@ -438,12 +444,27 @@ export class GroupCorrections implements PendingJobsPort {
           lineId: lineId.value,
           absorbed: absorption.absorbed.key,
           into: absorption.kept.key,
+          why: each.why ?? null,
         },
         'Correction grouping: absorbed a pattern into one that names the same mistake',
       );
     }
 
     return absorbedInto;
+  }
+
+  // The nightly merge: patterns that the same correction words were sorted into become one, with why.
+  async twinsFolded(lineId: LineId): Promise<void> {
+    const line = await this.lines.line(lineId);
+
+    if (!line) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
+      await this.patterns.ofLineLocked(lineId);
+      await this.foldedTwins(lineId, this.clock.now(), line.enabled);
+    });
   }
 
   private async foldedTwins(

@@ -84,6 +84,11 @@ const aRow = (over: Partial<Row> = {}): Row => ({
   mergedCount: 0,
   closedCount: 0,
   dismissedCount: 0,
+  linkedTo: null,
+  linkReason: null,
+  linkedAt: null,
+  separatedFrom: [],
+  merges: [],
   version: 0,
   ...over,
 });

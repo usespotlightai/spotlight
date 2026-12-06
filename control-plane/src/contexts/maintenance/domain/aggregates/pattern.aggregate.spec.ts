@@ -1111,6 +1111,27 @@ describe('a pattern that takes in another naming the same mistake', () => {
     expect(kinds(merged)).toEqual(['pattern.surfaced']);
   });
 
+  it('keeps the summary it took in and why, so the team sees what was merged', () => {
+    const merged = started().absorbed(
+      other(),
+      NOW,
+      true,
+      'Both leave the missing resource unnamed',
+    );
+    const unsaid = started().absorbed(other(), NOW, true);
+
+    expect(merged.merges).toEqual([
+      {
+        summary: 'The CLI says only "not found"',
+        reason: 'Both leave the missing resource unnamed',
+        at: NOW,
+      },
+    ]);
+    expect(unsaid.merges.map((each) => each.reason)).toEqual([
+      'The same mistake',
+    ]);
+  });
+
   it('keeps watching when the corrections of both are still too few', () => {
     const merged = started().absorbed(other(), NOW, true);
 
@@ -3534,5 +3555,47 @@ describe('a code pattern whose cause is in the station config (DOP-26, DOP-27)',
     expect(pattern.measured(checksFindingOf(), at(1), true).type).toBe(
       'codebase',
     );
+  });
+});
+
+describe('linking a pattern to another of the same cause (R7-7)', () => {
+  const lead = () => aFiledPattern('pattern_lead', NOW);
+  const follower = () => aFiledPattern('pattern_follower', NOW);
+
+  it('keeps the lead and why, and changes nothing for the same link again', () => {
+    const linked = follower().linkedTo(lead(), 'Seen on the same 3 tasks', NOW);
+
+    expect(linked.link).toEqual({
+      to: PatternId.of('pattern_lead'),
+      reason: 'Seen on the same 3 tasks',
+      at: NOW,
+    });
+    expect(linked.linkedTo(lead(), 'Seen on the same 3 tasks', NOW)).toBe(
+      linked,
+    );
+  });
+
+  it('refuses a link to itself, without a reason, or to a pattern a person unlinked it from', () => {
+    expect(() => lead().linkedTo(lead(), 'Same', NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() => follower().linkedTo(lead(), ' ', NOW)).toThrow(
+      InvalidPatternError,
+    );
+    expect(() =>
+      follower().separated([lead()]).linkedTo(lead(), 'Same', NOW),
+    ).toThrow(InvalidPatternError);
+  });
+
+  it('drops its link and remembers whom a person unlinked it from, keeping its state', () => {
+    const separated = follower()
+      .linkedTo(lead(), 'Same', NOW)
+      .separated([lead()]);
+
+    expect(separated.link).toBeNull();
+    expect(separated.separatedFrom).toEqual([PatternId.of('pattern_lead')]);
+    expect(separated.state).toBe('filed');
+    expect(separated.separatedBy(lead())).toBe(true);
+    expect(lead().separatedBy(separated)).toBe(true);
   });
 });

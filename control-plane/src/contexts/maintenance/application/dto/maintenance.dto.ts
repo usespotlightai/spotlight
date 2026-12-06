@@ -142,6 +142,28 @@ export interface FixProofDto {
   readonly at: string;
 }
 
+// Another pattern of the line filed with this one, because their evidence overlaps.
+export interface LinkedPatternDto {
+  readonly id: string;
+  readonly summary: string;
+  readonly state: PatternState;
+  // Why it is linked; null for the lead, the pattern the others are linked to.
+  readonly reason: string | null;
+  readonly lead: boolean;
+}
+
+export interface PatternLinkDto {
+  readonly patternId: string;
+  readonly reason: string;
+  readonly at: string;
+}
+
+export interface PatternMergeDto {
+  readonly summary: string;
+  readonly reason: string;
+  readonly at: string;
+}
+
 interface PatternBaseDto {
   readonly id: string;
   readonly lineId: string;
@@ -171,6 +193,9 @@ interface PatternBaseDto {
   readonly route: PatternRouteDto | null;
   readonly filesTo: PatternFilingKind;
   readonly stationIds: readonly string[];
+  readonly link: PatternLinkDto | null;
+  readonly linked: readonly LinkedPatternDto[];
+  readonly merges: readonly PatternMergeDto[];
 }
 
 export interface CorrectionThresholdDto {

@@ -97,6 +97,12 @@ export interface SearchBlockColumn {
   readonly reason: string;
 }
 
+export interface PatternMergeColumn {
+  readonly summary: string;
+  readonly reason: string;
+  readonly at: string;
+}
+
 export interface FixProofColumn {
   readonly pullRequest: string;
   readonly head: string;
@@ -292,6 +298,20 @@ export const pattern = pgTable(
       .$type<FixProofColumn[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    // The pattern of the line it is filed with because their evidence overlaps, why, and since when.
+    linkedTo: text('linked_to'),
+    linkReason: text('link_reason'),
+    linkedAt: timestamptz('linked_at'),
+    // The patterns a person unlinked it from, which Spotlight never links it to again.
+    separatedFrom: text('separated_from')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    // The patterns of corrections folded into it as the same mistake, and why, the latest last.
+    merges: jsonb('merges')
+      .$type<PatternMergeColumn[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     filedCount: integer('filed_count').notNull().default(0),
     mergedCount: integer('merged_count').notNull().default(0),
     closedCount: integer('closed_count').notNull().default(0),
@@ -307,6 +327,10 @@ export const pattern = pgTable(
     index('pattern_route_task_idx').on(table.routeTaskId),
     index('pattern_team_idx').on(table.teamId),
     index('pattern_workspace_idx').on(table.workspaceId),
+    check(
+      'pattern_link_whole',
+      sql`(${table.linkedTo} is null) = (${table.linkReason} is null) and (${table.linkedTo} is null) = (${table.linkedAt} is null) and (${table.linkedTo} is null or ${table.linkedTo} <> ${table.id})`,
+    ),
     check(
       'pattern_dismissal_whole',
       sql`(${table.state} = 'dismissed') = (${table.dismissedUntil} is not null)`,

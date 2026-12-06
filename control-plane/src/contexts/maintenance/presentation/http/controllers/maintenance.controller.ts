@@ -4,6 +4,7 @@ import {
   type FiledTaskEdit,
 } from '@maintenance/application/commands/file-pattern.command';
 import { SweepLineUsageCommand } from '@maintenance/application/commands/sweep-line-usage.command';
+import { UnlinkPatternCommand } from '@maintenance/application/commands/unlink-pattern.command';
 import type {
   GroupingSpendDto,
   LessonDto,
@@ -343,6 +344,32 @@ export class MaintenanceController {
         user.id,
         dismissReasonOf(body),
       ),
+    );
+
+    return this.patternOf(teamId, patternId, user.id);
+  }
+
+  @Post('maintenance/patterns/:patternId/unlink')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    operationId: 'unlinkPattern',
+    summary:
+      'Unlink a pattern from the patterns Spotlight linked it to: it is filed on its own, and never linked to them again',
+    description:
+      'A task the pattern was already filed to with them keeps it, and it follows that task as before.',
+  })
+  @ApiParam({ name: 'patternId', type: String })
+  @ApiOkResponse({ schema: PATTERN_DETAIL_SCHEMA })
+  @ApiUnprocessableEntityResponse({
+    description: 'The pattern is not linked to another',
+  })
+  async unlink(
+    @Param('teamId') teamId: string,
+    @Param('patternId') patternId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<PatternDetailResponseDto> {
+    await this.commandBus.execute<UnlinkPatternCommand, void>(
+      new UnlinkPatternCommand(teamId, patternId, user.id),
     );
 
     return this.patternOf(teamId, patternId, user.id);

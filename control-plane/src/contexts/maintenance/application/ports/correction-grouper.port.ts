@@ -28,11 +28,15 @@ interface KnownPattern {
   readonly type: string;
   readonly concerns: PatternConcern;
   readonly examples: readonly PatternExample[];
+  // Whether a correction of this task already counts toward it.
+  readonly onThisTask?: boolean;
 }
 
 export interface SameMistake {
   readonly key: string;
   readonly into: string;
+  // Why the two are the same mistake, in a few words, when the grouper said.
+  readonly why?: string | null;
 }
 
 export interface GroupingRequest {

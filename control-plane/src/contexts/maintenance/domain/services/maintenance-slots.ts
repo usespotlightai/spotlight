@@ -5,10 +5,26 @@ import { FAILURE_MODES } from '@maintenance/domain/value-objects/failure-mode';
 import type { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { firstOf } from '@shared-kernel/domain/item-at';
 
+// Linked patterns filed to one task hold one slot between them.
 export const slotsFull = (
   patterns: readonly Pattern[],
   maxOpen: number,
-): boolean => patterns.filter((each) => each.holdsSlot).length >= maxOpen;
+): boolean =>
+  new Set(
+    patterns
+      .filter((each) => each.holdsSlot)
+      .map((each) => each.fixedIn?.value ?? each.id.value),
+  ).size >= maxOpen;
+
+// A pattern linked under another that is still on the line is filed with that one, never on its own.
+const followsAnother = (
+  pattern: Pattern,
+  patterns: readonly Pattern[],
+): boolean => {
+  const to = pattern.link?.to;
+
+  return to !== undefined && patterns.some((each) => each.id.equals(to));
+};
 
 export const ensureSlotFree = (
   patterns: readonly Pattern[],
@@ -85,6 +101,7 @@ export const filedNext = (
       (each) =>
         ((tasks && each.filesAutomatically) || searched(each)) &&
         each.filingBlock(now) === null &&
+        !followsAnother(each, patterns) &&
         !passedOver.some((id) => id.equals(each.id)),
     )
     .sort(
