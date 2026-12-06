@@ -11020,6 +11020,79 @@ export type StationSearchabilityResponseDto = {
   caveat: string | null;
 };
 
+export type RunningSearchPlanResponseDto = {
+  /**
+   * Tasks the pattern was found on that it replays; 0 when it aims at no pattern, or proposes a change for a canary
+   */
+  patternTasks: number;
+  /**
+   * Its other tasks, which catch a candidate that makes the rest of the work worse
+   */
+  otherTasks: number;
+  /**
+   * Of all its tasks, those held out from the search agent to prove its pick on
+   */
+  heldOutTasks: number;
+  /**
+   * Replays of each task per candidate
+   */
+  repeats: number;
+  /**
+   * Replays of each task of the live config
+   */
+  seedRepeats: number;
+  /**
+   * The most candidates it may try
+   */
+  candidates: number;
+  /**
+   * The most replay runs it takes: the tasks times the repeats, for the live config and each candidate
+   */
+  runs: number;
+  /**
+   * Those runs priced by a run of the live config, as its replays measured it so far, and at most its ceiling
+   */
+  expected: MoneyResponseDto;
+};
+
+export type PatternReproductionResponseDto = {
+  /**
+   * The pattern’s tasks the live config replayed
+   */
+  tasks: number;
+  /**
+   * Replays of those tasks that showed the pattern
+   */
+  shown: number;
+  /**
+   * Replays of those tasks it could score
+   */
+  scored: number;
+  /**
+   * Replays of the other tasks that showed the pattern
+   */
+  otherShown: number;
+  /**
+   * Replays of the other tasks it could score
+   */
+  otherScored: number;
+};
+
+export type RunningSearchPatternResponseDto = {
+  /**
+   * replay: it proves a fix by replaying the pattern’s tasks; canary: no replay can show the pattern, so it proposes one change for a canary on live tasks
+   */
+  proof: 'replay' | 'canary';
+  /**
+   * How often the live config’s replays showed the pattern, once its pattern tasks were replayed; a search whose seed does not reproduce it stops before any candidate
+   */
+  reproduction: PatternReproductionResponseDto | null;
+  /**
+   * What the reproduction showed: task-bound or station-wide patterns are proven by replay; a rate pattern only by its live rate
+   */
+  failureKind: 'task-bound' | 'station-wide' | 'rate' | 'unmeasured' | null;
+};
+
 export type StationRunningSearchResponseDto = {
   searchId: string;
   /**
@@ -11037,6 +11110,33 @@ export type StationRunningSearchResponseDto = {
    * The most it may spend
    */
   ceiling: MoneyResponseDto;
+  /**
+   * What it set out to replay, and what that is expected to cost
+   */
+  plan: RunningSearchPlanResponseDto;
+  /**
+   * Where it stands on the pattern it aims at; none when it aims at no pattern
+   */
+  pattern: RunningSearchPatternResponseDto | null;
+};
+
+export type RunningReplayCheckPlanResponseDto = {
+  /**
+   * The tasks it replays
+   */
+  tasks: number;
+  /**
+   * Replays of each task of the change
+   */
+  repeats: number;
+  /**
+   * Replays of each task of the live config, when it measures against a baseline of its own
+   */
+  baselineRepeats: number | null;
+  /**
+   * The most it may spend, its own baseline included: the line’s ceiling grows with the baseline’s repeats
+   */
+  ceiling: MoneyResponseDto;
 };
 
 export type RunningReplayCheckResponseDto = {
@@ -11050,6 +11150,10 @@ export type RunningReplayCheckResponseDto = {
    */
   commit: string | null;
   startedAt: string;
+  /**
+   * What it replays and the most it may spend; none once the station’s replay set moved on
+   */
+  plan: RunningReplayCheckPlanResponseDto | null;
 };
 
 export type StationRunningReplaysResponseDto = {

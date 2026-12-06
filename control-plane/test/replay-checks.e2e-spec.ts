@@ -654,7 +654,17 @@ describe('a replay check', () => {
       ).checks,
     ).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ checkId: check.id, pullRequest: 42 }),
+        expect.objectContaining({
+          checkId: check.id,
+          pullRequest: 42,
+          // R7-5: what it replays, and the most it may spend with its own baseline.
+          plan: {
+            tasks: 3,
+            repeats: 1,
+            baselineRepeats: 3,
+            ceiling: { amount: 16, currency: 'USD' },
+          },
+        }),
       ]),
     );
 

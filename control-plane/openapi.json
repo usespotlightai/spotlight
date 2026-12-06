@@ -52808,6 +52808,129 @@
           "caveat"
         ]
       },
+      "RunningSearchPlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "patternTasks": {
+            "type": "number",
+            "description": "Tasks the pattern was found on that it replays; 0 when it aims at no pattern, or proposes a change for a canary"
+          },
+          "otherTasks": {
+            "type": "number",
+            "description": "Its other tasks, which catch a candidate that makes the rest of the work worse"
+          },
+          "heldOutTasks": {
+            "type": "number",
+            "description": "Of all its tasks, those held out from the search agent to prove its pick on"
+          },
+          "repeats": {
+            "type": "number",
+            "description": "Replays of each task per candidate"
+          },
+          "seedRepeats": {
+            "type": "number",
+            "description": "Replays of each task of the live config"
+          },
+          "candidates": {
+            "type": "number",
+            "description": "The most candidates it may try"
+          },
+          "runs": {
+            "type": "number",
+            "description": "The most replay runs it takes: the tasks times the repeats, for the live config and each candidate"
+          },
+          "expected": {
+            "description": "Those runs priced by a run of the live config, as its replays measured it so far, and at most its ceiling",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "patternTasks",
+          "otherTasks",
+          "heldOutTasks",
+          "repeats",
+          "seedRepeats",
+          "candidates",
+          "runs",
+          "expected"
+        ]
+      },
+      "PatternReproductionResponseDto": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "number",
+            "description": "The pattern’s tasks the live config replayed"
+          },
+          "shown": {
+            "type": "number",
+            "description": "Replays of those tasks that showed the pattern"
+          },
+          "scored": {
+            "type": "number",
+            "description": "Replays of those tasks it could score"
+          },
+          "otherShown": {
+            "type": "number",
+            "description": "Replays of the other tasks that showed the pattern"
+          },
+          "otherScored": {
+            "type": "number",
+            "description": "Replays of the other tasks it could score"
+          }
+        },
+        "required": [
+          "tasks",
+          "shown",
+          "scored",
+          "otherShown",
+          "otherScored"
+        ]
+      },
+      "RunningSearchPatternResponseDto": {
+        "type": "object",
+        "properties": {
+          "proof": {
+            "type": "string",
+            "enum": [
+              "replay",
+              "canary"
+            ],
+            "description": "replay: it proves a fix by replaying the pattern’s tasks; canary: no replay can show the pattern, so it proposes one change for a canary on live tasks"
+          },
+          "reproduction": {
+            "nullable": true,
+            "description": "How often the live config’s replays showed the pattern, once its pattern tasks were replayed; a search whose seed does not reproduce it stops before any candidate",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternReproductionResponseDto"
+              }
+            ]
+          },
+          "failureKind": {
+            "type": "string",
+            "enum": [
+              "task-bound",
+              "station-wide",
+              "rate",
+              "unmeasured",
+              null
+            ],
+            "nullable": true,
+            "description": "What the reproduction showed: task-bound or station-wide patterns are proven by replay; a rate pattern only by its live rate"
+          }
+        },
+        "required": [
+          "proof",
+          "reproduction",
+          "failureKind"
+        ]
+      },
       "StationRunningSearchResponseDto": {
         "type": "object",
         "properties": {
@@ -52854,6 +52977,24 @@
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "plan": {
+            "description": "What it set out to replay, and what that is expected to cost",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunningSearchPlanResponseDto"
+              }
+            ]
+          },
+          "pattern": {
+            "nullable": true,
+            "description": "Where it stands on the pattern it aims at; none when it aims at no pattern",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunningSearchPatternResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -52863,6 +53004,40 @@
           "startedAt",
           "requested",
           "spent",
+          "ceiling",
+          "plan",
+          "pattern"
+        ]
+      },
+      "RunningReplayCheckPlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "number",
+            "description": "The tasks it replays"
+          },
+          "repeats": {
+            "type": "number",
+            "description": "Replays of each task of the change"
+          },
+          "baselineRepeats": {
+            "type": "number",
+            "nullable": true,
+            "description": "Replays of each task of the live config, when it measures against a baseline of its own"
+          },
+          "ceiling": {
+            "description": "The most it may spend, its own baseline included: the line’s ceiling grows with the baseline’s repeats",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "tasks",
+          "repeats",
+          "baselineRepeats",
           "ceiling"
         ]
       },
@@ -52884,13 +53059,24 @@
           },
           "startedAt": {
             "type": "string"
+          },
+          "plan": {
+            "nullable": true,
+            "description": "What it replays and the most it may spend; none once the station’s replay set moved on",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunningReplayCheckPlanResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "checkId",
           "pullRequest",
           "commit",
-          "startedAt"
+          "startedAt",
+          "plan"
         ]
       },
       "StationRunningReplaysResponseDto": {

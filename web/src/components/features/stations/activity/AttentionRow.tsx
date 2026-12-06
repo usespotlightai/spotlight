@@ -6,6 +6,8 @@ type AttentionRowProps = {
   icon: ReactNode;
   title: ReactNode;
   detail: string;
+  // Further lines under the detail, each its own sentence.
+  notes?: readonly string[];
   action?: ReactNode;
 };
 
@@ -13,6 +15,7 @@ export function AttentionRow({
   icon,
   title,
   detail,
+  notes = [],
   action,
 }: AttentionRowProps) {
   return (
@@ -22,6 +25,11 @@ export function AttentionRow({
         <span className="flex max-w-prose min-w-0 flex-col">
           <span className="text-foreground break-words">{title}</span>
           <span className="text-muted-foreground break-words">{detail}</span>
+          {notes.map((note) => (
+            <span key={note} className="text-muted-foreground break-words">
+              {note}
+            </span>
+          ))}
         </span>
       </span>
       {action}

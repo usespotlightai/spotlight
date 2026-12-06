@@ -243,6 +243,17 @@ vi.mock('@/hooks/api/useMaintenance', () => ({
   }),
 }));
 
+const stopRunning = vi.fn<(input: unknown) => void>();
+
+vi.mock('@/hooks/api/useStopRunningReplays', () => ({
+  useStopRunningReplays: () => ({
+    mutate: stopRunning,
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+  }),
+}));
+
 vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   useStationRunningReplays: () => ({
     data: running(),
@@ -321,8 +332,42 @@ const CHANGE_TEST = {
     requested: ['back-to-haiku-low'],
     spent: { amount: 3.44, currency: 'USD' },
     ceiling: { amount: 10, currency: 'USD' },
+    plan: {
+      patternTasks: 4,
+      otherTasks: 10,
+      heldOutTasks: 4,
+      repeats: 2,
+      seedRepeats: 3,
+      candidates: 4,
+      runs: 138,
+      expected: { amount: 6.9, currency: 'USD' },
+    },
+    pattern: {
+      proof: 'replay',
+      reproduction: {
+        tasks: 4,
+        shown: 6,
+        scored: 8,
+        otherShown: 1,
+        otherScored: 20,
+      },
+      failureKind: 'task-bound',
+    },
   },
-  checks: [],
+  checks: [
+    {
+      checkId: 'check_1',
+      pullRequest: 42,
+      commit: null,
+      startedAt: '2026-12-03T00:20:00.000Z',
+      plan: {
+        tasks: 14,
+        repeats: 1,
+        baselineRepeats: 3,
+        ceiling: { amount: 40, currency: 'USD' },
+      },
+    },
+  ],
 };
 
 const TALLY = {
@@ -1065,6 +1110,62 @@ describe('Station', () => {
       expect(sectionTitled('What needs attention')).not.toHaveTextContent(
         'All signals are healthy',
       );
+    });
+
+    it('shows what a running search and check plan to replay, and whether the live config shows the pattern (R7-5)', () => {
+      running.mockReturnValue(CHANGE_TEST);
+
+      renderAt('station_2');
+
+      const open = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      );
+
+      expect(
+        open.getByText(
+          'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 138 runs, about $6.90',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        open.getByText(
+          'The live config showed the pattern in 6 of 8 replays of its tasks, and 1 of 20 on the others.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        open.getByText(
+          'Plan: 14 tasks, 1 repeat, live config 3 times, up to $40.00',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('stops a running search or check once a person confirms (R7-5)', async () => {
+      const user = userEvent.setup();
+      running.mockReturnValue(CHANGE_TEST);
+
+      renderAt('station_2');
+
+      const open = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      );
+      const [searchStop, checkStop] = open.getAllByRole('button', {
+        name: 'Stop',
+      });
+
+      await user.click(searchStop);
+      await user.click(screen.getByRole('button', { name: 'Stop search' }));
+      expect(stopRunning).toHaveBeenCalledWith({
+        kind: 'search',
+        teamId: 'team_1',
+        id: 'search_1',
+      });
+
+      await user.click(checkStop);
+      await user.click(screen.getByRole('button', { name: 'Stop check' }));
+      expect(stopRunning).toHaveBeenLastCalledWith({
+        kind: 'check',
+        teamId: 'team_1',
+        id: 'check_1',
+      });
     });
 
     it('shows the first 5 of a long list, waiting ones first, and all on request', async () => {
