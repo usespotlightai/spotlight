@@ -30,7 +30,7 @@ const WORDING: Record<SetupStepKey, Wording> = {
   configuration: {
     title: 'Set up configuration as code',
     description:
-      'Pick a repository and folder for the team’s Terraform, and the repositories the team works in. The agent learns how the team works from its code and tools, then opens a pull request.',
+      'Your own agent drafts the Terraform from your team’s code and opens a pull request.',
   },
 };
 

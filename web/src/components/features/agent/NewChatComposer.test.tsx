@@ -199,33 +199,6 @@ describe('NewChatComposer', () => {
     );
   });
 
-  it('starts the setup chat it was handed, reading the repositories handed', async () => {
-    const user = userEvent.setup();
-    render(
-      <NewChatComposer
-        slug="acme"
-        teamId="team_1"
-        traces={[]}
-        defaultTargetStation={null}
-        defaultPrompt="Set up our configuration as code in acme/infra, under spotlight/."
-        defaultRepositories={['acme/api']}
-        setup={{ repository: 'acme/infra', folder: 'spotlight' }}
-        onStarted={vi.fn()}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Send' }));
-
-    expect(started).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: 'Set up our configuration as code in acme/infra, under spotlight/.',
-        repositories: ['acme/api'],
-        setup: { repository: 'acme/infra', folder: 'spotlight' },
-      }),
-      expect.anything(),
-    );
-  });
-
   it('keeps the message after a failed start, with no inline error', async () => {
     started.mockImplementation((_input, { onError }) =>
       onError(new Error('refused')),

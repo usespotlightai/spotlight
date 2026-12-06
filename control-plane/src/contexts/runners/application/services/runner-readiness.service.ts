@@ -29,10 +29,6 @@ export class RunnerReadiness implements RunnerReadinessPort {
     return WorkspaceReadiness.readyToRun(await this.factsOf(workspaceId));
   }
 
-  async hasEgressCapableRunner(workspaceId: WorkspaceId): Promise<boolean> {
-    return WorkspaceReadiness.readyForEgress(await this.factsOf(workspaceId));
-  }
-
   async hasPlatformRunners(workspaceId: WorkspaceId): Promise<boolean> {
     return WorkspaceReadiness.hasPlatformRunners({
       pools: await this.pools.inWorkspace(workspaceId),

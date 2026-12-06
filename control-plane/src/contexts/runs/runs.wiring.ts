@@ -1,8 +1,4 @@
 import {
-  RUN_TOKENS,
-  type RunTokensPort,
-} from '@identity/application/ports/run-tokens.port';
-import {
   WORKSPACE_ACCESS,
   type WorkspaceAccessPort,
 } from '@identity/application/ports/workspace-access.port';
@@ -798,7 +794,6 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       RUN_USAGE_WRITER,
       CLOCK,
       RUN_GRANTS,
-      RUN_TOKENS,
       RunnerLeases,
       SandboxLeases,
       RUN_JOURNAL,
@@ -816,7 +811,6 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       usageWriter: RunUsageWriterPort,
       clock: ClockPort,
       grants: RunGrantsPort,
-      tokens: RunTokensPort,
       runners: RunnerLeases,
       sandboxes: SandboxLeases,
       journal: RunJournalPort,
@@ -830,7 +824,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
       projections.register(runsProjections(usageWriter, clock));
       subscribers.register(
         runsSubscribers({
-          credentials: new RunCredentials(grants, tokens),
+          credentials: new RunCredentials(grants),
           runners,
           sandboxes,
           pauseMarks: new PauseMarks(journal),
@@ -1313,33 +1307,13 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
 
   {
     provide: EgressSecretFetches,
-    inject: [
-      RUN_REPOSITORY,
-      RUN_SECRET_FETCHES,
-      RUN_GRANTS,
-      SANDBOX_HOSTS,
-      RUN_TOKENS,
-      CLOCK,
-      CONTROL_PLANE_HOST,
-    ],
+    inject: [RUN_REPOSITORY, RUN_SECRET_FETCHES, RUN_GRANTS, SANDBOX_HOSTS],
     useFactory: (
       runs: RunRepository,
       runSecretFetches: RunSecretFetchesPort,
       grants: RunGrantsPort,
       sandboxHosts: SandboxHostsPort,
-      runTokens: RunTokensPort,
-      clock: ClockPort,
-      controlPlaneHost: string,
-    ) =>
-      new EgressSecretFetches(
-        runs,
-        runSecretFetches,
-        grants,
-        sandboxHosts,
-        runTokens,
-        clock,
-        controlPlaneHost,
-      ),
+    ) => new EgressSecretFetches(runs, runSecretFetches, grants, sandboxHosts),
   },
 
   DrizzleRunConnections,

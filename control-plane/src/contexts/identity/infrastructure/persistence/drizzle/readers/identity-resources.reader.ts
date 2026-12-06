@@ -50,7 +50,6 @@ const TOKEN_COLUMNS = {
   issuedAt: workspaceToken.issuedAt,
   expiresAt: workspaceToken.expiresAt,
   issuedByTrustId: workspaceToken.issuedByTrustId,
-  runId: workspaceToken.runId,
 };
 
 const TRUST_COLUMNS = {
@@ -70,7 +69,6 @@ const TRUST_COLUMNS = {
 
 const issuedByHand = (row: {
   readonly issuedByTrustId: string | null;
-  readonly runId: string | null;
 }): boolean => !WorkspaceToken.issuedBySpotlight(row);
 
 type Row<T> = Omit<T, 'id' | 'workspaceId'> & {
@@ -90,11 +88,9 @@ const teamRecordOf = (row: Row<TeamRecord>): TeamRecord => ({
 
 const tokenRecordOf = ({
   issuedByTrustId: _trust,
-  runId: _run,
   ...row
 }: Row<WorkspaceTokenRecord> & {
   readonly issuedByTrustId: string | null;
-  readonly runId: string | null;
 }): WorkspaceTokenRecord => ({
   ...row,
   id: WorkspaceTokenId.of(row.id),

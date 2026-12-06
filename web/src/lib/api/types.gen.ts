@@ -1867,13 +1867,6 @@ export type RedeemCallSecretsRequestDto = {
   recipient: string;
 };
 
-export type SpotlightApiResponseDto = {
-  /**
-   * A read and plan token for this run alone, sealed to the recipient; egress injects it for the control plane as a bearer token
-   */
-  sealed: string;
-};
-
 export type EgressSecretsResponseDto = {
   /**
    * The run the sealed values are bound to; null when the sandbox checks a change stack and gets no secrets
@@ -1884,7 +1877,7 @@ export type EgressSecretsResponseDto = {
    */
   extraAllowedHosts: Array<string>;
   /**
-   * The hosts the secrets are bound to. Egress decrypts only these hosts, and also the control plane host when spotlightApi is set
+   * The hosts the secrets are bound to. Egress decrypts only these hosts
    */
   bound: Array<string>;
   secrets: Array<FetchedSecretResponseDto>;
@@ -1892,10 +1885,6 @@ export type EgressSecretsResponseDto = {
    * The secrets of the run that egress does not get, and why
    */
   denied: Array<DeniedSecretResponseDto>;
-  /**
-   * Where the run uses Spotlight’s own API, the token that it uses
-   */
-  spotlightApi: SpotlightApiResponseDto | null;
 };
 
 export type FetchRunSecretsRequestDto = {
@@ -2677,7 +2666,7 @@ export type WorkspaceRunnersResourceResponseDto = {
    */
   pools: Array<string>;
   /**
-   * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store
+   * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. With null, Spotlight keeps them as archives in its own storage, and such work goes only to a pool or trust that names no store
    */
   workingCopies: WorkspaceWorkingCopiesResponseDto | null;
 };
@@ -4867,15 +4856,6 @@ export type ChatTargetStationResponseDto = {
   stationName: string;
 };
 
-export type ChatSetupResponseDto = {
-  repository: string;
-  folder: string;
-  /**
-   * The pull request the chat opened with the configuration
-   */
-  pullRequest: string | null;
-};
-
 export type ChatSummaryResponseDto = {
   id: string;
   title: string;
@@ -4887,10 +4867,6 @@ export type ChatSummaryResponseDto = {
    * The station that the chat must improve, if any
    */
   targetStation: ChatTargetStationResponseDto | null;
-  /**
-   * Where the chat sets up the team’s configuration as code, for a setup chat
-   */
-  setup: ChatSetupResponseDto | null;
   createdAt: string;
   updatedAt: string;
   /**
@@ -4913,17 +4889,6 @@ export type ChatSummaryPageResponseDto = {
    * Pass as `before` to read the next page; null on the last
    */
   next: string | null;
-};
-
-export type ChatSetupRequestDto = {
-  /**
-   * The repository the team’s configuration lives in
-   */
-  repository: string;
-  /**
-   * The folder in it, from the repository root
-   */
-  folder: string;
 };
 
 export type StartChatRequestDto = {
@@ -4959,10 +4924,6 @@ export type StartChatRequestDto = {
    * The id of the station that the chat must improve. The agent gets an instruction to study the recent runs of the station
    */
   targetStation?: string;
-  /**
-   * Makes this the team’s setup chat: the agent surveys the team’s tools and opens a pull request with its configuration as code there
-   */
-  setup?: ChatSetupRequestDto;
 };
 
 export type ChatTraceResponseDto = {
@@ -5030,10 +4991,6 @@ export type ChatResponseDto = {
    * The station that the chat must improve, if any
    */
   targetStation: ChatTargetStationResponseDto | null;
-  /**
-   * Where the chat sets up the team’s configuration as code, for a setup chat
-   */
-  setup: ChatSetupResponseDto | null;
   createdAt: string;
   updatedAt: string;
   /**
@@ -5162,44 +5119,6 @@ export type SetupStepResponseDto = {
   done: boolean;
 };
 
-export type SetupCiResponseDto = {
-  /**
-   * The default branch, whose pushes may apply
-   */
-  defaultBranch: string;
-  /**
-   * Whether the default branch has branch protection or a ruleset that requires a pull request review
-   */
-  defaultBranchProtected: boolean;
-  /**
-   * Whether Spotlight wrote the GitHub Actions variables, or the GitHub App may not write variables
-   */
-  variables: 'written' | 'not-permitted';
-};
-
-export type SetupChatResponseDto = {
-  /**
-   * The team’s setup chat, when the caller started it. Chats are seen only by whoever started them
-   */
-  id: string | null;
-  /**
-   * The repository that holds the configuration
-   */
-  repository: string;
-  /**
-   * The pull request it opened with the configuration
-   */
-  pullRequest: string | null;
-  /**
-   * The GitHub Actions trusts that the setup created for the repository. Pull requests plan, and pushes to the default branch apply
-   */
-  ci: SetupCiResponseDto | null;
-  /**
-   * Who started it, empty when they have left the workspace
-   */
-  startedBy: string;
-};
-
 export type OnboardingResponseDto = {
   /**
    * Whether Spotlight has created the first lines and opened the setup task of a team made at sign-up. A team made otherwise is done at once.
@@ -5209,26 +5128,6 @@ export type OnboardingResponseDto = {
    * The list itself, in the order it is worked through
    */
   steps: Array<SetupStepResponseDto>;
-  /**
-   * Whether a setup chat can start: the GitHub App is installed and a host runs sandboxes
-   */
-  canSetUp: boolean;
-  /**
-   * What keeps the viewer from starting a setup chat, the first that applies, as the start of one refuses it: needs-an-admin (the viewer is not a workspace owner or admin), code-unreachable (the GitHub App is not installed) or needs-egress (no host serves the workspace, and no push pool names an egress). Null when the viewer can start one
-   */
-  setupRefusal: 'needs-an-admin' | 'code-unreachable' | 'needs-egress' | null;
-  /**
-   * The GitHub App permissions that the setup uses and the installation has not granted: workflows (to add the GitHub Actions workflow) and variables (to set the repository variables). The setup chat can still start, and its pull request leaves these for a person to add. Empty when the installation has them, or when Spotlight cannot tell
-   */
-  missingPermissions: Array<'workflows' | 'variables'>;
-  /**
-   * Whether the viewer is a workspace owner or admin. Only they may set up configuration as code, because the setup creates OIDC trusts
-   */
-  viewerIsAdmin: boolean;
-  /**
-   * The chat setting up the team’s configuration as code, the one with a pull request first
-   */
-  setupChat: SetupChatResponseDto | null;
 };
 
 export type RepositoryResponseDto = {
@@ -17592,7 +17491,7 @@ export type CreateRunnerPoolData = {
        */
       secretVersion?: number | null;
       /**
-       * The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects, or that use the Spotlight API, do not go to the pool
+       * The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects do not go to the pool
        */
       egress?: string | null;
       /**
@@ -17811,7 +17710,7 @@ export type UpdateRunnerPoolData = {
        */
       secretVersion?: number | null;
       /**
-       * The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects, or that use the Spotlight API, do not go to the pool
+       * The egress the pool’s runners send their traffic through: spotlight for the platform egress, or the id of an egress in the workspace. Left out, the runners have no egress, and runs whose secrets egress injects do not go to the pool
        */
       egress?: string | null;
       /**
@@ -18354,7 +18253,7 @@ export type CreateWorkspaceRunnersData = {
     trusts?: Array<string>;
     pools?: Array<string>;
     /**
-     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
      */
     workingCopies?: {
       store: string;
@@ -18531,7 +18430,7 @@ export type UpdateWorkspaceRunnersData = {
     trusts?: Array<string>;
     pools?: Array<string>;
     /**
-     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names or a team’s setup chat. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
+     * Where the working copies live of every line that names no store, and of work on no line, such as a chat whose repositories no line names. Such work goes only to a pool or trust that keeps working copies in this store. Leave it out for Spotlight to keep them as archives in its own storage
      */
     workingCopies?: {
       store: string;
@@ -20633,7 +20532,7 @@ export type StartChatData = {
 
 export type StartChatErrors = {
   /**
-   * A model or effort that is not text, or a setup without a repository and a folder
+   * A model or effort that is not text
    */
   400: unknown;
   /**
@@ -20645,7 +20544,7 @@ export type StartChatErrors = {
    */
   404: unknown;
   /**
-   * An unknown harness, model, effort or repository, or a setup the GitHub App cannot access or no host can run
+   * An unknown harness, model, effort or repository
    */
   422: unknown;
 };

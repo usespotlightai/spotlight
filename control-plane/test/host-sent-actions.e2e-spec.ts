@@ -284,7 +284,6 @@ describe('an integration action sent from a host of the workspace (e2e)', () => 
       extraAllowedHosts: [],
       bound: ['audit.example.com'],
       denied: [],
-      spotlightApi: null,
     });
     const [audit] = fetched.body.secrets;
     expect(audit).toMatchObject({

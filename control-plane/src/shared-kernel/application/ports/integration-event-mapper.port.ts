@@ -15,3 +15,18 @@ export const mapping = <E extends DomainEvent>(
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   map: (event, at) => publish(event as E, at),
 });
+
+export interface IntegrationEventMatcher {
+  readonly name: string;
+
+  map(event: DomainEvent, at: Date): IntegrationEvent | null;
+}
+
+export const publishingWhere = <E extends DomainEvent>(
+  name: string,
+  matches: (event: DomainEvent) => event is E,
+  publish: (event: E, at: Date) => IntegrationEvent | null,
+): IntegrationEventMatcher => ({
+  name,
+  map: (event, at) => (matches(event) ? publish(event, at) : null),
+});

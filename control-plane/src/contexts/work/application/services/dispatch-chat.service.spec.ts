@@ -16,7 +16,6 @@ import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationKey } from '@shared-kernel/domain/value-objects/station-key.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
 import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
-import type { Tool } from '@shared-kernel/domain/value-objects/tool.vo';
 import { UserId } from '@shared-kernel/domain/value-objects/user-id.vo';
 import { WorkingCopyStoreName } from '@shared-kernel/domain/value-objects/working-copy-names.vo';
 import { WorkingCopyRequirement } from '@shared-kernel/domain/value-objects/working-copy-requirement.vo';
@@ -31,9 +30,7 @@ import type { OrderedRun } from '@work/application/services/ordered-run';
 import { Chat } from '@work/domain/aggregates/chat.aggregate';
 import { ChatRunAssigned } from '@work/domain/events/chat-run-assigned.event';
 import type { ChatRepository } from '@work/domain/repositories/chat.repository';
-import { SETUP_PULL_REQUEST } from '@work/domain/value-objects/built-in-tools';
 import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo';
-import { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import { HarnessSession } from '@work/domain/value-objects/harness-session.vo';
 import {
   lineMapOf,
@@ -70,10 +67,7 @@ const line = (key: string, repositories: Repository[], runners: string[]) =>
     stations: [ends(key, 'backlog', 0), ends(key, 'completed', 1)],
   });
 
-const chatIn = (
-  repositories: Repository[],
-  setup: ConfigFolder | null = null,
-) =>
+const chatIn = (repositories: Repository[]) =>
   Chat.start({
     lines: [],
     workspaceId: WorkspaceId.of('ws_1'),
@@ -82,7 +76,6 @@ const chatIn = (
     harness: HarnessId.of('claude-code'),
     repositories,
     body: ChatMessageBody.of('Plan the retries.'),
-    setup,
     now: NOW,
     newId: () => 'chat_1',
   });
@@ -157,8 +150,6 @@ const dispatching = (
       error: () => undefined,
     },
     { inSavepoint: (work) => work() },
-    'https://app.usespotlight.ai',
-    { release: null },
     new ChatToolExtensions(
       partial<ChatRepository>({
         find: async () => null,
@@ -199,9 +190,6 @@ const orderedFor = async (chat: Chat): Promise<Ordering> => {
 const enqueued = async (chat: Chat): Promise<RunOrderContract> =>
   (await orderedFor(chat)).run;
 
-const enables = (order: RunOrderContract, tool: Tool): boolean =>
-  (order.spec.manifest ?? []).some((each) => each.name === tool.value);
-
 const placementOf = (order: RunOrderContract): RunnerPlacement =>
   RunnerPlacement.ofLabelGroups(order.placement.labelGroups);
 
@@ -219,25 +207,6 @@ const dispatched = (chat: Chat, runId: RunId) => {
 };
 
 describe('DispatchChat', () => {
-  it('lets a setup chat’s run use Spotlight’s API and open its pull request', async () => {
-    const run = await enqueued(
-      chatIn(
-        [API],
-        ConfigFolder.of({ repository: 'acme/infra', folder: 'spotlight' }),
-      ),
-    );
-
-    expect(run.spec.spotlightApi).toBe(true);
-    expect(enables(run, SETUP_PULL_REQUEST)).toBe(true);
-  });
-
-  it('allows any other chat’s run neither', async () => {
-    const run = await enqueued(chatIn([API]));
-
-    expect(run.spec.spotlightApi).toBeUndefined();
-    expect(enables(run, SETUP_PULL_REQUEST)).toBe(false);
-  });
-
   it('places a chat run where the lines working in its repositories run', async () => {
     const run = await enqueued(chatIn([API]));
 
@@ -248,15 +217,12 @@ describe('DispatchChat', () => {
     expect(run.placement.storeFollows).toBeNull();
   });
 
-  it('places a chat run on no line, such as a setup chat, on any runner that keeps the working copies of work on no line where the workspace says', async () => {
+  it('places a chat run on no line on any runner that keeps the working copies of work on no line where the workspace says', async () => {
     const inPando = WorkingCopyRequirement.in(
       WorkingCopyStoreName.of('pando-eu'),
     );
     const ordering = await dispatching({ onNoLine: inPando }).enqueue(
-      chatIn(
-        [],
-        ConfigFolder.of({ repository: 'acme/infra', folder: 'spotlight' }),
-      ),
+      chatIn([]),
       RunId.of('run_1'),
       [MessagePosition.of(0)],
     );

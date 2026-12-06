@@ -994,7 +994,6 @@ describe('an order under a run id Runs already knows', () => {
       workingCopy: null,
       restore: null,
       extensions: {},
-      apiGrant: null,
       tags: {},
       line: null,
       refusal: null,

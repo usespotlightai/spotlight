@@ -159,6 +159,7 @@ describe('runner pools (e2e)', () => {
     http()
       .post(`/api/v1/resources/workspaces/${workspaceId}/runner-pools`)
       .set(TEST_USER_HEADER, owner)
+      .set('Spotlight-Client', 'terraform-provider/0.2.0')
       .set('Idempotency-Key', randomUUID())
       .send(body);
 
@@ -754,20 +755,6 @@ describe('runner pools (e2e)', () => {
         workspaceId,
         installationId: String(randomInt(1, 2 ** 31)),
         version: 1,
-      });
-      await db.insert(schema.chat).values({
-        id: randomUUID(),
-        workspaceId,
-        teamId: workspaceId,
-        startedById: owner,
-        title: 'Set up our configuration.',
-        harness: 'claude-code',
-        repositories: ['acme/infra'],
-        setup: {
-          repository: 'acme/infra',
-          folder: 'spotlight',
-          pullRequest: 'https://github.com/acme/infra/pull/12',
-        },
       });
       const resolvedNotes = () =>
         db

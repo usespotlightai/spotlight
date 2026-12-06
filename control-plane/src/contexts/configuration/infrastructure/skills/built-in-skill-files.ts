@@ -1,25 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { BuiltInSkillsPort } from '@configuration/application/ports/built-in-skills.port';
-import type {
-  ReadSkillFolder,
-  SkillFile,
-} from '@configuration/application/ports/skill-folders.port';
+import type { ReadSkillFolder } from '@configuration/application/ports/skill-folders.port';
 import { SKILL_MAIN_FILE } from '@configuration/domain/value-objects/skill-files.vo';
+import { filesIn } from '@configuration/infrastructure/skills/files-in';
 import { readSkillFolder } from '@configuration/infrastructure/skills/skill-file';
 import type { SkillKey } from '@shared-kernel/domain/value-objects/skill-key.vo';
 
 const BUILT_IN_SKILLS_DIRECTORY = join(__dirname, 'built-in');
-
-const filesIn = (root: string, within = ''): SkillFile[] =>
-  readdirSync(join(root, within), { withFileTypes: true }).flatMap((each) => {
-    const path = within ? `${within}/${each.name}` : each.name;
-
-    return each.isDirectory()
-      ? filesIn(root, path)
-      : [{ path, text: readFileSync(join(root, path), 'utf8') }];
-  });
 
 export class BuiltInSkillFiles implements BuiltInSkillsPort {
   private readonly byKey: ReadonlyMap<string, ReadSkillFolder>;

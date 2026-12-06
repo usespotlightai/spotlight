@@ -23,7 +23,6 @@ import {
   PULL_REQUEST,
   REVIEW,
   REVIEW_COMMENT,
-  SETUP_PULL_REQUEST,
   OPEN_PULL_REQUEST,
 } from '@work/domain/value-objects/built-in-tools';
 import { ChatId } from '@work/domain/value-objects/chat-id.vo';
@@ -64,7 +63,6 @@ const proposing: BuiltInToolUse<ChatToolContext> = {
 const reviewing: BuiltInToolUse<TaskToolContext>[] = [
   REVIEW_COMMENT,
   REVIEW,
-  SETUP_PULL_REQUEST,
   OPEN_PULL_REQUEST,
   CHECKS,
   OPEN_TASKS,

@@ -1,4 +1,3 @@
-import { ChatCiSetUp } from '@work/domain/events/chat-ci-set-up.event';
 import { ChatDeleted } from '@work/domain/events/chat-deleted.event';
 import { ChatHeardFromTask } from '@work/domain/events/chat-heard-from-task.event';
 import { ChatMessageSent } from '@work/domain/events/chat-message-sent.event';
@@ -30,8 +29,6 @@ import { ProposalRestored } from '@work/domain/events/proposal-restored.event';
 import { ProposalsReplaced } from '@work/domain/events/proposals-replaced.event';
 import { PullRequestOpened } from '@work/domain/events/pull-request-opened.event';
 import { PullRequestReviewTaken } from '@work/domain/events/pull-request-review-taken.event';
-import { SetupPullRequestMerged } from '@work/domain/events/setup-pull-request-merged.event';
-import { SetupPullRequestOpened } from '@work/domain/events/setup-pull-request-opened.event';
 import { TaskActedOn } from '@work/domain/events/task-acted-on.event';
 import { TaskAnswered } from '@work/domain/events/task-answered.event';
 import { TaskApprovalClaimed } from '@work/domain/events/task-approval-claimed.event';
@@ -92,10 +89,8 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { ChatPullRequest } from '@work/domain/value-objects/chat-pull-request.vo';
 import { ChatReply } from '@work/domain/value-objects/chat-reply.vo';
 import { ChatTitle } from '@work/domain/value-objects/chat-title.vo';
-import { CiSetup } from '@work/domain/value-objects/ci-setup.vo';
 import { CoAuthors } from '@work/domain/value-objects/co-authors.vo';
 import { CommitSha } from '@work/domain/value-objects/commit-sha.vo';
-import { ConfigFolder } from '@work/domain/value-objects/config-folder.vo';
 import { ConnectionAsk } from '@work/domain/value-objects/connection-ask.vo';
 import { ConversationId } from '@work/domain/value-objects/conversation-id.vo';
 import { CorrelationKeys } from '@work/domain/value-objects/correlation-keys.vo';
@@ -232,9 +227,7 @@ export const WORK_PAYLOAD_TYPES = [
   PullRequestChecks,
   PushedHead,
   PullRequestTitle,
-  CiSetup,
   AppGrants,
-  ConfigFolder,
   Mark,
   DiffSide,
   HeldMark,
@@ -288,7 +281,6 @@ export const WORK_PAYLOAD_TYPES = [
   CoAuthors,
   ChatRunAssigned,
   ChatRunNotStarted,
-  ChatCiSetUp,
   ChatHeardFromTask,
   ChatPullRequestOpened,
   ChatMessageSent,
@@ -300,8 +292,6 @@ export const WORK_PAYLOAD_TYPES = [
   TaskProposed,
   ChatStarted,
   ProposalAccepted,
-  SetupPullRequestOpened,
-  SetupPullRequestMerged,
   ProposalDismissed,
   ProposalRestored,
   ProposalsReplaced,

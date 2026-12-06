@@ -58,7 +58,6 @@ describe('RunnerReadiness', () => {
     });
 
     await expect(ready.readyToRun(WORKSPACE)).resolves.toBe(true);
-    await expect(ready.hasEgressCapableRunner(WORKSPACE)).resolves.toBe(false);
     expect(pools.inWorkspace).toHaveBeenCalledWith(WORKSPACE);
     expect(hosts.inWorkspace).toHaveBeenCalledWith(WORKSPACE);
   });
@@ -86,9 +85,7 @@ describe('RunnerReadiness', () => {
 
   it('judges a host by the time now', async () => {
     await expect(
-      readiness({ hosts: [aHost()] }).readiness.hasEgressCapableRunner(
-        WORKSPACE,
-      ),
+      readiness({ hosts: [aHost()] }).readiness.readyToRun(WORKSPACE),
     ).resolves.toBe(true);
     await expect(
       readiness({

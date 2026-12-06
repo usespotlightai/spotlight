@@ -1,9 +1,8 @@
-import { GITHUB_ACTIONS_TRUSTS } from '@identity/application/ports/github-actions-trusts.port';
+import { CONFIGURATION_AS_CODE } from '@identity/application/ports/configuration-as-code.port';
 import { MEMBER_DIRECTORY } from '@identity/application/ports/member-directory.port';
 import { MEMBER_LOOKUP } from '@identity/application/ports/member-lookup.port';
 import { OIDC_TRUST_CONFIGURATION } from '@identity/application/ports/oidc-trust-configuration.port';
 import { PERSON_READER } from '@identity/application/ports/person-reader.port';
-import { RUN_TOKENS } from '@identity/application/ports/run-tokens.port';
 import { TEAM_DEPENDENTS } from '@identity/application/ports/team-dependents.port';
 import { TEAM_DIRECTORY } from '@identity/application/ports/team-directory.port';
 import { WORKSPACE_ACCESS } from '@identity/application/ports/workspace-access.port';
@@ -36,8 +35,7 @@ import { Module } from '@nestjs/common';
     MEMBER_DIRECTORY,
     MEMBER_LOOKUP,
     OIDC_TRUST_CONFIGURATION,
-    RUN_TOKENS,
-    GITHUB_ACTIONS_TRUSTS,
+    CONFIGURATION_AS_CODE,
     AuthenticationModule,
   ],
 })

@@ -115,7 +115,6 @@ const ORDERED: OrderedRun = {
     },
     restore: null,
     extensions: {},
-    apiGrant: null,
     tags: { taskId: 'task_1' },
     line: null,
     refusal: null,

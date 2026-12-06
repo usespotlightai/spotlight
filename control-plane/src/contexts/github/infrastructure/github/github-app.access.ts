@@ -83,7 +83,6 @@ export class GitHubAppAccess
     return (
       permissions && {
         workflows: permissions.changesWorkflows(),
-        variables: permissions.setsVariables(),
       }
     );
   }

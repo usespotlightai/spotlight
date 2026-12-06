@@ -1132,7 +1132,7 @@ describe('DispatchTask', () => {
   });
 
   it('tells the run that GitHub refuses a workflow change when the App may not change workflows', async () => {
-    granted = { workflows: false, variables: true };
+    granted = { workflows: false };
 
     await dispatch(stations[1]);
 
@@ -1144,7 +1144,7 @@ describe('DispatchTask', () => {
   });
 
   it('says nothing about workflow files when the App may change workflows, or GitHub would not say', async () => {
-    granted = { workflows: true, variables: false };
+    granted = { workflows: true };
     await dispatch(stations[1]);
     granted = null;
     await dispatch(stations[1]);

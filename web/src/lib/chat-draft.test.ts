@@ -102,7 +102,6 @@ describe('prefillSignature', () => {
       prefillSignature({
         text: 'a',
         references: [{ kind: 'trace', key: 't', name: 'T' }],
-        repositories: ['acme/api'],
       });
 
     expect(same()).toBe(same());

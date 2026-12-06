@@ -6,7 +6,6 @@ import {
   EgressSecretsResponseDto,
   FetchedSecretResponseDto,
   HarnessKeysResponseDto,
-  SpotlightApiResponseDto,
 } from '@runs/presentation/http/dto/egress.response.dto';
 import type {
   DeniedSecret,
@@ -35,7 +34,6 @@ export const EgressSecretsHttpMapper = {
       bound: redeemed.bound,
       secrets: redeemed.secrets,
       denied: redeemed.denied,
-      spotlightApi: null,
     });
   },
 
@@ -56,9 +54,6 @@ export const EgressSecretsHttpMapper = {
       fetched.bound,
       fetched.secrets.map(fetchedOf),
       fetched.denied.map(deniedOf),
-      fetched.spotlightApi
-        ? new SpotlightApiResponseDto(fetched.spotlightApi.sealed)
-        : null,
     );
   },
 };
