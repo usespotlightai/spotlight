@@ -22,6 +22,40 @@ describe('calibrationCaveatText', () => {
     );
   });
 
+  it('says a reading within sampling error of its bar is growing, and searches wait for it (DOP-74)', () => {
+    expect(
+      calibrationCaveatText(
+        {
+          kind: 'replay-borderline',
+          borderlines: [{ figure: 'success', count: 13, of: 20 }],
+          minSuccess: 0.7,
+          maxSentBackSuccess: 0.5,
+          maxDiscordance: 0.2,
+        },
+        true,
+      ),
+    ).toBe(
+      "Calibrated with a caveat: the accepted side sits within sampling error of its bar (13 of 20 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight first replays more of the set's tasks to read it again, then searches the station with any caveat that reading leaves; its replay scores may track live runs less closely than the standard asks.",
+    );
+  });
+
+  it('says a calibration is reading the station instead of asking for one (DOP-74)', () => {
+    expect(calibrationCaveatText({ kind: 'replay-unread' }, true)).toMatch(
+      /^Not calibrated: .* A calibration of the station is reading it now\.$/,
+    );
+    expect(
+      calibrationCaveatText(
+        {
+          kind: 'replay-previous-judge',
+          measuredAt: new Date('2027-01-03T12:00:00Z'),
+        },
+        true,
+      ),
+    ).toMatch(
+      /^Calibrated under the previous judge: .* A calibration of the station is reading it now\.$/,
+    );
+  });
+
   it('says how noise on the pattern’s own tasks compares with the others (DOP-72)', () => {
     expect(
       calibrationCaveatText({

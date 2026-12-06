@@ -216,25 +216,37 @@ const nearBar = (
   }
 };
 
-// A reading that misses a bar by less than its own sampling error, on every task the set could give it.
-export const calibratedWithCaveat = (warning: Borderline): string =>
+// A reading that misses a bar by less than its own sampling error; while it grows on more of the set's tasks, searches wait for it.
+export const calibratedWithCaveat = (
+  warning: Borderline,
+  growing = false,
+): string =>
   `Calibrated with a caveat: ${CALIBRATION_SHORTFALLS.flatMap((figure) =>
     warning.borderlines.filter((each) => each.figure === figure),
   )
     .map((each) => nearBar(warning, each))
-    .join(
-      ', and ',
-    )}. Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.`;
+    .join(', and ')}. ${
+    growing
+      ? "Spotlight first replays more of the set's tasks to read it again, then searches the station with any caveat that reading leaves"
+      : 'Spotlight searches the station anyway'
+  }; its replay scores may track live runs less closely than the standard asks.`;
 
-// What a search says about the calibration of its station, whenever that is not plainly calibrated.
-export const calibrationCaveatText = (caveat: CalibrationCaveat): string => {
+// What a search says about the calibration of its station, whenever that is not plainly calibrated; calibrating while a replay of the live config reads it.
+export const calibrationCaveatText = (
+  caveat: CalibrationCaveat,
+  calibrating = false,
+): string => {
+  const next = calibrating
+    ? 'A calibration of the station is reading it now.'
+    : 'Start a calibration of the station to read it';
+
   switch (caveat.kind) {
     case 'replay-borderline':
-      return calibratedWithCaveat(caveat);
+      return calibratedWithCaveat(caveat, calibrating);
     case 'replay-previous-judge':
-      return `Calibrated under the previous judge: the station's judge changed since its last calibration on ${caveat.measuredAt.toISOString().slice(0, 10)}, and Spotlight has not calibrated the new judge yet, so replay scores may track live runs differently. Start a calibration of the station to read it again.`;
+      return `Calibrated under the previous judge: the station's judge changed since its last calibration on ${caveat.measuredAt.toISOString().slice(0, 10)}, and Spotlight has not calibrated the new judge yet, so replay scores may track live runs differently. ${calibrating ? next : `${next} again.`}`;
     case 'replay-unread':
-      return "Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. Start a calibration of the station to read it.";
+      return `Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. ${calibrating ? next : `${next}.`}`;
     case 'replay-noise-on-pattern':
       return `Calibrated with a caveat: two replays of the same task disagreed on ${percent(caveat.inside.count / caveat.inside.of)} of the pattern's ${caveat.inside.of} own tasks and ${percent(caveat.outside.count / caveat.outside.of)} of the ${caveat.outside.of} others; Spotlight allows at most ${percent(caveat.maxDiscordance)}. The noise sits on the pattern's tasks, so a fix for the pattern may remove it; Spotlight searches anyway.`;
   }

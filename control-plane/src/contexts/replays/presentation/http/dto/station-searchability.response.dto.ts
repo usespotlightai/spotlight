@@ -72,7 +72,7 @@ export class StationSearchabilityResponseDto {
     nullable: true,
     type: String,
     description:
-      'Set while the station is calibrated with a caveat: a figure of its calibration misses its bar within sampling error, and no more tasks of the set could tell it better. Searches still run',
+      'Set whenever a search of the station is not refused and its live config has no reading that plainly tracks live: a figure within sampling error of its bar (also while more of the set’s tasks are replayed to read it again), a reading under the previous judge, or none. Null when it tracks live or searches are refused',
     example:
       'Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks.',
   })

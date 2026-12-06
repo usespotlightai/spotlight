@@ -50,8 +50,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         calibration: gate,
       });
 
+      // A search waiting on a calibration still runs under what it reads now.
       const caveat =
-        gate?.kind === 'go'
+        gate && gate.kind !== 'refused'
           ? searchCaveatOf(status, this.calibrations.standard, live)
           : null;
 
@@ -60,7 +61,8 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         searchable: !reasons.some(blocksSearch),
         calibration: status?.kind ?? null,
         reasons: reasons.map(notSearchableText),
-        caveat: caveat && calibrationCaveatText(caveat),
+        caveat:
+          caveat && calibrationCaveatText(caveat, gate?.kind === 'calibrating'),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

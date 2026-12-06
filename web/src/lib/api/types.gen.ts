@@ -10955,7 +10955,7 @@ export type StationSearchabilityResponseDto = {
    */
   reasons: Array<NotSearchableResponseDto>;
   /**
-   * Set while the station is calibrated with a caveat: a figure of its calibration misses its bar within sampling error, and no more tasks of the set could tell it better. Searches still run
+   * Set whenever a search of the station is not refused and its live config has no reading that plainly tracks live: a figure within sampling error of its bar (also while more of the set’s tasks are replayed to read it again), a reading under the previous judge, or none. Null when it tracks live or searches are refused
    */
   caveat: string | null;
 };

@@ -40,7 +40,11 @@ const calibrationPath = (stationId = BUILD) =>
   `/api/teams/${team.teamId.value}/stations/${stationId}/calibration`;
 
 const searchabilityOf = async (stationId: string) =>
-  bodyOf<{ searchable: boolean; caveat: string | null }>(
+  bodyOf<{
+    searchable: boolean;
+    calibration: string | null;
+    caveat: string | null;
+  }>(
     await owner()
       .get(
         `/api/teams/${team.teamId.value}/stations/${stationId}/searchability`,
@@ -198,6 +202,14 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
       await owner().post(calibrationPath()).expect(201),
     ).measuringReplayId;
 
+    // DOP-74: a station without a reading says so while its calibration runs.
+    expect(await searchabilityOf(BUILD)).toMatchObject({
+      searchable: true,
+      calibration: 'missing',
+      caveat:
+        "Not calibrated: no reading shows that replays of the station's live config track what people decided on its first runs, so replay scores may not track live runs. A calibration of the station is reading it now.",
+    });
+
     await endReplay(measuring, nearlyCalibrated(tenTasks));
     await createSet([...tenTasks, ...others]);
 
@@ -209,6 +221,13 @@ describe('a calibration that misses its bar by less than its sampling error (DOP
     expect(waiting.outcome === 'refused' ? waiting.reason : '').toContain(
       'Spotlight searches once it ends',
     );
+    // DOP-74: a borderline reading keeps its caveat while it grows.
+    expect(await searchabilityOf(BUILD)).toMatchObject({
+      searchable: true,
+      calibration: 'borderline',
+      caveat:
+        "Calibrated with a caveat: the accepted side sits within sampling error of its bar (13 of 20 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight first replays more of the set's tasks to read it again, then searches the station with any caveat that reading leaves; its replay scores may track live runs less closely than the standard asks.",
+    });
 
     const growth = present(
       firstOf(
