@@ -204,6 +204,22 @@ export class JudgeProposals implements PendingJobsPort {
     }
 
     const { calibration } = status;
+    const [live, view] = await Promise.all([
+      this.configs.live(station.lineId, station.stationId),
+      this.lines.station(station.lineId, station.stationId),
+    ]);
+    const policy = live?.search;
+
+    if (
+      !live ||
+      !view ||
+      !policy?.enabled ||
+      !live.fingerprint.equals(calibration.fingerprint) ||
+      live.scoring.rubricVersion !== calibration.rubricVersion
+    ) {
+      return null;
+    }
+
     // The judge reading the search gate refuses on. Only a search seed's calibration judges runs twice, so a later calibration started by hand does not replace it.
     const judge = await this.healths.judgeOf(set);
     // Rewrites are read once every run is judged twice.
@@ -214,25 +230,13 @@ export class JudgeProposals implements PendingJobsPort {
     }
 
     // Rewrites alone are proved on the runs that judge judged twice.
-    const replayId =
+    const replay = await this.replays.find(
       status.shortfalls.length === 0 && judge
         ? judge.replayId
-        : calibration.replayId;
-    const [live, replay, view] = await Promise.all([
-      this.configs.live(station.lineId, station.stationId),
-      this.replays.find(replayId),
-      this.lines.station(station.lineId, station.stationId),
-    ]);
-    const policy = live?.search;
+        : calibration.replayId,
+    );
 
-    if (
-      !live ||
-      !replay ||
-      !view ||
-      !policy?.enabled ||
-      !live.fingerprint.equals(calibration.fingerprint) ||
-      live.scoring.rubricVersion !== calibration.rubricVersion
-    ) {
+    if (!replay) {
       return null;
     }
 

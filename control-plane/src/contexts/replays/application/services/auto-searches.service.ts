@@ -25,6 +25,7 @@ import {
   schedulesCrowded,
   SET_RECHECK_MS,
 } from '@replays/domain/services/search-schedule';
+import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchSkipReason } from '@replays/domain/value-objects/search-skip-reason';
@@ -254,8 +255,12 @@ export class AutoSearches implements PendingJobsPort {
     const gates = await this.readiness.gatesAt(set, policy.objective);
     const refusal = firstOf(gates.refusals);
 
-    // A calibration measuring again goes first, as in the full look.
-    if (!refusal || gates.gate?.kind === 'calibrating') {
+    // A set too small to split, or a calibration measuring again, goes first, as in the full look.
+    if (
+      !refusal ||
+      set.entries.length < FEWEST_SEARCH_TASKS ||
+      gates.gate?.kind === 'calibrating'
+    ) {
       return false;
     }
 
