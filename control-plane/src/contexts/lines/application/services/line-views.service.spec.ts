@@ -62,7 +62,7 @@ describe('LineViews', () => {
     );
   });
 
-  it('warns, at maintenance.station, of a maintenance station from which no pull request can open, and not of one that passes its tasks on (R7-6)', () => {
+  it('warns, at maintenance.station, of a maintenance station from which no pull request can open, gives a heads-up for one that hands its tasks on, and says nothing of one that opens pull requests (R7-6)', () => {
     const station = (
       key: string,
       name: string,
@@ -114,7 +114,14 @@ describe('LineViews', () => {
         ) as unknown,
       }),
     ]);
-    expect(warnings(lab('glossary', ['fixes']))).toEqual([]);
+    expect(warnings(lab('glossary', ['fixes']))).toEqual([
+      expect.objectContaining({
+        field: FieldPath.of(['maintenance', 'station']),
+        severity: 'warning',
+        reason:
+          "Heads-up, not an error: Glossary has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Fixes. Check that Glossary's prompt takes on any fix.",
+      }),
+    ]);
     expect(warnings(lab('fixes', []))).toEqual([]);
   });
 });

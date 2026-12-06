@@ -76,3 +76,26 @@ export const deliversOf = (
   maintenance: LineMaintenance,
 ): DeliversChange | null =>
   maintenance.delivery && DELIVERS[maintenance.delivery.kind];
+
+/**
+ * The warning a Terraform apply shows at maintenance.station, or null when the station opens pull requests itself.
+ * A station that hands its tasks on gets a short heads-up: the line is valid, but its prompt decides whether the fix
+ * ever reaches the station that opens the pull request.
+ */
+export const applyWarningOf = (
+  stations: readonly Station[],
+  maintenance: LineMaintenance,
+): string | null => {
+  const { station: key, delivery } = maintenance;
+  const station = key && stations.find((each) => each.key.equals(key));
+
+  if (!station || delivery?.kind !== 'passes-on') {
+    return delivery?.kind === 'never'
+      ? maintenanceWarningOf(stations, maintenance)
+      : null;
+  }
+
+  const name = station.name.value;
+
+  return `Heads-up, not an error: ${name} has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to ${delivery.opener.name.value}. Check that ${name}'s prompt takes on any fix.`;
+};

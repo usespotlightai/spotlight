@@ -1,4 +1,5 @@
 import {
+  applyWarningOf,
   maintenanceWarningOf,
   stationDeliveriesOf,
 } from '@lines/application/rendering/maintenance-delivery';
@@ -89,5 +90,24 @@ describe('stationDeliveriesOf', () => {
       ['heavy', 'never', true],
       ['fixes', 'itself', false],
     ]);
+  });
+});
+
+describe('applyWarningOf', () => {
+  const applied = (key: string) =>
+    applyWarningOf(
+      lab,
+      lineMaintenanceOf(lab, MaintenancePolicy.withDefaults({ station: key })),
+    );
+
+  it('gives a short heads-up naming the station that opens the pull request, for a station that hands its tasks on', () => {
+    expect(applied('glossary')).toBe(
+      "Heads-up, not an error: Glossary has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Fixes. Check that Glossary's prompt takes on any fix.",
+    );
+  });
+
+  it('warns of a station that can never deliver, and says nothing of one that opens pull requests', () => {
+    expect(applied('heavy')).toContain('Heavy cannot open a pull request');
+    expect(applied('fixes')).toBeNull();
   });
 });

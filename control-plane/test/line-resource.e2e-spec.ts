@@ -745,7 +745,7 @@ describe('a line, created through the resource API (e2e)', () => {
     expect(await filing(made.body.id)).toMatchObject({ automatic: true });
   });
 
-  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that passes its tasks on (R7-6)', async () => {
+  it('refuses a maintenance station from which no pull request can open, naming it at maintenance.station, and takes one that hands its tasks on with a heads-up (R7-6)', async () => {
     const triage = DELIVERY.stations.find((each) => each.key === 'triage');
     const refused = await create({
       ...DELIVERY,
@@ -782,7 +782,14 @@ describe('a line, created through the resource API (e2e)', () => {
     });
 
     expect(passing.status).toBe(201);
-    expect(passing.body.warnings).toEqual([]);
+    expect(passing.body.warnings).toEqual([
+      {
+        path: 'maintenance.station',
+        severity: 'warning',
+        message:
+          "Heads-up, not an error: Implementation has no pull-request tool, so its maintenance fixes reach a pull request only if its agent hands them to Code Review. Check that Implementation's prompt takes on any fix.",
+      },
+    ]);
     expect(opening.status).toBe(200);
     expect(opening.body.warnings).toEqual([]);
   });
