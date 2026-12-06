@@ -310,6 +310,9 @@ describe('PatternReview', () => {
     }
     expect(within(links).getByText(route)).toBeInTheDocument();
     expect(
+      screen.queryByText(/so a station search fixes it, not a task/),
+    ).not.toBeInTheDocument();
+    expect(
       screen.getByRole('button', { name: 'Search the station' }),
     ).toBeInTheDocument();
   });
