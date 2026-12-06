@@ -1,19 +1,21 @@
 import {
-  Line,
-  LineChart,
+  Area,
+  AreaChart,
+  ReferenceDot,
   ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 
-import { AlertChartLegend } from '@/components/features/inbox/alerts/AlertChartLegend';
 import { ChartTip } from '@/components/shared/chart/ChartTip';
 import { ResponsiveChart } from '@/components/shared/chart/ResponsiveChart';
 import { type TipPlacement, useCursorTooltip } from '@/hooks/useCursorTooltip';
 import { formatDay } from '@/lib/date-format';
 import {
+  ALERT_LEVEL,
   type AlertPoint,
+  BEFORE_LEVEL,
   formatFiring,
   formatMeasureValue,
   formatRule,
@@ -22,26 +24,39 @@ import {
 } from '@/lib/station-alert';
 import { alertMeasureLabel } from '@/lib/station-monitoring';
 
-export const ALERT_CHART_HEIGHT = 160;
+const ALERT_CHART_HEIGHT = 96;
 
-const TICK_CHARACTER_WIDTH = 6;
+const PADDING = 0.15;
 
-const TICKS_GAP = 8;
+type Reference = { label: string; value: number };
 
-const ticksWidth = (alert: StationAlertFiring): number => {
+const referenceOf = (alert: StationAlertFiring): Reference | null => {
+  const level = thresholdLine(alert);
+
+  if (level !== null) {
+    return { label: ALERT_LEVEL, value: level };
+  }
+
+  return alert.baseline === null
+    ? null
+    : { label: BEFORE_LEVEL, value: alert.baseline };
+};
+
+const domainOf = (
+  alert: StationAlertFiring,
+  reference: Reference | null,
+): [number, number] => {
   const values = [
-    ...alert.series.map((point) => point.value ?? 0),
-    thresholdLine(alert) ?? 0,
-    alert.baseline ?? 0,
-  ];
-  const widest = Math.max(
-    ...values.map(
-      (value) =>
-        formatMeasureValue(alert.rule.measure, value, alert.currency).length,
+    ...alert.series.flatMap((point) =>
+      point.value === null ? [] : [point.value],
     ),
-  );
+    ...(reference === null ? [] : [reference.value]),
+  ];
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const pad = (high - low || Math.abs(high) || 1) * PADDING;
 
-  return widest * TICK_CHARACTER_WIDTH + TICKS_GAP;
+  return [Math.max(0, low - pad), high + pad];
 };
 
 const TipContent = ({
@@ -49,11 +64,13 @@ const TipContent = ({
   active,
   payload,
   alert,
+  reference,
 }: {
   placement: TipPlacement;
   active?: boolean;
   payload?: { payload: AlertPoint }[];
   alert: StationAlertFiring;
+  reference: Reference | null;
 }) => {
   const point = payload?.[0]?.payload;
 
@@ -61,18 +78,21 @@ const TipContent = ({
     return null;
   }
 
+  const shown = (value: number | null) =>
+    formatMeasureValue(alert.rule.measure, value, alert.currency);
+
   return (
     <ChartTip
       placement={placement}
       note={{
         title: `Run ended ${formatDay(point.endedAt.slice(0, 10))}`,
         rows: [
-          [
-            alertMeasureLabel(alert.rule.measure),
-            formatMeasureValue(alert.rule.measure, point.value, alert.currency),
-          ],
+          [alertMeasureLabel(alert.rule.measure), shown(point.value)],
+          ...(reference === null
+            ? []
+            : ([[reference.label, shown(reference.value)]] as const)),
           ...(point.runId === alert.runId
-            ? ([['Alert', 'Fired here']] as [string, string][])
+            ? ([['Alert', 'Fired here']] as const)
             : []),
         ],
       }}
@@ -82,77 +102,65 @@ const TipContent = ({
 
 export function AlertChart({ alert }: { alert: StationAlertFiring }) {
   const cursor = useCursorTooltip();
-  const level = thresholdLine(alert);
-  const width = ticksWidth(alert);
+  const reference = referenceOf(alert);
+  const fired = alert.series.find((point) => point.runId === alert.runId);
 
   return (
-    <figure data-slot="alert-chart" className="flex flex-col gap-2">
-      <div className="[&_*:focus:not(:focus-visible)]:outline-none">
-        <div {...cursor.area}>
-          <ResponsiveChart height={ALERT_CHART_HEIGHT}>
-            <LineChart
-              data={[...alert.series]}
-              title={formatRule(alert)}
-              desc={formatFiring(alert)}
-              margin={{ top: 8, right: 0, bottom: 8, left: 0 }}
-            >
-              <XAxis dataKey="runId" hide />
-              <YAxis
-                width={width}
-                tickMargin={0}
-                tickSize={0}
-                tickLine={false}
-                axisLine={false}
-                tick={{
-                  fill: 'var(--chart-axis)',
-                  fontSize: 10,
-                  textAnchor: 'start',
-                  dx: -width,
-                  style: { fontVariantNumeric: 'tabular-nums' },
-                }}
-                tickFormatter={(value: number) =>
-                  formatMeasureValue(alert.rule.measure, value, alert.currency)
-                }
-              />
-              <Tooltip
-                {...cursor.tooltip}
-                content={
-                  <TipContent placement={cursor.placement} alert={alert} />
-                }
-                cursor={{ stroke: 'var(--chart-grid)' }}
-              />
-              {level !== null && (
-                <ReferenceLine
-                  y={level}
-                  stroke="var(--destructive)"
-                  strokeDasharray="4 3"
+    <figure
+      data-slot="alert-chart"
+      className="[&_*:focus:not(:focus-visible)]:outline-none"
+    >
+      <div {...cursor.area}>
+        <ResponsiveChart height={ALERT_CHART_HEIGHT}>
+          <AreaChart
+            data={[...alert.series]}
+            title={formatRule(alert)}
+            desc={formatFiring(alert)}
+            margin={{ top: 4, right: 4, bottom: 4, left: 4 }}
+          >
+            <XAxis dataKey="runId" hide />
+            <YAxis hide domain={domainOf(alert, reference)} />
+            <Tooltip
+              {...cursor.tooltip}
+              content={
+                <TipContent
+                  placement={cursor.placement}
+                  alert={alert}
+                  reference={reference}
                 />
-              )}
-              {alert.baseline !== null && (
-                <ReferenceLine
-                  y={alert.baseline}
-                  stroke="var(--chart-axis)"
-                  strokeDasharray="3 3"
-                />
-              )}
+              }
+              cursor={{ stroke: 'var(--chart-grid)' }}
+            />
+            {reference !== null && (
               <ReferenceLine
-                x={alert.runId}
-                stroke="var(--destructive)"
-                strokeOpacity={0.4}
+                y={reference.value}
+                stroke="var(--chart-axis)"
+                strokeDasharray="3 3"
               />
-              <Line
-                dataKey="value"
-                stroke="var(--chart-primary)"
+            )}
+            <Area
+              dataKey="value"
+              stroke="var(--chart-primary)"
+              strokeWidth={1.5}
+              fill="var(--chart-primary)"
+              fillOpacity={0.08}
+              dot={false}
+              connectNulls={false}
+              isAnimationActive={false}
+            />
+            {fired !== undefined && fired.value !== null && (
+              <ReferenceDot
+                x={fired.runId}
+                y={fired.value}
+                r={3}
+                fill="var(--chart-primary)"
+                stroke="var(--card)"
                 strokeWidth={1.5}
-                dot={false}
-                connectNulls={false}
-                isAnimationActive={false}
               />
-            </LineChart>
-          </ResponsiveChart>
-        </div>
+            )}
+          </AreaChart>
+        </ResponsiveChart>
       </div>
-      <AlertChartLegend alert={alert} />
     </figure>
   );
 }
