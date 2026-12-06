@@ -117,6 +117,8 @@ export const TaskMapper = {
           finished: summary.finished,
           blocked: summary.blocked,
           maintenance: summary.origin === 'maintenance',
+          filedAt:
+            summary.filedAt === null ? null : StationId.of(summary.filedAt),
         },
         reading.lineOf(summary.stationId),
         viewer,

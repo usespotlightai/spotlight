@@ -47,6 +47,7 @@ const summaries: TaskSummary[] = [
     note: null,
     source: null,
     origin: 'person',
+    filedAt: null,
     hold: null,
     runNotStarted: null,
     keepsSession: false,
@@ -74,6 +75,7 @@ const summaries: TaskSummary[] = [
     note: null,
     source: null,
     origin: 'person',
+    filedAt: null,
     hold: null,
     runNotStarted: null,
     keepsSession: false,
@@ -90,6 +92,7 @@ const asDto = ({
   blocked: _blocked,
   keepsSession: _keepsSession,
   ranOn: _ranOn,
+  filedAt: _filedAt,
   ...summary
 }: TaskSummary) => ({
   ...summary,

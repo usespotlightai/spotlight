@@ -21,6 +21,8 @@ export interface HandMovedTask {
   readonly blocked: boolean;
   // Spotlight filed it to fix a pattern, at the station the line names for maintenance.
   readonly maintenance: boolean;
+  // The station it was filed or created at.
+  readonly filedAt: StationId | null;
 }
 
 export const HAND_MOVE_DENIALS = [
@@ -53,7 +55,9 @@ export const blockedMoveTo = (
 /**
  * Runs move a task between work stations, so that a task follows the line's routes. A maintenance task did not come
  * down those routes: Spotlight filed it at the station the line names for maintenance, which may turn out unable to
- * take it, as when its prompt only does one narrow job. A person may move it to any work station that runs an agent.
+ * take it, as when its prompt only does one narrow job. While it is still at that station, a person may move it to any
+ * work station that runs an agent. Once it has moved on, it follows the routes like any task, so that a fix that
+ * reached review is not taken past it by hand.
  */
 const reroutes = (
   task: HandMovedTask,
@@ -62,6 +66,8 @@ const reroutes = (
   to: Station,
 ): boolean =>
   task.maintenance &&
+  task.filedAt !== null &&
+  task.filedAt.equals(from.id) &&
   line.moveDenial(from, to) === 'between-work-stations' &&
   to.isAgentStation &&
   to.harness !== null;

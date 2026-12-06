@@ -186,6 +186,7 @@ export class DrizzleTaskReader implements TaskReaderPort {
         createdById: task.createdById,
         assigneeId: task.assigneeId,
         openedFrom: task.openedFrom,
+        filedAt: task.originStationId,
         notStartedStationId: task.notStartedStationId,
         notStartedHarness: task.notStartedHarness,
         sessionId: task.sessionId,

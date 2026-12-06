@@ -59,6 +59,7 @@ const at = (key: string, finished = false): HandMovedTask => ({
   finished,
   blocked: false,
   maintenance: false,
+  filedAt: keyed(key).id,
 });
 
 const QUESTION = { ask: { approval: null, connectionAsk: null } };
@@ -129,6 +130,21 @@ describe('HandMoves', () => {
     ).toBe('between-work-stations');
   });
 
+  it('follows the routes again once a maintenance task moved on from the station it was filed at', () => {
+    const movedOn = {
+      ...at('code-review'),
+      maintenance: true,
+      filedAt: keyed('implementation').id,
+    };
+
+    expect(HandMoves.denial(movedOn, line, keyed('triage'), LEON)).toBe(
+      'between-work-stations',
+    );
+    expect(
+      HandMoves.of(movedOn, line, viewer()).some((each) => each.reroutes),
+    ).toBe(false);
+  });
+
   it('keeps a maintenance task out of a station that runs nothing, and keeps the other denials', () => {
     const station = (
       id: string,
@@ -166,6 +182,7 @@ describe('HandMoves', () => {
           finished: true,
           blocked: false,
           maintenance: true,
+          filedAt: StationId.of('fix'),
         },
         idle,
         present(idle.stationAt(StationId.of('manual'))),
@@ -312,6 +329,7 @@ describe('HandMoves', () => {
           finished: false,
           blocked: false,
           maintenance: false,
+          filedAt: null,
         },
         odd,
         present(work),
@@ -356,6 +374,7 @@ describe('HandMoves', () => {
           finished: false,
           blocked: false,
           maintenance: false,
+          filedAt: null,
         },
         line,
         keyed('backlog'),
@@ -408,6 +427,7 @@ describe('HandMoves', () => {
             finished,
             blocked: false,
             maintenance: false,
+            filedAt: null,
           },
           line,
           viewer(),

@@ -65,6 +65,8 @@ export interface TaskSummary {
   readonly assignee: TaskPersonSummary | null;
   readonly source: string | null;
   readonly origin: TaskOriginKind;
+  // The station the task was filed or created at.
+  readonly filedAt: string | null;
   readonly hold: TaskHoldSummary | null;
   readonly runNotStarted: TaskRunNotStartedSummary | null;
   readonly keepsSession: boolean;
