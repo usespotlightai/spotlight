@@ -180,6 +180,14 @@ describe('evaluationOf', () => {
     expect(
       evaluationOf(stopped, ended.outcome(), running.outcome(), false),
     ).toMatchObject({ result: 'undecided', because: 'stopped' });
+    expect(
+      evaluationOf(
+        stopped,
+        replayedAs(candidate(), () => 'failed').outcome(),
+        running.outcome(),
+        false,
+      ),
+    ).toMatchObject({ result: 'undecided', because: 'stopped' });
     expect(evaluationOf(stopped, null, null, true)).toMatchObject({
       result: 'undecided',
       because: 'stopped',

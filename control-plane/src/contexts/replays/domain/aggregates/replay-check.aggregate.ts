@@ -384,6 +384,11 @@ export class ReplayCheck extends EventRecorder {
     );
   }
 
+  // Whether this check could be a reason to keep a baseline running at all: it measures against a baseline of its own and no person stopped it.
+  get mayKeepBaselineRunning(): boolean {
+    return !this.wasStopped && this.needsOwnBaseline;
+  }
+
   // Whether this check is a reason to keep a baseline running: it is running and measures against it. A stopped check never is.
   keepsRunning(
     baseline: Replay,
@@ -393,8 +398,7 @@ export class ReplayCheck extends EventRecorder {
     },
   ): boolean {
     return (
-      !this.wasStopped &&
-      this.needsOwnBaseline &&
+      this.mayKeepBaselineRunning &&
       measured.result === 'running' &&
       (measured.baseline?.id.equals(baseline.id) ?? false)
     );

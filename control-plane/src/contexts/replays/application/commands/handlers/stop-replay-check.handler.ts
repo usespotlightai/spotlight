@@ -105,7 +105,8 @@ export class StopReplayCheckHandler implements CommandHandlerPort<
     baseline: Replay,
   ): Promise<boolean> {
     for (const other of await this.checks.ofSet(check.setId)) {
-      if (other.id.equals(check.id) || other.wasStopped) {
+      // Asked first, so a check that could never keep it running is not evaluated.
+      if (other.id.equals(check.id) || !other.mayKeepBaselineRunning) {
         continue;
       }
 

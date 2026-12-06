@@ -129,6 +129,15 @@ export const evaluationOf = (
     pattern,
   };
 
+  // A person's stop ends it, whatever its replays or a baseline it shares do next.
+  if (check.wasStopped) {
+    return {
+      ...evaluation,
+      result: 'undecided',
+      because: 'stopped',
+      failedBecause: null,
+    };
+  }
   if (!check.threshold.allows(regressions.length)) {
     return {
       ...evaluation,
@@ -137,8 +146,7 @@ export const evaluationOf = (
       failedBecause: 'too-many-regressions',
     };
   }
-  // A person's stop ends it, though a baseline it shares runs on.
-  if (check.wasStopped || replay.current === 'stopped') {
+  if (replay.current === 'stopped') {
     return {
       ...evaluation,
       result: 'undecided',
