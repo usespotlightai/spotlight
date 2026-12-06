@@ -50,6 +50,22 @@ describe('a check whose ceiling cannot pay for the gain test (R7-5)', () => {
     ).toEqual(usd(7.5));
   });
 
+  it('needs exactly $3.00 at a price whose float product reads a hair over, and is short of nothing at that ceiling (R9)', () => {
+    // 5 tasks × (1 + 1) runs × $0.20 × 1.5; in floating point 0.2 × 1.5 × 10 × 100 rounds up to 301 cents.
+    const plan = {
+      tasks: 30,
+      repeats: 1,
+      baselineRepeats: 1,
+      perRun: usd(0.2),
+    };
+
+    expect(checkShortfallOf({ ...plan, ceiling: usd(2.99) })).toEqual(usd(3));
+    expect(checkShortfallOf({ ...plan, ceiling: usd(3) })).toBeNull();
+    expect(
+      checkShortfallOf({ ...plan, perRun: usd(0.200001), ceiling: usd(3) }),
+    ).toEqual(usd(3.01));
+  });
+
   it('is short of nothing within its ceiling, or before any run of the live config was priced', () => {
     const plan = { tasks: 30, repeats: 1, baselineRepeats: 3 };
 

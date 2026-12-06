@@ -2675,7 +2675,7 @@ export const readReplayCheck = <ThrowOnError extends boolean = false>(options: O
 /**
  * Stop a running replay check: its queued replay runs are dropped, its runs in flight are cancelled, and it ends undecided because it was stopped
  *
- * Also stops the baseline replay the check started for itself, unless another running check measures against it. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check can still read failed once a baseline it shares finishes, when the runs it got regressed past the threshold.
+ * Also stops the baseline replay the check started for itself, unless another running check measures against it: then only the check’s own runs stop, and stopNote says so. Replays a check reuses from a search are not stopped; stop that search instead. A stopped check stays undecided, and is never a reason to keep a baseline running.
  */
 export const stopReplayCheck = <ThrowOnError extends boolean = false>(options: Options<StopReplayCheckData, ThrowOnError>): RequestResult<StopReplayCheckResponses, StopReplayCheckErrors, ThrowOnError> => (options.client ?? client).post<StopReplayCheckResponses, StopReplayCheckErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

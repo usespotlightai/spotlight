@@ -953,6 +953,13 @@
       "when": 1796587368582,
       "tag": "20261206200248_r7_7_pattern_links",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796589991698,
+      "tag": "20261206204631_r9_replay_check_stopped_at",
+      "breakpoints": true
     }
   ]
 }

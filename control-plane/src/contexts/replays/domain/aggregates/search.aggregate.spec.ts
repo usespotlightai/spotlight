@@ -2539,6 +2539,22 @@ describe('a search that aims at a pattern', () => {
     expect(ended.aim?.failureKind).toBe('unmeasured');
   });
 
+  it('stops as unmeasured, not as not provable, when most of the seed’s runs of the pattern’s tasks never started their agent (R9)', () => {
+    const runIds = searchRunIds();
+    const ended = startedFor().reproduced(
+      { ...seen(0, 3), tasks: 1, scored: 1, unstarted: 5 },
+      later(1),
+      runIds,
+    );
+
+    expect(ended.stopReason).toBe('pattern-unmeasured');
+    expect(ended.aim?.failureKind).toBe('unmeasured');
+    expect(
+      startedFor().reproduced({ ...seen(0, 3), unstarted: 3 }, later(1), runIds)
+        .stopReason,
+    ).toBe('not-replay-provable');
+  });
+
   it('tests a person’s own fix on the pattern’s tasks with no agent, gated on the evidence tasks it holds out rather than on new ones (R7-5)', () => {
     const runIds = searchRunIds();
     const fix = SearchRequest.of({

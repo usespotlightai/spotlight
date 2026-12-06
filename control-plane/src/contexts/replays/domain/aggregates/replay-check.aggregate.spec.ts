@@ -457,28 +457,37 @@ describe('ReplayCheck, stopped', () => {
     ...more,
   });
 
-  it('stops its own replay and the baseline it started, recording who asked', () => {
+  it('stops its own replay and the baseline it started, recording who asked and when', () => {
     const check = started();
     check.pullEvents();
 
-    const { check: stopped, replays } = check.stop(stopping(), BY);
+    const {
+      check: stopped,
+      replays,
+      keptBaseline,
+    } = check.stop(stopping(), BY, NOW);
 
     expect(replays.map((each) => each.id.value)).toEqual([
       'replay_1',
       'replay_base',
     ]);
+    expect(keptBaseline).toBe(false);
     expect(stopped.baseline).toBe('unavailable');
+    expect(stopped.stoppedAt).toEqual(NOW);
     expect(
       instanceOf(ReplayCheckStopRequested, stopped.pullEvents()[0]).change,
     ).toMatchObject({ resource: 'replay-check', action: 'updated', by: BY });
   });
 
   it('keeps a baseline another running check measures against, or one a search seeded', () => {
-    expect(
-      started()
-        .stop(stopping({ baselineMeasuredByOthers: true }), BY)
-        .replays.map((each) => each.id.value),
-    ).toEqual(['replay_1']);
+    const shared = started().stop(
+      stopping({ baselineMeasuredByOthers: true }),
+      BY,
+      NOW,
+    );
+
+    expect(shared.replays.map((each) => each.id.value)).toEqual(['replay_1']);
+    expect(shared.keptBaseline).toBe(true);
     expect(
       started({
         reused: ReusedReplays.of({
@@ -488,7 +497,7 @@ describe('ReplayCheck, stopped', () => {
           ],
         }),
       })
-        .stop(stopping(), BY)
+        .stop(stopping(), BY, NOW)
         .replays.map((each) => each.id.value),
     ).toEqual(['replay_1']);
   });
@@ -498,30 +507,46 @@ describe('ReplayCheck, stopped', () => {
 
     expect(
       started()
-        .stop(stopping({ result: 'undecided', replay: halted }), BY)
+        .stop(stopping({ result: 'undecided', replay: halted }), BY, NOW)
         .replays.map((each) => each.id.value),
     ).toEqual(['replay_base']);
     expect(() =>
       started().stop(
         stopping({ result: 'undecided', replay: halted, baseline: null }),
         BY,
+        NOW,
       ),
     ).toThrow(ReplayCheckUnstoppableError);
-    expect(() => started().stop(stopping({ result: 'passed' }), BY)).toThrow(
-      /has already ended/,
-    );
+    expect(() =>
+      started().stop(stopping({ result: 'passed' }), BY, NOW),
+    ).toThrow(/has already ended/);
   });
 
-  it('says why a running check has nothing of its own to stop', () => {
+  it('is stopped, though it waits only for a baseline another running check shares: only its own runs stop (R9-5a)', () => {
+    const judged = replayedAs(own(), () => 'completed');
+    const check = started().recordBaseline();
+
+    const {
+      check: stopped,
+      replays,
+      keptBaseline,
+    } = check.stop(
+      stopping({ replay: judged, baselineMeasuredByOthers: true }),
+      BY,
+      NOW,
+    );
+
+    expect(replays).toEqual([]);
+    expect(keptBaseline).toBe(true);
+    expect(stopped.wasStopped).toBe(true);
+    expect(stopped.leftBaselineRunning(baseline())).toBe(true);
+    expect(stopped.leftBaselineRunning(null)).toBe(false);
+  });
+
+  it('says why a running check has nothing of its own to stop, and that a stopped one has ended', () => {
     const judging = replayedAs(own(), () => 'completed');
     const check = started().recordBaseline();
 
-    expect(() =>
-      check.stop(
-        stopping({ replay: judging, baselineMeasuredByOthers: true }),
-        BY,
-      ),
-    ).toThrow(/shares with other checks or a search/);
     expect(() =>
       check.stop(
         stopping({
@@ -529,7 +554,29 @@ describe('ReplayCheck, stopped', () => {
           baseline: replayedAs(baseline(), () => 'completed'),
         }),
         BY,
+        NOW,
       ),
     ).toThrow(/only being judged/);
+    expect(() =>
+      started().stop(stopping(), BY, NOW).check.stop(stopping(), BY, NOW),
+    ).toThrow(/has already ended/);
+  });
+
+  it('is never a reason to keep a baseline running once stopped, nor reopened by a baseline started after (R9-5a)', () => {
+    const shared = baseline();
+    const measured = { result: 'running' as const, baseline: shared };
+    const running = started();
+    const stopped = running.stop(stopping(), BY, NOW).check;
+    const later = { startedAt: new Date(NOW.getTime() + 60_000) };
+    const earlier = { startedAt: new Date(NOW.getTime() - 60_000) };
+
+    expect(running.keepsRunning(shared, measured)).toBe(true);
+    expect(
+      running.keepsRunning(shared, { ...measured, result: 'undecided' }),
+    ).toBe(false);
+    expect(stopped.keepsRunning(shared, measured)).toBe(false);
+    expect(running.baselinesAmong([earlier, later])).toEqual([earlier, later]);
+    expect(stopped.baselinesAmong([earlier, later])).toEqual([earlier]);
+    expect(stopped.wantsBaselineFor(own())).toBe(false);
   });
 });

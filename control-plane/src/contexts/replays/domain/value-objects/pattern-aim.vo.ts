@@ -20,6 +20,8 @@ export interface PatternReproduction {
   readonly otherScored: number;
   // The other tasks scored; absent on reproductions kept before it was counted.
   readonly otherTasks?: number;
+  // The replays of the pattern's tasks whose agent never started, so none was scored; absent on reproductions kept before R9.
+  readonly unstarted?: number;
 }
 
 // How often the pattern came before the search: the tasks it was found on, over how many days.
@@ -33,7 +35,7 @@ export interface PatternRun {
   readonly taskId: TaskId;
 }
 
-// Task-bound: it recurs on its own tasks, so replay can prove a fix on new ones. Station-wide: it shows on most runs of every task, so replay can prove a fix on any task. Rate: neither, so only a canary can. Unmeasured: no seed replay of its tasks could be scored.
+// Task-bound: it recurs on its own tasks, so replay can prove a fix on new ones. Station-wide: it shows on most runs of every task, so replay can prove a fix on any task. Rate: neither, so only a canary can. Unmeasured: no seed replay of its tasks could be scored, or fewer than half of them started.
 export type PatternFailureKind =
   | 'task-bound'
   | 'station-wide'
@@ -42,6 +44,9 @@ export type PatternFailureKind =
 
 // Why a rate failure is one: it showed in fewer than half the replays of its own tasks, or no more often on them than on the other tasks.
 export type PatternRateCause = 'rare' | 'unbound';
+
+// Why the seed could not class the pattern: more of its replays of the pattern's tasks never started than were scored, or none was scored.
+export type PatternUnmeasuredCause = 'unstarted' | 'unscored';
 
 // The one-sided exact test that a rate is above one half, at 0.05: 5 of 5 replays pass it, 4 of 4 do not.
 const MOSTLY_ALPHA = 0.05;
@@ -54,6 +59,17 @@ const rateOf = (shown: number, scored: number): number =>
 
 const counted = (count: number): boolean =>
   Number.isSafeInteger(count) && count >= 0;
+
+// Runs whose agent never started tell nothing either way; with more of them than scored runs, what was scored is too little to class the pattern.
+const unmeasuredCauseOf = (
+  found: PatternReproduction,
+): PatternUnmeasuredCause | null => {
+  if (found.scored < (found.unstarted ?? 0)) {
+    return 'unstarted';
+  }
+
+  return found.scored === 0 ? 'unscored' : null;
+};
 
 const showsOnMost = (shown: number, scored: number): boolean =>
   scored > 0 && upperTailOf(shown, scored) <= MOSTLY_ALPHA;
@@ -158,6 +174,7 @@ export class PatternAim {
         reproduction.otherShown,
         reproduction.otherScored,
         reproduction.otherTasks ?? 0,
+        reproduction.unstarted ?? 0,
       ].every(counted) ||
         reproduction.shown > reproduction.scored ||
         reproduction.otherShown > reproduction.otherScored ||
@@ -262,7 +279,7 @@ export class PatternAim {
     if (found === null) {
       return null;
     }
-    if (found.scored === 0) {
+    if (unmeasuredCauseOf(found) !== null) {
       return 'unmeasured';
     }
     if (
@@ -277,6 +294,12 @@ export class PatternAim {
     return this.causeOfRate === null ? 'task-bound' : 'rate';
   }
 
+  get unmeasuredCause(): PatternUnmeasuredCause | null {
+    const found = this.reproduction;
+
+    return found && unmeasuredCauseOf(found);
+  }
+
   get rateCause(): PatternRateCause | null {
     return this.failureKind === 'rate' ? this.causeOfRate : null;
   }
@@ -284,7 +307,7 @@ export class PatternAim {
   private get causeOfRate(): PatternRateCause | null {
     const found = this.reproduction;
 
-    if (found === null || found.scored === 0) {
+    if (found === null || unmeasuredCauseOf(found) !== null) {
       return null;
     }
     if (found.shown === 0 || found.shown * 2 < found.scored) {

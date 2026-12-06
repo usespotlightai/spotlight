@@ -14,6 +14,19 @@ const countedIn = (currency: string): string => {
 
 const MICROS = 1_000_000;
 
+const MICROS_IN_A_CENT = 10_000;
+
+const wholeParts = (parts: number, of: number): void => {
+  if (
+    !Number.isInteger(parts) ||
+    !Number.isInteger(of) ||
+    parts < 0 ||
+    of <= 0
+  ) {
+    throw new InvalidMoneyError('must be split into whole parts');
+  }
+};
+
 export class Money {
   private constructor(
     private readonly micros: number,
@@ -67,16 +80,24 @@ export class Money {
   }
 
   scaled(parts: number, of: number): Money {
-    if (
-      !Number.isInteger(parts) ||
-      !Number.isInteger(of) ||
-      parts < 0 ||
-      of <= 0
-    ) {
-      throw new InvalidMoneyError('must be split into whole parts');
-    }
+    wholeParts(parts, of);
 
     return new Money(Math.floor((this.micros * parts) / of), this.currency);
+  }
+
+  // Scaled like scaled, but rounded up to the micro, so what is needed is never read short.
+  scaledUp(parts: number, of: number): Money {
+    wholeParts(parts, of);
+
+    return new Money(Math.ceil((this.micros * parts) / of), this.currency);
+  }
+
+  // Up to the next whole cent, so a price that is already whole stays as it is.
+  roundedUpToCent(): Money {
+    return new Money(
+      Math.ceil(this.micros / MICROS_IN_A_CENT) * MICROS_IN_A_CENT,
+      this.currency,
+    );
   }
 
   scaledCeiling(parts: number, of: number): Money {

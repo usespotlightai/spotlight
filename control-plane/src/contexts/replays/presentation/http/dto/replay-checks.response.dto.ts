@@ -703,6 +703,24 @@ export class ReplayCheckResponseDto {
   })
   readonly reused: boolean;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2026-10-02T09:30:00.000Z',
+    description:
+      'When a person stopped the check; it then ends undecided, whatever its replays or a baseline it shares do next',
+  })
+  readonly stoppedAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Its baseline keeps running for another check.',
+    description:
+      'One sentence on a stopped check whose baseline runs on, because another running check measures against it',
+  })
+  readonly stopNote: string | null;
+
   @ApiProperty({ example: '2026-10-02T09:00:00.000Z' })
   readonly createdAt: string;
 
@@ -740,6 +758,8 @@ export class ReplayCheckResponseDto {
       (each) => new ReplayCheckTaskResponseDto(each),
     );
     this.reused = reused;
+    this.stoppedAt = check.stoppedAt;
+    this.stopNote = check.stopNote;
     this.createdAt = check.createdAt;
   }
 }

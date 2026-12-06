@@ -12,6 +12,7 @@ import {
   usageView,
 } from '@replays/application/queries/views/replay-views';
 import { checkPatternReasonOf } from '@replays/application/rendering/check-pattern.text';
+import { stopNoteOf } from '@replays/application/rendering/check-stop.text';
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { CheckEvaluations } from '@replays/application/services/check-evaluations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -132,6 +133,8 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
         usageChange:
           evaluation.usageChange && usageChangeView(evaluation.usageChange),
         tasks: outcome ? taskRowsOf(evaluation.tasks, titles) : [],
+        stoppedAt: check.stoppedAt?.toISOString() ?? null,
+        stopNote: stopNoteOf(check.leftBaselineRunning(baseline)),
         createdAt: check.createdAt.toISOString(),
       };
     } catch (error) {
