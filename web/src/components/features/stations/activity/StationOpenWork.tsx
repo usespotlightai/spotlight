@@ -53,11 +53,12 @@ export function StationOpenWork({
   const [all, setAll] = useState(false);
   const [stopNote, setStopNote] = useState<string | null>(null);
   const work = openWorkAt(maintenance, running, stationId);
-  const stopped = stopNote !== null ? (
-    <p role="status" className="text-muted-foreground text-xs">
-      {stopNote}
-    </p>
-  ) : null;
+  const stopped =
+    stopNote !== null ? (
+      <p role="status" className="text-muted-foreground text-xs">
+        {stopNote}
+      </p>
+    ) : null;
   const couldNotLoad = failed ? (
     <CouldNotLoad
       what="The station’s patterns and tests"
