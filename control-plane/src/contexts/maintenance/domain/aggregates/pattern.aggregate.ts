@@ -713,9 +713,7 @@ export class Pattern extends EventRecorder {
       fix.unappliedAt !== null &&
       fix.unappliedAt.getTime() < fix.mergedAt.getTime()
     ) {
-      throw inconsistent(
-        'marks a config fix unapplied before it merged',
-      );
+      throw inconsistent('marks a config fix unapplied before it merged');
     }
 
     if (

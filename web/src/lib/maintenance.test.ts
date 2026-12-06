@@ -61,7 +61,9 @@ describe('a fix that changed the station config', () => {
           unappliedParts: null,
         },
       }),
-    ).toBe('Fix merged into the station config, waiting for runs on the new config');
+    ).toBe(
+      'Fix merged into the station config, waiting for runs on the new config',
+    );
     expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
   });
 
