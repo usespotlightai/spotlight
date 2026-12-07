@@ -15,6 +15,7 @@ import type { Correction } from '@maintenance/domain/aggregates/correction.aggre
 import type { Pattern } from '@maintenance/domain/aggregates/pattern.aggregate';
 import type { SearchAgain } from '@maintenance/domain/events/pattern-searched-again.event';
 import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { SearchRefusedError } from '@maintenance/domain/exceptions/search-refused.error';
 import { UnknownPatternError } from '@maintenance/domain/exceptions/unknown-pattern.error';
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
@@ -674,7 +675,7 @@ export class PatternFiling {
 
     if (outcome.outcome === 'refused') {
       await this.released(claim);
-      throw new PatternNotRoutableError(outcome.reason);
+      throw new SearchRefusedError(outcome.reason);
     }
 
     return this.filedToSearch(claim);

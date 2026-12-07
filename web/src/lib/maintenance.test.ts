@@ -217,10 +217,10 @@ describe('the corrections per run against the 30 days before', () => {
 });
 
 describe('refusalOf (R7-5)', () => {
-  it('keeps the first sentence of why a search or filing was refused', () => {
+  it('keeps the first sentence of why a search was refused (R10-8)', () => {
     expect(
       refusalOf(
-        'The pattern cannot be filed: Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back. Please start a calibration again.',
+        'The station search cannot start: Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station. The judge passes work people sent back. Please start a calibration again.',
       ),
     ).toBe(
       'Replays of the live config do not agree with what people decided on its first runs, so Spotlight cannot trust replay scores at this station.',

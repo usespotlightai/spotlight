@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { PatternFiling } from '@maintenance/application/services/pattern-filing.service';
-import { PatternNotRoutableError } from '@maintenance/domain/exceptions/pattern-not-routable.error';
+import { SearchRefusedError } from '@maintenance/domain/exceptions/search-refused.error';
 import { PatternId } from '@maintenance/domain/value-objects/pattern-id.vo';
 import { fieldOf } from '@platform/json/field-of';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
@@ -581,7 +581,7 @@ describe('the improve-station chat testing its change', () => {
 
     await expect(
       app.get(PatternFiling).file(waiting, team.owner),
-    ).rejects.toThrow(PatternNotRoutableError);
+    ).rejects.toThrow(SearchRefusedError);
     expect(
       firstOf(
         await db
