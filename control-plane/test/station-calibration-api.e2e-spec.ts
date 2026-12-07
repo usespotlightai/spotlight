@@ -639,6 +639,20 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       .update(schema.replaySetEntry)
       .set({ referenceQuestion: 'handover' })
       .where(eq(schema.replaySetEntry.setId, present(set).id));
+
+    return present(set).id;
+  };
+
+  // The set's replays judged again, now on the handover question.
+  const judgedOnHandover = async (setId: string) => {
+    await db
+      .update(schema.replayEntry)
+      .set({
+        judging: sql`jsonb_set(${schema.replayEntry.judging}, '{verdict,question}', '"handover"')`,
+      })
+      .where(
+        sql`${schema.replayEntry.replayId} in (select id from replay where set_id = ${setId}) and ${schema.replayEntry.judging}->'verdict' is not null and ${schema.replayEntry.judging}->'verdict' <> 'null'::jsonb`,
+      );
   };
 
   it('tracks live on its accepted side alone while the judge asks of its replays what the accepted change did', async () => {
@@ -666,8 +680,14 @@ describe('a station whose accepted runs changed no file (R10)', () => {
     expect((await read()).status).toBe('tracks-live');
   });
 
-  it('stays too few, and asks for runs people sent back, once the judge asks only where its replays hand the task', async () => {
+  it('reads again a reading whose replays answered the question asked before, once the judge asks only where its replays hand the task', async () => {
     await askedOnHandover();
+
+    expect((await read()).status).toBe('stale');
+  });
+
+  it('stays too few, and asks for runs people sent back, on a reading judged on the handover question', async () => {
+    await judgedOnHandover(await askedOnHandover());
 
     expect((await read()).status).toBe('too-few');
 

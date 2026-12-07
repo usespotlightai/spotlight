@@ -26,6 +26,7 @@ import type {
 } from '@replays/domain/services/comparable-sample';
 import {
   type CalibrationShortfall,
+  lacksSentBackSide,
   readsEitherSide,
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
@@ -178,8 +179,7 @@ const replayUncalibrated = (
 
   if (
     warning.tasks >= warning.minTasks &&
-    warning.question === 'handover' &&
-    warning.sentBackTasks < warning.minSideTasks
+    lacksSentBackSide(warning.question, warning.sentBackTasks, warning)
   ) {
     return `${NEEDS_SENT_BACK} ${sentBackNeeded(warning.sentBackTasks, warning.minSideTasks)}`;
   }
@@ -350,8 +350,7 @@ export const calibrationStartRefusal = (
     case 'too-few-tasks':
       if (
         refusal.tasks >= refusal.minTasks &&
-        refusal.question === 'handover' &&
-        refusal.sentBack < refusal.minSideTasks
+        lacksSentBackSide(refusal.question, refusal.sentBack, refusal)
       ) {
         return `${NEEDS_SENT_BACK} ${sentBackNeeded(refusal.sentBack, refusal.minSideTasks)}`;
       }

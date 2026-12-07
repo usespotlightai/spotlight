@@ -19,6 +19,7 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
+import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -26,6 +27,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -461,6 +463,81 @@ describe('ReplayCalibrations', () => {
         ],
       ),
     ).toBe(false);
+  });
+
+  describe('a station whose accepted runs changed no file (R10)', () => {
+    const SENT_BACK = [0, 1, 2, 3, 4].map((each) => `original_${each}`);
+    const ON_HANDOVER = JudgeVerdict.of({
+      reference: true,
+      claimResults: [],
+      claims: [],
+      passThreshold: 1,
+      model: 'judge/model',
+      reasons: [],
+      guidance: null,
+      question: 'handover',
+    });
+
+    // The set once a refresh learns that the judge asks its replays only where they hand the task.
+    const askedOnHandover = async () => {
+      const set = present(await memory.setRepository.find(SET.id));
+
+      await memory.setRepository.save(
+        set.refresh(
+          {
+            add: [],
+            remove: [],
+            references: new Map(
+              set.entries.map((each) => [
+                each.runId.value,
+                AcceptedReference.of({
+                  run: each.reference.run,
+                  stacks: each.reference.stacks,
+                  question: 'handover',
+                }),
+              ]),
+            ),
+          },
+          NOW,
+          SetUsers.none(),
+        ),
+      );
+
+      return present(await memory.setRepository.find(SET.id));
+    };
+
+    beforeEach(() => {
+      for (const each of SENT_BACK) {
+        suppliers.corrections.corrected.add(each);
+      }
+    });
+
+    it('reads again a kept reading whose replays answered the question asked before', async () => {
+      await ended('replay_before', SENT_BACK);
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      await calibrations.replayEnded(endedOf('replay_before'));
+
+      expect((await calibrations.statusOf(SET))?.kind).toBe('tracks-live');
+      expect((await calibrations.statusOf(await askedOnHandover()))?.kind).toBe(
+        'stale',
+      );
+    });
+
+    it('tracks live on a reading whose replays answered the handover question, its sent-back side read', async () => {
+      const set = await askedOnHandover();
+      const replay = replayedAs(
+        replayFor(set, 'replay_after', LIVE.id.value, null, true, 2, null),
+        failingOn(SENT_BACK),
+        1,
+        'USD',
+        () => ON_HANDOVER,
+      );
+      await memory.replayRepository.add(replay);
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+      await calibrations.replayEnded(endedOf('replay_after'));
+
+      expect((await calibrations.statusOf(set))?.kind).toBe('tracks-live');
+    });
   });
 
   describe('a borderline reading (DOP-49)', () => {

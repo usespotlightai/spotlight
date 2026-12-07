@@ -16,6 +16,7 @@ import {
 } from '@replays/application/rendering/skip-advice';
 import {
   type CalibrationShortfall,
+  lacksSentBackSide,
   readsEitherSide,
 } from '@replays/domain/services/replay-calibration';
 import {
@@ -99,7 +100,7 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
       }`,
     };
   }
-  if (question === 'handover' && sentBackTasks < minSideTasks) {
+  if (lacksSentBackSide(question, sentBackTasks, reason)) {
     return {
       reason: NEEDS_SENT_BACK,
       todo: sentBackNeeded(sentBackTasks, minSideTasks),

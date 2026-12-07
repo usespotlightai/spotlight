@@ -284,10 +284,13 @@ export class ReplayCalibrations {
     }
 
     const { stationId } = set.station;
-    const stored = await this.calibrations.forConfig(
-      stationId,
-      key.fingerprint,
-      key.rubricVersion,
+    const stored = await this.readingOn(
+      set,
+      await this.calibrations.forConfig(
+        stationId,
+        key.fingerprint,
+        key.rubricVersion,
+      ),
     );
     const replays = stored
       ? uniqueById([
@@ -320,6 +323,20 @@ export class ReplayCalibrations {
       standard: this.standard,
       question: set.referenceQuestion,
     });
+  }
+
+  // The kept reading, unless its replay answered another question than the one the set's replays are asked now: it is then read again (R10).
+  private async readingOn(
+    set: ReplaySet,
+    kept: StationCalibration | null,
+  ): Promise<StationCalibration | null> {
+    if (!kept) {
+      return null;
+    }
+
+    const replay = await this.replays.find(kept.replayId);
+
+    return replay?.answered(set.referenceQuestion) === false ? null : kept;
   }
 
   // Every reading of a config on the set as it is, pooled, as of its newest
