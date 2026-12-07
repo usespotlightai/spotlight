@@ -35,6 +35,7 @@ import type {
   TrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
@@ -130,6 +131,7 @@ import type {
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import type { StackStatus } from '@replays/domain/value-objects/change-checks.vo';
+import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
 import type { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -446,6 +448,10 @@ export class InMemoryReplays {
         earlier ? { ...spend, at: earlier.at } : spend,
       );
     },
+    ofReplay: async (replayId) =>
+      [...this.replaySpends.values()].filter((each) =>
+        each.replayId.equals(replayId),
+      ),
     ofLineSince: async (lineId, since) =>
       [...this.replaySpends.values()].filter(
         (each) => each.lineId.equals(lineId) && each.at >= since,
@@ -1377,11 +1383,28 @@ export const calibrationsFor = (
       suppliers.corrections,
     ),
     refreshing,
+    judgingPricesFor(memory),
     standard,
     IDS,
     CLOCK,
     TRANSACTION,
   );
+
+// Reads a judging session keyed `change-judging:<run>:…`, as the change judge publishes them, back to its run.
+const judgingPricesFor = (memory: InMemoryReplays): JudgingPrices =>
+  new JudgingPrices(memory.judgeSpendRepository, memory.replaySpendRepository, {
+    roundOf: (session) => {
+      const [kind, run] = session.key.split(':');
+
+      return kind === 'change-judging' && run
+        ? ChangeJudgingRound.of({
+            runId: RunId.of(run),
+            judging: 1,
+            attempt: 1,
+          })
+        : null;
+    },
+  });
 
 export const stepsFor = (
   memory: InMemoryReplays,

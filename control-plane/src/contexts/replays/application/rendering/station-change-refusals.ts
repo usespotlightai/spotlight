@@ -96,6 +96,8 @@ interface PatternCost {
   readonly runs: number;
   readonly perRun: Money;
   readonly needed: Money;
+  // Judging those runs, on top of the ceiling; null until the station's judge is priced.
+  readonly judging: Money | null;
   readonly ceiling: Money;
   readonly searchCeiling?: Money;
   readonly searchCeilingNow?: Money;
@@ -240,6 +242,10 @@ const pricedText = (perRun: Money, from: PricedFrom): string =>
     ? `A run of the live config cost about ${money(perRun)} when it was last replayed.`
     : `A run of the live config cost about ${money(perRun)} live; it has not been replayed yet.`;
 
+// The search and replay ceilings cap what runs spend; judging them comes on top.
+const judgingOnTop = (judging: Money | null): string =>
+  judging ? ` Judging adds about ${money(judging)} on top.` : '';
+
 const awaitedText = (live: LiveRunsAwaited): string => {
   const ran =
     live.runs === 0
@@ -288,16 +294,21 @@ const joined = (steps: readonly string[]): string =>
     ? steps.join('')
     : `${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]}`;
 
-// A search ceiling raised to what the search needs must still fit what is left of the line's month.
+// A search ceiling raised to what the search needs, and judging its runs, must still fit what is left of the line's month.
 const monthAfterRaise = (
   needed: Money,
+  judging: Money | null,
   month: MonthRoom | undefined,
 ): string => {
   if (!month) {
     return '';
   }
 
-  const least = month.committed.plus(needed);
+  // The month counts what judging costs too.
+  const least = [
+    needed,
+    ...(judging?.sameCurrencyAs(needed) ? [judging] : []),
+  ].reduce((sum, each) => sum.plus(each), month.committed);
 
   if (least.isWithin(month.ceiling)) {
     return '';
@@ -327,7 +338,7 @@ const ceilingTooLow = (
       ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
       : '';
 
-  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}. ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
+  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}.${judgingOnTop(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, shortfall.judging, month)}`;
 };
 
 // Why a calibration started by hand could only end uncalibrated.
@@ -353,7 +364,7 @@ export const calibrationStartRefusal = (
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':
-      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.`;
+      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}.${judgingOnTop(refusal.judging)} Please raise it in Terraform.`;
   }
 };
 
@@ -364,7 +375,7 @@ const patternCeiling = (cost: PatternCost): string =>
 
 const patternUnaffordable = (cost: PatternCost | undefined): string =>
   cost
-    ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}. ${patternCeiling(cost)}`
+    ? `A search first replays the pattern’s ${cost.tasks} tasks twice each, ${runsOf(cost.runs)}, to tell whether the live config shows it. At about ${money(cost.perRun)} a run that needs about ${money(cost.needed)}, more than the seed’s share of the search ceiling, ${money(cost.ceiling)}.${judgingOnTop(cost.judging)} ${patternCeiling(cost)}`
     : 'The search ceiling does not cover replaying the pattern’s tasks twice each. Raise the search ceiling of the station or the line in Terraform.';
 
 const HOLDERS: Readonly<Record<SetHolder['kind'], string>> = {

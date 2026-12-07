@@ -1,4 +1,5 @@
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
+import type { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
@@ -37,9 +38,11 @@ import {
 import {
   type ConfigPrice,
   calibrationCost,
+  calibrationJudging,
   configPriceOf,
   liveCostPerRunOf,
   type PricedFrom,
+  replaysOfConfig,
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
@@ -111,6 +114,8 @@ export type CalibrationStart =
       readonly perRun: Money;
       readonly pricedFrom: PricedFrom;
       readonly needed: Money;
+      // Judging its runs, on top of the ceiling; null until the station's judge is priced.
+      readonly judging: Money | null;
       readonly ceiling: Money;
       readonly minTasks: number;
     };
@@ -150,6 +155,7 @@ export class ReplayCalibrations {
     private readonly liveRuns: LiveConfigRunsPort,
     private readonly uncorrected: UncorrectedRuns,
     private readonly refreshing: Pick<RefreshReplaySets, 'refreshBefore'>,
+    private readonly judging: Pick<JudgingPrices, 'perSessionOf'>,
     readonly standard: CalibrationStandard,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -753,6 +759,7 @@ export class ReplayCalibrations {
           perRun: price.perRun,
           pricedFrom: price.from,
           needed,
+          judging: calibrationJudging(price.judging, minTasks),
           ceiling,
           minTasks,
         };
@@ -767,9 +774,12 @@ export class ReplayCalibrations {
     }
 
     const replays = await this.replays.ofSet(set.id);
+    const candidates = await this.candidates.findMany(
+      replays.map((each) => each.candidateId),
+    );
     const replayed = liveCostPerRunOf(
       replays,
-      await this.candidates.findMany(replays.map((each) => each.candidateId)),
+      candidates,
       key.fingerprint,
       currency,
     );
@@ -779,6 +789,10 @@ export class ReplayCalibrations {
       // Live runs of the same agent price it: a judge-only change leaves runs as they were.
       await this.liveRuns.of(set.station, key, currency),
       currency,
+      await this.judging.perSessionOf(
+        replaysOfConfig(replays, candidates, key.fingerprint),
+        currency,
+      ),
     );
   }
 

@@ -53,6 +53,14 @@ export class RunningSearchPlanResponseDto {
   })
   readonly expected: MoneyResponseDto;
 
+  @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced',
+  })
+  readonly judging: MoneyResponseDto | null;
+
   constructor(plan: RunningSearchPlanDto) {
     this.patternTasks = plan.patternTasks;
     this.otherTasks = plan.otherTasks;
@@ -62,6 +70,7 @@ export class RunningSearchPlanResponseDto {
     this.candidates = plan.candidates;
     this.runs = plan.runs;
     this.expected = new MoneyResponseDto(plan.expected);
+    this.judging = plan.judging && new MoneyResponseDto(plan.judging);
   }
 }
 

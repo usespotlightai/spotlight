@@ -80,7 +80,7 @@ describe('searchPlanOf (R7-5)', () => {
         ceiling: Money.of(50, 'USD'),
       }),
     );
-    const plan = searchPlanOf(search);
+    const plan = searchPlanOf(search, null);
     const { searched, heldOut } = search.split;
 
     expect(plan).toMatchObject({
@@ -103,7 +103,7 @@ describe('searchPlanOf (R7-5)', () => {
       ceiling: Money.of(50, 'USD'),
     });
     const search = patternSearch(budget, aim.forCanary());
-    const plan = searchPlanOf(search);
+    const plan = searchPlanOf(search, null);
     const { searched, heldOut } = search.split;
 
     expect(searched.length + heldOut.length).toBe(7);
@@ -116,10 +116,34 @@ describe('searchPlanOf (R7-5)', () => {
   });
 
   it('never expects more than the ceiling', () => {
-    const plan = searchPlanOf(aSearch());
+    const plan = searchPlanOf(aSearch(), null);
 
     expect(plan.patternTasks).toBe(0);
     expect(plan.expected.isWithin(plan.ceiling)).toBe(true);
+  });
+});
+
+describe('searchPlanOf judging (R10-13)', () => {
+  const calibrating = (ceiling: number): Search =>
+    aSearch({
+      calibrates: true,
+      budget: SearchBudget.of({
+        iterations: 1,
+        perIteration: 1,
+        ceiling: Money.of(ceiling, 'USD'),
+      }),
+    });
+
+  it('judges every planned run once and the calibrating seed’s runs twice, on top of the ceiling', () => {
+    const search = calibrating(1000);
+    const plan = searchPlanOf(search, Money.of(0.25, 'USD'));
+    const seedRuns = 10 * 3;
+
+    expect(plan.judging?.amount).toBeCloseTo(0.25 * (plan.runs + seedRuns), 6);
+  });
+
+  it('prices no judging until the station’s judge is priced', () => {
+    expect(searchPlanOf(calibrating(1000), null).judging).toBeNull();
   });
 });
 

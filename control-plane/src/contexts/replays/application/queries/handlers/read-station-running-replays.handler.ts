@@ -4,6 +4,7 @@ import type {
 } from '@replays/application/dto/station-running-replays.dto';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
@@ -28,6 +29,7 @@ const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
   candidates: plan.candidates,
   runs: plan.runs,
   expected: moneyView(plan.expected),
+  judging: plan.judging && moneyView(plan.judging),
 });
 
 export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
@@ -39,6 +41,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly searches: SearchRepository,
     private readonly checks: ReplayCheckRepository,
     private readonly sets: ReplaySetRepository,
+    private readonly prices: Pick<ReplayCalibrations, 'priceOf'>,
   ) {}
 
   async execute(
@@ -54,6 +57,10 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
         this.checks.dispatchingAtStation(stationId),
         this.sets.ofStation(stationId),
       ]);
+      const price =
+        search && set
+          ? await this.prices.priceOf(set, search.budget.ceiling.currency)
+          : null;
       const planOf = (check: ReplayCheck) => {
         if (!set?.id.equals(check.setId)) {
           return null;
@@ -75,7 +82,12 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
           ),
           spent: moneyView(search.spent),
           ceiling: moneyView(search.budget.ceiling),
-          plan: searchPlanView(searchPlanOf(search)),
+          plan: searchPlanView(
+            searchPlanOf(
+              search,
+              price?.kind === 'priced' ? price.judging : null,
+            ),
+          ),
           pattern: searchPatternStandingOf(search),
         },
         checks: [...checks]

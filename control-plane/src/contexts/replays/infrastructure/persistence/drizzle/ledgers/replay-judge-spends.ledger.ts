@@ -45,6 +45,15 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
       });
   }
 
+  async ofReplay(replayId: ReplayId): Promise<readonly ReplayJudgeSpend[]> {
+    return (
+      await this.context.db
+        .select()
+        .from(replayJudgeSpend)
+        .where(eq(replayJudgeSpend.replayId, replayId.value))
+    ).map(spendOf);
+  }
+
   async ofLineSince(
     lineId: LineId,
     since: Date,
@@ -59,15 +68,19 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
             gte(replayJudgeSpend.spentAt, since),
           ),
         )
-    ).map((row) => ({
-      workspaceId: WorkspaceId.of(row.workspaceId),
-      purpose: row.purpose,
-      key: row.key,
-      replayId: ReplayId.of(row.replayId),
-      lineId: LineId.of(row.lineId),
-      stationId: StationId.of(row.stationId),
-      spent: Money.of(row.amount, row.currency),
-      at: row.spentAt,
-    }));
+    ).map(spendOf);
   }
 }
+
+const spendOf = (
+  row: typeof replayJudgeSpend.$inferSelect,
+): ReplayJudgeSpend => ({
+  workspaceId: WorkspaceId.of(row.workspaceId),
+  purpose: row.purpose,
+  key: row.key,
+  replayId: ReplayId.of(row.replayId),
+  lineId: LineId.of(row.lineId),
+  stationId: StationId.of(row.stationId),
+  spent: Money.of(row.amount, row.currency),
+  at: row.spentAt,
+});

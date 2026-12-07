@@ -119,7 +119,7 @@ const counted = (count: number, one: string, many: string): string =>
 const moneyOf = (money: { amount: number; currency: string }): string =>
   spentIn(money.amount, money.currency);
 
-// What a search set out to replay and is expected to cost, so a person sees what repeats and candidates multiply.
+// What a search set out to replay and is expected to cost, judging included, so a person sees what repeats and candidates multiply.
 export const searchPlanOf = (search: RunningSearch): string => {
   const { plan } = search;
   const tasks =
@@ -127,7 +127,10 @@ export const searchPlanOf = (search: RunningSearch): string => {
       ? `${counted(plan.patternTasks, 'pattern task', 'pattern tasks')} and ${plan.otherTasks} others`
       : counted(plan.otherTasks, 'task', 'tasks');
 
-  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}, up to ${counted(plan.candidates, 'candidate', 'candidates')}: ${plan.runs} runs, about ${moneyOf(plan.expected)}`;
+  const judging =
+    plan.judging === null ? '' : `, plus ${moneyOf(plan.judging)} to judge`;
+
+  return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}, up to ${counted(plan.candidates, 'candidate', 'candidates')}: ${plan.runs} runs, about ${moneyOf(plan.expected)}${judging}`;
 };
 
 // Whether a pattern search's seed shows the pattern on the pattern's own tasks, which it must before any candidate runs.

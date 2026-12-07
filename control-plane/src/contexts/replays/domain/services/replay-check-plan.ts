@@ -1,5 +1,6 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { judgingCost } from '@replays/domain/services/judging-price';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
@@ -68,6 +69,24 @@ export const checkReplaysOf = (input: {
 // A replayed run may cost more than the live config's run it is priced by: half as much again.
 const HEADROOM = { parts: 3, of: 2 } as const;
 
+// The runs a check replays to compare the change on as many tasks as the gain test does.
+const checkRunsOf = (input: {
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly baselineRepeats: number | null;
+}): number =>
+  Math.min(MIN_PAIRED_TASKS, input.tasks) *
+  (input.repeats + (input.baselineRepeats ?? 0));
+
+// Judging those runs once each, on top of the check's ceiling; null until the station's judge is priced (R10-13).
+export const checkJudgingOf = (input: {
+  readonly perSession: Money | null;
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly baselineRepeats: number | null;
+}): Money | null =>
+  input.perSession && judgingCost(input.perSession, checkRunsOf(input));
+
 /**
  * What a check needs to compare the change with the live config on as many
  * tasks as the gain test does, each run priced like a live one: null when its
@@ -86,9 +105,7 @@ export const checkShortfallOf = (input: {
     return null;
   }
 
-  const runs =
-    Math.min(MIN_PAIRED_TASKS, input.tasks) *
-    (input.repeats + (input.baselineRepeats ?? 0));
+  const runs = checkRunsOf(input);
   const needed = perRun
     .scaledUp(HEADROOM.parts * runs, HEADROOM.of)
     .roundedUpToCent();

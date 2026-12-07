@@ -645,6 +645,7 @@ describe('StartReplayCheckHandler', () => {
       outcome: 'ceiling-too-low',
       ceiling: Money.of(30, 'USD'),
       needed: Money.of(45, 'USD'),
+      judging: null,
     });
     expect(checks.stored.size).toBe(0);
 

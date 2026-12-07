@@ -230,6 +230,7 @@ import { FollowConfigPullRequests } from '@replays/application/services/follow-c
 import { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
+import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
@@ -642,6 +643,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ),
   },
   {
+    provide: JudgingPrices,
+    inject: [DrizzleSearchJudgeSpends, DrizzleReplayJudgeSpends, CHANGE_JUDGE],
+    useFactory: (
+      searchSpends: DrizzleSearchJudgeSpends,
+      replaySpends: DrizzleReplayJudgeSpends,
+      changeJudge: ChangeJudgePort,
+    ) => new JudgingPrices(searchSpends, replaySpends, changeJudge),
+  },
+  {
     provide: ReplayCalibrations,
     inject: [
       DrizzleStationCalibrationRepository,
@@ -654,6 +664,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       LIVE_CONFIG_RUNS,
       UncorrectedRuns,
       RefreshReplaySets,
+      JudgingPrices,
       ENV,
       ID_GENERATOR,
       CLOCK,
@@ -670,6 +681,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       liveRuns: LiveConfigRunsPort,
       uncorrected: UncorrectedRuns,
       refreshing: RefreshReplaySets,
+      judging: JudgingPrices,
       env: Env,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -686,6 +698,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         liveRuns,
         uncorrected,
         refreshing,
+        judging,
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,
@@ -1219,6 +1232,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchRepository,
       DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
+      ReplayCalibrations,
     ],
   ),
   {

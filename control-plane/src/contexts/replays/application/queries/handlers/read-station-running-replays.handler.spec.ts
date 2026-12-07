@@ -16,9 +16,11 @@ import {
   NOW,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -27,6 +29,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   let memory: InMemoryReplays;
   let checks: InMemoryChecks;
   let handler: ReadStationRunningReplaysHandler;
+  let price: ConfigPrice | null;
 
   const read = (stationId = STATION.stationId.value) =>
     handler.execute(
@@ -39,6 +42,7 @@ describe('ReadStationRunningReplaysHandler', () => {
     );
 
   beforeEach(() => {
+    price = null;
     memory = new InMemoryReplays();
     checks = new InMemoryChecks([], memory.replays);
     handler = new ReadStationRunningReplaysHandler(
@@ -46,6 +50,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       memory.searchRepository,
       checks,
       memory.setRepository,
+      { priceOf: async () => price },
     );
   });
 
@@ -74,8 +79,26 @@ describe('ReadStationRunningReplaysHandler', () => {
         // 10 runs of the live config 3 times, 6 candidates on the 7 searched, the 2 best on the 3 held out.
         runs: 78,
         expected: { amount: 62.678538, currency: 'USD' },
+        judging: null,
       },
       pattern: null,
+    });
+  });
+
+  it('prices judging the plan’s runs with a session of the station’s judge (R10-13)', async () => {
+    await memory.searchRepository.add(aSearch({ requestedBy: 'user_1' }));
+    await memory.setRepository.add(aSet(10));
+    price = {
+      kind: 'priced',
+      perRun: Money.of(0.32, 'USD'),
+      from: 'replay',
+      judging: Money.of(0.25, 'USD'),
+    };
+
+    // 78 runs judged once each, at 0.25 USD a session.
+    expect((await read()).search?.plan.judging).toEqual({
+      amount: 19.5,
+      currency: 'USD',
     });
   });
 

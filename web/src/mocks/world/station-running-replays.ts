@@ -24,6 +24,7 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
         candidates: 4,
         runs: 138,
         expected: { amount: 6.9, currency: 'USD' },
+        judging: { amount: 4.6, currency: 'USD' },
       },
       pattern: {
         proof: 'replay',

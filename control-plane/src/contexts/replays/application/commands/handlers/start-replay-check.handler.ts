@@ -47,6 +47,7 @@ import {
 } from '@replays/domain/services/live-scoring';
 import {
   checkReplaysOf,
+  checkJudgingOf,
   checkShortfallOf,
 } from '@replays/domain/services/replay-check-plan';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -560,15 +561,29 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       return null;
     }
 
-    const needed = checkShortfallOf({
-      ceiling,
-      perRun: perRunOf(await this.calibrations.priceOf(set, ceiling.currency)),
+    const price = await this.calibrations.priceOf(set, ceiling.currency);
+    const runs = {
       tasks: replays.tasks,
       repeats: planned.repeats,
       baselineRepeats: replays.baselineRepeats,
+    };
+    const needed = checkShortfallOf({
+      ceiling,
+      perRun: perRunOf(price),
+      ...runs,
     });
 
-    return needed && { outcome: 'ceiling-too-low', ceiling, needed };
+    return (
+      needed && {
+        outcome: 'ceiling-too-low',
+        ceiling,
+        needed,
+        judging: checkJudgingOf({
+          perSession: price?.kind === 'priced' ? price.judging : null,
+          ...runs,
+        }),
+      }
+    );
   }
 
   private async reusable(

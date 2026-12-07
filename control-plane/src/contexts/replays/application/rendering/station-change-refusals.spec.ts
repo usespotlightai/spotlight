@@ -48,6 +48,7 @@ describe('stationChangeRefusalReason', () => {
           runs: 20,
           perRun: Money.of(0.15, 'USD'),
           needed: Money.of(3, 'USD'),
+          judging: null,
           ceiling: Money.of(2, 'USD'),
         },
       }),
@@ -61,13 +62,14 @@ describe('stationChangeRefusalReason', () => {
           runs: 20,
           perRun: Money.of(0.15, 'USD'),
           needed: Money.of(3, 'USD'),
+          judging: Money.of(4.6, 'USD'),
           ceiling: Money.of(2, 'USD'),
           searchCeiling: Money.of(15, 'USD'),
           searchCeilingNow: Money.of(10, 'USD'),
         },
       }),
     ).toMatch(
-      /Raise the search ceiling of the station or the line in Terraform to about 15\.00 USD; it is 10\.00 USD\.$/,
+      /search ceiling, 2\.00 USD\. Judging adds about 4\.60 USD on top\. Raise the search ceiling of the station or the line in Terraform to about 15\.00 USD; it is 10\.00 USD\.$/,
     );
   });
 
@@ -135,6 +137,7 @@ describe('stationChangeRefusalReason', () => {
       comparedTasks: 5,
       calibratedTasks: 10,
       patternTasks: 0,
+      judging: null,
     };
 
     expect(
@@ -164,10 +167,40 @@ describe('stationChangeRefusalReason', () => {
           comparedTasks: 5,
           calibratedTasks: 10,
           patternTasks: 3,
+          judging: null,
         },
       }),
     ).toBe(
       'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Please raise the search ceiling in the search policy of the line.',
+    );
+  });
+
+  it('says what judging the runs adds on top of the search ceiling, and counts it in the month (R10-13)', () => {
+    const reason = stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+      shortfall: {
+        perRun: Money.of(0.32, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(11.72, 'USD'),
+        ceiling: Money.of(8, 'USD'),
+        comparedTasks: 5,
+        calibratedTasks: 10,
+        patternTasks: 3,
+        judging: Money.of(13.11, 'USD'),
+      },
+      month: {
+        pool: 'search',
+        committed: Money.of(0, 'USD'),
+        ceiling: Money.of(12, 'USD'),
+        planned: Money.of(8, 'USD'),
+        sizedFrom: null,
+      },
+    });
+
+    expect(reason).toContain(
+      'the ceiling is 8.00 USD. Judging adds about 13.11 USD on top. Please raise the search ceiling',
+    );
+    expect(reason).toContain(
+      'raise monthly_ceiling to at least 24.83 USD too.',
     );
   });
 
@@ -182,6 +215,7 @@ describe('stationChangeRefusalReason', () => {
           comparedTasks: 5,
           calibratedTasks: null,
           patternTasks: 0,
+          judging: null,
         },
       }),
     ).toContain(
@@ -198,6 +232,7 @@ describe('stationChangeRefusalReason', () => {
       comparedTasks: 5,
       calibratedTasks: null,
       patternTasks: 0,
+      judging: null,
     };
     const month = {
       pool: 'search' as const,

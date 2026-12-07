@@ -351,6 +351,7 @@ const CHANGE_TEST = {
       candidates: 4,
       runs: 138,
       expected: { amount: 6.9, currency: 'USD' },
+      judging: null,
     },
     pattern: {
       proof: 'replay',
