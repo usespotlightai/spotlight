@@ -83,6 +83,16 @@ export const tooFewSides = ({
 }: SideCounts): string =>
   `the replay set of the station has ${tasks} tasks, but too few of their first runs at the station were decided to read a calibration: people accepted ${uncorrected} as the first run left the work and sent back or corrected ${sentBack}; Spotlight reads a side once it has ${minSideTasks} tasks and needs ${minTasks} across both`;
 
+// A station judged on the handover question reads its claims against runs people sent back, so it calibrates only once it has enough.
+export const NEEDS_SENT_BACK =
+  'Calibrating this station needs runs people sent back.';
+
+export const sentBackNeeded = (
+  sentBack: number,
+  minSideTasks: number,
+): string =>
+  `Sent back: ${sentBack} of ${minSideTasks} needed. Please send back first runs the station gets wrong.`;
+
 export const MORE_DECIDED =
   'let more tasks be decided at this station on their first run, accepted or sent back';
 

@@ -85,6 +85,7 @@ const toSet = (row: SetRow, entries: readonly EntryRow[]): ReplaySet =>
           reference: AcceptedReference.of({
             run: RunId.of(each.referenceRunId),
             stacks: each.referenceStacks,
+            question: each.referenceQuestion,
           }),
         }),
       ),
@@ -249,6 +250,7 @@ export class DrizzleReplaySetRepository implements ReplaySetRepository {
           addedAt: each.addedAt,
           referenceRunId: each.reference.run.value,
           referenceStacks: [...each.reference.stacks],
+          referenceQuestion: each.reference.question,
         })),
       );
     }

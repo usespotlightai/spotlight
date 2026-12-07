@@ -260,6 +260,7 @@ export const judgedOnce = async (
         reasons: [],
         guidance: null,
         reference: true,
+        question: 'change',
         model: 'judge/model',
       },
       NOW,

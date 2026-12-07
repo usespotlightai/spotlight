@@ -11,6 +11,7 @@ import { ReplaySetStationGoneError } from '@replays/domain/exceptions/replay-set
 import { UnknownReplaySetEntryError } from '@replays/domain/exceptions/unknown-replay-set-entry.error';
 import { UnreplayableEntryError } from '@replays/domain/exceptions/unreplayable-entry.error';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SetEntriesDigest } from '@replays/domain/value-objects/set-entries-digest.vo';
@@ -170,6 +171,18 @@ export class ReplaySet extends EventRecorder {
     return this.state.stationGoneAt !== null;
   }
 
+  /**
+   * The question the judge asks of the set's replays: where an accepted run changed no file it asks only where a
+   * replay hands the task, so the station's claims alone tell good runs from bad.
+   */
+  get referenceQuestion(): ReferenceQuestion {
+    return this.state.entries.some(
+      (each) => each.reference.question === 'handover',
+    )
+      ? 'handover'
+      : 'change';
+  }
+
   get hasRunsToReplay(): boolean {
     return !this.isAtGoneStation && this.state.entries.length > 0;
   }
@@ -260,7 +273,9 @@ export class ReplaySet extends EventRecorder {
       throw new UnknownReplaySetEntryError(unknown?.value ?? '');
     }
 
-    const kept = this.state.entries.filter((each) => !removed.includes(each));
+    const kept = this.state.entries
+      .filter((each) => !removed.includes(each))
+      .map((each) => each.askedAs(changes.references.get(each.runId.value)));
     const entries = [...kept];
 
     for (const replayable of changes.add) {
@@ -281,7 +296,7 @@ export class ReplaySet extends EventRecorder {
     }
 
     if (added.length === 0 && removed.length === 0) {
-      return this.with({ refreshedAt: at });
+      return this.with({ entries, refreshedAt: at });
     }
 
     const changed = this.with({

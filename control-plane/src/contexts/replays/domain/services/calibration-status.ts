@@ -10,12 +10,13 @@ import {
   calibrationShortfallsOf,
   isEnoughToCalibrate,
   type PatternNoise,
-  readsEitherSide,
+  readsSidesFor,
   type SideTasks,
   sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 
@@ -65,8 +66,10 @@ export const calibrationStatusOf = (input: {
   readonly newest: StationCalibration | null;
   readonly measuring: ReplayId | null;
   readonly standard: CalibrationStandard;
+  // The question the judge asks of the set's replays; on the handover question a reading decides only once it reads the sent-back side.
+  readonly question: ReferenceQuestion;
 }): CalibrationStatus => {
-  const { current, newest, measuring, standard } = input;
+  const { current, newest, measuring, standard, question } = input;
 
   if (!current) {
     return newest
@@ -79,21 +82,31 @@ export const calibrationStatusOf = (input: {
 
   const shortfalls = calibrationShortfallsOf(current.figures, standard);
   const borderlines = borderlinesOf(current.figures, standard);
+  const decides = readsSidesFor(question, current.figures, standard);
+  // On the handover question the sent-back side is the station's only guard, so missing it is never a caveat.
+  const sentBackGuardFails =
+    question === 'handover' && shortfalls.includes('sent-back');
 
-  if (shortfalls.length > 0 && borderlines.length === shortfalls.length) {
-    return {
-      kind: 'borderline',
-      calibration: current,
-      shortfalls,
-      borderlines,
-      measuring,
-    };
+  if (
+    shortfalls.length > 0 &&
+    borderlines.length === shortfalls.length &&
+    !sentBackGuardFails
+  ) {
+    return decides
+      ? {
+          kind: 'borderline',
+          calibration: current,
+          shortfalls,
+          borderlines,
+          measuring,
+        }
+      : { kind: 'too-few', calibration: current, measuring };
   }
   if (shortfalls.length > 0) {
     return { kind: 'off-live', calibration: current, shortfalls, measuring };
   }
 
-  return readsEitherSide(current.figures, standard)
+  return decides
     ? { kind: 'tracks-live', calibration: current, measuring }
     : { kind: 'too-few', calibration: current, measuring };
 };
@@ -135,12 +148,14 @@ export type CalibrationGate =
   | { readonly kind: 'calibrating' }
   | { readonly kind: 'refused'; readonly warning: SearchWarning };
 
-// A set whose first runs give a reading at least one side to decide on.
+// A set whose first runs give a reading the sides it decides on.
 const isReadable = (
   tasks: number,
   sides: SideTasks,
   standard: CalibrationStandard,
-): boolean => tasks >= standard.minTasks && readsEitherSide(sides, standard);
+  question: ReferenceQuestion,
+): boolean =>
+  tasks >= standard.minTasks && readsSidesFor(question, sides, standard);
 
 export type BorderlineWarning = Extract<
   SearchWarning,
@@ -280,6 +295,7 @@ const warningOf = (
   standard: CalibrationStandard,
   tasks: number,
   sides: SideTasks,
+  question: ReferenceQuestion,
 ): SearchWarning | null => {
   if (status.kind === 'off-live') {
     const { figures } = status.calibration;
@@ -307,7 +323,10 @@ const warningOf = (
   if (status.kind === 'borderline') {
     return caveatOf(status, standard);
   }
-  if (status.kind === 'too-few' || !isReadable(tasks, sides, standard)) {
+  if (
+    status.kind === 'too-few' ||
+    !isReadable(tasks, sides, standard, question)
+  ) {
     const measured = status.kind === 'too-few' ? status.calibration : null;
 
     return {
@@ -319,6 +338,7 @@ const warningOf = (
       uncorrectedTasks: sides.uncorrectedTasks,
       sentBackTasks: sides.sentBackTasks,
       measured: measured !== null,
+      question,
     };
   }
 
@@ -339,9 +359,10 @@ export const calibrationGateOf = (
   remeasures = false,
   sides: SideTasks = { uncorrectedTasks: tasks, sentBackTasks: 0 },
   grows = false,
+  question: ReferenceQuestion = 'change',
 ): CalibrationGate => {
   if (status.kind === 'borderline') {
-    const warning = warningOf(status, standard, tasks, sides);
+    const warning = warningOf(status, standard, tasks, sides, question);
 
     return standard.refuses && (status.measuring || grows)
       ? { kind: 'calibrating' }
@@ -352,12 +373,12 @@ export const calibrationGateOf = (
     (status.kind === 'too-few' &&
       remeasures &&
       !status.measuring &&
-      isReadable(tasks, sides, standard))
+      isReadable(tasks, sides, standard, question))
   ) {
     return { kind: 'go', warning: null };
   }
 
-  const warning = warningOf(status, standard, tasks, sides);
+  const warning = warningOf(status, standard, tasks, sides, question);
 
   if (!standard.refuses) {
     return { kind: 'go', warning };
@@ -373,12 +394,14 @@ export const calibrationGateOf = (
 export const stopsSearch = (
   calibration: StationCalibration,
   standard: CalibrationStandard,
+  question: ReferenceQuestion,
 ): boolean => {
   const { kind } = calibrationStatusOf({
     current: calibration,
     newest: calibration,
     measuring: null,
     standard,
+    question,
   });
 
   return standard.refuses && kind !== 'tracks-live' && kind !== 'borderline';

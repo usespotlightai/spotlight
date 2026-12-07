@@ -5,6 +5,7 @@ import {
   judgeStricterThanTeam,
   judgeUnstableAdvice,
   MORE_DECIDED,
+  NEEDS_SENT_BACK,
   noisyReason,
   moreAcceptedTasks,
   offLiveFixes,
@@ -12,6 +13,7 @@ import {
   type SideCounts,
   SKIP_ADVICE,
   START_CALIBRATION,
+  sentBackNeeded,
   sentBackSuccessOf,
   shortfallsFirst,
   tooFewSides,
@@ -173,6 +175,14 @@ const replayUncalibrated = (
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
   const readable = readsEitherSide(warning, warning);
+
+  if (
+    warning.tasks >= warning.minTasks &&
+    warning.question === 'handover' &&
+    warning.sentBackTasks < warning.minSideTasks
+  ) {
+    return `${NEEDS_SENT_BACK} ${sentBackNeeded(warning.sentBackTasks, warning.minSideTasks)}`;
+  }
 
   if (warning.tasks >= warning.minTasks && !readable) {
     const then = warning.measured
@@ -338,6 +348,14 @@ export const calibrationStartRefusal = (
 ): string => {
   switch (refusal.outcome) {
     case 'too-few-tasks':
+      if (
+        refusal.tasks >= refusal.minTasks &&
+        refusal.question === 'handover' &&
+        refusal.sentBack < refusal.minSideTasks
+      ) {
+        return `${NEEDS_SENT_BACK} ${sentBackNeeded(refusal.sentBack, refusal.minSideTasks)}`;
+      }
+
       return refusal.tasks >= refusal.minTasks
         ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
         : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;

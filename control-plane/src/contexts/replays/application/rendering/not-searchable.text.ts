@@ -6,9 +6,11 @@ import {
   judgeUnstableFigures,
   MORE_DECIDED,
   moreAcceptedTasks,
+  NEEDS_SENT_BACK,
   offLiveFixes,
   oneSidedReading,
   SKIP_ADVICE,
+  sentBackNeeded,
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
@@ -84,6 +86,7 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
     sentBackTasks,
     pairedTasks,
     measured,
+    question,
   } = reason;
 
   if (tasks < minTasks) {
@@ -94,6 +97,12 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
           ? 'Then start a calibration of the station.'
           : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`
       }`,
+    };
+  }
+  if (question === 'handover' && sentBackTasks < minSideTasks) {
+    return {
+      reason: NEEDS_SENT_BACK,
+      todo: sentBackNeeded(sentBackTasks, minSideTasks),
     };
   }
   if (!readsEitherSide({ uncorrectedTasks, sentBackTasks }, reason)) {

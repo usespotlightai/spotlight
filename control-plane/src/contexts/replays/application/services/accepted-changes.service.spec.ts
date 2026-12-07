@@ -41,6 +41,20 @@ describe('AcceptedChanges', () => {
     expect(references.get('pushed')?.stacks).toEqual(['cs_push']);
   });
 
+  it('pins each reference with the question the judge asks of its replays: only where the task goes, where the run people accepted changed no file (R10)', async () => {
+    const references = await changesOf().referencesOf(
+      ['pushed', 'edited', 'triaged'].map((run) => RunId.of(run)),
+    );
+
+    expect(
+      [...references].map(([run, reference]) => [run, reference.question]),
+    ).toEqual([
+      ['pushed', 'change'],
+      ['edited', 'change'],
+      ['triaged', 'handover'],
+    ]);
+  });
+
   it('gives the judge the note a run handed over with, where the run people accepted changed no file', async () => {
     const changes = changesOf();
 

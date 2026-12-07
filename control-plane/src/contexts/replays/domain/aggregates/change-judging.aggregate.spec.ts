@@ -44,6 +44,7 @@ const judged = (guidance: string | null, met = [true, false, false]) =>
     })),
     guidance,
     model: 'some/model',
+    question: 'change',
   }) satisfies JudgedChange;
 
 const judgedOnce = (guidance: string | null): ChangeJudging =>
@@ -70,6 +71,7 @@ describe('ChangeJudging', () => {
 
     expect(judging.hasPendingJob).toBe(false);
     expect(event.verdict.claims).toEqual(CLAIMS);
+    expect(event.verdict.question).toBe('change');
     expect(event.verdict.guidance).toBe(
       'Cover the retry path with its own test.',
     );

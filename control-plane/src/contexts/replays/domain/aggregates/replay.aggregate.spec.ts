@@ -1322,6 +1322,29 @@ describe('Replay', () => {
         .recordRunEnd(run(0), endOf('completed'))
         .measure(run(0), measuresOf(1), later(61_000));
 
+    it('answered the handover question only where each verdict says which question it answered (R10)', () => {
+      const judgedWith = (verdict: JudgeVerdict) =>
+        done(judging())
+          .recordReview(run(0), passed, null, later(62_000))
+          .recordVerdict(run(0), verdict, later(63_000));
+      const asked = JudgeVerdict.of({
+        reference: true,
+        claimResults: [true],
+        claims: ['It names a risk.'],
+        passThreshold: 1,
+        model: 'judge/model',
+        reasons: [],
+        guidance: null,
+        question: 'handover',
+      });
+      const before = JudgeVerdict.of({ ...asked, question: null });
+
+      expect(judgedWith(asked).answered('handover')).toBe(true);
+      expect(judgedWith(before).answered('handover')).toBe(false);
+      expect(judgedWith(before).answered('change')).toBe(true);
+      expect(judging().answered('handover')).toBe(true);
+    });
+
     it('does not finish while its checks are still to come', () => {
       const replay = done(reserved(aReplay({ count: 1 }), 1)).recordReview(
         run(0),

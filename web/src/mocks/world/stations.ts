@@ -25,7 +25,7 @@ export const LINE_SEARCH: LineSearchResponseDto = {
  * code, so keep the two the same.
  */
 export const REFERENCE_QUESTION =
-  'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
+  'Does the candidate’s change do what the accepted change did? Where the accepted run changed no file: does the candidate hand the task to the same place as the accepted run?';
 
 export const station = (
   over: Partial<StationResponseDto> & {

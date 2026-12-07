@@ -1,5 +1,6 @@
 import { InvalidReplayError } from '@replays/domain/exceptions/invalid-replay.error';
 import { judgeGuidanceOf } from '@replays/domain/value-objects/judge-guidance';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import {
   ALL_CLAIMS,
@@ -35,6 +36,8 @@ export class JudgeVerdict {
     private readonly inapplicableClaims: readonly number[] | undefined,
     // Undefined on a verdict in an event written before claims could be must-hold.
     private readonly mustHoldClaims: readonly string[] | undefined,
+    // Undefined on a verdict judged before Spotlight kept which reference question it answered.
+    private readonly askedQuestion?: ReferenceQuestion,
   ) {}
 
   static of(input: {
@@ -47,6 +50,7 @@ export class JudgeVerdict {
     guidance: string | null;
     inapplicable?: readonly number[];
     mustHold?: readonly string[];
+    question?: ReferenceQuestion | null;
   }): JudgeVerdict {
     const { claimResults, passThreshold } = input;
     const inapplicable = [...new Set(input.inapplicable ?? [])].sort(
@@ -100,6 +104,7 @@ export class JudgeVerdict {
       null,
       inapplicable,
       mustHold,
+      input.question ?? undefined,
     );
 
     return verdict.passes
@@ -114,12 +119,18 @@ export class JudgeVerdict {
           judgeGuidanceOf(input.guidance),
           inapplicable,
           mustHold,
+          input.question ?? undefined,
         );
   }
 
   /** The claims that do not apply to the task, by index: they neither pass nor fail. */
   get inapplicable(): readonly number[] {
     return this.inapplicableClaims ?? [];
+  }
+
+  /** The reference question the judge answered; null on a verdict judged before Spotlight kept it. */
+  get question(): ReferenceQuestion | null {
+    return this.askedQuestion ?? null;
   }
 
   /** The claims a run must meet whatever the pass threshold. */
@@ -199,7 +210,8 @@ export class JudgeVerdict {
       this.guidance === other.guidance &&
       JSON.stringify(this.inapplicable) ===
         JSON.stringify(other.inapplicable) &&
-      JSON.stringify(this.mustHold) === JSON.stringify(other.mustHold)
+      JSON.stringify(this.mustHold) === JSON.stringify(other.mustHold) &&
+      this.question === other.question
     );
   }
 }

@@ -1,6 +1,7 @@
 import { InvalidJudgeReasonError } from '@replays/domain/exceptions/invalid-judge-reason.error';
 import { Citation } from '@replays/domain/value-objects/citation.vo';
 import { JudgeReason } from '@replays/domain/value-objects/judge-reason.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 
 const MAX_PROMPT_STEPS = 80_000;
 
@@ -88,6 +89,12 @@ interface HandoverReference {
 
 /** What the judge compares a replay with: the accepted change, or the note the accepted run handed the task over with. */
 export type JudgedReference = ChangeReference | HandoverReference;
+
+/** The question the judge asks of a replay compared with what people accepted. */
+export const referenceQuestionOf = (
+  reference: Pick<AcceptedChange, 'source'>,
+): ReferenceQuestion =>
+  reference.source === 'accepted-handover' ? 'handover' : 'change';
 
 /**
  * What the run people accepted gives the judge where its pinned stacks give no change: the change the run made, or,

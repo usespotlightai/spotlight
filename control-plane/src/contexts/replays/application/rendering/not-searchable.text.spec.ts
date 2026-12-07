@@ -71,6 +71,25 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
+  it('asks a station judged on the handover question for runs people sent back, in one short sentence (R10)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 9,
+        minTasks: 10,
+        tasks: 24,
+        uncorrectedTasks: 24,
+        sentBackTasks: 0,
+        minSideTasks: 5,
+        measured: true,
+        question: 'handover',
+      }),
+    ).toMatchObject({
+      reason: 'Calibrating this station needs runs people sent back.',
+      todo: 'Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+    });
+  });
+
   it('asks for first runs people decided when too few were on either side to read (DOP-56, DOP-61)', () => {
     expect(
       notSearchableText({

@@ -7,6 +7,7 @@ import { repeatsByOriginal } from '@replays/domain/services/replay-results';
 import type { ScoredCandidate } from '@replays/domain/services/set-noise';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type {
   EntryOutcome,
   ReplayOutcome,
@@ -445,6 +446,23 @@ export const readsEitherSide = (
   tasks: SideTasks,
   standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
 ): boolean => sidesReadOf(tasks, standard).length > 0;
+
+/**
+ * Whether a reading reads the sides it decides on, by the question the judge asks of the set's replays. On the
+ * handover question only the station's claims tell a good run from a bad one, so a reading decides only once it reads
+ * replays of first runs people sent back, which those claims should fail.
+ */
+export const readsSidesFor = (
+  question: ReferenceQuestion,
+  tasks: SideTasks,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): boolean => {
+  const sides = sidesReadOf(tasks, standard);
+
+  return question === 'handover'
+    ? sides.includes('sent-back')
+    : sides.length > 0;
+};
 
 // A figure of a reading and the counts it is read on: replays that succeeded, or tasks whose two replays disagreed.
 export interface CalibrationBorderline {

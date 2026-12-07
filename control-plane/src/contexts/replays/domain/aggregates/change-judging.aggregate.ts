@@ -313,6 +313,7 @@ export class ChangeJudging
       model: judgment.model,
       reasons: judgment.reasons,
       guidance: this.guidanceRequested ? judgment.guidance : null,
+      question: judgment.question,
     });
     const judged = this.with({
       progress: {

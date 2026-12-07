@@ -38,6 +38,7 @@ import { ModelSpent } from '@replays/domain/value-objects/model-spent.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { OracleReference } from '@replays/domain/value-objects/oracle-reference.vo';
 import { PairingReference } from '@replays/domain/value-objects/pairing-reference.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import {
   ReplayOutcome,
@@ -1401,6 +1402,20 @@ export class Replay extends EventRecorder {
     return this.state.entries.some((each) => each.wantsRejudging)
       ? this.secondRoundRequested(false)
       : this;
+  }
+
+  /**
+   * Whether the replay's verdicts answered the question the judge asks of its set now. Before Spotlight kept which
+   * question a verdict answered, the handover question also asked that a replay's note come to the accepted run's, so
+   * those verdicts do not read a set judged on the handover question.
+   */
+  answered(question: ReferenceQuestion): boolean {
+    return (
+      question === 'change' ||
+      this.state.entries.every(
+        (each) => each.verdict === null || each.verdict.question !== null,
+      )
+    );
   }
 
   // Runs judged twice cost a judge session each.

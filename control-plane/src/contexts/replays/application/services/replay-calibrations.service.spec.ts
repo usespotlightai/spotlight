@@ -800,6 +800,7 @@ describe('ReplayCalibrations', () => {
         sentBack: 0,
         minTasks: 10,
         minSideTasks: 5,
+        question: 'change',
       });
       expect(memory.replays.size).toBe(0);
     });
@@ -824,6 +825,7 @@ describe('ReplayCalibrations', () => {
         sentBack: 0,
         minTasks: 10,
         minSideTasks: 5,
+        question: 'change',
       });
       expect(memory.replays.size).toBe(0);
     });

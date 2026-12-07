@@ -8,6 +8,7 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 
 export type SearchWarning =
   | { readonly kind: 'noise-unmeasured' }
@@ -92,6 +93,8 @@ export type SearchWarning =
       readonly sentBackTasks: number;
       /** A replay already measured the live config on too few tasks; only a new calibration replaces that reading. */
       readonly measured: boolean;
+      /** The question the judge asks of the set's replays; absent on warnings written before Spotlight kept it. */
+      readonly question?: ReferenceQuestion;
     }
   | {
       readonly kind: 'no-headroom';

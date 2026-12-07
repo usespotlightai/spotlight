@@ -4,6 +4,7 @@ import type { PulledChangesPort } from '@replays/application/ports/pulled-change
 import {
   type AcceptedChange,
   acceptedChangeOfRun,
+  referenceQuestionOf,
 } from '@replays/domain/services/judge-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -26,9 +27,17 @@ export class AcceptedChanges {
         run: acceptedRun,
         stacks: await this.pulled.referenceStacks(acceptedRun),
       });
+      const change = await this.of(reference);
 
-      if (await this.of(reference)) {
-        references.set(run, reference);
+      if (change) {
+        references.set(
+          run,
+          AcceptedReference.of({
+            run: reference.run,
+            stacks: reference.stacks,
+            question: referenceQuestionOf(change),
+          }),
+        );
       }
     }
 
