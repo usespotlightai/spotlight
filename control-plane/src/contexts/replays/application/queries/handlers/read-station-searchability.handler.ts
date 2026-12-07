@@ -3,7 +3,7 @@ import type { ReadStationSearchabilityQuery } from '@replays/application/queries
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
   calibrationCaveatText,
-  sentBackShortfallSaid,
+  sentBackLackSaid,
 } from '@replays/application/rendering/skip-advice';
 import type { CheckSearchReadiness } from '@replays/application/services/check-search-readiness.service';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
@@ -29,7 +29,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
     private readonly configs: StationConfigs,
     private readonly calibrations: Pick<
       ReplayCalibrations,
-      'standard' | 'sentBackShortfallOf'
+      'standard' | 'sentBackLackOf'
     >,
     private readonly readiness: Pick<CheckSearchReadiness, 'gatesAt'>,
   ) {}
@@ -69,9 +69,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               live,
             )
           : null;
-      const shortfall = set
-        ? await this.calibrations.sentBackShortfallOf(set)
-        : null;
+      const lack = set ? await this.calibrations.sentBackLackOf(set) : null;
 
       return {
         stationId: station.stationId.value,
@@ -79,9 +77,9 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         calibration: status?.kind ?? null,
         reasons: reasons.map(notSearchableText),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),
-        sentBackShortfall: shortfall && {
-          ...shortfall,
-          note: sentBackShortfallSaid(shortfall.tasks, shortfall.needed),
+        sentBackLack: lack && {
+          ...lack,
+          note: sentBackLackSaid(lack.tasks, lack.needed),
         },
       };
     } catch (error) {

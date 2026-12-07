@@ -55,6 +55,6 @@ export const stationSearchabilityOf = (
         : 'tracks-live',
     reasons: [...held],
     caveat: null,
-    sentBackShortfall: null,
+    sentBackLack: null,
   };
 };

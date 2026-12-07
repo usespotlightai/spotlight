@@ -10954,7 +10954,7 @@ export type NotSearchableResponseDto = {
   blocking: boolean;
 };
 
-export type SentBackShortfallResponseDto = {
+export type SentBackLackResponseDto = {
   /**
    * First runs people sent back that the replay set has
    */
@@ -10964,7 +10964,7 @@ export type SentBackShortfallResponseDto = {
    */
   needed: number;
   /**
-   * The shortfall as one sentence to show
+   * The lack as one sentence to show
    */
   note: string;
 };
@@ -10990,7 +10990,7 @@ export type StationSearchabilityResponseDto = {
   /**
    * Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate
    */
-  sentBackShortfall: SentBackShortfallResponseDto | null;
+  sentBackLack: SentBackLackResponseDto | null;
 };
 
 export type RunningSearchPlanResponseDto = {

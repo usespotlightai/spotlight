@@ -494,16 +494,16 @@ export const lacksSentBackSide = (
 ): boolean => question === 'handover' && sentBackTasks < standard.minSideTasks;
 
 // The first runs people sent back that a station judged on the handover question has, and the count it needs; null when it needs none.
-export interface SentBackShortfall {
+export interface SentBackLack {
   readonly tasks: number;
   readonly needed: number;
 }
 
-export const sentBackShortfallOf = (
+export const sentBackLackOf = (
   question: ReferenceQuestion | undefined,
   sentBackTasks: number,
   standard: Pick<CalibrationStandard, 'minSideTasks'>,
-): SentBackShortfall | null =>
+): SentBackLack | null =>
   lacksSentBackSide(question, sentBackTasks, standard)
     ? { tasks: sentBackTasks, needed: standard.minSideTasks }
     : null;

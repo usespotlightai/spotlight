@@ -11,13 +11,13 @@ import {
   oneSidedReading,
   SKIP_ADVICE,
   sentBackNeeded,
-  sentBackShortfallSaid,
+  sentBackLackSaid,
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
 import {
   type CalibrationShortfall,
-  sentBackShortfallOf,
+  sentBackLackOf,
   setLackOf,
 } from '@replays/domain/services/replay-calibration';
 import {
@@ -99,9 +99,9 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
   );
 
   if (lack === 'tasks') {
-    const sentBack = sentBackShortfallOf(question, sentBackTasks, reason);
+    const sentBack = sentBackLackOf(question, sentBackTasks, reason);
     const sentBackSaid = sentBack
-      ? `${sentBackShortfallSaid(sentBack.tasks, sentBack.needed)} `
+      ? `${sentBackLackSaid(sentBack.tasks, sentBack.needed)} `
       : '';
 
     return {

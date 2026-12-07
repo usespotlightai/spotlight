@@ -93,10 +93,7 @@ export const sentBackNeeded = (
 ): string =>
   `Sent back: ${sentBack} of ${minSideTasks} needed. Please send back first runs the station gets wrong.`;
 
-export const sentBackShortfallSaid = (
-  sentBack: number,
-  needed: number,
-): string =>
+export const sentBackLackSaid = (sentBack: number, needed: number): string =>
   `Calibration needs ${needed} runs people sent back; this station has ${sentBack}.`;
 
 export const MORE_DECIDED =

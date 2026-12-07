@@ -275,7 +275,7 @@ const searchReasons =
     () => { kind: string; blocking: boolean; reason: string; todo: string }[]
   >();
 const sentBackNote = vi.fn<() => string | null>();
-const shortfallOf = (note: string | null) =>
+const lackOf = (note: string | null) =>
   note === null ? null : { tasks: 0, needed: 5, note };
 const searchabilityFailing = vi.fn<() => number | null>();
 const searchabilityPending = vi.fn<() => boolean>();
@@ -300,7 +300,7 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
             searchable: !searchReasons().some((each) => each.blocking),
             calibration: null,
             reasons: searchReasons(),
-            sentBackShortfall: shortfallOf(sentBackNote()),
+            sentBackLack: lackOf(sentBackNote()),
           },
           isPending: false,
           errorUpdateCount: 0,

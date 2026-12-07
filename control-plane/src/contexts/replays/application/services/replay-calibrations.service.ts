@@ -54,9 +54,9 @@ import {
   readOriginalsOf,
   setLackOf,
   replayPairsOf,
-  type SentBackShortfall,
+  type SentBackLack,
   type SideTasks,
-  sentBackShortfallOf,
+  sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
@@ -820,8 +820,8 @@ export class ReplayCalibrations {
   }
 
   // The sent-back first runs a station judged on the handover question still needs before it can calibrate.
-  async sentBackShortfallOf(set: ReplaySet): Promise<SentBackShortfall | null> {
-    return sentBackShortfallOf(
+  async sentBackLackOf(set: ReplaySet): Promise<SentBackLack | null> {
+    return sentBackLackOf(
       set.referenceQuestion,
       (await this.sideTasksOf(set)).sentBackTasks,
       this.standard,

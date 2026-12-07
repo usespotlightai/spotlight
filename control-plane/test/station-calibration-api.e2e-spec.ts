@@ -85,7 +85,7 @@ interface SearchabilityRead {
     readonly reason: string;
     readonly todo: string;
   }[];
-  readonly sentBackShortfall: {
+  readonly sentBackLack: {
     readonly tasks: number;
     readonly needed: number;
     readonly note: string;
@@ -683,7 +683,7 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       .where(eq(schema.stationCalibration.stationId, BUILD));
 
     expect((await read()).status).toBe('tracks-live');
-    expect((await searchability()).sentBackShortfall).toBeNull();
+    expect((await searchability()).sentBackLack).toBeNull();
   });
 
   it('reads again a reading whose replays answered the question asked before, once the judge asks only where its replays hand the task', async () => {
@@ -710,7 +710,7 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       todo: 'Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
       blocking: true,
     });
-    expect(searched.sentBackShortfall).toEqual({
+    expect(searched.sentBackLack).toEqual({
       tasks: 0,
       needed: 5,
       note: 'Calibration needs 5 runs people sent back; this station has 0.',

@@ -25,7 +25,7 @@ export function StationConfig({ teamId, line, station }: StationConfigProps) {
         <PromptSection stationId={station.id} prompt={station.agentPrompt} />
         <JudgeSection
           station={station}
-          calibrationNote={searchability.data?.sentBackShortfall?.note}
+          calibrationNote={searchability.data?.sentBackLack?.note}
         />
         {station.alerts.length > 0 && (
           <AlertsSection
