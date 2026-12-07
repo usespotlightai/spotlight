@@ -62,6 +62,7 @@ export type StationCalibrationStarted =
   | {
       readonly outcome:
         | 'too-few-tasks'
+        | 'too-few-sent-back'
         | 'ceiling-too-low'
         | 'awaiting-live-runs';
       readonly detail: string;

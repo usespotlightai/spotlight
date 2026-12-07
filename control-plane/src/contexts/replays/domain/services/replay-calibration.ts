@@ -464,6 +464,28 @@ export const readsSidesFor = (
     : sides.length > 0;
 };
 
+/**
+ * What a set lacks to be calibrated, in this order: too few tasks, too few first runs people sent back at a station
+ * judged on the handover question, or too few decided first runs on either side. None once a reading could decide.
+ */
+export type SetLack = 'tasks' | 'sent-back' | 'sides';
+
+export const setLackOf = (
+  question: ReferenceQuestion | undefined,
+  tasks: number,
+  sides: SideTasks,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): SetLack | null => {
+  if (tasks < standard.minTasks) {
+    return 'tasks';
+  }
+  if (lacksSentBackSide(question, sides.sentBackTasks, standard)) {
+    return 'sent-back';
+  }
+
+  return readsSidesFor(question ?? 'change', sides, standard) ? null : 'sides';
+};
+
 // Whether a station judged on the handover question still has too few first runs people sent back to decide on.
 export const lacksSentBackSide = (
   question: ReferenceQuestion | undefined,

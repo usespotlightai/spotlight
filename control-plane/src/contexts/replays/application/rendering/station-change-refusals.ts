@@ -26,8 +26,7 @@ import type {
 } from '@replays/domain/services/comparable-sample';
 import {
   type CalibrationShortfall,
-  lacksSentBackSide,
-  readsEitherSide,
+  setLackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
@@ -175,16 +174,13 @@ const replayUncalibrated = (
   }
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
-  const readable = readsEitherSide(warning, warning);
+  const lack = setLackOf(warning.question, warning.tasks, warning, warning);
 
-  if (
-    warning.tasks >= warning.minTasks &&
-    lacksSentBackSide(warning.question, warning.sentBackTasks, warning)
-  ) {
+  if (lack === 'sent-back') {
     return `${NEEDS_SENT_BACK} ${sentBackNeeded(warning.sentBackTasks, warning.minSideTasks)}`;
   }
 
-  if (warning.tasks >= warning.minTasks && !readable) {
+  if (lack === 'sides') {
     const then = warning.measured
       ? 'then start a calibration of the station'
       : 'once enough are, the next search calibrates the station by itself';
@@ -341,20 +337,16 @@ export const calibrationStartRefusal = (
     {
       readonly outcome:
         | 'too-few-tasks'
+        | 'too-few-sent-back'
         | 'ceiling-too-low'
         | 'awaiting-live-runs';
     }
   >,
 ): string => {
   switch (refusal.outcome) {
+    case 'too-few-sent-back':
+      return `${NEEDS_SENT_BACK} ${sentBackNeeded(refusal.sentBack, refusal.minSideTasks)}`;
     case 'too-few-tasks':
-      if (
-        refusal.tasks >= refusal.minTasks &&
-        lacksSentBackSide(refusal.question, refusal.sentBack, refusal)
-      ) {
-        return `${NEEDS_SENT_BACK} ${sentBackNeeded(refusal.sentBack, refusal.minSideTasks)}`;
-      }
-
       return refusal.tasks >= refusal.minTasks
         ? `${capitalized(tooFewSides({ ...refusal }))}. Please ${MORE_DECIDED}, then start the calibration again.`
         : `The replay set of the station has ${refusal.tasks} tasks; a calibration needs at least ${refusal.minTasks} replayed twice. ${capitalized(moreAcceptedTasks(refusal.tasks, refusal.minTasks))}. Once the replay set has ${refusal.minTasks}, the next search calibrates the station by itself.`;
