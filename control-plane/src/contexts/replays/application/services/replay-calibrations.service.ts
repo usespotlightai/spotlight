@@ -52,7 +52,7 @@ import {
   patternNoiseOf,
   pooledReadingOf,
   readOriginalsOf,
-  setShortfallOf,
+  setLackOf,
   replayPairsOf,
   type SideTasks,
 } from '@replays/domain/services/replay-calibration';
@@ -709,21 +709,16 @@ export class ReplayCalibrations {
     const tasks = set.entries.length;
     const sides = await this.sideTasksOf(set);
 
-    const shortfall = setShortfallOf(
-      set.referenceQuestion,
-      tasks,
-      sides,
-      this.standard,
-    );
+    const lack = setLackOf(set.referenceQuestion, tasks, sides, this.standard);
 
-    if (shortfall === 'sent-back') {
+    if (lack === 'sent-back') {
       return {
         outcome: 'too-few-sent-back',
         sentBack: sides.sentBackTasks,
         minSideTasks,
       };
     }
-    if (shortfall) {
+    if (lack) {
       return {
         outcome: 'too-few-tasks',
         tasks,

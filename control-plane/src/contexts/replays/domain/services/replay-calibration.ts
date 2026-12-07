@@ -468,14 +468,14 @@ export const readsSidesFor = (
  * What a set lacks to be calibrated, in this order: too few tasks, too few first runs people sent back at a station
  * judged on the handover question, or too few decided first runs on either side. None once a reading could decide.
  */
-export type SetShortfall = 'tasks' | 'sent-back' | 'sides';
+export type SetLack = 'tasks' | 'sent-back' | 'sides';
 
-export const setShortfallOf = (
+export const setLackOf = (
   question: ReferenceQuestion | undefined,
   tasks: number,
   sides: SideTasks,
   standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
-): SetShortfall | null => {
+): SetLack | null => {
   if (tasks < standard.minTasks) {
     return 'tasks';
   }

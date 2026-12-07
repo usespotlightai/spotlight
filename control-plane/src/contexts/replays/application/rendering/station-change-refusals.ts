@@ -26,7 +26,7 @@ import type {
 } from '@replays/domain/services/comparable-sample';
 import {
   type CalibrationShortfall,
-  setShortfallOf,
+  setLackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
@@ -174,18 +174,13 @@ const replayUncalibrated = (
   }
 
   const [said] = SKIP_ADVICE['replay-uncalibrated'];
-  const shortfall = setShortfallOf(
-    warning.question,
-    warning.tasks,
-    warning,
-    warning,
-  );
+  const lack = setLackOf(warning.question, warning.tasks, warning, warning);
 
-  if (shortfall === 'sent-back') {
+  if (lack === 'sent-back') {
     return `${NEEDS_SENT_BACK} ${sentBackNeeded(warning.sentBackTasks, warning.minSideTasks)}`;
   }
 
-  if (shortfall === 'sides') {
+  if (lack === 'sides') {
     const then = warning.measured
       ? 'then start a calibration of the station'
       : 'once enough are, the next search calibrates the station by itself';
