@@ -177,16 +177,16 @@ export const stateOf = (pattern: Pattern): string => {
     return CHECKING_CONFIG_FIX;
   }
 
-  if (pattern.state === 'fixing' && pattern.route?.kind === 'search') {
-    return IN_STATION_SEARCH;
-  }
-
   if (pattern.source === 'corrections' && pattern.state === 'watching') {
     return watchedOf(pattern);
   }
 
-  return pattern.source === 'usage' && pattern.settling
-    ? settlingOf(pattern, pattern.settling)
+  if (pattern.source === 'usage' && pattern.settling) {
+    return settlingOf(pattern, pattern.settling);
+  }
+
+  return pattern.state === 'fixing' && pattern.route?.kind === 'search'
+    ? IN_STATION_SEARCH
     : STATES[pattern.state];
 };
 
