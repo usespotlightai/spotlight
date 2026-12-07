@@ -1319,6 +1319,7 @@ export const refreshingFor = (
   suppliers: FakeSuppliers,
   insights: InsightsPort = suppliers.insights,
   pulled: PulledChangesPort = new FakePulledChanges(),
+  judged: JudgedRunsPort = new FakeJudgedRuns(),
 ): RefreshReplaySets =>
   new RefreshReplaySets(
     memory.setRepository,
@@ -1326,7 +1327,7 @@ export const refreshingFor = (
     usageFor(memory),
     suppliers.trialableRuns,
     insights,
-    acceptedChangesFor(insights, pulled),
+    acceptedChangesFor(insights, pulled, judged),
     new UncorrectedRuns(insights, suppliers.corrections),
     CLOCK,
     TRANSACTION,
@@ -1352,6 +1353,10 @@ export const calibrationsFor = (
   memory: InMemoryReplays,
   suppliers: FakeSuppliers,
   standard: CalibrationStandard = CalibrationStandard.of({ refuses: false }),
+  // The set as a test keeps it, unless the test passes a refresh.
+  refreshing: Pick<RefreshReplaySets, 'refreshBefore'> = {
+    refreshBefore: async () => false,
+  },
 ): ReplayCalibrations =>
   new ReplayCalibrations(
     memory.calibrationRepository,
@@ -1371,6 +1376,7 @@ export const calibrationsFor = (
       acceptedAsReplayed(suppliers.insights.laterRuns),
       suppliers.corrections,
     ),
+    refreshing,
     standard,
     IDS,
     CLOCK,

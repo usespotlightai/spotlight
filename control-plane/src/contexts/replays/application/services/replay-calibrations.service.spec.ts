@@ -1,7 +1,9 @@
 import {
   calibrationsFor,
+  FakeJudgedRuns,
   FakeSuppliers,
   InMemoryReplays,
+  refreshingFor,
 } from '@replays/application/services/replays.fake-spec';
 import { StationCalibration } from '@replays/domain/aggregates/station-calibration.aggregate';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
@@ -616,6 +618,25 @@ describe('ReplayCalibrations', () => {
       expect(await calibrations.grow(SET)).toBeNull();
     });
 
+    it('refreshes the set before it grows a reading on it (R10)', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      const replaysBefore = memory.replays.size;
+      const refreshed: { setId: string; replays: number }[] = [];
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING, {
+        refreshBefore: async (setId) => {
+          refreshed.push({ setId: setId.value, replays: memory.replays.size });
+          return true;
+        },
+      });
+
+      present(await calibrations.grow(SET));
+
+      expect(refreshed).toEqual([
+        { setId: SET.id.value, replays: replaysBefore },
+      ]);
+    });
+
     it('reads the grown replays together, and tracks live once the new tasks lift success over its bar', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
@@ -1074,6 +1095,50 @@ describe('ReplayCalibrations', () => {
       expect(
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toEqual({ outcome: 'searching' });
+    });
+
+    it('refreshes the set first, so a station whose accepted runs changed no file is refused without runs people sent back (R10)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      const judged = new FakeJudgedRuns();
+      for (const run of SET.runs) {
+        suppliers.insights.acceptedLater.set(
+          run.value,
+          `accepted_${run.value}`,
+        );
+        judged.unchanged.add(`accepted_${run.value}`);
+        judged.handovers.set(`accepted_${run.value}`, {
+          note: 'Clear to plan: yes.',
+          to: { kind: 'station', name: 'Spec' },
+        });
+      }
+      const refreshing = refreshingFor(
+        memory,
+        suppliers,
+        suppliers.insights,
+        undefined,
+        judged,
+      );
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING, refreshing).start(
+          SET,
+          BY,
+        ),
+      ).toEqual({
+        outcome: 'too-few-tasks',
+        tasks: 12,
+        uncorrected: 12,
+        sentBack: 0,
+        minTasks: 10,
+        minSideTasks: 5,
+        question: 'handover',
+      });
+      expect(memory.replays.size).toBe(0);
     });
   });
 });
