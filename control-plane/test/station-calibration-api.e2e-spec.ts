@@ -754,11 +754,14 @@ describe('a station whose accepted runs changed no file (R10)', () => {
       .set({ referenceQuestion: null })
       .where(eq(schema.replaySetEntry.setId, present(set).id));
 
-    const refused = bodyOf<{ type: string; detail: string }>(
+    const refused = bodyOf<{ type: string; title: string; detail: string }>(
       await bearing(planToken).post(calibrationPath()).expect(409),
     );
 
-    expect(refused.type).toBe('urn:spotlight:problem:too-few-tasks');
+    expect(refused.type).toBe('urn:spotlight:problem:too-few-sent-back');
+    expect(refused.title).toBe(
+      'Replay set has too few runs people sent back to calibrate',
+    );
     expect(refused.detail).toBe(
       'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
     );

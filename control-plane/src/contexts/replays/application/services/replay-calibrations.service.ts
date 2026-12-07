@@ -52,7 +52,7 @@ import {
   patternNoiseOf,
   pooledReadingOf,
   readOriginalsOf,
-  readsSidesFor,
+  setShortfallOf,
   replayPairsOf,
   type SideTasks,
 } from '@replays/domain/services/replay-calibration';
@@ -60,7 +60,6 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
-import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -93,7 +92,12 @@ export type CalibrationStart =
       readonly sentBack: number;
       readonly minTasks: number;
       readonly minSideTasks: number;
-      readonly question: ReferenceQuestion;
+    }
+  | {
+      // Judged on the handover question, it reads only once enough first runs people sent back are replayed.
+      readonly outcome: 'too-few-sent-back';
+      readonly sentBack: number;
+      readonly minSideTasks: number;
     }
   | {
       readonly outcome: 'awaiting-live-runs';
@@ -705,10 +709,21 @@ export class ReplayCalibrations {
     const tasks = set.entries.length;
     const sides = await this.sideTasksOf(set);
 
-    if (
-      tasks < minTasks ||
-      !readsSidesFor(set.referenceQuestion, sides, this.standard)
-    ) {
+    const shortfall = setShortfallOf(
+      set.referenceQuestion,
+      tasks,
+      sides,
+      this.standard,
+    );
+
+    if (shortfall === 'sent-back') {
+      return {
+        outcome: 'too-few-sent-back',
+        sentBack: sides.sentBackTasks,
+        minSideTasks,
+      };
+    }
+    if (shortfall) {
       return {
         outcome: 'too-few-tasks',
         tasks,
@@ -716,7 +731,6 @@ export class ReplayCalibrations {
         sentBack: sides.sentBackTasks,
         minTasks,
         minSideTasks,
-        question: set.referenceQuestion,
       };
     }
 

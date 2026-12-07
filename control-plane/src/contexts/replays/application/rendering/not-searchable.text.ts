@@ -16,8 +16,7 @@ import {
 } from '@replays/application/rendering/skip-advice';
 import {
   type CalibrationShortfall,
-  lacksSentBackSide,
-  readsEitherSide,
+  setShortfallOf,
 } from '@replays/domain/services/replay-calibration';
 import {
   blocksSearch,
@@ -90,7 +89,14 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
     question,
   } = reason;
 
-  if (tasks < minTasks) {
+  const shortfall = setShortfallOf(
+    question,
+    tasks,
+    { uncorrectedTasks, sentBackTasks },
+    reason,
+  );
+
+  if (shortfall === 'tasks') {
     return {
       reason: 'The replay set has too few accepted tasks to calibrate.',
       todo: `Accepted tasks: ${tasks} of ${minTasks} needed. Please ${moreAcceptedTasks(tasks, minTasks)}. ${
@@ -100,13 +106,13 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
       }`,
     };
   }
-  if (lacksSentBackSide(question, sentBackTasks, reason)) {
+  if (shortfall === 'sent-back') {
     return {
       reason: NEEDS_SENT_BACK,
       todo: sentBackNeeded(sentBackTasks, minSideTasks),
     };
   }
-  if (!readsEitherSide({ uncorrectedTasks, sentBackTasks }, reason)) {
+  if (shortfall === 'sides') {
     return {
       reason: 'Too few first runs at the station were decided to calibrate.',
       todo: `${sentence(

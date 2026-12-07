@@ -41,6 +41,7 @@ export class StartStationCalibrationHandler implements CommandHandlerPort<
       }
 
       return started.outcome === 'too-few-tasks' ||
+        started.outcome === 'too-few-sent-back' ||
         started.outcome === 'ceiling-too-low' ||
         started.outcome === 'awaiting-live-runs'
         ? { outcome: started.outcome, detail: calibrationStartRefusal(started) }

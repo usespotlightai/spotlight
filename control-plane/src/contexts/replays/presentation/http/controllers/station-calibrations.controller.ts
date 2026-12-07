@@ -51,6 +51,8 @@ const REFUSALS = {
 const UNREADABLE = {
   'too-few-tasks':
     'Replay set has too few tasks, accepted without a correction, to calibrate',
+  'too-few-sent-back':
+    'Replay set has too few runs people sent back to calibrate',
   'ceiling-too-low': 'Replay_check ceiling cannot pay for a calibration',
   'awaiting-live-runs': 'The live config has too few live runs of its own',
 } as const;
@@ -128,7 +130,7 @@ export class StationCalibrationsController {
   })
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
-    'The line has no replay_check, the replay set has no runs or too few to calibrate, the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
+    'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -167,6 +169,7 @@ export class StationCalibrationsController {
         });
       }
       case 'too-few-tasks':
+      case 'too-few-sent-back':
       case 'ceiling-too-low':
       case 'awaiting-live-runs':
         throw ProblemException.of({

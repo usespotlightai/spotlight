@@ -12,6 +12,7 @@ import {
   type PatternNoise,
   readsSidesFor,
   type SideTasks,
+  setShortfallOf,
   sidesReadOf,
 } from '@replays/domain/services/replay-calibration';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
@@ -154,8 +155,7 @@ const isReadable = (
   sides: SideTasks,
   standard: CalibrationStandard,
   question: ReferenceQuestion,
-): boolean =>
-  tasks >= standard.minTasks && readsSidesFor(question, sides, standard);
+): boolean => setShortfallOf(question, tasks, sides, standard) === null;
 
 export type BorderlineWarning = Extract<
   SearchWarning,

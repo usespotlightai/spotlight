@@ -18,6 +18,7 @@ import {
   readsSidesFor,
   isEnoughToCalibrate,
   lacksSentBackSide,
+  setShortfallOf,
   measuredBy,
   patternNoiseOf,
   replayPairsOf,
@@ -715,6 +716,17 @@ describe('the sides a station decides on, by the question its replays are judged
     expect(lacksSentBackSide('handover', 5, STANDARD)).toBe(false);
     expect(lacksSentBackSide('change', 0, STANDARD)).toBe(false);
     expect(lacksSentBackSide(undefined, 0, STANDARD)).toBe(false);
+  });
+
+  it('names what a set lacks to calibrate, tasks first, then the sent-back side a handover station needs, then either side (R10-16)', () => {
+    expect(setShortfallOf('handover', 9, tasks(9, 0), STANDARD)).toBe('tasks');
+    expect(setShortfallOf('handover', 24, tasks(24, 0), STANDARD)).toBe(
+      'sent-back',
+    );
+    expect(setShortfallOf('handover', 12, tasks(4, 5), STANDARD)).toBe('sides');
+    expect(setShortfallOf('change', 12, tasks(4, 0), STANDARD)).toBe('sides');
+    expect(setShortfallOf(undefined, 24, tasks(24, 0), STANDARD)).toBeNull();
+    expect(setShortfallOf('handover', 12, tasks(7, 5), STANDARD)).toBeNull();
   });
 });
 

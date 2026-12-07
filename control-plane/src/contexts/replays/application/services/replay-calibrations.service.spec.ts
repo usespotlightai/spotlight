@@ -898,7 +898,6 @@ describe('ReplayCalibrations', () => {
         sentBack: 0,
         minTasks: 10,
         minSideTasks: 5,
-        question: 'change',
       });
       expect(memory.replays.size).toBe(0);
     });
@@ -923,7 +922,6 @@ describe('ReplayCalibrations', () => {
         sentBack: 0,
         minTasks: 10,
         minSideTasks: 5,
-        question: 'change',
       });
       expect(memory.replays.size).toBe(0);
     });
@@ -1130,13 +1128,9 @@ describe('ReplayCalibrations', () => {
           BY,
         ),
       ).toEqual({
-        outcome: 'too-few-tasks',
-        tasks: 12,
-        uncorrected: 12,
+        outcome: 'too-few-sent-back',
         sentBack: 0,
-        minTasks: 10,
         minSideTasks: 5,
-        question: 'handover',
       });
       expect(memory.replays.size).toBe(0);
     });

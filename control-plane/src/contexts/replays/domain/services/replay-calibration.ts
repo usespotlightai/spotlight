@@ -471,6 +471,28 @@ export const lacksSentBackSide = (
   standard: Pick<CalibrationStandard, 'minSideTasks'>,
 ): boolean => question === 'handover' && sentBackTasks < standard.minSideTasks;
 
+/**
+ * What a set lacks to be calibrated, in this order: too few tasks, too few first runs people sent back at a station
+ * judged on the handover question, or too few decided first runs on either side. None once a reading could decide.
+ */
+export type SetShortfall = 'tasks' | 'sent-back' | 'sides';
+
+export const setShortfallOf = (
+  question: ReferenceQuestion | undefined,
+  tasks: number,
+  sides: SideTasks,
+  standard: Pick<CalibrationStandard, 'minTasks' | 'minSideTasks'>,
+): SetShortfall | null => {
+  if (tasks < standard.minTasks) {
+    return 'tasks';
+  }
+  if (lacksSentBackSide(question, sides.sentBackTasks, standard)) {
+    return 'sent-back';
+  }
+
+  return readsSidesFor(question ?? 'change', sides, standard) ? null : 'sides';
+};
+
 // A figure of a reading and the counts it is read on: replays that succeeded, or tasks whose two replays disagreed.
 export interface CalibrationBorderline {
   readonly figure: CalibrationShortfall;
