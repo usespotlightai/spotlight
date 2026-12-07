@@ -1,3 +1,5 @@
+import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
+
 export const TRIAL_FACTS = Symbol('TRIAL_FACTS');
 
 export interface TaskRunFacts {
@@ -7,7 +9,8 @@ export interface TaskRunFacts {
   readonly briefed: boolean;
   readonly reviewing: string | null;
   readonly taskExists: boolean;
-  readonly askedAPerson: boolean;
+  // The kinds of the notes the run wrote on its task, in order.
+  readonly noteKinds: readonly TaskNoteKind[];
   readonly title: string | null;
 }
 

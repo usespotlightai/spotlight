@@ -6,6 +6,7 @@ import type {
   TaskRunFacts,
   TrialFactsPort,
 } from '@work/application/ports/trial-facts.port';
+import type { TaskNoteKind } from '@work/domain/entities/task-note.entity';
 import { dispatch } from '@work/infrastructure/persistence/drizzle/schemas/dispatch.schema';
 import {
   task,
@@ -33,8 +34,9 @@ export class DrizzleTrialFacts implements TrialFactsPort {
         reviewing: sql<string | null>`${dispatch.briefedTask}->>'reviewing'`,
         liveTask: task.id,
         title: task.title,
-        // askedAPersonIn, read in the query.
-        askedAPerson: sql<boolean>`exists (select 1 from ${taskNote} where ${taskNote.runId} = ${dispatch.id} and ${taskNote.kind} = 'asked')`,
+        noteKinds: sql<
+          TaskNoteKind[]
+        >`coalesce((select array_agg(${taskNote.kind}::text order by ${taskNote.position}) from ${taskNote} where ${taskNote.runId} = ${dispatch.id}), '{}'::text[])`,
       })
       .from(dispatch)
       .leftJoin(task, eq(task.id, dispatch.taskId))
@@ -60,7 +62,7 @@ export class DrizzleTrialFacts implements TrialFactsPort {
                   reviewing: row.reviewing,
                   taskExists: row.liveTask !== null,
                   title: row.title,
-                  askedAPerson: row.askedAPerson,
+                  noteKinds: row.noteKinds,
                 },
               ] as const,
             ]

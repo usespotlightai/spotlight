@@ -2,7 +2,10 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { TaskNote } from '@work/domain/entities/task-note.entity';
+import type {
+  TaskNote,
+  TaskNoteKind,
+} from '@work/domain/entities/task-note.entity';
 import { repositoriesReviewedOrAll } from '@work/domain/services/task-checkouts';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { UntrialableReason } from '@work/domain/value-objects/untrialable-reason';
@@ -33,12 +36,21 @@ export interface TrialBlock {
   readonly description: string;
 }
 
+// The kinds of the notes one run wrote, in order: it asked a person and went on with their answer when it wrote again after its ask. A run whose ask was its last note ended there, handing the task to a person, and a replay can end the same way.
+export const wentOnAfterAsking = (kinds: readonly TaskNoteKind[]): boolean => {
+  const asked = kinds.indexOf('asked');
+
+  return asked !== -1 && asked < kinds.length - 1;
+};
+
 export const askedAPersonIn = (
   notes: readonly TaskNote[],
   run: RunId,
 ): boolean =>
-  notes.some(
-    (note) => note.kind === 'asked' && (note.voice.run?.equals(run) ?? false),
+  wentOnAfterAsking(
+    notes
+      .filter((note) => note.voice.run?.equals(run) ?? false)
+      .map((note) => note.kind),
   );
 
 export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {

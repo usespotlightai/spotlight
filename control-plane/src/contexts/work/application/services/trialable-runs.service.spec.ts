@@ -74,7 +74,7 @@ const RAN: TaskRunFacts = {
   briefed: true,
   reviewing: null,
   taskExists: true,
-  askedAPerson: false,
+  noteKinds: ['passed'],
   title: 'Drain the queue',
 };
 
@@ -126,9 +126,18 @@ describe('TrialableRuns', () => {
     await expect(
       summaryOf(factsOf(['api']), lineWith('acme/api'), {
         ...RAN,
-        askedAPerson: true,
+        noteKinds: ['asked', 'passed'],
       }),
     ).resolves.toMatchObject({ untrialableReason: 'asked-a-person' });
+  });
+
+  it('keeps a run that ended by handing its task to a person', async () => {
+    await expect(
+      summaryOf(factsOf(['api']), lineWith('acme/api'), {
+        ...RAN,
+        noteKinds: ['asked'],
+      }),
+    ).resolves.toMatchObject({ untrialableReason: null });
   });
 
   it('compares a review run only with the repository it reviewed', async () => {
