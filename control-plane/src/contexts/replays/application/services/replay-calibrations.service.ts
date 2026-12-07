@@ -54,7 +54,9 @@ import {
   readOriginalsOf,
   setLackOf,
   replayPairsOf,
+  type SentBackLack,
   type SideTasks,
+  sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
@@ -815,6 +817,15 @@ export class ReplayCalibrations {
         (measuresCalibration(each.outcome(), candidate) || each.grows !== null)
       );
     });
+  }
+
+  // The sent-back first runs a station judged on the handover question still needs before it can calibrate.
+  async sentBackLackOf(set: ReplaySet): Promise<SentBackLack | null> {
+    return sentBackLackOf(
+      set.referenceQuestion,
+      (await this.sideTasksOf(set)).sentBackTasks,
+      this.standard,
+    );
   }
 
   // The set's tasks whose first run people accepted as it was, and those they sent back or corrected.

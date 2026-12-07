@@ -8,4 +8,12 @@ export interface StationSearchabilityDto {
   readonly reasons: readonly NotSearchableText[];
   // Set whenever a search is not refused and the live config does not plainly track live.
   readonly caveat: string | null;
+  // Set while the station is judged on the handover question and has too few first runs people sent back to calibrate.
+  readonly sentBackLack: SentBackLackText | null;
+}
+
+export interface SentBackLackText {
+  readonly tasks: number;
+  readonly needed: number;
+  readonly note: string;
 }

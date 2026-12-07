@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
+import type {
+  SentBackLackText,
+  StationSearchabilityDto,
+} from '@replays/application/dto/station-searchability.dto';
 import type { NotSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
   CALIBRATION_STATUSES,
@@ -42,6 +45,30 @@ export class NotSearchableResponseDto {
   }
 }
 
+export class SentBackLackResponseDto {
+  @ApiProperty({
+    description: 'First runs people sent back that the replay set has',
+  })
+  readonly tasks: number;
+
+  @ApiProperty({
+    description: 'First runs people sent back that a calibration needs',
+  })
+  readonly needed: number;
+
+  @ApiProperty({
+    description: 'The lack as one sentence to show',
+    example: 'Calibration needs 5 runs people sent back; this station has 0.',
+  })
+  readonly note: string;
+
+  constructor(lack: SentBackLackText) {
+    this.tasks = lack.tasks;
+    this.needed = lack.needed;
+    this.note = lack.note;
+  }
+}
+
 export class StationSearchabilityResponseDto {
   @ApiProperty()
   readonly stationId: string;
@@ -78,6 +105,14 @@ export class StationSearchabilityResponseDto {
   })
   readonly caveat: string | null;
 
+  @ApiProperty({
+    type: SentBackLackResponseDto,
+    nullable: true,
+    description:
+      'Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate',
+  })
+  readonly sentBackLack: SentBackLackResponseDto | null;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -86,5 +121,8 @@ export class StationSearchabilityResponseDto {
       (each) => new NotSearchableResponseDto(each),
     );
     this.caveat = searchability.caveat;
+    this.sentBackLack =
+      searchability.sentBackLack &&
+      new SentBackLackResponseDto(searchability.sentBackLack);
   }
 }

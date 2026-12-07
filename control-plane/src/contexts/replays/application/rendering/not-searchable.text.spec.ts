@@ -71,6 +71,24 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
+  it('says a handover station with too few tasks also needs runs people sent back (R10-17)', () => {
+    expect(
+      notSearchableText({
+        kind: 'replay-uncalibrated',
+        pairedTasks: 0,
+        minTasks: 10,
+        tasks: 6,
+        uncorrectedTasks: 6,
+        sentBackTasks: 0,
+        minSideTasks: 5,
+        measured: false,
+        question: 'handover',
+      }).todo,
+    ).toBe(
+      'Accepted tasks: 6 of 10 needed. Calibration needs 5 runs people sent back; this station has 0. Please let 4 more tasks be accepted at this station. Once the replay set has 10, the next search calibrates the station by itself.',
+    );
+  });
+
   it('asks a station judged on the handover question for runs people sent back, in one short sentence (R10)', () => {
     expect(
       notSearchableText({
