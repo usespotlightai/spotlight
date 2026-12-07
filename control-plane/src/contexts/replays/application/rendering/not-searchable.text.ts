@@ -11,6 +11,7 @@ import {
   oneSidedReading,
   SKIP_ADVICE,
   sentBackNeeded,
+  sentBackShortfallSaid,
   shortfallsFirst,
   tooFewSides,
 } from '@replays/application/rendering/skip-advice';
@@ -99,7 +100,11 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
   if (lack === 'tasks') {
     return {
       reason: 'The replay set has too few accepted tasks to calibrate.',
-      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. Please ${moreAcceptedTasks(tasks, minTasks)}. ${
+      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. ${
+        lacksSentBackSide(question, sentBackTasks, reason)
+          ? `${sentBackShortfallSaid(sentBackTasks, minSideTasks)} `
+          : ''
+      }Please ${moreAcceptedTasks(tasks, minTasks)}. ${
         measured
           ? 'Then start a calibration of the station.'
           : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`

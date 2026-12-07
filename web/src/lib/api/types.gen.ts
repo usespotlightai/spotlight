@@ -10954,6 +10954,21 @@ export type NotSearchableResponseDto = {
   blocking: boolean;
 };
 
+export type SentBackShortfallResponseDto = {
+  /**
+   * First runs people sent back that the replay set has
+   */
+  tasks: number;
+  /**
+   * First runs people sent back that a calibration needs
+   */
+  needed: number;
+  /**
+   * The shortfall as one sentence to show
+   */
+  note: string;
+};
+
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
@@ -10972,6 +10987,10 @@ export type StationSearchabilityResponseDto = {
    * Set whenever a search of the station is not refused and its live config has no reading that plainly tracks live: a figure within sampling error of its bar (also while more of the set’s tasks are replayed to read it again), a reading under the previous judge, or none. Null when it tracks live or searches are refused
    */
   caveat: string | null;
+  /**
+   * Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate
+   */
+  sentBackShortfall: SentBackShortfallResponseDto | null;
 };
 
 export type RunningSearchPlanResponseDto = {

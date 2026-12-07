@@ -274,6 +274,9 @@ const searchReasons =
   vi.fn<
     () => { kind: string; blocking: boolean; reason: string; todo: string }[]
   >();
+const sentBackNote = vi.fn<() => string | null>();
+const shortfallOf = (note: string | null) =>
+  note === null ? null : { tasks: 0, needed: 5, note };
 const searchabilityFailing = vi.fn<() => number | null>();
 const searchabilityPending = vi.fn<() => boolean>();
 
@@ -297,6 +300,7 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
             searchable: !searchReasons().some((each) => each.blocking),
             calibration: null,
             reasons: searchReasons(),
+            sentBackShortfall: shortfallOf(sentBackNote()),
           },
           isPending: false,
           errorUpdateCount: 0,
@@ -501,6 +505,7 @@ beforeEach(() => {
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
   searchReasons.mockReturnValue([]);
+  sentBackNote.mockReturnValue(null);
   searchabilityFailing.mockReturnValue(null);
   searchabilityPending.mockReturnValue(false);
   runningFailing.mockReturnValue(false);
@@ -1527,6 +1532,27 @@ describe('Station', () => {
       expect(
         document.querySelector('[data-slot="pass-share"]'),
       ).toHaveTextContent('The question and every claim are met');
+    });
+
+    it('says under the judge when the station needs runs people sent back to calibrate (R10-17)', () => {
+      sentBackNote.mockReturnValue(
+        'Calibration needs 5 runs people sent back; this station has 0.',
+      );
+      renderAt('station_2', 'config');
+
+      expect(
+        document.querySelector('[data-slot="calibration-note"]'),
+      ).toHaveTextContent(
+        'Calibration needs 5 runs people sent back; this station has 0.',
+      );
+    });
+
+    it('says nothing about calibration on the judge when the station needs no runs sent back', () => {
+      renderAt('station_2', 'config');
+
+      expect(
+        document.querySelector('[data-slot="calibration-note"]'),
+      ).not.toBeInTheDocument();
     });
 
     it('asks only the reference question where the station has no claims', () => {

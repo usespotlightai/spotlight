@@ -493,6 +493,21 @@ export const lacksSentBackSide = (
   standard: Pick<CalibrationStandard, 'minSideTasks'>,
 ): boolean => question === 'handover' && sentBackTasks < standard.minSideTasks;
 
+// The first runs people sent back that a station judged on the handover question has, and the count it needs; null when it needs none.
+export interface SentBackShortfall {
+  readonly tasks: number;
+  readonly needed: number;
+}
+
+export const sentBackShortfallOf = (
+  question: ReferenceQuestion,
+  sentBackTasks: number,
+  standard: Pick<CalibrationStandard, 'minSideTasks'>,
+): SentBackShortfall | null =>
+  lacksSentBackSide(question, sentBackTasks, standard)
+    ? { tasks: sentBackTasks, needed: standard.minSideTasks }
+    : null;
+
 // A figure of a reading and the counts it is read on: replays that succeeded, or tasks whose two replays disagreed.
 export interface CalibrationBorderline {
   readonly figure: CalibrationShortfall;

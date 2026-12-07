@@ -22,6 +22,7 @@ import {
   measuredBy,
   patternNoiseOf,
   replayPairsOf,
+  sentBackShortfallOf,
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
@@ -725,6 +726,15 @@ describe('the sides a station decides on, by the question its replays are judged
     expect(lacksSentBackSide('handover', 5, STANDARD)).toBe(false);
     expect(lacksSentBackSide('change', 0, STANDARD)).toBe(false);
     expect(lacksSentBackSide(undefined, 0, STANDARD)).toBe(false);
+  });
+
+  it('counts the first runs people sent back a handover station has and needs, until it has them (R10-17)', () => {
+    expect(sentBackShortfallOf('handover', 0, STANDARD)).toEqual({
+      tasks: 0,
+      needed: 5,
+    });
+    expect(sentBackShortfallOf('handover', 5, STANDARD)).toBeNull();
+    expect(sentBackShortfallOf('change', 0, STANDARD)).toBeNull();
   });
 });
 

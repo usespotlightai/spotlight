@@ -52651,6 +52651,29 @@
           "blocking"
         ]
       },
+      "SentBackShortfallResponseDto": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "number",
+            "description": "First runs people sent back that the replay set has"
+          },
+          "needed": {
+            "type": "number",
+            "description": "First runs people sent back that a calibration needs"
+          },
+          "note": {
+            "type": "string",
+            "description": "The shortfall as one sentence to show",
+            "example": "Calibration needs 5 runs people sent back; this station has 0."
+          }
+        },
+        "required": [
+          "tasks",
+          "needed",
+          "note"
+        ]
+      },
       "StationSearchabilityResponseDto": {
         "type": "object",
         "properties": {
@@ -52686,6 +52709,16 @@
             "nullable": true,
             "description": "Set whenever a search of the station is not refused and its live config has no reading that plainly tracks live: a figure within sampling error of its bar (also while more of the set’s tasks are replayed to read it again), a reading under the previous judge, or none. Null when it tracks live or searches are refused",
             "example": "Calibrated with a caveat: the accepted side sits within sampling error of its bar (12 of 18 replays of first runs people accepted succeeded; Spotlight needs at least 70%). Spotlight searches the station anyway; its replay scores may track live runs less closely than the standard asks."
+          },
+          "sentBackShortfall": {
+            "nullable": true,
+            "description": "Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SentBackShortfallResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -52693,7 +52726,8 @@
           "searchable",
           "calibration",
           "reasons",
-          "caveat"
+          "caveat",
+          "sentBackShortfall"
         ]
       },
       "RunningSearchPlanResponseDto": {

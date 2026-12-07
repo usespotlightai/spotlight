@@ -44,6 +44,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     calibration: 'tracks-live',
     reasons,
     caveat: null,
+    sentBackShortfall: null,
   },
   isPending: false,
   errorUpdateCount: 0,

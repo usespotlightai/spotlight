@@ -8,8 +8,15 @@ import { TabSection } from '@/components/features/stations/TabSection';
 import { ExpandableText } from '@/components/shared/ExpandableText';
 import type { StationResponseDto } from '@/lib/api';
 import { CLAIMS_LABEL, formatPassThreshold, JUDGE_NOTE } from '@/lib/judge';
+import { nonEmpty } from '@/lib/non-empty';
 
-export function JudgeSection({ station }: { station: StationResponseDto }) {
+type JudgeSectionProps = {
+  station: StationResponseDto;
+  // Why the station can't calibrate yet, said before any search is refused.
+  calibrationNote?: string | null;
+};
+
+export function JudgeSection({ station, calibrationNote }: JudgeSectionProps) {
   const { judge, referenceQuestion } = station;
 
   return (
@@ -26,6 +33,14 @@ export function JudgeSection({ station }: { station: StationResponseDto }) {
           </Property>
         )}
       </PropertyList>
+      {nonEmpty(calibrationNote) && (
+        <p
+          data-slot="calibration-note"
+          className="text-sm leading-5 text-muted-foreground"
+        >
+          {calibrationNote}
+        </p>
+      )}
       {judge && (
         <AuthoredText label={CLAIMS_LABEL}>
           <ExpandableText what="claims" size="tall">

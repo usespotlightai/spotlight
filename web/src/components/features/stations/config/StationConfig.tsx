@@ -2,6 +2,7 @@ import { AlertsSection } from '@/components/features/stations/config/AlertsSecti
 import { JudgeSection } from '@/components/features/stations/config/JudgeSection';
 import { PromptSection } from '@/components/features/stations/config/PromptSection';
 import { StationProperties } from '@/components/features/stations/config/StationProperties';
+import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 
 export const CONFIG_LAYOUT =
@@ -16,11 +17,16 @@ type StationConfigProps = {
 };
 
 export function StationConfig({ teamId, line, station }: StationConfigProps) {
+  const searchability = useStationSearchability(teamId, station.id);
+
   return (
     <section aria-label="Config" className={CONFIG_LAYOUT}>
       <div className={CONFIG_MAIN}>
         <PromptSection stationId={station.id} prompt={station.agentPrompt} />
-        <JudgeSection station={station} />
+        <JudgeSection
+          station={station}
+          calibrationNote={searchability.data?.sentBackShortfall?.note}
+        />
         {station.alerts.length > 0 && (
           <AlertsSection
             alerts={station.alerts}

@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
+import type {
+  SentBackShortfallText,
+  StationSearchabilityDto,
+} from '@replays/application/dto/station-searchability.dto';
 import type { NotSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
   CALIBRATION_STATUSES,
@@ -42,6 +45,30 @@ export class NotSearchableResponseDto {
   }
 }
 
+export class SentBackShortfallResponseDto {
+  @ApiProperty({
+    description: 'First runs people sent back that the replay set has',
+  })
+  readonly tasks: number;
+
+  @ApiProperty({
+    description: 'First runs people sent back that a calibration needs',
+  })
+  readonly needed: number;
+
+  @ApiProperty({
+    description: 'The shortfall as one sentence to show',
+    example: 'Calibration needs 5 runs people sent back; this station has 0.',
+  })
+  readonly note: string;
+
+  constructor(shortfall: SentBackShortfallText) {
+    this.tasks = shortfall.tasks;
+    this.needed = shortfall.needed;
+    this.note = shortfall.note;
+  }
+}
+
 export class StationSearchabilityResponseDto {
   @ApiProperty()
   readonly stationId: string;
@@ -78,6 +105,14 @@ export class StationSearchabilityResponseDto {
   })
   readonly caveat: string | null;
 
+  @ApiProperty({
+    type: SentBackShortfallResponseDto,
+    nullable: true,
+    description:
+      'Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate',
+  })
+  readonly sentBackShortfall: SentBackShortfallResponseDto | null;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -86,5 +121,8 @@ export class StationSearchabilityResponseDto {
       (each) => new NotSearchableResponseDto(each),
     );
     this.caveat = searchability.caveat;
+    this.sentBackShortfall =
+      searchability.sentBackShortfall &&
+      new SentBackShortfallResponseDto(searchability.sentBackShortfall);
   }
 }
