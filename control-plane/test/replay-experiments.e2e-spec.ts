@@ -595,6 +595,45 @@ describe('a replay set', () => {
     expect(summary?.unreplayableReason).toBe('task-gone');
   });
 
+  it('replays a run that ended by handing its task to a person, but not one that went on with a person’s answer', async () => {
+    const handedOver = await anOriginal();
+    const wentOn = await anOriginal();
+    const noteOf = (
+      original: { taskId: string; runId: string },
+      position: number,
+      kind: 'asked' | 'passed',
+    ) => ({
+      taskId: original.taskId,
+      position,
+      stationId: BUILD,
+      body: 'A note.',
+      at: new Date(),
+      voice: 'station' as const,
+      runId: original.runId,
+      kind,
+    });
+
+    await db
+      .insert(schema.taskNote)
+      .values([
+        noteOf(handedOver, 0, 'asked'),
+        noteOf(wentOn, 0, 'asked'),
+        noteOf(wentOn, 1, 'passed'),
+      ]);
+
+    const summaries = await app
+      .get<ReplaysTrialableRunsPort>(REPLAYS_TRIALABLE_RUNS)
+      .runSummaries(team.workspaceId, [
+        RunId.of(handedOver.runId),
+        RunId.of(wentOn.runId),
+      ]);
+    const reasonOf = (runId: string) =>
+      summaries.find((each) => each.runId.value === runId)?.unreplayableReason;
+
+    expect(reasonOf(handedOver.runId)).toBeNull();
+    expect(reasonOf(wentOn.runId)).toBe('asked-a-person');
+  });
+
   it('keeps the archives its runs started from while it holds them, and releases them once the set lets go of the run', async () => {
     const original = await anOriginal();
     const setId = await createSet(original);

@@ -22,6 +22,7 @@ import type {
 import {
   type TrialRepositories,
   trialBlockOnLineOf,
+  wentOnAfterAsking,
 } from '@work/domain/services/trialability';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 
@@ -61,7 +62,7 @@ const summaryOf = (
       archive: TrialabilityMapper.archiveOf(run),
       briefed: ran?.briefed ?? false,
       taskExists: ran?.taskExists ?? false,
-      askedAPerson: ran?.askedAPerson ?? false,
+      wentOnAfterAsking: ran ? wentOnAfterAsking(ran.noteKinds) : false,
     },
     onLineOf(run, ran, line),
   );

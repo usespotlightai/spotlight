@@ -2,7 +2,10 @@ import type { Repository } from '@shared-kernel/domain/value-objects/repository.
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
-import type { TaskNote } from '@work/domain/entities/task-note.entity';
+import type {
+  TaskNote,
+  TaskNoteKind,
+} from '@work/domain/entities/task-note.entity';
 import { repositoriesReviewedOrAll } from '@work/domain/services/task-checkouts';
 import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import type { UntrialableReason } from '@work/domain/value-objects/untrialable-reason';
@@ -18,7 +21,7 @@ export interface TrialFacts {
   readonly archive: TrialArchive;
   readonly briefed: boolean;
   readonly taskExists: boolean;
-  readonly askedAPerson: boolean;
+  readonly wentOnAfterAsking: boolean;
 }
 
 type TrialAnswer = 'not-asked' | 'present' | 'gone';
@@ -33,12 +36,21 @@ export interface TrialBlock {
   readonly description: string;
 }
 
-export const askedAPersonIn = (
+// A run whose ask was its last note handed its task to a person, as its replay can.
+export const wentOnAfterAsking = (kinds: readonly TaskNoteKind[]): boolean => {
+  const asked = kinds.indexOf('asked');
+
+  return asked !== -1 && asked < kinds.length - 1;
+};
+
+export const wentOnAfterAskingIn = (
   notes: readonly TaskNote[],
   run: RunId,
 ): boolean =>
-  notes.some(
-    (note) => note.kind === 'asked' && (note.voice.run?.equals(run) ?? false),
+  wentOnAfterAsking(
+    notes
+      .filter((note) => note.voice.run?.equals(run) ?? false)
+      .map((note) => note.kind),
   );
 
 export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
@@ -81,7 +93,7 @@ export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
   }
   // A replay cannot give the answer at the point the agent asked, and the
   // run's later attempts go on from the live agent's own session.
-  if (facts.askedAPerson) {
+  if (facts.wentOnAfterAsking) {
     return {
       reason: 'asked-a-person',
       description:

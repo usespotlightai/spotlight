@@ -707,6 +707,15 @@ describe('StationTrials', () => {
             voice: Voice.station(ORIGINAL),
             kind: 'asked',
           }),
+          TaskNote.of({
+            position: NotePosition.of(1),
+            station: StationName.of('Build'),
+            stationId: BUILD,
+            body: TaskNoteBody.of('Drained oldest first, as answered.'),
+            at: NOW,
+            voice: Voice.station(ORIGINAL),
+            kind: 'passed',
+          }),
         ];
       },
     ],
