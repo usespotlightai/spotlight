@@ -17,6 +17,7 @@ import {
 } from '@replays/application/rendering/skip-advice';
 import {
   type CalibrationShortfall,
+  sentBackShortfallOf,
   setLackOf,
 } from '@replays/domain/services/replay-calibration';
 import {
@@ -98,13 +99,14 @@ const uncalibratedWords = (reason: Uncalibrated): Words => {
   );
 
   if (lack === 'tasks') {
+    const sentBack = sentBackShortfallOf(question, sentBackTasks, reason);
+    const sentBackSaid = sentBack
+      ? `${sentBackShortfallSaid(sentBack.tasks, sentBack.needed)} `
+      : '';
+
     return {
       reason: 'The replay set has too few accepted tasks to calibrate.',
-      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. ${
-        lacksSentBackSide(question, sentBackTasks, reason)
-          ? `${sentBackShortfallSaid(sentBackTasks, minSideTasks)} `
-          : ''
-      }Please ${moreAcceptedTasks(tasks, minTasks)}. ${
+      todo: `Accepted tasks: ${tasks} of ${minTasks} needed. ${sentBackSaid}Please ${moreAcceptedTasks(tasks, minTasks)}. ${
         measured
           ? 'Then start a calibration of the station.'
           : `Once the replay set has ${minTasks}, the next search calibrates the station by itself.`

@@ -500,7 +500,7 @@ export interface SentBackShortfall {
 }
 
 export const sentBackShortfallOf = (
-  question: ReferenceQuestion,
+  question: ReferenceQuestion | undefined,
   sentBackTasks: number,
   standard: Pick<CalibrationStandard, 'minSideTasks'>,
 ): SentBackShortfall | null =>
