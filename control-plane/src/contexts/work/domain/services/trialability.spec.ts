@@ -7,7 +7,7 @@ import {
   type TaskNoteKind,
 } from '@work/domain/entities/task-note.entity';
 import {
-  askedAPersonIn,
+  wentOnAfterAskingIn,
   trialBlockOf,
   wentOnAfterAsking,
 } from '@work/domain/services/trialability';
@@ -45,7 +45,7 @@ describe('wentOnAfterAsking', () => {
   });
 });
 
-describe('askedAPersonIn', () => {
+describe('wentOnAfterAskingIn', () => {
   it('reads only the notes of the run, in order', () => {
     const handedToAPerson = [
       noteOf(0, 'asked', Voice.station(RUN)),
@@ -53,9 +53,9 @@ describe('askedAPersonIn', () => {
       noteOf(2, 'passed', Voice.station(OTHER)),
     ];
 
-    expect(askedAPersonIn(handedToAPerson, RUN)).toBe(false);
+    expect(wentOnAfterAskingIn(handedToAPerson, RUN)).toBe(false);
     expect(
-      askedAPersonIn(
+      wentOnAfterAskingIn(
         [...handedToAPerson, noteOf(3, 'passed', Voice.station(RUN))],
         RUN,
       ),
@@ -75,7 +75,7 @@ describe('trialBlockOf', () => {
         archive: 'none',
         briefed: true,
         taskExists: true,
-        askedAPerson: true,
+        wentOnAfterAsking: true,
       })?.reason,
     ).toBe('asked-a-person');
   });

@@ -21,7 +21,7 @@ export interface TrialFacts {
   readonly archive: TrialArchive;
   readonly briefed: boolean;
   readonly taskExists: boolean;
-  readonly askedAPerson: boolean;
+  readonly wentOnAfterAsking: boolean;
 }
 
 type TrialAnswer = 'not-asked' | 'present' | 'gone';
@@ -36,14 +36,14 @@ export interface TrialBlock {
   readonly description: string;
 }
 
-// The kinds of the notes one run wrote, in order: it asked a person and went on with their answer when it wrote again after its ask. A run whose ask was its last note ended there, handing the task to a person, and a replay can end the same way.
+// A run whose ask was its last note handed its task to a person, as its replay can.
 export const wentOnAfterAsking = (kinds: readonly TaskNoteKind[]): boolean => {
   const asked = kinds.indexOf('asked');
 
   return asked !== -1 && asked < kinds.length - 1;
 };
 
-export const askedAPersonIn = (
+export const wentOnAfterAskingIn = (
   notes: readonly TaskNote[],
   run: RunId,
 ): boolean =>
@@ -93,7 +93,7 @@ export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
   }
   // A replay cannot give the answer at the point the agent asked, and the
   // run's later attempts go on from the live agent's own session.
-  if (facts.askedAPerson) {
+  if (facts.wentOnAfterAsking) {
     return {
       reason: 'asked-a-person',
       description:
