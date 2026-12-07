@@ -318,6 +318,32 @@ describe('TaskActivity', () => {
     ).toBeInTheDocument();
   });
 
+  it('leaves out the suggestion where a later note came after the run asked', () => {
+    runs.mockReturnValue([run(PENDING, true)]);
+    inboxItem.mockReturnValue(
+      itemWith([
+        asked({ position: 3, suggestsClosing: true }),
+        asked({ position: 4, runId: 'run_2', body: 'Later.' }),
+      ]),
+    );
+    closable.mockReturnValue(
+      partial<ClosableTask>({
+        line: partial<ClosableTask['line']>({ id: 'line_1' }),
+        task: partial<ClosableTask['task']>({ id: 'task_1', revision: 1 }),
+        completed: partial<ClosableTask['completed']>({
+          id: 'station_done',
+          name: 'Done',
+        }),
+      }),
+    );
+    shown();
+
+    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+      'One risk: the cache never expires.',
+    );
+    expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
+  });
+
   it('leaves out the note of a question that waits for someone else', () => {
     runs.mockReturnValue([run(PENDING, false)]);
     inboxItem.mockReturnValue(itemWith([asked()]));

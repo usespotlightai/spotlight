@@ -44,7 +44,7 @@ export function ReviewNote({
         className="border-none bg-transparent p-0"
       />
 
-      {suggestsClosing(item) && closable && (
+      {suggestsClosing(item) && item.notes.at(-1) === note && closable && (
         <CloseTaskSuggestion
           slug={slug}
           teamId={teamId}
