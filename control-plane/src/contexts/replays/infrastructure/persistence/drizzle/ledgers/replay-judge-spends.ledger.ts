@@ -10,7 +10,7 @@ import { replayJudgeSpend } from '@replays/infrastructure/persistence/drizzle/sc
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, type SQL } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
@@ -45,40 +45,36 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
       });
   }
 
-  async ofReplays(
-    ids: readonly ReplayId[],
-  ): Promise<readonly ReplayJudgeSpend[]> {
-    if (ids.length === 0) {
-      return [];
-    }
-
-    return (
-      await this.context.db
-        .select()
-        .from(replayJudgeSpend)
-        .where(
-          inArray(
-            replayJudgeSpend.replayId,
-            ids.map((each) => each.value),
-          ),
-        )
-    ).map(spendOf);
-  }
-
   async ofLineSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]> {
-    return (
-      await this.context.db
-        .select()
-        .from(replayJudgeSpend)
-        .where(
-          and(
-            eq(replayJudgeSpend.lineId, lineId.value),
-            gte(replayJudgeSpend.spentAt, since),
+    return this.where(
+      and(
+        eq(replayJudgeSpend.lineId, lineId.value),
+        gte(replayJudgeSpend.spentAt, since),
+      ),
+    );
+  }
+
+  async ofReplays(
+    ids: readonly ReplayId[],
+  ): Promise<readonly ReplayJudgeSpend[]> {
+    return ids.length === 0
+      ? []
+      : this.where(
+          inArray(
+            replayJudgeSpend.replayId,
+            ids.map((each) => each.value),
           ),
-        )
+        );
+  }
+
+  private async where(
+    condition: SQL | undefined,
+  ): Promise<readonly ReplayJudgeSpend[]> {
+    return (
+      await this.context.db.select().from(replayJudgeSpend).where(condition)
     ).map(spendOf);
   }
 }

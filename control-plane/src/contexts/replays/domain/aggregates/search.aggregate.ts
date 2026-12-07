@@ -630,6 +630,20 @@ export class Search extends EventRecorder {
     return this.state.calibrates;
   }
 
+  // Whether its seed replays the whole set to calibrate the station; a seed proposing for a canary replays only the runs it split.
+  private get seedCalibrates(): boolean {
+    return (
+      this.state.calibrates && this.state.aim?.replaysPatternTasks !== false
+    );
+  }
+
+  // Its first step while it runs: the seed calibrating the station.
+  get isCalibrating(): boolean {
+    return (
+      this.isActive && this.seedCalibrates && !this.state.seed.replay.hasEnded
+    );
+  }
+
   get seed(): SearchSeed {
     return this.state.seed;
   }
@@ -1200,7 +1214,7 @@ export class Search extends EventRecorder {
     replayId: ReplayId,
     seedRan: readonly RunId[] | null,
   ): SearchReplayTerms | null {
-    const { seed, split, budget, calibrates } = this.state;
+    const { seed, split, budget } = this.state;
     const ceilings = this.ceilingSplit;
 
     if (seed.replay.is(replayId)) {
@@ -1211,7 +1225,7 @@ export class Search extends EventRecorder {
         replayId,
         candidateId: seed.candidateId,
         baseline: !partOfSet,
-        calibration: calibrates && !partOfSet,
+        calibration: this.seedCalibrates,
         ceiling: ceilings.seedReplay,
         unpricedRate: ceilings.perRun,
         repeats: budget.seedRepeats,

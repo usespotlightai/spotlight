@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 
 import { FixProofList } from '@/components/features/maintenance/FixProofList';
+import { PatternSearchProgress } from '@/components/features/maintenance/PatternSearchProgress';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
   fixOf,
@@ -25,6 +26,8 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
   const fix = fixOf(pattern);
   const historyCheck = historyCheckOf(pattern);
   const proofs = fixProofsOf(pattern);
+  const searched =
+    pattern.state === 'fixing' && pattern.route?.kind === 'search';
 
   return (
     <dl data-slot="pattern-facts">
@@ -42,6 +45,15 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
           </dd>
         </FactRow>
       )}
+      {searched &&
+        pattern.stationIds.map((stationId) => (
+          <PatternSearchProgress
+            key={stationId}
+            teamId={teamId}
+            lineId={pattern.lineId}
+            stationId={stationId}
+          />
+        ))}
       <FactRow wide>
         <dt className={FACT_LABEL}>Seen</dt>
         <dd className={FACT_VALUE}>{seenOf(pattern)}</dd>

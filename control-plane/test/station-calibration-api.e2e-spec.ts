@@ -528,6 +528,45 @@ describe('a station’s replay calibration', () => {
     ).toBe(replayId);
   });
 
+  it('shows the station calibrating while the replay started above runs, with judging in what it spent (R10-10)', async () => {
+    const replayId = present(
+      bodyOf<CalibrationRead>(
+        await bearing(planToken).post(calibrationPath()).expect(200),
+      ).measuringReplayId,
+    );
+    await db.insert(schema.replayJudgeSpend).values({
+      workspaceId: team.workspaceId.value,
+      purpose: 'replay-judge',
+      key: 'session_1',
+      replayId,
+      lineId: DELIVERY,
+      stationId: BUILD,
+      amount: 0.23,
+      currency: 'USD',
+      spentAt: new Date(),
+    });
+
+    const running = bodyOf<{
+      readonly calibration: {
+        readonly replayId: string;
+        readonly spent: { readonly amount: number };
+        readonly ceiling: { readonly amount: number };
+      } | null;
+    }>(
+      await bearing(readToken)
+        .get(
+          `/api/teams/${team.teamId.value}/lines/${DELIVERY}/stations/${BUILD}/running-replays`,
+        )
+        .expect(200),
+    );
+
+    expect(running.calibration).toMatchObject({
+      replayId,
+      spent: { amount: 0.23 },
+      ceiling: { amount: 4 },
+    });
+  });
+
   it('keeps the reading once the replay ends, and reads replay success on the accepted tasks against the standard', async () => {
     const { measuringReplayId } = await read();
     const replayId = present(measuringReplayId);

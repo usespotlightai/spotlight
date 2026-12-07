@@ -1233,6 +1233,9 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
       ReplayCalibrations,
+      DrizzleReplayRepository,
+      DrizzleSearchJudgeSpends,
+      DrizzleReplayJudgeSpends,
     ],
   ),
   {

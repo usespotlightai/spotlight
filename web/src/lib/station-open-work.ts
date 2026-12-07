@@ -1,4 +1,5 @@
 import type {
+  RunningCalibrationResponseDto,
   RunningReplayCheckResponseDto,
   StationRunningSearchResponseDto,
   StationRunningReplaysResponseDto,
@@ -12,6 +13,8 @@ export type StationRunningReplays = StationRunningReplaysResponseDto;
 export type RunningSearch = StationRunningSearchResponseDto;
 
 export type RunningCheck = RunningReplayCheckResponseDto;
+
+export type RunningCalibration = RunningCalibrationResponseDto;
 
 export const OPEN_WORK_LABEL = 'Open at this station';
 
@@ -32,6 +35,7 @@ export const openPatternsAt = (
 
 export type OpenWork =
   | { readonly kind: 'search'; readonly search: RunningSearch }
+  | { readonly kind: 'calibration'; readonly calibration: RunningCalibration }
   | { readonly kind: 'check'; readonly check: RunningCheck }
   | { readonly kind: 'pattern'; readonly pattern: Pattern };
 
@@ -50,10 +54,14 @@ export const openWorkAt = (
 ): readonly OpenWork[] => {
   const patterns = maintenance ? openPatternsAt(maintenance, stationId) : [];
   const search = running?.search ?? null;
+  const calibration = running?.calibration ?? null;
 
   return [
     ...patternsIn(patterns, 'surfaced'),
     ...(search === null ? [] : [{ kind: 'search', search } as const]),
+    ...(calibration === null
+      ? []
+      : [{ kind: 'calibration', calibration } as const]),
     ...(running?.checks ?? []).map(
       (check) => ({ kind: 'check', check }) as const,
     ),
@@ -97,8 +105,32 @@ export const searchTitleOf = (search: RunningSearch): string =>
     ? `Testing ${search.requested.join(', ')}`
     : 'Searching for a better config';
 
+const moneyOf = (money: { amount: number; currency: string }): string =>
+  spentIn(money.amount, money.currency);
+
+const spentOf = (running: {
+  spent: { amount: number; currency: string };
+  ceiling: { amount: number; currency: string };
+}): string => `${moneyOf(running.spent)} of ${moneyOf(running.ceiling)} spent`;
+
+const stepOf = (search: RunningSearch): string =>
+  search.calibrating ? 'calibrating the station' : SEARCH_STEPS[search.state];
+
+// Where a running search is and what it spent so far, judging included.
 export const searchDetailOf = (search: RunningSearch): string =>
-  `Started ${startedOf(search.startedAt)}, ${SEARCH_STEPS[search.state]}, ${spentIn(search.spent.amount, search.spent.currency)} of ${spentIn(search.ceiling.amount, search.ceiling.currency)} spent`;
+  `Started ${startedOf(search.startedAt)}, ${stepOf(search)}, ${spentOf(search)}`;
+
+// What a running search is doing and what it spent so far, for the pattern it searches for.
+export const searchProgressOf = (search: RunningSearch): string => {
+  const step = stepOf(search);
+
+  return `${step.charAt(0).toUpperCase()}${step.slice(1)}, ${spentOf(search)}`;
+};
+
+export const CALIBRATION_TITLE = 'Calibrating the station';
+
+export const calibrationDetailOf = (calibration: RunningCalibration): string =>
+  `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;
 
 export const checkTitleOf = (check: RunningCheck): string => {
   if (check.pullRequest !== null) {
@@ -115,9 +147,6 @@ export const checkDetailOf = (check: RunningCheck): string =>
 
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
-
-const moneyOf = (money: { amount: number; currency: string }): string =>
-  spentIn(money.amount, money.currency);
 
 // What a search set out to replay and is expected to cost, judging included, so a person sees what repeats and candidates multiply.
 export const searchPlanOf = (search: RunningSearch): string => {

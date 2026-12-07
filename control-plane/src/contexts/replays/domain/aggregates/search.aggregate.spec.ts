@@ -359,6 +359,14 @@ describe('Search', () => {
       ]);
     });
 
+    it('is calibrating while the seed of a search that calibrates replays, and not after (R10-10)', () => {
+      const search = aSearch({ calibrates: true });
+
+      expect(search.isCalibrating).toBe(true);
+      expect(aSearch().isCalibrating).toBe(false);
+      expect(searching(search).isCalibrating).toBe(false);
+    });
+
     it('wants its first iteration once its seed replay finished', () => {
       const runIds = searchRunIds();
       const seeded = aSearch().recordReplayEndState(
