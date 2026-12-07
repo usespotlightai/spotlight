@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useHarnesses } from '@/hooks/api/useHarnesses';
+import { modelNameOf } from '@/lib/agent-choice';
 import { cn } from '@/lib/utils';
 
 type ModelEffortSelectProps = {
@@ -35,8 +36,7 @@ export function ModelEffortSelect({
   const offered = harnesses?.find((each) => each.id === harness);
   const models = offered?.models ?? [];
   const efforts = offered?.efforts ?? [];
-  const modelName =
-    models.find((each) => each.id === model)?.name ?? 'Default model';
+  const modelName = modelNameOf(models, model);
 
   return (
     <DropdownMenu>

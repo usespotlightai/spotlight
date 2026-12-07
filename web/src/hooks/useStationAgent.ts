@@ -1,5 +1,5 @@
 import { useHarnesses } from '@/hooks/api/useHarnesses';
-import { capitalized } from '@/lib/agent-choice';
+import { capitalized, modelNameOf } from '@/lib/agent-choice';
 import { nonEmpty } from '@/lib/non-empty';
 
 type StationAgent = {
@@ -38,7 +38,7 @@ export function useStationAgent({
   return {
     harnessId: offered.id,
     harness: offered.name,
-    model: models.find((each) => each.id === model)?.name ?? 'Default model',
+    model: modelNameOf(models, model),
     effort:
       efforts.length > 0
         ? {
