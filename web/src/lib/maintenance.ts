@@ -152,6 +152,9 @@ const settlingOf = (pattern: Pattern, settling: UsageSettling): string => {
 const IN_MEMORY_REVIEW =
   'Filed, waiting for the team to review the memory change';
 
+// A station search took it and has changed no config yet: nothing is fixed.
+const IN_STATION_SEARCH = 'Sent to a station search';
+
 // The fix changed the station config: until the runs take the new config, the pattern is not fixed.
 const CHECKING_CONFIG_FIX =
   'Fix merged into the station config, waiting for runs on the new config';
@@ -172,6 +175,10 @@ export const stateOf = (pattern: Pattern): string => {
 
   if (pattern.state === 'fixing' && pattern.configFix !== null) {
     return CHECKING_CONFIG_FIX;
+  }
+
+  if (pattern.state === 'fixing' && pattern.route?.kind === 'search') {
+    return IN_STATION_SEARCH;
   }
 
   if (pattern.source === 'corrections' && pattern.state === 'watching') {
