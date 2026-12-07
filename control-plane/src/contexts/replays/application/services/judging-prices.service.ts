@@ -13,6 +13,9 @@ interface JudgeSession {
   readonly spent: Money;
 }
 
+// Older replays may predate judging being recorded (DOP-77): a price is read from the newest few only.
+const PRICED_FROM_NEWEST = 3;
+
 // What a session of a station's judge costs, priced the way its runs are: from the newest replay of the live config whose runs it judged (R10-13).
 export class JudgingPrices {
   constructor(
@@ -28,13 +31,22 @@ export class JudgingPrices {
     liveReplays: readonly Replay[],
     currency: string,
   ): Promise<Money | null> {
-    const newestFirst = [...liveReplays].sort(
-      (one, other) => other.startedAt.getTime() - one.startedAt.getTime(),
+    const newest = [...liveReplays]
+      .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
+      .slice(0, PRICED_FROM_NEWEST);
+    const searches = newest.flatMap((each) =>
+      each.searchId ? [each.searchId] : [],
     );
+    const searchSpends =
+      searches.length > 0 ? await this.searchSpends.ofSearches(searches) : [];
 
-    for (const replay of newestFirst) {
+    for (const replay of newest) {
+      const { searchId } = replay;
+      const spends = searchId
+        ? searchSpends.filter((each) => each.searchId.equals(searchId))
+        : await this.replaySpends.ofReplay(replay.id);
       const price = judgingPerSessionOf(
-        await this.sessionsOf(replay),
+        this.sessionsOf(replay, spends),
         currency,
       );
 
@@ -47,13 +59,13 @@ export class JudgingPrices {
   }
 
   // The change judgings of the replay's own runs: a search's ledger also holds its candidates' and its pair judgings.
-  private async sessionsOf(replay: Replay): Promise<readonly Money[]> {
+  private sessionsOf(
+    replay: Replay,
+    spends: readonly JudgeSession[],
+  ): readonly Money[] {
     const runs = new Set(
       replay.entries.flatMap((each) => (each.run ? [each.run.value] : [])),
     );
-    const spends: readonly JudgeSession[] = replay.searchId
-      ? await this.searchSpends.ofSearches([replay.searchId])
-      : await this.replaySpends.ofReplay(replay.id);
 
     return spends
       .filter((each) => {
