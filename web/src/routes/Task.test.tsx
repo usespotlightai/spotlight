@@ -126,6 +126,9 @@ vi.mock('@/hooks/api/useLines', () => ({
 vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: worked() }),
 }));
+vi.mock('@/hooks/api/useInbox', () => ({
+  useInboxItem: () => ({ data: undefined }),
+}));
 vi.mock('@/hooks/api/useTaskMoves', () => ({
   useTaskMoves: () => ({ data: [] }),
 }));
