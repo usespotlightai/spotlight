@@ -30,7 +30,6 @@ import {
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
-import { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 const searchPlanView = (plan: SearchPlan): RunningSearchPlanDto => ({
   patternTasks: plan.patternTasks,
@@ -71,7 +70,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
         this.searches.activeAtStation(stationId),
         this.checks.dispatchingAtStation(stationId),
         this.sets.ofStation(stationId),
-        this.calibrationAt(TeamId.of(query.teamId), stationId),
+        this.calibrationAt(stationId),
       ]);
       const planOf = (check: ReplayCheck) => {
         if (!set?.id.equals(check.setId)) {
@@ -137,15 +136,10 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
 
   // The station's newest calibration outside a search while it replays.
   private async calibrationAt(
-    teamId: TeamId,
     stationId: StationId,
   ): Promise<RunningCalibrationDto | null> {
-    const calibrating = (await this.replays.inProgressOfTeam(teamId))
-      .filter(
-        (each) =>
-          each.calibratesOutsideSearchNow &&
-          each.station.stationId.equals(stationId),
-      )
+    const calibrating = (await this.replays.dispatchingAtStation(stationId))
+      .filter((each) => each.calibratesOutsideSearchNow)
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 
     if (calibrating.length === 0) {

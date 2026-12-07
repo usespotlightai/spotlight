@@ -3,6 +3,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { TeamId } from '@shared-kernel/domain/value-objects/team-id.vo';
 
 export interface ReplayRepository {
@@ -29,6 +30,9 @@ export interface ReplayRepository {
   teamsDispatching(): Promise<readonly TeamId[]>;
 
   inProgressOfTeam(teamId: TeamId): Promise<readonly Replay[]>;
+
+  /** The station's replays still dispatching runs. */
+  dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]>;
 
   unconfirmed(): Promise<readonly Replay[]>;
 

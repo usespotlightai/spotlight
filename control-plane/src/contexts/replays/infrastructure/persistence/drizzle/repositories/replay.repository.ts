@@ -523,6 +523,15 @@ export class DrizzleReplayRepository implements ReplayRepository {
     );
   }
 
+  dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(
+        eq(replay.stationId, stationId.value),
+        inArray(replay.state, [...DISPATCHING_REPLAY_STATES]),
+      ),
+    );
+  }
+
   unconfirmed(): Promise<readonly Replay[]> {
     return this.withEntries(
       exists(
