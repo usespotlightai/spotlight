@@ -1,5 +1,6 @@
 import type { LiveConfigRunsPort } from '@replays/application/ports/live-config-runs.port';
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import type { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -142,6 +143,7 @@ export class ReplayCalibrations {
     private readonly live: LiveCandidates,
     private readonly liveRuns: LiveConfigRunsPort,
     private readonly uncorrected: UncorrectedRuns,
+    private readonly refreshing: Pick<RefreshReplaySets, 'refreshBefore'>,
     readonly standard: CalibrationStandard,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
@@ -509,14 +511,17 @@ export class ReplayCalibrations {
   }
 
   // A borderline reading first replays the set's tasks it has not read, so
-  // its figures near their bar are read on more of them. Null when nothing
-  // was started: the reading does not grow, or a search or replay is on.
+  // its figures near their bar are read on more of them, on the set as a
+  // refresh leaves it. Null when nothing was started: the reading does not
+  // grow, or a search or replay is on.
   async grow(set: ReplaySet): Promise<ReplayId | null> {
     const ceiling = await this.ceilingOf(set);
 
     if (!ceiling) {
       return null;
     }
+
+    await this.refreshing.refreshBefore(set.id);
 
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
@@ -629,10 +634,11 @@ export class ReplayCalibrations {
     };
   }
 
-  async start(set: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {
+  // A calibration decides on the set as a refresh leaves it, so each entry is asked the question the judge asks now (R10).
+  async start(seen: ReplaySet, by: ChangeActor): Promise<CalibrationStart> {
     const config = await this.configs.live(
-      set.station.lineId,
-      set.station.stationId,
+      seen.station.lineId,
+      seen.station.stationId,
     );
 
     const ceiling = config?.threshold?.ceiling;
@@ -640,6 +646,11 @@ export class ReplayCalibrations {
     if (!ceiling) {
       return { outcome: 'no-replay-check' };
     }
+
+    await this.refreshing.refreshBefore(seen.id);
+
+    const set = (await this.sets.find(seen.id)) ?? seen;
+
     if (set.entries.length === 0) {
       return { outcome: 'no-runs-to-replay' };
     }

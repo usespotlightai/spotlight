@@ -653,6 +653,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       LiveCandidates,
       LIVE_CONFIG_RUNS,
       UncorrectedRuns,
+      RefreshReplaySets,
       ENV,
       ID_GENERATOR,
       CLOCK,
@@ -668,6 +669,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       live: LiveCandidates,
       liveRuns: LiveConfigRunsPort,
       uncorrected: UncorrectedRuns,
+      refreshing: RefreshReplaySets,
       env: Env,
       ids: IdGeneratorPort,
       clock: ClockPort,
@@ -683,6 +685,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         live,
         liveRuns,
         uncorrected,
+        refreshing,
         CalibrationStandard.of({
           minSuccess: env.SPOTLIGHT_REPLAY_CALIBRATION_MIN_SUCCESS,
           maxDiscordance: env.SPOTLIGHT_REPLAY_CALIBRATION_MAX_DISCORDANCE,

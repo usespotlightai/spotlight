@@ -18,7 +18,7 @@ import {
 } from '@work/application/ports/attachment-store.port';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
 import { DrizzleTaskRepository } from '@work/infrastructure/persistence/drizzle/repositories/task.repository';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
@@ -706,7 +706,54 @@ describe('a station whose accepted runs changed no file (R10)', () => {
     });
   });
 
-  it('refuses to start a calibration that could not read the side its claims are proved on', async () => {
+  it('refreshes the set before it starts a calibration, and refuses one that could not read the side its claims are proved on', async () => {
+    const [set] = await db
+      .select({ id: schema.replaySet.id })
+      .from(schema.replaySet)
+      .where(eq(schema.replaySet.stationId, BUILD));
+    const entries = await db
+      .select({
+        runId: schema.replaySetEntry.runId,
+        taskId: schema.replaySetEntry.taskId,
+      })
+      .from(schema.replaySetEntry)
+      .where(eq(schema.replaySetEntry.setId, present(set).id));
+    const replays = async () =>
+      (
+        await db
+          .select({ id: schema.replay.id })
+          .from(schema.replay)
+          .where(eq(schema.replay.setId, present(set).id))
+      ).length;
+    const before = await replays();
+
+    // Its accepted runs changed no file and handed the task on with a note; the set, kept before the refresh learned that, asks no question yet.
+    await db.delete(schema.runJournalEntry).where(
+      and(
+        inArray(
+          schema.runJournalEntry.runId,
+          entries.map((each) => each.runId),
+        ),
+        eq(schema.runJournalEntry.type, 'tool.changed'),
+      ),
+    );
+    await db.insert(schema.taskNote).values(
+      entries.map((each) => ({
+        taskId: each.taskId,
+        position: 0,
+        stationId: BUILD,
+        body: 'Clear to plan: yes.',
+        at: new Date(),
+        voice: 'station' as const,
+        runId: each.runId,
+        kind: 'passed' as const,
+      })),
+    );
+    await db
+      .update(schema.replaySetEntry)
+      .set({ referenceQuestion: null })
+      .where(eq(schema.replaySetEntry.setId, present(set).id));
+
     const refused = bodyOf<{ type: string; detail: string }>(
       await bearing(planToken).post(calibrationPath()).expect(409),
     );
@@ -715,5 +762,14 @@ describe('a station whose accepted runs changed no file (R10)', () => {
     expect(refused.detail).toBe(
       'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
     );
+    expect(
+      (
+        await db
+          .select({ question: schema.replaySetEntry.referenceQuestion })
+          .from(schema.replaySetEntry)
+          .where(eq(schema.replaySetEntry.setId, present(set).id))
+      ).map((each) => each.question),
+    ).toEqual(entries.map(() => 'handover'));
+    expect(await replays()).toBe(before);
   });
 });
