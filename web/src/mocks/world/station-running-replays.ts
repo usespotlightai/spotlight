@@ -18,6 +18,7 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
       calibrating: false,
       startedAt: hoursAgo(1),
       requested: ['back-to-haiku-low'],
+      askedFor: [],
       spent: { amount: 3.44, currency: 'USD' },
       ceiling: { amount: 10, currency: 'USD' },
       plan: {

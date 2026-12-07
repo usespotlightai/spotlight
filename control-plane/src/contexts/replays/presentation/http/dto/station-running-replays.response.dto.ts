@@ -204,6 +204,13 @@ export class StationRunningSearchResponseDto {
   readonly requested: string[];
 
   @ApiProperty({
+    type: [String],
+    description:
+      'The patterns it was asked to fix, by their summaries; their asks are not in requested',
+  })
+  readonly askedFor: string[];
+
+  @ApiProperty({
     type: MoneyResponseDto,
     description:
       'What it spent so far: its runs, those of replays still running included, and judging them',
@@ -237,6 +244,7 @@ export class StationRunningSearchResponseDto {
     this.calibrating = search.calibrating;
     this.startedAt = search.startedAt;
     this.requested = [...search.requested];
+    this.askedFor = [...search.askedFor];
     this.spent = new MoneyResponseDto(search.spent);
     this.ceiling = new MoneyResponseDto(search.ceiling);
     this.plan = new RunningSearchPlanResponseDto(search.plan);

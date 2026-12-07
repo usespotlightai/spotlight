@@ -14,6 +14,7 @@ export interface RunningSearchDto {
   readonly calibrating: boolean;
   readonly startedAt: string;
   readonly requested: readonly string[];
+  readonly askedFor: readonly string[];
   readonly spent: MoneyDto;
   readonly ceiling: MoneyDto;
   readonly plan: RunningSearchPlanDto;

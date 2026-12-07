@@ -53,6 +53,7 @@ const SEARCH: RunningSearch = {
   calibrating: false,
   startedAt: '2026-12-03T00:15:00.000Z',
   requested: ['back-to-haiku-low'],
+  askedFor: [],
   spent: { amount: 3.44, currency: 'USD' },
   ceiling: { amount: 10, currency: 'USD' },
   plan: {
@@ -219,6 +220,16 @@ describe('a running search', () => {
     expect(searchProgressOf(calibrating)).toBe(
       'Calibrating the station, $3.44 of $10.00 spent',
     );
+  });
+
+  it('names a pattern it was asked to fix by the pattern’s summary, not its ask (R10-6)', () => {
+    expect(
+      searchTitleOf({
+        ...SEARCH,
+        requested: [],
+        askedFor: ['Runs of Pricey cost more than they used to'],
+      }),
+    ).toBe('Searching for a fix: Runs of Pricey cost more than they used to');
   });
 
   it('says what it plans to replay and what that is expected to cost (R7-5)', () => {

@@ -100,10 +100,16 @@ const SEARCH_STEPS: Record<RunningSearch['state'], string> = {
   stopped: 'stopped',
 };
 
-export const searchTitleOf = (search: RunningSearch): string =>
-  search.trigger === 'request' && search.requested.length > 0
+// Named by the patterns it was asked to fix, else by the changes people asked it to test.
+export const searchTitleOf = (search: RunningSearch): string => {
+  if (search.askedFor.length > 0) {
+    return `Searching for a fix: ${search.askedFor.join('; ')}`;
+  }
+
+  return search.trigger === 'request' && search.requested.length > 0
     ? `Testing ${search.requested.join(', ')}`
     : 'Searching for a better config';
+};
 
 const moneyOf = (money: { amount: number; currency: string }): string =>
   spentIn(money.amount, money.currency);

@@ -4,6 +4,7 @@ import type {
   RunningSearchPlanDto,
   StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
+import type { SearchAskTitlesPort } from '@replays/application/ports/search-ask-titles.port';
 import type { ReadStationRunningReplaysQuery } from '@replays/application/queries/read-station-running-replays.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
@@ -56,6 +57,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly replays: ReplayRepository,
     private readonly searchJudging: SearchJudgeSpendRepository,
     private readonly replayJudging: ReplayJudgeSpendRepository,
+    private readonly titles: SearchAskTitlesPort,
   ) {}
 
   async execute(
@@ -100,14 +102,17 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     }
   }
 
+  // The candidates asked for by name, and the patterns asked for by their summaries.
   private async searchOf(
     search: Search,
     set: ReplaySet | null,
   ): Promise<RunningSearchDto> {
-    const [replays, judged, price] = await Promise.all([
+    const asks = search.asks.map((each) => each.name.value);
+    const [replays, judged, price, titles] = await Promise.all([
       this.replays.findMany(search.unendedReplays),
       this.searchJudging.ofSearches([search.id]),
       set ? this.prices.priceOf(set, search.budget.ceiling.currency) : null,
+      this.titles.of(search.workspaceId, asks),
     ]);
 
     return {
@@ -116,9 +121,11 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       state: search.current,
       calibrating: search.isCalibrating,
       startedAt: search.startedAt.toISOString(),
-      requested: [...search.requested, ...search.asks].map(
-        (each) => each.name.value,
-      ),
+      requested: [
+        ...search.requested.map((each) => each.name.value),
+        ...asks.filter((each) => !titles.has(each)),
+      ],
+      askedFor: [...new Set(titles.values())],
       spent: moneyView(
         searchSpentSoFar(
           search,

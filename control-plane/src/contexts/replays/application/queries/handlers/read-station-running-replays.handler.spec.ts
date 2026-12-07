@@ -63,6 +63,14 @@ describe('ReadStationRunningReplaysHandler', () => {
       memory.replayRepository,
       memory.judgeSpendRepository,
       memory.replaySpendRepository,
+      {
+        of: async (_workspace, names) =>
+          new Map(
+            names
+              .filter((each) => each === 'pattern-a')
+              .map((each) => [each, 'Agents skip the CHANGELOG']),
+          ),
+      },
     );
   });
 
@@ -84,6 +92,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       calibrating: false,
       startedAt: NOW.toISOString(),
       requested: ['asked'],
+      askedFor: [],
       spent: { amount: 0, currency: 'USD' },
       ceiling: { amount: 100, currency: 'USD' },
       plan: {
@@ -120,7 +129,7 @@ describe('ReadStationRunningReplaysHandler', () => {
     });
   });
 
-  it('reads what a running search was asked to try after it started', async () => {
+  it('reads the pattern a running search was asked to fix after it started, by its summary (R10-6)', async () => {
     const search = aSearch();
     await memory.searchRepository.add(
       search.ask(
@@ -134,7 +143,30 @@ describe('ReadStationRunningReplaysHandler', () => {
       ),
     );
 
-    expect((await read()).search?.requested).toEqual(['pattern-a']);
+    expect((await read()).search?.requested).toEqual([]);
+    expect((await read()).search?.askedFor).toEqual([
+      'Agents skip the CHANGELOG',
+    ]);
+  });
+
+  it('reads an ask no pattern titles by its name (R10-6)', async () => {
+    const search = aSearch();
+    await memory.searchRepository.add(
+      search.ask(
+        SearchAsk.of({
+          id: CandidateId.of('ask_person'),
+          name: CandidateName.searched('in-order'),
+          hypothesis: Hypothesis.of('Do the steps in order.'),
+          requestedBy: null,
+          from: search.askIteration,
+        }),
+      ),
+    );
+
+    const { search: running } = await read();
+
+    expect(running?.requested).toEqual(['in-order']);
+    expect(running?.askedFor).toEqual([]);
   });
 
   it('reads a replay check while its replay is queued or running, and not once it ended', async () => {

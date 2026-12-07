@@ -11718,6 +11718,13 @@
               "type": "string"
             }
           },
+          "askedFor": {
+            "description": "The patterns it was asked to fix, by their summaries; their asks are not in requested",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "spent": {
             "description": "What it spent so far: its runs, those of replays still running included, and judging them",
             "allOf": [
@@ -11760,6 +11767,7 @@
           "calibrating",
           "startedAt",
           "requested",
+          "askedFor",
           "spent",
           "ceiling",
           "plan",
