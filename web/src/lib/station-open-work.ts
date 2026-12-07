@@ -100,15 +100,21 @@ const SEARCH_STEPS: Record<RunningSearch['state'], string> = {
   stopped: 'stopped',
 };
 
-// Named by the patterns it was asked to fix, else by the changes people asked it to test.
 export const searchTitleOf = (search: RunningSearch): string => {
-  if (search.askedFor.length > 0) {
-    return `Searching for a fix: ${search.askedFor.join('; ')}`;
+  const testing =
+    search.trigger === 'request' && search.requested.length > 0
+      ? search.requested.join(', ')
+      : null;
+
+  if (search.askedFor.length === 0) {
+    return testing === null
+      ? 'Searching for a better config'
+      : `Testing ${testing}`;
   }
 
-  return search.trigger === 'request' && search.requested.length > 0
-    ? `Testing ${search.requested.join(', ')}`
-    : 'Searching for a better config';
+  const fixing = `Searching for a fix: ${search.askedFor.join('; ')}`;
+
+  return testing === null ? fixing : `${fixing}, and testing ${testing}`;
 };
 
 const moneyOf = (money: { amount: number; currency: string }): string =>

@@ -10,17 +10,17 @@ export class SearchAskTitles implements SearchAskTitlesPort {
     workspaceId: WorkspaceId,
     names: readonly string[],
   ): Promise<ReadonlyMap<string, string>> {
-    const titled = await Promise.all(
-      names.map(async (name) => {
-        const patternId = patternAskingAs(name);
-        const pattern = patternId && (await this.patterns.find(patternId));
+    const titles = new Map<string, string>();
 
-        return pattern?.workspaceId.equals(workspaceId)
-          ? [[name, pattern.summary] as const]
-          : [];
-      }),
-    );
+    for (const name of new Set(names)) {
+      const patternId = patternAskingAs(name);
+      const pattern = patternId && (await this.patterns.find(patternId));
 
-    return new Map(titled.flat());
+      if (pattern?.workspaceId.equals(workspaceId)) {
+        titles.set(name, pattern.summary);
+      }
+    }
+
+    return titles;
   }
 }

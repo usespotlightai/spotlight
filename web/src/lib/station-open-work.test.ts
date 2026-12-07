@@ -230,6 +230,14 @@ describe('a running search', () => {
         askedFor: ['Runs of Pricey cost more than they used to'],
       }),
     ).toBe('Searching for a fix: Runs of Pricey cost more than they used to');
+    expect(
+      searchTitleOf({
+        ...SEARCH,
+        askedFor: ['Runs of Pricey cost more than they used to'],
+      }),
+    ).toBe(
+      'Searching for a fix: Runs of Pricey cost more than they used to, and testing back-to-haiku-low',
+    );
   });
 
   it('says what it plans to replay and what that is expected to cost (R7-5)', () => {

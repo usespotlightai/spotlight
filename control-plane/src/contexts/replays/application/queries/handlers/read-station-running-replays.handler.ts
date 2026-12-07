@@ -102,7 +102,6 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     }
   }
 
-  // The candidates asked for by name, and the patterns asked for by their summaries.
   private async searchOf(
     search: Search,
     set: ReplaySet | null,
