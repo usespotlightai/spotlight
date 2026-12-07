@@ -51,7 +51,7 @@ import {
   patternNoiseOf,
   pooledReadingOf,
   readOriginalsOf,
-  readsEitherSide,
+  readsSidesFor,
   replayPairsOf,
   type SideTasks,
 } from '@replays/domain/services/replay-calibration';
@@ -59,6 +59,7 @@ import type { CalibrationStandard } from '@replays/domain/value-objects/calibrat
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { ReferenceQuestion } from '@replays/domain/value-objects/reference-question';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
@@ -91,6 +92,7 @@ export type CalibrationStart =
       readonly sentBack: number;
       readonly minTasks: number;
       readonly minSideTasks: number;
+      readonly question: ReferenceQuestion;
     }
   | {
       readonly outcome: 'awaiting-live-runs';
@@ -177,6 +179,7 @@ export class ReplayCalibrations {
   private async readingAfter(replay: Replay): Promise<{
     readonly kept: StationCalibration | null;
     readonly next: StationCalibration;
+    readonly set: ReplaySet;
   } | null> {
     const candidate = await this.candidates.find(replay.candidateId);
     const growth = candidate?.isLive === true && grownBy(replay);
@@ -223,6 +226,7 @@ export class ReplayCalibrations {
 
     return {
       kept,
+      set,
       next: kept
         ? kept.remeasured(measure, this.standard)
         : StationCalibration.measured({
@@ -248,7 +252,13 @@ export class ReplayCalibrations {
     const seed = replays.find((each) => search.seed.replay.is(each.id));
     const reading = seed ? await this.readingAfter(seed) : null;
 
-    if (reading === null || !stopsSearch(reading.next, this.standard)) {
+    if (reading === null) {
+      return false;
+    }
+
+    const question = reading.set.referenceQuestion;
+
+    if (!stopsSearch(reading.next, this.standard, question)) {
       return false;
     }
 
@@ -257,6 +267,7 @@ export class ReplayCalibrations {
       newest: reading.next,
       measuring: null,
       standard: this.standard,
+      question,
     });
 
     return (
@@ -273,10 +284,13 @@ export class ReplayCalibrations {
     }
 
     const { stationId } = set.station;
-    const stored = await this.calibrations.forConfig(
-      stationId,
-      key.fingerprint,
-      key.rubricVersion,
+    const stored = await this.readingOn(
+      set,
+      await this.calibrations.forConfig(
+        stationId,
+        key.fingerprint,
+        key.rubricVersion,
+      ),
     );
     const replays = stored
       ? uniqueById([
@@ -307,7 +321,22 @@ export class ReplayCalibrations {
       newest: current ?? (await this.calibrations.newestAt(stationId)),
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
+      question: set.referenceQuestion,
     });
+  }
+
+  // The kept reading, unless its replay answered another question than the one the set's replays are asked now: it is then read again (R10).
+  private async readingOn(
+    set: ReplaySet,
+    kept: StationCalibration | null,
+  ): Promise<StationCalibration | null> {
+    if (!kept) {
+      return null;
+    }
+
+    const replay = await this.replays.find(kept.replayId);
+
+    return replay?.answered(set.referenceQuestion) === false ? null : kept;
   }
 
   // Every reading of a config on the set as it is, pooled, as of its newest
@@ -325,6 +354,7 @@ export class ReplayCalibrations {
     const read = (await this.liveReplaysOf(replays, key)).filter(
       (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
     );
+    const question = set.referenceQuestion;
     // A growth sits in its chain with what it grows, so a few more replays than readings are read.
     const chains = (
       await Promise.all(
@@ -337,7 +367,7 @@ export class ReplayCalibrations {
       (chain) =>
         !chains.some((other) =>
           other.grown.some((each) => each.id.equals(chain.replay.id)),
-        ),
+        ) && replaysOf(chain).every((each) => each.answered(question)),
     );
     const newest = firstOf(outermost);
     const readings = outermost
@@ -406,6 +436,7 @@ export class ReplayCalibrations {
       await this.remeasures(set, status),
       await this.sideTasksOf(set),
       (await this.growthOf(set, status)).length > 0,
+      set.referenceQuestion,
     );
 
     return gate.kind === 'refused' &&
@@ -663,7 +694,10 @@ export class ReplayCalibrations {
     const tasks = set.entries.length;
     const sides = await this.sideTasksOf(set);
 
-    if (tasks < minTasks || !readsEitherSide(sides, this.standard)) {
+    if (
+      tasks < minTasks ||
+      !readsSidesFor(set.referenceQuestion, sides, this.standard)
+    ) {
       return {
         outcome: 'too-few-tasks',
         tasks,
@@ -671,6 +705,7 @@ export class ReplayCalibrations {
         sentBack: sides.sentBackTasks,
         minTasks,
         minSideTasks,
+        question: set.referenceQuestion,
       };
     }
 

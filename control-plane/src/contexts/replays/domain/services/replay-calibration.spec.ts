@@ -15,7 +15,9 @@ import {
   grownEntriesOf,
   pooledReadingOf,
   growthRunsOf,
+  readsSidesFor,
   isEnoughToCalibrate,
+  lacksSentBackSide,
   measuredBy,
   patternNoiseOf,
   replayPairsOf,
@@ -692,6 +694,27 @@ describe('sidesReadOf (DOP-61)', () => {
   it('reads no side while both together have too few tasks', () => {
     expect(sides(6, 3)).toEqual([]);
     expect(sides(4, 4)).toEqual([]);
+  });
+});
+
+describe('the sides a station decides on, by the question its replays are judged on (R10)', () => {
+  const tasks = (uncorrectedTasks: number, sentBackTasks: number) => ({
+    uncorrectedTasks,
+    sentBackTasks,
+  });
+
+  it('decides a station judged on its change on either side, and one judged on the handover question only once it reads the sent-back side', () => {
+    expect(readsSidesFor('change', tasks(10, 0), STANDARD)).toBe(true);
+    expect(readsSidesFor('handover', tasks(10, 0), STANDARD)).toBe(false);
+    expect(readsSidesFor('handover', tasks(4, 5), STANDARD)).toBe(false);
+    expect(readsSidesFor('handover', tasks(5, 5), STANDARD)).toBe(true);
+  });
+
+  it('says only a station judged on the handover question lacks first runs people sent back', () => {
+    expect(lacksSentBackSide('handover', 4, STANDARD)).toBe(true);
+    expect(lacksSentBackSide('handover', 5, STANDARD)).toBe(false);
+    expect(lacksSentBackSide('change', 0, STANDARD)).toBe(false);
+    expect(lacksSentBackSide(undefined, 0, STANDARD)).toBe(false);
   });
 });
 

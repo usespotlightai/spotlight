@@ -23,6 +23,10 @@ import type { PairOutcome } from '@replays/domain/value-objects/entry-pairing.vo
 import type { FailureCauseKind } from '@replays/domain/value-objects/failure-cause.vo';
 import { JUDGING_FAILURE_CODES } from '@replays/domain/value-objects/judging-failure.vo';
 import { PAIR_ORDERS } from '@replays/domain/value-objects/pair-order';
+import {
+  REFERENCE_QUESTIONS,
+  type ReferenceQuestion,
+} from '@replays/domain/value-objects/reference-question';
 import { REFLECTION_RESULTS } from '@replays/domain/value-objects/reflection-result';
 import {
   type ReplayEnding,
@@ -74,6 +78,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 export const replayState = pgEnum('replay_state', REPLAY_STATES);
+export const referenceQuestion = pgEnum(
+  'reference_question',
+  REFERENCE_QUESTIONS,
+);
 export const replayStopCause = pgEnum('replay_stop_cause', REPLAY_STOP_CAUSES);
 export const unreplayableReason = pgEnum(
   'unreplayable_reason',
@@ -235,6 +243,8 @@ export interface StoredEntryVerdict {
     readonly claim: number | null;
   }[];
   readonly guidance: string | null;
+  /** Absent on verdicts judged before Spotlight kept which reference question they answered. */
+  readonly question?: ReferenceQuestion;
 }
 
 export interface StoredEntryPairing {
@@ -481,6 +491,8 @@ export const replaySetEntry = pgTable(
     addedAt: timestamptz('added_at').notNull(),
     referenceRunId: text('reference_run_id').notNull(),
     referenceStacks: text('reference_stacks').array().notNull(),
+    // Null until a refresh resolves the reference again.
+    referenceQuestion: referenceQuestion('reference_question'),
   },
   (table) => [primaryKey({ columns: [table.setId, table.runId] })],
 );

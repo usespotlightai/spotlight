@@ -27,6 +27,21 @@ export class ReplaySetEntry {
     );
   }
 
+  // The entry with the question a fresh resolution of its reference found.
+  askedAs(fresh: AcceptedReference | undefined): ReplaySetEntry {
+    const reference = fresh ? this.reference.askedAs(fresh) : this.reference;
+
+    return reference === this.reference
+      ? this
+      : new ReplaySetEntry(
+          this.runId,
+          this.taskId,
+          this.endedAt,
+          this.addedAt,
+          reference,
+        );
+  }
+
   equals(other: ReplaySetEntry): boolean {
     return (
       this.runId.equals(other.runId) &&

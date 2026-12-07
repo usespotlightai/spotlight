@@ -11,9 +11,10 @@ import type {
   SideBySideJudgeSessionsPort,
 } from '@replays/application/ports/side-by-side-judge-sessions.port';
 import { MAX_REASONS } from '@replays/domain/services/grounded-verdict';
-import type {
-  JudgedHunk,
-  JudgedStep,
+import {
+  type JudgedHunk,
+  type JudgedStep,
+  referenceQuestionOf,
 } from '@replays/domain/services/judge-evidence';
 import type { PairedRun } from '@replays/domain/services/pair-evidence';
 import { PAIR_LABELS } from '@replays/domain/value-objects/pair-order';
@@ -55,7 +56,7 @@ export const PAIR_RESULT = new JsonSchema(
 );
 
 const comparesNotes = (request: SideBySideJudgeRequest): boolean =>
-  request.reference.source === 'accepted-handover';
+  referenceQuestionOf(request.reference) === 'handover';
 
 const criteriaOf = (request: SideBySideJudgeRequest): string => {
   const question = `The better ${comparesNotes(request) ? 'run' : 'change'} is the one that answers this question better:
@@ -88,7 +89,7 @@ const sidesOf = (request: SideBySideJudgeRequest): string =>
 
 const referenceOf = (request: SideBySideJudgeRequest): string =>
   request.reference.source === 'accepted-handover'
-    ? `${referenceDescriptionOf(request.reference.source)}: its "note", and "handed_to", the station it handed the task to, a person, or the end of the line. It is neither A nor B: use it to see what the task needed, and say where A or B comes to something else, or hands the task elsewhere.`
+    ? `${referenceDescriptionOf(request.reference.source)}: its "note", and "handed_to", the station it handed the task to, a person, or the end of the line. It is neither A nor B: use it to see what the task needed, but a run that comes to a different note is not worse for that: say where A or B hands the task elsewhere.`
     : `${referenceDescriptionOf(request.reference.source)}. It is neither A nor B: use it to see what the task needed, and say where A or B falls short of it or goes beyond it.`;
 
 const rulesOf = (request: SideBySideJudgeRequest): string =>

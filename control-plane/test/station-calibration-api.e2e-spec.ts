@@ -627,3 +627,93 @@ describe('a station’s searchability once replays read off live (DOP-1)', () =>
     );
   });
 });
+
+describe('a station whose accepted runs changed no file (R10)', () => {
+  const askedOnHandover = async () => {
+    const [set] = await db
+      .select({ id: schema.replaySet.id })
+      .from(schema.replaySet)
+      .where(eq(schema.replaySet.stationId, BUILD));
+
+    await db
+      .update(schema.replaySetEntry)
+      .set({ referenceQuestion: 'handover' })
+      .where(eq(schema.replaySetEntry.setId, present(set).id));
+
+    return present(set).id;
+  };
+
+  // The set's replays judged again, now on the handover question.
+  const judgedOnHandover = async (setId: string) => {
+    await db
+      .update(schema.replayEntry)
+      .set({
+        judging: sql`jsonb_set(${schema.replayEntry.judging}, '{verdict,question}', '"handover"')`,
+      })
+      .where(
+        sql`${schema.replayEntry.replayId} in (select id from replay where set_id = ${setId}) and ${schema.replayEntry.judging}->'verdict' is not null and ${schema.replayEntry.judging}->'verdict' <> 'null'::jsonb`,
+      );
+  };
+
+  it('tracks live on its accepted side alone while the judge asks of its replays what the accepted change did', async () => {
+    await db
+      .update(schema.line)
+      .set({
+        replayCheck: {
+          maxRegressions: 0,
+          ceiling: 4,
+          currency: 'USD',
+          minGain: 0.05,
+        },
+      })
+      .where(eq(schema.line.id, DELIVERY));
+    await db
+      .update(schema.stationCalibration)
+      .set({
+        succeeded: 18,
+        discordantTasks: 1,
+        missedClaims: [],
+        passRule: null,
+      })
+      .where(eq(schema.stationCalibration.stationId, BUILD));
+
+    expect((await read()).status).toBe('tracks-live');
+  });
+
+  it('reads again a reading whose replays answered the question asked before, once the judge asks only where its replays hand the task', async () => {
+    await askedOnHandover();
+
+    expect((await read()).status).toBe('stale');
+  });
+
+  it('stays too few, and asks for runs people sent back, on a reading judged on the handover question', async () => {
+    await judgedOnHandover(await askedOnHandover());
+
+    expect((await read()).status).toBe('too-few');
+
+    const searched = await searchability();
+
+    expect(searched).toMatchObject({
+      searchable: false,
+      calibration: 'too-few',
+    });
+    expect(
+      searched.reasons.find((each) => each.kind === 'replay-uncalibrated'),
+    ).toMatchObject({
+      reason: 'Calibrating this station needs runs people sent back.',
+      todo: 'Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+      blocking: true,
+    });
+  });
+
+  it('refuses to start a calibration that could not read the side its claims are proved on', async () => {
+    const refused = bodyOf<{ type: string; detail: string }>(
+      await bearing(planToken).post(calibrationPath()).expect(409),
+    );
+
+    expect(refused.type).toBe('urn:spotlight:problem:too-few-tasks');
+    expect(refused.detail).toBe(
+      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+    );
+  });
+});

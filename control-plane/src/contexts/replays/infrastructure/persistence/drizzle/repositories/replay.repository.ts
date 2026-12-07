@@ -208,6 +208,9 @@ const judgingRow = (judging: EntryJudging | null): StoredEntryJudging | null =>
         claim: each.claim,
       })),
       guidance: judging.verdict.guidance,
+      ...(judging.verdict.question
+        ? { question: judging.verdict.question }
+        : {}),
     },
     unjudged: judging.unjudged,
   };

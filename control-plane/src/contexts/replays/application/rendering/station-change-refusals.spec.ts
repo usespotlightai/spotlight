@@ -100,6 +100,22 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('says a station judged on the handover question calibrates only once people sent back enough of its first runs (R10)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'too-few-tasks',
+        tasks: 24,
+        uncorrected: 24,
+        sentBack: 0,
+        minTasks: 10,
+        minSideTasks: 5,
+        question: 'handover',
+      }),
+    ).toBe(
+      'Calibrating this station needs runs people sent back. Sent back: 0 of 5 needed. Please send back first runs the station gets wrong.',
+    );
+  });
+
   it('says a calibration cannot read either side when too few first runs were accepted or sent back (DOP-56, DOP-61)', () => {
     expect(
       calibrationStartRefusal({
@@ -109,6 +125,7 @@ describe('stationChangeRefusalReason', () => {
         sentBack: 4,
         minTasks: 10,
         minSideTasks: 5,
+        question: 'change',
       }),
     ).toBe(
       'The replay set of the station has 17 tasks, but too few of their first runs at the station were decided to read a calibration: people accepted 4 as the first run left the work and sent back or corrected 4; Spotlight reads a side once it has 5 tasks and needs 10 across both. Please let more tasks be decided at this station on their first run, accepted or sent back, then start the calibration again.',

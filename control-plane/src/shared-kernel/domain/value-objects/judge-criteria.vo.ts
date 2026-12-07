@@ -28,9 +28,13 @@ export const ADDS_TESTS_CLAIM_BEFORE =
 export const CHANGE_QUESTION =
   'Does the candidate’s change do what the accepted change did?';
 
-/** What the judge asks of a replay whose accepted run changed no file, as at a station that only decides or plans. */
+/**
+ * What the judge asks of a replay whose accepted run changed no file, as at a station that only decides or plans. Two
+ * good runs of open-ended work can come to different, valid notes, so only where the task goes is asked: the claims
+ * judge the note.
+ */
 export const HANDOVER_QUESTION =
-  'Does the candidate’s note come to what the accepted run’s note came to, and hand the task to the same place?';
+  'Does the candidate hand the task to the same place as the accepted run?';
 
 /** The question the judge asks of every replay of a station, as a station shows it: one of the two above, by what the accepted run did. */
 export const REFERENCE_QUESTION = `${CHANGE_QUESTION} Where the accepted run changed no file: ${HANDOVER_QUESTION.charAt(0).toLowerCase()}${HANDOVER_QUESTION.slice(1)}`;

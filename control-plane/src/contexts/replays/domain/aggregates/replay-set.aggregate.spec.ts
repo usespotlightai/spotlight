@@ -174,6 +174,48 @@ describe('ReplaySet', () => {
       expect(refreshed.referenceOf(RunId.of('run_2'))).toBeUndefined();
     });
 
+    it('learns which question the judge asks of a kept run, without repinning it or saying its runs changed (R10)', () => {
+      const set = aSet().refresh(
+        adding(replayable('run_1'), replayable('run_2')),
+        NOW,
+        SetUsers.none(),
+      );
+      set.pullEvents();
+      const askedOn = (run: string, question: 'change' | 'handover') =>
+        AcceptedReference.of({
+          run: RunId.of(`accepted_${run}`),
+          stacks: [],
+          question,
+        });
+
+      expect(set.referenceOf(RunId.of('run_1'))?.question).toBeNull();
+      expect(set.referenceQuestion).toBe('change');
+
+      const refreshed = set.refresh(
+        {
+          add: [],
+          remove: [],
+          references: new Map([
+            ['run_1', askedOn('run_1', 'handover')],
+            ['run_2', askedOn('run_2', 'change')],
+          ]),
+        },
+        LATER,
+        SetUsers.none(),
+      );
+
+      expect(refreshed.referenceOf(RunId.of('run_1'))?.question).toBe(
+        'handover',
+      );
+      expect(refreshed.referenceOf(RunId.of('run_2'))?.question).toBe('change');
+      expect(refreshed.referenceQuestion).toBe('handover');
+      expect(refreshed.digestOfEntries(sha256)).toEqual(
+        set.digestOfEntries(sha256),
+      );
+      expect(refreshed.lastRefresh).toBe(set.lastRefresh);
+      expect(refreshed.pullEvents()).toEqual([]);
+    });
+
     it('refuses to add a run with no accepted change to compare with', () => {
       expect(() =>
         aSet().refresh(

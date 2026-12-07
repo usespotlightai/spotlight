@@ -125,7 +125,7 @@ describe('judging a replay’s change in an assist session', () => {
     });
   });
 
-  it('asks of a station whose accepted run changed no file whether the replay came to what its note came to, with that note as the reference', async () => {
+  it('asks of a station whose accepted run changed no file only where the replay hands the task, with the note as the reference', async () => {
     const sessions = new FakeAssistSessions(submitted(VERDICT));
 
     await judging(sessions, {
@@ -144,6 +144,10 @@ describe('judging a replay’s change in an assist session', () => {
     const order = firstOf(sessions.orders);
     expect(order?.briefing).toContain(HANDOVER_QUESTION);
     expect(order?.briefing).not.toContain(CHANGE_QUESTION);
+    expect(order?.briefing).not.toContain('came to what');
+    expect(order?.briefing).toContain(
+      'a candidate that comes to a different note is not wrong for that',
+    );
     expect(order?.briefing).toContain('"steps": [<step index>], "hunks": []');
     expect(order?.briefing).toContain(
       referenceDescriptionOf('accepted-handover'),

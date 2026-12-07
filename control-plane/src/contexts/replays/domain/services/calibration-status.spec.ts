@@ -65,7 +65,14 @@ const statusOf = (
   current: StationCalibration | null,
   newest: StationCalibration | null = current,
   measuring: ReplayId | null = null,
-) => calibrationStatusOf({ current, newest, measuring, standard: REFUSING });
+) =>
+  calibrationStatusOf({
+    current,
+    newest,
+    measuring,
+    standard: REFUSING,
+    question: 'change',
+  });
 
 describe('calibrationStatusOf', () => {
   it('reads missing, stale, too few, off live or tracking live', () => {
@@ -170,7 +177,7 @@ describe('a reading that misses its bar within sampling error (DOP-49)', () => {
   });
 
   it('lets a seed whose reading is borderline go on with its search', () => {
-    expect(stopsSearch(TP_A, REFUSING)).toBe(false);
+    expect(stopsSearch(TP_A, REFUSING, 'change')).toBe(false);
   });
 });
 
@@ -224,6 +231,7 @@ describe('calibrationGateOf', () => {
         uncorrectedTasks: 30,
         sentBackTasks: 0,
         measured: true,
+        question: 'change',
       },
     });
     expect(calibrationGateOf(statusOf(null, null), REFUSING, 8)).toMatchObject({
@@ -302,6 +310,7 @@ describe('calibrationGateOf', () => {
         uncorrectedTasks: 7,
         sentBackTasks: 2,
         measured: false,
+        question: 'change',
       },
     });
     expect(
@@ -385,16 +394,17 @@ describe('calibrationGateOf', () => {
 
 describe('stopsSearch', () => {
   it('stops a search whose seed leaves no reading that tracks live, when the standard refuses', () => {
-    expect(stopsSearch(measured(6, 2), REFUSING)).toBe(true);
-    expect(stopsSearch(measured(9, 0, 6), REFUSING)).toBe(true);
-    expect(stopsSearch(measured(14, 2), REFUSING)).toBe(false);
+    expect(stopsSearch(measured(6, 2), REFUSING, 'change')).toBe(true);
+    expect(stopsSearch(measured(9, 0, 6), REFUSING, 'change')).toBe(true);
+    expect(stopsSearch(measured(14, 2), REFUSING, 'change')).toBe(false);
     expect(
       stopsSearch(
         measured(1, 2, 30, 3, { tasks: 27, succeeded: 30 }),
         REFUSING,
+        'change',
       ),
     ).toBe(true);
-    expect(stopsSearch(measured(6, 2), WARNING)).toBe(false);
+    expect(stopsSearch(measured(6, 2), WARNING, 'change')).toBe(false);
   });
 });
 
@@ -557,6 +567,99 @@ describe('patternNoiseGateOf (DOP-72)', () => {
 
     expect(patternNoiseGateOf(offOnSuccess, noise, REFUSING)).toBe(
       offOnSuccess,
+    );
+  });
+});
+
+describe('a station judged on the handover question', () => {
+  const handover = (current: StationCalibration | null) =>
+    calibrationStatusOf({
+      current,
+      newest: current,
+      measuring: null,
+      standard: REFUSING,
+      question: 'handover',
+    });
+
+  it('stays too few while it reads only the accepted side, which a station judged on its change tracks live on', () => {
+    const acceptedOnly = measured(18, 1, 10, 10);
+
+    expect(statusOf(acceptedOnly).kind).toBe('tracks-live');
+    expect(handover(acceptedOnly).kind).toBe('too-few');
+  });
+
+  it('tracks live once its sent-back side is read and fails as it should', () => {
+    expect(
+      handover(measured(18, 1, 15, 10, { tasks: 5, succeeded: 2 })).kind,
+    ).toBe('tracks-live');
+  });
+
+  it('is off live, never borderline, while replays of work people sent back pass too often', () => {
+    const passesSentBack = measured(18, 1, 15, 10, {
+      tasks: 5,
+      succeeded: 4,
+    });
+
+    expect(statusOf(passesSentBack).kind).toBe('borderline');
+    expect(handover(passesSentBack)).toMatchObject({
+      kind: 'off-live',
+      shortfalls: ['sent-back'],
+    });
+  });
+
+  it('is too few, not borderline, on a figure near its bar while its sent-back side is unread', () => {
+    const nearBar = measured(13, 1, 10, 10);
+
+    expect(statusOf(nearBar).kind).toBe('borderline');
+    expect(handover(nearBar).kind).toBe('too-few');
+  });
+
+  it('refuses to calibrate, and says so, until people sent back enough of its first runs', () => {
+    const sides = { uncorrectedTasks: 24, sentBackTasks: 0 };
+
+    expect(
+      calibrationGateOf(
+        handover(null),
+        REFUSING,
+        24,
+        false,
+        sides,
+        false,
+        'handover',
+      ),
+    ).toEqual({
+      kind: 'refused',
+      warning: {
+        kind: 'replay-uncalibrated',
+        pairedTasks: 0,
+        minTasks: 10,
+        minSideTasks: 5,
+        tasks: 24,
+        uncorrectedTasks: 24,
+        sentBackTasks: 0,
+        measured: false,
+        question: 'handover',
+      },
+    });
+    expect(
+      calibrationGateOf(
+        statusOf(null, null),
+        REFUSING,
+        24,
+        false,
+        sides,
+        false,
+        'change',
+      ),
+    ).toEqual({ kind: 'go', warning: null });
+  });
+
+  it('stops a search whose seed read no sent-back side', () => {
+    expect(stopsSearch(measured(18, 1, 10, 10), REFUSING, 'handover')).toBe(
+      true,
+    );
+    expect(stopsSearch(measured(18, 1, 10, 10), REFUSING, 'change')).toBe(
+      false,
     );
   });
 });

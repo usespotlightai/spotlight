@@ -11,7 +11,10 @@ import type {
   SettledSession,
 } from '@replays/application/ports/session-outcomes';
 import { MAX_REASONS_PER_CRITERION } from '@replays/domain/services/grounded-verdict';
-import type { JudgedReference } from '@replays/domain/services/judge-evidence';
+import {
+  type JudgedReference,
+  referenceQuestionOf,
+} from '@replays/domain/services/judge-evidence';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { MAX_GUIDANCE_LENGTH } from '@replays/domain/value-objects/judge-guidance';
 import {
@@ -64,7 +67,7 @@ const hasClaims = (request: ChangeJudgeRequest): boolean =>
   request.claims.length > 0;
 
 const handsOver = (request: ChangeJudgeRequest): boolean =>
-  request.reference.source === 'accepted-handover';
+  referenceQuestionOf(request.reference) === 'handover';
 
 const criteriaOf = (request: ChangeJudgeRequest): string => {
   const question = `Answer this question about the candidate's ${handsOver(request) ? 'run' : 'change'} as a whole:
@@ -87,7 +90,7 @@ ${request.claims.map((each, at) => `${at}. ${each}`).join('\n')}
 
 const referenceAnswerOf = (request: ChangeJudgeRequest): string =>
   handsOver(request)
-    ? "the steps show that the candidate came to what the accepted run's note came to, and handed the task, or tried to, to the same place"
+    ? 'the steps show that the candidate handed the task, or tried to, to the same place as the accepted run'
     : "the steps and hunks show that the candidate's change does what the accepted change did";
 
 const answerOf = (request: ChangeJudgeRequest): string =>
@@ -139,7 +142,7 @@ const comparingOf = (request: ChangeJudgeRequest): string =>
 
 const referenceEvidenceOf = (reference: JudgedReference): string =>
   reference.source === 'accepted-handover'
-    ? `${referenceDescriptionOf(reference.source)}: its "note", and "handed_to", the station it handed the task to, a person, or the end of the line. It is not the candidate's: compare the candidate's steps with it, and say where the candidate comes to something else, or hands the task elsewhere.`
+    ? `${referenceDescriptionOf(reference.source)}: its "note", and "handed_to", the station it handed the task to, a person, or the end of the line. It is not the candidate's: its note shows what the task needed, but a candidate that comes to a different note is not wrong for that: answer the reference question only on where the candidate hands the task, and let the claims judge its note.`
     : `${referenceDescriptionOf(reference.source)}, as hunks of its own, with how many were left out for length. It is not the candidate's change: compare the candidate with it, and say where the candidate falls short of it or goes beyond it.`;
 
 const briefingOf = (

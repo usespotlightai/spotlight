@@ -13,4 +13,18 @@ describe('AcceptedReference', () => {
     expect(pinned([]).isOutdatedBy(pinned([]))).toBe(false);
     expect(pinned(['cs_1']).isOutdatedBy(pinned([]))).toBe(false);
   });
+
+  it('takes the question a fresh resolution found, but only for the same pin', () => {
+    const handover = AcceptedReference.of({
+      run: RunId.of('run_1'),
+      stacks: [],
+      question: 'handover',
+    });
+
+    expect(pinned([]).question).toBeNull();
+    expect(pinned([]).askedAs(handover).question).toBe('handover');
+    expect(pinned([], 'run_2').askedAs(handover).question).toBeNull();
+    expect(handover.askedAs(pinned([])).question).toBe('handover');
+    expect(pinned([]).equals(handover)).toBe(true);
+  });
 });

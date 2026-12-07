@@ -16,7 +16,10 @@ import {
 import { splitEffectClaims } from '@replays/domain/services/effect-claims';
 import { groundedVerdict } from '@replays/domain/services/grounded-verdict';
 import { guardedGuidanceOf } from '@replays/domain/services/guarded-guidance';
-import { JudgeEvidence } from '@replays/domain/services/judge-evidence';
+import {
+  JudgeEvidence,
+  referenceQuestionOf,
+} from '@replays/domain/services/judge-evidence';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import type { ChangeJudgment } from '@replays/domain/value-objects/change-judgment';
@@ -166,6 +169,7 @@ export class ChangeJudge implements ChangeJudgePort {
           null)
         : null,
       model: answer.model,
+      question: referenceQuestionOf(accepted),
     };
   }
 

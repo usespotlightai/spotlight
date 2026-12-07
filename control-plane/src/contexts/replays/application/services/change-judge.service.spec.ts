@@ -289,6 +289,7 @@ describe('ChangeJudge', () => {
       judged: true,
       reference: true,
       claimResults: [],
+      question: 'change',
     });
   });
 

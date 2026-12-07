@@ -259,7 +259,8 @@ export class JudgeProposals implements PendingJobsPort {
         : calibration.replayId,
     );
 
-    if (!replay) {
+    // A reading judged on the question the set's replays were asked before waits for one on the question asked now.
+    if (!replay?.answered(set.referenceQuestion)) {
       return null;
     }
 
