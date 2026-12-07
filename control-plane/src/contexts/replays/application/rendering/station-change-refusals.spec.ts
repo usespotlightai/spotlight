@@ -142,7 +142,7 @@ describe('stationChangeRefusalReason', () => {
         minTasks: 10,
       }),
     ).toBe(
-      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging adds about 10.00 USD on top.',
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD with room for dearer runs; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging adds about 10.00 USD on top.',
     );
   });
 

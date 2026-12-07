@@ -37,12 +37,12 @@ import {
 } from '@replays/domain/services/catastrophe-bound';
 import {
   type ConfigPrice,
-  calibrationCost,
   calibrationJudging,
   configPriceOf,
-  liveCostPerRunOf,
+  liveRunPricesOf,
   type PricedFrom,
   replaysOfConfig,
+  startedCalibrationCost,
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
@@ -750,7 +750,7 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const needed = calibrationCost(price.perRun, minTasks);
+    const needed = startedCalibrationCost(price, minTasks);
 
     return needed.isWithin(ceiling)
       ? null
@@ -777,7 +777,7 @@ export class ReplayCalibrations {
     const candidates = await this.candidates.findMany(
       replays.map((each) => each.candidateId),
     );
-    const replayed = liveCostPerRunOf(
+    const replayed = liveRunPricesOf(
       replays,
       candidates,
       key.fingerprint,

@@ -6,12 +6,13 @@ import {
   judgingCost,
   runsPaidBy,
 } from '@replays/domain/services/judging-price';
+import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
-import { firstOf } from '@shared-kernel/domain/item-at';
+import { firstOf, itemAt } from '@shared-kernel/domain/item-at';
 
 export type PricedFrom = 'replay' | 'live-runs';
 
@@ -28,11 +29,41 @@ export interface CeilingShortfall {
 const roundedUp = (amount: number, currency: string): Money =>
   Money.of(amount, currency).roundedUpToCent();
 
+// The share of a config's observed run prices that a calibration's ceiling pays for each run: one run in ten may cost more (R10-12).
+const RUN_PRICE_QUANTILE = 0.9;
+
+// What runs of a config cost: their mean, and the dearest run but the top tenth, by nearest rank.
+export interface RunPrices {
+  readonly perRun: Money;
+  readonly upper: Money;
+}
+
+export const runPricesOf = (
+  costs: readonly Money[],
+  currency: string,
+): RunPrices | null => {
+  const priced = costs
+    .filter((each) => each.currency === currency)
+    .sort((one, other) => one.amount - other.amount);
+  const spent = priced.reduce(
+    (sum, each) => sum.plus(each),
+    Money.none(currency),
+  );
+  const upper = itemAt(
+    priced,
+    Math.ceil(RUN_PRICE_QUANTILE * priced.length) - 1,
+  );
+
+  return upper && spent.amount > 0
+    ? { perRun: spent.scaled(1, priced.length), upper }
+    : null;
+};
+
 // Older replays may predate a price change, and one cut short may have run only its cheap runs.
-export const observedCostPerRun = (
+const observedRunPrices = (
   liveReplays: readonly Replay[],
   currency: string,
-): Money | null => {
+): RunPrices | null => {
   const pricedIn = (replay: Replay): Money[] =>
     replay.entries.flatMap((each) =>
       each.totalCost?.currency === currency ? [each.totalCost] : [],
@@ -42,16 +73,14 @@ export const observedCostPerRun = (
     .filter((each) => pricedIn(each).length > 0);
   const newest =
     priced.find((each) => each.current === 'finished') ?? firstOf(priced);
-  const costs = newest === undefined ? [] : pricedIn(newest);
-  const spent = costs.reduce(
-    (sum, each) => sum.plus(each),
-    Money.none(currency),
-  );
 
-  return costs.length > 0 && spent.amount > 0
-    ? spent.scaled(1, costs.length)
-    : null;
+  return newest === undefined ? null : runPricesOf(pricedIn(newest), currency);
 };
+
+export const observedCostPerRun = (
+  liveReplays: readonly Replay[],
+  currency: string,
+): Money | null => observedRunPrices(liveReplays, currency)?.perRun ?? null;
 
 // The replays of one config, by the candidates they replayed.
 export const replaysOfConfig = (
@@ -66,13 +95,13 @@ export const replaysOfConfig = (
     ),
   );
 
-export const liveCostPerRunOf = (
+export const liveRunPricesOf = (
   replays: readonly Replay[],
   candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
   live: StationFingerprint,
   currency: string,
-): Money | null =>
-  observedCostPerRun(replaysOfConfig(replays, candidates, live), currency);
+): RunPrices | null =>
+  observedRunPrices(replaysOfConfig(replays, candidates, live), currency);
 
 // The live runs of its own a config needs before it is priced, when the station ran another config before it.
 export const MIN_LIVE_RUNS_OF_CONFIG = 3;
@@ -90,6 +119,8 @@ export type ConfigPrice =
   | {
       readonly kind: 'priced';
       readonly perRun: Money;
+      // The dearest run of the ones it was priced from, but the top tenth: what a calibration sizes its ceiling by.
+      readonly upper: Money;
       readonly from: PricedFrom;
       // A judging session of the station's judge, from the newest replay of the live config it judged; null until one has.
       readonly judging: Money | null;
@@ -103,13 +134,13 @@ export type ConfigPrice =
 
 // What a run of the live config costs, only from runs of that config: its newest priced replay, else its own live runs.
 export const configPriceOf = (
-  replayed: Money | null,
+  replayed: RunPrices | null,
   live: LiveRunsOfConfig,
   currency: string,
   judging: Money | null = null,
 ): ConfigPrice => {
   if (replayed) {
-    return { kind: 'priced', perRun: replayed, from: 'replay', judging };
+    return { kind: 'priced', ...replayed, from: 'replay', judging };
   }
   if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
     return {
@@ -119,19 +150,10 @@ export const configPriceOf = (
     };
   }
 
-  const costs = live.latestCosts.filter((each) => each.currency === currency);
-  const spent = costs.reduce(
-    (sum, each) => sum.plus(each),
-    Money.none(currency),
-  );
+  const prices = runPricesOf(live.latestCosts, currency);
 
-  return costs.length > 0 && spent.amount > 0
-    ? {
-        kind: 'priced',
-        perRun: spent.scaled(1, costs.length),
-        from: 'live-runs',
-        judging,
-      }
+  return prices
+    ? { kind: 'priced', ...prices, from: 'live-runs', judging }
     : { kind: 'unpriced' };
 };
 
@@ -209,8 +231,27 @@ export const comparableShortfall = (
   };
 };
 
-export const calibrationCost = (perRun: Money, minTasks: number): Money =>
-  perRun.scaled(PAIRED_REPEATS * minTasks, 1);
+/**
+ * The ceiling a calibration needs to pair its fewest tasks (R10-12). A replay
+ * admits a run while its mean so far projects it within the ceiling, and once
+ * what it spent meets the ceiling it cancels the runs in flight. So each of
+ * the paired runs is priced at the upper price, not the mean, and so are the
+ * runs that can be in flight when the last pair goes out.
+ */
+export const calibrationCost = (
+  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'upper'>,
+  minTasks: number,
+  runsAtOnce: number,
+): Money =>
+  price.upper
+    .scaledUp(PAIRED_REPEATS * minTasks + runsAtOnce, 1)
+    .roundedUpToCent();
+
+// A calibration a person starts replays outside a search, as many runs at once as a team's replays.
+export const startedCalibrationCost = (
+  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'upper'>,
+  minTasks: number,
+): Money => calibrationCost(price, minTasks, REPLAY_RUNS_AT_ONCE);
 
 // Judging a calibration's runs, each twice, which comes on top of the ceiling its runs spend from.
 export const calibrationJudging = (
@@ -232,7 +273,7 @@ export const calibrationShortfall = (
   }
 
   const { perRun } = price;
-  const cost = calibrationCost(perRun, minTasks);
+  const cost = calibrationCost(price, minTasks, budget.concurrency);
   const { seedReplay } = budget.splitCeiling(split, true);
   const { ceiling } = budget;
 

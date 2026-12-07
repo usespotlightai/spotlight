@@ -602,7 +602,7 @@ describe('a calibration that could only read too few tasks twice (DOP-41)', () =
 
     expect(refused.type).toBe('urn:spotlight:problem:ceiling-too-low');
     expect(refused.detail).toBe(
-      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging isn’t priced yet.',
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.50 USD with room for dearer runs; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging isn’t priced yet.',
     );
   });
 });

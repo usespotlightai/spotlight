@@ -91,6 +91,7 @@ describe('ReadStationRunningReplaysHandler', () => {
     price = {
       kind: 'priced',
       perRun: Money.of(0.32, 'USD'),
+      upper: Money.of(0.32, 'USD'),
       from: 'replay',
       judging: Money.of(0.25, 'USD'),
     };

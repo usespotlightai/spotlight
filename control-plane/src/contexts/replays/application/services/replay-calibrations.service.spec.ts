@@ -964,7 +964,8 @@ describe('ReplayCalibrations', () => {
         outcome: 'ceiling-too-low',
         perRun: Money.of(2.08, 'USD'),
         pricedFrom: 'replay',
-        needed: Money.of(41.6, 'USD'),
+        // 10 tasks twice and the 2 runs in flight, each at the dearest run but the top tenth.
+        needed: Money.of(45.76, 'USD'),
         judging: null,
         ceiling: Money.ceiling(5, 'USD'),
         minTasks: 10,
@@ -1010,7 +1011,7 @@ describe('ReplayCalibrations', () => {
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toMatchObject({
         outcome: 'ceiling-too-low',
-        needed: Money.of(6.4, 'USD'),
+        needed: Money.of(7.04, 'USD'),
         // 10 tasks twice, each run judged twice, at 0.25 USD a session.
         judging: Money.of(10, 'USD'),
       });
@@ -1052,7 +1053,7 @@ describe('ReplayCalibrations', () => {
       });
       expect(
         refused.outcome === 'ceiling-too-low' ? refused.needed.amount : null,
-      ).toBeCloseTo(41.6);
+      ).toBeCloseTo(48.4);
     });
 
     it('reads the live runs of the config’s agent, so a judge-only change waits for no runs (DOP-69)', async () => {

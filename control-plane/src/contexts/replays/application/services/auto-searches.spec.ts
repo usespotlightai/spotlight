@@ -500,8 +500,8 @@ describe('AutoSearches', () => {
       );
       const configs = suppliers.configs.live;
 
-      // Its replay priced the live config at 1 USD a run.
-      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
+      // Its replay priced the live config at 1 USD a run: 10 tasks twice and 4 in flight fit the seed's share.
+      policy = policyOf({ ceiling: 55, monthlyCeiling: 100 });
       suppliers.configs.live = async (...args) => {
         const config = await configs(...args);
 
@@ -556,8 +556,8 @@ describe('AutoSearches', () => {
 
     it('measures again with its seed once the set grew past the one that read too few tasks, with no person asking', async () => {
       await readTooFewOn(8);
-      // Its replay priced the live config at 1 USD a run.
-      policy = policyOf({ ceiling: 45, monthlyCeiling: 100 });
+      // Its replay priced the live config at 1 USD a run: 10 tasks twice and 4 in flight fit the seed's share.
+      policy = policyOf({ ceiling: 55, monthlyCeiling: 100 });
 
       await auto().processDue();
 
