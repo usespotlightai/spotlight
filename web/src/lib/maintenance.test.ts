@@ -68,6 +68,15 @@ describe('a fix that changed the station config', () => {
     expect(stateOf(fixing())).toBe('Fixed, watching for new corrections');
   });
 
+  it('does not read as fixed while a station search has it', () => {
+    expect(
+      stateOf({
+        ...fixing(),
+        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+      }),
+    ).toBe('Sent to a station search');
+  });
+
   it('says why a waiting pattern came back once the runs did not take the new config', () => {
     const unapplied = patternRecords()[UNAPPLIED_FIX_PATTERN_ID].pattern;
 
