@@ -3,7 +3,9 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TaskActivity } from '@/components/features/runs/TaskActivity';
+import type { ClosableTask } from '@/hooks/useClosableTask';
 import type { TaskMoveResponseDto } from '@/lib/api';
+import type { InboxItemView, Note } from '@/lib/inbox';
 import type { Run } from '@/lib/run';
 import type { TaskProposal } from '@/lib/task-proposal';
 import { partial } from '@/test/partial';
@@ -11,6 +13,31 @@ import { partial } from '@/test/partial';
 const runs = vi.fn<() => Run[]>();
 const moves = vi.fn<() => TaskMoveResponseDto[]>(() => []);
 const proposals = vi.fn<() => TaskProposal[]>(() => []);
+
+const inboxItem = vi.fn<() => InboxItemView | undefined>(() => undefined);
+const closable = vi.fn<() => ClosableTask | null>(() => null);
+
+vi.mock('@/hooks/api/useInbox', () => ({
+  useInboxItem: () => ({ data: inboxItem() }),
+}));
+
+vi.mock('@/hooks/useClosableTask', () => ({
+  useClosableTask: () => closable(),
+}));
+
+vi.mock('@/hooks/api/useCloseTask', () => ({
+  useCloseTask: () => ({ mutate: () => {}, isPending: false }),
+}));
+
+vi.mock('@/components/shared/form/MarkdownEditor', () => ({
+  MarkdownEditor: ({
+    initialValue,
+    ariaLabel,
+  }: {
+    initialValue: string;
+    ariaLabel: string;
+  }) => <div aria-label={ariaLabel}>{initialValue}</div>,
+}));
 
 vi.mock('@/hooks/api/useTaskRuns', () => ({
   useTaskRuns: () => ({ data: runs() }),
@@ -94,6 +121,20 @@ const proposed = (
 });
 
 const PENDING = { state: 'pending', conversationId: 'task_1:3' } as const;
+
+const asked = (over: Partial<Note> = {}) =>
+  partial<Note>({
+    position: 3,
+    runId: 'run_1',
+    voice: 'station',
+    station: 'Review',
+    body: 'One risk: the cache never expires.',
+    suggestsClosing: false,
+    ...over,
+  });
+
+const itemWith = (notes: Note[]) =>
+  partial<InboxItemView>({ resolved: false, notes });
 
 const shown = () =>
   render(
@@ -242,5 +283,72 @@ describe('TaskActivity', () => {
     expect(
       screen.getByText('Replaced by “Encrypt webhook secrets at rest”'),
     ).toBeInTheDocument();
+  });
+
+  it('shows the note the run left for you', () => {
+    runs.mockReturnValue([run(PENDING, true)]);
+    inboxItem.mockReturnValue(itemWith([asked()]));
+    closable.mockReturnValue(null);
+    shown();
+
+    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+      'One risk: the cache never expires.',
+    );
+    expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
+  });
+
+  it('offers to close the task where the run suggests it', () => {
+    runs.mockReturnValue([run(PENDING, true)]);
+    inboxItem.mockReturnValue(itemWith([asked({ suggestsClosing: true })]));
+    closable.mockReturnValue(
+      partial<ClosableTask>({
+        line: partial<ClosableTask['line']>({ id: 'line_1' }),
+        task: partial<ClosableTask['task']>({ id: 'task_1', revision: 1 }),
+        completed: partial<ClosableTask['completed']>({
+          id: 'station_done',
+          name: 'Done',
+        }),
+      }),
+    );
+    shown();
+
+    expect(screen.getByText('Close the task?')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Close the task' }),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves out the suggestion where a later note came after the run asked', () => {
+    runs.mockReturnValue([run(PENDING, true)]);
+    inboxItem.mockReturnValue(
+      itemWith([
+        asked({ position: 3, suggestsClosing: true }),
+        asked({ position: 4, runId: 'run_2', body: 'Later.' }),
+      ]),
+    );
+    closable.mockReturnValue(
+      partial<ClosableTask>({
+        line: partial<ClosableTask['line']>({ id: 'line_1' }),
+        task: partial<ClosableTask['task']>({ id: 'task_1', revision: 1 }),
+        completed: partial<ClosableTask['completed']>({
+          id: 'station_done',
+          name: 'Done',
+        }),
+      }),
+    );
+    shown();
+
+    expect(screen.getByLabelText('What Review said')).toHaveTextContent(
+      'One risk: the cache never expires.',
+    );
+    expect(screen.queryByText('Close the task?')).not.toBeInTheDocument();
+  });
+
+  it('leaves out the note of a question that waits for someone else', () => {
+    runs.mockReturnValue([run(PENDING, false)]);
+    inboxItem.mockReturnValue(itemWith([asked()]));
+    shown();
+
+    expect(screen.queryByLabelText('What Review said')).not.toBeInTheDocument();
   });
 });

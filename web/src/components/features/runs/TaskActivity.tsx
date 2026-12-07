@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { TaskRunProposal } from '@/components/features/agent/TaskRunProposal';
 import { MoveMarker } from '@/components/features/runs/MoveMarker';
 import { ReviewMarker } from '@/components/features/runs/ReviewMarker';
+import { ReviewNote } from '@/components/features/runs/ReviewNote';
 import { RunRow } from '@/components/features/runs/RunRow';
 import { useTaskMoves } from '@/hooks/api/useTaskMoves';
 import { useTaskProposals } from '@/hooks/api/useTaskProposals';
@@ -84,6 +85,19 @@ export function TaskActivity({
             at={run.updatedAt}
           />
         ),
+        run.review?.state === 'pending' &&
+          run.waitingForYou &&
+          nonEmpty(slug) &&
+          nonEmpty(teamId) && (
+            <ReviewNote
+              key={`${run.id}-note`}
+              slug={slug}
+              teamId={teamId}
+              taskId={taskId}
+              runId={run.id}
+              conversationId={run.review.conversationId}
+            />
+          ),
         <RunRow
           key={run.id}
           run={run}
