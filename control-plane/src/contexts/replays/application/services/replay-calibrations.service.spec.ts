@@ -618,6 +618,25 @@ describe('ReplayCalibrations', () => {
       expect(await calibrations.grow(SET)).toBeNull();
     });
 
+    it('refreshes the set before it grows a reading on it (R10)', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+      const replaysBefore = memory.replays.size;
+      const refreshed: { setId: string; replays: number }[] = [];
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING, {
+        refreshBefore: async (setId) => {
+          refreshed.push({ setId: setId.value, replays: memory.replays.size });
+          return true;
+        },
+      });
+
+      present(await calibrations.grow(SET));
+
+      expect(refreshed).toEqual([
+        { setId: SET.id.value, replays: replaysBefore },
+      ]);
+    });
+
     it('reads the grown replays together, and tracks live once the new tasks lift success over its bar', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await borderline();
