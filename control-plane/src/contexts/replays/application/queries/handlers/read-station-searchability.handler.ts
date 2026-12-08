@@ -1,4 +1,5 @@
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
+import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
@@ -12,6 +13,7 @@ import type { StationConfigs } from '@replays/application/services/station-confi
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
+import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import {
   blocksSearch,
   notSearchableOf,
@@ -32,6 +34,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       'standard' | 'sentBackLackOf'
     >,
     private readonly readiness: Pick<CheckSearchReadiness, 'gatesAt'>,
+    private readonly trialableRuns: Pick<TrialableRunsPort, 'recentAt'>,
   ) {}
 
   async execute(
@@ -52,11 +55,22 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         ? await this.readiness.gatesAt(set, live.search?.objective ?? null)
         : null;
       const status = gates?.calibration ?? null;
+      const runsToReplay = set?.entries.length ?? 0;
+      // Only an empty set needs the runs it could not take, and why.
+      const recentRuns =
+        runsToReplay > 0
+          ? []
+          : await this.trialableRuns.recentAt(
+              station.workspaceId,
+              station.stationId,
+              REPLAY_SET_PICKED_FROM,
+            );
       const reasons = notSearchableOf({
         searchesOn: live.search?.enabled === true,
         judged: live.scoring.judge.claims.length > 0,
         replayCheck: live.threshold !== null,
-        runsToReplay: set?.entries.length ?? 0,
+        runsToReplay,
+        recentRuns,
         refusals: gates?.refusals ?? [],
         claimFlips: gates?.claimFlips ?? [],
       });

@@ -1209,6 +1209,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       StationConfigs,
       ReplayCalibrations,
       CheckSearchReadiness,
+      REPLAYS_TRIALABLE_RUNS,
     ],
   ),
   ...bindCommandHandler(

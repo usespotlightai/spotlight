@@ -415,6 +415,61 @@ describe('a station’s replay calibration', () => {
     expect(read.reasons.map((each) => each.blocking)).toEqual([false, true]);
   });
 
+  it('names the recent runs left out of the replay set and why, instead of asking to accept work (R10-2)', async () => {
+    const taskId = randomUUID();
+    const runId = randomUUID();
+    const at = new Date();
+
+    await db.insert(schema.task).values({
+      id: taskId,
+      branch: `feat/test-${taskId}`,
+      openedFrom: 'person',
+      workspaceId: team.workspaceId.value,
+      stationId: BUILD,
+      title: 'Never started from a point',
+      description: 'It stalls on restart.',
+      originStationId: BUILD,
+      createdById: team.owner.value,
+      assigneeId: team.owner.value,
+      finishedAt: at,
+    });
+    await insertRuns(db, {
+      id: runId,
+      workspaceId: team.workspaceId.value,
+      ...requestedByTask(taskId, { teamId: team.teamId.value }),
+      harness: 'claude-code',
+      state: 'completed',
+      exitCode: 0,
+      endedAt: at,
+      spec: {
+        checkouts: [],
+        command: { executable: 'claude-agent-acp', args: [] },
+        briefing: 'Drain the queue.',
+        handover: { options: ['ship', 'review'], noteLimit: 0 },
+        resume: {},
+      },
+    });
+    await db.insert(schema.dispatch).values(
+      aDispatch({
+        runId,
+        workspaceId: team.workspaceId.value,
+        taskId,
+        stationId: BUILD,
+        orderedAt: at,
+        endedAt: at,
+      }),
+    );
+
+    const read = await searchability();
+
+    expect(
+      read.reasons.find((each) => each.kind === 'no-runs-to-replay'),
+    ).toMatchObject({
+      reason: 'The station has no runs Spotlight can replay.',
+      todo: '1 of 1 run: it never reported a starting point.',
+    });
+  });
+
   it('reads missing, under the default standard, once the station has a replay set', async () => {
     const originals: string[] = [];
 

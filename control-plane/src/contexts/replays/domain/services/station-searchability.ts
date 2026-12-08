@@ -1,4 +1,9 @@
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
+import {
+  type LeftOutRuns,
+  leftOutOf,
+  type RecentRun,
+} from '@replays/domain/services/left-out-runs';
 import type { HealthRefusal } from '@replays/domain/services/search-schedule';
 
 export const NOT_SEARCHABLE_KINDS = [
@@ -24,11 +29,13 @@ type Refused = HealthRefusal['warning'];
 
 export type NotSearchable =
   | {
-      readonly kind:
-        | 'searches-off'
-        | 'no-judge'
-        | 'no-replay-check'
-        | 'no-runs-to-replay';
+      readonly kind: 'searches-off' | 'no-judge' | 'no-replay-check';
+    }
+  | {
+      readonly kind: 'no-runs-to-replay';
+      /** The station's recent ended runs, and why some of them cannot be replayed. */
+      readonly recentRuns: number;
+      readonly leftOut: readonly LeftOutRuns[];
     }
   | Exclude<Refused, { readonly kind: 'judge-unstable' }>
   | (Extract<Refused, { readonly kind: 'judge-unstable' }> & {
@@ -45,13 +52,23 @@ export const notSearchableOf = (input: {
   readonly judged: boolean;
   readonly replayCheck: boolean;
   readonly runsToReplay: number;
+  /** The station's recent ended runs, read only while it has none to replay. */
+  readonly recentRuns: readonly RecentRun[];
   readonly refusals: readonly HealthRefusal[];
   readonly claimFlips: readonly ClaimFlips[];
 }): readonly NotSearchable[] => [
   ...(input.searchesOn ? [] : [{ kind: 'searches-off' } as const]),
   ...(input.judged ? [] : [{ kind: 'no-judge' } as const]),
   ...(input.replayCheck ? [] : [{ kind: 'no-replay-check' } as const]),
-  ...(input.runsToReplay > 0 ? [] : [{ kind: 'no-runs-to-replay' } as const]),
+  ...(input.runsToReplay > 0
+    ? []
+    : [
+        {
+          kind: 'no-runs-to-replay',
+          recentRuns: input.recentRuns.length,
+          leftOut: leftOutOf(input.recentRuns),
+        } as const,
+      ]),
   ...input.refusals.map(({ warning }): NotSearchable =>
     warning.kind === 'judge-unstable'
       ? { ...warning, claimFlips: input.claimFlips }

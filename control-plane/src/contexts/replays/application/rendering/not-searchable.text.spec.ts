@@ -31,6 +31,53 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     });
   });
 
+  it('names which recent runs were left out and why, not a request to accept accepted work (R10-2)', () => {
+    const asked = {
+      reason: 'asked-a-person',
+      description:
+        'It asked a person and went on with their answer, which a replay cannot give.',
+      runs: 8,
+    } as const;
+
+    expect(
+      notSearchableText({
+        kind: 'no-runs-to-replay',
+        recentRuns: 8,
+        leftOut: [asked],
+      }),
+    ).toMatchObject({
+      reason: 'The station has no runs Spotlight can replay.',
+      todo: '8 of 8 runs: it asked a person and went on with their answer, which a replay cannot give.',
+      blocking: true,
+    });
+    expect(
+      notSearchableText({
+        kind: 'no-runs-to-replay',
+        recentRuns: 10,
+        leftOut: [
+          asked,
+          {
+            reason: 'task-gone',
+            description: 'Its task was deleted.',
+            runs: 1,
+          },
+        ],
+      }).todo,
+    ).toBe(
+      '8 of 10 runs: it asked a person and went on with their answer, which a replay cannot give. 1 of 10 runs: its task was deleted. Please accept work done at this station.',
+    );
+    expect(
+      notSearchableText({
+        kind: 'no-runs-to-replay',
+        recentRuns: 3,
+        leftOut: [],
+      }),
+    ).toMatchObject({
+      reason: 'The station has no accepted runs to replay.',
+      todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+    });
+  });
+
   it('tells a missing judge apart: a search still runs, on the accepted change alone', () => {
     expect(notSearchableText({ kind: 'no-judge' })).toMatchObject({
       blocking: false,
@@ -267,7 +314,11 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       notSearchableText({ kind: 'searches-off' }),
       notSearchableText({ kind: 'no-judge' }),
       notSearchableText({ kind: 'no-replay-check' }),
-      notSearchableText({ kind: 'no-runs-to-replay' }),
+      notSearchableText({
+        kind: 'no-runs-to-replay',
+        recentRuns: 0,
+        leftOut: [],
+      }),
       notSearchableText(OFF_LIVE),
     ].flatMap((each) => [each.reason, each.todo]);
 
