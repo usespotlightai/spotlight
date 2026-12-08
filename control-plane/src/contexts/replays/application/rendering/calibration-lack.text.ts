@@ -1,13 +1,12 @@
 import {
   MORE_DECIDED,
   offLiveFixes,
+  percent,
 } from '@replays/application/rendering/skip-advice';
 import type {
   CalibrationLack,
   CalibrationMiss,
 } from '@replays/domain/services/calibration-lack';
-
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
 
 const sentence = (clause: string): string =>
   `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
