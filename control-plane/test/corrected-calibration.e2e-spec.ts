@@ -8,6 +8,7 @@ import { RefreshReplaySets } from '@replays/application/services/refresh-replay-
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
+import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay.repository';
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -34,6 +35,7 @@ const REBUILD = randomUUID();
 const REVIEWED = randomUUID();
 const STRICT = randomUUID();
 const FULL = randomUUID();
+const NEWEST_BACK = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -353,6 +355,7 @@ beforeAll(async () => {
       { id: REVIEWED, key: 'reviewed', name: 'Reviewed' },
       { id: STRICT, key: 'strict', name: 'Strict' },
       { id: FULL, key: 'full', name: 'Full' },
+      { id: NEWEST_BACK, key: 'newest-back', name: 'Newest back' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -370,7 +373,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 6,
+      position: 7,
       kind: 'completed',
     },
   ]);
@@ -629,6 +632,56 @@ describe('a replay set full of runs people accepted (R10-20)', () => {
     );
     expect(runs).toEqual(expect.arrayContaining(accepted.slice(3)));
   }, 240_000);
+});
+
+describe('a calibration that its ceiling may stop early (R10-22)', () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+
+  it('replays the newest first runs, those people sent back, before the accepted ones', async () => {
+    const accepted: string[] = [];
+    const sentBack: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      accepted.push(
+        await aRun(await aTask(NEWEST_BACK), true, minutesAgo(200 - at), {
+          stationId: NEWEST_BACK,
+        }),
+      );
+    }
+    for (let at = 0; at < 5; at += 1) {
+      const task = await aTask(NEWEST_BACK);
+
+      sentBack.push(
+        await aRun(task, false, minutesAgo(30), { stationId: NEWEST_BACK }),
+      );
+      await aRun(task, true, minutesAgo(10), {
+        stationId: NEWEST_BACK,
+        runNumber: 2,
+      });
+    }
+
+    // Kept at once, the set's own order is by run id, so the sent-back runs fall anywhere in it.
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: NEWEST_BACK },
+      [...accepted, ...sentBack],
+    );
+
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath(NEWEST_BACK)).expect(201),
+    );
+    const replay = present(
+      await app
+        .get(DrizzleReplayRepository)
+        .find(ReplayId.of(present(started.measuringReplayId))),
+    );
+
+    const originals = replay.originals.map((each) => each.value);
+
+    expect(originals.slice(0, 5).sort()).toEqual([...sentBack].sort());
+    expect(originals.slice(5).sort()).toEqual([...accepted].sort());
+  }, 180_000);
 });
 
 describe('a calibration both ways: replays should pass what people accepted and fail what they sent back (DOP-61)', () => {

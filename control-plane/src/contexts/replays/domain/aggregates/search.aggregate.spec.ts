@@ -2420,11 +2420,12 @@ describe('a search that aims at a pattern', () => {
       aim?: PatternAim | null;
       objective?: 'pattern' | 'success';
       budget?: SearchBudget;
+      calibrates?: boolean;
     } = {},
   ) =>
     Search.start({
       id: SEARCH_ID,
-      calibrates: false,
+      calibrates: input.calibrates ?? false,
       set: set.snapshot,
       agent: AGENT,
       budget: input.budget ?? aBudget(),
@@ -2464,6 +2465,22 @@ describe('a search that aims at a pattern', () => {
       ...searched.filter(other),
       ...heldOut.filter(other),
     ]);
+  });
+
+  it('replays the tasks people sent back right after the pattern’s when its seed calibrates (R10-22)', () => {
+    const search = startedFor({ calibrates: true });
+    const order = search.replayOrder;
+    const pattern = order.filter((each) => aim.isPatternTask(each));
+    const others = order.filter((each) => !aim.isPatternTask(each));
+    const sentBack = others.slice(-2);
+
+    expect(search.seedOrder(sentBack)).toEqual([
+      ...pattern,
+      ...sentBack,
+      ...others.slice(0, -2),
+    ]);
+    expect(search.seedOrder([])).toEqual(order);
+    expect(startedFor().seedOrder(sentBack)).toEqual(order);
   });
 
   it('compares on the pattern when, and only when, it aims at one', () => {

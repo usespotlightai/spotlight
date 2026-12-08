@@ -995,6 +995,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayRepository,
       DrizzleCandidateRepository,
       DrizzleReplaySetRepository,
+      UncorrectedRuns,
       CLOCK,
       TRANSACTION,
     ],
@@ -1003,6 +1004,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       candidates: DrizzleCandidateRepository,
       sets: DrizzleReplaySetRepository,
+      uncorrected: UncorrectedRuns,
       clock: ClockPort,
       transaction: TransactionPort,
     ) =>
@@ -1011,6 +1013,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         replays,
         candidates,
         sets,
+        uncorrected,
         clock,
         transaction,
       ),

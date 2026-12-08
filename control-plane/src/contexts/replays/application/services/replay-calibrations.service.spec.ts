@@ -943,6 +943,31 @@ describe('ReplayCalibrations', () => {
       ).toMatchObject({ outcome: 'started' });
     });
 
+    it('replays the runs people sent back first, so a ceiling that stops it early cuts the accepted side (R10-22)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      // The newest first runs, last in the set's order.
+      for (const each of [7, 9, 10, 11]) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+
+      const started = await calibrationsFor(memory, suppliers).start(SET, BY);
+      const replay = [...memory.replays.values()][0];
+
+      expect(started).toMatchObject({ outcome: 'started' });
+      expect(replay.originals.map((each) => each.value).slice(0, 5)).toEqual([
+        'original_7',
+        'original_9',
+        'original_10',
+        'original_11',
+        'original_0',
+      ]);
+    });
+
     it('refuses a replay_check ceiling that cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,

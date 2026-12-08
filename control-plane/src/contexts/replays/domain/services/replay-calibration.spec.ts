@@ -23,12 +23,16 @@ import {
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
+  sentBackTasksOf,
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const LIVE = candidateOf('live');
@@ -856,5 +860,31 @@ describe('clearlyWorseOf (DOP-76)', () => {
 
   it('reads nothing as worse on a figure read on no runs', () => {
     expect(clearlyWorseOf('sent-back', read(7, 3), read(7, 3))).toBe(false);
+  });
+});
+
+describe('sentBackTasksOf (R10-22)', () => {
+  const ENDED = new Date('2026-01-01T00:00:00Z');
+  const entryOf = (run: string): ReplaySetEntry =>
+    ReplaySetEntry.of({
+      runId: RunId.of(run),
+      taskId: TaskId.of(`task_of_${run}`),
+      endedAt: ENDED,
+      addedAt: ENDED,
+      reference: acceptedOf(RunId.of(run)),
+    });
+  // The set's own order: the oldest first, so the newest runs, those people sent back, last.
+  const entries = ['old_1', 'back_1', 'old_2', 'back_2'].map(entryOf);
+
+  it("names the tasks of the runs people sent back, in the set's order", () => {
+    expect(
+      sentBackTasksOf(entries, {
+        sentBack: new Set(['back_2', 'back_1']),
+      }).map((each) => each.value),
+    ).toEqual(['task_of_back_1', 'task_of_back_2']);
+  });
+
+  it('names none when no run was sent back', () => {
+    expect(sentBackTasksOf(entries, { sentBack: new Set() })).toEqual([]);
   });
 });

@@ -921,6 +921,45 @@ describe('a stalled search looking into why', () => {
   });
 });
 
+describe('a seed that calibrates (R10-22)', () => {
+  it('replays the runs people sent back first, so its ceiling cuts the accepted side', async () => {
+    memory.sides = {
+      among: async () => ({
+        firstRuns: new Set(),
+        uncorrected: new Set(),
+        sentBack: new Set(['original_8', 'original_9']),
+      }),
+    };
+
+    const started = await start({ calibrates: true });
+    const seed = memory.replays.get(started.seedReplayId);
+
+    expect(seed?.calibration).toBe(true);
+    expect(seed?.originals.map((each) => each.value).slice(0, 2)).toEqual([
+      'original_8',
+      'original_9',
+    ]);
+  });
+
+  it('keeps the set order of a seed that does not calibrate', async () => {
+    memory.sides = {
+      among: async () => ({
+        firstRuns: new Set(),
+        uncorrected: new Set(),
+        sentBack: new Set(['original_8', 'original_9']),
+      }),
+    };
+
+    const started = await start();
+    const seed = memory.replays.get(started.seedReplayId);
+
+    expect(seed?.originals.map((each) => each.value).slice(0, 2)).toEqual([
+      'original_0',
+      'original_1',
+    ]);
+  });
+});
+
 describe('ProposeSearchCandidateHandler', () => {
   it('replays a valid proposal on the searched runs only, within a search replay’s ceiling, once however often it is sent', async () => {
     await seeded();
@@ -1529,6 +1568,7 @@ describe('AdvanceSearches', () => {
       memory.replayRepository,
       memory.candidateRepository,
       memory.setRepository,
+      memory.sides,
       CLOCK,
       TRANSACTION,
     ).planned(

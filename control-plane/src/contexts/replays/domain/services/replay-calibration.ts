@@ -12,9 +12,11 @@ import type {
   EntryOutcome,
   ReplayOutcome,
 } from '@replays/domain/value-objects/replay-outcome.vo';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 /** A claim of the judge and how many replays of accepted work failed it. */
 export interface ClaimMiss {
@@ -249,6 +251,18 @@ export const calibrationOriginalsOf = (
     ),
   };
 };
+
+// The tasks of the set's runs people sent back, in the set's order. A set
+// holds few of them, and the newest, so a calibration that replays the set
+// in its own order and stops early at its ceiling cuts that side first, and
+// its reading lacks it whatever the runs it did read showed (R10-22).
+export const sentBackTasksOf = (
+  entries: readonly ReplaySetEntry[],
+  { sentBack }: Pick<CalibrationOriginals, 'sentBack'>,
+): readonly TaskId[] =>
+  entries
+    .filter((each) => sentBack.has(each.runId.value))
+    .map((each) => each.taskId);
 
 // A set balances first runs by the side of a calibration they read on, so a
 // station that sends most back still holds the few it accepted, and the

@@ -611,6 +611,26 @@ export class Search extends EventRecorder {
     ];
   }
 
+  // A seed that calibrates replays the tasks people sent back right after the pattern's: its reading needs that side, which its ceiling would cut first (R10-22).
+  seedOrder(sentBack: readonly TaskId[]): readonly TaskId[] {
+    const order = this.replayOrder;
+
+    if (!this.state.calibrates || sentBack.length === 0) {
+      return order;
+    }
+
+    const pattern = (task: TaskId): boolean =>
+      this.state.aim?.isPatternTask(task) ?? false;
+    const back = (task: TaskId): boolean =>
+      sentBack.some((each) => each.equals(task));
+
+    return [
+      ...order.filter(pattern),
+      ...order.filter((each) => !pattern(each) && back(each)),
+      ...order.filter((each) => !pattern(each) && !back(each)),
+    ];
+  }
+
   get visibleOriginals(): readonly RunId[] {
     return this.state.split.searchedRuns;
   }
