@@ -6,6 +6,7 @@ const READY = {
   judged: true,
   replayCheck: true,
   runsToReplay: 12,
+  recentRuns: [],
   refusals: [],
   claimFlips: [],
 } as const;
@@ -53,7 +54,40 @@ describe('why a station cannot be searched (DOP-1)', () => {
         searchesOn: false,
         runsToReplay: 0,
       }),
-    ).toEqual([{ kind: 'searches-off' }, { kind: 'no-runs-to-replay' }]);
+    ).toEqual([
+      { kind: 'searches-off' },
+      { kind: 'no-runs-to-replay', recentRuns: 0, leftOut: [] },
+    ]);
+  });
+
+  it('names the recent runs left out of an empty set and why, as Pricey’s were (R10-2)', () => {
+    const asked = 'It asked a person and went on with their answer.';
+
+    expect(
+      notSearchableOf({
+        ...READY,
+        runsToReplay: 0,
+        recentRuns: [
+          { unreplayableReason: 'asked-a-person', reason: asked },
+          { unreplayableReason: null, reason: null },
+          { unreplayableReason: 'task-gone', reason: 'Its task was deleted.' },
+          { unreplayableReason: 'asked-a-person', reason: asked },
+        ],
+      }),
+    ).toEqual([
+      {
+        kind: 'no-runs-to-replay',
+        recentRuns: 4,
+        leftOut: [
+          { unreplayableReason: 'asked-a-person', reason: asked, runs: 2 },
+          {
+            unreplayableReason: 'task-gone',
+            reason: 'Its task was deleted.',
+            runs: 1,
+          },
+        ],
+      },
+    ]);
   });
 
   it('passes on too few calibrated tasks', () => {
