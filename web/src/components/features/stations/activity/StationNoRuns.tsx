@@ -51,6 +51,7 @@ export function StationNoRuns({
             slug={slug}
             teamId={teamId}
             targetStation={targetStationOf(line, station)}
+            mayCalibrate={false}
           />
         </TabSection>
       )}

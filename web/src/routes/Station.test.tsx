@@ -524,6 +524,7 @@ const sectionTitled = (title: string): HTMLElement =>
 const TOO_FEW_PAIRED = {
   kind: 'replay-uncalibrated',
   blocking: true,
+  severity: 'warning',
   reason: 'Too few tasks were replayed twice to calibrate.',
   todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
 };

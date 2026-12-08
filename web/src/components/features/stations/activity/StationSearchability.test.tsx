@@ -17,6 +17,7 @@ const UNCALIBRATED: NotSearchableResponseDto = {
   reason: 'Too few tasks were replayed twice to calibrate.',
   todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
   blocking: true,
+  severity: 'warning',
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
