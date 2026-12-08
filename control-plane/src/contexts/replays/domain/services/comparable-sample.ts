@@ -29,7 +29,7 @@ export interface CeilingShortfall {
 const roundedUp = (amount: number, currency: string): Money =>
   Money.of(amount, currency).roundedUpToCent();
 
-// The share of a config's observed run prices that a calibration's ceiling pays for each run: one run in ten may cost more (R10-12).
+// The share of a config's observed run prices that a calibration's ceiling pays for each run: one run in ten may cost more.
 const RUN_PRICE_QUANTILE = 0.9;
 
 // What runs of a config cost: their mean, and the dearest run but the top tenth, by nearest rank.
@@ -228,20 +228,18 @@ export const comparableShortfall = (
   };
 };
 
-/**
- * The ceiling a calibration needs to pair its fewest tasks (R10-12). A replay
- * admits a run while its mean so far projects it within the ceiling, and once
- * what it spent meets the ceiling it cancels the runs in flight. So each of
- * the paired runs is priced at the p90 price, not the mean, and so are the
- * runs that can be in flight when the last pair goes out.
- */
+// A calibration's runs at the p90 price: its paired runs, plus the runs still in flight when spend meets the ceiling, which are never more than it pairs.
 export const calibrationCost = (
   price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'p90'>,
   minTasks: number,
   runsAtOnce: number,
 ): Money =>
   price.p90
-    .scaledUp(PAIRED_REPEATS * minTasks + runsAtOnce, 1)
+    .scaledUp(
+      PAIRED_REPEATS * minTasks +
+        Math.min(runsAtOnce, PAIRED_REPEATS * minTasks),
+      1,
+    )
     .roundedUpToCent();
 
 // A calibration a person starts replays outside a search, as many runs at once as a team's replays.

@@ -237,6 +237,10 @@ describe('calibrationShortfall', () => {
   it('prices both repeats of each task, whatever the search’s own repeats, and the runs in flight', () => {
     expect(calibrationCost({ p90: usd(0.5) }, 10, 2)).toEqual(usd(11));
   });
+
+  it('never prices more runs in flight than the calibration pairs, however wide the search', () => {
+    expect(calibrationCost({ p90: usd(0.5) }, 2, 50)).toEqual(usd(4));
+  });
 });
 
 describe('searchShortfall (DOP-54)', () => {
