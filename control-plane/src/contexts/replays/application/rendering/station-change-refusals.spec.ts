@@ -54,7 +54,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Raise the search ceiling of the station or the line in Terraform.',
+      'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Judging isn’t priced yet. Raise the search ceiling of the station or the line in Terraform.',
     );
     expect(
       stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
@@ -146,6 +146,20 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('says judging is not priced yet rather than leaving it out (R10-13 follow-up)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(0.25, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(5, 'USD'),
+        judging: null,
+        ceiling: Money.of(4, 'USD'),
+        minTasks: 10,
+      }),
+    ).toMatch(/Please raise it in Terraform\. Judging isn’t priced yet\.$/);
+  });
+
   it('says whether a replay or live runs of the config priced it (DOP-43)', () => {
     const shortfall = {
       perRun: Money.of(2.08, 'USD'),
@@ -188,7 +202,7 @@ describe('stationChangeRefusalReason', () => {
         },
       }),
     ).toBe(
-      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Please raise the search ceiling in the search policy of the line.',
+      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line.',
     );
   });
 
@@ -286,7 +300,7 @@ describe('stationChangeRefusalReason', () => {
         month,
       }),
     ).toContain(
-      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
+      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
     );
     expect(
       stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {

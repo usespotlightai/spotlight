@@ -181,7 +181,7 @@ describe('a running search', () => {
 
   it('says what it plans to replay and what that is expected to cost (R7-5)', () => {
     expect(searchPlanOf(SEARCH)).toBe(
-      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10',
+      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, judging not priced yet',
     );
     expect(
       searchPlanOf({
@@ -195,7 +195,7 @@ describe('a running search', () => {
         },
       }),
     ).toBe(
-      'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 42 runs, about $2.10',
+      'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 42 runs, about $2.10, judging not priced yet',
     );
   });
 
@@ -207,6 +207,9 @@ describe('a running search', () => {
       }),
     ).toBe(
       'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, plus $9.66 to judge',
+    );
+    expect(searchPlanOf(SEARCH)).toBe(
+      'Plan: 10 tasks, 1 repeat, up to 1 candidate: 42 runs, about $2.10, judging not priced yet',
     );
   });
 

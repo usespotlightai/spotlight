@@ -242,9 +242,11 @@ const pricedText = (perRun: Money, from: PricedFrom): string =>
     ? `A run of the live config cost about ${money(perRun)} when it was last replayed.`
     : `A run of the live config cost about ${money(perRun)} live; it has not been replayed yet.`;
 
-// The search and replay ceilings cap what runs spend; judging them comes on top.
+// The search and replay ceilings cap what runs spend; judging them comes on top, and is said to be unpriced rather than left out.
 const judgingOnTop = (judging: Money | null): string =>
-  judging ? ` Judging adds about ${money(judging)} on top.` : '';
+  judging
+    ? ` Judging adds about ${money(judging)} on top.`
+    : ' Judging isn’t priced yet.';
 
 const awaitedText = (live: LiveRunsAwaited): string => {
   const ran =

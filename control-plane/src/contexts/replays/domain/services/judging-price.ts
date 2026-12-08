@@ -1,5 +1,6 @@
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 // A calibration judges every run twice, to read the judge's agreement with itself (DOP-76); other replays judge a run once.
@@ -30,26 +31,56 @@ const judgingPerSessionOf = (
     : null;
 };
 
-// The replays of the live config that a judge's price is read from, newest first.
-export const replaysPricingJudge = (
-  liveReplays: readonly Replay[],
-): readonly Replay[] =>
-  [...liveReplays]
+// The station's replays a judge's price may be read from.
+export interface JudgePricing {
+  // The replays of the live config.
+  readonly live: readonly Replay[];
+  // Every replay of the station, under any config.
+  readonly station: readonly Replay[];
+  // The live config's judge: what a session costs depends on it, not on the rest of the config.
+  readonly judge: RubricVersion | null;
+}
+
+const newestFew = (replays: readonly Replay[]): readonly Replay[] =>
+  [...replays]
     .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
     .slice(0, PRICED_FROM_NEWEST);
 
 /**
+ * The replays a judge's price is read from, in the order they are tried: the
+ * newest of the live config, then the newest of the station's other configs
+ * judged by the same judge, so a new config's first calibration is priced too
+ * (R10-13).
+ */
+export const replaysPricingJudge = ({
+  live,
+  station,
+  judge,
+}: JudgePricing): readonly Replay[] => {
+  const ofLive = new Set(live.map((each) => each.id.value));
+
+  return [
+    ...newestFew(live),
+    ...newestFew(
+      station.filter(
+        (each) => !ofLive.has(each.id.value) && each.rubricVersion === judge,
+      ),
+    ),
+  ];
+};
+
+/**
  * What a session of the station's judge costs, priced the way its runs are:
- * from the newest of those replays whose own runs it judged (R10-13). A
+ * from the first of those replays whose own runs it judged (R10-13). A
  * search's ledger also holds its candidates' and its pair judgings, which do
- * not price the live config's judge.
+ * not price the judge of the replay read.
  */
 export const judgingPriceOf = (
-  replays: readonly Replay[],
+  pricing: JudgePricing,
   sessionsOf: (replay: Replay) => readonly JudgeSession[],
   currency: string,
 ): Money | null => {
-  for (const replay of replaysPricingJudge(replays)) {
+  for (const replay of replaysPricingJudge(pricing)) {
     const runs = new Set(
       replay.entries.flatMap((each) => (each.run ? [each.run.value] : [])),
     );

@@ -128,7 +128,9 @@ export const searchPlanOf = (search: RunningSearch): string => {
       : counted(plan.otherTasks, 'task', 'tasks');
 
   const judging =
-    plan.judging === null ? '' : `, plus ${moneyOf(plan.judging)} to judge`;
+    plan.judging === null
+      ? ', judging not priced yet'
+      : `, plus ${moneyOf(plan.judging)} to judge`;
 
   return `Plan: ${tasks}, ${counted(plan.repeats, 'repeat', 'repeats')}, up to ${counted(plan.candidates, 'candidate', 'candidates')}: ${plan.runs} runs, about ${moneyOf(plan.expected)}${judging}`;
 };

@@ -790,7 +790,11 @@ export class ReplayCalibrations {
       await this.liveRuns.of(set.station, key, currency),
       currency,
       await this.judging.perSessionOf(
-        replaysOfConfig(replays, candidates, key.fingerprint),
+        {
+          live: replaysOfConfig(replays, candidates, key.fingerprint),
+          station: replays,
+          judge: key.rubricVersion,
+        },
         currency,
       ),
     );

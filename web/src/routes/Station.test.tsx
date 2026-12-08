@@ -1136,7 +1136,7 @@ describe('Station', () => {
 
       expect(
         open.getByText(
-          'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 138 runs, about $6.90',
+          'Plan: 4 pattern tasks and 10 others, 2 repeats, up to 4 candidates: 138 runs, about $6.90, judging not priced yet',
         ),
       ).toBeInTheDocument();
       expect(
