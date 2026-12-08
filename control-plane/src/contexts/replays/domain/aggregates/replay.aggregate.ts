@@ -697,8 +697,8 @@ export class Replay extends EventRecorder {
   // A calibration of the station started outside a search, by hand or to grow one, while it still replays.
   get calibratesOutsideSearchNow(): boolean {
     return (
-      this.state.calibration &&
-      this.state.searchId === null &&
+      (this.state.calibration || this.grows !== null) &&
+      this.calibratesOutsideSearch &&
       this.isDispatching
     );
   }
