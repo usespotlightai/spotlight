@@ -1,13 +1,15 @@
 import type { PatternRepository } from '@maintenance/domain/repositories/pattern.repository';
 import { patternAskingAs } from '@maintenance/infrastructure/acl/search-ask-name';
-import type { SearchAskTitlesPort } from '@replays/application/ports/search-ask-titles.port';
-import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
+import type {
+  SearchAskOwner,
+  SearchAskTitlesPort,
+} from '@replays/application/ports/search-ask-titles.port';
 
 export class SearchAskTitles implements SearchAskTitlesPort {
   constructor(private readonly patterns: Pick<PatternRepository, 'find'>) {}
 
   async of(
-    workspaceId: WorkspaceId,
+    owner: SearchAskOwner,
     names: readonly string[],
   ): Promise<ReadonlyMap<string, string>> {
     const titles = new Map<string, string>();
@@ -16,7 +18,10 @@ export class SearchAskTitles implements SearchAskTitlesPort {
       const patternId = patternAskingAs(name);
       const pattern = patternId && (await this.patterns.find(patternId));
 
-      if (pattern?.workspaceId.equals(workspaceId)) {
+      if (
+        pattern?.workspaceId.equals(owner.workspaceId) &&
+        pattern.teamId.equals(owner.teamId)
+      ) {
         titles.set(name, pattern.summary);
       }
     }

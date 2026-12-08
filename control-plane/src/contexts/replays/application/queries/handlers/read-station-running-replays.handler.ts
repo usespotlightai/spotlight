@@ -111,7 +111,10 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       this.replays.findMany(search.unendedReplays),
       this.searchJudging.ofSearches([search.id]),
       set ? this.prices.priceOf(set, search.budget.ceiling.currency) : null,
-      this.titles.of(search.workspaceId, asks),
+      this.titles.of(
+        { workspaceId: search.workspaceId, teamId: search.teamId },
+        asks,
+      ),
     ]);
 
     return {
