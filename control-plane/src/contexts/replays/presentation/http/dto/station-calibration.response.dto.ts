@@ -191,6 +191,12 @@ export class CalibrationReadingResponseDto {
 
   @ApiProperty({
     description:
+      'Replays of first runs people accepted as they were that failed the judge’s comparison with the accepted run, whatever their claims',
+  })
+  readonly referenceMisses: number;
+
+  @ApiProperty({
+    description:
       'A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together',
   })
   readonly pairedTasks: number;
@@ -238,6 +244,7 @@ export class CalibrationReadingResponseDto {
     this.missedClaims = reading.missedClaims.map(
       (each) => new CalibrationClaimMissResponseDto(each),
     );
+    this.referenceMisses = reading.referenceMisses;
     this.pairedTasks = reading.pairedTasks;
     this.discordantTasks = reading.discordantTasks;
     this.discordance = reading.discordance;

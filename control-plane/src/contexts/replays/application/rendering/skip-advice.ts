@@ -121,7 +121,7 @@ const listed = (kind: string, claims: readonly string[]): string | null => {
     : `the ${kind}s ${claims.slice(0, -1).join(', ')} and ${last}`;
 };
 
-// The judge fails replays of work people accepted: the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
+// The judge fails replays of work people accepted: its comparison with the accepted run fails some, and the claims it failed most may ask more than the team does; a must-hold one fails a run on its own.
 export const judgeStricterThanTeam = (warning: OffLive): string => {
   const said = `the judge fails work people accepted (${warning.runs - warning.succeeded} of ${warning.runs} replays of first runs they accepted as they were; Spotlight needs at least ${percent(warning.minSuccess)} to succeed)`;
   const named = (mustHold: boolean): readonly string[] =>
@@ -132,6 +132,11 @@ export const judgeStricterThanTeam = (warning: OffLive): string => {
   const mustHoldSaid = listed('must-hold claim', mustHold);
   const othersSaid = listed('claim', named(false));
   const parts = [
+    ...(warning.referenceMisses > 0
+      ? [
+          `the comparison with the accepted run failed in ${warning.referenceMisses}`,
+        ]
+      : []),
     ...(mustHoldSaid === null
       ? []
       : [

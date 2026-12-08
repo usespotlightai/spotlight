@@ -314,6 +314,7 @@ const warningOf = (
       sentBackTasks: figures.sentBackTasks,
       sidesRead: sidesReadOf(figures, standard),
       missedClaims: figures.missedClaims,
+      referenceMisses: figures.referenceMisses,
       minSuccess: standard.minSuccess,
       maxSentBackSuccess: standard.maxSentBackSuccess,
       maxDiscordance: standard.maxDiscordance,

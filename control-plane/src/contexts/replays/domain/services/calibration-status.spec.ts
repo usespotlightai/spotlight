@@ -196,6 +196,7 @@ describe('calibrationGateOf', () => {
     sentBackTasks: 0,
     sidesRead: ['accepted'],
     missedClaims: [],
+    referenceMisses: 0,
     minSuccess: 0.7,
     maxSentBackSuccess: 0.3,
     maxDiscordance: 0.2,

@@ -10875,6 +10875,10 @@ export type CalibrationReadingResponseDto = {
    */
   missedClaims: Array<CalibrationClaimMissResponseDto>;
   /**
+   * Replays of first runs people accepted as they were that failed the judge’s comparison with the accepted run, whatever their claims
+   */
+  referenceMisses: number;
+  /**
    * A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together
    */
   pairedTasks: number;
