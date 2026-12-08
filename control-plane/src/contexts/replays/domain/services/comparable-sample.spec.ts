@@ -29,7 +29,7 @@ import {
   perRunOf,
   runPricesOf,
   searchShortfall,
-  startedCalibrationCost,
+  calibrationStartCost,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -52,7 +52,7 @@ const usd = (amount: number) => Money.of(amount, 'USD');
 const replayed = (amount: number): ConfigPrice => ({
   kind: 'priced',
   perRun: usd(amount),
-  upper: usd(amount),
+  p90: usd(amount),
   from: 'replay',
   judging: null,
 });
@@ -166,7 +166,7 @@ describe('comparableShortfall', () => {
         {
           kind: 'priced',
           perRun: usd(3),
-          upper: usd(3),
+          p90: usd(3),
           from: 'live-runs',
           judging: null,
         },
@@ -218,7 +218,7 @@ describe('calibrationShortfall', () => {
       tasks: 10,
     });
     expect(present(shortfall).needed.amount).toBeGreaterThan(
-      calibrationCost({ upper: usd(2.08) }, 10, 4).amount,
+      calibrationCost({ p90: usd(2.08) }, 10, 4).amount,
     );
     expect(
       calibrationShortfall(
@@ -235,7 +235,7 @@ describe('calibrationShortfall', () => {
   });
 
   it('prices both repeats of each task, whatever the search’s own repeats, and the runs in flight', () => {
-    expect(calibrationCost({ upper: usd(0.5) }, 10, 2)).toEqual(usd(11));
+    expect(calibrationCost({ p90: usd(0.5) }, 10, 2)).toEqual(usd(11));
   });
 });
 
@@ -244,7 +244,7 @@ describe('searchShortfall (DOP-54)', () => {
   const live = (amount: number): ConfigPrice => ({
     kind: 'priced',
     perRun: usd(amount),
-    upper: usd(amount),
+    p90: usd(amount),
     from: 'live-runs',
     judging: null,
   });
@@ -330,7 +330,7 @@ describe('configPriceOf (DOP-43)', () => {
   it('prices the config from its newest replay before its live runs', () => {
     expect(
       configPriceOf(
-        { perRun: usd(2.08), upper: usd(2.08) },
+        { perRun: usd(2.08), p90: usd(2.08) },
         runs(0, 30, []),
         'USD',
       ),
@@ -363,7 +363,7 @@ describe('configPriceOf (DOP-43)', () => {
     expect(configPriceOf(null, runs(1, 0, [0.5]), 'USD')).toEqual({
       kind: 'priced',
       perRun: usd(0.5),
-      upper: usd(0.5),
+      p90: usd(0.5),
       from: 'live-runs',
       judging: null,
     });
@@ -372,7 +372,7 @@ describe('configPriceOf (DOP-43)', () => {
   it('carries the price of a session of the station’s judge with the run’s (R10-13)', () => {
     expect(
       configPriceOf(
-        { perRun: usd(0.32), upper: usd(0.32) },
+        { perRun: usd(0.32), p90: usd(0.32) },
         runs(0, 0, []),
         'USD',
         usd(0.23),
@@ -380,7 +380,7 @@ describe('configPriceOf (DOP-43)', () => {
     ).toEqual({
       kind: 'priced',
       perRun: usd(0.32),
-      upper: usd(0.32),
+      p90: usd(0.32),
       from: 'replay',
       judging: usd(0.23),
     });
@@ -407,7 +407,7 @@ describe('judging on top of the ceiling (R10-13)', () => {
       price: {
         kind: 'priced',
         perRun: usd(0.32),
-        upper: usd(0.32),
+        p90: usd(0.32),
         from: 'replay',
         judging: usd(0.23),
       },
@@ -434,20 +434,20 @@ describe('a calibration ceiling with a margin (R10-12)', () => {
     const prices = present(runPricesOf(PRICEY_RUNS, 'USD'));
 
     expect(prices.perRun.amount).toBeCloseTo(0.29, 2);
-    expect(prices.upper).toEqual(usd(0.376));
-    expect(runPricesOf([usd(0.5)], 'USD')?.upper).toEqual(usd(0.5));
+    expect(prices.p90).toEqual(usd(0.376));
+    expect(runPricesOf([usd(0.5)], 'USD')?.p90).toEqual(usd(0.5));
     expect(runPricesOf(PRICEY_RUNS, 'EUR')).toBeNull();
     expect(runPricesOf([], 'USD')).toBeNull();
   });
 
-  it('sizes a calibration for its paired runs and the runs in flight at the upper price, never the mean', () => {
+  it('sizes a calibration for its paired runs and the runs in flight at the p90 price, never the mean', () => {
     const price = present(runPricesOf(PRICEY_RUNS, 'USD'));
 
     // A hand-started calibration replays 2 runs at once: 22 runs at 0.376 USD.
-    expect(startedCalibrationCost(price, 10)).toEqual(usd(8.28));
+    expect(calibrationStartCost(price, 10)).toEqual(usd(8.28));
     // The mean alone, as before, paid for 20 runs at 0.29 USD: what stopped Pricey a pair short.
-    expect(startedCalibrationCost(price, 10).amount).toBeGreaterThan(
-      price.perRun.scaled(20, 1).amount + 2 * price.upper.amount,
+    expect(calibrationStartCost(price, 10).amount).toBeGreaterThan(
+      price.perRun.scaled(20, 1).amount + 2 * price.p90.amount,
     );
   });
 
@@ -458,7 +458,7 @@ describe('a calibration ceiling with a margin (R10-12)', () => {
       from: 'replay',
       judging: null,
     };
-    const meanOnly: ConfigPrice = { ...price, upper: price.perRun };
+    const meanOnly: ConfigPrice = { ...price, p90: price.perRun };
     const at = (ceiling: number) =>
       aBudget({ ceiling, iterations: 1, perIteration: 1 });
     // The ceiling a search was sized to before: the seed share pays for exactly 20 runs at the mean.

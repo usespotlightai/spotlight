@@ -42,7 +42,7 @@ import {
   liveRunPricesOf,
   type PricedFrom,
   replaysOfConfig,
-  startedCalibrationCost,
+  calibrationStartCost,
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
@@ -750,7 +750,7 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const needed = startedCalibrationCost(price, minTasks);
+    const needed = calibrationStartCost(price, minTasks);
 
     return needed.isWithin(ceiling)
       ? null

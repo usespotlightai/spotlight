@@ -35,7 +35,7 @@ const RUN_PRICE_QUANTILE = 0.9;
 // What runs of a config cost: their mean, and the dearest run but the top tenth, by nearest rank.
 export interface RunPrices {
   readonly perRun: Money;
-  readonly upper: Money;
+  readonly p90: Money;
 }
 
 export const runPricesOf = (
@@ -49,13 +49,10 @@ export const runPricesOf = (
     (sum, each) => sum.plus(each),
     Money.none(currency),
   );
-  const upper = itemAt(
-    priced,
-    Math.ceil(RUN_PRICE_QUANTILE * priced.length) - 1,
-  );
+  const p90 = itemAt(priced, Math.ceil(RUN_PRICE_QUANTILE * priced.length) - 1);
 
-  return upper && spent.amount > 0
-    ? { perRun: spent.scaled(1, priced.length), upper }
+  return p90 && spent.amount > 0
+    ? { perRun: spent.scaled(1, priced.length), p90 }
     : null;
 };
 
@@ -120,7 +117,7 @@ export type ConfigPrice =
       readonly kind: 'priced';
       readonly perRun: Money;
       // The dearest run of the ones it was priced from, but the top tenth: what a calibration sizes its ceiling by.
-      readonly upper: Money;
+      readonly p90: Money;
       readonly from: PricedFrom;
       // A judging session of the station's judge, from the newest replay of the live config it judged; null until one has.
       readonly judging: Money | null;
@@ -235,21 +232,21 @@ export const comparableShortfall = (
  * The ceiling a calibration needs to pair its fewest tasks (R10-12). A replay
  * admits a run while its mean so far projects it within the ceiling, and once
  * what it spent meets the ceiling it cancels the runs in flight. So each of
- * the paired runs is priced at the upper price, not the mean, and so are the
+ * the paired runs is priced at the p90 price, not the mean, and so are the
  * runs that can be in flight when the last pair goes out.
  */
 export const calibrationCost = (
-  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'upper'>,
+  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'p90'>,
   minTasks: number,
   runsAtOnce: number,
 ): Money =>
-  price.upper
+  price.p90
     .scaledUp(PAIRED_REPEATS * minTasks + runsAtOnce, 1)
     .roundedUpToCent();
 
 // A calibration a person starts replays outside a search, as many runs at once as a team's replays.
-export const startedCalibrationCost = (
-  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'upper'>,
+export const calibrationStartCost = (
+  price: Pick<Extract<ConfigPrice, { readonly kind: 'priced' }>, 'p90'>,
   minTasks: number,
 ): Money => calibrationCost(price, minTasks, REPLAY_RUNS_AT_ONCE);
 
