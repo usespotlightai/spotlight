@@ -52890,6 +52890,10 @@
               "stopped"
             ]
           },
+          "calibrating": {
+            "type": "boolean",
+            "description": "Whether its first step, replaying the live config to calibrate the station, still runs"
+          },
           "startedAt": {
             "type": "string"
           },
@@ -52901,7 +52905,12 @@
             }
           },
           "spent": {
-            "$ref": "#/components/schemas/MoneyResponseDto"
+            "description": "What it spent so far: its runs, those of replays still running included, and judging them",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
           },
           "ceiling": {
             "description": "The most it may spend",
@@ -52934,12 +52943,46 @@
           "searchId",
           "trigger",
           "state",
+          "calibrating",
           "startedAt",
           "requested",
           "spent",
           "ceiling",
           "plan",
           "pattern"
+        ]
+      },
+      "RunningCalibrationResponseDto": {
+        "type": "object",
+        "properties": {
+          "replayId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "spent": {
+            "description": "What it spent so far: its runs and judging them",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "ceiling": {
+            "description": "The most it may spend: the line’s replay_check ceiling",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "replayId",
+          "startedAt",
+          "spent",
+          "ceiling"
         ]
       },
       "RunningReplayCheckPlanResponseDto": {
@@ -53030,6 +53073,16 @@
               }
             ]
           },
+          "calibration": {
+            "nullable": true,
+            "description": "The station’s calibration started outside a search while it replays; none when none runs",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunningCalibrationResponseDto"
+              }
+            ]
+          },
           "checks": {
             "description": "The station’s replay checks whose replay is queued or running, the newest first",
             "type": "array",
@@ -53040,6 +53093,7 @@
         },
         "required": [
           "search",
+          "calibration",
           "checks"
         ]
       },

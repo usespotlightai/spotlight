@@ -127,6 +127,38 @@ describe('Replay', () => {
   });
 
   describe('the facts its readers select on', () => {
+    it('calibrates the station outside a search, by hand or growing a calibration, while it replays (R10-10)', () => {
+      const calibration = aReplay({
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+      });
+      const growth = aReplay({
+        candidate: candidateOf('live'),
+        runSubset: [RunId.of('original_2')],
+        repeats: 2,
+        grows: 'replay_0',
+      });
+
+      expect(calibration.calibratesOutsideSearchNow).toBe(true);
+      expect(growth.calibratesOutsideSearchNow).toBe(true);
+      expect(
+        calibration.stop(NOW, BY, 'search-ended').calibratesOutsideSearchNow,
+      ).toBe(false);
+      expect(
+        aReplay({
+          candidate: candidateOf('live'),
+          repeats: 2,
+          calibration: true,
+          searchId: SEARCH,
+        }).calibratesOutsideSearchNow,
+      ).toBe(false);
+      expect(
+        aReplay({ count: 2, candidate: candidateOf('live') })
+          .calibratesOutsideSearchNow,
+      ).toBe(false);
+    });
+
     it('serves as its set’s baseline while it is a baseline that has not ended early', () => {
       const baseline = aReplay({
         count: 2,

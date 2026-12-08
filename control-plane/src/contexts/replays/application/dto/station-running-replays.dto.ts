@@ -11,6 +11,7 @@ export interface RunningSearchDto {
   readonly searchId: string;
   readonly trigger: SearchTrigger;
   readonly state: SearchState;
+  readonly calibrating: boolean;
   readonly startedAt: string;
   readonly requested: readonly string[];
   readonly spent: MoneyDto;
@@ -54,7 +55,15 @@ export interface RunningReplayCheckDto {
   readonly plan: RunningReplayCheckPlanDto | null;
 }
 
+export interface RunningCalibrationDto {
+  readonly replayId: string;
+  readonly startedAt: string;
+  readonly spent: MoneyDto;
+  readonly ceiling: MoneyDto;
+}
+
 export interface StationRunningReplaysDto {
   readonly search: RunningSearchDto | null;
+  readonly calibration: RunningCalibrationDto | null;
   readonly checks: readonly RunningReplayCheckDto[];
 }

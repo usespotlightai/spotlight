@@ -7,13 +7,18 @@ import {
   InMemoryReplays,
   PERSON,
 } from '@replays/application/services/replays.fake-spec';
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import {
   aCheck,
   aReplay,
   aSearch,
   aSet,
   BY,
+  candidateOf,
+  measuresOf,
   NOW,
+  runIds,
+  slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
@@ -23,7 +28,11 @@ import { Hypothesis } from '@replays/domain/value-objects/hypothesis.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { ApplicationError } from '@shared-kernel/application/errors/application-error';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
+
+const reserved = (replay: Replay, room: number): Replay =>
+  replay.reserving(slots(room), runIds());
 
 describe('ReadStationRunningReplaysHandler', () => {
   let memory: InMemoryReplays;
@@ -51,11 +60,18 @@ describe('ReadStationRunningReplaysHandler', () => {
       checks,
       memory.setRepository,
       { priceOf: async () => price },
+      memory.replayRepository,
+      memory.judgeSpendRepository,
+      memory.replaySpendRepository,
     );
   });
 
   it('reads nothing when the station replays nothing', async () => {
-    expect(await read()).toEqual({ search: null, checks: [] });
+    expect(await read()).toEqual({
+      search: null,
+      calibration: null,
+      checks: [],
+    });
   });
 
   it('reads a change test while its search runs, with what it was asked to replay', async () => {
@@ -65,6 +81,7 @@ describe('ReadStationRunningReplaysHandler', () => {
       searchId: 'search_1',
       trigger: 'request',
       state: 'seeding',
+      calibrating: false,
       startedAt: NOW.toISOString(),
       requested: ['asked'],
       spent: { amount: 0, currency: 'USD' },
@@ -152,6 +169,74 @@ describe('ReadStationRunningReplaysHandler', () => {
       baselineRepeats: 3,
       ceiling: { amount: 10, currency: 'USD' },
     });
+  });
+
+  it('reads a calibrating search’s spend so far: its seed’s runs while they run, and judging them (R10-10)', async () => {
+    const search = aSearch({ calibrates: true });
+    await memory.searchRepository.add(search);
+    await memory.replayRepository.add(
+      reserved(
+        aReplay({
+          id: 'replay_seed',
+          searchId: search.id,
+          candidate: candidateOf('live'),
+          repeats: 2,
+          calibration: true,
+          ceiling: 50,
+        }),
+        2,
+      )
+        .measure(RunId.of('replay_run_0'), measuresOf(0.5), NOW)
+        .measure(RunId.of('replay_run_1'), measuresOf(0.25), NOW),
+    );
+    await memory.judgeSpendRepository.record({
+      workspaceId: STATION.workspaceId,
+      purpose: 'replay-judge',
+      key: 'session_1',
+      searchId: search.id,
+      spent: Money.of(0.2, 'USD'),
+      at: NOW,
+    });
+
+    const running = (await read()).search;
+
+    expect(running?.calibrating).toBe(true);
+    expect(running?.spent.amount).toBeCloseTo(0.95);
+  });
+
+  it('reads a calibration started outside a search while it replays, with its runs and judging spent so far (R10-10)', async () => {
+    const replay = reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+        ceiling: 6,
+      }),
+      1,
+    ).measure(RunId.of('replay_run_0'), measuresOf(0.4), NOW);
+    await memory.replayRepository.add(replay);
+    await memory.replaySpendRepository.record({
+      workspaceId: STATION.workspaceId,
+      purpose: 'replay-judge',
+      key: 'session_1',
+      replayId: replay.id,
+      lineId: STATION.lineId,
+      stationId: STATION.stationId,
+      spent: Money.of(0.23, 'USD'),
+      at: NOW,
+    });
+
+    expect((await read()).calibration).toEqual({
+      replayId: 'replay_calibration',
+      startedAt: NOW.toISOString(),
+      spent: { amount: 0.63, currency: 'USD' },
+      ceiling: { amount: 6, currency: 'USD' },
+    });
+
+    await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
+
+    expect((await read()).calibration).toBeNull();
   });
 
   it('refuses a station the caller does not see', async () => {

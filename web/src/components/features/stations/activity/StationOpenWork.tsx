@@ -12,6 +12,8 @@ import { ShowAllToggle } from '@/components/shared/ShowAllToggle';
 import type { LineMaintenance } from '@/lib/maintenance';
 import { patternPath, stateOf } from '@/lib/maintenance';
 import {
+  CALIBRATION_TITLE,
+  calibrationDetailOf,
   capsOpenWork,
   checkDetailOf,
   checkPlanOf,
@@ -115,6 +117,8 @@ const keyOf = (work: OpenWork): string => {
   switch (work.kind) {
     case 'search':
       return work.search.searchId;
+    case 'calibration':
+      return work.calibration.replayId;
     case 'check':
       return work.check.checkId;
     case 'pattern':
@@ -152,6 +156,14 @@ function OpenWorkRow({
               onStopped={onStopped}
             />
           }
+        />
+      );
+    case 'calibration':
+      return (
+        <AttentionRow
+          icon={<FlaskConical aria-hidden className={ICON} />}
+          title={CALIBRATION_TITLE}
+          detail={calibrationDetailOf(work.calibration)}
         />
       );
     case 'check':

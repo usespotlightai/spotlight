@@ -318,7 +318,7 @@ vi.mock('@/hooks/api/useStationSearchability', () => ({
   },
 }));
 
-const NOTHING_RUNNING = { search: null, checks: [] };
+const NOTHING_RUNNING = { search: null, calibration: null, checks: [] };
 
 const COST_OUTLIER = {
   ...lineMaintenanceOf(DELIVERY_ID, []),
@@ -338,6 +338,7 @@ const CHANGE_TEST = {
     searchId: 'search_1',
     trigger: 'request',
     state: 'seeding',
+    calibrating: false,
     startedAt: '2026-12-03T00:15:00.000Z',
     requested: ['back-to-haiku-low'],
     spent: { amount: 3.44, currency: 'USD' },
@@ -365,6 +366,7 @@ const CHANGE_TEST = {
       failureKind: 'task-bound',
     },
   },
+  calibration: null,
   checks: [
     {
       checkId: 'check_1',
@@ -1123,6 +1125,31 @@ describe('Station', () => {
       expect(sectionTitled('What needs attention')).not.toHaveTextContent(
         'All signals are healthy',
       );
+    });
+
+    it('says a search is calibrating the station, and a calibration outside a search, with what each spent (R10-10)', () => {
+      running.mockReturnValue({
+        ...CHANGE_TEST,
+        search: { ...CHANGE_TEST.search, calibrating: true },
+        calibration: {
+          replayId: 'replay_calibration',
+          startedAt: '2026-12-03T00:10:00.000Z',
+          spent: { amount: 4.53, currency: 'USD' },
+          ceiling: { amount: 6, currency: 'USD' },
+        },
+      });
+
+      renderAt('station_2');
+
+      const open = within(
+        screen.getByRole('list', { name: 'Open at this station' }),
+      );
+
+      expect(
+        open.getByText(/calibrating the station, \$3\.44 of \$10\.00 spent$/),
+      ).toBeInTheDocument();
+      expect(open.getByText('Calibrating the station')).toBeInTheDocument();
+      expect(open.getByText(/\$4\.53 of \$6\.00 spent$/)).toBeInTheDocument();
     });
 
     it('shows what a running search and check plan to replay, and whether the live config shows the pattern (R7-5)', () => {

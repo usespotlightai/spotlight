@@ -1,4 +1,6 @@
 import type {
+  RunningCalibrationDto,
+  RunningSearchDto,
   RunningSearchPlanDto,
   StationRunningReplaysDto,
 } from '@replays/application/dto/station-running-replays.dto';
@@ -7,8 +9,13 @@ import { moneyView } from '@replays/application/queries/views/replay-views';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
+import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
+import type { Search } from '@replays/domain/aggregates/search.aggregate';
 import type { ReplayCheckRepository } from '@replays/domain/repositories/replay-check.repository';
+import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
+import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { replayCheckPlanOf } from '@replays/domain/services/replay-check-plan';
 import {
@@ -16,6 +23,10 @@ import {
   searchPatternStandingOf,
   searchPlanOf,
 } from '@replays/domain/services/search-plan';
+import {
+  calibrationSpentSoFar,
+  searchSpentSoFar,
+} from '@replays/domain/services/spent-so-far';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
@@ -42,6 +53,9 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly checks: ReplayCheckRepository,
     private readonly sets: ReplaySetRepository,
     private readonly prices: Pick<ReplayCalibrations, 'priceOf'>,
+    private readonly replays: ReplayRepository,
+    private readonly searchJudging: SearchJudgeSpendRepository,
+    private readonly replayJudging: ReplayJudgeSpendRepository,
   ) {}
 
   async execute(
@@ -52,15 +66,12 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       await this.access.stationOn(access, query.lineId, query.stationId);
       const stationId = StationId.of(query.stationId);
 
-      const [search, checks, set] = await Promise.all([
+      const [search, checks, set, calibration] = await Promise.all([
         this.searches.activeAtStation(stationId),
         this.checks.dispatchingAtStation(stationId),
         this.sets.ofStation(stationId),
+        this.calibrationAt(stationId),
       ]);
-      const price =
-        search && set
-          ? await this.prices.priceOf(set, search.budget.ceiling.currency)
-          : null;
       const planOf = (check: ReplayCheck) => {
         if (!set?.id.equals(check.setId)) {
           return null;
@@ -72,24 +83,8 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       };
 
       return {
-        search: search && {
-          searchId: search.id.value,
-          trigger: search.trigger,
-          state: search.current,
-          startedAt: search.startedAt.toISOString(),
-          requested: [...search.requested, ...search.asks].map(
-            (each) => each.name.value,
-          ),
-          spent: moneyView(search.spent),
-          ceiling: moneyView(search.budget.ceiling),
-          plan: searchPlanView(
-            searchPlanOf(
-              search,
-              price?.kind === 'priced' ? price.judging : null,
-            ),
-          ),
-          pattern: searchPatternStandingOf(search),
-        },
+        search: search && (await this.searchOf(search, set)),
+        calibration,
         checks: [...checks]
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .map((each) => ({
@@ -103,5 +98,68 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     } catch (error) {
       rethrowAsApplicationError(error);
     }
+  }
+
+  private async searchOf(
+    search: Search,
+    set: ReplaySet | null,
+  ): Promise<RunningSearchDto> {
+    const [replays, judged, price] = await Promise.all([
+      this.replays.findMany(search.unendedReplays),
+      this.searchJudging.ofSearches([search.id]),
+      set ? this.prices.priceOf(set, search.budget.ceiling.currency) : null,
+    ]);
+
+    return {
+      searchId: search.id.value,
+      trigger: search.trigger,
+      state: search.current,
+      calibrating: search.isCalibrating,
+      startedAt: search.startedAt.toISOString(),
+      requested: [...search.requested, ...search.asks].map(
+        (each) => each.name.value,
+      ),
+      spent: moneyView(
+        searchSpentSoFar(
+          search,
+          replays,
+          judged.map((each) => each.spent),
+        ),
+      ),
+      ceiling: moneyView(search.budget.ceiling),
+      plan: searchPlanView(
+        searchPlanOf(search, price?.kind === 'priced' ? price.judging : null),
+      ),
+      pattern: searchPatternStandingOf(search),
+    };
+  }
+
+  // The station's newest calibration outside a search while it replays.
+  private async calibrationAt(
+    stationId: StationId,
+  ): Promise<RunningCalibrationDto | null> {
+    const calibrating = (await this.replays.dispatchingAtStation(stationId))
+      .filter((each) => each.calibratesOutsideSearchNow)
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+
+    if (calibrating.length === 0) {
+      return null;
+    }
+
+    const replay = calibrating[0];
+
+    const judged = await this.replayJudging.ofReplays([replay.id]);
+
+    return {
+      replayId: replay.id.value,
+      startedAt: replay.startedAt.toISOString(),
+      spent: moneyView(
+        calibrationSpentSoFar(
+          replay,
+          judged.map((each) => each.spent),
+        ),
+      ),
+      ceiling: moneyView(replay.ceiling),
+    };
   }
 }

@@ -20,10 +20,10 @@ export interface ReplayJudgeSpendRepository {
   // One spend a session: a later report of the session replaces the earlier one.
   record(spend: ReplayJudgeSpend): Promise<void>;
 
-  ofReplays(ids: readonly ReplayId[]): Promise<readonly ReplayJudgeSpend[]>;
-
   ofLineSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]>;
+
+  ofReplays(ids: readonly ReplayId[]): Promise<readonly ReplayJudgeSpend[]>;
 }

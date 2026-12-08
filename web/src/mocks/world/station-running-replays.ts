@@ -2,7 +2,11 @@ import type { StationRunningReplaysResponseDto } from '@/lib/api';
 import { hoursAgo } from '@/mocks/clock';
 import { perWorld } from '@/mocks/world';
 
-const NOTHING: StationRunningReplaysResponseDto = { search: null, checks: [] };
+const NOTHING: StationRunningReplaysResponseDto = {
+  search: null,
+  calibration: null,
+  checks: [],
+};
 
 // A pattern search at Implementation, and a replay check of a pull request there.
 const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
@@ -11,6 +15,7 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
       searchId: 'search_haiku',
       trigger: 'request',
       state: 'seeding',
+      calibrating: false,
       startedAt: hoursAgo(1),
       requested: ['back-to-haiku-low'],
       spent: { amount: 3.44, currency: 'USD' },
@@ -38,6 +43,7 @@ const seed = (): Record<string, StationRunningReplaysResponseDto> => ({
         failureKind: 'task-bound',
       },
     },
+    calibration: null,
     checks: [
       {
         checkId: 'check_prompt',
