@@ -1176,6 +1176,26 @@ describe('a station search asked to fix a pattern', () => {
     expect(control).toMatchObject({ verdict: 'underpowered' });
     expect(control?.loss).toBeLessThan(0.25);
     expect(control?.bound).toBeGreaterThan(0.25);
+    // The pick opens its config pull request, as for any unproven change.
+    expect(
+      await eventually(async () => {
+        await app.get(OpenConfigPullRequests).processDue();
+
+        return (
+          firstOf(
+            await db
+              .select({ state: schema.configPullRequest.state })
+              .from(schema.configPullRequest)
+              .where(
+                and(
+                  eq(schema.configPullRequest.searchId, started.id),
+                  eq(schema.configPullRequest.state, 'opened'),
+                ),
+              ),
+          ) ?? null
+        );
+      }, WITHIN),
+    ).toEqual({ state: 'opened' });
   }, 300_000);
 
   it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {

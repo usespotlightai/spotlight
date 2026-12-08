@@ -133,7 +133,7 @@ describe('proofLinesOf', () => {
     ]);
   });
 
-  it('says the losses were too spread out when the tasks the A/A noise needs could not bound them (R10-26)', () => {
+  it('says the bound stayed over the margin when the tasks the A/A noise needs could not bound the losses (R10-26)', () => {
     expect(
       proofLinesOf({
         candidateId: CandidateId.of('fix'),
@@ -148,7 +148,7 @@ describe('proofLinesOf', () => {
       }),
     ).toEqual([
       expect.stringMatching(
-        /^Gate \(b\), success on 16 control tasks: loss 0\.16, .*needs 15 tasks.*: losses too spread out to tell on these tasks\.$/,
+        /^Gate \(b\), success on 16 control tasks: loss 0\.16, .*needs 15 tasks.*: bound over the margin, too few tasks to tell for these losses\.$/,
       ),
     ]);
   });
