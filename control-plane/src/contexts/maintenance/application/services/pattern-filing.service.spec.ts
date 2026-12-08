@@ -1474,7 +1474,7 @@ describe('filing linked patterns to one station search (R9)', () => {
     ]);
   });
 
-  it('files nothing when the station refuses the search, and says why', async () => {
+  it('files nothing when the station refuses the search, and says the search cannot start (R10-8)', async () => {
     const { lead, follower } = linkedAcrossRoutes();
     const { service, stored } = searchFiling({
       patterns: [lead, follower],
@@ -1483,7 +1483,9 @@ describe('filing linked patterns to one station search (R9)', () => {
 
     await expect(
       service.file(follower.id, UserId.of('user_1')),
-    ).rejects.toThrow('The monthly ceiling of the line is spent.');
+    ).rejects.toThrow(
+      'The station search cannot start: The monthly ceiling of the line is spent.',
+    );
     expect([...stored.values()].map((each) => each.state)).toEqual([
       'surfaced',
       'surfaced',
