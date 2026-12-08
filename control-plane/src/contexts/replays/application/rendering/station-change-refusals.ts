@@ -338,6 +338,14 @@ const ceilingTooLow = (
   return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}.${judgingOnTop(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
+// Why a calibration started by hand does not start: its set has no runs yet.
+export const CALIBRATION_HAS_NO_RUNS =
+  'The replay set of the station has no runs yet.';
+
+// Why a calibration started by hand does not start: a search of the station is running.
+export const CALIBRATION_SEARCHING =
+  'The running search measures the calibration with its own replay of the live config.';
+
 // Why a calibration started by hand could only end uncalibrated.
 export const calibrationStartRefusal = (
   refusal: Extract<
