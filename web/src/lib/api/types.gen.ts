@@ -203,7 +203,7 @@ export type StationSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
-   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   * The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))
    */
   catastropheMargin: number;
   /**
@@ -409,7 +409,7 @@ export type LineSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
-   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   * The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))
    */
   catastropheMargin: number;
   /**
