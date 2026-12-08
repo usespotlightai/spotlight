@@ -58,7 +58,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
           asked,
           {
             reason: 'task-gone',
-            description: 'Its task was deleted.',
+            description: 'Its task was deleted',
             runs: 1,
           },
         ],

@@ -33,7 +33,6 @@ export type NotSearchable =
     }
   | {
       readonly kind: 'no-runs-to-replay';
-      /** The station's recent ended runs, and why some of them cannot be replayed. */
       readonly recentRuns: number;
       readonly leftOut: readonly LeftOutRuns[];
     }
@@ -52,7 +51,6 @@ export const notSearchableOf = (input: {
   readonly judged: boolean;
   readonly replayCheck: boolean;
   readonly runsToReplay: number;
-  /** The station's recent ended runs, read only while it has none to replay. */
   readonly recentRuns: readonly RecentRun[];
   readonly refusals: readonly HealthRefusal[];
   readonly claimFlips: readonly ClaimFlips[];

@@ -20,6 +20,18 @@ describe('the recent runs a replay set left out (R10-2)', () => {
     ]);
   });
 
+  it('says a run cannot be replayed when it came with no description', () => {
+    expect(
+      leftOutOf([{ unreplayableReason: 'cannot-start', reason: null }]),
+    ).toEqual([
+      {
+        reason: 'cannot-start',
+        description: 'Spotlight cannot replay it.',
+        runs: 1,
+      },
+    ]);
+  });
+
   it('finds none among replayable runs', () => {
     expect(leftOutOf([{ unreplayableReason: null, reason: null }])).toEqual([]);
   });

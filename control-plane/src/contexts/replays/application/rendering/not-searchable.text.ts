@@ -193,10 +193,12 @@ const noHeadroomWords = (reason: Refused<'no-headroom'>): Words => ({
   todo: `Replays given the accepted change succeeded ${percent(reason.gain)} more often on ${reason.answered} tasks (${percent(reason.low)} to ${percent(reason.high)}), so a change cannot show a gain in success. Please let a search aim at cost: set objective = "cost" in the search block of the line.`,
 });
 
-const lowerFirst = (text: string): string =>
-  `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+const clauseOf = (description: string): string => {
+  const said = `${description.charAt(0).toLowerCase()}${description.slice(1)}`;
 
-// Runs a replay cannot take say why, so no one is asked to accept work they already accepted.
+  return /[.!?]$/.test(said) ? said : `${said}.`;
+};
+
 const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
   const leftOut = reason.leftOut.reduce((sum, each) => sum + each.runs, 0);
 
@@ -212,7 +214,7 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
     todo: [
       ...reason.leftOut.map(
         (each) =>
-          `${each.runs} of ${reason.recentRuns} ${reason.recentRuns === 1 ? 'run' : 'runs'}: ${lowerFirst(each.description)}`,
+          `${each.runs} of ${reason.recentRuns} ${reason.recentRuns === 1 ? 'run' : 'runs'}: ${clauseOf(each.description)}`,
       ),
       ...(leftOut < reason.recentRuns
         ? ['Please accept work done at this station.']

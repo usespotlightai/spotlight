@@ -56,7 +56,6 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         : null;
       const status = gates?.calibration ?? null;
       const runsToReplay = set?.entries.length ?? 0;
-      // Only an empty set needs the runs it could not take, and why.
       const recentRuns =
         runsToReplay > 0
           ? []

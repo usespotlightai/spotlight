@@ -1,18 +1,18 @@
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 
+const UNSAID = 'Spotlight cannot replay it.';
+
 export interface RecentRun {
   readonly unreplayableReason: UnreplayableReason | null;
   readonly reason: string | null;
 }
 
-/** Recent runs of a station that a replay set cannot take, for one reason. */
 export interface LeftOutRuns {
   readonly reason: UnreplayableReason;
   readonly description: string;
   readonly runs: number;
 }
 
-// The reasons the station's recent runs were left out of its replay set, the commonest first.
 export const leftOutOf = (
   recent: readonly RecentRun[],
 ): readonly LeftOutRuns[] => {
@@ -27,7 +27,7 @@ export const leftOutOf = (
 
     byReason.set(run.unreplayableReason, {
       reason: run.unreplayableReason,
-      description: seen?.description ?? run.reason ?? run.unreplayableReason,
+      description: seen?.description ?? run.reason ?? UNSAID,
       runs: (seen?.runs ?? 0) + 1,
     });
   }
