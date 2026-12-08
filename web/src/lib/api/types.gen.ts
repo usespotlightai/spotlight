@@ -10993,6 +10993,38 @@ export type StationSearchabilityResponseDto = {
   sentBackLack: SentBackLackResponseDto | null;
 };
 
+export type CalibrationPlanResponseDto = {
+  stationId: string;
+  /**
+   * The tasks of the replay set it replays
+   */
+  tasks: number;
+  /**
+   * Replays of each task
+   */
+  repeats: number;
+  /**
+   * The most replay runs it takes
+   */
+  runs: number;
+  /**
+   * Those runs priced by a run of the live config, and at most the ceiling; none until the live config is priced
+   */
+  expected: MoneyResponseDto | null;
+  /**
+   * Judging those runs twice with the station’s judge, on top of the ceiling; none until the judge is priced
+   */
+  judging: MoneyResponseDto | null;
+  /**
+   * The most it may spend: the line’s replay_check ceiling
+   */
+  ceiling: MoneyResponseDto;
+  /**
+   * Why a start now would be refused, and what to do; none when the set and the ceiling allow one
+   */
+  refusal: string | null;
+};
+
 export type RunningSearchPlanResponseDto = {
   /**
    * Tasks the pattern was found on that it replays; 0 when it aims at no pattern, or proposes a change for a canary
@@ -24590,6 +24622,53 @@ export type ReadStationSearchabilityResponses = {
 };
 
 export type ReadStationSearchabilityResponse = ReadStationSearchabilityResponses[keyof ReadStationSearchabilityResponses];
+
+export type ReadCalibrationPlanData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/calibration/plan';
+};
+
+export type ReadCalibrationPlanErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * The line has no replay_check
+   */
+  409: ProblemResponseDto;
+};
+
+export type ReadCalibrationPlanError = ReadCalibrationPlanErrors[keyof ReadCalibrationPlanErrors];
+
+export type ReadCalibrationPlanResponses = {
+  200: CalibrationPlanResponseDto;
+};
+
+export type ReadCalibrationPlanResponse = ReadCalibrationPlanResponses[keyof ReadCalibrationPlanResponses];
 
 export type ReadStationRunningReplaysData = {
   body?: never;

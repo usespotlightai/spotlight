@@ -1,0 +1,12 @@
+import type { MoneyDto } from '@replays/application/dto/replays.dto';
+
+export interface CalibrationPlanDto {
+  readonly stationId: string;
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly runs: number;
+  readonly expected: MoneyDto | null;
+  readonly judging: MoneyDto | null;
+  readonly ceiling: MoneyDto;
+  readonly refusal: string | null;
+}

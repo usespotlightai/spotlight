@@ -1,0 +1,47 @@
+import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
+import { moneyView } from '@replays/application/queries/views/replay-views';
+import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
+
+export class ReadCalibrationPlanHandler implements QueryHandlerPort<
+  ReadCalibrationPlanQuery,
+  CalibrationPlanDto
+> {
+  constructor(
+    private readonly access: ReplaysAccess,
+    private readonly calibrations: Pick<ReplayCalibrations, 'planOf'>,
+  ) {}
+
+  async execute(query: ReadCalibrationPlanQuery): Promise<CalibrationPlanDto> {
+    try {
+      const access = await this.access.forTeam(query.teamId, query.principal);
+      const station = await this.access.stationAt(access, query.stationId);
+      const set = await this.access.setOfStationOn(access, query.stationId);
+      const planning = await this.calibrations.planOf(set);
+
+      if (!planning) {
+        throw new ReplayCheckUnconfiguredError(station.lineKey);
+      }
+
+      const { plan, refusal } = planning;
+
+      return {
+        stationId: set.station.stationId.value,
+        tasks: plan.tasks,
+        repeats: plan.repeats,
+        runs: plan.runs,
+        expected: plan.expected && moneyView(plan.expected),
+        judging: plan.judging && moneyView(plan.judging),
+        ceiling: moneyView(plan.ceiling),
+        refusal: refusal && calibrationStartRefusal(refusal),
+      };
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+}
