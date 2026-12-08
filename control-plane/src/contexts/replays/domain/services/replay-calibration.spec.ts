@@ -276,11 +276,10 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
     const verdicts = new Map(
       outcome.entries.map((each) => [
         each.position,
-        each.original.value === 'original_0'
-          ? verdictOf([true, true, true], [], false)
-          : each.original.value === 'original_2'
-            ? verdictOf([true, true, true], [], false)
-            : verdictOf([true, false, true]),
+        // original_1's second replay passed on its run's own outcome, whatever the verdict says.
+        each.original.value === 'original_1' && each.repeat === 1
+          ? verdictOf([true, false, true])
+          : verdictOf([true, true, true], [], false),
       ]),
     );
 
