@@ -192,12 +192,7 @@ describe('picking a candidate for a pattern', () => {
     expect(
       patternPickOf(scores, drops, null, gated(proof('fix', 6, 0, broken))),
     ).toEqual({ outcome: 'declined', reason: 'catastrophic-loss' });
-    expect(
-      patternPickOf(scores, drops, null, {
-        ...gated(proof('fix', 6, 0, thin)),
-        requiresPower: true,
-      }),
-    ).toEqual({ outcome: 'declined', reason: 'control-underpowered' });
+    // Too few held-out control tasks to tell never declines, even under a strict calibration (R10-31).
     expect(
       patternPickOf(scores, drops, null, gated(proof('fix', 6, 0, thin))),
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('fix') });
@@ -271,7 +266,6 @@ describe('picking a change to propose for a canary', () => {
               control: held(2),
             },
           ),
-          requiresPower: true,
         },
       ),
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('more') });

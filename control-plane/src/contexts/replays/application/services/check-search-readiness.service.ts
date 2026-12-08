@@ -31,6 +31,7 @@ import {
   spentGateTasksOf,
 } from '@replays/domain/services/pattern-gate';
 import { objectiveFor } from '@replays/domain/services/search-objective';
+import { controlDrawOf } from '@replays/domain/services/search-proofs';
 import {
   type HealthRefusal,
   healthRefusalsOf,
@@ -43,7 +44,9 @@ import {
   searchWarningsOf,
 } from '@replays/domain/services/search-warnings';
 import type { SetHealth } from '@replays/domain/services/set-health';
+import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import {
+  type ControlDraw,
   HeldOutSplit,
   type SplitRefusal,
   splitTasksIn,
@@ -82,6 +85,8 @@ export type SearchReadiness =
       readonly calibrates: boolean;
       readonly objective: SearchObjective;
       readonly split: HeldOutSplit;
+      // The held-out control tasks the start draws the split with.
+      readonly control: ControlDraw;
     };
 
 // The gates a search of the station meets before anything about the search itself: the set's health and the live config's calibration.
@@ -145,6 +150,12 @@ export class CheckSearchReadiness {
           repeats: policy.repeats,
         });
     const id = SearchId.of(this.ids.generate());
+    const sized = this.calibrations.controlSizingOf(
+      calibration,
+      policy.catastropheMargin,
+      { candidate: budget.repeats, seed: budget.seedRepeats },
+    );
+    const control = controlDrawOf(aim, sized.sizing);
     const split = this.splitOf(
       id,
       set,
@@ -156,6 +167,7 @@ export class CheckSearchReadiness {
             await this.searches.ofStation(set.station.stationId),
             aim,
           ),
+      control,
     );
     const calibrates =
       standard.fingerprint !== null &&
@@ -257,9 +269,9 @@ export class CheckSearchReadiness {
       };
     }
 
-    const control = this.underpowered(set, aim, calibration, policy, budget);
+    const underpowered = this.underpowered(set, aim, sized);
 
-    if (control) {
+    if (underpowered) {
       return {
         kind: 'skip',
         reason: 'control-underpowered',
@@ -269,7 +281,7 @@ export class CheckSearchReadiness {
         shortfall: null,
         setTasks: null,
         liveRuns: null,
-        control,
+        control: underpowered,
       };
     }
 
@@ -283,6 +295,7 @@ export class CheckSearchReadiness {
       calibrates,
       objective,
       split,
+      control,
     };
   }
 
@@ -350,6 +363,7 @@ export class CheckSearchReadiness {
     aim: PatternAim | null,
     schedule: StationSearchSchedule,
     spent: readonly TaskId[],
+    control: ControlDraw,
   ): SplitReading {
     return HeldOutSplit.tryDraw({
       searchId: id,
@@ -357,6 +371,7 @@ export class CheckSearchReadiness {
       hash: (text) => this.hash.sha256(text),
       excluding: [...gatedTasksOf(aim, set.entries), ...spent],
       searchedBefore: schedule.searchedTasks,
+      control,
     });
   }
 
@@ -364,9 +379,10 @@ export class CheckSearchReadiness {
   private underpowered(
     set: ReplaySet,
     aim: PatternAim | null,
-    calibration: CalibrationStatus | null,
-    policy: SearchPolicy,
-    budget: SearchBudget,
+    {
+      sizing,
+      measured,
+    }: { readonly sizing: ControlSizing; readonly measured: boolean },
   ): ControlShortfall | null {
     // Proposing for a canary, a bound it cannot power is only noted: the canary is the proof.
     if (aim?.provesOnCanary) {
@@ -378,12 +394,6 @@ export class CheckSearchReadiness {
         .filter((each) => aim === null || !aim.isPatternTask(each.taskId))
         .map((each) => each.taskId.value),
     ).size;
-
-    const { sizing, measured } = this.calibrations.controlSizingOf(
-      calibration,
-      policy.catastropheMargin,
-      { candidate: budget.repeats, seed: budget.seedRepeats },
-    );
 
     return this.calibrations.standard.refuses &&
       measured &&

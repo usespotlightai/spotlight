@@ -29,8 +29,6 @@ export interface PickConstraints {
   }[];
   readonly pullRequestOpen: boolean;
   readonly stationGone: boolean;
-  // Strict calibration: too few control tasks to bound the loss declines instead of passing unbounded.
-  readonly requiresPower: boolean;
   readonly proofs: readonly CandidateProof[];
 }
 
@@ -39,7 +37,6 @@ export const NO_CONSTRAINTS: PickConstraints = {
   hiding: [],
   pullRequestOpen: false,
   stationGone: false,
-  requiresPower: false,
   proofs: [],
 };
 
@@ -50,19 +47,20 @@ export const proofOf = (
   constraints.proofs.find((each) => each.candidateId.equals(candidateId)) ??
   null;
 
-// Gate (b), for every objective.
+// Gate (b), for every objective: only a loss shown on enough tasks declines; one too few tasks could tell goes on to a canary or a person (R10-31).
 export const controlDeclineOf = (
   proof: CandidateProof | null,
-  requiresPower: boolean,
-): SearchPickDecline | null => {
-  if (proof?.control.verdict === 'broken') {
-    return 'catastrophic-loss';
-  }
+): SearchPickDecline | null =>
+  proof?.control.verdict === 'broken' ? 'catastrophic-loss' : null;
 
-  return proof?.control.verdict === 'underpowered' && requiresPower
-    ? 'control-underpowered'
-    : null;
-};
+// A pick whose control had too few held-out tasks to tell goes on as a canary proposal does: to a canary where one can decide, else to a person (R10-31).
+export const routedPickOf = (pick: SearchPick): SearchPick =>
+  pick.outcome === 'picked' &&
+  !pick.forCanary &&
+  pick.proofs?.find((each) => each.candidateId.equals(pick.candidateId))
+    ?.control.verdict === 'underpowered'
+    ? { ...pick, forCanary: true }
+    : pick;
 
 const declineOf = (
   candidate: Scored,
@@ -85,10 +83,7 @@ const declineOf = (
     return 'not-cheaper';
   }
 
-  const control = controlDeclineOf(
-    proofOf(constraints, candidate.candidateId),
-    constraints.requiresPower,
-  );
+  const control = controlDeclineOf(proofOf(constraints, candidate.candidateId));
 
   if (control) {
     return control;

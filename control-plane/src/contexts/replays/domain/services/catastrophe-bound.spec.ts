@@ -151,8 +151,10 @@ describe('catastropheBoundOf', () => {
     expect(read.verdict).toBe('underpowered');
   });
 
-  it('breaks on a loss at the margin however few tasks, and is underpowered below the tasks it needs', () => {
-    expect(catastropheBoundOf(pairs([1, 0]), sizing).verdict).toBe('broken');
+  it('is underpowered below the tasks it needs, however much it lost (R10-31)', () => {
+    expect(catastropheBoundOf(pairs([1, 0]), sizing).verdict).toBe(
+      'underpowered',
+    );
     expect(catastropheBoundOf(pairs([0, 0, 0]), sizing)).toMatchObject({
       tasks: 3,
       verdict: 'underpowered',
@@ -163,6 +165,57 @@ describe('catastropheBoundOf', () => {
       bound: null,
       verdict: 'underpowered',
     });
+  });
+
+  // Test F B Code Review, round 10: the same change held at 05:49 and broke at 04:33 on one draw each (R10-31).
+  const TEST_F_B = controlSizingOf(0.2, 0.25, { candidate: 1, seed: 3 });
+
+  it.each([
+    ['Test F B, A/A 0.20, margin 0.25', TEST_F_B],
+    ['A/A at its floor, margin 0.25', controlSizingOf(0, 0.25, TWO_A_SIDE)],
+    ['A/A 0.33, margin 0.25', controlSizingOf(0.33, 0.25, TWO_A_SIDE)],
+    ['A/A 0.10, margin 0.10', controlSizingOf(0.1, 0.1, TWO_A_SIDE)],
+  ])(
+    'never holds or breaks on fewer control tasks than the A/A noise needs, whatever was lost (%s)',
+    (_, sized) => {
+      for (let tasks = 0; tasks < sized.needed; tasks += 1) {
+        for (let lost = 0; lost <= tasks; lost += 1) {
+          for (const won of [0, tasks - lost]) {
+            const losses = Array.from({ length: tasks }, (_, each) => {
+              if (each < lost) {
+                return 1;
+              }
+
+              return each < lost + won ? -1 : 0;
+            });
+
+            expect(catastropheBoundOf(pairs(losses), sized)).toMatchObject({
+              tasks,
+              verdict: 'underpowered',
+            });
+          }
+        }
+      }
+    },
+  );
+
+  it('reads the 05:49 Test F B pass on its 9 held-out control tasks as underpowered, and holds the same losses on the tasks it needs (R10-31)', () => {
+    const better = [-1, -1, 0, 0, 0, 0, 0, 0, 0];
+
+    expect(TEST_F_B.needed).toBe(15);
+    expect(catastropheBoundOf(pairs(better), TEST_F_B).verdict).toBe(
+      'underpowered',
+    );
+    expect(
+      catastropheBoundOf(pairs([...better, 0, 0, 0, 0, 0, 0]), TEST_F_B)
+        .verdict,
+    ).toBe('held');
+  });
+
+  it('breaks once it has the tasks it needs and the loss reaches the margin', () => {
+    expect(
+      catastropheBoundOf(pairs([1, 1, 1, 0, 0, 0, 0, 0, 0, 0]), sizing),
+    ).toMatchObject({ tasks: 10, verdict: 'broken' });
   });
 
   it('counts a candidate that did better as a negative loss', () => {
