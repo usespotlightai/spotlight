@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 
 import type { CanaryResponseDto } from '@/lib/api';
 import { CANARIES, runCanary } from '@/mocks/world/canaries';
+import { keepNewestRunsAt } from '@/mocks/world/insights-history';
+import { awaitAcceptedRunsAt } from '@/mocks/world/station-searchability';
 import { choice, type PageArgs, pageStory } from '@/stories/application';
 
 const stationPath = (station: string) =>
@@ -11,7 +13,10 @@ type StationArgs = {
   readonly tab: string;
   readonly station: string;
   readonly canary: 'none' | keyof typeof CANARIES;
+  readonly runs: 'seeded' | 'few' | 'none';
 };
+
+const KEPT_RUNS = { few: 3, none: 0 } as const;
 
 const canaryOf = (canary: StationArgs['canary']): CanaryResponseDto | null =>
   canary === 'none' ? null : CANARIES[canary];
@@ -27,6 +32,7 @@ const meta = {
       tab: 'activity',
       station: 'station_implementation',
       canary: 'none',
+      runs: 'seeded',
     },
     argTypes: {
       tab: choice('Tab', {
@@ -44,8 +50,19 @@ const meta = {
         running: 'Running',
         costlier: 'Failed on cost',
       }),
+      runs: choice('Runs', {
+        seeded: 'Many',
+        few: 'A few, none accepted',
+        none: 'None yet',
+      }),
     },
-    world: ({ canary }) => {
+    world: ({ canary, runs, station }) => {
+      if (runs !== 'seeded') {
+        keepNewestRunsAt(station, KEPT_RUNS[runs]);
+      }
+      if (runs === 'few') {
+        awaitAcceptedRunsAt(station);
+      }
       const shown = canaryOf(canary);
       if (shown) {
         runCanary(shown);
@@ -80,4 +97,16 @@ export const ActivitySearchesOff: StoryObj<typeof meta> = {
 
 export const ActivityNoJudge: StoryObj<typeof meta> = {
   args: { tab: 'activity', station: 'station_review' },
+};
+
+export const ActivityNoRuns: StoryObj<typeof meta> = {
+  args: { tab: 'activity', runs: 'none' },
+};
+
+export const ActivityNoRunsNoJudge: StoryObj<typeof meta> = {
+  args: { tab: 'activity', station: 'station_review', runs: 'none' },
+};
+
+export const ActivityFewRuns: StoryObj<typeof meta> = {
+  args: { tab: 'activity', runs: 'few' },
 };

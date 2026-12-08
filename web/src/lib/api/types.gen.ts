@@ -10952,6 +10952,10 @@ export type NotSearchableResponseDto = {
    * Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone
    */
   blocking: boolean;
+  /**
+   * How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off
+   */
+  severity: 'warning' | 'info';
 };
 
 export type SentBackLackResponseDto = {
@@ -10972,7 +10976,7 @@ export type SentBackLackResponseDto = {
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
-   * Whether no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set
+   * Whether the station has runs to replay and no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set
    */
   searchable: boolean;
   /**
@@ -10980,7 +10984,7 @@ export type StationSearchabilityResponseDto = {
    */
   calibration: 'missing' | 'stale' | 'too-few' | 'off-live' | 'borderline' | 'tracks-live';
   /**
-   * Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it
+   * Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it. While no recent run reached the station, no reason says so: searchable is false
    */
   reasons: Array<NotSearchableResponseDto>;
   /**

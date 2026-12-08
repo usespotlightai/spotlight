@@ -1,4 +1,8 @@
-import { notSearchableOf } from '@replays/domain/services/station-searchability';
+import {
+  notSearchableOf,
+  searchableOf,
+  severityOf,
+} from '@replays/domain/services/station-searchability';
 import { describe, expect, it } from 'vitest';
 
 const READY = {
@@ -47,17 +51,52 @@ describe('why a station cannot be searched (DOP-1)', () => {
     ).toEqual([{ kind: 'no-judge' }, { kind: 'no-replay-check' }, OFF_LIVE]);
   });
 
-  it('says so while there are no accepted runs to replay, or searches are off', () => {
+  it('says so while people accepted none of the recent runs, or searches are off', () => {
     expect(
       notSearchableOf({
         ...READY,
         searchesOn: false,
         runsToReplay: 0,
+        recentRuns: [{ unreplayableReason: null, reason: null }],
       }),
     ).toEqual([
       { kind: 'searches-off' },
-      { kind: 'no-runs-to-replay', recentRuns: 0, leftOut: [] },
+      { kind: 'no-runs-to-replay', recentRuns: 1, leftOut: [] },
     ]);
+  });
+
+  it('gives no reason for the runs while no recent run reached the station, and reads it as not searchable', () => {
+    const reasons = notSearchableOf({ ...READY, runsToReplay: 0 });
+
+    expect(reasons).toEqual([]);
+    expect(searchableOf(reasons, 0)).toBe(false);
+  });
+
+  it('reads a station with runs to replay and no blocking reason as searchable', () => {
+    expect(searchableOf([{ kind: 'no-judge' }], 12)).toBe(true);
+    expect(searchableOf([{ kind: 'no-replay-check' }], 12)).toBe(false);
+  });
+
+  it('warns of what needs a fix, and only informs of what clears as people accept work or what a person chose', () => {
+    expect(severityOf({ kind: 'no-replay-check' })).toBe('warning');
+    expect(
+      severityOf({
+        kind: 'no-runs-to-replay',
+        recentRuns: 2,
+        leftOut: [
+          {
+            unreplayableReason: 'task-gone',
+            reason: 'Its task was deleted.',
+            runs: 2,
+          },
+        ],
+      }),
+    ).toBe('warning');
+    expect(
+      severityOf({ kind: 'no-runs-to-replay', recentRuns: 2, leftOut: [] }),
+    ).toBe('info');
+    expect(severityOf({ kind: 'searches-off' })).toBe('info');
+    expect(severityOf({ kind: 'no-judge' })).toBe('info');
   });
 
   it('names the recent runs left out of an empty set and why, as Pricey’s were (R10-2)', () => {

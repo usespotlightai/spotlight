@@ -45,6 +45,25 @@ export type NotSearchable =
 export const blocksSearch = (reason: NotSearchable): boolean =>
   reason.kind !== 'no-judge';
 
+export const SEVERITIES = ['warning', 'info'] as const;
+
+export type Severity = (typeof SEVERITIES)[number];
+
+const awaitsAcceptedWork = (reason: NotSearchable): boolean =>
+  reason.kind === 'no-runs-to-replay' && reason.leftOut.length === 0;
+
+export const severityOf = (reason: NotSearchable): Severity =>
+  blocksSearch(reason) &&
+  reason.kind !== 'searches-off' &&
+  !awaitsAcceptedWork(reason)
+    ? 'warning'
+    : 'info';
+
+export const searchableOf = (
+  reasons: readonly NotSearchable[],
+  runsToReplay: number,
+): boolean => runsToReplay > 0 && !reasons.some(blocksSearch);
+
 // Everything that keeps a search of the station from starting or from being trusted, each one something people can fix; the set's health and calibration refuse it as the schedule does.
 export const notSearchableOf = (input: {
   readonly searchesOn: boolean;
@@ -58,7 +77,7 @@ export const notSearchableOf = (input: {
   ...(input.searchesOn ? [] : [{ kind: 'searches-off' } as const]),
   ...(input.judged ? [] : [{ kind: 'no-judge' } as const]),
   ...(input.replayCheck ? [] : [{ kind: 'no-replay-check' } as const]),
-  ...(input.runsToReplay > 0
+  ...(input.runsToReplay > 0 || input.recentRuns.length === 0
     ? []
     : [
         {

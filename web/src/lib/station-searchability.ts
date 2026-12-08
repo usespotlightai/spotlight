@@ -23,12 +23,14 @@ export const shownReasons = (
   return [...reasons].sort((a, b) => Number(b.blocking) - Number(a.blocking));
 };
 
-export const warns = (reason: Reason): boolean =>
+const holdsSearch = (reason: Reason): boolean =>
   reason.blocking && !turnedOff(reason);
+
+export const warns = (reason: Reason): boolean => reason.severity === 'warning';
 
 export const keepsSearchBack = (
   searchability: StationSearchabilityResponseDto | undefined,
-): boolean => shownReasons(searchability).some(warns);
+): boolean => shownReasons(searchability).some(holdsSearch);
 
 const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'searches-off': null,

@@ -15,8 +15,8 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
 import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import {
-  blocksSearch,
   notSearchableOf,
+  searchableOf,
 } from '@replays/domain/services/station-searchability';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
@@ -86,7 +86,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
 
       return {
         stationId: station.stationId.value,
-        searchable: !reasons.some(blocksSearch),
+        searchable: searchableOf(reasons, runsToReplay),
         calibration: status?.kind ?? null,
         reasons: reasons.map(notSearchableText),
         caveat: caveat && calibrationCaveatText(caveat.caveat, caveat.progress),

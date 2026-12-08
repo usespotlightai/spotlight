@@ -1130,9 +1130,40 @@ const fullHistory = (): History => {
   return built;
 };
 
-export const history = perWorld((kind) =>
+const seededHistory = perWorld((kind) =>
   kind === 'empty' ? EMPTY_HISTORY : fullHistory(),
 );
+
+const keptRuns = perWorld((): Map<string, number> => new Map());
+
+const newestFirst = (one: HistoryRun, other: HistoryRun): number =>
+  (other.startedAt ?? '').localeCompare(one.startedAt ?? '');
+
+const thinned = (seeded: History, kept: Map<string, number>): History => {
+  const dropped = new Set(
+    [...kept].flatMap(([stationId, count]) =>
+      seeded.runs
+        .filter((run) => run.stationId === stationId)
+        .sort(newestFirst)
+        .slice(count)
+        .map((run) => run.runId),
+    ),
+  );
+
+  return {
+    ...seeded,
+    runs: seeded.runs.filter((run) => !dropped.has(run.runId)),
+  };
+};
+
+export const history = (): History =>
+  keptRuns().size === 0
+    ? seededHistory()
+    : thinned(seededHistory(), keptRuns());
+
+export const keepNewestRunsAt = (stationId: string, count: number): void => {
+  keptRuns().set(stationId, count);
+};
 
 export const runsOfTeam = (teamId: string): readonly HistoryRun[] =>
   history().runs.filter((run) => run.teamId === teamId);

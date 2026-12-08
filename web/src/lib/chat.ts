@@ -4,7 +4,9 @@ import type {
   ChatSummaryResponseDto,
   ChatTargetStationResponseDto,
   ChatTraceResponseDto,
+  LineResponseDto,
   ProposalResponseDto,
+  StationResponseDto,
 } from '@/lib/api';
 import { type ApprovalStatus } from '@/lib/approval-status';
 import type { JournalledRun, JournalStep, RunJournal } from '@/lib/inbox';
@@ -37,6 +39,18 @@ export const tracesHandedOver = (state: unknown): SharedTrace[] => {
 };
 
 export type TargetStation = ChatTargetStationResponseDto;
+
+export const targetStationOf = (
+  line: Pick<LineResponseDto, 'id' | 'key' | 'name'>,
+  station: Pick<StationResponseDto, 'id' | 'key' | 'name'>,
+): TargetStation => ({
+  lineId: line.id,
+  lineKey: line.key,
+  lineName: line.name,
+  stationId: station.id,
+  stationKey: station.key,
+  stationName: station.name,
+});
 
 const TARGET_STATION_FIELDS = [
   'lineId',

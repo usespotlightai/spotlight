@@ -5,6 +5,7 @@ import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import { DEFAULT_PERIOD } from '@/lib/insights';
 import { loading } from '@/lib/query';
 import type { StationTab } from '@/lib/station';
+import { neverRan } from '@/lib/station-insights';
 
 type StationIds = {
   readonly teamId?: string;
@@ -28,7 +29,9 @@ export function useStationTabLoading(
   const harnesses = useHarnesses();
 
   if (tab === 'activity') {
-    return [outcomes, overview, searchability].some(loading);
+    return neverRan(outcomes.data)
+      ? loading(searchability)
+      : [outcomes, overview, searchability].some(loading);
   }
   if (tab === 'config') {
     return [outcomes, harnesses].some(loading);

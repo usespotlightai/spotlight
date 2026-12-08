@@ -251,6 +251,9 @@ export const recentRuns = (
 export const hasRuns = (groups: readonly FingerprintGroup[]): boolean =>
   groups.some((group) => group.runs.length > 0);
 
+export const neverRan = (outcomes: StationRunOutcomes | undefined): boolean =>
+  outcomes !== undefined && !outcomes.inForce && !hasRuns(outcomes.groups);
+
 export const RUN_ON_TASK = 'Run on task';
 
 export const TASK_PULL_REQUESTS = 'Task’s pull requests';

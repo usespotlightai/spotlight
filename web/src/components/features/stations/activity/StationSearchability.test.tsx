@@ -12,6 +12,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   reason: 'Searches are off for this station.',
   todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
   blocking: true,
+  severity: 'info',
 };
 
 const NO_RUNS: NotSearchableResponseDto = {
@@ -19,6 +20,7 @@ const NO_RUNS: NotSearchableResponseDto = {
   reason: 'The station has no accepted runs to replay.',
   todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
   blocking: true,
+  severity: 'info',
 };
 
 const NO_REPLAY_CHECK: NotSearchableResponseDto = {
@@ -26,6 +28,7 @@ const NO_REPLAY_CHECK: NotSearchableResponseDto = {
   reason: 'The line has no replay_check block.',
   todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
   blocking: true,
+  severity: 'warning',
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -33,6 +36,7 @@ const NO_JUDGE: NotSearchableResponseDto = {
   reason: 'The station has no judge.',
   todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
   blocking: false,
+  severity: 'info',
 };
 
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
@@ -132,7 +136,15 @@ describe('StationSearchability', () => {
     expect(first.textContent).toContain(NO_REPLAY_CHECK.reason);
     expect(second.textContent).toContain(NO_RUNS.reason);
     expect(third.textContent).toContain(NO_JUDGE.reason);
-    expect(reasons().map(warned)).toEqual(['true', 'true', 'false']);
+    expect(reasons().map(warned)).toEqual(['true', 'false', 'false']);
+  });
+
+  it('reads a reason the server calls info as a note, even where it keeps search from running', () => {
+    show(loaded([NO_RUNS]));
+
+    const [only] = reasons();
+    expect(warned(only)).toBe('false');
+    expect(only.textContent).toMatch(/^Config search can’t run\. /);
   });
 
   it('reads a non-blocking reason as a quieter hint', () => {

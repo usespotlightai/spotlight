@@ -82,6 +82,7 @@ interface SearchabilityRead {
   readonly reasons: readonly {
     readonly kind: string;
     readonly blocking: boolean;
+    readonly severity: string;
     readonly reason: string;
     readonly todo: string;
   }[];
@@ -403,16 +404,17 @@ describe('a station’s replay calibration', () => {
     await bearing(readToken).get(calibrationPath()).expect(404);
   });
 
-  it('leaves the station not searchable, with each reason and what to do, while it has no judge and no runs to replay (DOP-1)', async () => {
+  it('leaves the station not searchable while no run reached it, and names only what its config lacks (DOP-1)', async () => {
     const read = await searchability();
 
     expect(read).toMatchObject({ searchable: false, calibration: null });
-    expect(kindsOf(read)).toEqual(['no-judge', 'no-runs-to-replay']);
+    expect(kindsOf(read)).toEqual(['no-judge']);
     expect(read.reasons[0]).toMatchObject({
       reason: 'The station has no judge.',
       todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
+      blocking: false,
+      severity: 'info',
     });
-    expect(read.reasons.map((each) => each.blocking)).toEqual([false, true]);
   });
 
   it('names the recent runs left out of the replay set and why, instead of asking to accept work (R10-2)', async () => {
@@ -467,6 +469,7 @@ describe('a station’s replay calibration', () => {
     ).toMatchObject({
       reason: 'The station has no runs Spotlight can replay.',
       todo: '1 of 1 run: it never reported a starting point.',
+      severity: 'warning',
     });
   });
 
