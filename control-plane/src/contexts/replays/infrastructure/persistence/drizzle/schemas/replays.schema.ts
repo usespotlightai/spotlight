@@ -331,17 +331,14 @@ export type StoredCalibrationLack =
       readonly kind: 'paired' | 'sent-back';
       readonly read: number;
       readonly needed: number;
-      readonly inSet: number;
+      readonly set: StoredSetShortfall | null;
     }
   | {
       readonly kind: 'sides';
       readonly accepted: number;
       readonly sentBack: number;
       readonly needed: number;
-      readonly inSet: {
-        readonly uncorrectedTasks: number;
-        readonly sentBackTasks: number;
-      };
+      readonly set: StoredSetShortfall | null;
     }
   | {
       readonly kind: 'off-live';
@@ -352,6 +349,11 @@ export type StoredCalibrationLack =
         readonly bar: number;
       }[];
     };
+
+// What the replay set lacked, so only more decided work helped.
+type StoredSetShortfall =
+  | { readonly lack: 'tasks' | 'sent-back'; readonly more: number }
+  | { readonly lack: 'sides' };
 
 export interface StoredPatternAim {
   readonly code: string;
