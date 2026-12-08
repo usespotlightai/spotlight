@@ -432,7 +432,7 @@ const monthlyCeiling = (
       : ` A search here needs a search ceiling of about ${money(planned)}, more than the ${money(room.planned)} planned, so it needs a monthly ceiling of at least ${money(least)}, and the search ceiling raised too.`;
 
   if (room.pool === 'canary') {
-    return `The line's change proposals for a canary and its canaries reached their monthly canary ceiling: ${plans}${raise} ${next} To allow more, raise canary_monthly_ceiling in the search block of the line in Terraform.`;
+    return `The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: ${plans}${raise} ${next} To allow more, raise it in the search block of the line in Terraform.`;
   }
 
   return room.sizedFrom

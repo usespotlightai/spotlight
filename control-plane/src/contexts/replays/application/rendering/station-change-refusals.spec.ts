@@ -364,8 +364,13 @@ describe('stationChangeRefusalReason', () => {
         month: { ...month, pool: 'canary', ceiling: Money.of(40, 'USD') },
       }),
     ).toContain(
-      "The line's change proposals for a canary and its canaries reached their monthly canary ceiling: 45.00 USD committed of 40.00 USD",
+      "The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: 45.00 USD committed of 40.00 USD",
     );
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: { ...month, pool: 'canary', ceiling: Money.of(40, 'USD') },
+      }),
+    ).toMatch(/^[^:]*canary_monthly_ceiling:/);
   });
 
   it('says when the request limit resets and which setting raises it', () => {
