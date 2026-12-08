@@ -67,7 +67,7 @@ const otherDeclineOf = (
     return 'success-regressed';
   }
 
-  const control = controlDeclineOf(proof, constraints.requiresPower);
+  const control = controlDeclineOf(proof);
 
   if (control) {
     return control;
@@ -250,10 +250,7 @@ const canaryDeclineOf = (
     return 'success-regressed';
   }
 
-  const control = controlDeclineOf(
-    proofOf(constraints, candidate.candidateId),
-    false,
-  );
+  const control = controlDeclineOf(proofOf(constraints, candidate.candidateId));
 
   if (control) {
     return control;

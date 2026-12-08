@@ -418,6 +418,7 @@ export class StationChangeTests {
         calibrates: ready.calibrates,
         objective: ready.objective,
         aim,
+        control: ready.control,
         trigger: 'request',
         policy,
         requested:

@@ -219,6 +219,7 @@ export class AutoSearches implements PendingJobsPort {
         trigger,
         policy,
         requested: null,
+        control: readiness.control,
       });
     } catch (error) {
       if (error instanceof MonthlyCeilingReachedError) {

@@ -215,6 +215,54 @@ describe('HeldOutSplit', () => {
     ).toThrow(InconsistentStateError);
   });
 
+  describe('held-out control tasks (R10-31)', () => {
+    const withControl = (
+      count: number,
+      needed: number,
+      isControl: (task: TaskId) => boolean = () => true,
+    ) =>
+      HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: entries(tasksOf(count)),
+        hash: sha256,
+        control: { needed, isControl },
+      });
+
+    it('holds out as many control tasks as gate (b) needs where the set has them, keeping the usual draw', () => {
+      const split = withControl(28, 15);
+
+      expect(split.heldOutTasks).toBe(15);
+      expect(split.searchedTasks).toBe(13);
+      expect(heldOutTasks(split)).toEqual(
+        expect.arrayContaining(heldOutTasks(drawn(entries(tasksOf(28))))),
+      );
+    });
+
+    it('keeps the usual share when it already holds out enough', () => {
+      expect(withControl(30, 5).heldOutTasks).toBe(9);
+    });
+
+    it('keeps the usual share when the set cannot hold out enough and still search five tasks', () => {
+      expect(withControl(19, 15).heldOutTasks).toBe(6);
+      expect(withControl(20, 15)).toMatchObject({
+        heldOutTasks: 15,
+        searchedTasks: 5,
+      });
+    });
+
+    it('holds out only control tasks beyond the usual share, leaving the pattern’s own to search', () => {
+      const pattern = new Set(tasksOf(10));
+      const split = withControl(40, 20, (task) => !pattern.has(task.value));
+      const held = heldOutTasks(split);
+      const usual = heldOutTasks(drawn(entries(tasksOf(40))));
+
+      expect(held.filter((each) => !pattern.has(each))).toHaveLength(20);
+      expect(held.filter((each) => pattern.has(each))).toEqual(
+        usual.filter((each) => pattern.has(each)),
+      );
+    });
+  });
+
   it('needs at least five tasks to search', () => {
     expect(FEWEST_SEARCH_TASKS).toBe(5);
   });
