@@ -226,6 +226,16 @@ interface Trade {
 
 const NO_TRADE: Trade = { add: [], remove: [] };
 
+const oldestOfCommonest = (
+  oldestFirst: readonly Tradable[],
+  countOf: (outcome: OriginalOutcome) => number,
+): Tradable | undefined =>
+  firstOf(
+    [...oldestFirst].sort(
+      (one, other) => countOf(other.outcome) - countOf(one.outcome),
+    ),
+  );
+
 // A full set gives up its oldest runs of its most common outcome for newer
 // runs of a short one, while that evens the set out, so runs people send
 // back still reach a set full of accepted ones. Re-pinned and added runs
@@ -251,12 +261,7 @@ const tradedFor = (
     const picked = firstOf(balancingPicks(outcomes, left, 1));
     const countOf = (outcome: OriginalOutcome): number =>
       outcomes.filter((each) => each === outcome).length;
-    // The oldest run of the commonest outcome: the sort is stable.
-    const given = firstOf(
-      [...staying].sort(
-        (one, other) => countOf(other.outcome) - countOf(one.outcome),
-      ),
-    );
+    const given = oldestOfCommonest(staying, countOf);
 
     if (
       !picked ||
