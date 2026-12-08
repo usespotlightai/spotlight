@@ -2467,20 +2467,51 @@ describe('a search that aims at a pattern', () => {
     ]);
   });
 
-  it('replays the tasks people sent back right after the pattern’s when its seed calibrates (R10-22)', () => {
+  it('replays its calibration’s order right after the pattern’s tasks when its seed calibrates, and only its seed (R10-22)', () => {
     const search = startedFor({ calibrates: true });
     const order = search.replayOrder;
     const pattern = order.filter((each) => aim.isPatternTask(each));
     const others = order.filter((each) => !aim.isPatternTask(each));
-    const sentBack = others.slice(-2);
+    const early = others.slice(-2);
 
-    expect(search.seedOrder(sentBack)).toEqual([
+    expect(search.firstTasksOf(SEED, early)).toEqual([
       ...pattern,
-      ...sentBack,
+      ...early,
       ...others.slice(0, -2),
     ]);
-    expect(search.seedOrder([])).toEqual(order);
-    expect(startedFor().seedOrder(sentBack)).toEqual(order);
+    expect(search.firstTasksOf(SEED, [])).toEqual(order);
+    expect(search.firstTasksOf(ReplayId.of('replay_other'), early)).toEqual(
+      order,
+    );
+    expect(startedFor().firstTasksOf(SEED, early)).toEqual(order);
+  });
+
+  it('keeps the replay order of a calibrating search’s seed that proposes for a canary, which does not calibrate (R10-22)', () => {
+    const canary = aim.forCanary();
+    const search = Search.start({
+      id: SEARCH_ID,
+      calibrates: true,
+      set: set.snapshot,
+      agent: AGENT,
+      budget: aBudget(),
+      objective: 'pattern',
+      aim: canary,
+      split: HeldOutSplit.drawn({
+        searchId: SEARCH_ID,
+        entries: canary.splitOf(set.entries),
+        hash: sha256,
+      }),
+      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+      trigger: 'request',
+      requests: [],
+      asks: [ask],
+      at: NOW,
+      by: BY,
+    });
+    const early = search.replayOrder.slice(-2);
+
+    expect(search.plannedReplay(SEED, null)?.calibration).toBe(false);
+    expect(search.firstTasksOf(SEED, early)).toEqual(search.replayOrder);
   });
 
   it('compares on the pattern when, and only when, it aims at one', () => {

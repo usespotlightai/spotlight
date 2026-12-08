@@ -59,8 +59,8 @@ import {
   replayPairsOf,
   type SentBackLack,
   type SideTasks,
+  calibrationOrderOf,
   sentBackLackOf,
-  sentBackTasksOf,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
@@ -690,8 +690,8 @@ export class ReplayCalibrations {
 
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
-      // The runs people sent back first: a ceiling that stops it early then cuts the accepted side (R10-22).
-      const firstTasks = sentBackTasksOf(
+      // The side with fewer runs first: a ceiling that stops it early then cuts the other (R10-22).
+      const firstTasks = calibrationOrderOf(
         locked.entries,
         await this.uncorrected.among(locked.runs),
       );

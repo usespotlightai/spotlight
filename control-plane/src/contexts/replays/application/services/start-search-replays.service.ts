@@ -5,7 +5,7 @@ import type { CandidateRepository } from '@replays/domain/repositories/candidate
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
-import { sentBackTasksOf } from '@replays/domain/services/replay-calibration';
+import { calibrationOrderOf } from '@replays/domain/services/replay-calibration';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -66,14 +66,13 @@ export class StartSearchReplays {
         );
       }
 
-      const firstTasks = terms.calibration
-        ? search.seedOrder(
-            sentBackTasksOf(
-              set.entries,
-              await this.uncorrected.among(set.runs),
-            ),
+      // Read only for a replay that calibrates (R10-22).
+      const calibrationOrder = terms.calibration
+        ? calibrationOrderOf(
+            set.entries,
+            await this.uncorrected.among(set.runs),
           )
-        : search.replayOrder;
+        : [];
 
       await this.replays.add(
         Replay.start({
@@ -88,7 +87,7 @@ export class StartSearchReplays {
           ...(terms.runSubset ? { runSubset: terms.runSubset } : {}),
           pairwiseReferenceId: terms.pairwiseReferenceId,
           searchId: search.id,
-          firstTasks,
+          firstTasks: search.firstTasksOf(replayId, calibrationOrder),
           patternClaim: search.aim?.judgedClaim ?? null,
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),

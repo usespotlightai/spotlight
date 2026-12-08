@@ -611,24 +611,40 @@ export class Search extends EventRecorder {
     ];
   }
 
-  // A seed that calibrates replays the tasks people sent back right after the pattern's: its reading needs that side, which its ceiling would cut first (R10-22).
-  seedOrder(sentBack: readonly TaskId[]): readonly TaskId[] {
+  // The tasks a replay of the search dispatches first. A seed that calibrates replays its calibration's order right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); every other replay keeps the replay order.
+  firstTasksOf(
+    replayId: ReplayId,
+    calibrationOrder: readonly TaskId[],
+  ): readonly TaskId[] {
     const order = this.replayOrder;
 
-    if (!this.state.calibrates || sentBack.length === 0) {
+    if (
+      !this.state.seed.replay.is(replayId) ||
+      !this.seedCalibrates ||
+      calibrationOrder.length === 0
+    ) {
       return order;
     }
 
     const pattern = (task: TaskId): boolean =>
       this.state.aim?.isPatternTask(task) ?? false;
-    const back = (task: TaskId): boolean =>
-      sentBack.some((each) => each.equals(task));
+    const early = (task: TaskId): boolean =>
+      calibrationOrder.some((each) => each.equals(task));
 
     return [
       ...order.filter(pattern),
-      ...order.filter((each) => !pattern(each) && back(each)),
-      ...order.filter((each) => !pattern(each) && !back(each)),
+      ...order.filter((each) => !pattern(each) && early(each)),
+      ...order.filter((each) => !pattern(each) && !early(each)),
     ];
+  }
+
+  // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set and does not calibrate.
+  private get seedReplaysSet(): boolean {
+    return this.state.aim?.replaysPatternTasks !== false;
+  }
+
+  private get seedCalibrates(): boolean {
+    return this.state.calibrates && this.seedReplaysSet;
   }
 
   get visibleOriginals(): readonly RunId[] {
@@ -1220,24 +1236,21 @@ export class Search extends EventRecorder {
     replayId: ReplayId,
     seedRan: readonly RunId[] | null,
   ): SearchReplayTerms | null {
-    const { seed, split, budget, calibrates } = this.state;
+    const { seed, split, budget } = this.state;
     const ceilings = this.ceilingSplit;
 
     if (seed.replay.is(replayId)) {
-      // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
-      const partOfSet = this.state.aim?.replaysPatternTasks === false;
-
       return {
         replayId,
         candidateId: seed.candidateId,
-        baseline: !partOfSet,
-        calibration: calibrates && !partOfSet,
+        baseline: this.seedReplaysSet,
+        calibration: this.seedCalibrates,
         ceiling: ceilings.seedReplay,
         unpricedRate: ceilings.perRun,
         repeats: budget.seedRepeats,
-        runSubset: partOfSet
-          ? [...split.searchedRuns, ...split.heldOutRuns]
-          : null,
+        runSubset: this.seedReplaysSet
+          ? null
+          : [...split.searchedRuns, ...split.heldOutRuns],
         pairwiseReferenceId: null,
       };
     }

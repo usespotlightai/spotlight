@@ -252,17 +252,31 @@ export const calibrationOriginalsOf = (
   };
 };
 
-// The tasks of the set's runs people sent back, in the set's order. A set
-// holds few of them, and the newest, so a calibration that replays the set
-// in its own order and stops early at its ceiling cuts that side first, and
-// its reading lacks it whatever the runs it did read showed (R10-22).
-export const sentBackTasksOf = (
+// The tasks a calibration replays first: those of the side with fewer runs
+// in the set, in the set's order, sent back on a tie. A side with no runs
+// is not the few. A calibration that
+// stops early at its ceiling then cuts the side it has more of, not the one
+// whose minimum its reading lacks (R10-22). A set balances its sides, so
+// either one can be the few.
+export const calibrationOrderOf = (
   entries: readonly ReplaySetEntry[],
-  { sentBack }: Pick<CalibrationOriginals, 'sentBack'>,
-): readonly TaskId[] =>
-  entries
-    .filter((each) => sentBack.has(each.runId.value))
-    .map((each) => each.taskId);
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+): readonly TaskId[] => {
+  const tasksOf = (side: ReadonlySet<string>): readonly TaskId[] =>
+    entries
+      .filter((each) => side.has(each.runId.value))
+      .map((each) => each.taskId);
+  const back = tasksOf(sentBack);
+  const accepted = tasksOf(uncorrected);
+
+  return back.length === 0 ||
+    (accepted.length > 0 && accepted.length < back.length)
+    ? accepted
+    : back;
+};
 
 // A set balances first runs by the side of a calibration they read on, so a
 // station that sends most back still holds the few it accepted, and the

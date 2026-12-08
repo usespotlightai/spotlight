@@ -36,6 +36,7 @@ const REVIEWED = randomUUID();
 const STRICT = randomUUID();
 const FULL = randomUUID();
 const NEWEST_BACK = randomUUID();
+const MOSTLY_BACK = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -356,6 +357,7 @@ beforeAll(async () => {
       { id: STRICT, key: 'strict', name: 'Strict' },
       { id: FULL, key: 'full', name: 'Full' },
       { id: NEWEST_BACK, key: 'newest-back', name: 'Newest back' },
+      { id: MOSTLY_BACK, key: 'mostly-back', name: 'Mostly back' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -373,7 +375,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 7,
+      position: 8,
       kind: 'completed',
     },
   ]);
@@ -681,6 +683,52 @@ describe('a calibration that its ceiling may stop early (R10-22)', () => {
 
     expect(originals.slice(0, 5).sort()).toEqual([...sentBack].sort());
     expect(originals.slice(5).sort()).toEqual([...accepted].sort());
+  }, 180_000);
+
+  it('replays the first runs people accepted first when the set holds fewer of them than of those sent back', async () => {
+    const accepted: string[] = [];
+    const sentBack: string[] = [];
+
+    for (let at = 0; at < 10; at += 1) {
+      const task = await aTask(MOSTLY_BACK);
+
+      sentBack.push(
+        await aRun(task, false, minutesAgo(200 - at), {
+          stationId: MOSTLY_BACK,
+        }),
+      );
+      await aRun(task, true, minutesAgo(100 - at), {
+        stationId: MOSTLY_BACK,
+        runNumber: 2,
+      });
+    }
+    for (let at = 0; at < 5; at += 1) {
+      accepted.push(
+        await aRun(await aTask(MOSTLY_BACK), true, minutesAgo(30 - at), {
+          stationId: MOSTLY_BACK,
+        }),
+      );
+    }
+
+    await keptSet(
+      app,
+      { workspaceId: team.workspaceId.value, stationId: MOSTLY_BACK },
+      [...sentBack, ...accepted],
+    );
+
+    const started = bodyOf<{ measuringReplayId: string }>(
+      await bearing(planToken).post(calibrationPath(MOSTLY_BACK)).expect(201),
+    );
+    const replay = present(
+      await app
+        .get(DrizzleReplayRepository)
+        .find(ReplayId.of(present(started.measuringReplayId))),
+    );
+
+    const originals = replay.originals.map((each) => each.value);
+
+    expect(originals.slice(0, 5).sort()).toEqual([...accepted].sort());
+    expect(originals.slice(5).sort()).toEqual([...sentBack].sort());
   }, 180_000);
 });
 

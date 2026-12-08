@@ -943,7 +943,7 @@ describe('ReplayCalibrations', () => {
       ).toMatchObject({ outcome: 'started' });
     });
 
-    it('replays the runs people sent back first, so a ceiling that stops it early cuts the accepted side (R10-22)', async () => {
+    it('replays the runs people sent back first when the set holds fewer of them, so a ceiling that stops it early cuts the accepted side (R10-22)', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
         ceiling: 5,
@@ -965,6 +965,30 @@ describe('ReplayCalibrations', () => {
         'original_10',
         'original_11',
         'original_0',
+      ]);
+    });
+
+    it('replays the runs people accepted first when the set holds fewer of them than of those sent back (R10-22)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      for (const each of Array(7).keys()) {
+        suppliers.corrections.corrected.add(`original_${each}`);
+      }
+
+      const started = await calibrationsFor(memory, suppliers).start(SET, BY);
+      const replay = [...memory.replays.values()][0];
+
+      expect(started).toMatchObject({ outcome: 'started' });
+      expect(replay.originals.map((each) => each.value).slice(0, 5)).toEqual([
+        'original_7',
+        'original_8',
+        'original_9',
+        'original_10',
+        'original_11',
       ]);
     });
 
