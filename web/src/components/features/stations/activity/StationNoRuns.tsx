@@ -8,8 +8,8 @@ import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
-import { targetStationOf } from '@/lib/chat';
 import { notFound } from '@/lib/error';
+import { namedStationOf, targetStationOf } from '@/lib/insights';
 import { failed } from '@/lib/query';
 import { shownReasons } from '@/lib/station-searchability';
 
@@ -50,7 +50,7 @@ export function StationNoRuns({
             searchability={searchability}
             slug={slug}
             teamId={teamId}
-            targetStation={targetStationOf(line, station)}
+            targetStation={targetStationOf(namedStationOf(line, station))}
             mayCalibrate={false}
           />
         </TabSection>

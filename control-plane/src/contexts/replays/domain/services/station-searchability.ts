@@ -65,7 +65,7 @@ export const searchableOf = (
 ): boolean => runsToReplay > 0 && !reasons.some(blocksSearch);
 
 // Everything that keeps a search of the station from starting or from being trusted, each one something people can fix; the set's health and calibration refuse it as the schedule does.
-export const notSearchableOf = (input: {
+type Station = {
   readonly searchesOn: boolean;
   readonly judged: boolean;
   readonly replayCheck: boolean;
@@ -73,8 +73,12 @@ export const notSearchableOf = (input: {
   readonly recentRuns: readonly RecentRun[];
   readonly refusals: readonly HealthRefusal[];
   readonly claimFlips: readonly ClaimFlips[];
-}): readonly NotSearchable[] => [
-  ...(input.searchesOn ? [] : [{ kind: 'searches-off' } as const]),
+};
+
+export const notSearchableOf = (input: Station): readonly NotSearchable[] =>
+  input.searchesOn ? fixableOf(input) : [{ kind: 'searches-off' }];
+
+const fixableOf = (input: Station): readonly NotSearchable[] => [
   ...(input.judged ? [] : [{ kind: 'no-judge' } as const]),
   ...(input.replayCheck ? [] : [{ kind: 'no-replay-check' } as const]),
   ...(input.runsToReplay > 0 || input.recentRuns.length === 0

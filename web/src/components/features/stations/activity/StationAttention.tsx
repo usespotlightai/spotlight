@@ -11,9 +11,13 @@ import { useLineMaintenance } from '@/hooks/api/useMaintenance';
 import { useStationRunningReplays } from '@/hooks/api/useStationRunningReplays';
 import { useStationSearchability } from '@/hooks/api/useStationSearchability';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
-import { targetStationOf } from '@/lib/chat';
 import { notFound } from '@/lib/error';
-import { signalPrompt, worthImprovingNote } from '@/lib/insights';
+import {
+  namedStationOf,
+  signalPrompt,
+  targetStationOf,
+  worthImprovingNote,
+} from '@/lib/insights';
 import { failed } from '@/lib/query';
 import { rangeOf } from '@/lib/range';
 import type { ReplayedStation } from '@/lib/replay';
@@ -46,7 +50,7 @@ export function StationAttention({
   const searchBlocked = failed(searchability)
     ? !notFound(searchability.error)
     : keepsSearchBack(searchability.data);
-  const targetStation = targetStationOf(line, station);
+  const targetStation = targetStationOf(namedStationOf(line, station));
 
   return (
     <TabSection

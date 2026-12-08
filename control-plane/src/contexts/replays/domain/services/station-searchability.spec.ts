@@ -51,18 +51,26 @@ describe('why a station cannot be searched (DOP-1)', () => {
     ).toEqual([{ kind: 'no-judge' }, { kind: 'no-replay-check' }, OFF_LIVE]);
   });
 
-  it('says so while people accepted none of the recent runs, or searches are off', () => {
+  it('says so while people accepted none of the recent runs', () => {
+    expect(
+      notSearchableOf({
+        ...READY,
+        runsToReplay: 0,
+        recentRuns: [{ unreplayableReason: null, reason: null }],
+      }),
+    ).toEqual([{ kind: 'no-runs-to-replay', recentRuns: 1, leftOut: [] }]);
+  });
+
+  it('gives only that searches are off when a person turned them off, whatever else the station lacks', () => {
     expect(
       notSearchableOf({
         ...READY,
         searchesOn: false,
+        judged: false,
         runsToReplay: 0,
         recentRuns: [{ unreplayableReason: null, reason: null }],
       }),
-    ).toEqual([
-      { kind: 'searches-off' },
-      { kind: 'no-runs-to-replay', recentRuns: 1, leftOut: [] },
-    ]);
+    ).toEqual([{ kind: 'searches-off' }]);
   });
 
   it('gives no reason for the runs while no recent run reached the station, and reads it as not searchable', () => {

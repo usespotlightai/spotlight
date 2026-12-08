@@ -1221,6 +1221,17 @@ describe('Station', () => {
           reason: 'Searches are off for this station.',
           todo: 'Please turn search on for the line or the station.',
         },
+      ]);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(attention).toHaveTextContent('All signals are healthy');
+      expect(attention).toHaveTextContent('Searches are off for this station.');
+    });
+
+    it('still calls a station healthy while people accepted none of its runs', () => {
+      searchReasons.mockReturnValue([
         {
           kind: 'no-runs-to-replay',
           blocking: true,
@@ -1234,7 +1245,7 @@ describe('Station', () => {
 
       const attention = sectionTitled('What needs attention');
       expect(attention).toHaveTextContent('All signals are healthy');
-      expect(attention).not.toHaveTextContent(
+      expect(attention).toHaveTextContent(
         'The station has no accepted runs to replay.',
       );
     });

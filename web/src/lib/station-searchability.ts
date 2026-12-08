@@ -8,29 +8,18 @@ type Kind = Reason['kind'];
 
 export const SEARCHABILITY_LABEL = 'What keeps config search back';
 
-const turnedOff = (reason: Reason): boolean => reason.kind === 'searches-off';
-
 export const shownReasons = (
   searchability: StationSearchabilityResponseDto | undefined,
-): readonly Reason[] => {
-  const reasons = searchability?.reasons ?? [];
-  const off = reasons.find(turnedOff);
-
-  if (off) {
-    return [off];
-  }
-
-  return [...reasons].sort((a, b) => Number(b.blocking) - Number(a.blocking));
-};
-
-const holdsSearch = (reason: Reason): boolean =>
-  reason.blocking && !turnedOff(reason);
+): readonly Reason[] =>
+  [...(searchability?.reasons ?? [])].sort(
+    (a, b) => Number(b.blocking) - Number(a.blocking),
+  );
 
 export const warns = (reason: Reason): boolean => reason.severity === 'warning';
 
 export const keepsSearchBack = (
   searchability: StationSearchabilityResponseDto | undefined,
-): boolean => shownReasons(searchability).some(holdsSearch);
+): boolean => shownReasons(searchability).some(warns);
 
 const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'searches-off': null,

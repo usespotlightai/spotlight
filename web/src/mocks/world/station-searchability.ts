@@ -66,7 +66,7 @@ export const stationSearchabilityOf = (
       : held.includes(OFF_LIVE)
         ? 'off-live'
         : 'tracks-live',
-    reasons: [...held],
+    reasons: held.includes(SEARCHES_OFF) ? [SEARCHES_OFF] : [...held],
     caveat: null,
     sentBackLack: null,
   };

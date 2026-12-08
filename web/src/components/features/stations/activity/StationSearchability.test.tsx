@@ -177,8 +177,8 @@ describe('StationSearchability', () => {
     expect(warned(reasons()[0])).toBe('false');
   });
 
-  it('shows only that searches are off, without a warning, when a person turned them off', () => {
-    show(loaded([SEARCHES_OFF, NO_RUNS, NO_JUDGE]));
+  it('shows that searches are off as a note, with no agent to ask, when a person turned them off', () => {
+    show(loaded([SEARCHES_OFF]));
 
     const [only] = reasons();
     expect(reasons()).toHaveLength(1);
