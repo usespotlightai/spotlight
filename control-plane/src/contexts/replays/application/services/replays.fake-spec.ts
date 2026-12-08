@@ -448,9 +448,9 @@ export class InMemoryReplays {
         earlier ? { ...spend, at: earlier.at } : spend,
       );
     },
-    ofReplay: async (replayId) =>
+    ofReplays: async (ids) =>
       [...this.replaySpends.values()].filter((each) =>
-        each.replayId.equals(replayId),
+        ids.some((id) => id.equals(each.replayId)),
       ),
     ofLineSince: async (lineId, since) =>
       [...this.replaySpends.values()].filter(

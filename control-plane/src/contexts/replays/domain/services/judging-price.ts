@@ -1,10 +1,21 @@
+import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 // A calibration judges every run twice, to read the judge's agreement with itself (DOP-76); other replays judge a run once.
 export const CALIBRATION_JUDGINGS = 2;
 
+// Older replays may predate judging being recorded (DOP-77): a price is read from the newest few only.
+const PRICED_FROM_NEWEST = 3;
+
+// One judging session a ledger recorded, by the run it judged; null when it judged no run alone, as a pair judging does.
+export interface JudgeSession {
+  readonly runId: RunId | null;
+  readonly spent: Money;
+}
+
 // What one judging session of the station's judge cost: the mean of the sessions that judged one replay's runs.
-export const judgingPerSessionOf = (
+const judgingPerSessionOf = (
   sessions: readonly Money[],
   currency: string,
 ): Money | null => {
@@ -17,6 +28,44 @@ export const judgingPerSessionOf = (
   return priced.length > 0 && spent.amount > 0
     ? spent.scaled(1, priced.length)
     : null;
+};
+
+// The replays of the live config that a judge's price is read from, newest first.
+export const replaysPricingJudge = (
+  liveReplays: readonly Replay[],
+): readonly Replay[] =>
+  [...liveReplays]
+    .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
+    .slice(0, PRICED_FROM_NEWEST);
+
+/**
+ * What a session of the station's judge costs, priced the way its runs are:
+ * from the newest of those replays whose own runs it judged (R10-13). A
+ * search's ledger also holds its candidates' and its pair judgings, which do
+ * not price the live config's judge.
+ */
+export const judgingPriceOf = (
+  replays: readonly Replay[],
+  sessionsOf: (replay: Replay) => readonly JudgeSession[],
+  currency: string,
+): Money | null => {
+  for (const replay of replaysPricingJudge(replays)) {
+    const runs = new Set(
+      replay.entries.flatMap((each) => (each.run ? [each.run.value] : [])),
+    );
+    const price = judgingPerSessionOf(
+      sessionsOf(replay)
+        .filter((each) => each.runId !== null && runs.has(each.runId.value))
+        .map((each) => each.spent),
+      currency,
+    );
+
+    if (price) {
+      return price;
+    }
+  }
+
+  return null;
 };
 
 // What judging these many sessions costs, rounded up to the cent like every planned figure.

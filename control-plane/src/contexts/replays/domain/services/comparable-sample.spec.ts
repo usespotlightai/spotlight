@@ -25,6 +25,7 @@ import {
   MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
   patternCeilingNeeded,
+  patternSeedJudging,
   perRunOf,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
@@ -372,6 +373,12 @@ describe('judging on top of the ceiling (R10-13)', () => {
   it('judges every run of a calibration twice', () => {
     expect(calibrationJudging(usd(0.23), 10)).toEqual(usd(9.2));
     expect(calibrationJudging(null, 10)).toBeNull();
+  });
+
+  it('judges the pattern’s pairs once each, and twice when the seed calibrates the station', () => {
+    expect(patternSeedJudging(usd(0.25), 6, false)).toEqual(usd(1.5));
+    expect(patternSeedJudging(usd(0.25), 6, true)).toEqual(usd(3));
+    expect(patternSeedJudging(null, 6, true)).toBeNull();
   });
 
   it('judges the runs a search ceiling pays for, and its calibration’s runs once more', () => {

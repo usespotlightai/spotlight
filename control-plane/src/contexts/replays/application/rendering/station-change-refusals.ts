@@ -294,21 +294,16 @@ const joined = (steps: readonly string[]): string =>
     ? steps.join('')
     : `${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]}`;
 
-// A search ceiling raised to what the search needs, and judging its runs, must still fit what is left of the line's month.
+// A search ceiling raised to what the search needs must still fit what is left of the line's month: the month admits a search by its ceiling, as fitsMonth does.
 const monthAfterRaise = (
   needed: Money,
-  judging: Money | null,
   month: MonthRoom | undefined,
 ): string => {
   if (!month) {
     return '';
   }
 
-  // The month counts what judging costs too.
-  const least = [
-    needed,
-    ...(judging?.sameCurrencyAs(needed) ? [judging] : []),
-  ].reduce((sum, each) => sum.plus(each), month.committed);
+  const least = month.committed.plus(needed);
 
   if (least.isWithin(month.ceiling)) {
     return '';
@@ -338,7 +333,7 @@ const ceilingTooLow = (
       ? ` A search ceiling goes up to ${MAX_CEILING.toLocaleString('en-US')} ${shortfall.ceiling.currency}, so lower the iterations or the candidates per iteration too.`
       : '';
 
-  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}.${judgingOnTop(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, shortfall.judging, month)}`;
+  return `${priced} ${needs}; the ceiling is ${money(shortfall.ceiling)}.${judgingOnTop(shortfall.judging)} ${asked}${beyond}${monthAfterRaise(shortfall.needed, month)}`;
 };
 
 // Why a calibration started by hand could only end uncalibrated.
@@ -364,7 +359,7 @@ export const calibrationStartRefusal = (
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':
-      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}.${judgingOnTop(refusal.judging)} Please raise it in Terraform.`;
+      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice, about ${money(refusal.needed)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.${judgingOnTop(refusal.judging)}`;
   }
 };
 

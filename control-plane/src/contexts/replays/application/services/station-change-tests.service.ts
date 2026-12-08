@@ -52,9 +52,9 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
   patternCeilingNeeded,
+  patternSeedJudging,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
-import { judgingCost } from '@replays/domain/services/judging-price';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
 import {
   fitsMonth,
@@ -980,10 +980,11 @@ export class StationChangeTests {
             runs,
             perRun,
             needed,
-            judging:
-              price?.kind === 'priced' && price.judging
-                ? judgingCost(price.judging, runs)
-                : null,
+            judging: patternSeedJudging(
+              price?.kind === 'priced' ? price.judging : null,
+              runs,
+              ready.calibrates,
+            ),
             ceiling,
             searchCeiling,
             searchCeilingNow: ready.budget.ceiling,

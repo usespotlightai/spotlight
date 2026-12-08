@@ -259,6 +259,15 @@ const PATTERN_PAIR = 2;
 export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
   tasks * Math.min(PATTERN_PAIR, seedRepeats);
 
+// Judging the pattern's pairs, once each, and once more when the seed calibrates the station; it comes on top of the ceiling.
+export const patternSeedJudging = (
+  perSession: Money | null,
+  runs: number,
+  calibrates: boolean,
+): Money | null =>
+  perSession &&
+  judgingCost(perSession, runs * (calibrates ? CALIBRATION_JUDGINGS : 1));
+
 const RAISES = 5;
 
 const patternShortOnce = (

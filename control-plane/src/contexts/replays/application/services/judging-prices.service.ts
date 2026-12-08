@@ -2,28 +2,32 @@ import type { ChangeJudgePort } from '@replays/application/ports/change-judge.po
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/replay-judge-spend.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
-import { judgingPerSessionOf } from '@replays/domain/services/judging-price';
+import {
+  type JudgeSession,
+  judgingPriceOf,
+  replaysPricingJudge,
+} from '@replays/domain/services/judging-price';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-interface JudgeSession {
+interface JudgeSpend {
   readonly workspaceId: WorkspaceId;
   readonly purpose: string;
   readonly key: string;
   readonly spent: Money;
 }
 
-// Older replays may predate judging being recorded (DOP-77): a price is read from the newest few only.
-const PRICED_FROM_NEWEST = 3;
-
-// What a session of a station's judge costs, priced the way its runs are: from the newest replay of the live config whose runs it judged (R10-13).
+// Reads the judge sessions that price a station's judge from the search and calibration ledgers; the domain picks the price (R10-13).
 export class JudgingPrices {
   constructor(
     private readonly searchSpends: Pick<
       SearchJudgeSpendRepository,
       'ofSearches'
     >,
-    private readonly replaySpends: Pick<ReplayJudgeSpendRepository, 'ofReplay'>,
+    private readonly replaySpends: Pick<
+      ReplayJudgeSpendRepository,
+      'ofReplays'
+    >,
     private readonly changeJudge: Pick<ChangeJudgePort, 'roundOf'>,
   ) {}
 
@@ -31,52 +35,41 @@ export class JudgingPrices {
     liveReplays: readonly Replay[],
     currency: string,
   ): Promise<Money | null> {
-    const newest = [...liveReplays]
-      .sort((one, other) => other.startedAt.getTime() - one.startedAt.getTime())
-      .slice(0, PRICED_FROM_NEWEST);
-    const searches = newest.flatMap((each) =>
+    const replays = replaysPricingJudge(liveReplays);
+    const searches = replays.flatMap((each) =>
       each.searchId ? [each.searchId] : [],
     );
-    const searchSpends =
-      searches.length > 0 ? await this.searchSpends.ofSearches(searches) : [];
+    const calibrations = replays.flatMap((each) =>
+      each.searchId ? [] : [each.id],
+    );
+    const [searchSpends, replaySpends] = await Promise.all([
+      this.searchSpends.ofSearches(searches),
+      this.replaySpends.ofReplays(calibrations),
+    ]);
 
-    for (const replay of newest) {
-      const { searchId } = replay;
-      const spends = searchId
-        ? searchSpends.filter((each) => each.searchId.equals(searchId))
-        : await this.replaySpends.ofReplay(replay.id);
-      const price = judgingPerSessionOf(
-        this.sessionsOf(replay, spends),
-        currency,
-      );
+    return judgingPriceOf(
+      replays,
+      (replay) => {
+        const { searchId } = replay;
 
-      if (price) {
-        return price;
-      }
-    }
-
-    return null;
+        return (
+          searchId
+            ? searchSpends.filter((each) => each.searchId.equals(searchId))
+            : replaySpends.filter((each) => each.replayId.equals(replay.id))
+        ).map((each) => this.sessionOf(each));
+      },
+      currency,
+    );
   }
 
-  // The change judgings of the replay's own runs: a search's ledger also holds its candidates' and its pair judgings.
-  private sessionsOf(
-    replay: Replay,
-    spends: readonly JudgeSession[],
-  ): readonly Money[] {
-    const runs = new Set(
-      replay.entries.flatMap((each) => (each.run ? [each.run.value] : [])),
-    );
+  // The run a session judged, as the change judge's own key names it.
+  private sessionOf(spend: JudgeSpend): JudgeSession {
+    const round = this.changeJudge.roundOf({
+      workspaceId: spend.workspaceId.value,
+      purpose: spend.purpose,
+      key: spend.key,
+    });
 
-    return spends
-      .filter((each) => {
-        const round = this.changeJudge.roundOf({
-          workspaceId: each.workspaceId.value,
-          purpose: each.purpose,
-          key: each.key,
-        });
-
-        return round !== null && runs.has(round.runId.value);
-      })
-      .map((each) => each.spent);
+    return { runId: round?.runId ?? null, spent: spend.spent };
   }
 }
