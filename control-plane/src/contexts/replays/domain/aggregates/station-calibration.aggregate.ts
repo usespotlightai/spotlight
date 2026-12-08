@@ -103,7 +103,7 @@ export class StationCalibration {
     ) {
       throw new InconsistentStateError(
         'station calibration',
-        'counts more successes, tasks, missed claims or discordant tasks than it measured',
+        'counts more successes, tasks, missed claims, reference misses or discordant tasks than it measured',
       );
     }
 

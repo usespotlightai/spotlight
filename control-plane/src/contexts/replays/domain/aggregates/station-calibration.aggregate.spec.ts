@@ -134,6 +134,31 @@ describe('StationCalibration', () => {
     ).toThrow('counts more');
   });
 
+  it('takes what its own replay reads now of the comparison with the accepted run, never more misses than failed replays (R10-11)', () => {
+    const reread = (referenceMisses: number, at: number) =>
+      calibration.remeasured(
+        {
+          replayId: ReplayId.of('replay_1'),
+          figures: figuresOf({
+            runs: 24,
+            succeeded: 12,
+            pairedTasks: 12,
+            uncorrectedTasks: 12,
+            discordantTasks: 0,
+            referenceMisses,
+          }),
+          at: later(at),
+        },
+        STANDARD,
+      );
+
+    const missed = reread(9, 1);
+
+    expect(missed).not.toBe(calibration);
+    expect(missed.figures.referenceMisses).toBe(9);
+    expect(() => reread(13, 2)).toThrow('counts more');
+  });
+
   it('changes nothing when its own replay reads the same pass rule, whatever order its fields were stored in', () => {
     const kept = calibration.remeasured(
       {
