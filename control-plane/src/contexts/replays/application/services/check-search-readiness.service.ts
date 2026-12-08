@@ -22,6 +22,7 @@ import {
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type ConfigPrice,
+  judgedSearchBudget,
   type SearchShortfall,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
@@ -133,7 +134,7 @@ export class CheckSearchReadiness {
     const aim = input.aim ?? null;
     const gates = await this.gatesOf(set, standard, policy.objective, aim);
     const { calibration, gate, objective } = gates;
-    const budget = input.agentless
+    const asked = input.agentless
       ? SearchBudget.agentless({
           ceiling: policy.ceiling,
           repeats: policy.repeats,
@@ -159,12 +160,18 @@ export class CheckSearchReadiness {
     const calibrates =
       standard.fingerprint !== null &&
       (await this.healths.calibrationWanted(set, standard.fingerprint));
+    const priced =
+      typeof split !== 'string' && standard.fingerprint !== null
+        ? await this.calibrations.priceOf(set, asked.ceiling.currency)
+        : null;
+    // The ceiling pays for the runs and for judging them (R10-21).
+    const budget =
+      typeof split === 'string'
+        ? asked
+        : judgedSearchBudget(asked, split, calibrates, priced);
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
-    const price =
-      affords && standard.fingerprint !== null
-        ? await this.calibrations.priceOf(set, budget.ceiling.currency)
-        : null;
+    const price = affords ? priced : null;
     const seedPriced =
       calibrates &&
       this.calibrations.standard.refuses &&

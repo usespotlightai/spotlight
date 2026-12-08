@@ -5,13 +5,14 @@ import { describe, expect, it } from 'vitest';
 const usd = (amount: number): Money => Money.of(amount, 'USD');
 
 describe('calibrationPlanOf', () => {
-  it('prices every task twice by a run of the live config, and judges each run twice on top', () => {
+  it('prices every task twice by a run of the live config, and judges each run twice within the ceiling', () => {
     const plan = calibrationPlanOf({
       tasks: 30,
       repeats: 2,
       perRun: usd(0.28),
       judgingPerSession: usd(0.15),
-      ceiling: usd(20),
+      judgingPart: usd(20.68),
+      ceiling: usd(40),
     });
 
     expect(plan).toMatchObject({ tasks: 30, repeats: 2, runs: 60 });
@@ -19,17 +20,31 @@ describe('calibrationPlanOf', () => {
     expect(plan.judging?.amount).toBeCloseTo(18);
   });
 
-  it('never expects more than the ceiling, and judges only the runs the ceiling pays for', () => {
+  it('expects at most what the ceiling leaves runs, and with judging never says more than the ceiling (R10-21)', () => {
     const plan = calibrationPlanOf({
       tasks: 30,
       repeats: 2,
       perRun: usd(0.5),
       judgingPerSession: usd(0.1),
+      judgingPart: usd(1.71),
       ceiling: usd(6),
     });
 
-    expect(plan.expected?.amount).toBe(6);
-    expect(plan.judging?.amount).toBeCloseTo(2.4);
+    expect(plan.expected?.amount).toBeCloseTo(4.29);
+    expect(plan.judging?.amount).toBeCloseTo(1.71);
+  });
+
+  it('lets runs spend the whole ceiling while nothing is kept for judging', () => {
+    expect(
+      calibrationPlanOf({
+        tasks: 30,
+        repeats: 2,
+        perRun: usd(0.5),
+        judgingPerSession: null,
+        judgingPart: usd(0),
+        ceiling: usd(6),
+      }).expected?.amount,
+    ).toBe(6);
   });
 
   it('says no price until the live config is priced', () => {
@@ -39,6 +54,7 @@ describe('calibrationPlanOf', () => {
         repeats: 2,
         perRun: null,
         judgingPerSession: usd(0.1),
+        judgingPart: usd(0),
         ceiling: usd(6),
       }),
     ).toMatchObject({ runs: 24, expected: null, judging: null });
@@ -51,6 +67,7 @@ describe('calibrationPlanOf', () => {
         repeats: 2,
         perRun: usd(0.1),
         judgingPerSession: null,
+        judgingPart: usd(0),
         ceiling: usd(6),
       }).judging,
     ).toBeNull();

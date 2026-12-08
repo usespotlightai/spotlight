@@ -345,3 +345,30 @@ describe('SearchBudget', () => {
     expect(budgetOf(lowest).affords(split, true)).toBe(false);
   });
 });
+
+describe('SearchBudget kept for judging (R10-21)', () => {
+  const usd = (amount: number) => Money.of(amount, 'USD');
+  const budget = SearchBudget.automatic({
+    ceiling: usd(30),
+    iterations: null,
+    repeats: null,
+  }).keepingForJudging(usd(12));
+
+  it('lets runs spend the ceiling but what it keeps for judging', () => {
+    expect(budget.runCeiling).toEqual(usd(18));
+    expect(budget.judgingShare).toBeCloseTo(0.4, 6);
+  });
+
+  it('keeps the same share for judging at a raised ceiling', () => {
+    expect(budget.withCeiling(usd(60)).judging).toEqual(usd(24));
+  });
+
+  it('keeps for judging only what is within its ceiling, in its currency', () => {
+    expect(() => budget.keepingForJudging(usd(31))).toThrow(
+      'kept for judging must be within the ceiling',
+    );
+    expect(() => budget.keepingForJudging(Money.of(1, 'EUR'))).toThrow(
+      'kept for judging must be within the ceiling',
+    );
+  });
+});

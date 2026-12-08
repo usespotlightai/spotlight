@@ -8,10 +8,12 @@ import type { Money } from '@replays/domain/value-objects/money.vo';
 /**
  * What a calibration a person starts would replay, before it starts: every
  * task of the replay set, each twice, under the ceiling of the line's
- * replay_check. Expected prices the runs by a run of the live config and never
- * says more than the ceiling; judging prices each run the ceiling pays for,
- * judged twice, and comes on top of it. Both are null until the live config
- * is priced, judging also until its judge is.
+ * replay_check. The ceiling pays for the runs and for judging them (R10-21):
+ * expected prices the runs by a run of the live config and never says more
+ * than what the ceiling leaves runs once judging's part is kept; judging
+ * prices each of those runs judged twice, and with expected stays within the
+ * ceiling. Both are null until the live config is priced, judging also until
+ * its judge is.
  */
 export interface CalibrationPlan {
   readonly tasks: number;
@@ -27,27 +29,33 @@ export const calibrationPlanOf = (plan: {
   readonly repeats: number;
   readonly perRun: Money | null;
   readonly judgingPerSession: Money | null;
+  // The part of the ceiling kept for judging, which runs may not spend.
+  readonly judgingPart: Money;
   readonly ceiling: Money;
 }): CalibrationPlan => {
-  const { tasks, repeats, perRun, judgingPerSession, ceiling } = plan;
+  const { tasks, repeats, perRun, judgingPerSession, judgingPart, ceiling } =
+    plan;
   const runs = tasks * repeats;
 
   if (!perRun) {
     return { tasks, repeats, runs, expected: null, judging: null, ceiling };
   }
 
+  const forRuns = judgingPart.leftUnder(ceiling);
   const priced = perRun.scaled(runs, 1).roundedUpToCent();
-  const expected = priced.isWithin(ceiling) ? priced : ceiling;
+  const expected = priced.isWithin(forRuns) ? priced : forRuns;
   const judged = Math.min(runs, runsPaidBy(expected, perRun));
+  const judging =
+    judgingPerSession &&
+    judgingCost(judgingPerSession, judged * CALIBRATION_JUDGINGS);
+  const leftToJudge = expected.leftUnder(ceiling);
 
   return {
     tasks,
     repeats,
     runs,
     expected,
-    judging:
-      judgingPerSession &&
-      judgingCost(judgingPerSession, judged * CALIBRATION_JUDGINGS),
+    judging: judging && (judging.isWithin(leftToJudge) ? judging : leftToJudge),
     ceiling,
   };
 };

@@ -265,6 +265,7 @@ export const aReplay = (
     unpricedRate?: number;
     patternClaim?: string;
     grows?: string;
+    judging?: number;
   } = {},
 ): Replay => {
   const started = Replay.start({
@@ -289,6 +290,9 @@ export const aReplay = (
       ? { pairwiseReferenceId: ReplayId.of(input.pairwiseReferenceId) }
       : {}),
     ...(nonEmpty(input.grows) ? { grows: ReplayId.of(input.grows) } : {}),
+    ...(input.judging === undefined
+      ? {}
+      : { judging: Money.of(input.judging, 'USD') }),
   });
 
   started.pullEvents();

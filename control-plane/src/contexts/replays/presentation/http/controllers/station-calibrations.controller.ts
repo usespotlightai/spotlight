@@ -120,7 +120,7 @@ export class StationCalibrationsController {
     summary:
       'Read what a calibration started now would replay and cost, and why it would be refused',
     description:
-      'It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check; judging comes on top.',
+      'It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check, which pays for judging them too.',
   })
   @ApiOkResponse({ type: CalibrationPlanResponseDto })
   @ApiProblemResponse(HttpStatus.CONFLICT, 'The line has no replay_check')

@@ -50,7 +50,7 @@ export class RunningSearchPlanResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     description:
-      'A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling. Funding decisions use the ceiling’s split until the seed measures',
+      'A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most what its ceiling leaves runs beside judging. Funding decisions use the ceiling’s split until the seed measures',
   })
   readonly expected: MoneyResponseDto;
 
@@ -58,7 +58,7 @@ export class RunningSearchPlanResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced',
+      'Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; the ceiling pays for it beside expected, and the two never exceed it. None until the judge is priced',
   })
   readonly judging: MoneyResponseDto | null;
 

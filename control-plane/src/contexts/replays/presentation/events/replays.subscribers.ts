@@ -13,6 +13,7 @@ import type { FollowConfigPullRequests } from '@replays/application/services/fol
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
 import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
+import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import type { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import type { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import type { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
@@ -204,6 +205,7 @@ export interface ReplaysReactions {
   readonly wakingChangeJudgings: WorkChangeJudgings;
   readonly wakingSideBySideJudgings: WorkSideBySideJudgings;
   readonly judgeSpend: RecordJudgeSpend;
+  readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
 }
 
@@ -384,6 +386,16 @@ export const replaysSubscribers = (
         key: event.key,
         amount: event.amount,
         currency: event.currency,
+      }),
+  ),
+  subscribing<AssistSessionSpentIntegrationEvent>(
+    'replays.stop-replay-at-judged-ceiling',
+    [ASSIST_SESSION_SPENT],
+    (event) =>
+      reactions.judgedCeilings.judged({
+        workspaceId: event.workspaceId,
+        purpose: event.purpose,
+        key: event.key,
       }),
   ),
   subscribing<SearchMonthNearlySpent>(
