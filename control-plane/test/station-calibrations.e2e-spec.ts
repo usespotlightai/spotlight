@@ -193,7 +193,7 @@ describe('the calibration reasons a search ends or is skipped for', () => {
         searchRunIds(),
         false,
         false,
-        { kind: 'sent-back', read: 3, needed: 5, inSet: 5 },
+        { kind: 'sent-back', read: 3, needed: 5, set: null },
       ),
     );
 
@@ -204,7 +204,7 @@ describe('the calibration reasons a search ends or is skipped for', () => {
       kind: 'sent-back',
       read: 3,
       needed: 5,
-      inSet: 5,
+      set: null,
     });
   });
 

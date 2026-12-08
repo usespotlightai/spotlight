@@ -276,17 +276,27 @@ describe('SearchResultWording', () => {
       });
 
     expect(
-      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, inSet: 5 }),
+      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, set: null }),
     ).toBe(
       'Calibration read 3 sent-back tasks, 5 needed. Raise the ceiling of the line’s replay_check block.',
     );
     expect(
-      uncalibrated({ kind: 'sent-back', read: 3, needed: 5, inSet: 3 }),
+      uncalibrated({
+        kind: 'sent-back',
+        read: 3,
+        needed: 5,
+        set: { lack: 'sent-back', more: 2 },
+      }),
     ).toBe(
       'Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
     );
     expect(
-      uncalibrated({ kind: 'paired', read: 9, needed: 10, inSet: 8 }),
+      uncalibrated({
+        kind: 'paired',
+        read: 9,
+        needed: 10,
+        set: { lack: 'tasks', more: 2 },
+      }),
     ).toBe(
       'Calibration replayed 9 tasks twice, 10 needed. Accept 2 more tasks at the station.',
     );
@@ -296,7 +306,7 @@ describe('SearchResultWording', () => {
         accepted: 4,
         sentBack: 3,
         needed: 5,
-        inSet: { uncorrectedTasks: 4, sentBackTasks: 3 },
+        set: { lack: 'sides' },
       }),
     ).toBe(
       'Calibration read 4 accepted and 3 sent-back tasks, 5 needed on a side. Let more tasks be decided at this station on their first run, accepted or sent back.',

@@ -492,7 +492,7 @@ describe('Search', () => {
       kind: 'sent-back',
       read: 3,
       needed: 5,
-      inSet: 5,
+      set: null,
     } as const;
 
     it.each(['finished', 'ceiling-reached'] as const)(
