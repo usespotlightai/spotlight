@@ -7,6 +7,7 @@ import { fieldOf } from '@platform/json/field-of';
 import { AdvanceSearches } from '@replays/application/services/advance-searches.service';
 import { DispatchReplayRuns } from '@replays/application/services/dispatch-replay-runs.service';
 import { OpenConfigPullRequests } from '@replays/application/services/open-config-pull-requests.service';
+import { StationConfigs } from '@replays/application/services/station-configs.service';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
@@ -26,10 +27,11 @@ import { ChatMessageBody } from '@work/domain/value-objects/chat-message-body.vo
 import { TargetStation } from '@work/domain/value-objects/target-station.vo';
 import { ToolInputs } from '@work/domain/value-objects/tool-inputs.vo';
 import { DrizzleChatRepository } from '@work/infrastructure/persistence/drizzle/repositories/chat.repository';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { dueNow, policyAt, scheduleOf } from './support/auto-searches';
+import { bodyOf } from './support/body';
 import { eventually } from './support/eventually';
 import { writtenStation } from './support/replays';
 import * as schema from './support/schema';
@@ -304,6 +306,60 @@ const polishSet = async (count: number) => {
   return createSet(originals, POLISH);
 };
 
+// Live runs of Build's live config that cost this much each, as the insights read prices them.
+const pricedLiveRuns = async (cost: number): Promise<string[]> => {
+  const live = await app
+    .get(StationConfigs)
+    .live(LineId.of(DELIVERY), StationId.of(BUILD));
+
+  if (!live) {
+    throw new Error('Build has no live config');
+  }
+
+  const runIds = Array.from({ length: 3 }, () => `run_${randomUUID()}`);
+  const at = new Date();
+
+  await db.insert(schema.runFact).values(
+    runIds.map((runId) => ({
+      runId,
+      workspaceId: team.workspaceId.value,
+      teamId: team.teamId.value,
+      lineId: DELIVERY,
+      stationId: BUILD,
+      taskId: `task_${randomUUID()}`,
+      fingerprint: live.fingerprint.value,
+      agentFingerprint: live.agentFingerprint.value,
+      harness: 'claude-code',
+      repositories: [],
+      skills: [],
+      endedAt: at,
+      beganAt: at,
+      endedAs: 'completed' as const,
+      ending: 'completed' as const,
+      resolution: 'other' as const,
+      ran: true,
+      ranAConfig: false,
+      runNumber: 1,
+      asked: false,
+      usageRecorded: true,
+      harnessCost: cost,
+      harnessCurrency: 'USD',
+      dismissals: [],
+      memories: {
+        briefed: [],
+        cut: [],
+        read: [],
+        recalled: [],
+        delivered: [],
+        cutThenRead: [],
+        used: false,
+      },
+    })),
+  );
+
+  return runIds;
+};
+
 describe('the improve-station chat testing its change', () => {
   it('tests the change against the live config on the searched and held-out tasks, opens a config pull request when it holds up, and tells the team', async () => {
     const tasks = [];
@@ -314,6 +370,7 @@ describe('the improve-station chat testing its change', () => {
     await policyAt(searchedAt(), { iterations: 3, ceiling: 60 });
     github.files.set(CONFIG_FILE, CONFIG_LINE);
     github.files.set(PROMPT_FILE, 'Build it.');
+    const priced = await pricedLiveRuns(0.1);
 
     const answer = await tested(
       await improving(BUILD),
@@ -351,6 +408,21 @@ describe('the improve-station chat testing its change', () => {
       },
       checks: [],
     });
+    // R10-24: before its seed measures a run, the plan prices runs as the live config's ran, not by the ceiling's split.
+    const { plan } = bodyOf<{
+      readonly search: {
+        readonly plan: {
+          readonly runs: number;
+          readonly expected: { readonly amount: number };
+        };
+      };
+    }>(
+      await owner().get(`${stationPath()}/running-replays`).expect(200),
+    ).search;
+    expect(plan.expected.amount).toBeCloseTo(0.1 * plan.runs, 2);
+    await db
+      .delete(schema.runFact)
+      .where(inArray(schema.runFact.runId, priced));
     const schedule = await scheduleOf(searchedAt());
 
     expect(schedule?.lastStartedAt).toBeNull();

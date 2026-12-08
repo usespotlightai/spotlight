@@ -52762,7 +52762,7 @@
             "description": "The most replay runs it takes: the tasks times the repeats, for the live config and each candidate"
           },
           "expected": {
-            "description": "Those runs priced by a run of the live config, as its replays measured it so far, and at most its ceiling",
+            "description": "Those runs priced by a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"

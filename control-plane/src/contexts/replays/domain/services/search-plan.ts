@@ -17,7 +17,9 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
  * into the pattern's own and the other ones that guard against regressions,
  * how often each is replayed, and how many candidates it may try. Runs is the
  * most replay runs that takes; expected prices them by a run of the live
- * config, as its seed measured it, and never says more than the ceiling.
+ * config, as its seed measured it, else as its observed runs priced it before
+ * the search (R10-24), and never says more than the ceiling. Only when neither
+ * is known does it fall back to the ceiling's planned share of a run.
  * Judging prices a session of the station's judge on the runs that expected
  * pays for, and the calibration's runs once more: it comes on top of the
  * ceiling (R10-13).
@@ -47,9 +49,20 @@ const tasksIn = (
 ): ReadonlyMap<string, TaskId> =>
   new Map(entries.map((each) => [each.taskId.value, each.taskId]));
 
+// What a run of the live config costs for the plan: the seed's measure, else the observed price, else the ceiling's split.
+const plannedRunPrice = (search: Search, observed: Money | null): Money => {
+  const split = search.perRunCost;
+
+  return (
+    search.seedPerRunCost ??
+    (observed?.sameCurrencyAs(split) && observed.amount > 0 ? observed : split)
+  );
+};
+
 export const searchPlanOf = (
   search: Search,
   judgingPerSession: Money | null,
+  observedPerRun: Money | null = null,
 ): SearchPlan => {
   const { split, budget, aim } = search;
   const searched = tasksIn(split.searched);
@@ -62,9 +75,10 @@ export const searchPlanOf = (
     split.runs * budget.seedRepeats +
     candidates * split.searched.length * budget.repeats +
     budget.perIteration * split.heldOut.length * budget.repeats;
-  const priced = search.perRunCost.scaled(runs, 1);
+  const perRun = plannedRunPrice(search, observedPerRun);
+  const priced = perRun.scaled(runs, 1);
   const expected = priced.isWithin(budget.ceiling) ? priced : budget.ceiling;
-  const judged = Math.min(runs, runsPaidBy(expected, search.perRunCost));
+  const judged = Math.min(runs, runsPaidBy(expected, perRun));
   const seedRuns = split.runs * budget.seedRepeats;
 
   return {
