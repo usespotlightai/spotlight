@@ -1,7 +1,7 @@
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import { moneyView } from '@replays/application/queries/views/replay-views';
-import { calibrationStartRefusal } from '@replays/application/rendering/station-change-refusals';
+import { calibrationPlanRefusal } from '@replays/application/rendering/calibration-plan-refusal.text';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
@@ -38,7 +38,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         expected: plan.expected && moneyView(plan.expected),
         judging: plan.judging && moneyView(plan.judging),
         ceiling: moneyView(plan.ceiling),
-        refusal: refusal && calibrationStartRefusal(refusal),
+        refusal: refusal && calibrationPlanRefusal(refusal),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

@@ -11020,7 +11020,7 @@ export type CalibrationPlanResponseDto = {
    */
   ceiling: MoneyResponseDto;
   /**
-   * Why a start now would be refused, and what to do; none when the set and the ceiling allow one
+   * Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one
    */
   refusal: string | null;
 };

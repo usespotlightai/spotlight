@@ -261,12 +261,14 @@ vi.mock('@/hooks/api/useStopRunningReplays', () => ({
 }));
 
 const calibrationPlan = vi.fn<() => unknown>();
+const calibrationFetching = vi.fn<() => boolean>();
 const startCalibration = vi.fn<(input: unknown) => void>();
 
 vi.mock('@/hooks/api/useCalibration', () => ({
   useCalibrationPlan: () => ({
     data: calibrationPlan(),
     isPending: calibrationPlan() === undefined,
+    isFetching: calibrationFetching(),
     isError: false,
     error: null,
   }),
@@ -544,6 +546,7 @@ beforeEach(() => {
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
   calibrationPlan.mockReturnValue(undefined);
+  calibrationFetching.mockReturnValue(false);
   startCalibration.mockClear();
   searchReasons.mockReturnValue([]);
   sentBackNote.mockReturnValue(null);
@@ -1098,6 +1101,21 @@ describe('Station', () => {
         .getAllByRole('button', { name: 'Calibrate' })
         .at(-1);
       expect(confirm).toBeDisabled();
+    });
+
+    it('doesn’t start on an earlier plan while it reads the plan again (R10-7)', async () => {
+      const user = userEvent.setup();
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      calibrationPlan.mockReturnValue(CALIBRATION_PLAN);
+      calibrationFetching.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      await user.click(screen.getByRole('button', { name: 'Calibrate' }));
+      expect(screen.getByText('Reading the plan…')).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: 'Calibrate' }).at(-1),
+      ).toBeDisabled();
     });
 
     it('offers no calibration while a search runs, which calibrates the station itself (R10-7)', () => {

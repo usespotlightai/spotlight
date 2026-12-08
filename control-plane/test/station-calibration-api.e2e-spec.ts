@@ -554,6 +554,9 @@ describe('a station’s replay calibration', () => {
         await bearing(planToken).post(calibrationPath()).expect(200),
       ).measuringReplayId,
     ).toBe(replayId);
+    expect((await plan()).refusal).toBe(
+      'A calibration of the station is already running.',
+    );
   });
 
   it('shows the station calibrating while the replay started above runs, with judging in what it spent (R10-10)', async () => {

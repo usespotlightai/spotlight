@@ -138,9 +138,14 @@ export type UnreadableStart = Extract<
   }
 >;
 
+// What a start now would answer instead of starting: a search or a calibration already measures the station, or the set or price refuses it.
+export type PlanRefusal =
+  | UnreadableStart
+  | { readonly outcome: 'searching' | 'measuring' };
+
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
-  readonly refusal: UnreadableStart | null;
+  readonly refusal: PlanRefusal | null;
 }
 
 const newestFirst = (one: Replay, other: Replay): number =>
@@ -704,7 +709,11 @@ export class ReplayCalibrations {
         return { outcome: 'measuring', replayId: measuring };
       }
 
-      const refusal = await this.refusalOfUnreadableStart(locked, ceiling);
+      const refusal = await this.refusalOfUnreadableStart(
+        locked,
+        ceiling,
+        await this.priceOf(locked, ceiling.currency),
+      );
 
       if (refusal) {
         return refusal;
@@ -747,7 +756,14 @@ export class ReplayCalibrations {
     }
 
     const price = await this.priceOf(set, ceiling.currency);
-    const refusal = await this.refusalOfUnreadableStart(set, ceiling);
+    const measuring = (await this.statusOf(set))?.measuring ?? null;
+    const refusal: PlanRefusal | null = (await this.searches.activeAtStation(
+      set.station.stationId,
+    ))
+      ? { outcome: 'searching' }
+      : measuring
+        ? { outcome: 'measuring' }
+        : await this.refusalOfUnreadableStart(set, ceiling, price);
 
     return {
       plan: calibrationPlanOf({
@@ -764,6 +780,7 @@ export class ReplayCalibrations {
   private async refusalOfUnreadableStart(
     set: ReplaySet,
     ceiling: Money,
+    price: ConfigPrice | null,
   ): Promise<UnreadableStart | null> {
     const { minTasks, minSideTasks } = this.standard;
     const tasks = set.entries.length;
@@ -788,8 +805,6 @@ export class ReplayCalibrations {
         minSideTasks,
       };
     }
-
-    const price = await this.priceOf(set, ceiling.currency);
 
     if (price?.kind === 'awaiting-live-runs') {
       return {

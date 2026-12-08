@@ -10,8 +10,20 @@ import {
   useCalibrationPlan,
   useStartCalibration,
 } from '@/hooks/api/useCalibration';
+import type { CalibrationPlanResponseDto } from '@/lib/api';
 import { calibrationPlanText } from '@/lib/calibration-plan';
 import { messageOf } from '@/lib/error';
+
+const planNote = (
+  error: unknown,
+  plan: CalibrationPlanResponseDto | undefined,
+): string => {
+  if (error !== null) {
+    return messageOf(error, 'Could not read the plan.');
+  }
+
+  return plan === undefined ? 'Reading the plan…' : calibrationPlanText(plan);
+};
 
 type StartCalibrationProps = {
   teamId: string;
@@ -23,7 +35,9 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
   const [open, setOpen] = useState(false);
   const plan = useCalibrationPlan(teamId, stationId, open);
   const starting = useStartCalibration();
-  const refusal = plan.data?.refusal ?? null;
+  // Only a plan read for this opening, and read whole, may start one.
+  const shown = plan.isFetching || plan.isError ? undefined : plan.data;
+  const refusal = shown?.refusal ?? null;
 
   const start = () => {
     setOpen(false);
@@ -49,11 +63,7 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
               Calibrate the station?
             </h2>
             <p className="text-muted-foreground text-xs">
-              {plan.isPending
-                ? 'Reading the plan…'
-                : plan.isError
-                  ? messageOf(plan.error, 'Could not read the plan.')
-                  : calibrationPlanText(plan.data)}
+              {planNote(plan.isError ? plan.error : null, shown)}
             </p>
             {refusal !== null && (
               <p className="text-amber-700 text-xs dark:text-amber-400">
@@ -68,7 +78,7 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
             <Button
               size="sm"
               onClick={start}
-              disabled={plan.data === undefined || refusal !== null}
+              disabled={shown === undefined || refusal !== null}
             >
               Calibrate
             </Button>
