@@ -50,7 +50,7 @@ export class RunningSearchPlanResponseDto {
   @ApiProperty({
     type: MoneyResponseDto,
     description:
-      'Those runs priced by a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling',
+      'A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling. Funding decisions use the ceiling’s split until the seed measures',
   })
   readonly expected: MoneyResponseDto;
 
