@@ -23,6 +23,7 @@ import { PickSearchCandidates } from '@replays/application/services/pick-search-
 import { ReconcileConfigPullRequests } from '@replays/application/services/reconcile-config-pull-requests.service';
 import type { StationBaseline } from '@replays/domain/services/canary-horizon';
 import { canary as canaryTable } from '@replays/infrastructure/persistence/drizzle/schemas/canary.schema';
+import type { StoredStationChange } from '@replays/infrastructure/persistence/drizzle/schemas/replays.schema';
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
@@ -205,6 +206,7 @@ const pickedForCanary = async (
   name: string,
   onPass: 'suggest' | 'merge',
   candidate = 'drop-release-notes',
+  changes?: readonly StoredStationChange[],
 ) => {
   // The pick before opens its pull request; a person closes it, since a station has one open at a time.
   await eventually(async () => {
@@ -359,6 +361,19 @@ const pickedForCanary = async (
       station: { ...block, prompt: 'Build it, and keep the prompt short.' },
     }).expect(201),
   );
+
+  // Set before the search can pick, so the pull request the pick queues is opened from them.
+  if (changes) {
+    await db
+      .update(schema.replayCandidate)
+      .set({ changes: [...changes] })
+      .where(
+        and(
+          eq(schema.replayCandidate.searchId, started.id),
+          eq(schema.replayCandidate.name, candidate),
+        ),
+      );
+  }
   await endedSearchRun(agent);
   await eventually(async () => {
     await app.get(AdvanceSearches).processDue();
@@ -1129,32 +1144,21 @@ describe('a station search asked to fix a pattern', () => {
 
     try {
       const name = `unused-${randomUUID()}`;
+      // The candidate removes the unused skill and nothing else.
       const started = await pickedForCanary(
         name,
         'merge',
         'drop-small-pull-requests',
+        [
+          {
+            part: 'skill',
+            name: 'small-pull-requests',
+            kind: 'removed',
+            was: null,
+            now: null,
+          },
+        ],
       );
-
-      // The candidate removes the unused skill and nothing else.
-      await db
-        .update(schema.replayCandidate)
-        .set({
-          changes: [
-            {
-              part: 'skill',
-              name: 'small-pull-requests',
-              kind: 'removed',
-              was: null,
-              now: null,
-            },
-          ],
-        })
-        .where(
-          and(
-            eq(schema.replayCandidate.searchId, started.id),
-            eq(schema.replayCandidate.name, 'drop-small-pull-requests'),
-          ),
-        );
 
       const opened = await eventually(async () => {
         await app.get(OpenConfigPullRequests).processDue();
