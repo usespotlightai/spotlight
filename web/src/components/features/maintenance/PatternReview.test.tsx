@@ -75,6 +75,14 @@ const unlink = vi.hoisted(() => ({
   error: null,
 }));
 
+const runningAt = vi.hoisted(() => ({
+  data: undefined as unknown,
+}));
+
+vi.mock('@/hooks/api/useStationRunningReplays', () => ({
+  useStationRunningReplays: () => runningAt,
+}));
+
 vi.mock('@/hooks/api/useMaintenance', () => ({
   usePattern: () => found,
   usePatternTaskDraft: () => draft,
@@ -453,6 +461,45 @@ describe('PatternReview', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       /^A config pull request for the station is open\.$/,
     );
+  });
+
+  it('says what the station search of a pattern is doing and what it spent, judging included (R10-10)', () => {
+    runningAt.data = {
+      search: {
+        searchId: 'search_1',
+        trigger: 'request',
+        state: 'seeding',
+        calibrating: true,
+        startedAt: '2026-12-03T00:15:00.000Z',
+        requested: [],
+        spent: { amount: 4.53, currency: 'USD' },
+        ceiling: { amount: 12, currency: 'USD' },
+        plan: {
+          patternTasks: 3,
+          otherTasks: 21,
+          heldOutTasks: 8,
+          repeats: 1,
+          seedRepeats: 3,
+          candidates: 6,
+          runs: 184,
+          expected: { amount: 6.71, currency: 'USD' },
+        },
+        pattern: null,
+      },
+      calibration: null,
+      checks: [],
+    };
+    showing(
+      usage({
+        state: 'fixing',
+        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+      }),
+    );
+
+    expect(
+      screen.getByText('Calibrating the station, $4.53 of $12.00 spent'),
+    ).toBeInTheDocument();
+    runningAt.data = undefined;
   });
 
   it('says what a fixed usage pattern waits for before it settles', () => {

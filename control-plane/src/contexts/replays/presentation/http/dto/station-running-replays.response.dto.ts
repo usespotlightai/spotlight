@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
+  RunningCalibrationDto,
   RunningReplayCheckDto,
   RunningReplayCheckPlanDto,
   RunningSearchDto,
@@ -187,6 +188,12 @@ export class StationRunningSearchResponseDto {
   @ApiProperty({ enum: SEARCH_STATES })
   readonly state: RunningSearchDto['state'];
 
+  @ApiProperty({
+    description:
+      'Whether its first step, replaying the live config to calibrate the station, still runs',
+  })
+  readonly calibrating: boolean;
+
   @ApiProperty()
   readonly startedAt: string;
 
@@ -196,7 +203,18 @@ export class StationRunningSearchResponseDto {
   })
   readonly requested: string[];
 
-  @ApiProperty({ type: MoneyResponseDto })
+  @ApiProperty({
+    type: [String],
+    description:
+      'The patterns it was asked to fix, by their summaries; their asks are not in requested',
+  })
+  readonly askedFor: string[];
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description:
+      'What it spent so far: its runs, those of replays still running included, and judging them',
+  })
   readonly spent: MoneyResponseDto;
 
   @ApiProperty({
@@ -223,8 +241,10 @@ export class StationRunningSearchResponseDto {
     this.searchId = search.searchId;
     this.trigger = search.trigger;
     this.state = search.state;
+    this.calibrating = search.calibrating;
     this.startedAt = search.startedAt;
     this.requested = [...search.requested];
+    this.askedFor = [...search.askedFor];
     this.spent = new MoneyResponseDto(search.spent);
     this.ceiling = new MoneyResponseDto(search.ceiling);
     this.plan = new RunningSearchPlanResponseDto(search.plan);
@@ -274,6 +294,33 @@ export class RunningReplayCheckResponseDto {
   }
 }
 
+export class RunningCalibrationResponseDto {
+  @ApiProperty()
+  readonly replayId: string;
+
+  @ApiProperty()
+  readonly startedAt: string;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description: 'What it spent so far: its runs and judging them',
+  })
+  readonly spent: MoneyResponseDto;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description: 'The most it may spend: the line’s replay_check ceiling',
+  })
+  readonly ceiling: MoneyResponseDto;
+
+  constructor(calibration: RunningCalibrationDto) {
+    this.replayId = calibration.replayId;
+    this.startedAt = calibration.startedAt;
+    this.spent = new MoneyResponseDto(calibration.spent);
+    this.ceiling = new MoneyResponseDto(calibration.ceiling);
+  }
+}
+
 export class StationRunningReplaysResponseDto {
   @ApiProperty({
     type: StationRunningSearchResponseDto,
@@ -281,6 +328,14 @@ export class StationRunningReplaysResponseDto {
     description: 'The station’s search while it runs; none when none runs',
   })
   readonly search: StationRunningSearchResponseDto | null;
+
+  @ApiProperty({
+    type: RunningCalibrationResponseDto,
+    nullable: true,
+    description:
+      'The station’s calibration started outside a search while it replays; none when none runs',
+  })
+  readonly calibration: RunningCalibrationResponseDto | null;
 
   @ApiProperty({
     type: [RunningReplayCheckResponseDto],
@@ -292,6 +347,9 @@ export class StationRunningReplaysResponseDto {
   constructor(running: StationRunningReplaysDto) {
     this.search = running.search
       ? new StationRunningSearchResponseDto(running.search)
+      : null;
+    this.calibration = running.calibration
+      ? new RunningCalibrationResponseDto(running.calibration)
       : null;
     this.checks = running.checks.map(
       (each) => new RunningReplayCheckResponseDto(each),

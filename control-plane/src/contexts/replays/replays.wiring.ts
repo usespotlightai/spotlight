@@ -151,6 +151,7 @@ import {
 } from '@replays/application/ports/replay-start-hooks.port';
 import { REPLAYED_CANDIDATES_READER } from '@replays/application/ports/replayed-candidates-reader.port';
 import { RUNS, type RunsPort } from '@replays/application/ports/runs.port';
+import { SEARCH_ASK_TITLES } from '@replays/application/ports/search-ask-titles.port';
 import {
   SEARCH_LESSONS,
   type SearchLessonsPort,
@@ -1236,6 +1237,10 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayCheckRepository,
       DrizzleReplaySetRepository,
       ReplayCalibrations,
+      DrizzleReplayRepository,
+      DrizzleSearchJudgeSpends,
+      DrizzleReplayJudgeSpends,
+      SEARCH_ASK_TITLES,
     ],
   ),
   {

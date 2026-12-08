@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
+  calibrationDetailOf,
   capsOpenWork,
   checkPlanOf,
   notKnownHealthy,
@@ -9,11 +10,13 @@ import {
   type OpenWork,
   openPatternsAt,
   openWorkAt,
+  type RunningCalibration,
   type RunningCheck,
   type RunningSearch,
   searchDetailOf,
   searchPatternOf,
   searchPlanOf,
+  searchProgressOf,
   searchTitleOf,
   shownOpenWork,
   type StationRunningReplays,
@@ -37,14 +40,20 @@ const line = (states: readonly Pattern['state'][], stationIds = [STATION]) => {
   } satisfies LineMaintenance;
 };
 
-const NOTHING: StationRunningReplays = { search: null, checks: [] };
+const NOTHING: StationRunningReplays = {
+  search: null,
+  calibration: null,
+  checks: [],
+};
 
 const SEARCH: RunningSearch = {
   searchId: 'search_1',
   trigger: 'request',
   state: 'seeding',
+  calibrating: false,
   startedAt: '2026-12-03T00:15:00.000Z',
   requested: ['back-to-haiku-low'],
+  askedFor: [],
   spent: { amount: 3.44, currency: 'USD' },
   ceiling: { amount: 10, currency: 'USD' },
   plan: {
@@ -126,6 +135,21 @@ const CHECK: RunningCheck = {
   plan: null,
 };
 
+const CALIBRATION: RunningCalibration = {
+  replayId: 'replay_calibration',
+  startedAt: '2026-12-03T00:15:00.000Z',
+  spent: { amount: 4.53, currency: 'USD' },
+  ceiling: { amount: 6, currency: 'USD' },
+};
+
+describe('a running calibration', () => {
+  it('says the station is calibrating and what it spent so far (R10-10)', () => {
+    expect(calibrationDetailOf(CALIBRATION)).toMatch(
+      /^Started .+, \$4\.53 of \$6\.00 spent$/,
+    );
+  });
+});
+
 const labelOf = (work: OpenWork): string =>
   work.kind === 'pattern' ? work.pattern.state : work.kind;
 
@@ -134,10 +158,18 @@ describe('openWorkAt', () => {
     expect(
       openWorkAt(
         line(['fixing', 'surfaced', 'filed', 'surfaced']),
-        { search: SEARCH, checks: [CHECK] },
+        { search: SEARCH, calibration: CALIBRATION, checks: [CHECK] },
         STATION,
       ).map(labelOf),
-    ).toEqual(['surfaced', 'surfaced', 'search', 'check', 'filed', 'fixing']);
+    ).toEqual([
+      'surfaced',
+      'surfaced',
+      'search',
+      'calibration',
+      'check',
+      'filed',
+      'fixing',
+    ]);
   });
 
   it('keeps the server’s order within a state', () => {
@@ -176,6 +208,35 @@ describe('a running search', () => {
     expect(searchTitleOf(SEARCH)).toBe('Testing back-to-haiku-low');
     expect(searchDetailOf(SEARCH)).toMatch(
       /^Started .+, replaying the live config, \$3\.44 of \$10\.00 spent$/,
+    );
+  });
+
+  it('says it is calibrating the station while its first step runs, and what it spent (R10-10)', () => {
+    const calibrating = { ...SEARCH, calibrating: true };
+
+    expect(searchDetailOf(calibrating)).toMatch(
+      /^Started .+, calibrating the station, \$3\.44 of \$10\.00 spent$/,
+    );
+    expect(searchProgressOf(calibrating)).toBe(
+      'Calibrating the station, $3.44 of $10.00 spent',
+    );
+  });
+
+  it('names a pattern it was asked to fix by the pattern’s summary, not its ask (R10-6)', () => {
+    expect(
+      searchTitleOf({
+        ...SEARCH,
+        requested: [],
+        askedFor: ['Runs of Pricey cost more than they used to'],
+      }),
+    ).toBe('Searching for a fix: Runs of Pricey cost more than they used to');
+    expect(
+      searchTitleOf({
+        ...SEARCH,
+        askedFor: ['Runs of Pricey cost more than they used to'],
+      }),
+    ).toBe(
+      'Searching for a fix: Runs of Pricey cost more than they used to, and testing back-to-haiku-low',
     );
   });
 

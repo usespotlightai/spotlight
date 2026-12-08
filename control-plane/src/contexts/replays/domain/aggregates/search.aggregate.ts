@@ -638,15 +638,6 @@ export class Search extends EventRecorder {
     ];
   }
 
-  // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set and does not calibrate.
-  private get seedReplaysSet(): boolean {
-    return this.state.aim?.replaysPatternTasks !== false;
-  }
-
-  private get seedCalibrates(): boolean {
-    return this.state.calibrates && this.seedReplaysSet;
-  }
-
   get visibleOriginals(): readonly RunId[] {
     return this.state.split.searchedRuns;
   }
@@ -664,6 +655,20 @@ export class Search extends EventRecorder {
 
   get calibrates(): boolean {
     return this.state.calibrates;
+  }
+
+  // Whether its seed replays the whole set to calibrate the station; a seed proposing for a canary replays only the runs it split.
+  private get seedCalibrates(): boolean {
+    return (
+      this.state.calibrates && this.state.aim?.replaysPatternTasks !== false
+    );
+  }
+
+  // Its first step while it runs: the seed calibrating the station.
+  get isCalibrating(): boolean {
+    return (
+      this.isActive && this.seedCalibrates && !this.state.seed.replay.hasEnded
+    );
   }
 
   get seed(): SearchSeed {
@@ -1240,17 +1245,20 @@ export class Search extends EventRecorder {
     const ceilings = this.ceilingSplit;
 
     if (seed.replay.is(replayId)) {
+      // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
+      const partOfSet = this.state.aim?.replaysPatternTasks === false;
+
       return {
         replayId,
         candidateId: seed.candidateId,
-        baseline: this.seedReplaysSet,
+        baseline: !partOfSet,
         calibration: this.seedCalibrates,
         ceiling: ceilings.seedReplay,
         unpricedRate: ceilings.perRun,
         repeats: budget.seedRepeats,
-        runSubset: this.seedReplaysSet
-          ? null
-          : [...split.searchedRuns, ...split.heldOutRuns],
+        runSubset: partOfSet
+          ? [...split.searchedRuns, ...split.heldOutRuns]
+          : null,
         pairwiseReferenceId: null,
       };
     }

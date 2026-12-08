@@ -11077,11 +11077,22 @@ export type StationRunningSearchResponseDto = {
    */
   trigger: 'schedule' | 'alert' | 'request';
   state: 'seeding' | 'searching' | 'holding-out' | 'waiting' | 'finished' | 'stopped';
+  /**
+   * Whether its first step, replaying the live config to calibrate the station, still runs
+   */
+  calibrating: boolean;
   startedAt: string;
   /**
    * The candidates people or agents asked it to replay, by name
    */
   requested: Array<string>;
+  /**
+   * The patterns it was asked to fix, by their summaries; their asks are not in requested
+   */
+  askedFor: Array<string>;
+  /**
+   * What it spent so far: its runs, those of replays still running included, and judging them
+   */
   spent: MoneyResponseDto;
   /**
    * The most it may spend
@@ -11095,6 +11106,19 @@ export type StationRunningSearchResponseDto = {
    * Where it stands on the pattern it aims at; none when it aims at no pattern
    */
   pattern: RunningSearchPatternResponseDto | null;
+};
+
+export type RunningCalibrationResponseDto = {
+  replayId: string;
+  startedAt: string;
+  /**
+   * What it spent so far: its runs and judging them
+   */
+  spent: MoneyResponseDto;
+  /**
+   * The most it may spend: the line’s replay_check ceiling
+   */
+  ceiling: MoneyResponseDto;
 };
 
 export type RunningReplayCheckPlanResponseDto = {
@@ -11142,6 +11166,10 @@ export type StationRunningReplaysResponseDto = {
    * The station’s search while it runs; none when none runs
    */
   search: StationRunningSearchResponseDto | null;
+  /**
+   * The station’s calibration started outside a search while it replays; none when none runs
+   */
+  calibration: RunningCalibrationResponseDto | null;
   /**
    * The station’s replay checks whose replay is queued or running, the newest first
    */

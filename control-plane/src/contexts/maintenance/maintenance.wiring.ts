@@ -227,6 +227,7 @@ import { RunConfigs } from '@maintenance/infrastructure/acl/run-configs.adapter'
 import { RunCounts } from '@maintenance/infrastructure/acl/run-counts.adapter';
 import { RunMeasures } from '@maintenance/infrastructure/acl/run-measures.adapter';
 import { RunTrails } from '@maintenance/infrastructure/acl/run-trails.adapter';
+import { SearchAskTitles } from '@maintenance/infrastructure/acl/search-ask-titles.adapter';
 import { SearchLessons } from '@maintenance/infrastructure/acl/search-lessons.adapter';
 import { SearchOutcomes } from '@maintenance/infrastructure/acl/search-outcomes.adapter';
 import { StationRuns } from '@maintenance/infrastructure/acl/station-runs.adapter';
@@ -272,6 +273,7 @@ import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port
 import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_AIMS } from '@replays/application/ports/pattern-aims.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
+import { SEARCH_ASK_TITLES } from '@replays/application/ports/search-ask-titles.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import {
   SEARCH_OUTCOMES,
@@ -485,6 +487,11 @@ export const MAINTENANCE_PROVIDERS: readonly Provider[] = [
     provide: STATION_THEMES,
     inject: [PATTERNS],
     useFactory: (patterns: PatternRepository) => new StationThemes(patterns),
+  },
+  {
+    provide: SEARCH_ASK_TITLES,
+    inject: [PATTERNS],
+    useFactory: (patterns: PatternRepository) => new SearchAskTitles(patterns),
   },
   {
     provide: CANARY_PATTERNS,
