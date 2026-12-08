@@ -197,7 +197,12 @@ export const refreshOf = (
               endedAt: each.endedAt,
               outcome: originalOutcomeOf(outcomes, each.runId.value),
             })),
-          added.map((each) => each.outcome),
+          [
+            ...repinned.map((each) =>
+              originalOutcomeOf(outcomes, each.runId.value),
+            ),
+            ...added.map((each) => each.outcome),
+          ],
           pickable.filter((each) => !added.includes(each)),
         );
 
@@ -223,10 +228,11 @@ const NO_TRADE: Trade = { add: [], remove: [] };
 
 // A full set gives up its oldest runs of its most common outcome for newer
 // runs of a short one, while that evens the set out, so runs people send
-// back still reach a set full of accepted ones.
+// back still reach a set full of accepted ones. Re-pinned and added runs
+// count towards the balance but are never given up.
 const tradedFor = (
   kept: readonly Tradable[],
-  addedOutcomes: readonly OriginalOutcome[],
+  stayingOutcomes: readonly OriginalOutcome[],
   newestFirst: readonly Pickable[],
 ): Trade => {
   const staying = [...kept].sort(
@@ -239,7 +245,7 @@ const tradedFor = (
   for (;;) {
     const outcomes = [
       ...staying.map((each) => each.outcome),
-      ...addedOutcomes,
+      ...stayingOutcomes,
       ...add.map((each) => each.outcome),
     ];
     const picked = firstOf(balancingPicks(outcomes, left, 1));

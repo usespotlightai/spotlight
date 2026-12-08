@@ -495,6 +495,46 @@ describe('refreshOf', () => {
     expect(removed(changes)).toEqual(['accepted_0']);
   });
 
+  it('counts the entries it re-pins when it weighs giving up runs', () => {
+    const sentBack = runsNamed('kept_sent', 15);
+    const repinned = runsNamed('repinned', 15);
+    const set = setOf(
+      [...sentBack, ...repinned].map((run) => entry(run, daysAgo(2))),
+    );
+    const runs = runsNamed('accepted', 3).map((run) => recent(run));
+
+    const changes = refreshOf(
+      set,
+      runs,
+      {
+        outcomes: outcomesOf({
+          ...Object.fromEntries(sentBack.map((run) => [run, 'sent-back'])),
+          ...Object.fromEntries(
+            [...repinned, ...runsNamed('accepted', 3)].map((run) => [
+              run,
+              'accepted',
+            ]),
+          ),
+        }),
+        references: new Map(
+          [...runs.map((each) => each.runId), ...set.runs].map((run) => [
+            run.value,
+            acceptedOf(run),
+          ]),
+        ),
+        firstRuns: firstRunsAmong([
+          ...runs.map((each) => each.runId),
+          ...set.runs,
+        ]),
+        unresolved: new Set(repinned),
+      },
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(repinned);
+    expect(removed(changes)).toEqual(repinned);
+  });
+
   it('changes nothing when no run is new', () => {
     const changes = refreshing(
       setOf([entry('run_1', NOW)]),
