@@ -153,3 +153,7 @@ export const catastropheBoundOf = (
 
   return { ...sizing, tasks: losses.length, loss, bound, verdict: verdictOf() };
 };
+
+// Underpowered on as many tasks as the A/A noise needs: the losses spread too widely for them (R10-26).
+export const isSpreadOut = (bound: CatastropheBound): boolean =>
+  bound.verdict === 'underpowered' && bound.tasks >= bound.needed;

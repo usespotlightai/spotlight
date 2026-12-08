@@ -1,6 +1,7 @@
 import {
   catastropheBoundOf,
   controlSizingOf,
+  isSpreadOut,
   t95Of,
 } from '@replays/domain/services/catastrophe-bound';
 import { describe, expect, it } from 'vitest';
@@ -122,5 +123,30 @@ describe('catastropheBoundOf', () => {
     expect(
       catastropheBoundOf(pairs([-1, -0.5, 0, 0, 0, 0, 0, 0]), sizing),
     ).toMatchObject({ loss: -0.1875, verdict: 'held' });
+  });
+});
+
+describe('isSpreadOut', () => {
+  const sizing = controlSizingOf(0.2, 0.25, { candidate: 1, seed: 3 });
+
+  it('is underpowered on as many tasks as the A/A noise needs, from the spread of the losses (R10-26)', () => {
+    const read = catastropheBoundOf(
+      pairs([1, 1, 1, 0.5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      sizing,
+    );
+
+    expect(isSpreadOut(read)).toBe(true);
+  });
+
+  it('is not when too few tasks were compared, or the bound held or broke', () => {
+    expect(isSpreadOut(catastropheBoundOf(pairs([0, 0, 0]), sizing))).toBe(
+      false,
+    );
+    expect(
+      isSpreadOut(
+        catastropheBoundOf(pairs(Array.from({ length: 16 }, () => 0)), sizing),
+      ),
+    ).toBe(false);
+    expect(isSpreadOut(catastropheBoundOf(pairs([1, 0]), sizing))).toBe(false);
   });
 });

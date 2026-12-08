@@ -211,7 +211,6 @@ interface Scores {
 }
 
 // Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
-
 const pickedForCanary = async (
   name: string,
   onPass: 'suggest' | 'merge',

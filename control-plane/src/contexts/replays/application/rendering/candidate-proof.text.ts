@@ -1,3 +1,4 @@
+import { isSpreadOut } from '@replays/domain/services/catastrophe-bound';
 import type {
   CandidateProof,
   CatastropheBound,
@@ -78,7 +79,11 @@ const controlOf = (bound: CatastropheBound): string => {
       ? 'no loss measured'
       : `loss ${shareOf(bound.loss)}, 95% upper bound ${bound.bound === null ? 'not measured' : shareOf(bound.bound)}`;
 
-  return `Gate (b), success on ${plural(bound.tasks, 'control task')}: ${measured} (${sized}): ${VERDICTS[bound.verdict]}.`;
+  const verdict = isSpreadOut(bound)
+    ? 'losses too spread out to tell on these tasks'
+    : VERDICTS[bound.verdict];
+
+  return `Gate (b), success on ${plural(bound.tasks, 'control task')}: ${measured} (${sized}): ${verdict}.`;
 };
 
 // The strict gate's statistics for a candidate, one sentence each.
