@@ -52,6 +52,7 @@ import type { SearchRepository } from '@replays/domain/repositories/search.repos
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import {
   patternCeilingNeeded,
+  patternSeedJudging,
   patternSeedRuns,
 } from '@replays/domain/services/comparable-sample';
 import { requestedAimOf } from '@replays/domain/services/pattern-gate';
@@ -964,10 +965,8 @@ export class StationChangeTests {
       ready.split,
       ready.calibrates,
     ).seedReplay;
-    const perRun = await this.readiness.liveCostPerRun(
-      ready.set,
-      ceiling.currency,
-    );
+    const price = await this.readiness.livePriceOf(ready.set, ceiling.currency);
+    const perRun = price?.kind === 'priced' ? price.perRun : null;
     const runs = patternSeedRuns(tasks, ready.budget.seedRepeats);
     const needed = perRun && perRun.scaled(runs, 1);
     const searchCeiling =
@@ -981,6 +980,11 @@ export class StationChangeTests {
             runs,
             perRun,
             needed,
+            judging: patternSeedJudging(
+              price?.kind === 'priced' ? price.judging : null,
+              runs,
+              ready.calibrates,
+            ),
             ceiling,
             searchCeiling,
             searchCeilingNow: ready.budget.ceiling,

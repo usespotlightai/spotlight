@@ -43,6 +43,8 @@ export interface CheckCeilingTooLow {
   readonly outcome: 'ceiling-too-low';
   readonly ceiling: Money;
   readonly needed: Money;
+  // Judging those runs, on top of the ceiling; null until the station's judge is priced.
+  readonly judging: Money | null;
 }
 
 export interface NoRunsToReplay {

@@ -1,4 +1,9 @@
 import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import {
+  CALIBRATION_JUDGINGS,
+  judgingCost,
+  runsPaidBy,
+} from '@replays/domain/services/judging-price';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type {
   PatternFailureKind,
@@ -13,6 +18,9 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
  * how often each is replayed, and how many candidates it may try. Runs is the
  * most replay runs that takes; expected prices them by a run of the live
  * config, as its seed measured it, and never says more than the ceiling.
+ * Judging prices a session of the station's judge on the runs that expected
+ * pays for, and the calibration's runs once more: it comes on top of the
+ * ceiling (R10-13).
  */
 export interface SearchPlan {
   readonly patternTasks: number;
@@ -23,6 +31,7 @@ export interface SearchPlan {
   readonly candidates: number;
   readonly runs: number;
   readonly expected: Money;
+  readonly judging: Money | null;
   readonly ceiling: Money;
 }
 
@@ -38,7 +47,10 @@ const tasksIn = (
 ): ReadonlyMap<string, TaskId> =>
   new Map(entries.map((each) => [each.taskId.value, each.taskId]));
 
-export const searchPlanOf = (search: Search): SearchPlan => {
+export const searchPlanOf = (
+  search: Search,
+  judgingPerSession: Money | null,
+): SearchPlan => {
   const { split, budget, aim } = search;
   const searched = tasksIn(split.searched);
   const heldOut = tasksIn(split.heldOut);
@@ -51,6 +63,9 @@ export const searchPlanOf = (search: Search): SearchPlan => {
     candidates * split.searched.length * budget.repeats +
     budget.perIteration * split.heldOut.length * budget.repeats;
   const priced = search.perRunCost.scaled(runs, 1);
+  const expected = priced.isWithin(budget.ceiling) ? priced : budget.ceiling;
+  const judged = Math.min(runs, runsPaidBy(expected, search.perRunCost));
+  const seedRuns = split.runs * budget.seedRepeats;
 
   return {
     patternTasks: pattern,
@@ -60,7 +75,16 @@ export const searchPlanOf = (search: Search): SearchPlan => {
     seedRepeats: budget.seedRepeats,
     candidates,
     runs,
-    expected: priced.isWithin(budget.ceiling) ? priced : budget.ceiling,
+    expected,
+    judging:
+      judgingPerSession &&
+      judgingCost(
+        judgingPerSession,
+        judged +
+          (search.calibrates
+            ? Math.min(seedRuns, judged) * (CALIBRATION_JUDGINGS - 1)
+            : 0),
+      ),
     ceiling: budget.ceiling,
   };
 };

@@ -3,6 +3,7 @@ import {
   calibrationStartRefusal,
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
+import { fitsMonth } from '@replays/domain/services/search-month';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -48,11 +49,12 @@ describe('stationChangeRefusalReason', () => {
           runs: 20,
           perRun: Money.of(0.15, 'USD'),
           needed: Money.of(3, 'USD'),
+          judging: null,
           ceiling: Money.of(2, 'USD'),
         },
       }),
     ).toBe(
-      'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Raise the search ceiling of the station or the line in Terraform.',
+      'A search first replays the pattern’s 10 tasks twice each, 20 runs, to tell whether the live config shows it. At about 0.15 USD a run that needs about 3.00 USD, more than the seed’s share of the search ceiling, 2.00 USD. Judging isn’t priced yet. Raise the search ceiling of the station or the line in Terraform.',
     );
     expect(
       stationChangeRefusalReason('pattern-unaffordable', NEXT_MONTH, {
@@ -61,13 +63,14 @@ describe('stationChangeRefusalReason', () => {
           runs: 20,
           perRun: Money.of(0.15, 'USD'),
           needed: Money.of(3, 'USD'),
+          judging: Money.of(4.6, 'USD'),
           ceiling: Money.of(2, 'USD'),
           searchCeiling: Money.of(15, 'USD'),
           searchCeilingNow: Money.of(10, 'USD'),
         },
       }),
     ).toMatch(
-      /Raise the search ceiling of the station or the line in Terraform to about 15\.00 USD; it is 10\.00 USD\.$/,
+      /search ceiling, 2\.00 USD\. Judging adds about 4\.60 USD on top\. Raise the search ceiling of the station or the line in Terraform to about 15\.00 USD; it is 10\.00 USD\.$/,
     );
   });
 
@@ -127,6 +130,36 @@ describe('stationChangeRefusalReason', () => {
     );
   });
 
+  it('asks to raise the replay_check ceiling, then says what judging adds on top of it (R10-13)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(0.25, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(5, 'USD'),
+        judging: Money.of(10, 'USD'),
+        ceiling: Money.of(4, 'USD'),
+        minTasks: 10,
+      }),
+    ).toBe(
+      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.00 USD; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging adds about 10.00 USD on top.',
+    );
+  });
+
+  it('says judging is not priced yet rather than leaving it out (R10-13 follow-up)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(0.25, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(5, 'USD'),
+        judging: null,
+        ceiling: Money.of(4, 'USD'),
+        minTasks: 10,
+      }),
+    ).toMatch(/Please raise it in Terraform\. Judging isn’t priced yet\.$/);
+  });
+
   it('says whether a replay or live runs of the config priced it (DOP-43)', () => {
     const shortfall = {
       perRun: Money.of(2.08, 'USD'),
@@ -135,6 +168,7 @@ describe('stationChangeRefusalReason', () => {
       comparedTasks: 5,
       calibratedTasks: 10,
       patternTasks: 0,
+      judging: null,
     };
 
     expect(
@@ -164,11 +198,62 @@ describe('stationChangeRefusalReason', () => {
           comparedTasks: 5,
           calibratedTasks: 10,
           patternTasks: 3,
+          judging: null,
         },
       }),
     ).toBe(
-      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Please raise the search ceiling in the search policy of the line.',
+      'A run of the live config cost about 0.82 USD live; it has not been replayed yet. The search first calibrates the station, which replays at least 10 tasks twice, replays the pattern’s 3 tasks twice each and compares the change with the live config on at least 5 searched tasks; all of it needs a search ceiling of about 35.54 USD; the ceiling is 10.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line.',
     );
+  });
+
+  it('says what judging the runs adds on top of the search ceiling, and names the month the check admits by (R10-13)', () => {
+    const shortfall = {
+      perRun: Money.of(0.32, 'USD'),
+      pricedFrom: 'replay' as const,
+      needed: Money.of(11.72, 'USD'),
+      ceiling: Money.of(8, 'USD'),
+      comparedTasks: 5,
+      calibratedTasks: 10,
+      patternTasks: 3,
+      judging: Money.of(13.11, 'USD'),
+    };
+    const month = {
+      pool: 'search' as const,
+      committed: Money.of(5, 'USD'),
+      ceiling: Money.of(12, 'USD'),
+      planned: Money.of(8, 'USD'),
+      sizedFrom: null,
+    };
+    const reason = stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+      shortfall,
+      month,
+    });
+
+    expect(reason).toContain(
+      'the ceiling is 8.00 USD. Judging adds about 13.11 USD on top. Please raise the search ceiling',
+    );
+    // The month admits a search by its ceiling alone, as fitsMonth does: the figure is the least that admits it.
+    expect(reason).toContain(
+      'raise monthly_ceiling to at least 16.72 USD too.',
+    );
+    expect(
+      fitsMonth(
+        {
+          search: Money.of(16.72, 'USD'),
+          canary: Money.none('USD'),
+          sizedFrom: null,
+        },
+        { search: month.committed, canary: Money.none('USD') },
+        'search',
+        shortfall.needed,
+      ),
+    ).toBe(true);
+    expect(
+      stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {
+        shortfall,
+        month: { ...month, ceiling: Money.of(16.72, 'USD') },
+      }),
+    ).not.toContain('monthly_ceiling');
   });
 
   it('says when no search ceiling is high enough for the search as planned', () => {
@@ -182,6 +267,7 @@ describe('stationChangeRefusalReason', () => {
           comparedTasks: 5,
           calibratedTasks: null,
           patternTasks: 0,
+          judging: null,
         },
       }),
     ).toContain(
@@ -198,6 +284,7 @@ describe('stationChangeRefusalReason', () => {
       comparedTasks: 5,
       calibratedTasks: null,
       patternTasks: 0,
+      judging: null,
     };
     const month = {
       pool: 'search' as const,
@@ -213,7 +300,7 @@ describe('stationChangeRefusalReason', () => {
         month,
       }),
     ).toContain(
-      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
+      'The search compares the change with the live config on at least 5 searched tasks; that needs a search ceiling of about 35.54 USD; the ceiling is 30.00 USD. Judging isn’t priced yet. Please raise the search ceiling in the search policy of the line. This month the line committed 44.96 USD of its 70.00 USD monthly_ceiling, so raise monthly_ceiling to at least 80.50 USD too.',
     );
     expect(
       stationChangeRefusalReason('ceiling-too-low', NEXT_MONTH, {

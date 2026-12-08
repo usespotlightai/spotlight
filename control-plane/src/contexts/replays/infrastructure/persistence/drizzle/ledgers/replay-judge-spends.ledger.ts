@@ -10,7 +10,7 @@ import { replayJudgeSpend } from '@replays/infrastructure/persistence/drizzle/sc
 import { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 
 @Injectable()
 export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
@@ -45,6 +45,26 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
       });
   }
 
+  async ofReplays(
+    ids: readonly ReplayId[],
+  ): Promise<readonly ReplayJudgeSpend[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    return (
+      await this.context.db
+        .select()
+        .from(replayJudgeSpend)
+        .where(
+          inArray(
+            replayJudgeSpend.replayId,
+            ids.map((each) => each.value),
+          ),
+        )
+    ).map(spendOf);
+  }
+
   async ofLineSince(
     lineId: LineId,
     since: Date,
@@ -59,15 +79,19 @@ export class DrizzleReplayJudgeSpends implements ReplayJudgeSpendRepository {
             gte(replayJudgeSpend.spentAt, since),
           ),
         )
-    ).map((row) => ({
-      workspaceId: WorkspaceId.of(row.workspaceId),
-      purpose: row.purpose,
-      key: row.key,
-      replayId: ReplayId.of(row.replayId),
-      lineId: LineId.of(row.lineId),
-      stationId: StationId.of(row.stationId),
-      spent: Money.of(row.amount, row.currency),
-      at: row.spentAt,
-    }));
+    ).map(spendOf);
   }
 }
+
+const spendOf = (
+  row: typeof replayJudgeSpend.$inferSelect,
+): ReplayJudgeSpend => ({
+  workspaceId: WorkspaceId.of(row.workspaceId),
+  purpose: row.purpose,
+  key: row.key,
+  replayId: ReplayId.of(row.replayId),
+  lineId: LineId.of(row.lineId),
+  stationId: StationId.of(row.stationId),
+  spent: Money.of(row.amount, row.currency),
+  at: row.spentAt,
+});

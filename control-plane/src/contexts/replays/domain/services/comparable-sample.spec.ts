@@ -17,6 +17,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import {
   calibrationCost,
+  calibrationJudging,
   calibrationShortfall,
   type ConfigPrice,
   comparableShortfall,
@@ -24,6 +25,7 @@ import {
   MIN_LIVE_RUNS_OF_CONFIG,
   observedCostPerRun,
   patternCeilingNeeded,
+  patternSeedJudging,
   perRunOf,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
@@ -49,6 +51,7 @@ const replayed = (amount: number): ConfigPrice => ({
   kind: 'priced',
   perRun: usd(amount),
   from: 'replay',
+  judging: null,
 });
 
 describe('observedCostPerRun', () => {
@@ -161,6 +164,7 @@ describe('comparableShortfall', () => {
           kind: 'priced',
           perRun: usd(3),
           from: 'live-runs',
+          judging: null,
         },
       ),
     ).toMatchObject({ pricedFrom: 'live-runs', perRun: usd(3) });
@@ -237,6 +241,7 @@ describe('searchShortfall (DOP-54)', () => {
     kind: 'priced',
     perRun: usd(amount),
     from: 'live-runs',
+    judging: null,
   });
   const at = (ceiling: number) =>
     aBudget({ ceiling, iterations: 3, perIteration: 2 });
@@ -350,6 +355,51 @@ describe('configPriceOf (DOP-43)', () => {
       kind: 'priced',
       perRun: usd(0.5),
       from: 'live-runs',
+      judging: null,
     });
+  });
+
+  it('carries the price of a session of the station’s judge with the run’s (R10-13)', () => {
+    expect(configPriceOf(usd(0.32), runs(0, 0, []), 'USD', usd(0.23))).toEqual({
+      kind: 'priced',
+      perRun: usd(0.32),
+      from: 'replay',
+      judging: usd(0.23),
+    });
+  });
+});
+
+describe('judging on top of the ceiling (R10-13)', () => {
+  it('judges every run of a calibration twice', () => {
+    expect(calibrationJudging(usd(0.23), 10)).toEqual(usd(9.2));
+    expect(calibrationJudging(null, 10)).toBeNull();
+  });
+
+  it('judges the pattern’s pairs once each, and twice when the seed calibrates the station', () => {
+    expect(patternSeedJudging(usd(0.25), 6, false)).toEqual(usd(1.5));
+    expect(patternSeedJudging(usd(0.25), 6, true)).toEqual(usd(3));
+    expect(patternSeedJudging(null, 6, true)).toBeNull();
+  });
+
+  it('judges the runs a search ceiling pays for, and its calibration’s runs once more', () => {
+    const shortfall = searchShortfall({
+      budget: aBudget({ ceiling: 8, iterations: 1 }),
+      split: SPLIT,
+      calibrates: true,
+      price: {
+        kind: 'priced',
+        perRun: usd(0.32),
+        from: 'replay',
+        judging: usd(0.23),
+      },
+      calibrationTasks: 10,
+      patternTasks: 0,
+    });
+    const needed = shortfall?.needed.amount ?? 0;
+
+    expect(shortfall?.judging?.amount).toBeCloseTo(
+      Math.ceil(0.23 * (Math.ceil(needed / 0.32) + 20) * 100) / 100,
+      2,
+    );
   });
 });

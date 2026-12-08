@@ -52768,6 +52768,16 @@
                 "$ref": "#/components/schemas/MoneyResponseDto"
               }
             ]
+          },
+          "judging": {
+            "nullable": true,
+            "description": "Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -52778,7 +52788,8 @@
           "seedRepeats",
           "candidates",
           "runs",
-          "expected"
+          "expected",
+          "judging"
         ]
       },
       "PatternReproductionResponseDto": {

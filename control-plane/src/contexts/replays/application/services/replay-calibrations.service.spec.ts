@@ -33,6 +33,7 @@ import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
+import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const SET = aSet(12);
@@ -964,10 +965,55 @@ describe('ReplayCalibrations', () => {
         perRun: Money.of(2.08, 'USD'),
         pricedFrom: 'replay',
         needed: Money.of(41.6, 'USD'),
+        judging: null,
         ceiling: Money.ceiling(5, 'USD'),
         minTasks: 10,
       });
       expect(memory.replays.size).toBe(1);
+    });
+
+    // Lab / Pricey: the plan said about 6.71 USD; judging the calibration's runs cost 5.29 USD more.
+    it('prices judging the calibration from the sessions that judged the newest replay of the live config (R10-13)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      const replay = replayedAs(
+        replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+        () => 'completed',
+        0.32,
+      );
+      const spend = (key: string, amount: number) =>
+        memory.judgeSpendRepository.record({
+          workspaceId: WorkspaceId.of('workspace_1'),
+          purpose: 'replays.change-judge',
+          key,
+          searchId: SEARCH_ID,
+          spent: Money.of(amount, 'USD'),
+          at: NOW,
+        });
+
+      await memory.replayRepository.add(replay);
+      for (const [place, entry] of replay.entries.entries()) {
+        await spend(
+          `change-judging:${present(entry.run).value}:1:1`,
+          place % 2 === 0 ? 0.2 : 0.3,
+        );
+      }
+      // A candidate's judging and a pair judging of the same search price nothing here.
+      await spend('change-judging:run_of_a_candidate:1:1', 4);
+      await spend('side-by-side-judging:run_x:run_y:1:run-first', 4);
+
+      expect(
+        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
+      ).toMatchObject({
+        outcome: 'ceiling-too-low',
+        needed: Money.of(6.4, 'USD'),
+        // 10 tasks twice, each run judged twice, at 0.25 USD a session.
+        judging: Money.of(10, 'USD'),
+      });
     });
 
     // tp-d Implementation: effort max replaced a config that ran 30 times live at about $0.14 a run.

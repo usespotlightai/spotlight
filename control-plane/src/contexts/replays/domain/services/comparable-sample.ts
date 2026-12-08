@@ -1,6 +1,11 @@
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import {
+  CALIBRATION_JUDGINGS,
+  judgingCost,
+  runsPaidBy,
+} from '@replays/domain/services/judging-price';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
 import { PAIRED_REPEATS } from '@replays/domain/value-objects/replay-repeats';
@@ -48,21 +53,26 @@ export const observedCostPerRun = (
     : null;
 };
 
+// The replays of one config, by the candidates they replayed.
+export const replaysOfConfig = (
+  replays: readonly Replay[],
+  candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
+  config: StationFingerprint,
+): readonly Replay[] =>
+  replays.filter((replay) =>
+    candidates.some(
+      (each) =>
+        each.id.equals(replay.candidateId) && each.fingerprint.equals(config),
+    ),
+  );
+
 export const liveCostPerRunOf = (
   replays: readonly Replay[],
   candidates: readonly Pick<Candidate, 'id' | 'fingerprint'>[],
   live: StationFingerprint,
   currency: string,
 ): Money | null =>
-  observedCostPerRun(
-    replays.filter((replay) =>
-      candidates.some(
-        (each) =>
-          each.id.equals(replay.candidateId) && each.fingerprint.equals(live),
-      ),
-    ),
-    currency,
-  );
+  observedCostPerRun(replaysOfConfig(replays, candidates, live), currency);
 
 // The live runs of its own a config needs before it is priced, when the station ran another config before it.
 export const MIN_LIVE_RUNS_OF_CONFIG = 3;
@@ -81,6 +91,8 @@ export type ConfigPrice =
       readonly kind: 'priced';
       readonly perRun: Money;
       readonly from: PricedFrom;
+      // A judging session of the station's judge, from the newest replay of the live config it judged; null until one has.
+      readonly judging: Money | null;
     }
   | { readonly kind: 'unpriced' }
   | {
@@ -94,9 +106,10 @@ export const configPriceOf = (
   replayed: Money | null,
   live: LiveRunsOfConfig,
   currency: string,
+  judging: Money | null = null,
 ): ConfigPrice => {
   if (replayed) {
-    return { kind: 'priced', perRun: replayed, from: 'replay' };
+    return { kind: 'priced', perRun: replayed, from: 'replay', judging };
   }
   if (live.onConfig < MIN_LIVE_RUNS_OF_CONFIG && live.onOtherConfigs > 0) {
     return {
@@ -117,6 +130,7 @@ export const configPriceOf = (
         kind: 'priced',
         perRun: spent.scaled(1, costs.length),
         from: 'live-runs',
+        judging,
       }
     : { kind: 'unpriced' };
 };
@@ -198,6 +212,14 @@ export const comparableShortfall = (
 export const calibrationCost = (perRun: Money, minTasks: number): Money =>
   perRun.scaled(PAIRED_REPEATS * minTasks, 1);
 
+// Judging a calibration's runs, each twice, which comes on top of the ceiling its runs spend from.
+export const calibrationJudging = (
+  perSession: Money | null,
+  minTasks: number,
+): Money | null =>
+  perSession &&
+  judgingCost(perSession, PAIRED_REPEATS * minTasks * CALIBRATION_JUDGINGS);
+
 // The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
 export const calibrationShortfall = (
   budget: SearchBudget,
@@ -236,6 +258,15 @@ const PATTERN_PAIR = 2;
 
 export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
   tasks * Math.min(PATTERN_PAIR, seedRepeats);
+
+// Judging the pattern's pairs, once each, and once more when the seed calibrates the station; it comes on top of the ceiling.
+export const patternSeedJudging = (
+  perSession: Money | null,
+  runs: number,
+  calibrates: boolean,
+): Money | null =>
+  perSession &&
+  judgingCost(perSession, runs * (calibrates ? CALIBRATION_JUDGINGS : 1));
 
 const RAISES = 5;
 
@@ -294,7 +325,22 @@ export interface SearchShortfall {
   readonly comparedTasks: number;
   readonly calibratedTasks: number | null;
   readonly patternTasks: number;
+  // Judging the runs that ceiling pays for, on top of it; null until the station's judge is priced.
+  readonly judging: Money | null;
 }
+
+// Judging a search's runs once each, and its calibration's runs a second time.
+const searchJudging = (
+  price: Extract<ConfigPrice, { readonly kind: 'priced' }>,
+  needed: Money,
+  calibrationTasks: number | null,
+): Money | null =>
+  price.judging &&
+  judgingCost(
+    price.judging,
+    runsPaidBy(needed, price.perRun) +
+      (calibrationTasks ?? 0) * PAIRED_REPEATS * (CALIBRATION_JUDGINGS - 1),
+  );
 
 // One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
 export const searchShortfall = (input: {
@@ -368,5 +414,6 @@ export const searchShortfall = (input: {
     comparedTasks: Math.min(MIN_PAIRED_TASKS, split.searched.length),
     calibratedTasks: calibrationTasks,
     patternTasks: input.patternTasks,
+    judging: searchJudging(price, needed, calibrationTasks),
   };
 };

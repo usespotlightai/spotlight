@@ -109,12 +109,20 @@ const noRunsToReplay = ({ stationKey, set }: NoRunsToReplay): never => {
 const moneyText = ({ amount, currency }: Money): string =>
   `${amount.toFixed(2)} ${currency}`;
 
-const ceilingTooLow = ({ ceiling, needed }: CheckCeilingTooLow): never => {
+const ceilingTooLow = ({
+  ceiling,
+  needed,
+  judging,
+}: CheckCeilingTooLow): never => {
+  const judged = judging
+    ? ` Judging adds about ${moneyText(judging)} on top.`
+    : " Judging isn't priced yet.";
+
   throw ProblemException.of({
     slug: 'check-ceiling-too-low',
     title: 'Replay check ceiling too low',
     status: HttpStatus.CONFLICT,
-    detail: `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.`,
+    detail: `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.${judged}`,
   });
 };
 

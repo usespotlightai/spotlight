@@ -21,7 +21,7 @@ import {
 } from '@replays/domain/services/calibration-status';
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
-  perRunOf,
+  type ConfigPrice,
   type SearchShortfall,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
@@ -47,7 +47,6 @@ import {
   type SplitRefusal,
   splitTasksIn,
 } from '@replays/domain/value-objects/held-out-split.vo';
-import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
@@ -119,12 +118,12 @@ export class CheckSearchReadiness {
     private readonly clock: ClockPort,
   ) {}
 
-  // What a run of the live config costs, from runs of that config only, or null when none was priced.
-  async liveCostPerRun(
+  // What a run of the live config costs, from runs of that config only, and a session of its judge.
+  async livePriceOf(
     set: ReplaySet,
     currency: string,
-  ): Promise<Money | null> {
-    return perRunOf(await this.calibrations.priceOf(set, currency));
+  ): Promise<ConfigPrice | null> {
+    return this.calibrations.priceOf(set, currency);
   }
 
   async check(input: ReadinessInput): Promise<SearchReadiness> {

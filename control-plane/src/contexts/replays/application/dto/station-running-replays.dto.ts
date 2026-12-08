@@ -28,6 +28,8 @@ export interface RunningSearchPlanDto {
   readonly candidates: number;
   readonly runs: number;
   readonly expected: MoneyDto;
+  // Judging those runs, on top of expected; null until the station's judge is priced.
+  readonly judging: MoneyDto | null;
 }
 
 export interface RunningSearchPatternDto {

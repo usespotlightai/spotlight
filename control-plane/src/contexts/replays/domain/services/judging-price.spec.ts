@@ -1,0 +1,169 @@
+import { Replay } from '@replays/domain/aggregates/replay.aggregate';
+import {
+  aSet,
+  BY,
+  candidateOf,
+  JUDGE,
+  later,
+  replayedAs,
+} from '@replays/domain/replays.fake-spec';
+import { calibrationJudging } from '@replays/domain/services/comparable-sample';
+import {
+  type JudgePricing,
+  type JudgeSession,
+  judgingPriceOf,
+  replaysPricingJudge,
+} from '@replays/domain/services/judging-price';
+import { Money } from '@replays/domain/value-objects/money.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { JudgeCriteria } from '@shared-kernel/domain/value-objects/judge-criteria.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { describe, expect, it } from 'vitest';
+
+const SET = aSet(4);
+const usd = (amount: number) => Money.of(amount, 'USD');
+
+const OTHER_JUDGE = JudgeCriteria.of({ claims: ['It drains the queue.'] });
+
+const replayAt = (
+  id: string,
+  minutes: number,
+  judge: JudgeCriteria = JUDGE,
+  candidate = 'candidate_live',
+): Replay =>
+  replayedAs(
+    Replay.start({
+      id: ReplayId.of(id),
+      set: SET.snapshot,
+      candidate: candidateOf('live', candidate, judge).asReplayed,
+      baseline: true,
+      ceiling: Money.ceiling(100, 'USD'),
+      at: later(minutes * 60_000),
+      by: BY,
+    }),
+    () => 'completed',
+    0.3,
+  );
+
+const runsOf = (replay: Replay): readonly RunId[] =>
+  replay.entries.flatMap((each) => (each.run ? [each.run] : []));
+
+const sessionsOn = (replay: Replay, spent: number): readonly JudgeSession[] =>
+  runsOf(replay).map((runId) => ({ runId, spent: usd(spent) }));
+
+const JUDGE_VERSION = replayAt('replay_judge', 0).rubricVersion;
+
+// The live config's replays alone, as a station has before any config change.
+const liveOnly = (live: readonly Replay[]): JudgePricing => ({
+  live,
+  station: live,
+  judge: JUDGE_VERSION,
+});
+
+describe('judgingPriceOf (R10-13)', () => {
+  it('prices a session of the judge from the newest replay whose own runs it judged', () => {
+    const older = replayAt('replay_older', 0);
+    const newer = replayAt('replay_newer', 10);
+    const sessions = new Map([
+      [older.id.value, sessionsOn(older, 1)],
+      [newer.id.value, sessionsOn(newer, 0.25)],
+    ]);
+
+    expect(
+      judgingPriceOf(
+        liveOnly([older, newer]),
+        (replay) => sessions.get(replay.id.value) ?? [],
+        'USD',
+      ),
+    ).toEqual(usd(0.25));
+  });
+
+  it('ignores sessions that judged no run of the replay, such as a candidate’s or a pair judging', () => {
+    const replay = replayAt('replay_live', 0);
+
+    expect(
+      judgingPriceOf(
+        liveOnly([replay]),
+        () => [
+          ...sessionsOn(replay, 0.2),
+          { runId: RunId.of('run_of_a_candidate'), spent: usd(4) },
+          { runId: null, spent: usd(4) },
+        ],
+        'USD',
+      ),
+    ).toEqual(usd(0.2));
+  });
+
+  it('reads an older replay when the newest judged nothing, but only the newest few, and none in another currency', () => {
+    const replays = [0, 10, 20, 30].map((at) => replayAt(`replay_${at}`, at));
+    const judgedOnly = (id: string, spent: number) => (replay: Replay) =>
+      replay.id.value === id ? sessionsOn(replay, spent) : [];
+
+    expect(
+      judgingPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'USD'),
+    ).toEqual(usd(0.3));
+    expect(
+      replaysPricingJudge(liveOnly(replays)).map((each) => each.id.value),
+    ).toEqual(['replay_30', 'replay_20', 'replay_10']);
+    expect(
+      judgingPriceOf(liveOnly(replays), judgedOnly('replay_0', 0.3), 'USD'),
+    ).toBe(null);
+    expect(
+      judgingPriceOf(liveOnly(replays), judgedOnly('replay_10', 0.3), 'EUR'),
+    ).toBeNull();
+  });
+
+  describe('after a config change, before a replay of the new config is judged (R10-13 follow-up)', () => {
+    // Lab / Pricey: the live config changed at v30; the older config's newest calibration had 23 judge sessions at about 0.23 USD.
+    const before = replayAt('replay_v29', 0, JUDGE, 'candidate_v29');
+    const notYetJudged = replayAt('replay_v30', 10);
+    const otherJudge = replayAt(
+      'replay_other_judge',
+      20,
+      OTHER_JUDGE,
+      'candidate_other',
+    );
+    const station = [before, notYetJudged, otherJudge];
+    const judgedOnly = (replay: Replay) =>
+      replay === before ? sessionsOn(before, 0.23) : [];
+
+    it('prices the judge from the newest replay of another config with the same judge', () => {
+      const price = judgingPriceOf(
+        { live: [notYetJudged], station, judge: JUDGE_VERSION },
+        judgedOnly,
+        'USD',
+      );
+
+      expect(price).toEqual(usd(0.23));
+      expect(calibrationJudging(price, 10)).toEqual(usd(9.2));
+    });
+
+    it('tries the live config’s replays first', () => {
+      expect(
+        replaysPricingJudge({
+          live: [notYetJudged],
+          station,
+          judge: JUDGE_VERSION,
+        }).map((each) => each.id.value),
+      ).toEqual(['replay_v30', 'replay_v29']);
+    });
+
+    it('never prices it from a replay another judge judged', () => {
+      expect(
+        judgingPriceOf(
+          { live: [notYetJudged], station, judge: otherJudge.rubricVersion },
+          (replay) => (replay === before ? sessionsOn(before, 0.23) : []),
+          'USD',
+        ),
+      ).toBeNull();
+      expect(
+        judgingPriceOf(
+          { live: [notYetJudged], station, judge: JUDGE_VERSION },
+          (replay) =>
+            replay === otherJudge ? sessionsOn(otherJudge, 0.9) : [],
+          'USD',
+        ),
+      ).toBeNull();
+    });
+  });
+});

@@ -11026,6 +11026,10 @@ export type RunningSearchPlanResponseDto = {
    * Those runs priced by a run of the live config, as its replays measured it so far, and at most its ceiling
    */
   expected: MoneyResponseDto;
+  /**
+   * Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced
+   */
+  judging: MoneyResponseDto | null;
 };
 
 export type PatternReproductionResponseDto = {
