@@ -1183,7 +1183,7 @@ describe('ReplayCalibrations', () => {
       ).toBe('started');
     });
 
-    it('refuses while a search of the station runs, which measures it itself', async () => {
+    it('refuses while a search of the station runs, which measures it itself, and its plan says so (R10-7)', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
         maxRegressions: 0,
         ceiling: 5,
@@ -1191,10 +1191,33 @@ describe('ReplayCalibrations', () => {
         minGain: 0.05,
       });
       await memory.searchRepository.add(aSearch({ set: SET }));
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
 
-      expect(
-        await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
-      ).toEqual({ outcome: 'searching' });
+      expect((await calibrations.planOf(SET))?.refusal).toEqual({
+        outcome: 'searching',
+      });
+      expect(await calibrations.start(SET, BY)).toEqual({
+        outcome: 'searching',
+      });
+    });
+
+    it('plans no calibration of a set without runs, as its start refuses it (R10-7)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 5,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      const empty = aSet(0);
+      await memory.setRepository.add(empty);
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      expect((await calibrations.planOf(empty))?.refusal).toEqual({
+        outcome: 'no-runs-to-replay',
+      });
+      expect(await calibrations.start(empty, BY)).toEqual({
+        outcome: 'no-runs-to-replay',
+      });
     });
 
     it('refreshes the set first, so a station whose accepted runs changed no file is refused without runs people sent back (R10)', async () => {

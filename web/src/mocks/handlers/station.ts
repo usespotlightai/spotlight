@@ -5,7 +5,10 @@ import { canariesOf, stopCanary } from '@/mocks/world/canaries';
 import { replayedCandidates } from '@/mocks/world/station-candidates';
 import { stationOf, stationRunOutcomes } from '@/mocks/world/station-insights';
 import { stationRunningReplaysOf } from '@/mocks/world/station-running-replays';
-import { stationSearchabilityOf } from '@/mocks/world/station-searchability';
+import {
+  calibrationPlanOf,
+  stationSearchabilityOf,
+} from '@/mocks/world/station-searchability';
 
 const STATION = '/teams/:teamId/lines/:lineId/stations/:stationId';
 
@@ -57,6 +60,14 @@ export const stationHandlers: RequestHandler[] = [
 
   api.get('/teams/:teamId/stations/:stationId/searchability', ({ params }) =>
     json(stationSearchabilityOf(param(params, 'stationId'))),
+  ),
+
+  api.get('/teams/:teamId/stations/:stationId/calibration/plan', ({ params }) =>
+    json(calibrationPlanOf(param(params, 'stationId'))),
+  ),
+
+  api.post('/teams/:teamId/stations/:stationId/calibration', () =>
+    problem(409, 'The mock world doesn’t replay.'),
   ),
 
   api.get('/teams/:teamId/replayed-candidates', ({ params, request }) => {

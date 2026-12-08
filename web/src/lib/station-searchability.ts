@@ -51,3 +51,9 @@ const PROMPTS: Readonly<Record<Kind, string | null>> = {
 };
 
 export const promptOf = (reason: Reason): string | null => PROMPTS[reason.kind];
+
+// The reasons whose fix ends in starting a calibration of the station.
+const CALIBRATES: readonly Kind[] = ['replay-uncalibrated', 'replay-off-live'];
+
+export const asksForCalibration = (reason: Reason): boolean =>
+  CALIBRATES.includes(reason.kind);

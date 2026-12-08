@@ -2380,6 +2380,114 @@
         ]
       }
     },
+    "/teams/{teamId}/stations/{stationId}/calibration/plan": {
+      "get": {
+        "description": "It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check; judging comes on top.",
+        "operationId": "readCalibrationPlan",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationPlanResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The line has no replay_check",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read what a calibration started now would replay and cost, and why it would be refused",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/lines/{lineId}/stations/{stationId}/running-replays": {
       "get": {
         "operationId": "readStationRunningReplays",
@@ -11547,6 +11655,69 @@
           "reasons",
           "caveat",
           "sentBackLack"
+        ]
+      },
+      "CalibrationPlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "number",
+            "description": "The tasks of the replay set it replays"
+          },
+          "repeats": {
+            "type": "number",
+            "description": "Replays of each task"
+          },
+          "runs": {
+            "type": "number",
+            "description": "The most replay runs it takes"
+          },
+          "expected": {
+            "nullable": true,
+            "description": "Those runs priced by a run of the live config, and at most the ceiling; none until the live config is priced",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "judging": {
+            "nullable": true,
+            "description": "Judging those runs twice with the station’s judge, on top of the ceiling; none until the judge is priced",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "ceiling": {
+            "description": "The most it may spend: the line’s replay_check ceiling",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          },
+          "refusal": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one"
+          }
+        },
+        "required": [
+          "stationId",
+          "tasks",
+          "repeats",
+          "runs",
+          "expected",
+          "judging",
+          "ceiling",
+          "refusal"
         ]
       },
       "RunningSearchPlanResponseDto": {
