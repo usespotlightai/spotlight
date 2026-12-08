@@ -611,6 +611,33 @@ export class Search extends EventRecorder {
     ];
   }
 
+  // The tasks a replay of the search dispatches first. A seed that calibrates replays its calibration's order right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); every other replay keeps the replay order.
+  firstTasksOf(
+    replayId: ReplayId,
+    calibrationOrder: readonly TaskId[],
+  ): readonly TaskId[] {
+    const order = this.replayOrder;
+
+    if (
+      !this.state.seed.replay.is(replayId) ||
+      !this.seedCalibrates ||
+      calibrationOrder.length === 0
+    ) {
+      return order;
+    }
+
+    const pattern = (task: TaskId): boolean =>
+      this.state.aim?.isPatternTask(task) ?? false;
+    const early = (task: TaskId): boolean =>
+      calibrationOrder.some((each) => each.equals(task));
+
+    return [
+      ...order.filter(pattern),
+      ...order.filter((each) => !pattern(each) && early(each)),
+      ...order.filter((each) => !pattern(each) && !early(each)),
+    ];
+  }
+
   get visibleOriginals(): readonly RunId[] {
     return this.state.split.searchedRuns;
   }

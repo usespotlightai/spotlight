@@ -11,6 +11,7 @@ import {
   calibrationFiguresOf,
   calibrationShortfallsOf,
   figuresOf,
+  calibrationOrderOf,
   calibrationOriginalsOf,
   grownEntriesOf,
   pooledReadingOf,
@@ -26,9 +27,12 @@ import {
   sidesReadOf,
   wilsonBoundsOf,
 } from '@replays/domain/services/replay-calibration';
+import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const LIVE = candidateOf('live');
@@ -856,5 +860,60 @@ describe('clearlyWorseOf (DOP-76)', () => {
 
   it('reads nothing as worse on a figure read on no runs', () => {
     expect(clearlyWorseOf('sent-back', read(7, 3), read(7, 3))).toBe(false);
+  });
+});
+
+describe('calibrationOrderOf (R10-22)', () => {
+  const ENDED = new Date('2026-01-01T00:00:00Z');
+  const entryOf = (run: string): ReplaySetEntry =>
+    ReplaySetEntry.of({
+      runId: RunId.of(run),
+      taskId: TaskId.of(`task_of_${run}`),
+      endedAt: ENDED,
+      addedAt: ENDED,
+      reference: acceptedOf(RunId.of(run)),
+    });
+  // The set's own order: the oldest first.
+  const entries = ['ok_1', 'back_1', 'ok_2', 'back_2', 'ok_3', 'other'].map(
+    entryOf,
+  );
+  const tasksOf = (sides: {
+    uncorrected: readonly string[];
+    sentBack: readonly string[];
+  }) =>
+    calibrationOrderOf(entries, {
+      uncorrected: new Set(sides.uncorrected),
+      sentBack: new Set(sides.sentBack),
+    }).map((each) => each.value);
+
+  it("names the tasks of the side with fewer runs, in the set's order", () => {
+    expect(
+      tasksOf({
+        uncorrected: ['ok_1', 'ok_2', 'ok_3'],
+        sentBack: ['back_2', 'back_1'],
+      }),
+    ).toEqual(['task_of_back_1', 'task_of_back_2']);
+    expect(
+      tasksOf({ uncorrected: ['ok_3'], sentBack: ['back_1', 'back_2'] }),
+    ).toEqual(['task_of_ok_3']);
+  });
+
+  it('names the runs people sent back on a tie', () => {
+    expect(
+      tasksOf({
+        uncorrected: ['ok_1', 'ok_2'],
+        sentBack: ['back_1', 'back_2'],
+      }),
+    ).toEqual(['task_of_back_1', 'task_of_back_2']);
+  });
+
+  it('names the side that has runs when the other has none', () => {
+    expect(tasksOf({ uncorrected: ['ok_2'], sentBack: [] })).toEqual([
+      'task_of_ok_2',
+    ]);
+    expect(tasksOf({ uncorrected: [], sentBack: ['back_2'] })).toEqual([
+      'task_of_back_2',
+    ]);
+    expect(tasksOf({ uncorrected: [], sentBack: [] })).toEqual([]);
   });
 });

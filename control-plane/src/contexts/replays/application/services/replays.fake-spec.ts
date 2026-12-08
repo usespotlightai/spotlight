@@ -234,6 +234,15 @@ export class InMemoryReplays {
 
   startsPlannedReplays = false;
 
+  // The sides of a calibration the set's runs read on, for a search seed that calibrates.
+  sides: Pick<UncorrectedRuns, 'among'> = {
+    among: async () => ({
+      firstRuns: new Set(),
+      uncorrected: new Set(),
+      sentBack: new Set(),
+    }),
+  };
+
   private async searchRaised(events: readonly DomainEvent[]): Promise<void> {
     this.events.push(...events);
 
@@ -244,6 +253,7 @@ export class InMemoryReplays {
           this.replayRepository,
           this.candidateRepository,
           this.setRepository,
+          this.sides,
           CLOCK,
           TRANSACTION,
         ).planned(each);

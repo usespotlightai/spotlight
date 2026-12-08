@@ -12,9 +12,11 @@ import type {
   EntryOutcome,
   ReplayOutcome,
 } from '@replays/domain/value-objects/replay-outcome.vo';
+import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { ReplayState } from '@replays/domain/value-objects/replay-state';
 import { itemAt } from '@shared-kernel/domain/item-at';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 /** A claim of the judge and how many replays of accepted work failed it. */
 export interface ClaimMiss {
@@ -248,6 +250,32 @@ export const calibrationOriginalsOf = (
       known.filter((each) => !isUncorrected(each)).map((each) => each.value),
     ),
   };
+};
+
+// The tasks a calibration replays first: those of the side with fewer runs
+// in the set, in the set's order, sent back on a tie. A side with no runs
+// is not the few. A calibration that
+// stops early at its ceiling then cuts the side it has more of, not the one
+// whose minimum its reading lacks (R10-22). A set balances its sides, so
+// either one can be the few.
+export const calibrationOrderOf = (
+  entries: readonly ReplaySetEntry[],
+  {
+    uncorrected,
+    sentBack,
+  }: Pick<CalibrationOriginals, 'uncorrected' | 'sentBack'>,
+): readonly TaskId[] => {
+  const tasksOf = (side: ReadonlySet<string>): readonly TaskId[] =>
+    entries
+      .filter((each) => side.has(each.runId.value))
+      .map((each) => each.taskId);
+  const back = tasksOf(sentBack);
+  const accepted = tasksOf(uncorrected);
+
+  return back.length === 0 ||
+    (accepted.length > 0 && accepted.length < back.length)
+    ? accepted
+    : back;
 };
 
 // A set balances first runs by the side of a calibration they read on, so a

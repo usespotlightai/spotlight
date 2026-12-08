@@ -59,6 +59,7 @@ import {
   replayPairsOf,
   type SentBackLack,
   type SideTasks,
+  calibrationOrderOf,
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
@@ -689,6 +690,11 @@ export class ReplayCalibrations {
 
       const candidate = await this.live.taken(locked);
       const replayId = ReplayId.of(this.ids.generate());
+      // The side with fewer runs first: a ceiling that stops it early then cuts the other (R10-22).
+      const firstTasks = calibrationOrderOf(
+        locked.entries,
+        await this.uncorrected.among(locked.runs),
+      );
 
       await this.replays.add(
         Replay.start({
@@ -700,6 +706,7 @@ export class ReplayCalibrations {
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
           calibration: true,
+          firstTasks,
           at: this.clock.now(),
           by,
         }),

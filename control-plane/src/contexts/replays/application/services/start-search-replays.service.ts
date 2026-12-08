@@ -1,9 +1,11 @@
+import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
 import type { SearchReplaysPlanned } from '@replays/domain/events/search-replays-planned.event';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { calibrationOrderOf } from '@replays/domain/services/replay-calibration';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -17,6 +19,7 @@ export class StartSearchReplays {
     private readonly replays: ReplayRepository,
     private readonly candidates: CandidateRepository,
     private readonly sets: ReplaySetRepository,
+    private readonly uncorrected: Pick<UncorrectedRuns, 'among'>,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
   ) {}
@@ -63,6 +66,14 @@ export class StartSearchReplays {
         );
       }
 
+      // Read only for a replay that calibrates (R10-22).
+      const calibrationOrder = terms.calibration
+        ? calibrationOrderOf(
+            set.entries,
+            await this.uncorrected.among(set.runs),
+          )
+        : [];
+
       await this.replays.add(
         Replay.start({
           id: replayId,
@@ -76,7 +87,7 @@ export class StartSearchReplays {
           ...(terms.runSubset ? { runSubset: terms.runSubset } : {}),
           pairwiseReferenceId: terms.pairwiseReferenceId,
           searchId: search.id,
-          firstTasks: search.replayOrder,
+          firstTasks: search.firstTasksOf(replayId, calibrationOrder),
           patternClaim: search.aim?.judgedClaim ?? null,
           at: this.clock.now(),
           by: ChangeActor.spotlight(search.workspaceId),
