@@ -24,6 +24,7 @@ import {
   SEARCH_LIFECYCLE,
   type SearchEndEvent,
 } from '@replays/domain/lifecycles/search.lifecycle';
+import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import { everyRepeatBarOf } from '@replays/domain/services/every-repeat-bar';
 import { frontierOf } from '@replays/domain/services/frontier';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
@@ -107,6 +108,8 @@ export interface SearchSeed {
   readonly candidateId: CandidateId;
   readonly fingerprint: StationFingerprint;
   readonly replay: SearchReplay;
+  // What the reading the seed left lacked, when it stopped the search; absent on one that did not, or stopped before Spotlight kept it.
+  readonly calibrationLack?: CalibrationLack | null;
 }
 
 export interface HeldOutReplay {
@@ -840,6 +843,11 @@ export class Search extends EventRecorder {
     return this.stopped?.stopReason ?? null;
   }
 
+  // What the seed's reading lacked, when it stopped the search uncalibrated.
+  get calibrationLack(): CalibrationLack | null {
+    return this.state.seed.calibrationLack ?? null;
+  }
+
   get trigger(): SearchTrigger {
     return this.state.trigger;
   }
@@ -1526,7 +1534,7 @@ export class Search extends EventRecorder {
     runIds: () => RunId,
     improved: boolean,
     judgedNone = false,
-    uncalibrated = false,
+    uncalibrated: CalibrationLack | null = null,
   ): Search {
     const { seed } = this.state;
 
@@ -1550,7 +1558,11 @@ export class Search extends EventRecorder {
         !judgedNone &&
         (end === 'finished' || end === 'ceiling-reached')
       ) {
-        return noted.cutShort('replay-uncalibrated', at);
+        return noted
+          .with({
+            seed: { ...noted.state.seed, calibrationLack: uncalibrated },
+          })
+          .cutShort('replay-uncalibrated', at);
       }
       if (
         end === 'finished' ||
