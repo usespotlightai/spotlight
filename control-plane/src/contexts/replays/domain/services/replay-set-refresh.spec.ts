@@ -455,6 +455,86 @@ describe('refreshOf', () => {
     expect(changes).toMatchObject({ add: [], remove: [] });
   });
 
+  it('gives up its oldest accepted runs for runs people sent back once full', () => {
+    const accepted = runsNamed('accepted', REPLAY_SET_SIZE);
+    const changes = refreshing(
+      setOf(accepted.map((run, at) => entry(run, daysAgo(at + 1)))),
+      runsNamed('sent', 3).map((run) => recent(run)),
+      outcomesOf({
+        ...Object.fromEntries(accepted.map((run) => [run, 'accepted'])),
+        ...Object.fromEntries(
+          runsNamed('sent', 3).map((run) => [run, 'sent-back']),
+        ),
+      }),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(runsNamed('sent', 3));
+    expect(removed(changes)).toEqual([...accepted].reverse().slice(0, 3));
+  });
+
+  it('stops giving up runs once that would no longer even the set out', () => {
+    const accepted = runsNamed('accepted', 16);
+    const sentBack = runsNamed('kept_sent', 14);
+    const changes = refreshing(
+      setOf([...accepted, ...sentBack].map((run) => entry(run, daysAgo(2)))),
+      runsNamed('sent', 3).map((run) => recent(run)),
+      outcomesOf({
+        ...Object.fromEntries(accepted.map((run) => [run, 'accepted'])),
+        ...Object.fromEntries(
+          [...sentBack, ...runsNamed('sent', 3)].map((run) => [
+            run,
+            'sent-back',
+          ]),
+        ),
+      }),
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['sent_0']);
+    expect(removed(changes)).toEqual(['accepted_0']);
+  });
+
+  it('counts the entries it re-pins when it weighs giving up runs', () => {
+    const sentBack = runsNamed('kept_sent', 15);
+    const repinned = runsNamed('repinned', 15);
+    const set = setOf(
+      [...sentBack, ...repinned].map((run) => entry(run, daysAgo(2))),
+    );
+    const runs = runsNamed('accepted', 3).map((run) => recent(run));
+
+    const changes = refreshOf(
+      set,
+      runs,
+      {
+        outcomes: outcomesOf({
+          ...Object.fromEntries(sentBack.map((run) => [run, 'sent-back'])),
+          ...Object.fromEntries(
+            [...repinned, ...runsNamed('accepted', 3)].map((run) => [
+              run,
+              'accepted',
+            ]),
+          ),
+        }),
+        references: new Map(
+          [...runs.map((each) => each.runId), ...set.runs].map((run) => [
+            run.value,
+            acceptedOf(run),
+          ]),
+        ),
+        firstRuns: firstRunsAmong([
+          ...runs.map((each) => each.runId),
+          ...set.runs,
+        ]),
+        unresolved: new Set(repinned),
+      },
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(repinned);
+    expect(removed(changes)).toEqual(repinned);
+  });
+
   it('changes nothing when no run is new', () => {
     const changes = refreshing(
       setOf([entry('run_1', NOW)]),

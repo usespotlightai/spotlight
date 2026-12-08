@@ -33,6 +33,7 @@ const BUILD = randomUUID();
 const REBUILD = randomUUID();
 const REVIEWED = randomUUID();
 const STRICT = randomUUID();
+const FULL = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -351,6 +352,7 @@ beforeAll(async () => {
     ...[
       { id: REVIEWED, key: 'reviewed', name: 'Reviewed' },
       { id: STRICT, key: 'strict', name: 'Strict' },
+      { id: FULL, key: 'full', name: 'Full' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -368,7 +370,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 5,
+      position: 6,
       kind: 'completed',
     },
   ]);
@@ -573,6 +575,60 @@ describe('a replay set of a station that sends tasks round again (DOP-60)', () =
       discordantTasks: 0,
     });
   }, 180_000);
+});
+
+describe('a replay set full of runs people accepted (R10-20)', () => {
+  const minutesAgo = (minutes: number) =>
+    new Date(Date.now() - minutes * 60_000);
+
+  it('gives up its oldest accepted runs for first runs people sent back', async () => {
+    const accepted: string[] = [];
+
+    for (let at = 0; at < 30; at += 1) {
+      accepted.push(
+        await aRun(await aTask(FULL), true, minutesAgo(200 - at), {
+          stationId: FULL,
+        }),
+      );
+    }
+
+    await runEnded(app, {
+      workspaceId: team.workspaceId.value,
+      stationId: FULL,
+    });
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(FULL)));
+
+    await app.get(RefreshReplaySets).refreshBefore(set.id);
+    expect(present(await sets.find(set.id)).runs).toHaveLength(30);
+
+    const sentBack: string[] = [];
+
+    for (let at = 0; at < 3; at += 1) {
+      const task = await aTask(FULL);
+
+      sentBack.push(
+        await aRun(task, false, minutesAgo(30), { stationId: FULL }),
+      );
+      await aRun(task, true, minutesAgo(10), {
+        stationId: FULL,
+        runNumber: 2,
+      });
+    }
+
+    expect(await app.get(RefreshReplaySets).refreshBefore(set.id)).toBe(true);
+
+    const runs = present(await sets.find(set.id)).runs.map(
+      (each) => each.value,
+    );
+
+    expect(runs).toHaveLength(30);
+    expect(runs).toEqual(expect.arrayContaining(sentBack));
+    expect(runs.filter((each) => accepted.slice(0, 3).includes(each))).toEqual(
+      [],
+    );
+    expect(runs).toEqual(expect.arrayContaining(accepted.slice(3)));
+  }, 240_000);
 });
 
 describe('a calibration both ways: replays should pass what people accepted and fail what they sent back (DOP-61)', () => {
