@@ -6,7 +6,11 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: typescript
@@ -24,7 +28,11 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: "@hey-api/openapi-ts"
@@ -38,7 +46,11 @@ updates:
     commit-message:
       prefix: "fix(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     groups:
       electron:
@@ -49,7 +61,11 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
     open-pull-requests-limit: 5
     groups:
       minor-and-patch:
@@ -61,14 +77,22 @@ updates:
     commit-message:
       prefix: "fix(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
 
   - package-ecosystem: github-actions
     directory: /
     commit-message:
       prefix: "ci(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
     groups:
       actions:
         patterns: ["*"]
@@ -83,4 +107,8 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     schedule:
-      interval: daily
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 3
