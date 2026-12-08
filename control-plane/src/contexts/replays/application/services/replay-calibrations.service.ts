@@ -47,11 +47,12 @@ import {
   type ConfigPrice,
   calibrationJudging,
   perRunOf,
+  calibrationJudgingPart,
   configPriceOf,
   liveRunPricesOf,
   type PricedFrom,
   replaysOfConfig,
-  calibrationStartCost,
+  calibrationStartNeed,
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
@@ -124,7 +125,7 @@ export type CalibrationStart =
       readonly perRun: Money;
       readonly pricedFrom: PricedFrom;
       readonly needed: Money;
-      // Judging its runs, on top of the ceiling; null until the station's judge is priced.
+      // The part of needed that judging its runs takes; null until the station's judge is priced.
       readonly judging: Money | null;
       readonly ceiling: Money;
       readonly minTasks: number;
@@ -599,6 +600,7 @@ export class ReplayCalibrations {
           candidate: candidate.asReplayed,
           baseline: false,
           ceiling,
+          judging: await this.judgingPartOf(locked, ceiling),
           repeats: TRACKING_REPEATS,
           runSubset: runs,
           grows: status.calibration.replayId,
@@ -609,6 +611,14 @@ export class ReplayCalibrations {
 
       return replayId;
     });
+  }
+
+  // The part of a calibration's ceiling kept for judging its runs, priced like the live config (R10-21).
+  private async judgingPartOf(set: ReplaySet, ceiling: Money): Promise<Money> {
+    return calibrationJudgingPart(
+      ceiling,
+      await this.priceOf(set, ceiling.currency),
+    );
   }
 
   // A calibration replays under the line's replay_check ceiling.
@@ -706,11 +716,8 @@ export class ReplayCalibrations {
     // The locked set lets one request start the replay.
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
-      const refusal = await this.refusalOfStart(
-        locked,
-        ceiling,
-        await this.priceOf(locked, ceiling.currency),
-      );
+      const price = await this.priceOf(locked, ceiling.currency);
+      const refusal = await this.refusalOfStart(locked, ceiling, price);
 
       if (refusal) {
         return refusal;
@@ -731,6 +738,8 @@ export class ReplayCalibrations {
           candidate: candidate.asReplayed,
           baseline: false,
           ceiling,
+          // The ceiling pays for judging its runs too (R10-21).
+          judging: calibrationJudgingPart(ceiling, price),
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
           calibration: true,
@@ -761,6 +770,7 @@ export class ReplayCalibrations {
         repeats: TRACKING_REPEATS,
         perRun: perRunOf(price),
         judgingPerSession: price?.kind === 'priced' ? price.judging : null,
+        judgingPart: calibrationJudgingPart(ceiling, price),
         ceiling,
       }),
       refusal,
@@ -829,7 +839,8 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const needed = calibrationStartCost(price, minTasks);
+    // The ceiling pays for the runs and for judging them (R10-21).
+    const needed = calibrationStartNeed(price, minTasks);
 
     return needed.isWithin(ceiling)
       ? null

@@ -4,7 +4,8 @@ import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
   CALIBRATION_JUDGINGS,
   judgingCost,
-  runsPaidBy,
+  judgingPartOf,
+  judgingShareOf,
 } from '@replays/domain/services/judging-price';
 import { REPLAY_RUNS_AT_ONCE } from '@replays/domain/services/replay-dispatch';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
@@ -195,7 +196,10 @@ export const comparableShortfall = (
 
   if (
     seedLeastCost.isWithin(shares.seedReplay) &&
-    seedSpendCost.plus(fixedCost).plus(shares.agentRun).isWithin(ceiling)
+    seedSpendCost
+      .plus(fixedCost)
+      .plus(shares.agentRun)
+      .isWithin(budget.runCeiling)
   ) {
     return null;
   }
@@ -206,13 +210,15 @@ export const comparableShortfall = (
   const fixed = fixedCost.amount;
   const agentRun = shares.agentRun.amount;
 
+  // Runs spend the ceiling but what it keeps for judging them, the same share at any ceiling.
+  const runPart = 1 - budget.judgingShare;
   const seedPart = seedShare / ceiling.amount;
   const agentPart = agentRun / ceiling.amount;
   const capped =
-    1 - seedPart - agentPart > 0
-      ? fixed / (1 - seedPart - agentPart)
+    runPart - seedPart - agentPart > 0
+      ? fixed / (runPart - seedPart - agentPart)
       : Number.POSITIVE_INFINITY;
-  const uncapped = (seedFull + fixed) / Math.max(0.01, 1 - agentPart);
+  const uncapped = (seedFull + fixed) / Math.max(0.01, runPart - agentPart);
   const forSeed = seedShare > 0 ? seedLeast / seedPart : uncapped;
 
   return {
@@ -248,13 +254,90 @@ export const calibrationStartCost = (
   minTasks: number,
 ): Money => calibrationCost(price, minTasks, REPLAY_RUNS_AT_ONCE);
 
-// Judging a calibration's runs, each twice, which comes on top of the ceiling its runs spend from.
+// Judging a calibration's runs, each twice, which its ceiling pays for beside the runs (R10-21).
 export const calibrationJudging = (
   perSession: Money | null,
   minTasks: number,
 ): Money | null =>
   perSession &&
   judgingCost(perSession, PAIRED_REPEATS * minTasks * CALIBRATION_JUDGINGS);
+
+// What a calibration a person starts needs of its ceiling: its runs at the p90 price, and judging them (R10-21).
+export const calibrationStartNeed = (
+  price: Pick<
+    Extract<ConfigPrice, { readonly kind: 'priced' }>,
+    'p90' | 'judging'
+  >,
+  minTasks: number,
+): Money => {
+  const runs = calibrationStartCost(price, minTasks);
+  const judging = calibrationJudging(price.judging, minTasks);
+
+  return judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs;
+};
+
+// The part of a calibration's ceiling kept for judging its runs, each twice, priced like the live config (R10-21).
+export const calibrationJudgingPart = (
+  ceiling: Money,
+  price: ConfigPrice | null,
+): Money =>
+  price?.kind === 'priced'
+    ? judgingPartOf(
+        ceiling,
+        judgingShareOf({
+          perRun: price.perRun,
+          perSession: price.judging,
+          sessionsPerRun: CALIBRATION_JUDGINGS,
+        }),
+      )
+    : Money.none(ceiling.currency);
+
+// The runs a search plans: the seed's, every candidate's on the searched tasks, and holding out the candidates of one iteration.
+const plannedRunsOf = (budget: SearchBudget, split: HeldOutSplit): number =>
+  split.runs * budget.seedRepeats +
+  budget.iterations *
+    budget.perIteration *
+    split.searched.length *
+    budget.repeats +
+  budget.perIteration * split.heldOut.length * budget.repeats;
+
+/**
+ * The budget a search starts with: its ceiling pays for its runs and for
+ * judging them (R10-21), so it keeps the part judging takes, priced by the
+ * live config's observed run price, the one its plan forecasts runs by until
+ * the seed measures one (R10-24). Each run is judged once, and the seed's a second time when it
+ * calibrates. Unpriced, it keeps nothing, and judging is only caught as it is
+ * spent.
+ */
+export const judgedSearchBudget = (
+  budget: SearchBudget,
+  split: HeldOutSplit,
+  calibrates: boolean,
+  price: ConfigPrice | null,
+): SearchBudget => {
+  if (price?.kind !== 'priced') {
+    return budget;
+  }
+
+  const runs = plannedRunsOf(budget, split);
+  const seedRuns = split.runs * budget.seedRepeats;
+  const sessionsPerRun =
+    runs > 0
+      ? 1 + (calibrates ? (seedRuns * (CALIBRATION_JUDGINGS - 1)) / runs : 0)
+      : 1;
+
+  return budget.keepingForJudging(
+    judgingPartOf(
+      budget.ceiling,
+      judgingShareOf({
+        perRun: price.perRun,
+        perSession: price.judging,
+        sessionsPerRun,
+        unjudged: budget.unjudgedShare,
+      }),
+    ),
+  );
+};
 
 // The seed of a calibrating search, of a budget that affords the split, must reach the standard's fewest paired tasks within its share, or it ends uncalibrated after spending it.
 export const calibrationShortfall = (
@@ -295,7 +378,7 @@ const PATTERN_PAIR = 2;
 export const patternSeedRuns = (tasks: number, seedRepeats: number): number =>
   tasks * Math.min(PATTERN_PAIR, seedRepeats);
 
-// Judging the pattern's pairs, once each, and once more when the seed calibrates the station; it comes on top of the ceiling.
+// Judging the pattern's pairs, once each, and once more when the seed calibrates the station; the search ceiling pays for it beside the seed's share (R10-21).
 export const patternSeedJudging = (
   perSession: Money | null,
   runs: number,
@@ -361,22 +444,16 @@ export interface SearchShortfall {
   readonly comparedTasks: number;
   readonly calibratedTasks: number | null;
   readonly patternTasks: number;
-  // Judging the runs that ceiling pays for, on top of it; null until the station's judge is priced.
+  // The part of that ceiling kept for judging the runs it pays for; null until the station's judge is priced.
   readonly judging: Money | null;
 }
 
-// Judging a search's runs once each, and its calibration's runs a second time.
+// The part of the ceiling a search needs that it keeps for judging its runs (R10-21); null until the station's judge is priced.
 const searchJudging = (
   price: Extract<ConfigPrice, { readonly kind: 'priced' }>,
+  budget: SearchBudget,
   needed: Money,
-  calibrationTasks: number | null,
-): Money | null =>
-  price.judging &&
-  judgingCost(
-    price.judging,
-    runsPaidBy(needed, price.perRun) +
-      (calibrationTasks ?? 0) * PAIRED_REPEATS * (CALIBRATION_JUDGINGS - 1),
-  );
+): Money | null => price.judging && judgingPartOf(needed, budget.judgingShare);
 
 // One figure that covers every part, so that a person raises the ceiling once. Each part's need is read again at the raised ceiling, as the shares of a ceiling are not all linear in it.
 export const searchShortfall = (input: {
@@ -387,11 +464,14 @@ export const searchShortfall = (input: {
   readonly calibrationTasks: number | null;
   readonly patternTasks: number;
 }): SearchShortfall | null => {
-  const { budget, split, calibrates, price, calibrationTasks } = input;
+  const { split, calibrates, price, calibrationTasks } = input;
 
   if (price?.kind !== 'priced') {
     return null;
   }
+
+  // The ceiling pays for the runs and for judging them (R10-21).
+  const budget = judgedSearchBudget(input.budget, split, calibrates, price);
 
   const patternCost = price.perRun.scaled(
     patternSeedRuns(input.patternTasks, budget.seedRepeats),
@@ -450,6 +530,6 @@ export const searchShortfall = (input: {
     comparedTasks: Math.min(MIN_PAIRED_TASKS, split.searched.length),
     calibratedTasks: calibrationTasks,
     patternTasks: input.patternTasks,
-    judging: searchJudging(price, needed, calibrationTasks),
+    judging: searchJudging(price, budget, needed),
   };
 };

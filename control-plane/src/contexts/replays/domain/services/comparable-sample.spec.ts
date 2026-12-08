@@ -30,8 +30,15 @@ import {
   runPricesOf,
   searchShortfall,
   calibrationStartCost,
+  calibrationJudgingPart,
+  calibrationStartNeed,
+  judgedSearchBudget,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import {
+  judgingPartOf,
+  judgingShareOf,
+} from '@replays/domain/services/judging-price';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
@@ -402,28 +409,89 @@ describe('judging on top of the ceiling (R10-13)', () => {
     expect(patternSeedJudging(usd(0.25), 6, true)).toEqual(usd(3));
     expect(patternSeedJudging(null, 6, true)).toBeNull();
   });
+});
 
-  it('judges the runs a search ceiling pays for, and its calibration’s runs once more', () => {
-    const shortfall = searchShortfall({
+describe('judging inside the ceiling (R10-21)', () => {
+  // Lab / Pricey: a run of the live config about 0.28 USD, a session of its judge about 0.23 USD.
+  const pricey = (
+    judging: number | null,
+  ): Extract<ConfigPrice, { readonly kind: 'priced' }> => ({
+    kind: 'priced',
+    perRun: usd(0.28),
+    p90: usd(0.376),
+    from: 'replay',
+    judging: judging === null ? null : usd(judging),
+  });
+
+  it('keeps the share of a ceiling that judging its runs takes', () => {
+    // Judged once, beside an agent's tenth: 0.23 × 0.9 / 0.28 against 1 + that.
+    expect(
+      judgingShareOf({
+        perRun: usd(0.28),
+        perSession: usd(0.23),
+        sessionsPerRun: 1,
+        unjudged: 0.1,
+      }),
+    ).toBeCloseTo(0.7393 / 1.7393, 3);
+    expect(
+      judgingShareOf({
+        perRun: usd(0.28),
+        perSession: null,
+        sessionsPerRun: 1,
+      }),
+    ).toBe(0);
+    expect(judgingPartOf(usd(30), 0.4251)).toEqual(usd(12.75));
+  });
+
+  it('starts a search that keeps part of its ceiling for judging, so runs and judging stay within it', () => {
+    const asked = aBudget({ ceiling: 30, iterations: 1 });
+    const kept = judgedSearchBudget(asked, SPLIT, true, pricey(0.23));
+
+    expect(kept.ceiling).toEqual(usd(30));
+    expect(kept.judging.amount).toBeGreaterThan(12);
+    expect(kept.runCeiling.plus(kept.judging)).toEqual(usd(30));
+    // Every share of the ceiling's split is taken from what runs may spend.
+    expect(
+      kept.splitCeiling(SPLIT, true).perRun.amount /
+        asked.splitCeiling(SPLIT, true).perRun.amount,
+    ).toBeCloseTo(kept.runCeiling.amount / 30, 2);
+    // Unpriced, it keeps nothing and judging is only caught as it is spent.
+    expect(
+      judgedSearchBudget(asked, SPLIT, true, pricey(null)).judging,
+    ).toEqual(usd(0));
+  });
+
+  it('asks for a search ceiling that pays for its runs and judging them, and says how much of it judging takes', () => {
+    const input = {
       budget: aBudget({ ceiling: 8, iterations: 1 }),
       split: SPLIT,
       calibrates: true,
-      price: {
-        kind: 'priced',
-        perRun: usd(0.32),
-        p90: usd(0.32),
-        from: 'replay',
-        judging: usd(0.23),
-      },
       calibrationTasks: 10,
       patternTasks: 0,
-    });
-    const needed = shortfall?.needed.amount ?? 0;
-
-    expect(shortfall?.judging?.amount).toBeCloseTo(
-      Math.ceil(0.23 * (Math.ceil(needed / 0.32) + 20) * 100) / 100,
-      2,
+    };
+    const runsOnly = present(
+      searchShortfall({ ...input, price: pricey(null) }),
     );
+    const judged = present(searchShortfall({ ...input, price: pricey(0.23) }));
+    const kept = judgedSearchBudget(input.budget, SPLIT, true, pricey(0.23));
+
+    expect(runsOnly.judging).toBeNull();
+    expect(judged.needed.amount).toBeCloseTo(
+      runsOnly.needed.amount / (1 - kept.judgingShare),
+      0,
+    );
+    expect(judged.judging).toEqual(
+      judgingPartOf(judged.needed, kept.judgingShare),
+    );
+  });
+
+  it('needs a calibration’s runs and judging them, each twice, within the replay_check ceiling', () => {
+    // Pricey: 22 runs at 0.376 USD and 40 judgings at 0.23 USD.
+    expect(calibrationStartNeed(pricey(0.23), 10)).toEqual(usd(8.28 + 9.2));
+    expect(calibrationStartNeed(pricey(null), 10)).toEqual(usd(8.28));
+    // Each run judged twice: 0.46 / 0.28 against 1 + that.
+    expect(calibrationJudgingPart(usd(20), pricey(0.23))).toEqual(usd(12.43));
+    expect(calibrationJudgingPart(usd(20), null)).toEqual(usd(0));
   });
 });
 

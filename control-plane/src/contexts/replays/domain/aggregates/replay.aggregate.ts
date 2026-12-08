@@ -121,6 +121,8 @@ interface State {
   readonly rubricVersion: RubricVersion | null;
   readonly scoringHash: ScoringHash;
   readonly ceiling: Money;
+  // The part of the ceiling kept for judging its runs, outside a search (R10-21); runs spend the rest.
+  readonly judging?: Money;
   readonly unpricedRate: Money | null;
   readonly runSubset: readonly RunId[] | null;
   readonly answers: readonly OracleAnswered[] | null;
@@ -216,6 +218,8 @@ export class Replay extends EventRecorder {
     pairwiseReferenceId?: ReplayId | null;
     searchId?: SearchId;
     unpricedRate?: Money;
+    // The part of the ceiling kept for judging its runs; a search keeps its own.
+    judging?: Money;
     // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
@@ -300,6 +304,16 @@ export class Replay extends EventRecorder {
         'cannot be compared side by side as a baseline or calibration',
       );
     }
+    if (
+      input.judging &&
+      (input.searchId !== undefined ||
+        !input.judging.sameCurrencyAs(input.ceiling) ||
+        !input.judging.isWithin(input.ceiling))
+    ) {
+      throw new InvalidReplayError(
+        'keeps a part of its ceiling for judging only outside a search, within the ceiling',
+      );
+    }
     if ((input.patternClaim ?? null) !== null && input.searchId === undefined) {
       throw new InvalidReplayError(
         'has the judge mark a pattern claim only as part of a search',
@@ -352,6 +366,7 @@ export class Replay extends EventRecorder {
       rubricVersion: input.candidate.rubricVersion,
       scoringHash: input.candidate.scoringHash,
       ceiling: input.ceiling,
+      judging: input.judging ?? Money.none(input.ceiling.currency),
       unpricedRate: input.unpricedRate ?? null,
       runSubset: runSubset && [...runSubset],
       answers,
@@ -674,6 +689,16 @@ export class Replay extends EventRecorder {
     return this.state.ceiling;
   }
 
+  // The part of its ceiling kept for judging its runs.
+  get judging(): Money {
+    return this.state.judging ?? Money.none(this.state.ceiling.currency);
+  }
+
+  // What its runs may spend: the ceiling but what it keeps for judging them.
+  private get runCeiling(): Money {
+    return this.judging.leftUnder(this.state.ceiling);
+  }
+
   get current(): ReplayState {
     return this.state.stage.kind;
   }
@@ -924,7 +949,7 @@ export class Replay extends EventRecorder {
       measured === 0 ||
       charged
         .plus(charged.scaled(inFlight + 1, measured))
-        .isWithin(this.state.ceiling)
+        .isWithin(this.runCeiling)
     );
   }
 
@@ -1343,12 +1368,25 @@ export class Replay extends EventRecorder {
   }
 
   ceilingReachedAt(at: Date): Replay {
-    const reached =
-      this.charged.meets(this.state.ceiling) ||
-      (this.occupying.length === 0 &&
-        this.state.entries.some((each) => each.isWaiting) &&
-        !this.fitsAnotherRun(0));
+    return this.stoppedAtCeiling(
+      this.charged.meets(this.runCeiling) ||
+        (this.occupying.length === 0 &&
+          this.state.entries.some((each) => each.isWaiting) &&
+          !this.fitsAnotherRun(0)),
+      at,
+    );
+  }
 
+  /**
+   * What its runs and the judging of them spent so far, with whatever else
+   * shares the ceiling: a calibration's own, or its search's (R10-21). Once
+   * that meets the ceiling, it stops as it does when its runs reach theirs.
+   */
+  spentSoFarAt(spentSoFar: Money, ceiling: Money, at: Date): Replay {
+    return this.stoppedAtCeiling(spentSoFar.meets(ceiling), at);
+  }
+
+  private stoppedAtCeiling(reached: boolean, at: Date): Replay {
     if (
       !REPLAY_LIFECYCLE.can('reachCeiling', this.state.stage.kind) ||
       !reached ||

@@ -106,3 +106,40 @@ export const judgingCost = (perSession: Money, sessions: number): Money =>
 // The runs a run spend pays for at a run's price, so their judging is priced on the same runs.
 export const runsPaidBy = (spend: Money, perRun: Money): number =>
   perRun.amount > 0 ? Math.ceil(spend.amount / perRun.amount - 1e-9) : 0;
+
+/**
+ * The share of a ceiling that judging takes when the ceiling pays for runs
+ * and for judging them (R10-21): each run of perRun is judged sessionsPerRun
+ * times at perSession. unjudged is the share of what is left for runs that
+ * buys nothing judged, such as a search's agent runs. Zero until the judge is
+ * priced, so judging is then only caught as it is spent.
+ */
+export const judgingShareOf = (input: {
+  readonly perRun: Money;
+  readonly perSession: Money | null;
+  readonly sessionsPerRun: number;
+  readonly unjudged?: number;
+}): number => {
+  const { perRun, perSession, sessionsPerRun } = input;
+
+  if (
+    !perSession?.sameCurrencyAs(perRun) ||
+    perRun.amount <= 0 ||
+    sessionsPerRun <= 0
+  ) {
+    return 0;
+  }
+
+  const judged =
+    ((sessionsPerRun * perSession.amount) / perRun.amount) *
+    (1 - (input.unjudged ?? 0));
+
+  return judged / (1 + judged);
+};
+
+// The part of a ceiling kept for judging at that share, to the cent below, so runs never get less than their part.
+export const judgingPartOf = (ceiling: Money, share: number): Money =>
+  Money.of(
+    Math.floor(ceiling.amount * Math.min(Math.max(share, 0), 1) * 100) / 100,
+    ceiling.currency,
+  );

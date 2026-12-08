@@ -416,7 +416,7 @@ export class NoticeSearchResults {
     return {
       currency: search.budget.ceiling.currency,
       ceiling: search.budget.ceiling.amount,
-      spent: search.spent.amount,
+      spent: search.spentWithJudging.amount,
       stopReason: search.stopReason,
       candidateFinished: scores.candidates.some((each) => each.finished),
       inconclusiveOn:

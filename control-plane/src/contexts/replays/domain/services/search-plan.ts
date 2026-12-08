@@ -21,8 +21,9 @@ import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
  * the search (R10-24), and never says more than the ceiling. Only when neither
  * is known does it fall back to the ceiling's planned share of a run.
  * Judging prices a session of the station's judge on the runs that expected
- * pays for, and the calibration's runs once more: it comes on top of the
- * ceiling (R10-13).
+ * pays for, and the calibration's runs once more (R10-13). The ceiling covers
+ * both (R10-21): runs spend it but what it keeps for judging, and the two
+ * together never say more than it.
  */
 export interface SearchPlan {
   readonly patternTasks: number;
@@ -59,6 +60,17 @@ const plannedRunPrice = (search: Search, observed: Money | null): Money => {
   );
 };
 
+// Judging the planned runs, but no more than the ceiling leaves beside them: a search stops once both reach it.
+const withinCeiling = (judging: Money, runs: Money, ceiling: Money): Money => {
+  if (!judging.sameCurrencyAs(ceiling)) {
+    return judging;
+  }
+
+  const left = runs.leftUnder(ceiling);
+
+  return judging.isWithin(left) ? judging : left;
+};
+
 export const searchPlanOf = (
   search: Search,
   judgingPerSession: Money | null,
@@ -77,9 +89,19 @@ export const searchPlanOf = (
     budget.perIteration * split.heldOut.length * budget.repeats;
   const perRun = plannedRunPrice(search, observedPerRun);
   const priced = perRun.scaled(runs, 1);
-  const expected = priced.isWithin(budget.ceiling) ? priced : budget.ceiling;
+  const runCeiling = budget.runCeiling;
+  const expected = priced.isWithin(runCeiling) ? priced : runCeiling;
   const judged = Math.min(runs, runsPaidBy(expected, perRun));
   const seedRuns = split.runs * budget.seedRepeats;
+  const judging =
+    judgingPerSession &&
+    judgingCost(
+      judgingPerSession,
+      judged +
+        (search.calibrates
+          ? Math.min(seedRuns, judged) * (CALIBRATION_JUDGINGS - 1)
+          : 0),
+    );
 
   return {
     patternTasks: pattern,
@@ -90,15 +112,7 @@ export const searchPlanOf = (
     candidates,
     runs,
     expected,
-    judging:
-      judgingPerSession &&
-      judgingCost(
-        judgingPerSession,
-        judged +
-          (search.calibrates
-            ? Math.min(seedRuns, judged) * (CALIBRATION_JUDGINGS - 1)
-            : 0),
-      ),
+    judging: judging && withinCeiling(judging, expected, budget.ceiling),
     ceiling: budget.ceiling,
   };
 };

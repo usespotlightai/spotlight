@@ -19,7 +19,7 @@ export class CalibrationPlanResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'Those runs priced by a run of the live config, and at most the ceiling; none until the live config is priced',
+      'Those runs priced by a run of the live config, and at most what the ceiling leaves them once judging’s part is kept; none until the live config is priced',
   })
   readonly expected: MoneyResponseDto | null;
 
@@ -27,13 +27,14 @@ export class CalibrationPlanResponseDto {
     type: MoneyResponseDto,
     nullable: true,
     description:
-      'Judging those runs twice with the station’s judge, on top of the ceiling; none until the judge is priced',
+      'Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced',
   })
   readonly judging: MoneyResponseDto | null;
 
   @ApiProperty({
     type: MoneyResponseDto,
-    description: 'The most it may spend: the line’s replay_check ceiling',
+    description:
+      'The most it may spend on runs and judging: the line’s replay_check ceiling',
   })
   readonly ceiling: MoneyResponseDto;
 
