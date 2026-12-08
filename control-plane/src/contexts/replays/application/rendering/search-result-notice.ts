@@ -57,16 +57,27 @@ export interface PickedResult {
   readonly caveat?: string | null;
 }
 
-const forCanaryOf = (route: CanaryRoute): string => {
+const UNTOLD = 'Not enough held-out tasks to tell whether it lowers success';
+
+const forCanaryOf = (
+  route: CanaryRoute,
+  proof: CandidateProof | null,
+): string => {
+  const untold = proof?.control.verdict === 'underpowered';
+
   switch (route.kind) {
     case 'canary':
-      return 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.';
+      return untold
+        ? `${UNTOLD}, so it goes to a canary on a share of the station’s live tasks.`
+        : 'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.';
     case 'unused-removal':
       return route.onPass === 'merge'
         ? 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight merges it.'
         : 'It only removes skills no run used, and no canary could decide at the station’s volume, so Spotlight recommends merging it.';
     case 'person':
-      return 'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.';
+      return untold
+        ? `${UNTOLD}, and no canary can decide it here, so judge the change yourself.`
+        : 'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.';
   }
 };
 
@@ -120,8 +131,7 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'No candidate showed the pattern on significantly fewer of its held-out tasks than the live config, by a sign test corrected for the candidates the search tested.',
   'catastrophic-loss':
     'The best candidate lost more success on the control tasks than the line’s catastrophe margin allows.',
-  'control-underpowered':
-    'Too few control tasks were compared to bound how much success the best candidate could lose against the live config.',
+  'control-underpowered': `${UNTOLD}.`,
 };
 
 export interface FlaggedCandidate {
@@ -415,7 +425,7 @@ export const SearchResultWording = {
       points: [
         changeOf(picked),
         picked.forCanary
-          ? forCanaryOf(picked.forCanary)
+          ? forCanaryOf(picked.forCanary, picked.proof)
           : RESULT_OF[picked.objective](picked),
         ...(picked.proof ? proofLinesOf(picked.proof) : []),
         ...(picked.objective === 'pattern' && !picked.forCanary

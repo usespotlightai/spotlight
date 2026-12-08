@@ -8,6 +8,7 @@ import type {
   ControlSizing,
   PatternGate,
 } from '@replays/domain/value-objects/candidate-proof';
+import type { ControlDraw } from '@replays/domain/value-objects/held-out-split.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -35,13 +36,25 @@ export interface ProvenSearch {
   };
 }
 
-// The runs of the set outside the pattern's tasks; every run when the search aims at no pattern.
+// A task outside the pattern's; every task when the search aims at no pattern.
+const isControlTask = (aim: PatternAim | null, task: TaskId): boolean =>
+  aim === null || !aim.isPatternTask(task);
+
+// What a split holds out for gate (b): as many control tasks as the sizing needs (R10-31).
+export const controlDrawOf = (
+  aim: PatternAim | null,
+  sizing: ControlSizing,
+): ControlDraw => ({
+  needed: sizing.needed,
+  isControl: (task) => isControlTask(aim, task),
+});
+
 const controlRunsOf = (
   entries: readonly SplitEntry[],
   aim: PatternAim | null,
 ): readonly RunId[] =>
   entries
-    .filter((each) => aim === null || !aim.isPatternTask(each.taskId))
+    .filter((each) => isControlTask(aim, each.taskId))
     .map((each) => each.runId);
 
 const pairsOn = (
@@ -66,7 +79,7 @@ const pairsOn = (
   );
 };
 
-// Gate (b) for a candidate: its searched replay on the searched control tasks and its held-out replay on the held-out ones, each against the seed.
+// Gate (b) for a candidate: its held-out replay on the held-out control tasks against the seed (R10-31). The searched tasks are where it was picked, so a loss there reads too well.
 export const controlBoundOf = (
   search: ProvenSearch,
   replays: readonly ReplayOutcome[],
@@ -78,25 +91,13 @@ export const controlBoundOf = (
   const reached = found(search.seed.replay.replayId);
   const seed =
     reached?.current === 'ceiling-reached' ? reached.withoutUnrun() : reached;
-  const of = (replays: readonly CandidateReplay[]) =>
-    found(
-      replays.find((each) => each.candidateId.equals(candidateId))?.replay
-        .replayId,
-    );
+  const heldOut = found(
+    search.heldOut.find((each) => each.candidateId.equals(candidateId))?.replay
+      .replayId,
+  );
 
   return catastropheBoundOf(
-    [
-      ...pairsOn(
-        of(search.proposals),
-        seed,
-        controlRunsOf(search.split.searched, search.aim),
-      ),
-      ...pairsOn(
-        of(search.heldOut),
-        seed,
-        controlRunsOf(search.split.heldOut, search.aim),
-      ),
-    ],
+    pairsOn(heldOut, seed, controlRunsOf(search.split.heldOut, search.aim)),
     sizing,
   );
 };

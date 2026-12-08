@@ -138,6 +138,27 @@ describe('SearchResultWording', () => {
     );
   });
 
+  it('says in one sentence that too few held-out tasks could tell, and where the change goes instead (R10-31)', () => {
+    const untold = {
+      candidateId: CandidateId.of('fix'),
+      pattern: null,
+      control: catastropheBoundOf(
+        [{ candidate: 1, baseline: 1 }],
+        controlSizingOf(0.107, 0.25, TWO_A_SIDE),
+      ),
+    };
+    const second = (forCanary: PickedResult['forCanary']) =>
+      SearchResultWording.opened({ ...PICKED, proof: untold, forCanary })
+        .points[1];
+
+    expect(second({ kind: 'canary', days: 9 })).toBe(
+      'Not enough held-out tasks to tell whether it lowers success, so it goes to a canary on a share of the station’s live tasks.',
+    );
+    expect(second({ kind: 'person', because: 'canary-off', days: null })).toBe(
+      'Not enough held-out tasks to tell whether it lowers success, and no canary can decide it here, so judge the change yourself.',
+    );
+  });
+
   it('tells the cost per run against the live config for a candidate a cost search picked', () => {
     expect(
       SearchResultWording.opened({ ...PICKED, objective: 'cost' }).points,
