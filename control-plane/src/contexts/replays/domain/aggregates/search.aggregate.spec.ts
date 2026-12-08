@@ -488,8 +488,15 @@ describe('Search', () => {
       expect(unjudged.endedAt).toEqual(NOW);
     });
 
+    const SENT_BACK_SHORT = {
+      kind: 'sent-back',
+      read: 3,
+      needed: 5,
+      set: null,
+    } as const;
+
     it.each(['finished', 'ceiling-reached'] as const)(
-      'ends without proposing when its seed replay %s shows replay does not track live',
+      'ends without proposing when its seed replay %s shows replay does not track live, keeping what its reading lacked (R10-23)',
       (end) => {
         const uncalibrated = aSearch().recordReplayEndState(
           SEED,
@@ -499,11 +506,12 @@ describe('Search', () => {
           searchRunIds(),
           false,
           false,
-          true,
+          SENT_BACK_SHORT,
         );
 
         expect(uncalibrated.current).toBe('stopped');
         expect(uncalibrated.stopReason).toBe('replay-uncalibrated');
+        expect(uncalibrated.calibrationLack).toEqual(SENT_BACK_SHORT);
         expect(uncalibrated.iterations).toEqual([]);
       },
     );

@@ -431,7 +431,10 @@ describe('ReplayCalibrations', () => {
         search,
         [low],
       ),
-    ).toBe(true);
+    ).toEqual({
+      kind: 'off-live',
+      misses: [{ figure: 'success', count: 10, of: 24, bar: 0.7 }],
+    });
     expect(memory.calibrations.size).toBe(0);
     expect(
       await calibrationsFor(
@@ -439,14 +442,14 @@ describe('ReplayCalibrations', () => {
         suppliers,
         CalibrationStandard.of({ refuses: false }),
       ).seedUncalibrated(search, [low]),
-    ).toBe(false);
+    ).toBeNull();
     expect(
       await calibrationsFor(
         memory,
         suppliers,
         CalibrationStandard.of({ minSuccess: 0.4 }),
       ).seedUncalibrated(search, [low]),
-    ).toBe(false);
+    ).toBeNull();
     // 14 of 24 runs on 12 tasks misses 70% within sampling error: the search goes on with a caveat (DOP-49).
     expect(
       await calibrationsFor(memory, suppliers, REFUSING).seedUncalibrated(
@@ -465,7 +468,7 @@ describe('ReplayCalibrations', () => {
           ),
         ],
       ),
-    ).toBe(false);
+    ).toBeNull();
   });
 
   describe('a station whose accepted runs changed no file (R10)', () => {
@@ -832,12 +835,15 @@ describe('ReplayCalibrations', () => {
           },
           [seed],
         ),
-      ).toBe(false);
+      ).toBeNull();
       expect(
         await calibrations.seedUncalibrated({ seed: seeded, aim: null }, [
           seed,
         ]),
-      ).toBe(true);
+      ).toMatchObject({
+        kind: 'off-live',
+        misses: [{ figure: 'discordance' }],
+      });
     });
   });
 

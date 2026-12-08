@@ -266,10 +266,20 @@ export const searchRouteOf = (pattern: Pattern): string | null =>
     : null;
 
 // Why the last station search of a waiting pattern ended without a config change, or null. Searching again with nothing changed is likely to end the same way.
-export const searchEndedOf = (pattern: Pattern): string | null =>
-  pattern.state === 'surfaced' && pattern.searchEnd !== null
-    ? `The last search of the station ended without a config change: ${pattern.searchEnd.reason} Change the station config by hand if it needs a fix, then dismiss the pattern.`
-    : null;
+// A search Spotlight retries or sends to a canary names its own next step in its reason, so only one left to the team asks for a change by hand.
+export const searchEndedOf = (pattern: Pattern): string | null => {
+  const end = pattern.state === 'surfaced' ? pattern.searchEnd : null;
+
+  if (end === null) {
+    return null;
+  }
+
+  const said = `The last search of the station ended without a config change: ${end.reason}`;
+
+  return end.waitsFor === 'team'
+    ? `${said} Change the station config by hand if it needs a fix, then dismiss the pattern.`
+    : said;
+};
 
 type ConfigFixPart = NonNullable<
   NonNullable<Pattern['configFix']>['unappliedParts']

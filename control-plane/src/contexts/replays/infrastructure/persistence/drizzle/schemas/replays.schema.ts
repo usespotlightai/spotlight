@@ -325,6 +325,36 @@ export interface StoredSearchAsk {
   readonly from: number;
 }
 
+// What a search's seed reading lacked when it stopped the search uncalibrated.
+export type StoredCalibrationLack =
+  | {
+      readonly kind: 'paired' | 'sent-back';
+      readonly read: number;
+      readonly needed: number;
+      readonly set: StoredSetShortfall | null;
+    }
+  | {
+      readonly kind: 'sides';
+      readonly accepted: number;
+      readonly sentBack: number;
+      readonly needed: number;
+      readonly set: StoredSetShortfall | null;
+    }
+  | {
+      readonly kind: 'off-live';
+      readonly misses: readonly {
+        readonly figure: 'success' | 'sent-back' | 'discordance';
+        readonly count: number;
+        readonly of: number;
+        readonly bar: number;
+      }[];
+    };
+
+// What the replay set lacked, so only more decided work helped.
+type StoredSetShortfall =
+  | { readonly lack: 'tasks' | 'sent-back'; readonly more: number }
+  | { readonly lack: 'sides' };
+
 export interface StoredPatternAim {
   readonly code: string;
   readonly shows: string;
@@ -753,6 +783,9 @@ export const replaySearch = pgTable(
     seedCandidateId: text('seed_candidate_id').notNull(),
     seedFingerprint: text('seed_fingerprint').notNull(),
     seedReplay: jsonb('seed_replay').$type<StoredSearchReplay>().notNull(),
+    seedCalibrationLack: jsonb(
+      'seed_calibration_lack',
+    ).$type<StoredCalibrationLack>(),
     requests: jsonb('requests')
       .$type<StoredSearchRequest[]>()
       .notNull()

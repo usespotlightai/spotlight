@@ -583,7 +583,7 @@ export const wilsonBoundsOf = (
 };
 
 // A task's repeats mostly end alike, in one reading or across them, so a rate is sampled on its tasks, not its runs or pairs.
-const countsOf = (
+export const shortfallCountsOf = (
   figures: CalibrationFigures,
   figure: CalibrationShortfall,
 ): CalibrationBorderline & { readonly samples: number } => {
@@ -620,8 +620,8 @@ export const clearlyWorseOf = (
   before: CalibrationFigures,
   after: CalibrationFigures,
 ): boolean => {
-  const was = countsOf(before, figure);
-  const is = countsOf(after, figure);
+  const was = shortfallCountsOf(before, figure);
+  const is = shortfallCountsOf(after, figure);
 
   if (was.of === 0 || is.of === 0) {
     return false;
@@ -640,7 +640,7 @@ export const clearlyWorseOf = (
 // (a caveat), or misses it clearly.
 export type BarReading = 'meets' | 'within-error' | 'misses';
 
-const barOf = (
+export const barOf = (
   figure: CalibrationShortfall,
   standard: Pick<
     CalibrationStandard,
@@ -738,7 +738,7 @@ export const borderlinesOf = (
   standard: CalibrationStandard,
 ): readonly CalibrationBorderline[] =>
   calibrationShortfallsOf(figures, standard).flatMap((figure) => {
-    const counts = countsOf(figures, figure);
+    const counts = shortfallCountsOf(figures, figure);
 
     return barReadingOf(figure, counts, standard) === 'within-error'
       ? [{ figure, count: counts.count, of: counts.of }]

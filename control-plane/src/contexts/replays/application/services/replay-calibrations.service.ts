@@ -18,6 +18,10 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import {
+  type CalibrationLack,
+  calibrationLackOf,
+} from '@replays/domain/services/calibration-lack';
+import {
   type CalibrationCaveat,
   type CalibrationGate,
   type CalibrationStatus,
@@ -258,23 +262,24 @@ export class ReplayCalibrations {
     };
   }
 
-  // Whether the search's seed, just ended, leaves a reading that stops the
-  // search. The replay.ended reaction keeps that reading.
+  // What the reading the search's seed, just ended, leaves lacks, when it
+  // stops the search; null when it does not. The replay.ended reaction keeps
+  // that reading.
   async seedUncalibrated(
     search: Pick<Search, 'seed' | 'aim'>,
     replays: readonly Replay[],
-  ): Promise<boolean> {
+  ): Promise<CalibrationLack | null> {
     const seed = replays.find((each) => search.seed.replay.is(each.id));
     const reading = seed ? await this.readingAfter(seed) : null;
 
     if (reading === null) {
-      return false;
+      return null;
     }
 
     const question = reading.set.referenceQuestion;
 
     if (!stopsSearch(reading.next, this.standard, question)) {
-      return false;
+      return null;
     }
 
     const status = calibrationStatusOf({
@@ -285,10 +290,16 @@ export class ReplayCalibrations {
       question,
     });
 
-    return (
+    const stops =
       !onlyNoiseMisses(status) ||
-      (await this.patternNoiseIn(reading.next, search.aim)) === null
-    );
+      (await this.patternNoiseIn(reading.next, search.aim)) === null;
+
+    return stops
+      ? calibrationLackOf(status, this.standard, question, {
+          tasks: reading.set.entries.length,
+          sides: await this.sideTasksOf(reading.set),
+        })
+      : null;
   }
 
   async statusOf(set: ReplaySet): Promise<CalibrationStatus | null> {

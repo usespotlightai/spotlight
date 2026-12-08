@@ -1,0 +1,1 @@
+ALTER TABLE "replay_search" ADD COLUMN "seed_calibration_lack" jsonb;
