@@ -15,13 +15,20 @@ import {
 } from '@platform/http/resources/conventional-api';
 import { ProblemException } from '@platform/http/resources/problem.exception';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
+import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type {
   StationCalibrationDto,
   StationCalibrationStarted,
 } from '@replays/application/dto/station-calibration.dto';
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
+import { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
 import { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
+import {
+  CALIBRATION_HAS_NO_RUNS,
+  CALIBRATION_SEARCHING,
+} from '@replays/application/rendering/station-change-refusals';
+import { CalibrationPlanResponseDto } from '@replays/presentation/http/dto/calibration-plan.response.dto';
 import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
 import { StationSearchabilityResponseDto } from '@replays/presentation/http/dto/station-searchability.response.dto';
 import type { Actor } from '@shared-kernel/domain/value-objects/actor.vo';
@@ -40,12 +47,9 @@ const REFUSALS = {
   ],
   'no-runs-to-replay': [
     'Station has no runs to replay yet',
-    'The replay set of the station has no runs yet.',
+    CALIBRATION_HAS_NO_RUNS,
   ],
-  searching: [
-    'A search of the station is running',
-    'The running search measures the calibration with its own replay of the live config.',
-  ],
+  searching: ['A search of the station is running', CALIBRATION_SEARCHING],
 } as const;
 
 const UNREADABLE = {
@@ -107,6 +111,28 @@ export class StationCalibrationsController {
         ReadStationSearchabilityQuery,
         StationSearchabilityDto
       >(new ReadStationSearchabilityQuery(teamId, stationId, principal)),
+    );
+  }
+
+  @Get('stations/:stationId/calibration/plan')
+  @ApiOperation({
+    operationId: 'readCalibrationPlan',
+    summary:
+      'Read what a calibration started now would replay and cost, and why it would be refused',
+    description:
+      'It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check; judging comes on top.',
+  })
+  @ApiOkResponse({ type: CalibrationPlanResponseDto })
+  @ApiProblemResponse(HttpStatus.CONFLICT, 'The line has no replay_check')
+  async plan(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<CalibrationPlanResponseDto> {
+    return new CalibrationPlanResponseDto(
+      await this.queryBus.execute<ReadCalibrationPlanQuery, CalibrationPlanDto>(
+        new ReadCalibrationPlanQuery(teamId, stationId, principal),
+      ),
     );
   }
 

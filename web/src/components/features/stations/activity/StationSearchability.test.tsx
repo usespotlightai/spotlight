@@ -7,6 +7,18 @@ import { describe, expect, it, vi } from 'vitest';
 import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
 import type { NotSearchableResponseDto } from '@/lib/api';
 
+vi.mock('@/hooks/api/useCalibration', () => ({
+  useCalibrationPlan: () => ({ data: undefined, isPending: true }),
+  useStartCalibration: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+const UNCALIBRATED: NotSearchableResponseDto = {
+  kind: 'replay-uncalibrated',
+  reason: 'Too few tasks were replayed twice to calibrate.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+  blocking: true,
+};
+
 const SEARCHES_OFF: NotSearchableResponseDto = {
   kind: 'searches-off',
   reason: 'Searches are off for this station.',
@@ -81,6 +93,7 @@ const show = (searchability: Query) =>
           stationKey: 'build',
           stationName: 'Build',
         }}
+        mayCalibrate
       />
     </MemoryRouter>,
   );
@@ -127,6 +140,16 @@ describe('StationSearchability', () => {
       within(replayCheck).getByRole('link', { name: 'Ask the agent' }),
     ).toBeTruthy();
     expect(within(runs).queryByRole('link')).toBeNull();
+  });
+
+  it('offers a calibration only where the fix is to start one (R10-7)', () => {
+    show(loaded([UNCALIBRATED, NO_REPLAY_CHECK]));
+
+    const [uncalibrated, replayCheck] = reasons();
+    expect(
+      within(uncalibrated).getByRole('button', { name: 'Calibrate' }),
+    ).toBeTruthy();
+    expect(within(replayCheck).queryByRole('button')).toBeNull();
   });
 
   it('lists several reasons, blocking ones first', () => {

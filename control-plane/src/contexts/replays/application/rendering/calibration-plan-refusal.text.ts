@@ -1,0 +1,23 @@
+import {
+  CALIBRATION_HAS_NO_RUNS,
+  CALIBRATION_SEARCHING,
+  calibrationStartRefusal,
+} from '@replays/application/rendering/station-change-refusals';
+import type { PlanRefusal } from '@replays/application/services/replay-calibrations.service';
+
+// Why a calibration started now would not start, in the words its start answers.
+export const calibrationPlanRefusal = (refusal: PlanRefusal): string => {
+  switch (refusal.outcome) {
+    case 'no-runs-to-replay':
+      return CALIBRATION_HAS_NO_RUNS;
+    case 'searching':
+      return CALIBRATION_SEARCHING;
+    case 'measuring':
+      return 'A calibration of the station is already running.';
+    case 'too-few-tasks':
+    case 'too-few-sent-back':
+    case 'ceiling-too-low':
+    case 'awaiting-live-runs':
+      return calibrationStartRefusal(refusal);
+  }
+};

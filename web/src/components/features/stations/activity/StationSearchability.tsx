@@ -5,6 +5,7 @@ import {
   ATTENTION_ICON,
   AttentionRow,
 } from '@/components/features/stations/activity/AttentionRow';
+import { StartCalibration } from '@/components/features/stations/activity/StartCalibration';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
 import type {
@@ -15,6 +16,7 @@ import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { failed } from '@/lib/query';
 import {
+  asksForCalibration,
   promptOf,
   SEARCHABILITY_LABEL,
   shownReasons,
@@ -32,6 +34,8 @@ type StationSearchabilityProps = {
   slug: string;
   teamId: string;
   targetStation: TargetStation;
+  // False while a search or calibration of the station runs, which measures it already.
+  mayCalibrate: boolean;
 };
 
 export function StationSearchability({
@@ -39,6 +43,7 @@ export function StationSearchability({
   slug,
   teamId,
   targetStation,
+  mayCalibrate,
 }: StationSearchabilityProps) {
   if (failed(searchability)) {
     return notFound(searchability.error) ? null : (
@@ -69,6 +74,7 @@ export function StationSearchability({
           slug={slug}
           teamId={teamId}
           targetStation={targetStation}
+          calibrate={mayCalibrate && asksForCalibration(reason)}
         />
       ))}
     </ul>
@@ -80,15 +86,26 @@ function Reason({
   slug,
   teamId,
   targetStation,
+  calibrate,
 }: {
   reason: NotSearchableResponseDto;
   slug: string;
   teamId: string;
   targetStation: TargetStation;
+  calibrate: boolean;
 }) {
   const warning = warns(reason);
   const Icon = warning ? TriangleAlert : Info;
   const prompt = promptOf(reason);
+  const improve =
+    prompt !== null ? (
+      <ImproveStationLink
+        slug={slug}
+        teamId={teamId}
+        targetStation={targetStation}
+        prompt={prompt}
+      />
+    ) : null;
 
   return (
     <AttentionRow
@@ -116,14 +133,17 @@ function Reason({
       }
       detail={reason.todo}
       action={
-        prompt !== null ? (
-          <ImproveStationLink
-            slug={slug}
-            teamId={teamId}
-            targetStation={targetStation}
-            prompt={prompt}
-          />
-        ) : undefined
+        calibrate ? (
+          <span className="flex shrink-0 items-start gap-2">
+            <StartCalibration
+              teamId={teamId}
+              stationId={targetStation.stationId}
+            />
+            {improve}
+          </span>
+        ) : (
+          (improve ?? undefined)
+        )
       }
     />
   );

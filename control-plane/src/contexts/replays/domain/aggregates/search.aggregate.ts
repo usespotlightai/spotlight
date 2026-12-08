@@ -1020,6 +1020,11 @@ export class Search extends EventRecorder {
 
   // A run of the live config as the seed measured it, or the planned share of one until it has.
   get perRunCost(): Money {
+    return this.seedPerRunCost ?? this.ceilingSplit.perRun;
+  }
+
+  // A run of the live config as the seed measured it; null until it has.
+  get seedPerRunCost(): Money | null {
     const planned = this.ceilingSplit.perRun;
     const { spent, unpriced, measured } = this.state.seed.replay;
 
@@ -1028,7 +1033,7 @@ export class Search extends EventRecorder {
         ? spent.plus(planned.scaled(unpriced, 1)).scaled(1, measured)
         : null;
 
-    return observed && observed.amount > 0 ? observed : planned;
+    return observed && observed.amount > 0 ? observed : null;
   }
 
   // The replay handed the answer runs only after a seed that finished.

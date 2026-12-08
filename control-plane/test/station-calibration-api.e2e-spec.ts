@@ -315,6 +315,21 @@ const replayEnded = async (replayId: string) => {
   );
 };
 
+interface PlanRead {
+  readonly tasks: number;
+  readonly repeats: number;
+  readonly runs: number;
+  readonly expected: { readonly amount: number } | null;
+  readonly judging: { readonly amount: number } | null;
+  readonly ceiling: { readonly amount: number };
+  readonly refusal: string | null;
+}
+
+const plan = async (): Promise<PlanRead> =>
+  bodyOf<PlanRead>(
+    await bearing(readToken).get(`${calibrationPath()}/plan`).expect(200),
+  );
+
 const read = async (): Promise<CalibrationRead> =>
   bodyOf<CalibrationRead>(
     await bearing(readToken).get(calibrationPath()).expect(200),
@@ -496,6 +511,18 @@ describe('a station’s replay calibration', () => {
     });
   }, 120_000);
 
+  it('plans every task twice under the replay_check ceiling before anyone starts one, unpriced until the live config is (R10-7)', async () => {
+    expect(await plan()).toMatchObject({
+      tasks: TASKS,
+      repeats: 2,
+      runs: 2 * TASKS,
+      expected: null,
+      judging: null,
+      ceiling: { amount: 4 },
+      refusal: null,
+    });
+  });
+
   it('waits for live runs of a config that replaced another, instead of pricing its replays from the other’s (DOP-43)', async () => {
     const earlier = Array.from({ length: 3 }, () => `run_${randomUUID()}`);
     const at = new Date();
@@ -544,6 +571,7 @@ describe('a station’s replay calibration', () => {
       );
 
       expect(refused.type).toBe('urn:spotlight:problem:awaiting-live-runs');
+      expect((await plan()).refusal).toBe(refused.detail);
       expect(refused.detail).toBe(
         'The live config of the station changed, and no run of it has ended live yet. Runs of an earlier config do not tell what replaying this one costs, so Spotlight waits for 3 of its own before it calibrates the station. Please start the calibration again once they have ended.',
       );
@@ -584,6 +612,9 @@ describe('a station’s replay calibration', () => {
         await bearing(planToken).post(calibrationPath()).expect(200),
       ).measuringReplayId,
     ).toBe(replayId);
+    expect((await plan()).refusal).toBe(
+      'A calibration of the station is already running.',
+    );
   });
 
   it('shows the station calibrating while the replay started above runs, with judging in what it spent (R10-10)', async () => {
@@ -675,6 +706,7 @@ describe('a station’s replay calibration', () => {
       );
 
       expect(refused.type).toBe('urn:spotlight:problem:no-replay-check');
+      await bearing(readToken).get(`${calibrationPath()}/plan`).expect(409);
     } finally {
       await db
         .update(schema.line)
@@ -701,6 +733,13 @@ describe('a calibration that could only read too few tasks twice (DOP-41)', () =
     expect(refused.detail).toBe(
       'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice, about 5.50 USD with room for dearer runs; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging isn’t priced yet.',
     );
+    // The plan says the same before anyone starts it, with its runs priced at most at the ceiling (R10-7).
+    expect(await plan()).toMatchObject({
+      runs: 2 * TASKS,
+      expected: { amount: 4 },
+      judging: null,
+      refusal: refused.detail,
+    });
   });
 });
 

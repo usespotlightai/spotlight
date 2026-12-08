@@ -8,6 +8,7 @@ import {
   candidateOf,
   NOW,
   SEARCH_ID,
+  searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
 import {
@@ -144,6 +145,53 @@ describe('searchPlanOf judging (R10-13)', () => {
 
   it('prices no judging until the station’s judge is priced', () => {
     expect(searchPlanOf(calibrating(1000), null).judging).toBeNull();
+  });
+});
+
+describe('searchPlanOf run price (R10-24)', () => {
+  const usd = (amount: number) => Money.of(amount, 'USD');
+  const search = (): Search =>
+    aSearch({
+      budget: SearchBudget.of({
+        iterations: 1,
+        perIteration: 1,
+        ceiling: Money.of(1000, 'USD'),
+      }),
+    });
+
+  it('prices runs by the live config’s observed price until the seed measures one, and judging follows', () => {
+    const plan = searchPlanOf(search(), usd(0.1), usd(0.28));
+
+    expect(plan.expected.amount).toBeCloseTo(0.28 * plan.runs, 6);
+    expect(plan.judging?.amount).toBeCloseTo(0.1 * plan.runs, 6);
+  });
+
+  it('prices runs by what the seed measured once it has', () => {
+    const measured = search().recordReplayEndState(
+      ReplayId.of('replay_seed'),
+      'finished',
+      { spent: usd(3), unpriced: 0, measured: 10 },
+      NOW,
+      searchRunIds(),
+      true,
+    );
+
+    expect(searchPlanOf(measured, null, usd(0.28)).expected.amount).toBeCloseTo(
+      0.3 * searchPlanOf(measured, null).runs,
+      6,
+    );
+  });
+
+  it('falls back to the ceiling’s split without an observed price in the ceiling’s currency', () => {
+    const unpriced = search();
+
+    expect(
+      searchPlanOf(unpriced, null, Money.of(0.28, 'EUR')).expected,
+    ).toEqual(searchPlanOf(unpriced, null).expected);
+    expect(
+      searchPlanOf(unpriced, null).expected.amount /
+        searchPlanOf(unpriced, null).runs,
+    ).toBeCloseTo(unpriced.perRunCost.amount, 6);
   });
 });
 

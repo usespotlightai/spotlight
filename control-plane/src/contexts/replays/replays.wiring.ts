@@ -192,6 +192,7 @@ import {
   type TrialableRunsPort as ReplaysTrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
 import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
+import { ReadCalibrationPlanHandler } from '@replays/application/queries/handlers/read-calibration-plan.handler';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
@@ -199,6 +200,7 @@ import { ReadStationCalibrationHandler } from '@replays/application/queries/hand
 import { ReadStationRunningReplaysHandler } from '@replays/application/queries/handlers/read-station-running-replays.handler';
 import { ReadStationSearchabilityHandler } from '@replays/application/queries/handlers/read-station-searchability.handler';
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
+import { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
@@ -1200,6 +1202,10 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     ReadStationCalibrationHandler,
     [ReplaysAccess, ReplayCalibrations],
   ),
+  ...bindQueryHandler(ReadCalibrationPlanQuery, ReadCalibrationPlanHandler, [
+    ReplaysAccess,
+    ReplayCalibrations,
+  ]),
   ...bindQueryHandler(
     ReadStationSearchabilityQuery,
     ReadStationSearchabilityHandler,

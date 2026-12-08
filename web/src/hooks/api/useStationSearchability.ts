@@ -9,7 +9,8 @@ import { nonEmpty } from '@/lib/non-empty';
 import { retryQuery } from '@/lib/query-retry';
 import { required } from '@/lib/required';
 
-const searchabilityKeys = {
+export const searchabilityKeys = {
+  all: ['station-searchability'] as const,
   ofStation: (teamId?: string, stationId?: string) =>
     ['station-searchability', teamId ?? null, stationId ?? null] as const,
 };
