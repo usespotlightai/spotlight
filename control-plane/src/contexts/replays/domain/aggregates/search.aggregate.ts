@@ -845,7 +845,9 @@ export class Search extends EventRecorder {
 
   // What the seed's reading lacked, when it stopped the search uncalibrated.
   get calibrationLack(): CalibrationLack | null {
-    return this.state.seed.calibrationLack ?? null;
+    return this.stopReason === 'replay-uncalibrated'
+      ? (this.state.seed.calibrationLack ?? null)
+      : null;
   }
 
   get trigger(): SearchTrigger {
