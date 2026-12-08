@@ -369,8 +369,8 @@ describe('stationChangeRefusalReason', () => {
     expect(
       stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
         month: { ...month, pool: 'canary', ceiling: Money.of(40, 'USD') },
-      }).split('. ')[0],
-    ).toContain('canary_monthly_ceiling');
+      }),
+    ).toMatch(/^[^:]*canary_monthly_ceiling:/);
   });
 
   it('says when the request limit resets and which setting raises it', () => {
