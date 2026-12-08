@@ -18,6 +18,10 @@ import type { ReplayRepository } from '@replays/domain/repositories/replay.repos
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import type { StationCalibrationRepository } from '@replays/domain/repositories/station-calibration.repository';
 import {
+  type CalibrationPlan,
+  calibrationPlanOf,
+} from '@replays/domain/services/calibration-plan';
+import {
   type CalibrationCaveat,
   type CalibrationGate,
   type CalibrationStatus,
@@ -38,6 +42,7 @@ import {
 import {
   type ConfigPrice,
   calibrationJudging,
+  perRunOf,
   configPriceOf,
   liveRunPricesOf,
   type PricedFrom,
@@ -120,6 +125,29 @@ export type CalibrationStart =
       readonly ceiling: Money;
       readonly minTasks: number;
     };
+
+// A start the set or the price of its runs refuses, which a plan says before anyone starts it.
+export type UnreadableStart = Extract<
+  CalibrationStart,
+  {
+    readonly outcome:
+      | 'too-few-tasks'
+      | 'too-few-sent-back'
+      | 'ceiling-too-low'
+      | 'awaiting-live-runs';
+  }
+>;
+
+// What a start now answers instead of starting one: the set has no runs, a search or a calibration already measures the station, or the set or price refuses it.
+export type PlanRefusal =
+  | UnreadableStart
+  | { readonly outcome: 'no-runs-to-replay' | 'searching' }
+  | { readonly outcome: 'measuring'; readonly replayId: ReplayId };
+
+export interface CalibrationPlanning {
+  readonly plan: CalibrationPlan;
+  readonly refusal: PlanRefusal | null;
+}
 
 const newestFirst = (one: Replay, other: Replay): number =>
   (other.endedAt ?? other.startedAt).getTime() -
@@ -664,25 +692,14 @@ export class ReplayCalibrations {
 
     const set = (await this.sets.find(seen.id)) ?? seen;
 
-    if (set.entries.length === 0) {
-      return { outcome: 'no-runs-to-replay' };
-    }
-
     // The locked set lets one request start the replay.
     return this.transaction.inTransaction(async () => {
       const locked = (await this.sets.locked(set.id)) ?? set;
-
-      if (await this.searches.activeAtStation(set.station.stationId)) {
-        return { outcome: 'searching' };
-      }
-
-      const measuring = (await this.statusOf(locked))?.measuring ?? null;
-
-      if (measuring) {
-        return { outcome: 'measuring', replayId: measuring };
-      }
-
-      const refusal = await this.refusalOfUnreadableStart(locked, ceiling);
+      const refusal = await this.refusalOfStart(
+        locked,
+        ceiling,
+        await this.priceOf(locked, ceiling.currency),
+      );
 
       if (refusal) {
         return refusal;
@@ -716,10 +733,56 @@ export class ReplayCalibrations {
     });
   }
 
+  // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
+  async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
+    const ceiling = await this.ceilingOf(set);
+
+    if (!ceiling) {
+      return null;
+    }
+
+    const price = await this.priceOf(set, ceiling.currency);
+    const refusal = await this.refusalOfStart(set, ceiling, price);
+
+    return {
+      plan: calibrationPlanOf({
+        tasks: set.entries.length,
+        repeats: TRACKING_REPEATS,
+        perRun: perRunOf(price),
+        judgingPerSession: price?.kind === 'priced' ? price.judging : null,
+        ceiling,
+      }),
+      refusal,
+    };
+  }
+
+  // Why a start would not start a calibration now, in the order a start asks; a plan asks the same, so the two cannot disagree.
+  private async refusalOfStart(
+    set: ReplaySet,
+    ceiling: Money,
+    price: ConfigPrice | null,
+  ): Promise<PlanRefusal | null> {
+    if (set.entries.length === 0) {
+      return { outcome: 'no-runs-to-replay' };
+    }
+    if (await this.searches.activeAtStation(set.station.stationId)) {
+      return { outcome: 'searching' };
+    }
+
+    const measuring = (await this.statusOf(set))?.measuring ?? null;
+
+    if (measuring) {
+      return { outcome: 'measuring', replayId: measuring };
+    }
+
+    return this.refusalOfUnreadableStart(set, ceiling, price);
+  }
+
   private async refusalOfUnreadableStart(
     set: ReplaySet,
     ceiling: Money,
-  ): Promise<CalibrationStart | null> {
+    price: ConfigPrice | null,
+  ): Promise<UnreadableStart | null> {
     const { minTasks, minSideTasks } = this.standard;
     const tasks = set.entries.length;
     const sides = await this.sideTasksOf(set);
@@ -743,8 +806,6 @@ export class ReplayCalibrations {
         minSideTasks,
       };
     }
-
-    const price = await this.priceOf(set, ceiling.currency);
 
     if (price?.kind === 'awaiting-live-runs') {
       return {

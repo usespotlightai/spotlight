@@ -1,4 +1,5 @@
 import type {
+  CalibrationPlanResponseDto,
   NotSearchableResponseDto,
   StationSearchabilityResponseDto,
 } from '@/lib/api';
@@ -58,3 +59,16 @@ export const stationSearchabilityOf = (
     sentBackLack: null,
   };
 };
+
+export const calibrationPlanOf = (
+  stationId: string,
+): CalibrationPlanResponseDto => ({
+  stationId,
+  tasks: 24,
+  repeats: 2,
+  runs: 48,
+  expected: { amount: 13.44, currency: 'USD' },
+  judging: { amount: 14.4, currency: 'USD' },
+  ceiling: { amount: 16, currency: 'USD' },
+  refusal: null,
+});

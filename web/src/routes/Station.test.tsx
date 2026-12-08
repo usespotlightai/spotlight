@@ -260,6 +260,25 @@ vi.mock('@/hooks/api/useStopRunningReplays', () => ({
   }),
 }));
 
+const calibrationPlan = vi.fn<() => unknown>();
+const calibrationFetching = vi.fn<() => boolean>();
+const startCalibration = vi.fn<(input: unknown) => void>();
+
+vi.mock('@/hooks/api/useCalibration', () => ({
+  useCalibrationPlan: () => ({
+    data: calibrationPlan(),
+    isPending: calibrationPlan() === undefined,
+    isFetching: calibrationFetching(),
+    isError: false,
+    error: null,
+  }),
+  useStartCalibration: () => ({
+    mutate: startCalibration,
+    isPending: false,
+    isError: false,
+  }),
+}));
+
 vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   useStationRunningReplays: () => ({
     data: running(),
@@ -497,6 +516,24 @@ const renderAt = (stationId: string, tab = 'activity') =>
 const sectionTitled = (title: string): HTMLElement =>
   htmlElement(screen.getByRole('heading', { name: title }).closest('section'));
 
+const TOO_FEW_PAIRED = {
+  kind: 'replay-uncalibrated',
+  blocking: true,
+  reason: 'Too few tasks were replayed twice to calibrate.',
+  todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
+};
+
+const CALIBRATION_PLAN = {
+  stationId: 'station_2',
+  tasks: 30,
+  repeats: 2,
+  runs: 60,
+  expected: { amount: 16.8, currency: 'USD' },
+  judging: { amount: 18, currency: 'USD' },
+  ceiling: { amount: 20, currency: 'USD' },
+  refusal: null,
+};
+
 beforeEach(() => {
   lines.mockReturnValue([line]);
   failing.mockReturnValue(false);
@@ -508,6 +545,9 @@ beforeEach(() => {
   worthImproving.mockReturnValue([]);
   maintenance.mockReturnValue(lineMaintenanceOf(DELIVERY_ID, []));
   running.mockReturnValue(NOTHING_RUNNING);
+  calibrationPlan.mockReturnValue(undefined);
+  calibrationFetching.mockReturnValue(false);
+  startCalibration.mockClear();
   searchReasons.mockReturnValue([]);
   sentBackNote.mockReturnValue(null);
   searchabilityFailing.mockReturnValue(null);
@@ -1017,6 +1057,76 @@ describe('Station', () => {
       ).toBeInTheDocument();
       expect(attention).toHaveTextContent('No signal got worse');
       expect(attention).not.toHaveTextContent('All signals are healthy');
+    });
+
+    it('starts a calibration where the station needs one, once a person saw its plan and cost (R10-7)', async () => {
+      const user = userEvent.setup();
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      calibrationPlan.mockReturnValue(CALIBRATION_PLAN);
+
+      renderAt('station_2');
+
+      await user.click(screen.getByRole('button', { name: 'Calibrate' }));
+      expect(
+        screen.getByText(
+          'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 of the $20.00 ceiling, plus $18.00 to judge.',
+        ),
+      ).toBeInTheDocument();
+      await user.click(
+        htmlElement(
+          screen.getAllByRole('button', { name: 'Calibrate' }).at(-1),
+        ),
+      );
+      expect(startCalibration).toHaveBeenCalledWith({
+        teamId: 'team_1',
+        stationId: 'station_2',
+      });
+    });
+
+    it('says why a calibration can’t start, and doesn’t start one (R10-7)', async () => {
+      const user = userEvent.setup();
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      calibrationPlan.mockReturnValue({
+        ...CALIBRATION_PLAN,
+        refusal: 'Please raise it in Terraform.',
+      });
+
+      renderAt('station_2');
+
+      await user.click(screen.getByRole('button', { name: 'Calibrate' }));
+      expect(
+        screen.getByText('Please raise it in Terraform.'),
+      ).toBeInTheDocument();
+      const confirm = screen
+        .getAllByRole('button', { name: 'Calibrate' })
+        .at(-1);
+      expect(confirm).toBeDisabled();
+    });
+
+    it('doesn’t start on an earlier plan while it reads the plan again (R10-7)', async () => {
+      const user = userEvent.setup();
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      calibrationPlan.mockReturnValue(CALIBRATION_PLAN);
+      calibrationFetching.mockReturnValue(true);
+
+      renderAt('station_2');
+
+      await user.click(screen.getByRole('button', { name: 'Calibrate' }));
+      expect(screen.getByText('Reading the plan…')).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: 'Calibrate' }).at(-1),
+      ).toBeDisabled();
+    });
+
+    it('offers no calibration while a search runs, which calibrates the station itself (R10-7)', () => {
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      running.mockReturnValue(CHANGE_TEST);
+
+      renderAt('station_2');
+
+      expect(
+        screen.queryByRole('button', { name: 'Calibrate' }),
+      ).not.toBeInTheDocument();
     });
 
     it('still calls a station healthy when it only lacks a judge, or when a person turned searches off', () => {

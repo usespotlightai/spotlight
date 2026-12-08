@@ -65,6 +65,11 @@ export function StationAttention({
         slug={at.slug}
         teamId={at.teamId}
         targetStation={targetStation}
+        mayCalibrate={
+          running.data !== undefined &&
+          running.data.search === null &&
+          running.data.calibration === null
+        }
       />
       <StationOpenWork
         slug={at.slug}
