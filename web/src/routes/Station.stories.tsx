@@ -20,18 +20,18 @@ const meta = {
   title: 'Team/Lines/Station',
   ...pageStory<StationArgs>({
     at: ({ tab, station }) =>
-      tab === 'config'
+      tab === 'activity'
         ? stationPath(station)
         : `${stationPath(station)}/${tab}`,
     args: {
-      tab: 'config',
+      tab: 'activity',
       station: 'station_implementation',
       canary: 'none',
     },
     argTypes: {
       tab: choice('Tab', {
-        config: 'Config',
         activity: 'Activity',
+        config: 'Config',
       }),
       station: choice('Station', {
         station_implementation: 'Implementation, with claims',

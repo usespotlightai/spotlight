@@ -477,7 +477,7 @@ function HandedOver() {
   );
 }
 
-const renderAt = (stationId: string, tab = 'activity') =>
+const renderAt = (stationId: string, tab = '') =>
   render(
     <MemoryRouter
       initialEntries={[
@@ -636,38 +636,23 @@ describe('Station', () => {
     });
   });
 
-  it('offers the config and the activity as tabs, opening on the config', () => {
-    renderAt('station_2', '');
+  it('offers the activity and the config as tabs, opening on the activity', () => {
+    renderAt('station_2');
 
     const tabs = within(screen.getByRole('navigation', { name: 'Station' }));
 
     expect(tabs.getAllByRole('link').map((each) => each.textContent)).toEqual([
-      'Config',
       'Activity',
+      'Config',
     ]);
-    expect(tabs.getByRole('link', { name: 'Config' })).toHaveAttribute(
+    expect(tabs.getByRole('link', { name: 'Activity' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(tabs.getByRole('link', { name: 'Activity' })).toHaveAttribute(
+    expect(tabs.getByRole('link', { name: 'Config' })).toHaveAttribute(
       'href',
-      '/w/acme/team/team_1/lines/line_1/stations/station_2/activity',
+      '/w/acme/team/team_1/lines/line_1/stations/station_2/config',
     );
-    expect(screen.getByRole('region', { name: 'Config' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: 'What needs attention' }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('shows the activity on its own tab', () => {
-    renderAt('station_2', 'activity');
-
-    expect(
-      within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
-        'link',
-        { name: 'Activity' },
-      ),
-    ).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByRole('heading', { name: 'What needs attention' }),
     ).toBeInTheDocument();
@@ -676,19 +661,34 @@ describe('Station', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the config on its own tab', () => {
+    renderAt('station_2', 'config');
+
+    expect(
+      within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
+        'link',
+        { name: 'Config' },
+      ),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Config' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'What needs attention' }),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(['judge', 'improve'])(
-    'opens the config where the station has no %s tab',
+    'opens the activity where the station has no %s tab',
     (tab) => {
       renderAt('station_2', tab);
 
       expect(
         within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
           'link',
-          { name: 'Config' },
+          { name: 'Activity' },
         ),
       ).toHaveAttribute('aria-current', 'page');
       expect(
-        screen.getByRole('region', { name: 'Config' }),
+        screen.getByRole('heading', { name: 'What needs attention' }),
       ).toBeInTheDocument();
     },
   );
@@ -705,7 +705,7 @@ describe('Station', () => {
       ).not.toBeInTheDocument();
       unmount();
 
-      renderAt('station_2', 'activity?period=7d');
+      renderAt('station_2', '?period=7d');
 
       expect(
         within(sectionTitled('Recent runs')).getByText('Live config'),
@@ -724,7 +724,7 @@ describe('Station', () => {
     });
 
     it('sums up a picked period with its changes and why runs failed', () => {
-      renderAt('station_2', 'activity?period=30d');
+      renderAt('station_2', '?period=30d');
 
       expect(
         screen.getByRole('button', { name: 'Time range' }),

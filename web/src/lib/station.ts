@@ -12,8 +12,8 @@ export const stationShare = (place: number, count: number): number =>
   count > 1 ? place / (count - 1) : 1;
 
 export const STATION_TABS = [
-  { id: 'config', label: 'Config' },
   { id: 'activity', label: 'Activity' },
+  { id: 'config', label: 'Config' },
 ] as const;
 
 export type StationTab = (typeof STATION_TABS)[number]['id'];
