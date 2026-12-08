@@ -74,7 +74,34 @@ describe('catastropheBoundOf', () => {
 
     expect(read.loss).toBeCloseTo(0.2, 10);
     expect(read.bound).toBeCloseTo(0.2 + 1.833 * Math.sqrt(variance / 10), 10);
+    // A loss under the margin whose spread needs more than 10 tasks to bound proves nothing either way (R10-26).
+    expect(read.verdict).toBe('underpowered');
+  });
+
+  it('breaks when the bound stays over the margin on as many tasks as the spread of losses needs (R10-26)', () => {
+    const read = catastropheBoundOf(
+      pairs(
+        Array.from({ length: 4 }, () => [1, 1, 0, 0, 0, 0, 0, 0, 0, 0]).flat(),
+      ),
+      sizing,
+    );
+
+    expect(read.loss).toBeCloseTo(0.2, 10);
+    expect(read.bound).toBeGreaterThan(0.25);
     expect(read.verdict).toBe('broken');
+  });
+
+  it('is underpowered, not broken, when a loss under the margin spreads too widely for the tasks compared (R10-26)', () => {
+    // Test F B Code Review, round 10: 16 control tasks, a loss of 0.156, the bound 0.44.
+    const read = catastropheBoundOf(
+      pairs([1, 1, 1, 0.5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      controlSizingOf(0.2, 0.25, { candidate: 1, seed: 3 }),
+    );
+
+    expect(read.loss).toBeCloseTo(0.15625, 10);
+    expect(read.tasks).toBeGreaterThanOrEqual(read.needed);
+    expect(read.bound).toBeGreaterThan(0.25);
+    expect(read.verdict).toBe('underpowered');
   });
 
   it('breaks on a loss at the margin however few tasks, and is underpowered below the tasks it needs', () => {

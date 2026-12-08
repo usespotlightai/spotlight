@@ -74,12 +74,8 @@ const nullVarianceOf = (discordance: number, repeats: SideRepeats): number =>
   (Math.max(discordance, DISCORDANCE_FLOOR) / 2) *
   (1 / Math.max(1, repeats.candidate) + 1 / Math.max(1, repeats.seed));
 
-export const controlSizingOf = (
-  discordance: number,
-  margin: number,
-  repeats: SideRepeats,
-): ControlSizing => {
-  const variance = nullVarianceOf(discordance, repeats);
+// The fewest control tasks that bound a loss of this variance under the margin with 80% power.
+const neededFor = (variance: number, margin: number): number => {
   let needed = MIN_CONTROL_TASKS;
 
   while (
@@ -89,46 +85,70 @@ export const controlSizingOf = (
     needed += 1;
   }
 
-  return { margin, discordance, nullVariance: variance, needed };
+  return needed;
+};
+
+export const controlSizingOf = (
+  discordance: number,
+  margin: number,
+  repeats: SideRepeats,
+): ControlSizing => {
+  const variance = nullVarianceOf(discordance, repeats);
+
+  return {
+    margin,
+    discordance,
+    nullVariance: variance,
+    needed: neededFor(variance, margin),
+  };
 };
 
 const meanOf = (values: readonly number[]): number =>
   values.reduce((sum, each) => sum + each, 0) / values.length;
 
-const boundOf = (
+// The variance a bound reads the losses with: their own spread, never less than the A/A noise.
+const varianceOf = (
   losses: readonly number[],
   nullVariance: number,
-): number | null => {
-  if (losses.length < 2) {
-    return null;
-  }
-
+): number => {
   const mean = meanOf(losses);
   const spread =
     losses.reduce((sum, each) => sum + (each - mean) ** 2, 0) /
     (losses.length - 1);
-  const variance = Math.max(spread, nullVariance);
 
-  return mean + t95Of(losses.length - 1) * Math.sqrt(variance / losses.length);
+  return Math.max(spread, nullVariance);
 };
 
+const boundOf = (losses: readonly number[], variance: number): number =>
+  meanOf(losses) +
+  t95Of(losses.length - 1) * Math.sqrt(variance / losses.length);
+
 // Gate (b): it breaks nothing badly when the upper bound on its loss is below the margin, on enough control tasks to tell.
+// It broke the station when the loss itself reaches the margin, or when the bound does on as many tasks as that spread of losses needs.
+// A bound over the margin on fewer tasks than its spread needs proves nothing either way (R10-26).
 export const catastropheBoundOf = (
   pairs: readonly PairedSuccess[],
   sizing: ControlSizing,
 ): CatastropheBound => {
   const losses = pairs.map((each) => each.baseline - each.candidate);
   const loss = losses.length > 0 ? meanOf(losses) : null;
-  const bound = boundOf(losses, sizing.nullVariance);
+  const variance =
+    losses.length < 2 ? null : varianceOf(losses, sizing.nullVariance);
+  const bound = variance === null ? null : boundOf(losses, variance);
   const verdictOf = (): CatastropheVerdict => {
     if (loss !== null && loss >= sizing.margin) {
       return 'broken';
     }
-    if (losses.length < sizing.needed || bound === null) {
+    if (losses.length < sizing.needed || bound === null || variance === null) {
       return 'underpowered';
     }
+    if (bound < sizing.margin) {
+      return 'held';
+    }
 
-    return bound < sizing.margin ? 'held' : 'broken';
+    return losses.length < neededFor(variance, sizing.margin)
+      ? 'underpowered'
+      : 'broken';
   };
 
   return { ...sizing, tasks: losses.length, loss, bound, verdict: verdictOf() };

@@ -119,7 +119,7 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
   'pattern-not-proven':
     'No candidate showed the pattern on significantly fewer of its held-out tasks than the live config, by a sign test corrected for the candidates the search tested.',
   'catastrophic-loss':
-    'The best candidate may succeed less often than the live config on the control tasks by more than the line’s catastrophe margin allows.',
+    'The best candidate lost more success on the control tasks than the line’s catastrophe margin allows.',
   'control-underpowered':
     'Too few control tasks were compared to bound how much success the best candidate could lose against the live config.',
 };

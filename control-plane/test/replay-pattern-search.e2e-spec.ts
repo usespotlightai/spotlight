@@ -201,12 +201,23 @@ const startedFor = async (
   return started;
 };
 
+// The score of the seed's replays, and of the candidate's on each original.
+interface Scores {
+  readonly seed: number;
+  readonly candidate: (
+    original: string,
+    seedOriginals: ReadonlySet<string>,
+  ) => number;
+}
+
 // Asks for a canary-proof search of an unused skill and runs it to its pick, at a line whose canaries pass as onPass says.
+
 const pickedForCanary = async (
   name: string,
   onPass: 'suggest' | 'merge',
   candidate = 'drop-release-notes',
   changes?: readonly StoredStationChange[],
+  scores: Scores = { seed: 3, candidate: () => 3 },
 ) => {
   // The pick before opens its pull request; a person closes it, since a station has one open at a time.
   await eventually(async () => {
@@ -349,7 +360,7 @@ const pickedForCanary = async (
     false,
   );
 
-  await drained(() => ({ score: 3, cost: 0.1 }));
+  await drained(() => ({ score: scores.seed, cost: 0.1 }));
 
   const agent = await leasedSearchRun(started.id, 1);
   const block = await liveBlock();
@@ -377,7 +388,11 @@ const pickedForCanary = async (
   await endedSearchRun(agent);
   await eventually(async () => {
     await app.get(AdvanceSearches).processDue();
-    await drained(() => ({ score: 3, cost: 0.1 }));
+    await drained((replayId, _repeat, original) =>
+      replayId === started.seedReplay.replayId
+        ? { score: scores.seed, cost: 0.1 }
+        : { score: scores.candidate(original, seedOriginals), cost: 0.1 },
+    );
     await judged();
     return (await searchState(started.id)) === 'finished';
   }, WITHIN);
@@ -1137,6 +1152,31 @@ describe('a station search asked to fix a pattern', () => {
         name,
       }),
     ).toMatchObject({ state: 'proposed' });
+  }, 300_000);
+
+  it('still proposes the change for a canary when its control loss is under the margin but too spread out for the tasks compared to bound (R10-26)', async () => {
+    const name = `unused-${randomUUID()}`;
+    // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it.
+    const failing = (seedOriginals: ReadonlySet<string>) =>
+      new Set([...seedOriginals].sort().slice(0, 3));
+    const started = await pickedForCanary(
+      name,
+      'suggest',
+      'drop-release-notes',
+      undefined,
+      {
+        seed: 5,
+        candidate: (original, seedOriginals) =>
+          failing(seedOriginals).has(original) ? 1 : 5,
+      },
+    );
+    const control = firstOf(
+      (await searchRow(started.id))?.pick?.proofs ?? [],
+    )?.control;
+
+    expect(control).toMatchObject({ verdict: 'underpowered' });
+    expect(control?.loss).toBeLessThan(0.25);
+    expect(control?.bound).toBeGreaterThan(0.25);
   }, 300_000);
 
   it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {
