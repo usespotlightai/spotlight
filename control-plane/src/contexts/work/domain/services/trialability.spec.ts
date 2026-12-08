@@ -12,6 +12,7 @@ import {
   type TrialFacts,
   type TrialRepositories,
   trialBlockOf,
+  replyToFirstAskOf,
   trialStandingOnLineOf,
   wentOnAfterAsking,
   wentOnAfterAskingIn,
@@ -124,9 +125,52 @@ describe('trialStandingOnLineOf', () => {
       false,
     ],
   ] as const)('reads %s', (_, facts, checkedOut, reason, sentBackOnly) => {
-    const standing = trialStandingOnLineOf(facts, onLine(checkedOut));
+    const standing = trialStandingOnLineOf(facts, onLine(checkedOut), []);
 
     expect(standing.block?.reason ?? null).toBe(reason);
     expect(standing.sentBackOnly).toBe(sentBackOnly);
+  });
+});
+
+describe('replyToFirstAskOf', () => {
+  const ofTheRun = (position: number, kind: TaskNoteKind) => ({
+    position,
+    kind,
+    ofTheRun: true,
+    byAPerson: false,
+  });
+  const reply = (position: number) => ({
+    position,
+    kind: 'answered' as const,
+    ofTheRun: false,
+    byAPerson: true,
+  });
+
+  it('finds the person’s reply between the run’s first ask and its next note', () => {
+    expect(
+      replyToFirstAskOf([ofTheRun(0, 'asked'), reply(1), ofTheRun(2, 'asked')]),
+    ).toBe(1);
+  });
+
+  it('finds none when the reply came only after the run went on, or the run never asked', () => {
+    expect(
+      replyToFirstAskOf([
+        ofTheRun(0, 'asked'),
+        ofTheRun(1, 'passed'),
+        reply(2),
+        ofTheRun(3, 'asked'),
+      ]),
+    ).toBeNull();
+    expect(replyToFirstAskOf([reply(0), ofTheRun(1, 'passed')])).toBeNull();
+  });
+
+  it('gives a went-on run’s standing the reply to its first ask', () => {
+    expect(
+      trialStandingOnLineOf(WENT_ON, null, [
+        ofTheRun(0, 'asked'),
+        reply(1),
+        ofTheRun(2, 'asked'),
+      ]).replyToFirstAsk,
+    ).toBe(1);
   });
 });

@@ -1,5 +1,5 @@
 import type { CorrectionRepository } from '@maintenance/domain/repositories/correction.repository';
-import { CorrectedRuns as RunsCorrected } from '@maintenance/domain/value-objects/corrected-runs.vo';
+import { correctingRepliesOf } from '@maintenance/domain/services/correcting-replies';
 import type { CorrectedRunsPort } from '@replays/application/ports/corrected-runs.port';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
@@ -14,9 +14,9 @@ export class CorrectedRuns implements CorrectedRunsPort {
     );
   }
 
-  async correctedByReplyAmong(
+  async correctingRepliesAmong(
     runs: readonly RunId[],
-  ): Promise<ReadonlySet<string>> {
-    return RunsCorrected.byReply(await this.corrections.ofRuns(runs)).runs;
+  ): Promise<ReadonlyMap<string, readonly number[]>> {
+    return correctingRepliesOf(await this.corrections.ofRuns(runs));
   }
 }

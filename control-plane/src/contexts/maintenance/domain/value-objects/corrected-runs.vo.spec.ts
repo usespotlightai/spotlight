@@ -55,17 +55,6 @@ describe('the runs a person corrected', () => {
     expect(CorrectedRuns.NONE.has(RunId.of('run_slo'))).toBe(false);
   });
 
-  it('holds, by reply, only the runs a person’s message corrected: not an answer, an unclassified reply, or a send-back (R10-18)', () => {
-    const byReply = CorrectedRuns.byReply([
-      correction('run_corrected', 'message').classifiedAs(MISTAKE),
-      correction('run_answered', 'message').classifiedAs(NOT_A_PATTERN),
-      correction('run_unread', 'message'),
-      correction('run_sent_back', 'sent-back').classifiedAs(MISTAKE),
-    ]);
-
-    expect([...byReply.runs]).toEqual(['run_corrected']);
-  });
-
   it('joins the runs of two reads', () => {
     const joined = CorrectedRuns.of([
       correction('run_slo', 'message').classifiedAs(MISTAKE),

@@ -1,6 +1,7 @@
 import type { InsightsPort } from '@replays/application/ports/insights.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import type { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
@@ -44,6 +45,7 @@ export class RefreshReplaySets implements PendingJobsPort {
     private readonly insights: InsightsPort,
     private readonly accepted: AcceptedChanges,
     private readonly uncorrected: UncorrectedRuns,
+    private readonly askedRuns: CorrectedAtTheirAsk,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
     private readonly logger: LoggerPort,
@@ -189,19 +191,18 @@ export class RefreshReplaySets implements PendingJobsPort {
       firstRuns,
       unresolved: await this.unresolvedOf(seen, references),
     };
-    const correctedByReply = await this.uncorrected.correctedByReply(
-      [...seenRecent, ...seenPatternRuns]
-        .filter((each) => each.sentBackOnly)
-        .map((each) => each.runId),
-    );
+    const correctedAtTheirAsk = await this.askedRuns.among([
+      ...seenRecent,
+      ...seenPatternRuns,
+    ]);
     const recent = replayableUpToTheirAsk(
       seenRecent,
-      correctedByReply,
+      correctedAtTheirAsk,
       originals.outcomes,
     );
     const patternRuns = replayableUpToTheirAsk(
       seenPatternRuns,
-      correctedByReply,
+      correctedAtTheirAsk,
       originals.outcomes,
     );
     const taskCaused = tasksWithTaskCause(

@@ -53,12 +53,6 @@ export const wentOnAfterAskingIn = (
       .map((note) => note.kind),
   );
 
-/**
- * How far a run can be replayed: to its end, or only up to its first ask. A
- * run that asked a person and went on with their reply is replayed up to its
- * first ask, where its replay hands over as the run did, since a replay
- * cannot take the reply.
- */
 export type TrialReach = 'whole-run' | 'up-to-its-ask';
 
 export const trialBlockOf = (
@@ -186,29 +180,55 @@ export const trialRepositoriesBlockOf = ({
 const trialBlockOnLineOf = (
   facts: TrialFacts | null,
   onLine: TrialRepositories | null,
-  reach: TrialReach = 'whole-run',
+  reach: TrialReach,
 ): TrialBlock | null =>
   trialBlockOf(facts, reach) ??
   (onLine ? trialRepositoriesBlockOf(onLine) : null);
 
-/**
- * Whether a run can be picked for trials, and whether it then stands only for
- * work people sent back. A run replayed up to its first ask hands over where
- * a person stepped in, so its replay cannot show work they accepted as it
- * was: only a reply that corrected it puts it in a replay set, and a reply
- * that answered its question leaves it out.
- */
+export interface TrialNote {
+  readonly position: number;
+  readonly kind: TaskNoteKind;
+  readonly ofTheRun: boolean;
+  readonly byAPerson: boolean;
+}
+
+export const replyToFirstAskOf = (
+  notes: readonly TrialNote[],
+): number | null => {
+  const ordered = [...notes].sort(
+    (one, other) => one.position - other.position,
+  );
+  const ask = ordered.find((each) => each.ofTheRun && each.kind === 'asked');
+  const after = ordered.filter(
+    (each) => ask !== undefined && each.position > ask.position,
+  );
+  const reply = after.find((each) => each.byAPerson);
+  const runWentOn = after.find((each) => each.ofTheRun);
+
+  return reply && (!runWentOn || reply.position < runWentOn.position)
+    ? reply.position
+    : null;
+};
+
+/** A run that went on after a person's reply stands only for work people sent back, replayed up to its first ask. */
 export interface TrialStanding {
   readonly block: TrialBlock | null;
   readonly sentBackOnly: boolean;
+  readonly replyToFirstAsk: number | null;
 }
 
 export const trialStandingOnLineOf = (
   facts: TrialFacts | null,
   onLine: TrialRepositories | null,
+  notes: readonly TrialNote[],
 ): TrialStanding => {
   const upToItsAsk = trialBlockOnLineOf(facts, onLine, 'up-to-its-ask');
   const block = upToItsAsk ?? trialBlockOf(facts);
+  const sentBackOnly = upToItsAsk === null && block !== null;
 
-  return { block, sentBackOnly: upToItsAsk === null && block !== null };
+  return {
+    block,
+    sentBackOnly,
+    replyToFirstAsk: sentBackOnly ? replyToFirstAskOf(notes) : null,
+  };
 };

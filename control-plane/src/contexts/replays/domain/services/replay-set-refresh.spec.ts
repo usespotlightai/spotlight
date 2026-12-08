@@ -8,7 +8,6 @@ import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   isDueForRefresh,
   KEPT_RUN_MAX_AGE_MS,
-  type RecentReplayable,
   REPLAY_SET_REFRESH_EVERY_MS,
   refreshCutoff,
   refreshOf,
@@ -588,42 +587,27 @@ describe('isDueForRefresh', () => {
   });
 });
 
-describe('a run people corrected by reply after it asked (R10-18)', () => {
-  const wentOn = (run: string): RecentReplayable => ({
+describe('a run whose first ask a person corrected by reply (R10-18)', () => {
+  const wentOn = (run: string): Replayable => ({
     ...recent(run),
     unreplayableReason: 'asked-a-person',
     reason:
       'It asked a person and went on with their answer, which a replay cannot give.',
-    sentBackOnly: true,
   });
-  const SENT_BACK = outcomesOf({
-    corrected: 'sent-back',
-    answered: 'sent-back',
-    accepted: 'accepted',
-  });
+  const SIDES = outcomesOf({ corrected: 'sent-back', accepted: 'accepted' });
 
   it.each([
-    ['corrected by reply, on the sent-back side', 'corrected', true],
-    ['whose reply only answered its question', 'answered', false],
-    ['corrected by reply, yet read as accepted', 'accepted', false],
-  ])('replays a run %s only up to its ask: %s', (_, run, replayable) => {
+    ['corrected at its ask, on the sent-back side', 'corrected', true],
+    ['corrected at its ask, yet read as accepted', 'accepted', false],
+    ['not corrected at its ask', 'answered', false],
+  ])('replays a run %s up to its ask: %s', (_, run, replayable) => {
     const [read] = replayableUpToTheirAsk(
       [wentOn(run)],
       new Set(['corrected', 'accepted']),
-      SENT_BACK,
+      SIDES,
     );
 
     expect(read.unreplayableReason === null).toBe(replayable);
-  });
-
-  it('never makes a run replayable that the work context did not mark as standing for sent-back work', () => {
-    const [read] = replayableUpToTheirAsk(
-      [{ ...wentOn('corrected'), sentBackOnly: false }],
-      new Set(['corrected']),
-      SENT_BACK,
-    );
-
-    expect(read.unreplayableReason).toBe('asked-a-person');
   });
 
   it('adds the corrected run to the set, and lets go of a kept one whose reply turned out to answer it', () => {
@@ -632,9 +616,9 @@ describe('a run people corrected by reply after it asked (R10-18)', () => {
       replayableUpToTheirAsk(
         [wentOn('corrected'), wentOn('answered')],
         new Set(['corrected']),
-        SENT_BACK,
+        SIDES,
       ),
-      SENT_BACK,
+      SIDES,
       NOW,
     );
 

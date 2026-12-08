@@ -35,6 +35,7 @@ import type {
   TrialableRunsPort,
 } from '@replays/application/ports/trialable-runs.port';
 import { AcceptedChanges } from '@replays/application/services/accepted-changes.service';
+import { CorrectedAtTheirAsk } from '@replays/application/services/corrected-at-their-ask.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
 import { PendingSearchSteps } from '@replays/application/services/pending-search-steps.service';
@@ -1110,21 +1111,25 @@ export const liveFrom = (configs: StationConfigs) => {
 class FakeCorrectedRuns implements CorrectedRunsPort {
   readonly corrected = new Set<string>();
 
-  readonly byReply = new Set<string>();
+  readonly replies = new Map<string, readonly number[]>();
 
   async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
     return new Set(
       runs
         .map((each) => each.value)
-        .filter((each) => this.corrected.has(each) || this.byReply.has(each)),
+        .filter((each) => this.corrected.has(each) || this.replies.has(each)),
     );
   }
 
-  async correctedByReplyAmong(
+  async correctingRepliesAmong(
     runs: readonly RunId[],
-  ): Promise<ReadonlySet<string>> {
-    return new Set(
-      runs.map((each) => each.value).filter((each) => this.byReply.has(each)),
+  ): Promise<ReadonlyMap<string, readonly number[]>> {
+    return new Map(
+      runs.flatMap((each) => {
+        const replies = this.replies.get(each.value);
+
+        return replies ? [[each.value, replies] as const] : [];
+      }),
     );
   }
 }
@@ -1362,6 +1367,7 @@ export const refreshingFor = (
     insights,
     acceptedChangesFor(insights, pulled, judged),
     new UncorrectedRuns(insights, suppliers.corrections),
+    new CorrectedAtTheirAsk(suppliers.trialableRuns, suppliers.corrections),
     CLOCK,
     TRANSACTION,
     QUIET,

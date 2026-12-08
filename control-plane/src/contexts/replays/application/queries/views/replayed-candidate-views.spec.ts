@@ -62,6 +62,7 @@ const ended = (original: number, at: string | null): RunSummary => ({
   unreplayableReason: null,
   reason: null,
   sentBackOnly: false,
+  replyToFirstAsk: null,
   title: null,
   endedAt: nonEmpty(at) ? new Date(at) : null,
 });

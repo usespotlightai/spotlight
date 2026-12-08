@@ -75,6 +75,7 @@ const RAN: TaskRunFacts = {
   reviewing: null,
   taskExists: true,
   noteKinds: ['passed'],
+  notes: [],
   title: 'Drain the queue',
 };
 
@@ -127,10 +128,16 @@ describe('TrialableRuns', () => {
       summaryOf(factsOf(['api']), lineWith('acme/api'), {
         ...RAN,
         noteKinds: ['asked', 'passed'],
+        notes: [
+          { position: 0, kind: 'asked', ofTheRun: true, byAPerson: false },
+          { position: 1, kind: 'answered', ofTheRun: false, byAPerson: true },
+          { position: 2, kind: 'passed', ofTheRun: true, byAPerson: false },
+        ],
       }),
     ).resolves.toMatchObject({
       untrialableReason: 'asked-a-person',
       sentBackOnly: true,
+      replyToFirstAsk: 1,
     });
   });
 

@@ -743,6 +743,7 @@ describe('a stalled search looking into why', () => {
         unreplayableReason: null,
         reason: null,
         sentBackOnly: false,
+        replyToFirstAsk: null,
         title: runId.equals(searchedAt(0).runId) ? 'Drain the queue' : null,
         state: null,
         endedAt: null,

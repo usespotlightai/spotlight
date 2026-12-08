@@ -52,7 +52,7 @@ const summaryOf = (
   line: LineMap | null,
 ): TrialableRunSummary => {
   const inWorkspace = run?.workspaceId.value === workspaceId;
-  const { block, sentBackOnly } = trialStandingOnLineOf(
+  const { block, sentBackOnly, replyToFirstAsk } = trialStandingOnLineOf(
     run && {
       inWorkspace,
       taskId: ran ? TaskId.of(ran.taskId) : null,
@@ -65,6 +65,7 @@ const summaryOf = (
       wentOnAfterAsking: ran ? wentOnAfterAsking(ran.noteKinds) : false,
     },
     onLineOf(run, ran, line),
+    ran?.notes ?? [],
   );
   const placed = inWorkspace ? run : null;
   const placedRun = placed ? ran : null;
@@ -78,6 +79,7 @@ const summaryOf = (
       : null,
     description: block?.description ?? null,
     sentBackOnly,
+    replyToFirstAsk,
     title: placedRun?.title ?? null,
     state: placed?.state ?? null,
     endedAt: placed?.endedAt ?? null,

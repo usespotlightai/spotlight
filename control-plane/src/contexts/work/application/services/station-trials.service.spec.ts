@@ -402,7 +402,11 @@ const trialsOf = () =>
   );
 
 const request = (
-  over: { runId?: string; followUp?: 'accepted' | 'sent-back' | null } = {},
+  over: {
+    runId?: string;
+    followUp?: 'accepted' | 'sent-back' | null;
+    upToItsAsk?: boolean;
+  } = {},
 ) => ({
   runId: over.runId ?? 'run_2',
   basedOn: ORIGINAL.value,
@@ -411,6 +415,7 @@ const request = (
   stationId: BUILD.value,
   config: {},
   followUp: over.followUp ?? null,
+  upToItsAsk: over.upToItsAsk ?? false,
 });
 
 const ordered = (
@@ -709,7 +714,7 @@ describe('StationTrials', () => {
     expect(trials).toEqual([]);
   });
 
-  it('orders a trial of a run that went on with a person’s reply, which replays it up to its first ask (R10-18)', async () => {
+  it('orders a trial of a run that went on with a person’s reply only up to its first ask, when asked to (R10-18)', async () => {
     taskNotes = [
       TaskNote.of({
         position: NotePosition.of(0),
@@ -731,7 +736,10 @@ describe('StationTrials', () => {
       }),
     ];
 
-    ordered(await trialsOf().order(request()));
+    expect(reasonOf(await trialsOf().order(request()))).toBe('asked-a-person');
+    expect(trials).toEqual([]);
+
+    ordered(await trialsOf().order(request({ upToItsAsk: true })));
 
     expect(trials).toHaveLength(1);
   });

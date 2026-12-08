@@ -266,8 +266,6 @@ export class Correction {
     return verdict !== undefined && verdict !== NOT_A_PATTERN.verdict;
   }
 
-  // Whether a person's reply to the run corrected it: a message that faults
-  // its run, never one that only answered the agent or asked something new.
   get correctsByReply(): boolean {
     return this.s.source === 'message' && this.faultsItsRun;
   }
