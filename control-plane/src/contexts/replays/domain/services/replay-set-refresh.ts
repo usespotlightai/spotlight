@@ -15,6 +15,7 @@ import {
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
@@ -185,10 +186,83 @@ export const refreshOf = (
     pickable,
     REPLAY_SET_SIZE - kept.length,
   );
+  const trade =
+    kept.length + added.length < REPLAY_SET_SIZE
+      ? NO_TRADE
+      : tradedFor(
+          set.entries
+            .filter((each) => !retired.includes(each))
+            .map((each) => ({
+              runId: each.runId,
+              endedAt: each.endedAt,
+              outcome: originalOutcomeOf(outcomes, each.runId.value),
+            })),
+          added.map((each) => each.outcome),
+          pickable.filter((each) => !added.includes(each)),
+        );
 
   return {
-    add: [...repinned, ...added.map((each) => each.run)],
-    remove: retired.map((each) => each.runId),
+    add: [...repinned, ...[...added, ...trade.add].map((each) => each.run)],
+    remove: [...retired.map((each) => each.runId), ...trade.remove],
     references,
   };
+};
+
+interface Tradable {
+  readonly runId: RunId;
+  readonly endedAt: Date;
+  readonly outcome: OriginalOutcome;
+}
+
+interface Trade {
+  readonly add: readonly Pickable[];
+  readonly remove: readonly RunId[];
+}
+
+const NO_TRADE: Trade = { add: [], remove: [] };
+
+// A full set gives up its oldest runs of its most common outcome for newer
+// runs of a short one, while that evens the set out, so runs people send
+// back still reach a set full of accepted ones.
+const tradedFor = (
+  kept: readonly Tradable[],
+  addedOutcomes: readonly OriginalOutcome[],
+  newestFirst: readonly Pickable[],
+): Trade => {
+  const staying = [...kept].sort(
+    (one, other) => one.endedAt.getTime() - other.endedAt.getTime(),
+  );
+  const left = [...newestFirst];
+  const add: Pickable[] = [];
+  const remove: RunId[] = [];
+
+  for (;;) {
+    const outcomes = [
+      ...staying.map((each) => each.outcome),
+      ...addedOutcomes,
+      ...add.map((each) => each.outcome),
+    ];
+    const picked = firstOf(balancingPicks(outcomes, left, 1));
+    const countOf = (outcome: OriginalOutcome): number =>
+      outcomes.filter((each) => each === outcome).length;
+    // The oldest run of the commonest outcome: the sort is stable.
+    const given = firstOf(
+      [...staying].sort(
+        (one, other) => countOf(other.outcome) - countOf(one.outcome),
+      ),
+    );
+
+    if (
+      !picked ||
+      !given ||
+      countOf(given.outcome) - countOf(picked.outcome) < 2
+    ) {
+      return { add, remove };
+    }
+
+    staying.splice(staying.indexOf(given), 1);
+    left.splice(left.indexOf(picked), 1);
+    remove.push(given.runId);
+    add.push(picked);
+  }
 };
