@@ -43,6 +43,7 @@ const replayabilityOf = (each: Trialability): RunReplayability => ({
   unreplayableReason:
     each.untrialableReason && UNTRIALABLE[each.untrialableReason],
   reason: each.description,
+  sentBackOnly: each.sentBackOnly,
 });
 
 export class TrialableRuns implements TrialableRunsPort {

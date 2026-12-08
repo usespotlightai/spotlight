@@ -8,9 +8,11 @@ import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   isDueForRefresh,
   KEPT_RUN_MAX_AGE_MS,
+  type RecentReplayable,
   REPLAY_SET_REFRESH_EVERY_MS,
   refreshCutoff,
   refreshOf,
+  replayableUpToTheirAsk,
   UNFILLED_SET_REFRESH_EVERY_MS,
 } from '@replays/domain/services/replay-set-refresh';
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
@@ -583,5 +585,60 @@ describe('isDueForRefresh', () => {
 
   it('never makes a set at a gone station due', () => {
     expect(isDueForRefresh(setOf().stationLeft(NOW), cutoff)).toBe(false);
+  });
+});
+
+describe('a run people corrected by reply after it asked (R10-18)', () => {
+  const wentOn = (run: string): RecentReplayable => ({
+    ...recent(run),
+    unreplayableReason: 'asked-a-person',
+    reason:
+      'It asked a person and went on with their answer, which a replay cannot give.',
+    sentBackOnly: true,
+  });
+  const SENT_BACK = outcomesOf({
+    corrected: 'sent-back',
+    answered: 'sent-back',
+    accepted: 'accepted',
+  });
+
+  it.each([
+    ['corrected by reply, on the sent-back side', 'corrected', true],
+    ['whose reply only answered its question', 'answered', false],
+    ['corrected by reply, yet read as accepted', 'accepted', false],
+  ])('replays a run %s only up to its ask: %s', (_, run, replayable) => {
+    const [read] = replayableUpToTheirAsk(
+      [wentOn(run)],
+      new Set(['corrected', 'accepted']),
+      SENT_BACK,
+    );
+
+    expect(read.unreplayableReason === null).toBe(replayable);
+  });
+
+  it('never makes a run replayable that the work context did not mark as standing for sent-back work', () => {
+    const [read] = replayableUpToTheirAsk(
+      [{ ...wentOn('corrected'), sentBackOnly: false }],
+      new Set(['corrected']),
+      SENT_BACK,
+    );
+
+    expect(read.unreplayableReason).toBe('asked-a-person');
+  });
+
+  it('adds the corrected run to the set, and lets go of a kept one whose reply turned out to answer it', () => {
+    const changes = refreshing(
+      setOf([entry('answered', NOW)]),
+      replayableUpToTheirAsk(
+        [wentOn('corrected'), wentOn('answered')],
+        new Set(['corrected']),
+        SENT_BACK,
+      ),
+      SENT_BACK,
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['corrected']);
+    expect(removed(changes)).toEqual(['answered']);
   });
 });

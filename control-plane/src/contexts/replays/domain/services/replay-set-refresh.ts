@@ -33,6 +33,32 @@ const RETIRING_REASONS: ReadonlySet<UnreplayableReason> = new Set([
   'asked-a-person',
 ]);
 
+/** A recent run, and whether it can stand only for work people sent back. */
+export interface RecentReplayable extends Replayable {
+  readonly sentBackOnly: boolean;
+}
+
+/**
+ * A run that asked a person and went on with their reply is replayed up to
+ * its first ask, so it can stand only for work people sent back (R10-18). It
+ * becomes replayable once a reply of theirs corrected it, by the same
+ * classification that counts corrections towards patterns, and once it reads
+ * on the sent-back side. A reply that only answered its question leaves it
+ * out, as before.
+ */
+export const replayableUpToTheirAsk = <Run extends RecentReplayable>(
+  recent: readonly Run[],
+  correctedByReply: ReadonlySet<string>,
+  outcomes: ReadonlyMap<string, OriginalOutcome>,
+): readonly Run[] =>
+  recent.map((run) =>
+    run.sentBackOnly &&
+    correctedByReply.has(run.runId.value) &&
+    originalOutcomeOf(outcomes, run.runId.value) === 'sent-back'
+      ? { ...run, unreplayableReason: null, reason: null }
+      : run,
+  );
+
 export interface RefreshCutoff {
   readonly before: Date;
   readonly unfilledBefore: Date;

@@ -632,6 +632,10 @@ describe('a replay set', () => {
 
     expect(reasonOf(handedOver.runId)).toBeNull();
     expect(reasonOf(wentOn.runId)).toBe('asked-a-person');
+    // It can still be replayed up to its first ask, as work people sent back (R10-18).
+    expect(
+      summaries.find((each) => each.runId.value === wentOn.runId)?.sentBackOnly,
+    ).toBe(true);
   });
 
   it('keeps the archives its runs started from while it holds them, and releases them once the set lets go of the run', async () => {

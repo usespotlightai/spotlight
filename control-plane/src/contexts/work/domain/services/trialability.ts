@@ -53,7 +53,18 @@ export const wentOnAfterAskingIn = (
       .map((note) => note.kind),
   );
 
-export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
+/**
+ * How far a run can be replayed: to its end, or only up to its first ask. A
+ * run that asked a person and went on with their reply is replayed up to its
+ * first ask, where its replay hands over as the run did, since a replay
+ * cannot take the reply.
+ */
+export type TrialReach = 'whole-run' | 'up-to-its-ask';
+
+export const trialBlockOf = (
+  facts: TrialFacts | null,
+  reach: TrialReach = 'whole-run',
+): TrialBlock | null => {
   if (!facts?.inWorkspace) {
     return {
       reason: 'unknown-run',
@@ -93,7 +104,7 @@ export const trialBlockOf = (facts: TrialFacts | null): TrialBlock | null => {
   }
   // A replay cannot give the answer at the point the agent asked, and the
   // run's later attempts go on from the live agent's own session.
-  if (facts.wentOnAfterAsking) {
+  if (facts.wentOnAfterAsking && reach === 'whole-run') {
     return {
       reason: 'asked-a-person',
       description:
@@ -172,8 +183,32 @@ export const trialRepositoriesBlockOf = ({
  * `onLine` is null where the run's line is not known; a trial plan checks the
  * candidate's repositories again when a trial is ordered.
  */
-export const trialBlockOnLineOf = (
+const trialBlockOnLineOf = (
   facts: TrialFacts | null,
   onLine: TrialRepositories | null,
+  reach: TrialReach = 'whole-run',
 ): TrialBlock | null =>
-  trialBlockOf(facts) ?? (onLine ? trialRepositoriesBlockOf(onLine) : null);
+  trialBlockOf(facts, reach) ??
+  (onLine ? trialRepositoriesBlockOf(onLine) : null);
+
+/**
+ * Whether a run can be picked for trials, and whether it then stands only for
+ * work people sent back. A run replayed up to its first ask hands over where
+ * a person stepped in, so its replay cannot show work they accepted as it
+ * was: only a reply that corrected it puts it in a replay set, and a reply
+ * that answered its question leaves it out.
+ */
+export interface TrialStanding {
+  readonly block: TrialBlock | null;
+  readonly sentBackOnly: boolean;
+}
+
+export const trialStandingOnLineOf = (
+  facts: TrialFacts | null,
+  onLine: TrialRepositories | null,
+): TrialStanding => {
+  const upToItsAsk = trialBlockOnLineOf(facts, onLine, 'up-to-its-ask');
+  const block = upToItsAsk ?? trialBlockOf(facts);
+
+  return { block, sentBackOnly: upToItsAsk === null && block !== null };
+};

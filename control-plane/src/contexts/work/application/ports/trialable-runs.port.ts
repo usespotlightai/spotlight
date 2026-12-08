@@ -8,6 +8,8 @@ export interface Trialability {
   readonly stationId: string | null;
   readonly untrialableReason: UntrialableReasonCode | null;
   readonly description: string | null;
+  // It asked a person and went on with their reply: it can still be replayed up to its first ask, but only as work people sent back.
+  readonly sentBackOnly: boolean;
 }
 
 export interface TrialableRunSummary extends Trialability {

@@ -1110,9 +1110,21 @@ export const liveFrom = (configs: StationConfigs) => {
 class FakeCorrectedRuns implements CorrectedRunsPort {
   readonly corrected = new Set<string>();
 
+  readonly byReply = new Set<string>();
+
   async correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
     return new Set(
-      runs.map((each) => each.value).filter((each) => this.corrected.has(each)),
+      runs
+        .map((each) => each.value)
+        .filter((each) => this.corrected.has(each) || this.byReply.has(each)),
+    );
+  }
+
+  async correctedByReplyAmong(
+    runs: readonly RunId[],
+  ): Promise<ReadonlySet<string>> {
+    return new Set(
+      runs.map((each) => each.value).filter((each) => this.byReply.has(each)),
     );
   }
 }

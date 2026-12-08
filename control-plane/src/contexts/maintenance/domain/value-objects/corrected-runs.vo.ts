@@ -19,6 +19,15 @@ export class CorrectedRuns {
     );
   }
 
+  // The runs a person's reply corrected.
+  static byReply(corrections: readonly Correction[]): CorrectedRuns {
+    return CorrectedRuns.of(corrections.filter((each) => each.correctsByReply));
+  }
+
+  get runs(): ReadonlySet<string> {
+    return this.runIds;
+  }
+
   has(runId: RunId): boolean {
     return this.runIds.has(runId.value);
   }

@@ -9,4 +9,7 @@ export const CORRECTED_RUNS = Symbol('REPLAYS_CORRECTED_RUNS');
  */
 export interface CorrectedRunsPort {
   correctedAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>>;
+
+  // Those a person's reply corrected, once its classification found it corrects a mistake: never a reply that only answered the agent.
+  correctedByReplyAmong(runs: readonly RunId[]): Promise<ReadonlySet<string>>;
 }

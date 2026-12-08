@@ -942,6 +942,7 @@ describe('StationChangeTests', () => {
           stationId: STATION.stationId,
           unreplayableReason: null,
           reason: null,
+          sentBackOnly: false,
           endedAt: NOW,
         },
       ];

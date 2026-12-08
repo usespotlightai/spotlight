@@ -20,6 +20,7 @@ import {
   type RefreshCutoff,
   refreshCutoff,
   refreshOf,
+  replayableUpToTheirAsk,
 } from '@replays/domain/services/replay-set-refresh';
 import type { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
@@ -162,16 +163,16 @@ export class RefreshReplaySets implements PendingJobsPort {
       return false;
     }
 
-    const recent = await this.trialableRuns.recentAt(
+    const seenRecent = await this.trialableRuns.recentAt(
       seen.workspaceId,
       seen.station.stationId,
       REPLAY_SET_PICKED_FROM,
     );
-    const patternRuns = await this.patternRunsOf(seen, patternTasks);
+    const seenPatternRuns = await this.patternRunsOf(seen, patternTasks);
     const runs = [
       ...seen.runs,
-      ...recent.map((each) => each.runId),
-      ...patternRuns
+      ...seenRecent.map((each) => each.runId),
+      ...seenPatternRuns
         .filter((each) =>
           patternTasks.some((task) => each.taskId?.equals(task) === true),
         )
@@ -188,6 +189,21 @@ export class RefreshReplaySets implements PendingJobsPort {
       firstRuns,
       unresolved: await this.unresolvedOf(seen, references),
     };
+    const correctedByReply = await this.uncorrected.correctedByReply(
+      [...seenRecent, ...seenPatternRuns]
+        .filter((each) => each.sentBackOnly)
+        .map((each) => each.runId),
+    );
+    const recent = replayableUpToTheirAsk(
+      seenRecent,
+      correctedByReply,
+      originals.outcomes,
+    );
+    const patternRuns = replayableUpToTheirAsk(
+      seenPatternRuns,
+      correctedByReply,
+      originals.outcomes,
+    );
     const taskCaused = tasksWithTaskCause(
       await this.searches.ofStation(seen.station.stationId),
     );

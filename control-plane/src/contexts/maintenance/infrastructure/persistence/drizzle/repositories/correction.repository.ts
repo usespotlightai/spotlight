@@ -288,6 +288,24 @@ export class DrizzleCorrectionRepository implements CorrectionRepository {
     return rows.map((row) => RunId.of(row.runId));
   }
 
+  async ofRuns(runIds: readonly RunId[]): Promise<Correction[]> {
+    if (runIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.context.db
+      .select()
+      .from(correction)
+      .where(
+        inArray(
+          correction.runId,
+          runIds.map((each) => each.value),
+        ),
+      );
+
+    return rows.map(toCorrection);
+  }
+
   async ofLine(lineId: LineId): Promise<Correction[]> {
     const rows = await this.context.db
       .select()

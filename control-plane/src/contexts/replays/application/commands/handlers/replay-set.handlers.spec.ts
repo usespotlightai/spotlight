@@ -71,6 +71,7 @@ const unaccepted = (run: string, task = `task_of_${run}`) => ({
   stationId: STATION.stationId,
   unreplayableReason: null,
   reason: null,
+  sentBackOnly: false,
   title: `Title of ${run}`,
   state: 'completed',
   endedAt: NOW,
@@ -274,6 +275,33 @@ describe('RefreshReplaySets', () => {
     await refreshing().processDue();
 
     expect(runsOfSet()).toEqual(['first_of_a']);
+  });
+
+  it('takes a first run people corrected by reply after it asked, on the sent-back side, but not one whose reply answered it (R10-18)', async () => {
+    await memory.setRepository.add(unrefreshed());
+    // Each went on in the same run after its ask, and people accepted that run.
+    const wentOn = (run: string) => {
+      insights.acceptedLater.set(run, run);
+
+      return {
+        ...unaccepted(run),
+        unreplayableReason: 'asked-a-person' as const,
+        reason:
+          'It asked a person and went on with their answer, which a replay cannot give.',
+        sentBackOnly: true,
+      };
+    };
+
+    suppliers.trialableRuns.recent = [
+      wentOn('corrected_by_reply'),
+      wentOn('answered'),
+      recent('accepted'),
+    ];
+    suppliers.corrections.byReply.add('corrected_by_reply');
+
+    await refreshing().processDue();
+
+    expect(runsOfSet()).toEqual(['corrected_by_reply', 'accepted']);
   });
 
   it('keeps the few first runs people accepted at a station that sends most back, so a calibration reads both sides (DOP-61)', async () => {

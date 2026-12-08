@@ -392,6 +392,7 @@ export class StationTrials implements StationTrialsPort {
     const dispatch = await this.dispatches.find(basedOn);
     const subject = dispatch?.subject.kind === 'task' ? dispatch.subject : null;
     const task = subject ? await this.tasks.find(subject.taskId) : null;
+    // A trial replays the run up to its first ask, where it hands over.
     const block = trialBlockOf(
       facts === undefined
         ? null
@@ -410,6 +411,7 @@ export class StationTrials implements StationTrialsPort {
               ? wentOnAfterAskingIn(task.notes, basedOn)
               : false,
           },
+      'up-to-its-ask',
     );
 
     if (block) {

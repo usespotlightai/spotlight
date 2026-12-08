@@ -12,6 +12,8 @@ export interface RunReplayability {
   readonly stationId: StationId | null;
   readonly unreplayableReason: UnreplayableReason | null;
   readonly reason: string | null;
+  // Unreplayable as asked-a-person, but replayable up to its first ask as work people sent back.
+  readonly sentBackOnly: boolean;
 }
 
 export interface RunSummary extends RunReplayability {

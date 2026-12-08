@@ -30,4 +30,11 @@ export class UncorrectedRuns {
       firstRunsOf(await this.insights.runNumbersOf(runs)),
     );
   }
+
+  // Of these runs, those a person's reply corrected.
+  correctedByReply(runs: readonly RunId[]): Promise<ReadonlySet<string>> {
+    return runs.length === 0
+      ? Promise.resolve(new Set())
+      : this.corrections.correctedByReplyAmong(runs);
+  }
 }

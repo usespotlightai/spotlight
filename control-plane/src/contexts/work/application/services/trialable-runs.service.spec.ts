@@ -128,7 +128,10 @@ describe('TrialableRuns', () => {
         ...RAN,
         noteKinds: ['asked', 'passed'],
       }),
-    ).resolves.toMatchObject({ untrialableReason: 'asked-a-person' });
+    ).resolves.toMatchObject({
+      untrialableReason: 'asked-a-person',
+      sentBackOnly: true,
+    });
   });
 
   it('keeps a run that ended by handing its task to a person', async () => {
@@ -137,7 +140,7 @@ describe('TrialableRuns', () => {
         ...RAN,
         noteKinds: ['asked'],
       }),
-    ).resolves.toMatchObject({ untrialableReason: null });
+    ).resolves.toMatchObject({ untrialableReason: null, sentBackOnly: false });
   });
 
   it('compares a review run only with the repository it reviewed', async () => {

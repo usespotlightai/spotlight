@@ -1,3 +1,5 @@
+import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { StationName } from '@shared-kernel/domain/value-objects/station-name.vo';
@@ -7,10 +9,14 @@ import {
   type TaskNoteKind,
 } from '@work/domain/entities/task-note.entity';
 import {
-  wentOnAfterAskingIn,
+  type TrialFacts,
+  type TrialRepositories,
   trialBlockOf,
+  trialStandingOnLineOf,
   wentOnAfterAsking,
+  wentOnAfterAskingIn,
 } from '@work/domain/services/trialability';
+import type { LineMap } from '@work/domain/value-objects/line-map.vo';
 import { NotePosition } from '@work/domain/value-objects/note-position.vo';
 import { TaskNoteBody } from '@work/domain/value-objects/task-note-body.vo';
 import { Voice } from '@work/domain/value-objects/voice.vo';
@@ -63,20 +69,64 @@ describe('wentOnAfterAskingIn', () => {
   });
 });
 
+const FACTS: TrialFacts = {
+  inWorkspace: true,
+  taskId: TaskId.of('task_1'),
+  stationId: StationId.of('station_1'),
+  ended: true,
+  startedFrom: true,
+  archive: 'none',
+  briefed: true,
+  taskExists: true,
+  wentOnAfterAsking: false,
+};
+
+const WENT_ON: TrialFacts = { ...FACTS, wentOnAfterAsking: true };
+
 describe('trialBlockOf', () => {
   it('refuses a run that went on with a person’s answer', () => {
+    expect(trialBlockOf(WENT_ON)?.reason).toBe('asked-a-person');
+  });
+
+  it('lets a trial replay that run up to its first ask (R10-18)', () => {
+    expect(trialBlockOf(WENT_ON, 'up-to-its-ask')).toBeNull();
     expect(
-      trialBlockOf({
-        inWorkspace: true,
-        taskId: TaskId.of('task_1'),
-        stationId: StationId.of('station_1'),
-        ended: true,
-        startedFrom: true,
-        archive: 'none',
-        briefed: true,
-        taskExists: true,
-        wentOnAfterAsking: true,
-      })?.reason,
-    ).toBe('asked-a-person');
+      trialBlockOf({ ...WENT_ON, ended: false }, 'up-to-its-ask')?.reason,
+    ).toBe('still-running');
+  });
+});
+
+describe('trialStandingOnLineOf', () => {
+  const api = Repository.of('acme/api');
+  const onLine = (checkedOut: Repository | null): TrialRepositories => ({
+    checkouts: [{ checkedOutAt: 'api', repository: checkedOut }],
+    reviewing: null,
+    line: partial<LineMap>({
+      repositories: partial<LineMap['repositories']>({ all: [api] }),
+    }),
+  });
+
+  it.each([
+    ['a run that never asked', FACTS, api, null, false],
+    ['a run that went on after asking', WENT_ON, api, 'asked-a-person', true],
+    [
+      'a run that went on after asking, on a repository the line lost',
+      WENT_ON,
+      null,
+      'repository-gone',
+      false,
+    ],
+    [
+      'a run still running',
+      { ...WENT_ON, ended: false },
+      api,
+      'still-running',
+      false,
+    ],
+  ] as const)('reads %s', (_, facts, checkedOut, reason, sentBackOnly) => {
+    const standing = trialStandingOnLineOf(facts, onLine(checkedOut));
+
+    expect(standing.block?.reason ?? null).toBe(reason);
+    expect(standing.sentBackOnly).toBe(sentBackOnly);
   });
 });

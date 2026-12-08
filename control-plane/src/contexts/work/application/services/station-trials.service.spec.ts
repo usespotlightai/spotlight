@@ -695,31 +695,6 @@ describe('StationTrials', () => {
       },
     ],
     [
-      'asked-a-person',
-      () => {
-        taskNotes = [
-          TaskNote.of({
-            position: NotePosition.of(0),
-            station: StationName.of('Build'),
-            stationId: BUILD,
-            body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
-            at: NOW,
-            voice: Voice.station(ORIGINAL),
-            kind: 'asked',
-          }),
-          TaskNote.of({
-            position: NotePosition.of(1),
-            station: StationName.of('Build'),
-            stationId: BUILD,
-            body: TaskNoteBody.of('Drained oldest first, as answered.'),
-            at: NOW,
-            voice: Voice.station(ORIGINAL),
-            kind: 'passed',
-          }),
-        ];
-      },
-    ],
-    [
       'cannot-start',
       () => {
         candidate = candidateOf(LINE, BUILD, {
@@ -732,6 +707,33 @@ describe('StationTrials', () => {
 
     expect(reasonOf(await trialsOf().order(request()))).toBe(reason);
     expect(trials).toEqual([]);
+  });
+
+  it('orders a trial of a run that went on with a person’s reply, which replays it up to its first ask (R10-18)', async () => {
+    taskNotes = [
+      TaskNote.of({
+        position: NotePosition.of(0),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('Is the queue meant to drain oldest first?'),
+        at: NOW,
+        voice: Voice.station(ORIGINAL),
+        kind: 'asked',
+      }),
+      TaskNote.of({
+        position: NotePosition.of(1),
+        station: StationName.of('Build'),
+        stationId: BUILD,
+        body: TaskNoteBody.of('Drained oldest first, as answered.'),
+        at: NOW,
+        voice: Voice.station(ORIGINAL),
+        kind: 'passed',
+      }),
+    ];
+
+    ordered(await trialsOf().order(request()));
+
+    expect(trials).toHaveLength(1);
   });
 
   it('answers a repeated order with the order it stored, and refuses an id that tries another run', async () => {

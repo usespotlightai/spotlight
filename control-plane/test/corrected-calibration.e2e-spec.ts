@@ -5,6 +5,7 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import type { DrizzleDatabase } from '@platform/persistence/drizzle/drizzle.client';
 import { DRIZZLE } from '@platform/persistence/drizzle/drizzle.constants';
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
+import { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import { ReplayEnded } from '@replays/domain/events/replay-ended.event';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { DrizzleReplaySetRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-set.repository';
@@ -12,6 +13,7 @@ import { DrizzleReplayRepository } from '@replays/infrastructure/persistence/dri
 import { anOutboxRecord } from '@shared-kernel/application/ports/domain-event-subscriber.fake-spec';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { BriefedTask } from '@work/domain/value-objects/briefed-task.vo';
@@ -37,6 +39,7 @@ const STRICT = randomUUID();
 const FULL = randomUUID();
 const NEWEST_BACK = randomUUID();
 const MOSTLY_BACK = randomUUID();
+const REPLIED = randomUUID();
 const COMMIT = '4f7c2a9e1b3d5f8a0c6e2b4d7f9a1c3e5b8d0f2a';
 const TOKEN_HEADER = 'spotlight-workspace-token';
 
@@ -175,7 +178,7 @@ const aRun = async (
 const correctedBy = async (
   runId: string,
   source: 'review-comment' | 'message',
-  verdict: 'none' | null = null,
+  verdict: 'none' | 'pattern' | null = null,
   stationId = BUILD,
 ) => {
   await db.insert(schema.correction).values({
@@ -193,6 +196,16 @@ const correctedBy = async (
     authorId: team.owner.value,
     at: new Date(),
     verdict,
+    patterns:
+      verdict === 'pattern'
+        ? [
+            {
+              key: 'untested-change',
+              summary: 'Changes land without a test that fails without them.',
+              type: 'station',
+            },
+          ]
+        : null,
   });
 };
 
@@ -358,6 +371,7 @@ beforeAll(async () => {
       { id: FULL, key: 'full', name: 'Full' },
       { id: NEWEST_BACK, key: 'newest-back', name: 'Newest back' },
       { id: MOSTLY_BACK, key: 'mostly-back', name: 'Mostly back' },
+      { id: REPLIED, key: 'replied', name: 'Replied' },
     ].map((each, at) => ({
       ...each,
       workspaceId: team.workspaceId.value,
@@ -375,7 +389,7 @@ beforeAll(async () => {
       lineId: DELIVERY,
       key: 'completed',
       name: 'Completed',
-      position: 8,
+      position: 9,
       kind: 'completed',
     },
   ]);
@@ -634,6 +648,69 @@ describe('a replay set full of runs people accepted (R10-20)', () => {
     );
     expect(runs).toEqual(expect.arrayContaining(accepted.slice(3)));
   }, 240_000);
+});
+
+describe('a first run people corrected by reply after it asked (R10-18)', () => {
+  // The run asked, a person replied, and the same run went on and asked again.
+  const wentOnAfterAReply = async (): Promise<string> => {
+    const taskId = await aTask(REPLIED);
+    const runId = await aRun(taskId, true, new Date(), { stationId: REPLIED });
+    const note = (position: number, kind: 'asked' | 'answered') => ({
+      taskId,
+      position,
+      station: 'Replied',
+      stationId: REPLIED,
+      body: kind === 'asked' ? 'Here is the review.' : 'Name one real risk.',
+      at: new Date(),
+      ...(kind === 'asked'
+        ? { voice: 'station' as const, runId }
+        : { voice: 'person' as const, authorId: team.owner.value }),
+      kind,
+    });
+
+    await db
+      .insert(schema.taskNote)
+      .values([note(0, 'asked'), note(1, 'answered'), note(2, 'asked')]);
+
+    return runId;
+  };
+
+  it('keeps it on the sent-back side when the reply corrected it, and leaves it out when the reply only answered it', async () => {
+    const corrected = await wentOnAfterAReply();
+    const answered = await wentOnAfterAReply();
+    const unread = await wentOnAfterAReply();
+    const accepted = await aRun(await aTask(REPLIED), true, new Date(), {
+      stationId: REPLIED,
+    });
+
+    await correctedBy(corrected, 'message', 'pattern', REPLIED);
+    await correctedBy(answered, 'message', 'none', REPLIED);
+    await correctedBy(unread, 'message', null, REPLIED);
+    await runEnded(app, {
+      workspaceId: team.workspaceId.value,
+      stationId: REPLIED,
+    });
+
+    const sets = app.get(DrizzleReplaySetRepository);
+    const set = present(await sets.ofStation(StationId.of(REPLIED)));
+
+    await app.get(RefreshReplaySets).refreshBefore(set.id);
+
+    const runs = present(await sets.find(set.id)).runs.map(
+      (each) => each.value,
+    );
+
+    expect(runs).toEqual(expect.arrayContaining([corrected, accepted]));
+    expect(runs).not.toContain(answered);
+    expect(runs).not.toContain(unread);
+
+    const sides = await app
+      .get(UncorrectedRuns)
+      .among([RunId.of(corrected), RunId.of(accepted)]);
+
+    expect([...sides.sentBack]).toEqual([corrected]);
+    expect([...sides.uncorrected]).toEqual([accepted]);
+  }, 120_000);
 });
 
 describe('a calibration that its ceiling may stop early (R10-22)', () => {
