@@ -18,6 +18,7 @@ import type { ReplaySetRepository } from '@replays/domain/repositories/replay-se
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchJudgeSpendRepository } from '@replays/domain/repositories/search-judge-spend.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import { perRunOf } from '@replays/domain/services/comparable-sample';
 import { replayCheckPlanOf } from '@replays/domain/services/replay-check-plan';
 import {
   type SearchPlan,
@@ -137,7 +138,11 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       ),
       ceiling: moneyView(search.budget.ceiling),
       plan: searchPlanView(
-        searchPlanOf(search, price?.kind === 'priced' ? price.judging : null),
+        searchPlanOf(
+          search,
+          price?.kind === 'priced' ? price.judging : null,
+          perRunOf(price),
+        ),
       ),
       pattern: searchPatternStandingOf(search),
     };
