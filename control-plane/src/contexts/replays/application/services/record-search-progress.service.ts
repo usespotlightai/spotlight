@@ -9,6 +9,7 @@ import type { ReplaySpendChanged } from '@replays/domain/events/replay-spend-cha
 import { PatternSignalsUnreadError } from '@replays/domain/exceptions/pattern-signals-unread.error';
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
+import type { CalibrationLack } from '@replays/domain/services/calibration-lack';
 import {
   dropsPattern,
   type PatternDrop,
@@ -190,9 +191,9 @@ export class RecordSearchProgress {
           (await this.healths.standardAt(fresh.station)).minGain,
           this.clock.now(),
           this.runIds,
-          seed !== undefined &&
-            !seed.isDispatching &&
-            (await this.seedUncalibrated(fresh, seed.id, replays)),
+          seed !== undefined && !seed.isDispatching
+            ? await this.seedUncalibrated(fresh, seed.id, replays)
+            : null,
         );
       },
       { seed: true, drops: false },
@@ -203,10 +204,10 @@ export class RecordSearchProgress {
     search: Search,
     replayId: ReplayId,
     replays: readonly Replay[],
-  ): Promise<boolean> {
+  ): Promise<CalibrationLack | null> {
     return search.seed.replay.is(replayId) && !search.seed.replay.hasEnded
       ? this.calibrations.seedUncalibrated(search, replays)
-      : Promise.resolve(false);
+      : Promise.resolve(null);
   }
 
   private readonly runIds = (): RunId => RunId.of(this.ids.generate());

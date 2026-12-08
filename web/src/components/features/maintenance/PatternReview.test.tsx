@@ -982,6 +982,26 @@ describe('PatternReview', () => {
     ).toHaveAttribute('data-variant', 'outline');
   });
 
+  it('names the step a calibration that stopped the search asks for, not a change by hand (R10-23)', () => {
+    showing(
+      pattern({
+        type: 'station',
+        searchEnd: {
+          ...SEARCH_END,
+          reason:
+            'Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+          waitsFor: 'retry',
+        },
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        'The last search of the station ended without a config change: Calibration read 3 sent-back tasks, 5 needed. Send back 2 more first runs the station gets wrong.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('says that a merged fix did not change the station, and offers filing again only as a secondary action', () => {
     showing(
       pattern({
