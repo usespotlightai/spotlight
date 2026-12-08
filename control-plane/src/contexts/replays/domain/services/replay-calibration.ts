@@ -45,6 +45,8 @@ export interface CalibrationFigures {
   readonly sentBackTasks: number;
   // The claims failed replays of accepted work missed most, most first: the must-hold ones, then the others.
   readonly missedClaims: readonly ClaimMiss[];
+  // Failed replays of accepted work that missed the judge's reference question, the comparison with the accepted run.
+  readonly referenceMisses: number;
 }
 
 export const CALIBRATION_SHORTFALLS = [
@@ -67,7 +69,7 @@ const shareOf = (count: number, of: number): number | null =>
 
 type SentBackCounts = Pick<
   CalibrationFigures,
-  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks'
+  'sentBackRuns' | 'sentBackSucceeded' | 'sentBackTasks' | 'referenceMisses'
 > & {
   // Misses read before claims could be must-hold have no flag.
   readonly missedClaims: readonly (Omit<ClaimMiss, 'mustHold'> & {
@@ -80,6 +82,8 @@ const NONE_SENT_BACK: SentBackCounts = {
   sentBackSucceeded: 0,
   sentBackTasks: 0,
   missedClaims: [],
+  // Readings kept before Spotlight counted them have none.
+  referenceMisses: 0,
 };
 
 export const figuresOf = (
@@ -114,6 +118,7 @@ export const figuresOf = (
       failed: each.failed,
       mustHold: each.mustHold ?? false,
     })),
+    referenceMisses: counts.referenceMisses,
   };
 };
 
@@ -346,6 +351,15 @@ const missedClaimsOf = (
   return [...most(true), ...most(false)];
 };
 
+const referenceMissesOf = (
+  judged: readonly EntryOutcome[],
+  verdictAt: (position: number) => JudgeVerdict | null,
+): number =>
+  judged.filter(
+    (each) =>
+      each.succeeded === false && verdictAt(each.position)?.reference === false,
+  ).length;
+
 // A task whose first two scored replays of one original ended alike or not: an A/A pair.
 export interface ReplayPair {
   readonly taskId: string;
@@ -397,6 +411,7 @@ export const calibrationFiguresOf = (
     sentBackSucceeded: succeededOf(sentBackJudged),
     sentBackTasks: tasksOf(sentBackJudged),
     missedClaims: missedClaimsOf(judged, verdictAt),
+    referenceMisses: referenceMissesOf(judged, verdictAt),
   });
 };
 

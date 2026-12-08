@@ -15,6 +15,7 @@ const OFF_LIVE = {
   sentBackTasks: 5,
   sidesRead: ['accepted', 'sent-back'],
   missedClaims: [],
+  referenceMisses: 0,
   minSuccess: 0.7,
   maxSentBackSuccess: 0.3,
   maxDiscordance: 0.2,
@@ -179,6 +180,23 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       }).todo,
     ).toBe(
       'The judge fails work people accepted (12 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the claims “Adds tests that fail without it.” (failed in 14) and “Typecheck and tests pass.” (failed in 6) may be stricter than the team. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed, and make two replays of the same task end alike: the judge and the check of the station must give the same result for the same work. Then start a calibration again.',
+    );
+  });
+
+  it('names the comparison with the accepted run when it failed work people accepted, before the claims (R10-11)', () => {
+    expect(
+      notSearchableText({
+        ...OFF_LIVE,
+        shortfalls: ['success'],
+        success: 0.45,
+        succeeded: 9,
+        referenceMisses: 9,
+        missedClaims: [
+          { claim: 'The run changed no file.', failed: 3, mustHold: false },
+        ],
+      }).todo,
+    ).toBe(
+      'The judge fails work people accepted (11 of 20 replays of first runs they accepted as they were; Spotlight needs at least 70% to succeed) — the comparison with the accepted run failed in 9; the claim “The run changed no file.” (failed in 3) may be stricter than the team. Please loosen the claims the judge fails on accepted work to what the team accepts, or fix what makes replays fail where live runs passed. Then start a calibration again.',
     );
   });
 

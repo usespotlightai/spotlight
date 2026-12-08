@@ -57,6 +57,7 @@ const measured = (
       sentBackSucceeded: 3,
       sentBackTasks: 6,
       missedClaims: [{ claim: 'Adds a test.', failed: 30 }],
+      referenceMisses: 12,
     }),
     at,
   });
@@ -109,6 +110,7 @@ describe('DrizzleStationCalibrationRepository', () => {
       sentBackSuccess: 0.25,
       sentBackTasks: 6,
       missedClaims: [{ claim: 'Adds a test.', failed: 30, mustHold: false }],
+      referenceMisses: 12,
     });
     expect(
       (

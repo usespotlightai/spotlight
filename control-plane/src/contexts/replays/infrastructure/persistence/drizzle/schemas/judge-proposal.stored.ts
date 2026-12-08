@@ -73,6 +73,8 @@ export interface StoredCalibrationFigures {
     readonly failed: number;
     readonly mustHold?: boolean;
   }[];
+  // Absent on figures stored before Spotlight counted reference misses.
+  readonly referenceMisses?: number;
 }
 
 export interface StoredClaimEffect {

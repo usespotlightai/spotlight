@@ -51,6 +51,7 @@ export type SearchWarning =
       /** The sides the reading decided on; a side with too few tasks is left out. */
       readonly sidesRead: readonly CalibrationSide[];
       readonly missedClaims: readonly ClaimMiss[];
+      readonly referenceMisses: number;
       readonly minSuccess: number;
       readonly maxSentBackSuccess: number;
       readonly maxDiscordance: number;

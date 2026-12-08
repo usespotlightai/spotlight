@@ -24,6 +24,7 @@ const OFF_LIVE = {
   sentBackTasks: 0,
   sidesRead: ['accepted'],
   missedClaims: [],
+  referenceMisses: 0,
   maxSentBackSuccess: 0.3,
   minSideTasks: 5,
   minSuccess: 0.7,

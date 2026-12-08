@@ -1,0 +1,1 @@
+ALTER TABLE "station_calibration" ADD COLUMN "reference_misses" integer DEFAULT 0 NOT NULL;

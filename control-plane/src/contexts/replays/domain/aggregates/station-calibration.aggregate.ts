@@ -86,6 +86,7 @@ export class StationCalibration {
         figures.sentBackRuns,
         figures.sentBackSucceeded,
         figures.sentBackTasks,
+        figures.referenceMisses,
         ...figures.missedClaims.map((each) => each.failed),
       ].every(isCount) ||
       figures.succeeded > figures.runs ||
@@ -95,6 +96,7 @@ export class StationCalibration {
       figures.missedClaims.some(
         (each) => each.failed > figures.runs - figures.succeeded,
       ) ||
+      figures.referenceMisses > figures.runs - figures.succeeded ||
       figures.discordantTasks > figures.pairedTasks ||
       figures.distinctPairedTasks > figures.pairedTasks ||
       (figures.distinctPairedTasks === 0 && figures.pairedTasks > 0)
@@ -236,6 +238,7 @@ const sameFigures = (one: CalibrationFigures, other: CalibrationFigures) =>
   one.sentBackRuns === other.sentBackRuns &&
   one.sentBackSucceeded === other.sentBackSucceeded &&
   one.sentBackTasks === other.sentBackTasks &&
+  one.referenceMisses === other.referenceMisses &&
   one.missedClaims.length === other.missedClaims.length &&
   one.missedClaims.every(
     (each, at) =>
