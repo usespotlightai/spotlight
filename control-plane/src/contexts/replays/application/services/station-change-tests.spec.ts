@@ -1019,7 +1019,7 @@ describe('StationChangeTests', () => {
     expect(await forCanary(5)).toMatchObject({
       code: 'monthly-ceiling',
       reason: expect.stringContaining(
-        'raise canary_monthly_ceiling in the search block of the line',
+        'reached their canary_monthly_ceiling',
       ) as unknown,
     });
     expect(await forCanary()).toMatchObject({ outcome: 'started' });
