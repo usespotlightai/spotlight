@@ -1,15 +1,13 @@
+import type { Replayable } from '@replays/domain/aggregates/replay-set.aggregate';
 import type { UnreplayableReason } from '@replays/domain/value-objects/unreplayable-reason';
 
 const UNSAID = 'Spotlight cannot replay it.';
 
-export interface RecentRun {
-  readonly unreplayableReason: UnreplayableReason | null;
-  readonly reason: string | null;
-}
+export type RecentRun = Pick<Replayable, 'unreplayableReason' | 'reason'>;
 
 export interface LeftOutRuns {
-  readonly reason: UnreplayableReason;
-  readonly description: string;
+  readonly unreplayableReason: UnreplayableReason;
+  readonly reason: string;
   readonly runs: number;
 }
 
@@ -26,8 +24,8 @@ export const leftOutOf = (
     const seen = byReason.get(run.unreplayableReason);
 
     byReason.set(run.unreplayableReason, {
-      reason: run.unreplayableReason,
-      description: seen?.description ?? run.reason ?? UNSAID,
+      unreplayableReason: run.unreplayableReason,
+      reason: seen?.reason ?? run.reason ?? UNSAID,
       runs: (seen?.runs ?? 0) + 1,
     });
   }

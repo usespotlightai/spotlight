@@ -79,10 +79,10 @@ describe('why a station cannot be searched (DOP-1)', () => {
         kind: 'no-runs-to-replay',
         recentRuns: 4,
         leftOut: [
-          { reason: 'asked-a-person', description: asked, runs: 2 },
+          { unreplayableReason: 'asked-a-person', reason: asked, runs: 2 },
           {
-            reason: 'task-gone',
-            description: 'Its task was deleted.',
+            unreplayableReason: 'task-gone',
+            reason: 'Its task was deleted.',
             runs: 1,
           },
         ],

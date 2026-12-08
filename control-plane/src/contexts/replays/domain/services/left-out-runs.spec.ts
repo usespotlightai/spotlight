@@ -12,11 +12,15 @@ describe('the recent runs a replay set left out (R10-2)', () => {
       ]),
     ).toEqual([
       {
-        reason: 'asked-a-person',
-        description: 'It asked a person.',
+        unreplayableReason: 'asked-a-person',
+        reason: 'It asked a person.',
         runs: 2,
       },
-      { reason: 'task-gone', description: 'Its task was deleted.', runs: 1 },
+      {
+        unreplayableReason: 'task-gone',
+        reason: 'Its task was deleted.',
+        runs: 1,
+      },
     ]);
   });
 
@@ -25,8 +29,8 @@ describe('the recent runs a replay set left out (R10-2)', () => {
       leftOutOf([{ unreplayableReason: 'cannot-start', reason: null }]),
     ).toEqual([
       {
-        reason: 'cannot-start',
-        description: 'Spotlight cannot replay it.',
+        unreplayableReason: 'cannot-start',
+        reason: 'Spotlight cannot replay it.',
         runs: 1,
       },
     ]);

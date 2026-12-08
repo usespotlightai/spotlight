@@ -33,8 +33,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
 
   it('names which recent runs were left out and why, not a request to accept accepted work (R10-2)', () => {
     const asked = {
-      reason: 'asked-a-person',
-      description:
+      unreplayableReason: 'asked-a-person',
+      reason:
         'It asked a person and went on with their answer, which a replay cannot give.',
       runs: 8,
     } as const;
@@ -57,8 +57,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         leftOut: [
           asked,
           {
-            reason: 'task-gone',
-            description: 'Its task was deleted',
+            unreplayableReason: 'task-gone',
+            reason: 'Its task was deleted',
             runs: 1,
           },
         ],

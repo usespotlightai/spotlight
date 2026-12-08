@@ -193,8 +193,8 @@ const noHeadroomWords = (reason: Refused<'no-headroom'>): Words => ({
   todo: `Replays given the accepted change succeeded ${percent(reason.gain)} more often on ${reason.answered} tasks (${percent(reason.low)} to ${percent(reason.high)}), so a change cannot show a gain in success. Please let a search aim at cost: set objective = "cost" in the search block of the line.`,
 });
 
-const clauseOf = (description: string): string => {
-  const said = `${description.charAt(0).toLowerCase()}${description.slice(1)}`;
+const clauseOf = (reason: string): string => {
+  const said = `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 
   return /[.!?]$/.test(said) ? said : `${said}.`;
 };
@@ -214,7 +214,7 @@ const noRunsWords = (reason: Refused<'no-runs-to-replay'>): Words => {
     todo: [
       ...reason.leftOut.map(
         (each) =>
-          `${each.runs} of ${reason.recentRuns} ${reason.recentRuns === 1 ? 'run' : 'runs'}: ${clauseOf(each.description)}`,
+          `${each.runs} of ${reason.recentRuns} ${reason.recentRuns === 1 ? 'run' : 'runs'}: ${clauseOf(each.reason)}`,
       ),
       ...(leftOut < reason.recentRuns
         ? ['Please accept work done at this station.']
