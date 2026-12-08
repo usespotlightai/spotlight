@@ -341,6 +341,7 @@ const CHANGE_TEST = {
     calibrating: false,
     startedAt: '2026-12-03T00:15:00.000Z',
     requested: ['back-to-haiku-low'],
+    askedFor: [],
     spent: { amount: 3.44, currency: 'USD' },
     ceiling: { amount: 10, currency: 'USD' },
     plan: {

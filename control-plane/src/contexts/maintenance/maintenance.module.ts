@@ -14,6 +14,7 @@ import { CANARY_PATTERNS } from '@replays/application/ports/canary-patterns.port
 import { CORRECTED_RUNS } from '@replays/application/ports/corrected-runs.port';
 import { PATTERN_AIMS } from '@replays/application/ports/pattern-aims.port';
 import { PATTERN_SIGNALS } from '@replays/application/ports/pattern-signals.port';
+import { SEARCH_ASK_TITLES } from '@replays/application/ports/search-ask-titles.port';
 import { SEARCH_LESSONS } from '@replays/application/ports/search-lessons.port';
 import { STATION_THEMES } from '@replays/application/ports/station-themes.port';
 import { ReplaysModule } from '@replays/replays.module';
@@ -25,6 +26,7 @@ const BINDINGS = contextBindings([
   CORRECTED_RUNS,
   SEARCH_LESSONS,
   STATION_THEMES,
+  SEARCH_ASK_TITLES,
   PATTERN_AIMS,
 ]);
 

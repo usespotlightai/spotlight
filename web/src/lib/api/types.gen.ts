@@ -11087,6 +11087,10 @@ export type StationRunningSearchResponseDto = {
    */
   requested: Array<string>;
   /**
+   * The patterns it was asked to fix, by their summaries; their asks are not in requested
+   */
+  askedFor: Array<string>;
+  /**
    * What it spent so far: its runs, those of replays still running included, and judging them
    */
   spent: MoneyResponseDto;
