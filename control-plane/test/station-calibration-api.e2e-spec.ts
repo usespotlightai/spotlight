@@ -25,6 +25,7 @@ import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
+import { eventually } from './support/eventually';
 import { keptSet } from './support/kept-sets';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -615,8 +616,10 @@ describe('a station’s replay calibration', () => {
     ).toBeNull();
     await bearing(planToken).post(stopPath(replayId)).expect(409);
 
-    // Out of the way of the calibration the next case starts: the reading the stopped one left, recorded now so that none comes later.
-    await replayEnded(replayId);
+    // Out of the way of the calibration the next case starts: once the reading the stopped one left is recorded, it goes with the replay.
+    await eventually(async () =>
+      (await calibrationRows()).some((each) => each.replayId === replayId),
+    );
     await db
       .delete(schema.replayEntry)
       .where(eq(schema.replayEntry.replayId, replayId));
