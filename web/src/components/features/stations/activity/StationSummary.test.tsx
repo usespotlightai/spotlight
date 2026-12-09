@@ -57,6 +57,7 @@ const showing = (ends = true) =>
 describe('StationSummary', () => {
   it('sums up every listed run of the live config', () => {
     inForce.mockReturnValue({
+      live: true,
       tally: TALLY,
       taskFailures: [],
       runFailures: [],
@@ -72,6 +73,7 @@ describe('StationSummary', () => {
 
   it('leads with the share accepted at the end of the line', () => {
     inForce.mockReturnValue({
+      live: true,
       tally: TALLY,
       taskFailures: [],
       runFailures: [],
@@ -85,6 +87,7 @@ describe('StationSummary', () => {
 
   it('leads with the share that moved on before the end of the line, and counts its merged tasks', () => {
     inForce.mockReturnValue({
+      live: true,
       tally: {
         ...TALLY,
         resolutions: {
@@ -124,5 +127,37 @@ describe('StationSummary', () => {
     expect(
       document.querySelector('[data-slot="station-summary"]'),
     ).not.toBeInTheDocument();
+  });
+
+  it('says the live config has no runs yet, and labels the runs shown as the previous config’s', () => {
+    inForce.mockReturnValue({
+      live: false,
+      tally: TALLY,
+      taskFailures: [],
+      runFailures: [],
+    });
+
+    showing();
+
+    expect(
+      screen.getByText('The live config has no runs yet.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Previous config')).toBeInTheDocument();
+  });
+
+  it('labels nothing as previous while the runs shown are the live config’s', () => {
+    inForce.mockReturnValue({
+      live: true,
+      tally: TALLY,
+      taskFailures: [],
+      runFailures: [],
+    });
+
+    showing();
+
+    expect(
+      screen.queryByText('The live config has no runs yet.'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Previous config')).not.toBeInTheDocument();
   });
 });

@@ -873,12 +873,14 @@ describe('the team’s insights (e2e)', () => {
     const tab = bodyOf<InsightsStationsResponseDto>(
       await asOwner(insights('stations')),
     );
-    const { groups } = bodyOf<StationInsightsResponseDto>(page);
+    const { groups, inForce } = bodyOf<StationInsightsResponseDto>(page);
 
     expect(page.status).toBe(200);
     expect(groups).toHaveLength(1);
     expect(groups[0].runs).toHaveLength(1);
     expect(tab.stations[0].tally).toEqual(groups[0].tally);
+    expect(inForce?.live).toBeNull();
+    expect(groups[0].live).toBe(false);
   });
 
   it('shows each station’s tally and its task failures apart from its run failures', async () => {
