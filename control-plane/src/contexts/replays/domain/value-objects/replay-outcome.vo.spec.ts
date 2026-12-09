@@ -1,5 +1,6 @@
 import { aReplay } from '@replays/domain/replays.fake-spec';
 import {
+  endedBeforeItRan,
   ReplayOutcome,
   type ReplayOutcomeState,
 } from '@replays/domain/value-objects/replay-outcome.vo';
@@ -49,5 +50,25 @@ describe('ReplayOutcome', () => {
         originals: [RunId.of('run_elsewhere')],
       }),
     ).toThrow(InconsistentStateError);
+  });
+});
+
+describe('endedBeforeItRan (R10-29)', () => {
+  const [entry] = aReplay({ count: 1 }).outcome().entries;
+
+  it('reads a task the replay ended before sending out, not one sent out and then cancelled', () => {
+    expect(endedBeforeItRan({ ...entry, ending: 'not-run', run: null })).toBe(
+      true,
+    );
+    expect(
+      endedBeforeItRan({
+        ...entry,
+        ending: 'not-run',
+        run: RunId.of('run_cancelled'),
+      }),
+    ).toBe(false);
+    expect(endedBeforeItRan({ ...entry, ending: 'failed', run: null })).toBe(
+      false,
+    );
   });
 });
