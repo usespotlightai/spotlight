@@ -112,8 +112,8 @@ const boundOf = (
   return mean + t95Of(losses.length - 1) * Math.sqrt(variance / losses.length);
 };
 
-// Gate (b): it breaks nothing badly when the upper bound on its loss is below the margin, on enough control tasks to tell.
-// It broke the station only when the loss itself reaches the margin; a bound over the margin proves nothing either way.
+// Gate (b) counts only on as many control tasks as the A/A noise needs at the margin, either way (R10-31): on fewer, one draw decides.
+// On enough, it breaks nothing badly when the upper bound on its loss is below the margin, and broke the station when the loss itself reaches it.
 export const catastropheBoundOf = (
   pairs: readonly PairedSuccess[],
   sizing: ControlSizing,
@@ -122,11 +122,11 @@ export const catastropheBoundOf = (
   const loss = losses.length > 0 ? meanOf(losses) : null;
   const bound = boundOf(losses, sizing.nullVariance);
   const verdictOf = (): CatastropheVerdict => {
-    if (loss !== null && loss >= sizing.margin) {
-      return 'broken';
-    }
-    if (losses.length < sizing.needed || bound === null) {
+    if (losses.length < sizing.needed || loss === null || bound === null) {
       return 'underpowered';
+    }
+    if (loss >= sizing.margin) {
+      return 'broken';
     }
 
     return bound < sizing.margin ? 'held' : 'underpowered';

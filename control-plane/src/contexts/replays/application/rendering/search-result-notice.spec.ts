@@ -27,6 +27,7 @@ const PICKED: PickedResult = {
   flags: [],
   proof: null,
   forCanary: null,
+  controlUntold: false,
 };
 
 const REQUESTED: RequestedResult = {
@@ -136,6 +137,41 @@ describe('SearchResultWording', () => {
     ).toContain('so Spotlight merges it');
     expect(second({ kind: 'person', because: 'undecidable', days: null })).toBe(
       'No replay can prove a fix for the pattern, and no canary runs at this station, so judge the change yourself.',
+    );
+  });
+
+  it('says in one sentence that too few held-out tasks could tell, and where the change goes instead (R10-31)', () => {
+    const untold = {
+      candidateId: CandidateId.of('fix'),
+      pattern: null,
+      control: catastropheBoundOf(
+        [{ candidate: 1, baseline: 1 }],
+        controlSizingOf(0.107, 0.25, TWO_A_SIDE),
+      ),
+    };
+    const second = (forCanary: PickedResult['forCanary']) =>
+      SearchResultWording.opened({
+        ...PICKED,
+        proof: untold,
+        forCanary,
+        controlUntold: true,
+      }).points[1];
+
+    expect(second({ kind: 'canary', days: 9 })).toBe(
+      'Not enough held-out tasks to tell whether it lowers success, so it goes to a canary on a share of the station’s live tasks.',
+    );
+    expect(second({ kind: 'person', because: 'canary-off', days: null })).toBe(
+      'Not enough held-out tasks to tell whether it lowers success, and no canary can decide it here, so judge the change yourself.',
+    );
+    // A pattern only a canary proves keeps its own reason, though its control is underpowered too.
+    expect(
+      SearchResultWording.opened({
+        ...PICKED,
+        proof: untold,
+        forCanary: { kind: 'canary', days: 9 },
+      }).points[1],
+    ).toBe(
+      'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.',
     );
   });
 

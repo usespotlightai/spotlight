@@ -129,7 +129,7 @@ describe('proofLinesOf', () => {
         control: control(0),
       }),
     ).toEqual([
-      'Gate (b), success on 0 control tasks: no loss measured (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): too few tasks to tell.',
+      'Gate (b), success on 0 control tasks: no loss measured (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): not enough held-out tasks to tell.',
     ]);
   });
 
