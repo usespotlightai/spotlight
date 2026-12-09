@@ -61,6 +61,7 @@ import { PlannedLine } from '@replays/domain/value-objects/planned-line.vo';
 import { PlannedRef } from '@replays/domain/value-objects/planned-ref.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedHooks } from '@replays/domain/value-objects/replayed-hooks.vo';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
@@ -270,11 +271,13 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
 
     const aim = await this.aimOf(opened.station, planned);
-    const gated = withRunsToReplay(await this.refreshed(opened, aim));
+    const found = withRunsToReplay(await this.refreshed(opened, aim));
 
-    if ('outcome' in gated) {
-      return gated;
+    if ('outcome' in found) {
+      return found;
     }
+
+    const gated = await this.sizedToNoise(found, planned);
 
     const reused = await this.toReuse.for({
       set: gated.set,
@@ -423,6 +426,24 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
     }
 
     return { station, address, live, threshold: live.threshold, set };
+  }
+
+  // A limit the line leaves unwritten is what the station's A/A noise allows on the set's tasks.
+  private async sizedToNoise(gated: Gated, planned: Planned): Promise<Gated> {
+    if (!gated.threshold.needsSizing) {
+      return gated;
+    }
+
+    return {
+      ...gated,
+      threshold: gated.threshold.sizedOn(gated.set.entries.length, {
+        discordance: await this.calibrations.checkDiscordanceOn(gated.set),
+        repeats: {
+          candidate: planned.repeats,
+          seed: baselineRepeatsFor(planned.repeats),
+        },
+      }),
+    };
   }
 
   private async prepared(

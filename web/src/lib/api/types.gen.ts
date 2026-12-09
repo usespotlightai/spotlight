@@ -354,9 +354,9 @@ export type LineSourceResponseDto = {
 
 export type LineReplayCheckResponseDto = {
   /**
-   * How many tasks a planned change may regress on and still pass `spotlight replay check`
+   * How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise
    */
-  maxRegressions: number;
+  maxRegressions: number | null;
   /**
    * The most one check’s replay may spend
    */

@@ -55,10 +55,13 @@ import {
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -70,6 +73,18 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const CLAIM_MS = 10 * 60_000;
+
+// The limit the pick held the candidate to; a pick from before it was recorded ran under the line's written number, if any.
+const appliedLimitOf = (
+  proof: CandidateProof | null,
+  threshold: ReplayThreshold | null,
+): RegressionLimit | null => {
+  if (proof?.regressionLimit !== undefined) {
+    return proof.regressionLimit;
+  }
+
+  return threshold && !threshold.needsSizing ? threshold.limit : null;
+};
 
 // stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.
 type Opened =
@@ -621,7 +636,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       searchedTasks: search.split.searchedTasks,
       heldOutTasks: search.split.heldOutTasks,
       regressions,
-      ...regressionLimitOf(regressions, live.threshold),
+      ...regressionLimitOf(
+        regressions,
+        appliedLimitOf(
+          proofFor(search.pick?.proofs, candidate.id),
+          live.threshold,
+        ),
+      ),
       tasks,
       search: {
         trigger: search.startedBySpotlight

@@ -17,14 +17,15 @@ const spendOf = (ceiling: number, currency: string): SpendCeiling => {
 };
 
 interface ReplayCheckSettings {
-  readonly maxRegressions: number;
+  // Null: unwritten, so replays sizes it to the station's A/A noise.
+  readonly maxRegressions: number | null;
   readonly ceiling: number;
   readonly currency: string;
   readonly minGain: number;
 }
 
 const BY_DEFAULT: ReplayCheckSettings = {
-  maxRegressions: 0,
+  maxRegressions: null,
   ceiling: 10,
   currency: 'USD',
   minGain: 0.05,
@@ -34,7 +35,7 @@ export class ReplayCheckPolicy {
   static readonly DEFAULT = ReplayCheckPolicy.withDefaults({});
 
   private constructor(
-    readonly maxRegressions: number,
+    readonly maxRegressions: number | null,
     readonly spend: SpendCeiling,
     readonly minGain: number,
   ) {}
@@ -53,7 +54,10 @@ export class ReplayCheckPolicy {
   static of(input: ReplayCheckSettings): ReplayCheckPolicy {
     const { maxRegressions, minGain } = input;
 
-    if (!Number.isInteger(maxRegressions) || maxRegressions < 0) {
+    if (
+      maxRegressions !== null &&
+      (!Number.isInteger(maxRegressions) || maxRegressions < 0)
+    ) {
       throw new InvalidReplayCheckPolicyError(
         'maxRegressions',
         'must be a whole number from 0',
@@ -70,6 +74,10 @@ export class ReplayCheckPolicy {
     }
 
     return new ReplayCheckPolicy(maxRegressions, spend, minGain);
+  }
+
+  get sizedToNoise(): boolean {
+    return this.maxRegressions === null;
   }
 
   get ceiling(): number {

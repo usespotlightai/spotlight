@@ -214,11 +214,13 @@ describe('gate (b) of a search', () => {
         replays: [seedOf()],
         sizing: SIZING,
         gates: new Map([[TERSE.value, gate]]),
+        regressionLimit: { kind: 'written', max: 2 },
       }),
     );
 
     expect(proof?.candidateId.equals(TERSE)).toBe(true);
     expect(proof?.pattern).toEqual(gate);
+    expect(proof?.regressionLimit).toEqual({ kind: 'written', max: 2 });
     expect(proof?.control).toMatchObject({
       tasks: 0,
       verdict: 'underpowered',

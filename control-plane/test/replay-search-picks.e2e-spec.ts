@@ -323,6 +323,10 @@ describe('a search for a better station config, ranking and picking its candidat
           expect.stringMatching(
             /^Gate \(b\), success on \d+ control tasks?: .*: (held|too few tasks to tell)\.$/,
           ),
+          // The line writes no limit, so the station's replay noise sizes it (R11-F16).
+          expect.stringMatching(
+            /^Regression limit: \d+ tasks? of \d+, what the station’s replay noise allows\.$/,
+          ),
           // Replays here do not track live acceptance, and calibration only warns (DOP-73).
           expect.stringMatching(/^Not calibrated: /),
         ],

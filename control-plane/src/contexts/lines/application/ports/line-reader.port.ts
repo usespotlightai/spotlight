@@ -80,7 +80,7 @@ export interface LineSourceSummary {
 }
 
 export interface LineReplayCheckSummary {
-  readonly maxRegressions: number;
+  readonly maxRegressions: number | null;
   readonly ceiling: number;
   readonly currency: string;
   readonly minGain: number;

@@ -389,7 +389,8 @@ const lineDraft = (
   );
   const completed = idle('completed', model.completedName, undefined, []);
   const replayCheck = model.replayCheck && {
-    maxRegressions: model.replayCheck.maxRegressions ?? 0,
+    // Unwritten, it stays unwritten: Spotlight sizes it to the station's replay noise (R11-F16).
+    ...present('maxRegressions', model.replayCheck.maxRegressions),
     ceiling: model.replayCheck.ceiling ?? 10,
     currency: (model.replayCheck.currency ?? 'usd').toUpperCase(),
     minGain: model.replayCheck.minGain ?? 0.05,

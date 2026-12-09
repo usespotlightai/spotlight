@@ -98,7 +98,7 @@ export class ReadReplayCheckHandler implements QueryHandlerPort<
         candidateFingerprint: check.candidateFingerprint.value,
         scoringPinnedToLive: [...check.scoringPinnedToLive],
         threshold: {
-          maxRegressions: check.threshold.maxRegressions,
+          maxRegressions: check.maxRegressions,
           minGain: check.threshold.minGain,
           ceiling: moneyView(check.threshold.ceiling),
           unpricedRun: outcome

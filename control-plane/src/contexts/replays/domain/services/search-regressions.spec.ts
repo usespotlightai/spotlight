@@ -49,14 +49,30 @@ describe('exceedsRegressionLimit', () => {
 });
 
 describe('regressionLimitOf', () => {
-  it('gives the line’s limit with whether the regressions exceed it', () => {
-    expect(regressionLimitOf(regressionsOf(2, 1), allowing(2))).toEqual({
+  it('gives the limit applied with whether the regressions exceed it', () => {
+    expect(
+      regressionLimitOf(regressionsOf(2, 1), { kind: 'written', max: 2 }),
+    ).toEqual({
       maxRegressions: 2,
       exceedsRegressionLimit: true,
+      limitSizedToNoise: false,
+    });
+    expect(
+      regressionLimitOf(regressionsOf(1, 0), {
+        kind: 'noise',
+        max: 1,
+        tasks: 16,
+        discordance: 0.2,
+      }),
+    ).toEqual({
+      maxRegressions: 1,
+      exceedsRegressionLimit: false,
+      limitSizedToNoise: true,
     });
     expect(regressionLimitOf(regressionsOf(2, 1), null)).toEqual({
       maxRegressions: null,
       exceedsRegressionLimit: false,
+      limitSizedToNoise: false,
     });
   });
 });

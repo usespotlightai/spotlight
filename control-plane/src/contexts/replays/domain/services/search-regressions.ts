@@ -1,4 +1,8 @@
 import { taskComparisons } from '@replays/domain/services/replay-results';
+import {
+  type RegressionLimit,
+  withinLimit,
+} from '@replays/domain/value-objects/regression-limit';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -39,15 +43,19 @@ export const exceedsRegressionLimit = (
   regressions.total !== null &&
   !threshold.allows(regressions.total);
 
-export interface RegressionLimit {
+export interface RegressionLimitFacts {
   readonly maxRegressions: number | null;
   readonly exceedsRegressionLimit: boolean;
+  // The limit is what the station's A/A noise allows, as the line writes none.
+  readonly limitSizedToNoise: boolean;
 }
 
 export const regressionLimitOf = (
   regressions: SearchRegressions,
-  threshold: ReplayThreshold | null,
-): RegressionLimit => ({
-  maxRegressions: threshold?.maxRegressions ?? null,
-  exceedsRegressionLimit: exceedsRegressionLimit(regressions, threshold),
+  limit: RegressionLimit | null,
+): RegressionLimitFacts => ({
+  maxRegressions: limit?.max ?? null,
+  exceedsRegressionLimit:
+    regressions.total !== null && !withinLimit(limit, regressions.total),
+  limitSizedToNoise: limit?.kind === 'noise',
 });

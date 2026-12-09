@@ -177,13 +177,15 @@ describe('renderLine', () => {
     expect(renderLine(lineOf(definition))).toEqual(definition);
   });
 
-  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults', () => {
+  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults and no unwritten regression limit (R11-F16)', () => {
     expect(rendered({ replayCheck: {} }).replayCheck).toEqual({
-      maxRegressions: 0,
       ceiling: 10,
       currency: 'USD',
       minGain: 0.05,
     });
+    expect(
+      rendered({ replayCheck: { maxRegressions: 0 } }).replayCheck,
+    ).toMatchObject({ maxRegressions: 0 });
     expect(
       rendered({ replayCheck: { maxRegressions: 1, ceiling: 12.5 } })
         .replayCheck,
