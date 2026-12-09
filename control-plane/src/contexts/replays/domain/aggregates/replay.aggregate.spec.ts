@@ -101,6 +101,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   entries: replay.entries,
   startedAt: replay.startedAt,
   version: replay.version,
+  judgingPart: replay.judgingPart,
 });
 
 describe('Replay', () => {
