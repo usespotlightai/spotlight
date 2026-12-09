@@ -615,11 +615,15 @@ describe('a station’s replay calibration', () => {
     ).toBeNull();
     await bearing(planToken).post(stopPath(replayId)).expect(409);
 
-    // Out of the way of the calibration the next case starts.
+    // Out of the way of the calibration the next case starts: the reading the stopped one left, recorded now so that none comes later.
+    await replayEnded(replayId);
     await db
       .delete(schema.replayEntry)
       .where(eq(schema.replayEntry.replayId, replayId));
     await db.delete(schema.replay).where(eq(schema.replay.id, replayId));
+    await db
+      .delete(schema.stationCalibration)
+      .where(eq(schema.stationCalibration.replayId, replayId));
   });
 
   it('is started only by those who may plan, and starts one replay at a time', async () => {
