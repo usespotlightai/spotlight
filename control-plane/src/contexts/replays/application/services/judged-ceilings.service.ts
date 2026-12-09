@@ -84,10 +84,7 @@ export class JudgedCeilings {
       };
     }
     // A calibration, or a replay that grows one, spends the line's replay_check ceiling.
-    if (
-      replay.calibratesOutsideSearch &&
-      (replay.calibration || replay.grows !== null)
-    ) {
+    if (replay.calibratesOutsideSearchNow) {
       const spends = await this.replaySpends.ofReplays([replay.id]);
 
       return {

@@ -49,7 +49,7 @@ export interface SpendingSearch {
   readonly held?: Money;
   readonly spent: Money;
   // The part of the ceiling kept for judging its runs (R10-21); none before it was kept.
-  readonly budget: { readonly ceiling: Money; readonly judging?: Money };
+  readonly budget: { readonly ceiling: Money; readonly judgingPart?: Money };
   readonly spendPool: SpendPool;
 }
 
@@ -138,7 +138,7 @@ export const monthSpendingOf = (input: {
 // A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.
 const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
   const { ceiling } = search.budget;
-  const kept = search.budget.judging ?? Money.none(ceiling.currency);
+  const kept = search.budget.judgingPart ?? Money.none(ceiling.currency);
   const judging =
     judged?.sameCurrencyAs(ceiling) === true
       ? judged

@@ -203,7 +203,7 @@ describe('Search funding with judging inside its ceiling (R10-21)', () => {
       asks: [],
       trigger: 'schedule',
       startedAt: NOW,
-      judged: usd(amount),
+      judgeSpends: [usd(amount)],
       version: 1,
     });
 

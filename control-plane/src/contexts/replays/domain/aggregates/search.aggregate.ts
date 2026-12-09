@@ -382,17 +382,18 @@ export class Search extends EventRecorder {
   static rehydrate(
     stored: Omit<State, 'gate' | 'judged'> & {
       readonly gate?: SearchGate | null;
-      readonly judged?: Money;
+      // What each judging session of its runs cost, as its ledger records it; only spend in the ceiling's currency counts.
+      readonly judgeSpends?: readonly Money[];
     },
   ): Search {
+    const { judgeSpends, ...rest } = stored;
     const { currency } = stored.budget.ceiling;
     const state: State = {
-      ...stored,
+      ...rest,
       gate: stored.gate ?? null,
-      judged:
-        stored.judged?.currency === currency
-          ? stored.judged
-          : Money.none(currency),
+      judged: (judgeSpends ?? [])
+        .filter((each) => each.currency === currency)
+        .reduce((sum, each) => sum.plus(each), Money.none(currency)),
     };
 
     if ((state.objective === 'pattern') !== (state.aim !== null)) {
@@ -932,7 +933,7 @@ export class Search extends EventRecorder {
 
   // Judging that cost more than the ceiling kept for it, which runs then cannot spend.
   private get judgingOverrun(): Money {
-    return this.state.budget.judging.leftUnder(this.state.judged);
+    return this.state.budget.judgingPart.leftUnder(this.state.judged);
   }
 
   get spent(): Money {
