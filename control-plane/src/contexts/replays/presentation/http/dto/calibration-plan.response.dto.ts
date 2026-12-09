@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 
 export class CalibrationPlanResponseDto {
   @ApiProperty()
@@ -39,12 +40,28 @@ export class CalibrationPlanResponseDto {
   readonly ceiling: MoneyResponseDto;
 
   @ApiProperty({
+    type: MoneyResponseDto,
+    nullable: true,
+    description:
+      'What a start needs, runs and judging together, when the ceiling cannot pay for it; none when it can',
+  })
+  readonly needed: MoneyResponseDto | null;
+
+  @ApiProperty({
     type: String,
     nullable: true,
     description:
       'Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one',
   })
   readonly refusal: string | null;
+
+  @ApiProperty({
+    type: CeilingRaiseResponseDto,
+    nullable: true,
+    description:
+      'Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+  })
+  readonly raise: CeilingRaiseResponseDto | null;
 
   constructor(plan: CalibrationPlanDto) {
     this.stationId = plan.stationId;
@@ -54,6 +71,8 @@ export class CalibrationPlanResponseDto {
     this.expected = plan.expected && new MoneyResponseDto(plan.expected);
     this.judging = plan.judging && new MoneyResponseDto(plan.judging);
     this.ceiling = new MoneyResponseDto(plan.ceiling);
+    this.needed = plan.needed && new MoneyResponseDto(plan.needed);
     this.refusal = plan.refusal;
+    this.raise = plan.raise && new CeilingRaiseResponseDto(plan.raise);
   }
 }

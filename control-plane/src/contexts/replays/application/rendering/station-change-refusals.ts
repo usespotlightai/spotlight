@@ -370,7 +370,9 @@ export const calibrationStartRefusal = (
     case 'awaiting-live-runs':
       return `${awaitedText(refusal)} Please start the calibration again once they have ended.`;
     case 'ceiling-too-low':
-      return `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice and judges each run twice, which needs about ${money(refusal.needed)} with room for dearer runs${judgingPart(refusal.judging)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.${judgingUnpriced(refusal.judging)}`;
+      return refusal.raise
+        ? `A calibration needs about ${money(refusal.needed)}, over the ${money(refusal.ceiling)} replay_check ceiling.`
+        : `${pricedText(refusal.perRun, refusal.pricedFrom)} A calibration replays at least ${refusal.minTasks} tasks twice and judges each run twice, which needs about ${money(refusal.needed)} with room for dearer runs${judgingPart(refusal.judging)}; the ceiling of the replay_check of the line is ${money(refusal.ceiling)}. Please raise it in Terraform.${judgingUnpriced(refusal.judging)}`;
   }
 };
 

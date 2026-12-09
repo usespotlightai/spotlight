@@ -346,3 +346,70 @@ describe('HclStationSourceEdits', () => {
     );
   });
 });
+
+const CEILINGS = `resource "spotlight_line" "core_delivery" {
+  key  = "delivery"
+  name = "Delivery"
+
+  search {
+    ceiling = 10
+  }
+
+  replay_check {
+    ceiling = 10
+  }
+
+  station {
+    key  = "build"
+    name = "Build"
+    kind = "work"
+
+    search {
+      ceiling = 12
+    }
+  }
+}
+`;
+
+const raised = (
+  block: 'search' | 'replay_check',
+  station: string | null,
+  from: number,
+) =>
+  new HclStationSourceEdits().raised({
+    file: { path: 'main.tf', content: CEILINGS },
+    teamKey: 'core',
+    lineKey: LineKey.of('delivery'),
+    stationKey: station === null ? null : StationKey.of(station),
+    block,
+    from,
+    to: 21,
+    configFiles: [],
+  });
+
+describe('HclStationSourceEdits raising a written ceiling (R11 F1)', () => {
+  it('raises the line’s replay_check ceiling and nothing else', async () => {
+    const answer = await raised('replay_check', null, 10);
+
+    expect(answer.ok && answer.files[0]?.content).toBe(
+      CEILINGS.replace(
+        'replay_check {\n    ceiling = 10',
+        'replay_check {\n    ceiling = 21',
+      ),
+    );
+  });
+
+  it('raises the station’s own search ceiling inside its station block', async () => {
+    const answer = await raised('search', 'build', 12);
+
+    expect(answer.ok && answer.files[0]?.content).toBe(
+      CEILINGS.replace('ceiling = 12', 'ceiling = 21'),
+    );
+  });
+
+  it('refuses when the file no longer writes the ceiling it raises from', async () => {
+    const answer = await raised('search', null, 15);
+
+    expect(!answer.ok && answer.failure.code).toBe('base-changed');
+  });
+});

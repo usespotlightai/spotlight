@@ -34,6 +34,22 @@ describe('calibrationPlanOf', () => {
     expect(plan.judging?.amount).toBeCloseTo(1.71);
   });
 
+  it('states what a start needs only when the ceiling cannot pay for it (R11 F11)', () => {
+    const planned = (startNeed: Money) =>
+      calibrationPlanOf({
+        tasks: 26,
+        repeats: 2,
+        perRun: usd(0.11),
+        judgingPerSession: null,
+        judgingPart: usd(2.27),
+        ceiling: usd(8),
+        startNeed,
+      }).needed;
+
+    expect(planned(usd(31.82))).toEqual(usd(31.82));
+    expect(planned(usd(7.5))).toBeNull();
+  });
+
   it('lets runs spend the whole ceiling while nothing is kept for judging', () => {
     expect(
       calibrationPlanOf({

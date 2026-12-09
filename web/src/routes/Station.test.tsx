@@ -287,6 +287,12 @@ vi.mock('@/hooks/api/useCalibration', () => ({
     isPending: false,
     isError: false,
   }),
+  useProposeCeilingRaise: () => ({
+    mutate: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+  }),
 }));
 
 vi.mock('@/hooks/api/useStationRunningReplays', () => ({
@@ -547,6 +553,7 @@ const CALIBRATION_PLAN = {
   expected: { amount: 16.8, currency: 'USD' },
   judging: { amount: 18, currency: 'USD' },
   ceiling: { amount: 40, currency: 'USD' },
+  needed: null,
   refusal: null,
 };
 
@@ -1177,6 +1184,39 @@ describe('Station', () => {
         .getAllByRole('button', { name: 'Calibrate' })
         .at(-1);
       expect(confirm).toBeDisabled();
+    });
+
+    it('says the need over the ceiling once, beside Propose, when a raise is offered (R11 F11)', async () => {
+      const user = userEvent.setup();
+      searchReasons.mockReturnValue([TOO_FEW_PAIRED]);
+      calibrationPlan.mockReturnValue({
+        ...CALIBRATION_PLAN,
+        ceiling: { amount: 8, currency: 'USD' },
+        needed: { amount: 31.82, currency: 'USD' },
+        refusal:
+          'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
+        raise: {
+          ceiling: 'replay_check',
+          to: { amount: 32, currency: 'USD' },
+          proposed: null,
+        },
+      });
+
+      renderAt('station_2');
+
+      await user.click(screen.getByRole('button', { name: 'Calibrate' }));
+      expect(
+        screen.getByText(
+          'Plan: 30 tasks, 2 repeats: 60 runs, about $31.82 with judging, over the $8.00 ceiling.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/replay_check ceiling\.$/)).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Propose $32' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: 'Calibrate' }).at(-1),
+      ).toBeDisabled();
     });
 
     it('doesn’t start on an earlier plan while it reads the plan again (R10-7)', async () => {

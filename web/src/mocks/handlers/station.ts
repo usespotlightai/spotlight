@@ -74,6 +74,10 @@ export const stationHandlers: RequestHandler[] = [
     problem(409, 'The mock world doesn’t replay.'),
   ),
 
+  api.post('/teams/:teamId/stations/:stationId/ceiling-raises', () =>
+    problem(409, 'The mock world doesn’t open pull requests.'),
+  ),
+
   api.get('/teams/:teamId/stations/:stationId/replay-set', ({ params }) => {
     const set = replaySetOf(param(params, 'stationId'));
 

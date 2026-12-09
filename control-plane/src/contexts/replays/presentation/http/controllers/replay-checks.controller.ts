@@ -51,6 +51,7 @@ import {
   repeatsIn,
   textAt,
 } from '@replays/presentation/http/controllers/requests';
+import { problemRaiseOf } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 import {
   ReplayCheckResponseDto,
   StartReplayCheckRequestDto,
@@ -113,6 +114,7 @@ const ceilingTooLow = ({
   ceiling,
   needed,
   judging,
+  raise,
 }: CheckCeilingTooLow): never => {
   const judged = judging
     ? ` That includes about ${moneyText(judging)} for judging.`
@@ -122,7 +124,10 @@ const ceilingTooLow = ({
     slug: 'check-ceiling-too-low',
     title: 'Replay check ceiling too low',
     status: HttpStatus.CONFLICT,
-    detail: `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.${judged}`,
+    detail: raise
+      ? `A check needs about ${moneyText(needed)}, over the ${moneyText(ceiling)} replay_check ceiling.`
+      : `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.${judged}`,
+    ...problemRaiseOf(raise),
   });
 };
 

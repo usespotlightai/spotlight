@@ -78,10 +78,12 @@ import {
 import { calibrationCeilingOf } from '@replays/domain/services/sized-ceilings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -134,6 +136,8 @@ export type CalibrationStart =
       readonly judging: Money | null;
       readonly ceiling: Money;
       readonly minTasks: number;
+      // The raise a config pull request would propose, for a written ceiling Spotlight may raise.
+      readonly raise: CeilingRaise | null;
     };
 
 // A start the set or the price of its runs refuses, which a plan says before anyone starts it.
@@ -157,6 +161,14 @@ export type PlanRefusal =
 export interface CalibrationPlanning {
   readonly plan: CalibrationPlan;
   readonly refusal: PlanRefusal | null;
+  // For a written replay_check ceiling too low to calibrate, the raise that would pay for it.
+  readonly raise: CeilingRaise | null;
+}
+
+// The ceiling a calibration starts under, and the replay_check that writes it, or sizes it when unwritten.
+interface Under {
+  readonly ceiling: Money;
+  readonly threshold: ReplayThreshold | null;
 }
 
 const newestFirst = (one: Replay, other: Replay): number =>
@@ -771,7 +783,11 @@ export class ReplayCalibrations {
         return { outcome: 'no-replay-check' };
       }
 
-      const refusal = await this.refusalOfStart(locked, ceiling, price);
+      const refusal = await this.refusalOfStart(
+        locked,
+        { ceiling, threshold: config?.threshold ?? null },
+        price,
+      );
 
       if (refusal) {
         return refusal;
@@ -809,9 +825,10 @@ export class ReplayCalibrations {
 
   // What a calibration started now would replay and cost, and why it would be refused; null without a replay_check, which a start refuses first.
   async planOf(set: ReplaySet): Promise<CalibrationPlanning | null> {
-    const currency = (
+    const threshold = (
       await this.configs.live(set.station.lineId, set.station.stationId)
-    )?.threshold?.ceiling.currency;
+    )?.threshold;
+    const currency = threshold?.ceiling.currency;
     const price =
       currency === undefined ? null : await this.priceOf(set, currency);
     const ceiling = await this.ceilingOf(set, price);
@@ -820,7 +837,11 @@ export class ReplayCalibrations {
       return null;
     }
 
-    const refusal = await this.refusalOfStart(set, ceiling, price);
+    const refusal = await this.refusalOfStart(
+      set,
+      { ceiling, threshold: threshold ?? null },
+      price,
+    );
 
     return {
       plan: calibrationPlanOf({
@@ -830,15 +851,18 @@ export class ReplayCalibrations {
         judgingPerSession: price?.kind === 'priced' ? price.judging : null,
         judgingPart: calibrationJudgingPart(ceiling, price),
         ceiling,
+        startNeed:
+          refusal?.outcome === 'ceiling-too-low' ? refusal.needed : null,
       }),
       refusal,
+      raise: refusal?.outcome === 'ceiling-too-low' ? refusal.raise : null,
     };
   }
 
   // Why a start would not start a calibration now, in the order a start asks; a plan asks the same, so the two cannot disagree.
   private async refusalOfStart(
     set: ReplaySet,
-    ceiling: Money,
+    under: Under,
     price: ConfigPrice | null,
   ): Promise<PlanRefusal | null> {
     if (set.entries.length === 0) {
@@ -854,12 +878,12 @@ export class ReplayCalibrations {
       return { outcome: 'measuring', replayId: measuring };
     }
 
-    return this.refusalOfUnreadableStart(set, ceiling, price);
+    return this.refusalOfUnreadableStart(set, under, price);
   }
 
   private async refusalOfUnreadableStart(
     set: ReplaySet,
-    ceiling: Money,
+    { ceiling, threshold }: Under,
     price: ConfigPrice | null,
   ): Promise<UnreadableStart | null> {
     const { minTasks, minSideTasks } = this.standard;
@@ -910,6 +934,7 @@ export class ReplayCalibrations {
           judging: calibrationJudging(price.judging, minTasks),
           ceiling,
           minTasks,
+          raise: threshold?.raiseTo(needed) ?? null,
         };
   }
 

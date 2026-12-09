@@ -5,6 +5,7 @@ import type {
   CalibrationSide,
   ClaimMiss,
 } from '@replays/domain/services/replay-calibration';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 
 export interface CalibrationPassRuleDto {
   readonly claims: number;
@@ -67,5 +68,7 @@ export type StationCalibrationStarted =
         | 'ceiling-too-low'
         | 'awaiting-live-runs';
       readonly detail: string;
+      // The raise a config pull request would propose, for a written replay_check ceiling Spotlight may raise.
+      readonly raise: CeilingRaise | null;
     }
   | { readonly outcome: 'forbidden'; readonly act: string };

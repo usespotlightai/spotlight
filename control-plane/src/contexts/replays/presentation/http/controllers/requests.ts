@@ -1,4 +1,8 @@
 import { ProblemException } from '@platform/http/resources/problem.exception';
+import {
+  RAISED_CEILINGS,
+  type RaisedCeiling,
+} from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -24,6 +28,31 @@ export const textAt = (
   const value = fieldsOf(body)[field];
 
   return typeof value === 'string' ? value : rejectAt([field], reason);
+};
+
+const isRaisedCeiling = (value: unknown): value is RaisedCeiling =>
+  RAISED_CEILINGS.some((each) => each === value);
+
+// The written ceiling a person asks to raise: search or replay_check.
+export const raisedCeilingIn = (body: unknown): RaisedCeiling => {
+  const ceiling = fieldsOf(body).ceiling;
+
+  return isRaisedCeiling(ceiling)
+    ? ceiling
+    : rejectAt(['ceiling'], 'Ceiling must be search or replay_check.');
+};
+
+// The amount a refused replay check named in its raise, or null to propose what Spotlight kept of a refused start.
+export const raiseToIn = (body: unknown): number | null => {
+  const to = fieldsOf(body).to;
+
+  if (to === undefined || to === null) {
+    return null;
+  }
+
+  return typeof to === 'number' && Number.isFinite(to) && to > 0
+    ? to
+    : rejectAt(['to'], 'To must be an amount above 0.');
 };
 
 // The days a person asked a canary to run, or null for as long as the station's volume needs.

@@ -1,3 +1,4 @@
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 import type { ResourceCreated } from '@shared-kernel/application/dto/resource-outcomes.dto';
 import type { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
@@ -46,6 +47,8 @@ export interface CheckCeilingTooLow {
   readonly needed: Money;
   // The part of needed that judges those runs; null until the station's judge is priced.
   readonly judging: Money | null;
+  // The raise a config pull request would propose, for a written ceiling Spotlight may raise.
+  readonly raise: CeilingRaise | null;
 }
 
 export interface NoRunsToReplay {

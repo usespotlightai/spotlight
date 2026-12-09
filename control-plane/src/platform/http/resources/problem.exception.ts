@@ -13,6 +13,12 @@ export interface FieldError {
   readonly severity: ProblemSeverity;
 }
 
+// A config pull request Spotlight offers to open instead: raising a written ceiling to what a refused start needs.
+export interface ProblemCeilingRaise {
+  readonly ceiling: string;
+  readonly to: { readonly amount: number; readonly currency: string };
+}
+
 export interface Problem {
   readonly type: string;
   readonly title: string;
@@ -21,6 +27,7 @@ export interface Problem {
   readonly errors?: readonly FieldError[];
   readonly currentVersion?: number;
   readonly permission?: ForbiddenAct;
+  readonly raise?: ProblemCeilingRaise;
 }
 
 const TITLES: Readonly<Record<number, [slug: string, title: string]>> = {
@@ -71,12 +78,14 @@ export class ProblemException extends HttpException {
     readonly title: string;
     readonly status: number;
     readonly detail: string;
+    readonly raise?: ProblemCeilingRaise;
   }): ProblemException {
     return new ProblemException({
       type: problemType(problem.slug),
       title: problem.title,
       status: problem.status,
       detail: problem.detail,
+      ...(problem.raise ? { raise: problem.raise } : {}),
     });
   }
 

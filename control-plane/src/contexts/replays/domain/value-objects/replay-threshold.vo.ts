@@ -3,6 +3,7 @@ import {
   noiseRegressionsOf,
   type RegressionNoise,
 } from '@replays/domain/services/regression-noise';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import {
   type RegressionLimit,
@@ -112,6 +113,18 @@ export class ReplayThreshold {
         ? this.ceiling.sameCurrencyAs(other.ceiling)
         : this.ceiling.equals(other.ceiling))
     );
+  }
+
+  // A written ceiling below what a check or calibration needs is raised on the line; a sized one already fits.
+  raiseTo(needed: Money): CeilingRaise | null {
+    return this.ceilingSized
+      ? null
+      : CeilingRaise.of({
+          ceiling: 'replay_check',
+          onStation: false,
+          written: this.ceiling,
+          needed,
+        });
   }
 
   allows(regressions: number): boolean {

@@ -8530,6 +8530,23 @@
           "search"
         ]
       },
+      "MoneyResponseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number",
+            "example": 3.2
+          },
+          "currency": {
+            "type": "string",
+            "example": "USD"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ]
+      },
       "SetAvatarRequestDto": {
         "type": "object",
         "properties": {
@@ -19580,23 +19597,6 @@
           "movedOn",
           "failed",
           "other"
-        ]
-      },
-      "MoneyResponseDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "number",
-            "example": 3.2
-          },
-          "currency": {
-            "type": "string",
-            "example": "USD"
-          }
-        },
-        "required": [
-          "amount",
-          "currency"
         ]
       },
       "RunTallyResponseDto": {

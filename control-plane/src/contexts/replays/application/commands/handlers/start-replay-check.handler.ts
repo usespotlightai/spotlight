@@ -627,6 +627,7 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
         ceiling,
         needed,
         judging: checkJudgingOf({ perSession, ...runs }),
+        raise: threshold.raiseTo(needed),
       }
     );
   }

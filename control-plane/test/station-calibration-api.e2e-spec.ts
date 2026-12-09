@@ -813,21 +813,108 @@ describe('a station’s replay calibration', () => {
 
 describe('a calibration that could only read too few tasks twice (DOP-41)', () => {
   it('is refused when the replay_check ceiling cannot replay the fewest tasks twice at what the live config last cost a run', async () => {
-    const refused = bodyOf<{ type: string; detail: string }>(
-      await bearing(planToken).post(calibrationPath()).expect(409),
-    );
+    const refused = bodyOf<{
+      type: string;
+      detail: string;
+      raise: { ceiling: string; to: { amount: number } };
+    }>(await bearing(planToken).post(calibrationPath()).expect(409));
 
     expect(refused.type).toBe('urn:spotlight:problem:ceiling-too-low');
     expect(refused.detail).toBe(
-      'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice and judges each run twice, which needs about 5.50 USD with room for dearer runs; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform. Judging isn’t priced yet.',
+      'A calibration needs about 5.50 USD, over the 4.00 USD replay_check ceiling.',
     );
-    // The plan says the same before anyone starts it, with its runs priced at most at the ceiling (R10-7).
+    expect(refused.raise).toEqual({
+      ceiling: 'replay_check',
+      to: { amount: 6, currency: 'USD' },
+    });
+    // The plan says the same before anyone starts it, with the need it is over the ceiling by (R10-7, R11 F11).
     expect(await plan()).toMatchObject({
       runs: 2 * TASKS,
       expected: { amount: 4 },
       judging: null,
+      needed: { amount: 5.5 },
       refusal: refused.detail,
+      raise: { to: { amount: 6 } },
     });
+  });
+});
+
+describe('a calibration refused under a written replay_check ceiling (R11 F1)', () => {
+  const raisesPath = () =>
+    `/api/teams/${team.teamId.value}/stations/${BUILD}/ceiling-raises`;
+
+  it('offers one action, Propose the priced amount, which opens a config pull request raising the ceiling and then stands in for it', async () => {
+    expect(await plan()).toMatchObject({
+      raise: {
+        ceiling: 'replay_check',
+        to: { amount: 6, currency: 'USD' },
+        proposed: null,
+      },
+    });
+
+    const refused = bodyOf<{ type: string }>(
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'replay_check' })
+        .expect(409),
+    );
+
+    expect(refused.type).toBe('urn:spotlight:problem:no-source');
+
+    await db
+      .update(schema.line)
+      .set({ source: { repository: 'acme/infra', path: 'teams/core.tf' } })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      await bearing(readToken)
+        .post(raisesPath())
+        .send({ ceiling: 'replay_check' })
+        .expect(403);
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'budget' })
+        .expect(422);
+
+      const proposed = bodyOf<{ pullRequestId: string }>(
+        await bearing(planToken)
+          .post(raisesPath())
+          .send({ ceiling: 'replay_check' })
+          .expect(202),
+      );
+      const [row] = await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, proposed.pullRequestId));
+
+      expect(row).toMatchObject({
+        state: 'opening',
+        stationId: BUILD,
+        candidateName: 'replay-check-ceiling',
+        ceilingRaise: {
+          ceiling: 'replay_check',
+          onStation: false,
+          from: 4,
+          to: 6,
+          currency: 'USD',
+        },
+      });
+      expect(await plan()).toMatchObject({
+        raise: { ceiling: 'replay_check', proposed: { url: null } },
+      });
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'search' })
+        .expect(409);
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, BUILD));
+      await db
+        .update(schema.line)
+        .set({ source: null })
+        .where(eq(schema.line.id, DELIVERY));
+    }
   });
 });
 

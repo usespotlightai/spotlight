@@ -1,9 +1,11 @@
 import type {
+  StationSourceEdited as EditsOutcome,
   StationSourceEditFailureCode,
   StationSourceEditsPort,
   StationSourceField,
 } from '@configuration/application/ports/station-source-edits.port';
 import type {
+  CeilingRaiseEdit,
   StationSourceEdit,
   StationSourceEdited,
   StationSourceEditorPort,
@@ -56,22 +58,43 @@ export class ConfigurationStationSourceEditor implements StationSourceEditorPort
       configFiles: edit.configFiles,
     });
 
-    return edited.ok
-      ? {
-          ok: true,
-          files: edited.files,
-          unchecked: edited.unchecked,
-          drifted: edited.drifted,
-        }
-      : {
-          ok: false,
-          reason: ConfigPullRequestReason.of({
-            code: ERRORS[edited.failure.code],
-            message: edited.failure.message,
-            attribute: edited.failure.attribute,
-            expression: edited.failure.expression,
-            wanted: edited.failure.wanted,
-          }),
-        };
+    return outcomeOf(edited);
+  }
+
+  async raised(edit: CeilingRaiseEdit): Promise<StationSourceEdited> {
+    const { raise } = edit;
+
+    return outcomeOf(
+      await this.edits.raised({
+        file: edit.file,
+        teamKey: edit.teamKey,
+        lineKey: LineKey.of(edit.lineKey),
+        stationKey:
+          edit.stationKey === null ? null : StationKey.of(edit.stationKey),
+        block: raise.ceiling,
+        from: raise.from.amount,
+        to: raise.to.amount,
+        configFiles: edit.configFiles,
+      }),
+    );
   }
 }
+
+const outcomeOf = (edited: EditsOutcome): StationSourceEdited =>
+  edited.ok
+    ? {
+        ok: true,
+        files: edited.files,
+        unchecked: edited.unchecked,
+        drifted: edited.drifted,
+      }
+    : {
+        ok: false,
+        reason: ConfigPullRequestReason.of({
+          code: ERRORS[edited.failure.code],
+          message: edited.failure.message,
+          attribute: edited.failure.attribute,
+          expression: edited.failure.expression,
+          wanted: edited.failure.wanted,
+        }),
+      };

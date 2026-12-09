@@ -458,6 +458,22 @@ export type FieldErrorResponseDto = {
   severity: 'error' | 'warning';
 };
 
+export type MoneyResponseDto = {
+  amount: number;
+  currency: string;
+};
+
+export type ProblemCeilingRaiseResponseDto = {
+  /**
+   * The written ceiling the start was refused under: `search` or `replay_check`
+   */
+  ceiling: string;
+  /**
+   * What the refused start needs, rounded up to a whole amount; POST it as `to` to the station’s ceiling-raises to propose it
+   */
+  to: MoneyResponseDto;
+};
+
 export type ProblemResponseDto = {
   /**
    * What kind of problem it is; stable, safe to branch on
@@ -478,6 +494,10 @@ export type ProblemResponseDto = {
    * The permission the caller lacks, when the request is forbidden: one its role in the workspace, or its token’s scopes, do not grant
    */
   permission?: 'configure' | 'secrets' | 'runners' | 'trusts' | 'administer' | 'create-workspaces' | 'plan';
+  /**
+   * When a written ceiling refused the start, the config pull request Spotlight offers to open raising it
+   */
+  raise?: ProblemCeilingRaiseResponseDto;
 };
 
 export type LineResourceResponseDto = {
@@ -6935,11 +6955,6 @@ export type ResolutionSharesResponseDto = {
   other: number | null;
 };
 
-export type MoneyResponseDto = {
-  amount: number;
-  currency: string;
-};
-
 export type RunTallyResponseDto = {
   /**
    * Runs that ran; the rest of the tally counts only these
@@ -11031,6 +11046,33 @@ export type SentBackLackResponseDto = {
   note: string;
 };
 
+/**
+ * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
+ */
+export type RaisedCeiling = 'search' | 'replay_check';
+
+export type CeilingRaiseProposedPullRequestResponseDto = {
+  /**
+   * Its link on the host; null until the host has opened it
+   */
+  url: string | null;
+};
+
+export type CeilingRaiseResponseDto = {
+  /**
+   * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
+   */
+  ceiling: RaisedCeiling;
+  /**
+   * What the refused start’s plan prices, rounded up to a whole amount: the ceiling a config pull request would raise it to
+   */
+  to: MoneyResponseDto;
+  /**
+   * The open config pull request raising this ceiling; null while none is open
+   */
+  proposed: CeilingRaiseProposedPullRequestResponseDto | null;
+};
+
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
@@ -11053,6 +11095,10 @@ export type StationSearchabilityResponseDto = {
    * Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate
    */
   sentBackLack: SentBackLackResponseDto | null;
+  /**
+   * Set while searches skip the station because its written search ceiling is too low: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   */
+  raise: CeilingRaiseResponseDto | null;
 };
 
 export type CalibrationPlanResponseDto = {
@@ -11082,9 +11128,36 @@ export type CalibrationPlanResponseDto = {
    */
   ceiling: MoneyResponseDto;
   /**
+   * What a start needs, runs and judging together, when the ceiling cannot pay for it; none when it can
+   */
+  needed: MoneyResponseDto | null;
+  /**
    * Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one
    */
   refusal: string | null;
+  /**
+   * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   */
+  raise: CeilingRaiseResponseDto | null;
+};
+
+export type ProposeCeilingRaiseRequestDto = {
+  /**
+   * The written ceiling a start was refused under, as the plan’s or searchability’s raise names it
+   */
+  ceiling: RaisedCeiling;
+  /**
+   * The amount a refused replay check’s problem named in its `raise`; left out, Spotlight proposes what the plan or searchability names
+   */
+  to?: number;
+};
+
+export type CeilingRaiseProposedResponseDto = {
+  /**
+   * The config pull request Spotlight opens on the line’s repository
+   */
+  pullRequestId: string;
+  raise: CeilingRaiseResponseDto;
 };
 
 export type RunningSearchPlanResponseDto = {
@@ -24843,6 +24916,60 @@ export type ReadCalibrationPlanResponses = {
 };
 
 export type ReadCalibrationPlanResponse = ReadCalibrationPlanResponses[keyof ReadCalibrationPlanResponses];
+
+export type ProposeCeilingRaiseData = {
+  body: ProposeCeilingRaiseRequestDto;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/ceiling-raises';
+};
+
+export type ProposeCeilingRaiseErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * No start is refused under that written ceiling now (nothing-to-raise), the line has no source repository (no-source), or a config pull request is already open at the station
+   */
+  409: ProblemResponseDto;
+};
+
+export type ProposeCeilingRaiseError = ProposeCeilingRaiseErrors[keyof ProposeCeilingRaiseErrors];
+
+export type ProposeCeilingRaiseResponses = {
+  /**
+   * The config pull request is opening
+   */
+  202: CeilingRaiseProposedResponseDto;
+};
+
+export type ProposeCeilingRaiseResponse = ProposeCeilingRaiseResponses[keyof ProposeCeilingRaiseResponses];
 
 export type StopStationCalibrationData = {
   body?: never;

@@ -5,6 +5,7 @@ import {
   ATTENTION_ICON,
   AttentionRow,
 } from '@/components/features/stations/activity/AttentionRow';
+import { ProposeCeilingRaise } from '@/components/features/stations/activity/ProposeCeilingRaise';
 import { StartCalibration } from '@/components/features/stations/activity/StartCalibration';
 import { ImproveStationLink } from '@/components/features/stations/ImproveStationLink';
 import { CouldNotLoad } from '@/components/shared/CouldNotLoad';
@@ -12,6 +13,7 @@ import type {
   NotSearchableResponseDto,
   StationSearchabilityResponseDto,
 } from '@/lib/api';
+import { RAISE_DETAIL, searchRaiseNote } from '@/lib/ceiling-raise';
 import type { TargetStation } from '@/lib/chat';
 import { notFound } from '@/lib/error';
 import { failed } from '@/lib/query';
@@ -57,8 +59,9 @@ export function StationSearchability({
   }
 
   const reasons = shownReasons(searchability.data);
+  const raise = searchability.data?.raise ?? null;
 
-  if (reasons.length === 0) {
+  if (reasons.length === 0 && raise === null) {
     return null;
   }
 
@@ -77,6 +80,28 @@ export function StationSearchability({
           calibrate={mayCalibrate && asksForCalibration(reason)}
         />
       ))}
+      {raise !== null && (
+        <AttentionRow
+          icon={
+            <TriangleAlert
+              aria-hidden
+              className={cn(
+                ATTENTION_ICON,
+                'text-amber-600 dark:text-amber-400',
+              )}
+            />
+          }
+          title={searchRaiseNote(raise)}
+          detail={RAISE_DETAIL}
+          action={
+            <ProposeCeilingRaise
+              teamId={teamId}
+              stationId={targetStation.stationId}
+              raise={raise}
+            />
+          }
+        />
+      )}
     </ul>
   );
 }

@@ -69,6 +69,7 @@ export const stationSearchabilityOf = (
     reasons: held.includes(SEARCHES_OFF) ? [SEARCHES_OFF] : [...held],
     caveat: null,
     sentBackLack: null,
+    raise: null,
   };
 };
 
@@ -89,5 +90,7 @@ export const calibrationPlanOf = (
   expected: { amount: 13.44, currency: 'USD' },
   judging: { amount: 14.4, currency: 'USD' },
   ceiling: { amount: 16, currency: 'USD' },
+  needed: null,
   refusal: null,
+  raise: null,
 });

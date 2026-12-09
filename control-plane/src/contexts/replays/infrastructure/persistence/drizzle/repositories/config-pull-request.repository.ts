@@ -18,6 +18,7 @@ import type {
 import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPath } from '@replays/domain/value-objects/config-path.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
@@ -50,6 +51,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   lte,
@@ -68,7 +70,7 @@ const searchOf = (row: PullRequestRow): ConfigPullRequestOrigin => {
   if (row.searchId === null || row.candidateId === null) {
     throw new InconsistentStateError(
       'config pull request',
-      'names its search and candidate, or its judge proposal',
+      'names its search and candidate, its judge proposal, or its raised ceiling',
     );
   }
 
@@ -84,7 +86,9 @@ const toPullRequest = (row: PullRequestRow): ConfigPullRequest => {
   const origin: ConfigPullRequestOrigin =
     row.judgeProposalId !== null
       ? { kind: 'judge', proposalId: JudgeProposalId.of(row.judgeProposalId) }
-      : searchOf(row);
+      : row.ceilingRaise !== null
+        ? { kind: 'ceiling', raise: CeilingRaise.rehydrate(row.ceilingRaise) }
+        : searchOf(row);
   const station = {
     workspaceId: WorkspaceId.of(row.workspaceId),
     teamId: TeamId.of(row.teamId),
@@ -154,6 +158,7 @@ const columnsOf = (aggregate: ConfigPullRequest) => ({
   searchId: aggregate.searchId?.value ?? null,
   candidateId: aggregate.candidateId?.value ?? null,
   judgeProposalId: aggregate.judgeProposalId?.value ?? null,
+  ceilingRaise: aggregate.ceilingRaise?.toPrimitives() ?? null,
   lineId: aggregate.station.lineId.value,
   stationId: aggregate.station.stationId.value,
   stationKey: aggregate.stationKey,
@@ -313,6 +318,16 @@ export class DrizzleConfigPullRequestRepository implements ConfigPullRequestRepo
         .orderBy(asc(configPullRequest.checkedAt), asc(configPullRequest.id))
         .limit(limit)
     ).map(toPullRequest);
+  }
+
+  openRaisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]> {
+    return this.where(
+      and(
+        eq(configPullRequest.stationId, stationId.value),
+        eq(configPullRequest.open, true),
+        isNotNull(configPullRequest.ceilingRaise),
+      ),
+    );
   }
 
   openedOnLine(lineId: LineId): Promise<readonly ConfigPullRequest[]> {

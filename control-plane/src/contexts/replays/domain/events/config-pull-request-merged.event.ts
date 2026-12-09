@@ -13,5 +13,7 @@ export class ConfigPullRequestMerged implements DomainEvent {
     readonly teamId: TeamId,
     readonly stationId: StationId,
     readonly at: Date,
+    // False for a change that leaves the station's config as it was, as a raised ceiling does.
+    readonly changesStation: boolean = true,
   ) {}
 }

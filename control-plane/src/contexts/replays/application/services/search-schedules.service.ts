@@ -35,8 +35,12 @@ export class SearchSchedules {
     });
   }
 
-  improved(event: ConfigPullRequestMerged): Promise<void> {
-    return this.transaction.inTransaction(async () => {
+  async improved(event: ConfigPullRequestMerged): Promise<void> {
+    if (!event.changesStation) {
+      return;
+    }
+
+    await this.transaction.inTransaction(async () => {
       const schedule = await this.schedules.locked(event.stationId);
 
       if (schedule) {

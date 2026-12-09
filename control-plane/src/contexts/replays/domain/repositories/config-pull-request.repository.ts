@@ -32,6 +32,8 @@ export interface ConfigPullRequestRepository {
 
   openAtStation(stationId: StationId): Promise<boolean>;
 
+  openRaisesAt(stationId: StationId): Promise<readonly ConfigPullRequest[]>;
+
   fromHost(
     workspaceId: WorkspaceId,
     pullRequest: HostPullRequestKey,

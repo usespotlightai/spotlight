@@ -669,11 +669,16 @@ describe('StartReplayCheckHandler', () => {
       latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
     };
 
-    expect(await start()).toEqual({
+    expect(await start()).toMatchObject({
       outcome: 'ceiling-too-low',
       ceiling: Money.of(30, 'USD'),
       needed: Money.of(45, 'USD'),
       judging: null,
+      raise: {
+        ceiling: 'replay_check',
+        from: Money.of(30, 'USD'),
+        to: Money.ceiling(45, 'USD'),
+      },
     });
     expect(checks.stored.size).toBe(0);
 
