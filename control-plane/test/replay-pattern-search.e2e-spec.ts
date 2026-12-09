@@ -1166,58 +1166,83 @@ describe('a station search asked to fix a pattern', () => {
   }, 300_000);
 
   it('still proposes the change for a canary when its control loss is under the margin but too spread out for the tasks compared to bound (R10-26)', async () => {
-    const name = `unused-${randomUUID()}`;
-    // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it. Two are searched and one is held out, as the split's 11 and 5 tasks share them, so the search's random id never decides the case: all three held out, it is declined instead.
-    const failing = (
-      seedOriginals: ReadonlySet<string>,
-      heldOut: ReadonlySet<string>,
-    ) => {
-      const sorted = [...seedOriginals].sort();
+    // The line allows the candidate's 3 regressions, so only its control decides the pick: a line without replay_check allows none.
+    const [{ replayCheck: before } = { replayCheck: null }] = await db
+      .select({ replayCheck: schema.line.replayCheck })
+      .from(schema.line)
+      .where(eq(schema.line.id, DELIVERY));
 
-      return new Set([
-        ...sorted.filter((each) => !heldOut.has(each)).slice(0, 2),
-        ...sorted.filter((each) => heldOut.has(each)).slice(0, 1),
-      ]);
-    };
-    const started = await pickedForCanary(
-      name,
-      'suggest',
-      'drop-release-notes',
-      undefined,
-      {
-        seed: 5,
-        candidate: (original, seedOriginals, heldOut) =>
-          failing(seedOriginals, heldOut).has(original) ? 1 : 5,
-      },
-    );
-    const control = firstOf(
-      (await searchRow(started.id))?.pick?.proofs ?? [],
-    )?.control;
+    await db
+      .update(schema.line)
+      .set({
+        replayCheck: {
+          maxRegressions: 3,
+          ceiling: 10,
+          currency: 'USD',
+          minGain: 0.05,
+        },
+      })
+      .where(eq(schema.line.id, DELIVERY));
 
-    expect(control).toMatchObject({ verdict: 'underpowered', tasks: 16 });
-    expect(control?.loss).toBeCloseTo(3 / 16);
-    expect(control?.loss).toBeLessThan(0.25);
-    expect(control?.bound).toBeGreaterThan(0.25);
-    // The pick opens its config pull request, as for any unproven change.
-    expect(
-      await eventually(async () => {
-        await app.get(OpenConfigPullRequests).processDue();
+    try {
+      const name = `unused-${randomUUID()}`;
+      // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it. Two are searched and one is held out, as the split's 11 and 5 tasks share them, so the search's random id never decides the case: all three held out, it is declined instead.
+      const failing = (
+        seedOriginals: ReadonlySet<string>,
+        heldOut: ReadonlySet<string>,
+      ) => {
+        const sorted = [...seedOriginals].sort();
 
-        return (
-          firstOf(
-            await db
-              .select({ state: schema.configPullRequest.state })
-              .from(schema.configPullRequest)
-              .where(
-                and(
-                  eq(schema.configPullRequest.searchId, started.id),
-                  eq(schema.configPullRequest.state, 'opened'),
+        return new Set([
+          ...sorted.filter((each) => !heldOut.has(each)).slice(0, 2),
+          ...sorted.filter((each) => heldOut.has(each)).slice(0, 1),
+        ]);
+      };
+      const started = await pickedForCanary(
+        name,
+        'suggest',
+        'drop-release-notes',
+        undefined,
+        {
+          seed: 5,
+          candidate: (original, seedOriginals, heldOut) =>
+            failing(seedOriginals, heldOut).has(original) ? 1 : 5,
+        },
+      );
+      const control = firstOf(
+        (await searchRow(started.id))?.pick?.proofs ?? [],
+      )?.control;
+
+      expect(control).toMatchObject({ verdict: 'underpowered', tasks: 16 });
+      expect(control?.loss).toBeCloseTo(3 / 16);
+      expect(control?.loss).toBeLessThan(0.25);
+      expect(control?.bound).toBeGreaterThan(0.25);
+      // The pick opens its config pull request, as for any unproven change.
+      expect(
+        await eventually(async () => {
+          await app.get(OpenConfigPullRequests).processDue();
+
+          return (
+            firstOf(
+              await db
+                .select({ state: schema.configPullRequest.state })
+                .from(schema.configPullRequest)
+                .where(
+                  and(
+                    eq(schema.configPullRequest.searchId, started.id),
+                    eq(schema.configPullRequest.state, 'opened'),
+                  ),
                 ),
-              ),
-          ) ?? null
-        );
-      }, WITHIN),
-    ).toEqual({ state: 'opened' });
+            ) ?? null
+          );
+        }, WITHIN),
+      ).toEqual({ state: 'opened' });
+    } finally {
+      await db
+        .update(schema.line)
+        .set({ replayCheck: before })
+        .where(eq(schema.line.id, DELIVERY));
+    }
   }, 300_000);
 
   it('recommends merging an unused skill’s removal when no canary can decide at the station’s volume, merges it as the line’s onPass says, and keeps helped at medium for the pattern once merged (DOP-16, DOP-17)', async () => {
