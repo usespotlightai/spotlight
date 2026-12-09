@@ -2531,32 +2531,66 @@ describe('a search that aims at a pattern', () => {
     expect(startedFor().firstTasksOf(SEED, early)).toEqual(order);
   });
 
-  it('keeps the replay order of a calibrating search’s seed that proposes for a canary, which does not calibrate (R10-22)', () => {
+  describe('a search that proposes for a canary', () => {
     const canary = aim.forCanary();
-    const search = Search.start({
-      id: SEARCH_ID,
-      calibrates: true,
-      set: set.snapshot,
-      agent: AGENT,
-      budget: aBudget(),
-      objective: 'pattern',
-      aim: canary,
-      split: HeldOutSplit.drawn({
-        searchId: SEARCH_ID,
-        entries: canary.splitOf(set.entries),
-        hash: sha256,
-      }),
-      seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
-      trigger: 'request',
-      requests: [],
-      asks: [ask],
-      at: NOW,
-      by: BY,
-    });
-    const early = search.replayOrder.slice(-2);
+    const proposingForCanary = (calibrates: boolean) =>
+      Search.start({
+        id: SEARCH_ID,
+        calibrates,
+        set: set.snapshot,
+        agent: AGENT,
+        budget: aBudget(),
+        objective: 'pattern',
+        aim: canary,
+        split: HeldOutSplit.drawn({
+          searchId: SEARCH_ID,
+          entries: canary.splitOf(set.entries),
+          hash: sha256,
+        }),
+        seed: { candidate: candidateOf('live').asSeed, replayId: SEED },
+        trigger: 'request',
+        requests: [],
+        asks: [ask],
+        at: NOW,
+        by: BY,
+      });
 
-    expect(search.plannedReplay(SEED, null)?.calibration).toBe(false);
-    expect(search.firstTasksOf(SEED, early)).toEqual(search.replayOrder);
+    it('calibrates the station in its seed, which replays the whole set as a baseline (R10-33)', () => {
+      const search = proposingForCanary(true);
+
+      expect(search.plannedReplay(SEED, null)).toMatchObject({
+        calibration: true,
+        baseline: true,
+        runSubset: null,
+      });
+      expect(search.isCalibrating).toBe(true);
+    });
+
+    it('replays only the runs it split, as no baseline, when the station needs no calibration', () => {
+      const search = proposingForCanary(false);
+      const terms = search.plannedReplay(SEED, null);
+
+      expect(terms).toMatchObject({ calibration: false, baseline: false });
+      expect(terms?.runSubset).toEqual([
+        ...search.split.searchedRuns,
+        ...search.split.heldOutRuns,
+      ]);
+      expect(search.isCalibrating).toBe(false);
+    });
+
+    it('replays its calibration’s order first in its seed, the pattern’s tasks on that side after the split’s (R10-22, R10-33)', () => {
+      const search = proposingForCanary(true);
+      const order = search.replayOrder;
+      const early = order.slice(-2);
+      const patternTask = aim.tasks[0];
+
+      expect(order.some((each) => aim.isPatternTask(each))).toBe(false);
+      expect(search.firstTasksOf(SEED, [...early, patternTask])).toEqual([
+        ...early,
+        patternTask,
+        ...order.slice(0, -2),
+      ]);
+    });
   });
 
   it('compares on the pattern when, and only when, it aims at one', () => {

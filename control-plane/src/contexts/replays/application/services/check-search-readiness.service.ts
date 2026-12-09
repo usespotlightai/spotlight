@@ -177,10 +177,7 @@ export class CheckSearchReadiness {
       affords && standard.fingerprint !== null
         ? await this.calibrations.priceOf(set, budget.ceiling.currency)
         : null;
-    const seedPriced =
-      calibrates &&
-      this.calibrations.standard.refuses &&
-      aim?.provesOnCanary !== true;
+    const seedPriced = calibrates && this.calibrations.standard.refuses;
     const awaited =
       seedPriced && price?.kind === 'awaiting-live-runs'
         ? { runs: price.runs, needed: price.needed }
