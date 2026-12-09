@@ -1733,8 +1733,10 @@ describe('Search', () => {
 
       expect(pickOf([0, 0, 0]).pick).toMatchObject({ forCanary: true });
       expect(pickOf([0, 0, 0]).goesToCanary).toBe(true);
+      expect(pickOf([0, 0, 0]).controlUntold).toBe(true);
       expect(pickOf(Array(10).fill(0)).pick).not.toHaveProperty('forCanary');
       expect(pickOf(Array(10).fill(0)).goesToCanary).toBe(false);
+      expect(pickOf(Array(10).fill(0)).controlUntold).toBe(false);
     });
 
     it('records one pick once it finished: a candidate it proposed, or why it declined', () => {

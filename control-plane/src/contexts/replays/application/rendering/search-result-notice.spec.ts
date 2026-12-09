@@ -27,6 +27,7 @@ const PICKED: PickedResult = {
   flags: [],
   proof: null,
   forCanary: null,
+  controlUntold: false,
 };
 
 const REQUESTED: RequestedResult = {
@@ -149,14 +150,28 @@ describe('SearchResultWording', () => {
       ),
     };
     const second = (forCanary: PickedResult['forCanary']) =>
-      SearchResultWording.opened({ ...PICKED, proof: untold, forCanary })
-        .points[1];
+      SearchResultWording.opened({
+        ...PICKED,
+        proof: untold,
+        forCanary,
+        controlUntold: true,
+      }).points[1];
 
     expect(second({ kind: 'canary', days: 9 })).toBe(
       'Not enough held-out tasks to tell whether it lowers success, so it goes to a canary on a share of the station’s live tasks.',
     );
     expect(second({ kind: 'person', because: 'canary-off', days: null })).toBe(
       'Not enough held-out tasks to tell whether it lowers success, and no canary can decide it here, so judge the change yourself.',
+    );
+    // A pattern only a canary proves keeps its own reason, though its control is underpowered too.
+    expect(
+      SearchResultWording.opened({
+        ...PICKED,
+        proof: untold,
+        forCanary: { kind: 'canary', days: 9 },
+      }).points[1],
+    ).toBe(
+      'No replay can prove a fix for the pattern, so it goes to a canary on a share of the station’s live tasks.',
     );
   });
 

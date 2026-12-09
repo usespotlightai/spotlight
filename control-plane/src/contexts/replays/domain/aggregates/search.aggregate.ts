@@ -1990,7 +1990,7 @@ export class Search extends EventRecorder {
     return this.with({ stage: { ...stage, pick } });
   }
 
-  // Proposed for a canary: by its aim, or because gate (a) could not be decided and the pattern comes too rarely to wait for.
+  // Proposed for a canary: by its aim, because gate (a) could not be decided and the pattern comes too rarely to wait for, or because gate (b) had too few held-out tasks to tell (R10-31).
   get goesToCanary(): boolean {
     const { pick } = this;
 
@@ -1998,6 +1998,13 @@ export class Search extends EventRecorder {
       this.state.aim?.provesOnCanary === true ||
       (pick?.outcome === 'picked' && pick.forCanary === true)
     );
+  }
+
+  // It goes on to a canary or a person only because gate (b) had too few held-out tasks to tell (R10-31).
+  get controlUntold(): boolean {
+    const { pick } = this;
+
+    return pick?.outcome === 'picked' && pick.controlUntold === true;
   }
 
   private gateSettled(): Search {
@@ -2087,7 +2094,7 @@ export class Search extends EventRecorder {
       throw new InvalidSearchError('proves only candidates it proposed');
     }
 
-    const routed = routedPickOf(pick);
+    const routed = routedPickOf(pick, this.state.aim?.provesOnCanary === true);
     const recorded = this.with({ stage: { ...stage, pick: routed } });
 
     recorded.record(
