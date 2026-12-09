@@ -314,6 +314,19 @@ describe('ConfigPullRequestBody', () => {
       "Spotlight proposes it for a person to judge. Not enough held-out tasks to tell whether it lowers the station's success. No canary runs",
     );
     expect(canary).not.toContain('Spotlight picked it because');
+    // A pattern only a canary proves keeps its own reason, though its control is underpowered too.
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        proof: untold,
+        forCanary: {
+          shows: 'the pattern',
+          route: { kind: 'canary', days: 9 },
+        },
+      }),
+    ).toContain(
+      'No replay can prove a fix for the pattern it was asked to fix (the pattern)',
+    );
   });
 
   it('shows a skill or tool added or removed whole as added or removed, not as values (DOP-17)', () => {
