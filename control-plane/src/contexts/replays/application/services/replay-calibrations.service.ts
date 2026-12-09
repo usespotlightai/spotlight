@@ -57,6 +57,7 @@ import {
 import {
   grownBy,
   growthHeld,
+  standsAsReading,
   growthRunsOf,
   MOST_GROWTHS,
   MOST_POOLED,
@@ -374,7 +375,9 @@ export class ReplayCalibrations {
 
     return calibrationStatusOf({
       current,
-      newest: current ?? (await this.calibrations.newestAt(stationId)),
+      newest:
+        current ??
+        (await this.standing(await this.calibrations.newestAt(stationId))),
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
       question: set.referenceQuestion,
@@ -386,13 +389,24 @@ export class ReplayCalibrations {
     set: ReplaySet,
     kept: StationCalibration | null,
   ): Promise<StationCalibration | null> {
-    if (!kept) {
+    const standing = await this.standing(kept);
+
+    if (!standing) {
       return null;
     }
 
-    const replay = await this.replays.find(kept.replayId);
+    const replay = await this.replays.find(standing.replayId);
 
-    return replay?.answered(set.referenceQuestion) === false ? null : kept;
+    return replay?.answered(set.referenceQuestion) === false ? null : standing;
+  }
+
+  // A kept reading, unless its search's end cut its replay short (R11-F18).
+  private async standing(
+    kept: StationCalibration | null,
+  ): Promise<StationCalibration | null> {
+    const replay = kept ? await this.replays.find(kept.replayId) : null;
+
+    return replay && !standsAsReading(replay) ? null : kept;
   }
 
   // Every reading of a config on the set as it is, pooled, as of its newest
