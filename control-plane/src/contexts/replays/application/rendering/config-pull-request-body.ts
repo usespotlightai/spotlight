@@ -554,10 +554,12 @@ const describeSearch = (
     search.discordance === null
       ? null
       : `Two replays of the live config on the same task disagreed on ${percent(search.discordance)}% of the tasks of its calibration (A/A discordance).`;
+  const assumed = facts.proof?.control.assumed
+    ? `Spotlight has not measured the noise of the replay set yet, so gate (b) assumed an A/A discordance of ${percent(facts.proof.control.discordance)}%.`
+    : 'Spotlight has not measured the noise of the replay set yet.';
   const noise =
     search.spread === null
-      ? (calibrated ??
-        'Spotlight has not measured the noise of the replay set yet.')
+      ? (calibrated ?? assumed)
       : [
           `Success on the replay set moves by up to ${percent(search.spread)} points between repeats of the same runs.`,
           ...(calibrated === null ? [] : [calibrated]),

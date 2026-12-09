@@ -40,7 +40,7 @@ import {
   stopsSearch,
 } from '@replays/domain/services/calibration-status';
 import {
-  controlSizingOf,
+  controlSizingAt,
   type SideRepeats,
 } from '@replays/domain/services/catastrophe-bound';
 import {
@@ -724,8 +724,9 @@ export class ReplayCalibrations {
     const measured = measuredDiscordanceOf(status, this.standard);
 
     return {
-      sizing: controlSizingOf(
-        measured ?? this.standard.maxDiscordance,
+      sizing: controlSizingAt(
+        measured,
+        this.standard.maxDiscordance,
         margin,
         repeats,
       ),

@@ -78,6 +78,7 @@ export const controlSizingOf = (
   discordance: number,
   margin: number,
   repeats: SideRepeats,
+  assumed = false,
 ): ControlSizing => {
   const variance = nullVarianceOf(discordance, repeats);
   let needed = MIN_CONTROL_TASKS;
@@ -89,8 +90,25 @@ export const controlSizingOf = (
     needed += 1;
   }
 
-  return { margin, discordance, nullVariance: variance, needed };
+  return {
+    margin,
+    discordance,
+    ...(assumed ? { assumed: true } : {}),
+    nullVariance: variance,
+    needed,
+  };
 };
+
+// Sized from the live config's measured A/A discordance, else from the most the standard allows, marked assumed.
+export const controlSizingAt = (
+  measured: number | null,
+  allowed: number,
+  margin: number,
+  repeats: SideRepeats,
+): ControlSizing =>
+  measured === null
+    ? controlSizingOf(allowed, margin, repeats, true)
+    : controlSizingOf(measured, margin, repeats);
 
 const meanOf = (values: readonly number[]): number =>
   values.reduce((sum, each) => sum + each, 0) / values.length;
