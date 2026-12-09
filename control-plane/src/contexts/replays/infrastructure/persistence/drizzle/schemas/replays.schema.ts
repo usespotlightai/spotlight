@@ -161,6 +161,7 @@ export type StoredSearchPick = (
       readonly outcome: 'picked';
       readonly candidateId: string;
       readonly forCanary?: boolean;
+      readonly controlUntold?: boolean;
     }
   | {
       readonly outcome: 'declined';

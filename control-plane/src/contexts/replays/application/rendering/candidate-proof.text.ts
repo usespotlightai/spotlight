@@ -69,7 +69,7 @@ const fittedOf = (gate: PatternGate): string | null =>
 const VERDICTS: Readonly<Record<CatastropheBound['verdict'], string>> = {
   held: 'held',
   broken: 'broken',
-  underpowered: 'too few tasks to tell',
+  underpowered: 'not enough held-out tasks to tell',
 };
 
 const controlOf = (bound: CatastropheBound): string => {

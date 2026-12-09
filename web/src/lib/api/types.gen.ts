@@ -10365,7 +10365,7 @@ export type ReplayedPatternGateResponseDto = {
 
 export type ReplayedControlBoundResponseDto = {
   /**
-   * The control tasks, outside the pattern’s, both the candidate and the live config were scored on
+   * The held-out control tasks, outside the pattern’s, both the candidate and the live config were scored on
    */
   tasks: number;
   /**
@@ -10383,7 +10383,7 @@ export type ReplayedControlBoundResponseDto = {
    */
   bound: number | null;
   /**
-   * held when the bound is below the margin on enough tasks; broken when the loss itself reaches the margin; underpowered otherwise, as too few tasks were compared to tell
+   * Counted only on at least the tasks needed: held when the bound is below the margin, broken when the loss itself reaches it; underpowered otherwise, as not enough held-out tasks could tell
    */
   verdict: 'held' | 'broken' | 'underpowered';
 };

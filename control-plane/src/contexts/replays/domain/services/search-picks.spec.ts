@@ -6,6 +6,7 @@ import type { GainEstimate } from '@replays/domain/services/gain-estimate';
 import {
   autoPickOf,
   NO_CONSTRAINTS,
+  routedPickOf,
 } from '@replays/domain/services/search-picks';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
 import type { SearchScores } from '@replays/domain/services/search-scores';
@@ -13,6 +14,7 @@ import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import type { SearchPick } from '@replays/domain/value-objects/search-pick';
 import { describe, expect, it } from 'vitest';
 
 const TWO_A_SIDE = { candidate: 2, seed: 2 };
@@ -156,7 +158,7 @@ describe('autoPickOf', () => {
     ).toEqual({ outcome: 'picked', candidateId: CandidateId.of('best') });
   });
 
-  it('declines, for every objective, a candidate whose loss on the control tasks may reach the margin, and one bounded on too few tasks when power is required', () => {
+  it('declines, for every objective, a candidate whose loss on enough control tasks reaches the margin, and never one on too few tasks (R10-31)', () => {
     const sizing = controlSizingOf(0.1, 0.25, TWO_A_SIDE);
     const proofOf = (losses: readonly number[]) => ({
       candidateId: CandidateId.of('best'),
@@ -166,12 +168,12 @@ describe('autoPickOf', () => {
         sizing,
       ),
     });
-    const pick = (losses: readonly number[], requiresPower = false) =>
+    const pick = (losses: readonly number[]) =>
       autoPickOf(
         scoresOf(scored('best', { heldOutScore: 0.9 })),
         'success',
         THRESHOLD,
-        { ...NO_CONSTRAINTS, proofs: [proofOf(losses)], requiresPower },
+        { ...NO_CONSTRAINTS, proofs: [proofOf(losses)] },
       );
 
     expect(pick(Array(10).fill(0))).toEqual({
@@ -182,11 +184,50 @@ describe('autoPickOf', () => {
       outcome: 'declined',
       reason: 'catastrophic-loss',
     });
-    expect(pick([0, 0], true)).toEqual({
-      outcome: 'declined',
-      reason: 'control-underpowered',
-    });
+    expect(pick([1, 1, 0])).toMatchObject({ outcome: 'picked' });
     expect(pick([0, 0])).toMatchObject({ outcome: 'picked' });
+  });
+
+  describe('routedPickOf', () => {
+    const sizing = controlSizingOf(0.1, 0.25, TWO_A_SIDE);
+    const picked = (losses: readonly number[]): SearchPick => ({
+      outcome: 'picked',
+      candidateId: CandidateId.of('best'),
+      proofs: [
+        {
+          candidateId: CandidateId.of('best'),
+          pattern: null,
+          control: catastropheBoundOf(
+            losses.map((loss) => ({ candidate: 1 - loss, baseline: 1 })),
+            sizing,
+          ),
+        },
+      ],
+    });
+
+    it('sends a pick whose control had too few held-out tasks to tell on as a canary proposal (R10-31)', () => {
+      expect(routedPickOf(picked([0, 0, 0]), false)).toMatchObject({
+        forCanary: true,
+        controlUntold: true,
+      });
+      expect(routedPickOf(picked([1, 1, 0]), false)).toMatchObject({
+        forCanary: true,
+        controlUntold: true,
+      });
+    });
+
+    it('leaves a pick of a search only a canary proves as it is: its control is only noted', () => {
+      expect(routedPickOf(picked([0, 0, 0]), true)).toEqual(picked([0, 0, 0]));
+    });
+
+    it('leaves a pick whose control held, and a decline, as they are', () => {
+      expect(routedPickOf(picked(Array(10).fill(0)), false)).not.toHaveProperty(
+        'forCanary',
+      );
+      expect(
+        routedPickOf({ outcome: 'declined', reason: 'no-candidate' }, false),
+      ).toEqual({ outcome: 'declined', reason: 'no-candidate' });
+    });
   });
 
   it('takes the next passing candidate when a person rejected the config of the best one before', () => {

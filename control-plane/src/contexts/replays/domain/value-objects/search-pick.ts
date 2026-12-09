@@ -25,8 +25,10 @@ export type SearchPick = (
   | {
       readonly outcome: 'picked';
       readonly candidateId: CandidateId;
-      // Gate (a) could not be decided and the pattern comes too rarely to wait for new tasks: a canary proves it.
+      // A canary proves it: gate (a) could not be decided and the pattern comes too rarely to wait for new tasks, or gate (b) had too few held-out tasks to tell (R10-31).
       readonly forCanary?: boolean;
+      // It goes on only because gate (b) had too few held-out tasks to tell, not because no replay proves its pattern (R10-31).
+      readonly controlUntold?: boolean;
     }
   | {
       readonly outcome: 'declined';

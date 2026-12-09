@@ -89,6 +89,7 @@ describe('the notices the web mocks show', () => {
       flags: [],
       proof: null,
       forCanary: null,
+      controlUntold: false,
     });
 
     expect(pointsOfMock('PULL_REQUEST_NOTICE_ID')).toEqual(points);

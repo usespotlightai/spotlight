@@ -33,6 +33,7 @@ import { patternHeldOutOf } from '@replays/domain/services/pattern-picks';
 import type { PatternDrop } from '@replays/domain/services/pattern-recurrence';
 import type { ReplayCharge } from '@replays/domain/services/replay-charge';
 import { poolOf, type SpendPool } from '@replays/domain/services/search-month';
+import { routedPickOf } from '@replays/domain/services/search-picks';
 import { rankedOf } from '@replays/domain/services/search-ranking';
 import type { SearchScores } from '@replays/domain/services/search-scores';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
@@ -1989,7 +1990,7 @@ export class Search extends EventRecorder {
     return this.with({ stage: { ...stage, pick } });
   }
 
-  // Proposed for a canary: by its aim, or because gate (a) could not be decided and the pattern comes too rarely to wait for.
+  // Proposed for a canary: by its aim, because gate (a) could not be decided and the pattern comes too rarely to wait for, or because gate (b) had too few held-out tasks to tell (R10-31).
   get goesToCanary(): boolean {
     const { pick } = this;
 
@@ -1997,6 +1998,13 @@ export class Search extends EventRecorder {
       this.state.aim?.provesOnCanary === true ||
       (pick?.outcome === 'picked' && pick.forCanary === true)
     );
+  }
+
+  // It goes on to a canary or a person only because gate (b) had too few held-out tasks to tell (R10-31).
+  get controlUntold(): boolean {
+    const { pick } = this;
+
+    return pick?.outcome === 'picked' && pick.controlUntold === true;
   }
 
   private gateSettled(): Search {
@@ -2086,12 +2094,17 @@ export class Search extends EventRecorder {
       throw new InvalidSearchError('proves only candidates it proposed');
     }
 
-    const recorded = this.with({ stage: { ...stage, pick } });
+    const routed = routedPickOf(pick, this.state.aim?.provesOnCanary === true);
+    const recorded = this.with({ stage: { ...stage, pick: routed } });
 
     recorded.record(
-      pick.outcome === 'picked'
-        ? new SearchCandidatePicked(this.id, this.workspaceId, pick.candidateId)
-        : new SearchPickDeclined(this.id, this.workspaceId, pick.reason),
+      routed.outcome === 'picked'
+        ? new SearchCandidatePicked(
+            this.id,
+            this.workspaceId,
+            routed.candidateId,
+          )
+        : new SearchPickDeclined(this.id, this.workspaceId, routed.reason),
     );
 
     return recorded;
