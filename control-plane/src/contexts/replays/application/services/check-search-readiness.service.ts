@@ -153,7 +153,7 @@ export class CheckSearchReadiness {
     const sized = this.calibrations.controlSizingOf(
       calibration,
       policy.catastropheMargin,
-      { candidate: budget.repeats, seed: budget.seedRepeats },
+      { candidate: asked.repeats, seed: asked.seedRepeats },
     );
     const control = controlDrawOf(aim, sized.sizing);
     const split = this.splitOf(
