@@ -120,6 +120,29 @@ describe('TouchedFiles', () => {
     ]);
   });
 
+  it('asks GitHub for the files of one pull request at a time, as one transaction’s client needs', async () => {
+    let reading = 0;
+    let most = 0;
+    const { onTask } = touching({
+      changes: [],
+      pullRequests: [
+        PULL,
+        PullRequestUrl.of('https://github.com/acme/web/pull/2'),
+      ],
+      changedIn: async (_workspaceId, repository) => {
+        reading += 1;
+        most = Math.max(most, reading);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        reading -= 1;
+
+        return repository.equals(API) ? ['src/retry.ts'] : ['src/Retry.tsx'];
+      },
+    });
+
+    expect(listed(await onTask())).toHaveLength(2);
+    expect(most).toBe(1);
+  });
+
   it('stops waiting for GitHub once it has answered', async () => {
     let waiting: AbortSignal | undefined;
     const { onTask } = touching({

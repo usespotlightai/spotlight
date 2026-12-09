@@ -502,3 +502,24 @@ describe('maintenance following a task put to a person (DOP-37)', () => {
     expect(turnAwaited).not.toHaveBeenCalled();
   });
 });
+
+describe('maintenance following a closed pull request', () => {
+  it('follows it outside a transaction, since it reads the fix’s files from GitHub', () => {
+    const following = maintenanceSubscribers(
+      partial<RecordCorrections>({}),
+      partial<GroupCorrections>({}),
+      partial<FollowThrough>({}),
+      partial<PatternReactions>({}),
+      partial<EraseMaintenance>({}),
+      partial<DigestRuns>({}),
+      partial<FixProofs>({}),
+      partial<LearnLessons>({}),
+      partial<UsageDetectionSchedules>({}),
+    ).find(
+      (each) =>
+        each.name === 'maintenance.follow-through-on-closed-pull-request',
+    );
+
+    expect(following?.callsOut).toBe(true);
+  });
+});

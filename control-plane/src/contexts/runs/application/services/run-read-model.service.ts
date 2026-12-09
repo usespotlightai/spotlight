@@ -187,10 +187,8 @@ export class RunReadModel
 
   async of(runIds: readonly RunId[]): Promise<readonly RunFactsDto[]> {
     const found = await this.found(runIds);
-    const [stored, waits] = await Promise.all([
-      this.storedArchives(found),
-      this.waitsOf(found),
-    ]);
+    const stored = await this.storedArchives(found);
+    const waits = await this.waitsOf(found);
 
     return found.map((run) =>
       factsOf(

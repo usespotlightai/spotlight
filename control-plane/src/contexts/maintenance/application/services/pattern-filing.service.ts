@@ -531,40 +531,46 @@ export class PatternFiling {
   private async linkedEvidenceOf(
     followers: readonly Pattern[],
   ): Promise<LinkedEvidence[]> {
-    return Promise.all(
-      followers.map(async (each): Promise<LinkedEvidence> => {
-        const { evidence } = each;
-        const reason = each.link?.reason ?? 'The same cause';
+    const linked: LinkedEvidence[] = [];
 
-        if (evidence.source === 'usage') {
-          if (!filesTasks(evidence.detector)) {
-            throw new PatternNotRoutableError(
-              'a pattern from the runs goes to a task only when its cause is in the code',
-            );
-          }
+    for (const each of followers) {
+      linked.push(await this.linkedOf(each));
+    }
 
-          return {
-            source: 'usage',
-            summary: each.summary,
-            reason,
-            detector: evidence.detector,
-            finding: evidence.finding,
-          };
-        }
+    return linked;
+  }
 
-        const corrections = await this.corrections.find(
-          each.members.map((member) => member.correctionId),
+  private async linkedOf(follower: Pattern): Promise<LinkedEvidence> {
+    const { evidence } = follower;
+    const reason = follower.link?.reason ?? 'The same cause';
+
+    if (evidence.source === 'usage') {
+      if (!filesTasks(evidence.detector)) {
+        throw new PatternNotRoutableError(
+          'a pattern from the runs goes to a task only when its cause is in the code',
         );
+      }
 
-        return {
-          source: 'corrections',
-          summary: each.summary,
-          reason,
-          corrections,
-          names: await this.taskNamesOf(corrections),
-        };
-      }),
+      return {
+        source: 'usage',
+        summary: follower.summary,
+        reason,
+        detector: evidence.detector,
+        finding: evidence.finding,
+      };
+    }
+
+    const corrections = await this.corrections.find(
+      follower.members.map((member) => member.correctionId),
     );
+
+    return {
+      source: 'corrections',
+      summary: follower.summary,
+      reason,
+      corrections,
+      names: await this.taskNamesOf(corrections),
+    };
   }
 
   private async briefOf(
@@ -631,16 +637,16 @@ export class PatternFiling {
   private async taskNamesOf(
     corrections: readonly Correction[],
   ): Promise<TaskNames> {
-    const tasks = await Promise.all(
-      [
-        ...new Map(
-          listedCorrections(corrections).map((each) => [
-            each.taskId.value,
-            each.taskId,
-          ]),
-        ).values(),
-      ].map((taskId) => this.work.task(taskId)),
-    );
+    const tasks = [];
+
+    for (const taskId of new Map(
+      listedCorrections(corrections).map((each) => [
+        each.taskId.value,
+        each.taskId,
+      ]),
+    ).values()) {
+      tasks.push(await this.work.task(taskId));
+    }
 
     return new Map(
       tasks.flatMap((task) =>

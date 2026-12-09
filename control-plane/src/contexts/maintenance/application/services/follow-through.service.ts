@@ -302,7 +302,7 @@ export class FollowThrough implements PendingJobsPort {
     }
   }
 
-  // Read before the transaction, since it asks the lines: the completed task of a filed pattern, and when the line's config was first applied to its station between the task's opening and its completion.
+  // Read before the patterns are saved, since it asks the lines: the completed task of a filed pattern, and when the line's config was first applied to its station between the task's opening and its completion.
   private async completionOf(pattern: Pattern): Promise<{
     pullRequests: readonly FixPullRequest[];
     configAppliedAt: Date | null;
