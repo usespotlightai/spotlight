@@ -20,8 +20,11 @@ import {
 import { failed, loading } from '@/lib/query';
 import { type ActivityPeriod, LIVE_CONFIG } from '@/lib/station';
 import {
+  LIVE_CONFIG_UNRUN,
   liveRuns,
+  onPreviousConfig,
   OUTCOMES_TITLE,
+  PREVIOUS_CONFIG,
   SUMMARY_COLUMNS,
   SUMMARY_TITLE,
   type SummaryColumn,
@@ -75,6 +78,7 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
   }
 
   const { tally } = inForce;
+  const previous = onPreviousConfig(outcomes.data);
   const runs = liveRuns(outcomes.data?.groups ?? []);
   const costs = runs.map((run) => run.usage?.cost ?? null);
   const durations = runs.map((run) => run.usage?.ms ?? null);
@@ -97,7 +101,13 @@ function LiveSummary({ teamId, lineId, stationId, ends }: SummaryProps) {
   };
 
   return (
-    <TabSection title={SUMMARY_TITLE}>
+    <TabSection
+      title={SUMMARY_TITLE}
+      scope={previous ? PREVIOUS_CONFIG : undefined}
+    >
+      {previous && (
+        <p className="text-muted-foreground text-sm">{LIVE_CONFIG_UNRUN}</p>
+      )}
       <div data-slot="station-summary">
         <InsightsTiles label={SUMMARY_TITLE}>
           {SUMMARY_COLUMNS.flatMap((column) => [
