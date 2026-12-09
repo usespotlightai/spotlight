@@ -266,7 +266,7 @@ export interface LineSearchPrimitives {
   readonly onAlert: boolean;
   readonly cooldown: string;
   readonly requestsPerDay: number;
-  // The most a searched candidate's success may plausibly drop on control tasks before Spotlight declines it.
+  // The most a searched candidate's success may drop on control tasks before Spotlight declines it.
   readonly catastropheMargin: number;
   // The new tasks the pattern must show on before a pattern search gates its fix on them, and how many days it waits for them.
   readonly gateTasks: number;

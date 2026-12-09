@@ -1,3 +1,4 @@
+import { isUnbounded } from '@replays/domain/services/catastrophe-bound';
 import type {
   CandidateProof,
   CatastropheBound,
@@ -68,7 +69,7 @@ const fittedOf = (gate: PatternGate): string | null =>
 const VERDICTS: Readonly<Record<CatastropheBound['verdict'], string>> = {
   held: 'held',
   broken: 'broken',
-  underpowered: 'too few tasks to tell',
+  underpowered: 'not enough held-out tasks to tell',
 };
 
 const controlOf = (bound: CatastropheBound): string => {
@@ -78,7 +79,11 @@ const controlOf = (bound: CatastropheBound): string => {
       ? 'no loss measured'
       : `loss ${shareOf(bound.loss)}, 95% upper bound ${bound.bound === null ? 'not measured' : shareOf(bound.bound)}`;
 
-  return `Gate (b), success on ${plural(bound.tasks, 'control task')}: ${measured} (${sized}): ${VERDICTS[bound.verdict]}.`;
+  const verdict = isUnbounded(bound)
+    ? 'bound over the margin, too few tasks to tell for these losses'
+    : VERDICTS[bound.verdict];
+
+  return `Gate (b), success on ${plural(bound.tasks, 'control task')}: ${measured} (${sized}): ${verdict}.`;
 };
 
 // The strict gate's statistics for a candidate, one sentence each.

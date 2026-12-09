@@ -27405,7 +27405,7 @@
           "catastropheMargin": {
             "type": "number",
             "example": 0.25,
-            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+            "description": "The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))"
           },
           "gateTasks": {
             "type": "number",
@@ -27806,7 +27806,7 @@
           "catastropheMargin": {
             "type": "number",
             "example": 0.25,
-            "description": "The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))"
+            "description": "The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))"
           },
           "gateTasks": {
             "type": "number",
@@ -51430,7 +51430,7 @@
         "properties": {
           "tasks": {
             "type": "number",
-            "description": "The control tasks, outside the pattern’s, both the candidate and the live config were scored on"
+            "description": "The held-out control tasks, outside the pattern’s, both the candidate and the live config were scored on"
           },
           "needed": {
             "type": "number",
@@ -51461,7 +51461,7 @@
               "broken",
               "underpowered"
             ],
-            "description": "held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared"
+            "description": "Counted only on at least the tasks needed: held when the bound is below the margin, broken when the loss itself reaches it; underpowered otherwise, as not enough held-out tasks could tell"
           }
         },
         "required": [

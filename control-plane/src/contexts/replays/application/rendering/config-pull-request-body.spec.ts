@@ -284,6 +284,38 @@ describe('ConfigPullRequestBody', () => {
     });
   });
 
+  it('says too few held-out tasks could tell, for a change that goes to a canary or a person only for that (R10-31)', () => {
+    const untold = {
+      candidateId: CandidateId.of('fix'),
+      pattern: null,
+      control: catastropheBoundOf(
+        [{ candidate: 1, baseline: 1 }],
+        controlSizingOf(0.107, 0.25, TWO_A_SIDE),
+      ),
+    };
+    const canary = ConfigPullRequestBody.of({
+      ...FACTS,
+      proof: untold,
+      forCanary: { shows: null, route: { kind: 'canary', days: 9 } },
+    });
+    const person = ConfigPullRequestBody.of({
+      ...FACTS,
+      proof: untold,
+      forCanary: {
+        shows: null,
+        route: { kind: 'person', because: 'canary-off', days: null },
+      },
+    });
+
+    expect(canary).toContain(
+      "Spotlight proposes it for a canary. Not enough held-out tasks to tell whether it lowers the station's success. Spotlight now runs it as a canary",
+    );
+    expect(person).toContain(
+      "Spotlight proposes it for a person to judge. Not enough held-out tasks to tell whether it lowers the station's success. No canary runs",
+    );
+    expect(canary).not.toContain('Spotlight picked it because');
+  });
+
   it('shows a skill or tool added or removed whole as added or removed, not as values (DOP-17)', () => {
     const body = ConfigPullRequestBody.of({
       ...FACTS,

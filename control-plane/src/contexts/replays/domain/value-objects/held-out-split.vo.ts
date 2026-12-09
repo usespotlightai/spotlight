@@ -1,5 +1,6 @@
 import { NoFreshHeldOutError } from '@replays/domain/exceptions/no-fresh-held-out.error';
 import { SearchSetTooSmallError } from '@replays/domain/exceptions/search-set-too-small.error';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import type { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
@@ -11,6 +12,9 @@ const HELD_OUT_RATE = 0.3;
 const MIN_HELD_OUT = 2;
 
 const MIN_SEARCHED = 3;
+
+// Holding out more control tasks still leaves a candidate enough searched tasks to be compared on.
+const KEPT_SEARCHED = Math.max(MIN_SEARCHED, MIN_PAIRED_TASKS);
 
 interface SplitEntry {
   readonly runId: RunId;
@@ -46,12 +50,19 @@ export const splitTasksIn = (entries: readonly SplitEntry[]): number =>
 
 export type SplitRefusal = 'too-small' | 'no-fresh';
 
+// Gate (b) reads only held-out control tasks, so a split holds out as many as the A/A noise needs where the set has them (R10-31).
+export interface ControlDraw {
+  readonly needed: number;
+  readonly isControl: (taskId: TaskId) => boolean;
+}
+
 interface SplitInput {
   readonly searchId: SearchId;
   readonly entries: readonly ReplaySetEntry[];
   readonly hash: (text: string) => string;
   readonly excluding?: readonly TaskId[];
   readonly searchedBefore?: readonly TaskId[];
+  readonly control?: ControlDraw | null;
 }
 
 export class HeldOutSplit {
@@ -87,29 +98,30 @@ export class HeldOutSplit {
     }
 
     const heldOutCount = heldOutOf(tasks.length);
-    const fresh = HeldOutSplit.freshOf(input);
-    const reused = HeldOutSplit.reusableOf(input).slice(
-      0,
-      Math.max(0, heldOutCount - fresh.length),
-    );
+    const fresh = HeldOutSplit.freshOf(input)
+      .map((task) => ({
+        task,
+        rank: input.hash(`${input.searchId.value}:${task}`),
+      }))
+      .sort(
+        (one, other) =>
+          textOrder(one.rank, other.rank) || textOrder(one.task, other.task),
+      )
+      .map((each) => each.task);
+    const reusable = HeldOutSplit.reusableOf(input);
+    const reused = reusable.slice(0, Math.max(0, heldOutCount - fresh.length));
 
     if (fresh.length + reused.length < heldOutCount) {
       return 'no-fresh';
     }
 
+    const drawn = [...fresh.slice(0, heldOutCount), ...reused];
     const heldOutTasks = new Set([
-      ...fresh
-        .map((task) => ({
-          task,
-          rank: input.hash(`${input.searchId.value}:${task}`),
-        }))
-        .sort(
-          (one, other) =>
-            textOrder(one.rank, other.rank) || textOrder(one.task, other.task),
-        )
-        .slice(0, heldOutCount)
-        .map((each) => each.task),
-      ...reused,
+      ...drawn,
+      ...HeldOutSplit.controlTopUpOf(input, tasks.length, drawn, [
+        ...fresh,
+        ...reusable,
+      ]),
     ]);
     const entries = input.entries.map((each) => ({
       runId: each.runId,
@@ -120,6 +132,39 @@ export class HeldOutSplit {
       entries.filter((each) => !heldOutTasks.has(each.taskId.value)),
       entries.filter((each) => heldOutTasks.has(each.taskId.value)),
     );
+  }
+
+  // The control tasks held out beyond the usual share, only when that reaches the tasks gate (b) needs and leaves enough searched.
+  private static controlTopUpOf(
+    input: SplitInput,
+    tasks: number,
+    drawn: readonly string[],
+    ranked: readonly string[],
+  ): readonly string[] {
+    const { control } = input;
+
+    if (!control) {
+      return [];
+    }
+
+    const ids = new Map(
+      input.entries.map((each) => [each.taskId.value, each.taskId]),
+    );
+    const isControl = (task: string): boolean => {
+      const id = ids.get(task);
+
+      return id !== undefined && control.isControl(id);
+    };
+    const missing = control.needed - drawn.filter(isControl).length;
+    const more = [...new Set(ranked)].filter(
+      (task) => !drawn.includes(task) && isControl(task),
+    );
+
+    return missing > 0 &&
+      more.length >= missing &&
+      tasks - drawn.length - missing >= KEPT_SEARCHED
+      ? more.slice(0, missing)
+      : [];
   }
 
   private static freshOf(input: SplitInput): readonly string[] {

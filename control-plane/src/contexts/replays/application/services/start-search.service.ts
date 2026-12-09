@@ -22,7 +22,10 @@ import {
 import { poolOf } from '@replays/domain/services/search-month';
 import { monthStartOf } from '@replays/domain/services/search-schedule';
 import { unsearchableChanges } from '@replays/domain/services/searchable-changes';
-import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
+import {
+  type ControlDraw,
+  HeldOutSplit,
+} from '@replays/domain/value-objects/held-out-split.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
@@ -50,6 +53,8 @@ export interface SearchBeginning {
   readonly requested: RequestedCandidate | null;
   readonly asked?: SearchAsk | null;
   readonly aim?: PatternAim | null;
+  // The held-out control tasks gate (b) needs, as readiness sized them.
+  readonly control?: ControlDraw | null;
 }
 
 interface RequestedCandidate {
@@ -189,6 +194,7 @@ export class StartSearch {
               )
             : []),
         ],
+        control: beginning.control ?? null,
       });
 
       await this.schedules.save(

@@ -119,6 +119,34 @@ describe('canaryRouteOf (DOP-16)', () => {
     });
   });
 
+  it('sends a change its held-out control could not tell on to a canary that can decide, else to a person, never as a removal (R10-31)', () => {
+    const untold = {
+      ...REMOVAL,
+      proof: {
+        ...controlOf(0),
+        control: catastropheBoundOf(
+          [{ candidate: 1, baseline: 1 }],
+          controlSizingOf(0.05, 0.25, { candidate: 2, seed: 2 }),
+        ),
+      },
+    };
+
+    expect(untold.proof.control.verdict).toBe('underpowered');
+    expect(
+      canaryRouteOf({ kind: 'decidable', days: 9, onPass: 'merge' }, untold),
+    ).toEqual({ kind: 'canary', days: 9 });
+    expect(canaryRouteOf(UNDECIDABLE, untold)).toEqual({
+      kind: 'person',
+      because: 'undecidable',
+      days: 60,
+    });
+    expect(canaryRouteOf({ kind: 'off' }, untold)).toEqual({
+      kind: 'person',
+      because: 'canary-off',
+      days: null,
+    });
+  });
+
   it('says no canary runs when the line runs none', () => {
     expect(canaryRouteOf({ kind: 'off' }, REMOVAL)).toEqual({
       kind: 'person',

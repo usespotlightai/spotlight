@@ -203,7 +203,7 @@ export type StationSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
-   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   * The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))
    */
   catastropheMargin: number;
   /**
@@ -409,7 +409,7 @@ export type LineSearchResponseDto = {
    */
   requestsPerDay: number;
   /**
-   * The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))
+   * The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))
    */
   catastropheMargin: number;
   /**
@@ -10365,7 +10365,7 @@ export type ReplayedPatternGateResponseDto = {
 
 export type ReplayedControlBoundResponseDto = {
   /**
-   * The control tasks, outside the pattern’s, both the candidate and the live config were scored on
+   * The held-out control tasks, outside the pattern’s, both the candidate and the live config were scored on
    */
   tasks: number;
   /**
@@ -10383,7 +10383,7 @@ export type ReplayedControlBoundResponseDto = {
    */
   bound: number | null;
   /**
-   * held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared
+   * Counted only on at least the tasks needed: held when the bound is below the margin, broken when the loss itself reaches it; underpowered otherwise, as not enough held-out tasks could tell
    */
   verdict: 'held' | 'broken' | 'underpowered';
 };

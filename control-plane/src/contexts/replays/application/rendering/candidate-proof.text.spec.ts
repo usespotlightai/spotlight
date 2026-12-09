@@ -129,7 +129,27 @@ describe('proofLinesOf', () => {
         control: control(0),
       }),
     ).toEqual([
-      'Gate (b), success on 0 control tasks: no loss measured (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): too few tasks to tell.',
+      'Gate (b), success on 0 control tasks: no loss measured (margin 0.25, needs 7 tasks at an A/A discordance of 0.11): not enough held-out tasks to tell.',
+    ]);
+  });
+
+  it('says the bound stayed over the margin when the tasks the A/A noise needs could not bound the losses (R10-26)', () => {
+    expect(
+      proofLinesOf({
+        candidateId: CandidateId.of('fix'),
+        pattern: null,
+        control: catastropheBoundOf(
+          [1, 1, 1, 0.5, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((loss) => ({
+            candidate: 1 - loss,
+            baseline: 1,
+          })),
+          controlSizingOf(0.2, 0.25, { candidate: 1, seed: 3 }),
+        ),
+      }),
+    ).toEqual([
+      expect.stringMatching(
+        /^Gate \(b\), success on 16 control tasks: loss 0\.16, .*needs 15 tasks.*: bound over the margin, too few tasks to tell for these losses\.$/,
+      ),
     ]);
   });
 });

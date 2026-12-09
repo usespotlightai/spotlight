@@ -490,7 +490,7 @@ export class ReplayedPatternGateResponseDto {
 export class ReplayedControlBoundResponseDto {
   @ApiProperty({
     description:
-      'The control tasks, outside the pattern’s, both the candidate and the live config were scored on',
+      'The held-out control tasks, outside the pattern’s, both the candidate and the live config were scored on',
   })
   readonly tasks: number;
 
@@ -524,7 +524,7 @@ export class ReplayedControlBoundResponseDto {
   @ApiProperty({
     enum: ['held', 'broken', 'underpowered'],
     description:
-      'held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared',
+      'Counted only on at least the tasks needed: held when the bound is below the margin, broken when the loss itself reaches it; underpowered otherwise, as not enough held-out tasks could tell',
   })
   readonly verdict: 'held' | 'broken' | 'underpowered';
 

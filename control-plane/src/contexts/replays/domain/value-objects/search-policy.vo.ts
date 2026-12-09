@@ -24,7 +24,7 @@ export class SearchPolicy {
     readonly repeats: number | null,
     readonly objective: SearchObjective | null,
     readonly requestsPerDay: number,
-    // Gate (b): the most a candidate's success may plausibly drop on the control tasks.
+    // Gate (b): the most a candidate's success may drop on the control tasks before Spotlight declines it.
     readonly catastropheMargin: number,
     // Gate (a) of a pattern search: the new tasks it waits for, and for how many days at most.
     readonly gateTasks: number,
