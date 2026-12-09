@@ -1,6 +1,8 @@
 import {
   aSet,
+  BY,
   candidateOf,
+  NOW,
   replayedAs,
   replayFor,
 } from '@replays/domain/replays.fake-spec';
@@ -20,6 +22,8 @@ import {
   isEnoughToCalibrate,
   lacksSentBackSide,
   setLackOf,
+  grownBy,
+  growthHeld,
   measuredBy,
   patternNoiseOf,
   replayPairsOf,
@@ -30,6 +34,7 @@ import {
 import { acceptedOf } from '@replays/domain/value-objects/accepted-reference.fake-spec';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
+import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetEntry } from '@replays/domain/value-objects/replay-set-entry.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -382,22 +387,64 @@ describe('calibrationOriginalsOf', () => {
 
 describe('measuredBy', () => {
   it('takes an ended replay of the whole set by the live config, every run at least twice', () => {
-    const outcome = liveReplay(3, 2, []).outcome();
+    const replay = liveReplay(3, 2, []);
 
-    expect(measuredBy(outcome, LIVE)).toBe(true);
-    expect(measuredBy(outcome, candidateOf('searched'))).toBe(false);
-    expect(measuredBy(liveReplay(3, 1, []).outcome(), LIVE)).toBe(false);
+    expect(measuredBy(replay, LIVE)).toBe(true);
+    expect(measuredBy(replay, candidateOf('searched'))).toBe(false);
+    expect(measuredBy(liveReplay(3, 1, []), LIVE)).toBe(false);
     expect(
       measuredBy(
-        replayFor(
-          aSet(3),
-          'replay_running',
-          LIVE.id.value,
-          null,
-          true,
-          2,
-        ).outcome(),
+        replayFor(aSet(3), 'replay_running', LIVE.id.value, null, true, 2),
         LIVE,
+      ),
+    ).toBe(false);
+  });
+
+  it('leaves out a replay its search’s end cut short, but keeps one a person stopped (R11-F18)', () => {
+    const running = () =>
+      replayFor(aSet(3), 'replay_seed', LIVE.id.value, null, true, 2);
+
+    expect(measuredBy(running().stop(NOW, BY, 'search-ended'), LIVE)).toBe(
+      false,
+    );
+    expect(measuredBy(running().stop(NOW, BY, 'requested'), LIVE)).toBe(true);
+  });
+});
+
+describe('grownBy', () => {
+  const growth = (
+    current: 'finished' | 'stopped' | 'running',
+    stoppedBecause: 'requested' | 'search-ended' | null = null,
+  ) => ({ current, stoppedBecause, grows: 'replay_read' });
+
+  it('takes an ended growth of a reading, but not one its search’s end cut short (R11-F18)', () => {
+    expect(grownBy(growth('finished'))).toBe(true);
+    expect(grownBy(growth('stopped', 'requested'))).toBe(true);
+    expect(grownBy(growth('stopped', 'search-ended'))).toBe(false);
+    expect(grownBy(growth('running'))).toBe(false);
+    expect(grownBy({ ...growth('finished'), grows: null })).toBe(false);
+  });
+
+  it('holds a reading’s growth once a person stopped one of its growths (R11-F18)', () => {
+    const read = {
+      id: ReplayId.of('replay_read'),
+      current: 'finished' as const,
+      stoppedBecause: null,
+      grows: null,
+    };
+    const onto = (
+      current: 'finished' | 'stopped',
+      stoppedBecause: 'requested' | 'search-ended' | null,
+      grows = read.id,
+    ) => ({ id: ReplayId.of('replay_growth'), current, stoppedBecause, grows });
+
+    expect(growthHeld([read], [read, onto('finished', null)])).toBe(false);
+    expect(growthHeld([read], [onto('stopped', 'search-ended')])).toBe(false);
+    expect(growthHeld([read], [onto('stopped', 'requested')])).toBe(true);
+    expect(
+      growthHeld(
+        [read],
+        [onto('stopped', 'requested', ReplayId.of('replay_other'))],
       ),
     ).toBe(false);
   });

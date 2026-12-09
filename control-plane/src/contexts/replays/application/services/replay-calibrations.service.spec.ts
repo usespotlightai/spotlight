@@ -12,12 +12,19 @@ import {
   aSet,
   BY,
   candidateOf,
+  endOf,
   FINGERPRINT,
+  later,
   LIVE_FINGERPRINT,
+  measuresOf,
   NOW,
+  PASSED,
+  REFERENCE_MET,
   replayedAs,
   replayFor,
+  runIds,
   SEARCH_ID,
+  slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { figuresOf } from '@replays/domain/services/replay-calibration';
@@ -689,6 +696,33 @@ describe('ReplayCalibrations', () => {
       });
     });
 
+    it('grows no more once a person stops a growth, and lets a search go with its caveat (R11-F18)', async () => {
+      suppliers.lines.threshold = THRESHOLD;
+      await borderline();
+
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await calibrations.replayEnded(endedOf('replay_live'));
+
+      const growth = present(
+        memory.replays.get(present(await calibrations.grow(SET)).value),
+      );
+
+      await memory.replayRepository.save(growth.stop(NOW, BY, 'requested'));
+      await calibrations.replayEnded(
+        new ReplayEnded(growth.id, STATION.workspaceId, null, 'stopped'),
+      );
+
+      const status = present(await calibrations.statusOf(SET));
+
+      expect(status).toMatchObject({ kind: 'borderline', measuring: null });
+      expect(await calibrations.grow(SET)).toBeNull();
+      expect(await calibrations.gateOf(SET, status)).toMatchObject({
+        kind: 'go',
+        warning: { kind: 'replay-borderline' },
+      });
+    });
+
     it('does not grow a reading that misses its bar clearly, or tracks live', async () => {
       suppliers.lines.threshold = THRESHOLD;
       await ended('replay_live', [
@@ -1297,5 +1331,88 @@ describe('ReplayCalibrations', () => {
       });
       expect(memory.replays.size).toBe(0);
     });
+  });
+});
+
+// R11-F18: a calibrating seed its search's end cut short leaves no reading, so the next search is not refused for it.
+describe('a seed its search’s end cut short', () => {
+  const partlyRun = (stoppedBecause: 'search-ended' | 'requested') => {
+    const reserved = replayFor(
+      SET,
+      'replay_seed',
+      LIVE.id.value,
+      null,
+      true,
+      2,
+      SEARCH_ID,
+    ).reserving(slots(10), runIds());
+    const run = reserved.entries.reduce(
+      (built, entry) =>
+        entry.run
+          ? built
+              .confirm(entry.run, FINGERPRINT, NOW)
+              .recordRunEnd(entry.run, endOf('completed'))
+              .recordReview(entry.run, PASSED, null, later(60_000))
+              .measure(
+                entry.run,
+                measuresOf(1, 60_000, 10, 'USD'),
+                later(61_000),
+              )
+              .recordVerdict(entry.run, REFERENCE_MET, later(62_000))
+          : built,
+      reserved,
+    );
+
+    return run.stop(later(120_000), BY, stoppedBecause);
+  };
+
+  it.each([
+    ['search-ended', 0],
+    ['requested', 1],
+  ] as const)(
+    'keeps a reading of a seed stopped as %s only when a person stopped it',
+    async (stoppedBecause, readings) => {
+      const seed = partlyRun(stoppedBecause);
+      const calibrations = calibrationsFor(memory, suppliers, REFUSING);
+
+      await memory.replayRepository.add(seed);
+      await calibrations.replayEnded(
+        new ReplayEnded(seed.id, STATION.workspaceId, SEARCH_ID, 'stopped'),
+      );
+
+      expect(memory.calibrations.size).toBe(readings);
+    },
+  );
+
+  it('reads the station again when a reading kept from before was such a seed’s', async () => {
+    const seed = partlyRun('search-ended');
+
+    await memory.replayRepository.add(seed);
+    await memory.calibrationRepository.add(
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint: LIVE_FINGERPRINT,
+        agentFingerprint: null,
+        rubricVersion: null,
+        replayId: seed.id,
+        figures: figuresOf({
+          runs: 10,
+          succeeded: 10,
+          pairedTasks: 5,
+          uncorrectedTasks: 5,
+          discordantTasks: 0,
+        }),
+        at: NOW,
+      }),
+    );
+
+    const status = await calibrationsFor(memory, suppliers, REFUSING).statusOf(
+      SET,
+    );
+
+    expect(
+      status && 'calibration' in status ? status.calibration : null,
+    ).toBeNull();
   });
 });

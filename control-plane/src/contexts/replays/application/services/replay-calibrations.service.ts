@@ -56,6 +56,8 @@ import {
 } from '@replays/domain/services/comparable-sample';
 import {
   grownBy,
+  growthHeld,
+  standsAsReading,
   growthRunsOf,
   MOST_GROWTHS,
   MOST_POOLED,
@@ -232,7 +234,7 @@ export class ReplayCalibrations {
     const candidate = await this.candidates.find(replay.candidateId);
     const growth = candidate?.isLive === true && grownBy(replay);
 
-    if (!candidate || (!growth && !measuredBy(replay.outcome(), candidate))) {
+    if (!candidate || (!growth && !measuredBy(replay, candidate))) {
       return null;
     }
 
@@ -360,7 +362,7 @@ export class ReplayCalibrations {
     const live = await this.liveReplaysOf(replays, key);
     // A reading keeps the corrections known when it is measured; one ended since reads them all again.
     const measure = live.some(
-      (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
+      (each) => measuredBy(each, { isLive: true }) || grownBy(each),
     )
       ? await this.pooledMeasureOf(set, key)
       : null;
@@ -373,7 +375,9 @@ export class ReplayCalibrations {
 
     return calibrationStatusOf({
       current,
-      newest: current ?? (await this.calibrations.newestAt(stationId)),
+      newest:
+        current ??
+        (await this.standing(await this.calibrations.newestAt(stationId))),
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
       question: set.referenceQuestion,
@@ -385,13 +389,24 @@ export class ReplayCalibrations {
     set: ReplaySet,
     kept: StationCalibration | null,
   ): Promise<StationCalibration | null> {
-    if (!kept) {
+    const standing = await this.standing(kept);
+
+    if (!standing) {
       return null;
     }
 
-    const replay = await this.replays.find(kept.replayId);
+    const replay = await this.replays.find(standing.replayId);
 
-    return replay?.answered(set.referenceQuestion) === false ? null : kept;
+    return replay?.answered(set.referenceQuestion) === false ? null : standing;
+  }
+
+  // A kept reading, unless its search's end cut its replay short (R11-F18).
+  private async standing(
+    kept: StationCalibration | null,
+  ): Promise<StationCalibration | null> {
+    const replay = kept ? await this.replays.find(kept.replayId) : null;
+
+    return replay && !standsAsReading(replay) ? null : kept;
   }
 
   // Every reading of a config on the set as it is, pooled, as of its newest
@@ -407,7 +422,7 @@ export class ReplayCalibrations {
       ...(await this.replays.liveEndedOfSetAfter(set.id, new Date(0))),
     ]).sort(newestFirst);
     const read = (await this.liveReplaysOf(replays, key)).filter(
-      (each) => measuredBy(each.outcome(), { isLive: true }) || grownBy(each),
+      (each) => measuredBy(each, { isLive: true }) || grownBy(each),
     );
     const question = set.referenceQuestion;
     // A growth sits in its chain with what it grows, so a few more replays than readings are read.
@@ -551,7 +566,11 @@ export class ReplayCalibrations {
     const read = await this.replays.find(status.calibration.replayId);
     const chain = read ? await this.chainOf(read) : null;
 
-    if (!chain || chain.grown.length >= MOST_GROWTHS) {
+    if (
+      !chain ||
+      chain.grown.length >= MOST_GROWTHS ||
+      growthHeld(replaysOf(chain), await this.replays.ofSet(set.id))
+    ) {
       return [];
     }
 
