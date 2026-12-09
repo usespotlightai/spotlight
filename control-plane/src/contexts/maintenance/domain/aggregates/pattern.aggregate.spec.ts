@@ -3301,6 +3301,10 @@ describe('a pattern following the config pull request of its search (B2)', () =>
     expect(Pattern.rehydrate(fieldsOf(opened)).searchPullRequest).toEqual(
       CONFIG_CHANGE,
     );
+    expect(
+      opened.searchPullRequestBlocked({ since: NOW, reason: 'It waits.' })
+        .searchPullRequest,
+    ).toBeNull();
     expect(opened.configChangeMerged(MERGE).searchPullRequest).toBeNull();
     expect(
       opened.searchEnded('Spotlight gave the pick up.', at(4))
