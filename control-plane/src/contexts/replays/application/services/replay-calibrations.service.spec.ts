@@ -1345,7 +1345,7 @@ describe('a seed its search’s end cut short', () => {
       true,
       2,
       SEARCH_ID,
-    ).reserving(slots(10), runIds());
+    ).reserving(slots(10), runIds(), NOW);
     const run = reserved.entries.reduce(
       (built, entry) =>
         entry.run
