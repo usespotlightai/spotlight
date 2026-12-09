@@ -594,6 +594,12 @@ describe('a station’s replay calibration', () => {
 
     await bearing(readToken).post(stopPath(replayId)).expect(403);
     await bearing(planToken).post(stopPath(randomUUID())).expect(404);
+    // Another station's path does not stop it.
+    await bearing(planToken)
+      .post(
+        `/api/teams/${team.teamId.value}/stations/${randomUUID()}/calibrations/${replayId}/stop`,
+      )
+      .expect(404);
     await bearing(planToken).post(stopPath(replayId)).expect(204);
 
     const [replay] = await db
