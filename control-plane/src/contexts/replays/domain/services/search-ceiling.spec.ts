@@ -59,7 +59,11 @@ const replayed = (
   let place = 0;
 
   while (current.hasWaiting) {
-    current = current.reserving(slots(concurrency), ids('replay_run'));
+    current = current.reserving(
+      slots(concurrency),
+      ids('replay_run'),
+      new Date(),
+    );
 
     for (const entry of current.occupying) {
       const run = present(entry.run);

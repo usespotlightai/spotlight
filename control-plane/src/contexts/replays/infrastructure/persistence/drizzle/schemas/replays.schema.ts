@@ -212,6 +212,11 @@ export interface StoredSkippedHook {
   readonly because: string;
 }
 
+export interface StoredRetriedRun {
+  readonly run: string;
+  readonly spent: StoredModelSpent;
+}
+
 export interface StoredPassRule {
   readonly claims: number;
   readonly matchedRuns: number;
@@ -707,6 +712,11 @@ export const replayEntry = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     skippedHooksAttempt: integer('skipped_hooks_attempt').notNull().default(0),
+    retriedRuns: jsonb('retried_runs')
+      .$type<StoredRetriedRun[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    dueAt: timestamptz('due_at'),
   },
   (table) => [
     check('replay_entry_position_not_negative', sql`${table.position} >= 0`),

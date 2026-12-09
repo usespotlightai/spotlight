@@ -1227,7 +1227,11 @@ describe('SearchVisibilities', () => {
         spent: ModelSpent.of([], 0),
       },
     ]);
-    const reserved = seed.reserving(slots(seed.entries.length), runIds());
+    const reserved = seed.reserving(
+      slots(seed.entries.length),
+      runIds(),
+      new Date(),
+    );
     await memory.replayRepository.save(
       reserved.entries.reduce((held, entry, at) => {
         const run = present(entry.run);

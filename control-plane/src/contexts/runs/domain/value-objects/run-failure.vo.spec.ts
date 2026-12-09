@@ -36,6 +36,7 @@ describe('RunFailure', () => {
         'timed-out',
         'unprepared',
         'unprovisioned',
+        'usage-limited',
       ].sort(),
     );
   });
