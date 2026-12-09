@@ -33,6 +33,7 @@ import {
   calibrationJudgingPart,
   calibrationStartNeed,
   judgedSearchBudget,
+  liveRunsAwaitedOf,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
@@ -395,6 +396,17 @@ describe('configPriceOf (DOP-43)', () => {
       from: 'replay',
       judging: usd(0.23),
     });
+  });
+});
+
+describe('liveRunsAwaitedOf (R10-34)', () => {
+  const awaiting = { kind: 'awaiting-live-runs', runs: 1, needed: 3 } as const;
+
+  it('waits for live runs only when the seed prices a calibration from them', () => {
+    expect(liveRunsAwaitedOf(true, awaiting)).toEqual({ runs: 1, needed: 3 });
+    expect(liveRunsAwaitedOf(false, awaiting)).toBeNull();
+    expect(liveRunsAwaitedOf(true, { kind: 'unpriced' })).toBeNull();
+    expect(liveRunsAwaitedOf(true, null)).toBeNull();
   });
 });
 

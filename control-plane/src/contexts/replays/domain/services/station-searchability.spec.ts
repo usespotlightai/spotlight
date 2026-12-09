@@ -13,6 +13,7 @@ const READY = {
   recentRuns: [],
   refusals: [],
   claimFlips: [],
+  liveRunsAwaited: null,
 } as const;
 
 const OFF_LIVE = {
@@ -177,5 +178,20 @@ describe('why a station cannot be searched (DOP-1)', () => {
         claimFlips: flips,
       }),
     ).toEqual([{ ...unstable, claimFlips: flips }, flaky]);
+  });
+
+  it('blocks a search while a new live config has too few live runs to price its calibration, and says it clears by itself (R10-34)', () => {
+    const reasons = notSearchableOf({
+      ...READY,
+      judged: false,
+      liveRunsAwaited: { runs: 1, needed: 3 },
+    });
+
+    expect(reasons).toEqual([
+      { kind: 'no-judge' },
+      { kind: 'awaiting-live-runs', runs: 1, needed: 3 },
+    ]);
+    expect(searchableOf(reasons, 12)).toBe(false);
+    expect(reasons.map(severityOf)).toEqual(['info', 'info']);
   });
 });

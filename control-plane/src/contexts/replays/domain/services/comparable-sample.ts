@@ -155,6 +155,15 @@ export const configPriceOf = (
     : { kind: 'unpriced' };
 };
 
+// The live runs a new live config has had, while too few ended to price the calibration a search's seed starts with; a seed that prices none waits for none.
+export const liveRunsAwaitedOf = (
+  seedPriced: boolean,
+  price: ConfigPrice | null,
+): { readonly runs: number; readonly needed: number } | null =>
+  seedPriced && price?.kind === 'awaiting-live-runs'
+    ? { runs: price.runs, needed: price.needed }
+    : null;
+
 export const perRunOf = (price: ConfigPrice | null): Money | null =>
   price?.kind === 'priced' ? price.perRun : null;
 
