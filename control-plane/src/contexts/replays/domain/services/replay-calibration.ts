@@ -147,6 +147,10 @@ const endedMeasured = (replay: EndedReplay): boolean =>
   MEASURED_STATES.includes(replay.current) &&
   replay.stoppedBecause !== 'search-ended';
 
+// A reading kept from a replay its search's end cut short no longer stands (R11-F18).
+export const standsAsReading = (replay: EndedReplay): boolean =>
+  replay.stoppedBecause !== 'search-ended';
+
 interface EndedReplay {
   readonly current: ReplayState;
   readonly stoppedBecause: ReplayStopCause | null;
