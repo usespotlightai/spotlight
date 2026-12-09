@@ -4,17 +4,23 @@ import {
   type RegressionNoise,
 } from '@replays/domain/services/regression-noise';
 import { Money } from '@replays/domain/value-objects/money.vo';
-import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
+import {
+  type RegressionLimit,
+  withinLimit,
+} from '@replays/domain/value-objects/regression-limit';
+
+// What a threshold holds regressions to: a limit, none, or a limit the line leaves unwritten that the station's noise has not sized yet.
+type Regressions = RegressionLimit | 'none' | 'unsized';
 
 export class ReplayThreshold {
   private constructor(
-    // Null: unwritten, so the station's A/A noise sizes it.
-    readonly maxRegressions: number | null,
+    private readonly regressions: Regressions,
     readonly ceiling: Money,
     readonly minGain: number,
   ) {}
 
   static of(input: {
+    // Null: unwritten, so the station's A/A noise sizes it.
     maxRegressions: number | null;
     ceiling: number;
     currency: string;
@@ -39,48 +45,68 @@ export class ReplayThreshold {
     }
 
     return new ReplayThreshold(
-      input.maxRegressions,
+      input.maxRegressions === null
+        ? 'unsized'
+        : { kind: 'written', max: input.maxRegressions },
       Money.ceiling(input.ceiling, input.currency),
       input.minGain,
     );
   }
 
-  get sizedToNoise(): boolean {
-    return this.maxRegressions === null;
+  // The line leaves the limit unwritten and no comparison has sized it yet.
+  get needsSizing(): boolean {
+    return this.regressions === 'unsized';
   }
 
-  // The limit on this many compared tasks: as written, else what this noise allows, else none.
-  limitOn(
-    tasks: number,
-    noise: RegressionNoise | null,
-  ): RegressionLimit | null {
-    if (this.maxRegressions !== null) {
-      return { kind: 'written', max: this.maxRegressions };
+  // This threshold on this many compared tasks: a written or sized limit stays; an unwritten one is what this noise allows, or none without a reading.
+  sizedOn(tasks: number, noise: RegressionNoise | null): ReplayThreshold {
+    if (this.regressions !== 'unsized') {
+      return this;
     }
 
-    return noise
-      ? {
-          kind: 'noise',
-          max: noiseRegressionsOf(noise, tasks),
-          tasks,
-          discordance: noise.discordance,
-        }
-      : null;
+    return new ReplayThreshold(
+      noise
+        ? {
+            kind: 'noise',
+            max: noiseRegressionsOf(noise, tasks),
+            tasks,
+            discordance: noise.discordance,
+          }
+        : 'none',
+      this.ceiling,
+      this.minGain,
+    );
   }
 
-  // This threshold under that limit; none lifts it.
-  under(limit: RegressionLimit | null): ReplayThreshold {
-    return new ReplayThreshold(limit?.max ?? null, this.ceiling, this.minGain);
+  // The limit it holds regressions to, or null for none.
+  get limit(): RegressionLimit | null {
+    return this.regressions === 'none' ? null : this.sized(this.regressions);
+  }
+
+  // The most regressions it allows, or null while there is no number: none applies, or it still needs sizing.
+  get maxRegressions(): number | null {
+    return typeof this.regressions === 'string' ? null : this.regressions.max;
   }
 
   equals(other: ReplayThreshold): boolean {
     return (
+      this.needsSizing === other.needsSizing &&
       this.maxRegressions === other.maxRegressions &&
       this.ceiling.equals(other.ceiling)
     );
   }
 
   allows(regressions: number): boolean {
-    return this.maxRegressions === null || regressions <= this.maxRegressions;
+    return withinLimit(this.limit, regressions);
+  }
+
+  private sized(regressions: RegressionLimit | 'unsized'): RegressionLimit {
+    if (regressions === 'unsized') {
+      throw new InvalidReplayCheckError(
+        'an unwritten regression limit must be sized to the noise first',
+      );
+    }
+
+    return regressions;
   }
 }

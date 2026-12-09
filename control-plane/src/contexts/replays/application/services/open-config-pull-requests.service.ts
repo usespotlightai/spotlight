@@ -83,9 +83,7 @@ const appliedLimitOf = (
     return proof.regressionLimit;
   }
 
-  return threshold && threshold.maxRegressions !== null
-    ? { kind: 'written', max: threshold.maxRegressions }
-    : null;
+  return threshold && !threshold.needsSizing ? threshold.limit : null;
 };
 
 // stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.

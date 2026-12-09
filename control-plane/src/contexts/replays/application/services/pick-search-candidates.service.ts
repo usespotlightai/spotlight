@@ -40,7 +40,6 @@ import type {
   ControlSizing,
 } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
-import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import {
   DEFAULT_GATE_TASKS,
@@ -189,12 +188,12 @@ export class PickSearchCandidates implements PendingJobsPort {
     }
 
     const { sizing, measured } = await this.sizingOf(seen);
-    const regressionLimit = this.regressionLimitOf(
+    const threshold = this.sizedThresholdOf(
       seen,
       standard.threshold,
       measured ? sizing.discordance : null,
     );
-    const threshold = standard.threshold?.under(regressionLimit) ?? null;
+    const regressionLimit = threshold?.limit ?? null;
     const gateTerms = await this.gateTermsOf(seen);
 
     await this.transaction.inTransaction(async () => {
@@ -298,14 +297,14 @@ export class PickSearchCandidates implements PendingJobsPort {
     };
   }
 
-  // The regression limit the pick holds candidates to: as the line writes it, else what the measured A/A noise allows on the split's tasks, else none.
-  private regressionLimitOf(
+  // The threshold the pick holds candidates to: a written limit, else what the measured A/A noise allows on the split's tasks, else none.
+  private sizedThresholdOf(
     search: Search,
     threshold: ReplayThreshold | null,
     discordance: number | null,
-  ): RegressionLimit | null {
+  ): ReplayThreshold | null {
     return (
-      threshold?.limitOn(
+      threshold?.sizedOn(
         search.split.searchedTasks + search.split.heldOutTasks,
         discordance === null
           ? null

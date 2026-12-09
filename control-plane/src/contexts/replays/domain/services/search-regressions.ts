@@ -1,5 +1,8 @@
 import { taskComparisons } from '@replays/domain/services/replay-results';
-import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
+import {
+  type RegressionLimit,
+  withinLimit,
+} from '@replays/domain/value-objects/regression-limit';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -53,8 +56,6 @@ export const regressionLimitOf = (
 ): RegressionLimitFacts => ({
   maxRegressions: limit?.max ?? null,
   exceedsRegressionLimit:
-    limit !== null &&
-    regressions.total !== null &&
-    regressions.total > limit.max,
+    regressions.total !== null && !withinLimit(limit, regressions.total),
   limitSizedToNoise: limit?.kind === 'noise',
 });

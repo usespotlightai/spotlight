@@ -7,3 +7,9 @@ export type RegressionLimit =
       readonly tasks: number;
       readonly discordance: number;
     };
+
+// Within the limit: at most its number of tasks regressed; none allows any.
+export const withinLimit = (
+  limit: RegressionLimit | null,
+  regressions: number,
+): boolean => limit === null || regressions <= limit.max;

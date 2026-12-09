@@ -29,7 +29,7 @@ const binomialOf = (n: number, k: number, rate: number): number =>
 // Success rates a flaky task may have: a task's two replays disagree at 2q(1 − q).
 const RATES = Array.from({ length: 99 }, (_, at) => (at + 1) / 100);
 
-// The chance a candidate that is the live config again is flagged as regressed on one task, at most: a share of the tasks flaky at one rate, the others never disagreeing, whichever share and rate the discordance allows that flags the most.
+// The chance a candidate that is the live config again is flagged as regressed on one task, at most: over every mix of tasks at two success rates (one may never disagree) whose discordance is at most the station's.
 export const noiseFlagRateOf = (noise: RegressionNoise): number => {
   const discordance = Math.max(noise.discordance, DISCORDANCE_FLOOR);
   const ours = Math.max(1, noise.repeats.candidate);
@@ -49,21 +49,41 @@ export const noiseFlagRateOf = (noise: RegressionNoise): number => {
     }
   }
 
-  return Math.max(
-    ...RATES.map((rate) => {
-      const flaky = Math.min(1, discordance / (2 * rate * (1 - rate)));
+  // Each rate's discordance and flag chance; a task that never disagrees is never flagged.
+  const rates: readonly (readonly [number, number])[] = [
+    [0, 0],
+    ...RATES.map(
+      (rate) =>
+        [
+          2 * rate * (1 - rate),
+          flagged.reduce(
+            (sum, [won, baseline]) =>
+              sum +
+              binomialOf(ours, won, rate) * binomialOf(theirs, baseline, rate),
+            0,
+          ),
+        ] as const,
+    ),
+  ];
+  let most = 0;
 
-      return (
-        flaky *
-        flagged.reduce(
-          (sum, [won, baseline]) =>
-            sum +
-            binomialOf(ours, won, rate) * binomialOf(theirs, baseline, rate),
-          0,
-        )
-      );
-    }),
-  );
+  for (const [quiet, quietFlags] of rates) {
+    if (quiet > discordance) {
+      continue;
+    }
+
+    most = Math.max(most, quietFlags);
+
+    for (const [loud, loudFlags] of rates) {
+      if (loud > discordance) {
+        const share = (discordance - quiet) / (loud - quiet);
+
+        most = Math.max(most, quietFlags + share * (loudFlags - quietFlags));
+      }
+    }
+  }
+
+  return most;
 };
 
 // The most of `tasks` compared tasks A/A noise flags as regressed, at a one-sided 95% bound.

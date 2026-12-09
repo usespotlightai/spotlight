@@ -430,19 +430,20 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
 
   // A limit the line leaves unwritten is what the station's A/A noise allows on the set's tasks.
   private async sizedToNoise(gated: Gated, planned: Planned): Promise<Gated> {
-    if (!gated.threshold.sizedToNoise) {
+    if (!gated.threshold.needsSizing) {
       return gated;
     }
 
-    const limit = gated.threshold.limitOn(gated.set.entries.length, {
-      discordance: await this.calibrations.checkDiscordanceOn(gated.set),
-      repeats: {
-        candidate: planned.repeats,
-        seed: baselineRepeatsFor(planned.repeats),
-      },
-    });
-
-    return { ...gated, threshold: gated.threshold.under(limit) };
+    return {
+      ...gated,
+      threshold: gated.threshold.sizedOn(gated.set.entries.length, {
+        discordance: await this.calibrations.checkDiscordanceOn(gated.set),
+        repeats: {
+          candidate: planned.repeats,
+          seed: baselineRepeatsFor(planned.repeats),
+        },
+      }),
+    };
   }
 
   private async prepared(

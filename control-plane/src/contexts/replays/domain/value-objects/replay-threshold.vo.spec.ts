@@ -13,35 +13,50 @@ const NOISE = { discordance: 0.2, repeats: { candidate: 2, seed: 2 } };
 
 describe('ReplayThreshold', () => {
   it('keeps a written limit exactly, whatever the noise (R11-F16)', () => {
-    expect(thresholdOf(0).limitOn(16, NOISE)).toEqual({
+    expect(thresholdOf(0).sizedOn(16, NOISE).limit).toEqual({
       kind: 'written',
       max: 0,
     });
-    expect(thresholdOf(3).limitOn(60, null)).toEqual({
+    expect(thresholdOf(3).sizedOn(60, null).limit).toEqual({
       kind: 'written',
       max: 3,
     });
+    expect(thresholdOf(0).needsSizing).toBe(false);
   });
 
   it('sizes an unwritten limit to the noise on the tasks compared, and applies none without a reading (R11-F16)', () => {
     const unwritten = thresholdOf(null);
-    const few = unwritten.limitOn(16, NOISE);
-    const many = unwritten.limitOn(80, NOISE);
+    const few = unwritten.sizedOn(16, NOISE);
+    const many = unwritten.sizedOn(60, NOISE);
 
-    expect(unwritten.sizedToNoise).toBe(true);
-    expect(few).toMatchObject({ kind: 'noise', tasks: 16, discordance: 0.2 });
-    expect(few?.max).toBeGreaterThanOrEqual(1);
-    expect(many?.max).toBeGreaterThan(few?.max ?? 0);
-    expect(unwritten.limitOn(16, null)).toBeNull();
+    expect(unwritten.needsSizing).toBe(true);
+    expect(few.needsSizing).toBe(false);
+    expect(few.limit).toEqual({
+      kind: 'noise',
+      max: 2,
+      tasks: 16,
+      discordance: 0.2,
+    });
+    expect(many.maxRegressions).toBe(4);
+    expect(few.sizedOn(60, NOISE)).toBe(few);
+    expect(unwritten.sizedOn(16, null).limit).toBeNull();
+    expect(unwritten.sizedOn(16, null).allows(99)).toBe(true);
   });
 
-  it('holds regressions to the limit it is put under, and to none when lifted', () => {
+  it('holds regressions to the limit it was sized to', () => {
+    const sized = thresholdOf(null).sizedOn(16, NOISE);
+
+    expect(sized.allows(2)).toBe(true);
+    expect(sized.allows(3)).toBe(false);
+    expect(thresholdOf(0).allows(1)).toBe(false);
+  });
+
+  it('judges nothing before an unwritten limit is sized', () => {
     const unwritten = thresholdOf(null);
 
-    expect(unwritten.under({ kind: 'written', max: 1 }).allows(2)).toBe(false);
-    expect(unwritten.under({ kind: 'written', max: 1 }).allows(1)).toBe(true);
-    expect(unwritten.under(null).allows(99)).toBe(true);
-    expect(thresholdOf(0).allows(1)).toBe(false);
+    expect(unwritten.maxRegressions).toBeNull();
+    expect(() => unwritten.allows(0)).toThrow(/sized to the noise first/);
+    expect(() => unwritten.limit).toThrow(/sized to the noise first/);
   });
 
   it('refuses a limit that is not a whole number from 0', () => {
