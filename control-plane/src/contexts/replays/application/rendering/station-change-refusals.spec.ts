@@ -267,6 +267,7 @@ describe('stationChangeRefusalReason', () => {
         {
           search: Money.of(29.83, 'USD'),
           canary: Money.none('USD'),
+          canaryMonth: 'written',
           sizedFrom: null,
         },
         { search: month.committed, canary: Money.none('USD') },
@@ -397,6 +398,19 @@ describe('stationChangeRefusalReason', () => {
         month: { ...month, pool: 'canary', ceiling: Money.of(40, 'USD') },
       }),
     ).toMatch(/^[^:]*canary_monthly_ceiling:/);
+    expect(
+      stationChangeRefusalReason('monthly-ceiling', NEXT_MONTH, {
+        month: {
+          ...month,
+          pool: 'canary',
+          ceiling: Money.of(150, 'USD'),
+          committed: Money.of(145, 'USD'),
+          canaryMonth: 'sized',
+        },
+      }),
+    ).toContain(
+      'reached its monthly_ceiling, which caps the canary month Spotlight sizes: 145.00 USD committed of 150.00 USD',
+    );
   });
 
   it('says when the request limit resets and which setting raises it', () => {

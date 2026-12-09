@@ -51,7 +51,7 @@ const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
   policy && {
     enabled: policy.enabled,
     monthlyCeiling: policy.monthlyCeiling?.amount ?? null,
-    canaryMonthlyCeiling: policy.canaryMonthlyCeiling.amount,
+    canaryMonthlyCeiling: policy.canaryMonthlyCeiling?.amount ?? null,
     currency: policy.ceiling.currency,
     ceiling: policy.ceiling.amount,
     ceilingSized: policy.ceilingSized,

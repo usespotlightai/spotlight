@@ -30,6 +30,7 @@ import {
 } from '@replays/domain/services/replay-calibration';
 import type { SpendPool } from '@replays/domain/services/search-month';
 import type { SearchWarning } from '@replays/domain/services/search-warnings';
+import type { CanaryMonth } from '@replays/domain/value-objects/canary-month';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import {
   MAX_CEILING,
@@ -86,6 +87,8 @@ export interface MonthRoom {
   readonly ceiling: Money;
   readonly planned: Money;
   readonly sizedFrom: Money | null;
+  // A canary month Spotlight sizes is capped by the line's monthly_ceiling, so raising that one makes room.
+  readonly canaryMonth?: CanaryMonth['kind'];
   // The search ceiling a search here needs, when the policy's is too low too.
   readonly needs?: Money | null;
 }
@@ -297,6 +300,12 @@ const joined = (steps: readonly string[]): string =>
     ? steps.join('')
     : `${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]}`;
 
+// The setting that caps a month: a written canary month its own, otherwise the line's monthly_ceiling.
+const settingOf = (month: MonthRoom): string =>
+  month.pool === 'canary' && month.canaryMonth !== 'sized'
+    ? 'canary_monthly_ceiling'
+    : 'monthly_ceiling';
+
 // A search ceiling raised to what the search needs must still fit what is left of the line's month: the month admits a search by its ceiling, as fitsMonth does.
 const monthAfterRaise = (
   needed: Money,
@@ -312,8 +321,7 @@ const monthAfterRaise = (
     return '';
   }
 
-  const setting =
-    month.pool === 'canary' ? 'canary_monthly_ceiling' : 'monthly_ceiling';
+  const setting = settingOf(month);
 
   return ` This month the line committed ${money(month.committed)} of its ${money(month.ceiling)} ${setting}, so raise ${setting} to at least ${money(least)} too.`;
 };
@@ -449,7 +457,9 @@ const monthlyCeiling = (
       : ` A search here needs a search ceiling of about ${money(planned)}, more than the ${money(room.planned)} planned, so it needs a monthly ceiling of at least ${money(least)}, and the search ceiling raised too.`;
 
   if (room.pool === 'canary') {
-    return `The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: ${plans}${raise} ${next} To allow more, raise it in the search block of the line in Terraform.`;
+    return room.canaryMonth === 'sized'
+      ? `The line's change proposals for a canary and its canaries reached its monthly_ceiling, which caps the canary month Spotlight sizes: ${plans}${raise} ${next} To allow more, raise monthly_ceiling in the search block of the line in Terraform.`
+      : `The line's change proposals for a canary and its canaries reached their canary_monthly_ceiling: ${plans}${raise} ${next} To allow more, raise it in the search block of the line in Terraform.`;
   }
 
   return room.sizedFrom

@@ -24,7 +24,7 @@ export const LineMapper = {
       policy && {
         enabled: policy.enabled,
         monthlyCeiling: policy.monthlyCeiling?.amount ?? null,
-        canaryMonthlyCeiling: policy.canaryMonthlyCeiling.amount,
+        canaryMonthlyCeiling: policy.canaryMonthlyCeiling?.amount ?? null,
         currency: policy.ceiling.currency,
         ceiling: policy.ceilingSized ? null : policy.ceiling.amount,
         period: policy.period.text,
