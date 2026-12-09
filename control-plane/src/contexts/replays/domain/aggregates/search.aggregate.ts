@@ -614,39 +614,38 @@ export class Search extends EventRecorder {
     return this.state.split;
   }
 
-  // A seed its ceiling stops early still pairs what a pick needs: the pattern's tasks, enough searched ones to compare candidates on, then the held-out control tasks before the other searched ones (R10-37).
+  // What a cut seed must still pair, first to last (R10-37).
   get replayOrder(): readonly TaskId[] {
-    return [...this.firstNeeded, ...this.searchedSurplus];
+    const { pattern, needed, surplus } = this.orderTiers;
+
+    return [...pattern, ...needed, ...surplus];
   }
 
-  private get firstNeeded(): readonly TaskId[] {
+  private get orderTiers(): {
+    readonly pattern: readonly TaskId[];
+    readonly needed: readonly TaskId[];
+    readonly surplus: readonly TaskId[];
+  } {
     const { aim, split } = this.state;
-    const pattern = (task: TaskId): boolean =>
+    const isPattern = (task: TaskId): boolean =>
       aim?.isPatternTask(task) ?? false;
     const searched = split.searched.map((each) => each.taskId);
     const heldOut = split.heldOut.map((each) => each.taskId);
-    const compared = searched.filter(pattern).length;
+    const patternSearched = searched.filter(isPattern);
+    const others = searched.filter((each) => !isPattern(each));
+    const compared = Math.max(0, MIN_PAIRED_TASKS - patternSearched.length);
 
-    return [
-      ...searched.filter(pattern),
-      ...heldOut.filter(pattern),
-      ...searched
-        .filter((each) => !pattern(each))
-        .slice(0, Math.max(0, MIN_PAIRED_TASKS - compared)),
-      ...heldOut.filter((each) => !pattern(each)),
-    ];
+    return {
+      pattern: [...patternSearched, ...heldOut.filter(isPattern)],
+      needed: [
+        ...others.slice(0, compared),
+        ...heldOut.filter((each) => !isPattern(each)),
+      ],
+      surplus: others.slice(compared),
+    };
   }
 
-  // The searched tasks beyond those a comparison needs, which the seed replays last.
-  private get searchedSurplus(): readonly TaskId[] {
-    const first = this.firstNeeded;
-
-    return this.state.split.searched
-      .map((each) => each.taskId)
-      .filter((task) => !first.some((each) => each.equals(task)));
-  }
-
-  // The tasks a replay of the search dispatches first. A seed that calibrates replays its calibration's order right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); every other replay keeps the replay order.
+  // A calibrating seed replays its calibration's scarcer side right after the pattern's tasks, so its ceiling cuts the side its reading has more of (R10-22); the rest keep the replay order.
   firstTasksOf(
     replayId: ReplayId,
     calibrationOrder: readonly TaskId[],
@@ -661,15 +660,14 @@ export class Search extends EventRecorder {
       return order;
     }
 
-    const pattern = (task: TaskId): boolean =>
-      this.state.aim?.isPatternTask(task) ?? false;
-    const early = (task: TaskId): boolean =>
-      calibrationOrder.some((each) => each.equals(task));
+    const early = new Set(calibrationOrder.map((each) => each.value));
+    const { pattern } = this.orderTiers;
+    const rest = order.slice(pattern.length);
 
     return [
-      ...order.filter(pattern),
-      ...order.filter((each) => !pattern(each) && early(each)),
-      ...order.filter((each) => !pattern(each) && !early(each)),
+      ...pattern,
+      ...rest.filter((each) => early.has(each.value)),
+      ...rest.filter((each) => !early.has(each.value)),
     ];
   }
 

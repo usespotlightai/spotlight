@@ -2554,7 +2554,7 @@ describe('a search that aims at a pattern', () => {
     ).toHaveLength(MIN_PAIRED_TASKS);
   });
 
-  it('replays its calibration’s order right after the pattern’s tasks when its seed calibrates, and only its seed (R10-22)', () => {
+  it('replays its calibration’s scarcer side right after the pattern’s tasks when its seed calibrates, and only its seed (R10-22)', () => {
     const search = startedFor({ calibrates: true });
     const order = search.replayOrder;
     const pattern = order.filter((each) => aim.isPatternTask(each));
@@ -2571,6 +2571,26 @@ describe('a search that aims at a pattern', () => {
       order,
     );
     expect(startedFor().firstTasksOf(SEED, early)).toEqual(order);
+  });
+
+  it('still pairs the held-out control before the searched surplus when a calibrating seed is cut, the scarcer side aside (R10-22, R10-37)', () => {
+    const search = startedFor({ calibrates: true });
+    const { pattern, compared, control, surplus } = partsOf(search);
+    const early = surplus.slice(0, 1);
+    const first = search.firstTasksOf(SEED, early);
+    const isEarly = (task: TaskId) => early.some((each) => each.equals(task));
+    const cut = first.slice(
+      0,
+      pattern.length + early.length + compared.length + control.length,
+    );
+
+    expect(early).toHaveLength(1);
+    expect(control.every((task) => cut.some((each) => each.equals(task)))).toBe(
+      true,
+    );
+    expect(
+      cut.filter((task) => surplus.some((each) => each.equals(task))),
+    ).toEqual(surplus.filter(isEarly));
   });
 
   it('keeps the replay order of a calibrating search’s seed that proposes for a canary, which does not calibrate (R10-22)', () => {
