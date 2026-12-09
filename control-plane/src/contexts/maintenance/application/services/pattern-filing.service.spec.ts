@@ -760,7 +760,7 @@ const watchedFiling = (
   line: MaintainedLine = CHECKS_LINE,
   mergedSince: readonly MergedPullRequest[] = [],
   reads: {
-    corrections?: Correction[];
+    corrections?: CorrectionRepository['find'];
     task?: WorkPort['task'];
   } = {},
 ) => {
@@ -780,7 +780,7 @@ const watchedFiling = (
         },
       }),
       partial<CorrectionRepository>({
-        find: async () => reads.corrections ?? [],
+        find: reads.corrections ?? (async () => []),
       }),
       {
         line: async () => line,
@@ -827,8 +827,26 @@ describe('filing a pattern of corrections that is still watched', () => {
     expect(stored.get(pattern.id.value)).toBe(after);
   });
 
-  it('reads the tasks of its corrections one at a time, as one transaction’s client needs', async () => {
+  it('reads the corrections and tasks of it and its linked followers one at a time, as one transaction’s client needs', async () => {
     const pattern = watchedCorrections();
+    const followers = ['pattern_b', 'pattern_c'].map((id) =>
+      Pattern.ofCorrection({
+        id: PatternId.of(id),
+        workspaceId: CHECKS_LINE.workspaceId,
+        teamId: CHECKS_LINE.teamId,
+        lineId: CHECKS_LINE.id,
+        key: `missing-${id}`,
+        summary: 'Agents forget the null check on optional ports',
+        type: 'codebase',
+        member: {
+          correctionId: CorrectionId.of(`corr_${id}`),
+          taskId: TaskId.of('task_a'),
+          stationId: BUILD.id,
+          at: NOW,
+        },
+        surfaces: true,
+      }).linkedTo(pattern, 'The same null check', NOW),
+    );
     const corrections = ['task_a', 'task_b'].map((task) =>
       Correction.noted({
         id: CorrectionId.of(`corr_${task}`),
@@ -851,21 +869,32 @@ describe('filing a pattern of corrections that is still watched', () => {
     );
     let reading = 0;
     let most = 0;
-    const { service, filed } = watchedFiling([pattern], [], CHECKS_LINE, [], {
-      corrections,
-      task: async () => {
-        reading += 1;
-        most = Math.max(most, reading);
-        await new Promise((resolve) => setTimeout(resolve, 0));
-        reading -= 1;
+    const read = async <T>(value: T): Promise<T> => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      reading -= 1;
 
-        return null;
+      return value;
+    };
+    const { service, filed, stored } = watchedFiling(
+      [pattern, ...followers],
+      [],
+      CHECKS_LINE,
+      [],
+      {
+        corrections: async () => read(corrections),
+        task: async () => read(null),
       },
-    });
+    );
 
     await service.file(pattern.id, UserId.of('user_1'));
 
     expect(filed).toHaveLength(1);
+    expect(followers.map((each) => stored.get(each.id.value)?.state)).toEqual([
+      'filed',
+      'filed',
+    ]);
     expect(most).toBe(1);
   });
 

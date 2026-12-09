@@ -1,16 +1,24 @@
 import type { RunFactsReaderPort } from '@runs/application/ports/run-facts-reader.port';
 import { RunReadModel } from '@runs/application/services/run-read-model.service';
-import type { Run } from '@runs/domain/aggregates/run.aggregate';
+import { Run } from '@runs/domain/aggregates/run.aggregate';
+import { claimer, orderedFor } from '@runs/domain/aggregates/run.fake-spec';
 import type { WorkingCopyArchive } from '@runs/domain/aggregates/working-copy-archive.aggregate';
 import {
   aCompletedArchive,
   anArchive,
 } from '@runs/domain/aggregates/working-copy-archive.fake-spec';
+import { RestoredArchive } from '@runs/domain/value-objects/restored-archive.vo';
+import { RunAttempt } from '@runs/domain/value-objects/run-attempt.vo';
+import { RunSpec } from '@runs/domain/value-objects/run-spec.vo';
 import { StartingPoint } from '@runs/domain/value-objects/starting-point.vo';
 import { WorkingCopyArchiveId } from '@runs/domain/value-objects/working-copy-archive-id.vo';
+import { WorkingCopyKey } from '@runs/domain/value-objects/working-copy-key.vo';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import { partial } from '@shared-kernel/domain/partial.fake-spec';
+import { CheckoutHead } from '@shared-kernel/domain/value-objects/checkout-head.vo';
+import { HarnessId } from '@shared-kernel/domain/value-objects/harness-id.vo';
 import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { RunnerId } from '@shared-kernel/domain/value-objects/runner-id.vo';
 import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 import { describe, expect, it } from 'vitest';
 
@@ -99,5 +107,66 @@ describe('RunReadModel', () => {
         reading({ run: null }).restorableFor(RUN),
       ).resolves.toBeNull();
     });
+  });
+});
+
+describe('RunReadModel.of', () => {
+  const NOW = new Date('2026-11-01T00:00:00.000Z');
+  const RUNNER = RunnerId.of('runner_1');
+  const queued = (id: string): Run =>
+    Run.enqueue({
+      id: RunId.of(id),
+      workspaceId: WorkspaceId.of('ws_1'),
+      harness: HarnessId.of('dev'),
+      ...orderedFor.holdingTurn('task_1', 1),
+      spec: RunSpec.of({
+        checkouts: [{ remote: 'spotlight:repository', path: 'api' }],
+        command: { executable: 'sh', args: [] },
+        briefing: 'Fix the queue.',
+        handover: { options: [], noteLimit: 0 },
+        resume: {},
+        startingPoint: true,
+      }),
+    });
+
+  it('reads the archives runs started from and the waits of queued runs one at a time, as one transaction’s client needs', async () => {
+    const started = queued('run_started')
+      .claim(claimer(RUNNER), NOW)
+      .startsFrom(
+        RunAttempt.of(RunId.of('run_started'), 1),
+        RUNNER,
+        {
+          restored: RestoredArchive.of(
+            WorkingCopyArchiveId.of('archive_1'),
+            WorkspaceId.of('ws_1'),
+            WorkingCopyKey.of('requester', 'subject-task_1'),
+          ),
+          checkouts: [CheckoutHead.of({ path: 'api', commit: 'a'.repeat(40) })],
+        },
+        NOW,
+      );
+    const runs = [started, queued('run_queued')];
+    let reading = 0;
+    let most = 0;
+    const read = async <T>(value: T): Promise<T> => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      reading -= 1;
+
+      return value;
+    };
+    const model = new RunReadModel(
+      partial<RunFactsReaderPort>({
+        runs: async () => runs,
+        archives: async () => read([]),
+        waits: async () => read([]),
+      }),
+    );
+
+    const facts = await model.of(runs.map((each) => each.id));
+
+    expect(facts).toHaveLength(2);
+    expect(most).toBe(1);
   });
 });
