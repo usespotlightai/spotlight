@@ -1187,7 +1187,7 @@ describe('a station search asked to fix a pattern', () => {
 
     try {
       const name = `unused-${randomUUID()}`;
-      // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it. Two are searched and one is held out, as the split's 11 and 5 tasks share them, so the search's random id never decides the case: all three held out, it is declined instead.
+      // The candidate fails 3 of the seed's 16 tasks: two searched and one of the 5 held out, so the search's random id never decides the case. The control reads only the held-out tasks: a loss of 1/5, under the margin, that 5 tasks cannot bound under it.
       const failing = (
         seedOriginals: ReadonlySet<string>,
         heldOut: ReadonlySet<string>,
@@ -1214,8 +1214,8 @@ describe('a station search asked to fix a pattern', () => {
         (await searchRow(started.id))?.pick?.proofs ?? [],
       )?.control;
 
-      expect(control).toMatchObject({ verdict: 'underpowered', tasks: 16 });
-      expect(control?.loss).toBeCloseTo(3 / 16, 6);
+      expect(control).toMatchObject({ verdict: 'underpowered', tasks: 5 });
+      expect(control?.loss).toBeCloseTo(1 / 5, 6);
       expect(control?.loss).toBeLessThan(0.25);
       expect(control?.bound).toBeGreaterThan(0.25);
       // The pick opens its config pull request, as for any unproven change.
