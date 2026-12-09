@@ -204,7 +204,7 @@ describe('searchPlanOf within the ceiling (R10-21)', () => {
         iterations: 1,
         perIteration: 1,
         ceiling: Money.of(30, 'USD'),
-        judging: Money.of(12, 'USD'),
+        judgingPart: Money.of(12, 'USD'),
       }),
     });
     const plan = searchPlanOf(search, Money.of(0.25, 'USD'));
@@ -222,7 +222,7 @@ describe('searchPlanOf within the ceiling (R10-21)', () => {
         iterations: 1,
         perIteration: 1,
         ceiling: Money.of(30, 'USD'),
-        judging: Money.of(12, 'USD'),
+        judgingPart: Money.of(12, 'USD'),
       }),
     });
     const plan = searchPlanOf(

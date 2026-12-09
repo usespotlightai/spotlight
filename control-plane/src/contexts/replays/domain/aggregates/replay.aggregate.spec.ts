@@ -1073,7 +1073,7 @@ describe('Replay', () => {
 
     it('stops its runs at the ceiling but what it keeps for judging them (R10-21)', () => {
       let replay = reserved(
-        aReplay({ count: 4, ceiling: 4, judging: 2, calibration: false }),
+        aReplay({ count: 4, ceiling: 4, judgingPart: 2, calibration: false }),
         2,
       )
         .confirm(run(0), FINGERPRINT, NOW)
@@ -1081,7 +1081,7 @@ describe('Replay', () => {
 
       replay = ranToEnd(replay, run(0), 'completed', 2.5);
 
-      expect(replay.judging).toEqual(Money.of(2, 'USD'));
+      expect(replay.judgingPart).toEqual(Money.of(2, 'USD'));
       expect(replay.current).toBe('ceiling-reached');
     });
 
@@ -1108,11 +1108,15 @@ describe('Replay', () => {
     });
 
     it('keeps a part of its ceiling for judging only outside a search, within the ceiling (R10-21)', () => {
-      expect(() => aReplay({ ceiling: 4, judging: 5 })).toThrow(
+      expect(() => aReplay({ ceiling: 4, judgingPart: 5 })).toThrow(
         InvalidReplayError,
       );
       expect(() =>
-        aReplay({ ceiling: 4, judging: 1, searchId: SearchId.of('search_1') }),
+        aReplay({
+          ceiling: 4,
+          judgingPart: 1,
+          searchId: SearchId.of('search_1'),
+        }),
       ).toThrow(InvalidReplayError);
     });
 

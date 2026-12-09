@@ -117,7 +117,7 @@ describe('the month tally', () => {
             search(id, {
               holdsStation: true,
               spent: usd(spent),
-              budget: { ceiling: usd(30), judging: usd(12) },
+              budget: { ceiling: usd(30), judgingPart: usd(12) },
             }),
           ],
           judged: new Map([[id, usd(judged)]]),

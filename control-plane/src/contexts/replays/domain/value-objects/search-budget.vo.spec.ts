@@ -360,7 +360,7 @@ describe('SearchBudget kept for judging (R10-21)', () => {
   });
 
   it('keeps the same share for judging at a raised ceiling', () => {
-    expect(budget.withCeiling(usd(60)).judging).toEqual(usd(24));
+    expect(budget.withCeiling(usd(60)).judgingPart).toEqual(usd(24));
   });
 
   it('keeps for judging only what is within its ceiling, in its currency', () => {

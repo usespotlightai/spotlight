@@ -589,7 +589,7 @@ export class ReplayCalibrations {
           candidate: candidate.asReplayed,
           baseline: false,
           ceiling,
-          judging: await this.judgingPartOf(locked, ceiling),
+          judgingPart: await this.judgingPartOf(locked, ceiling),
           repeats: TRACKING_REPEATS,
           runSubset: runs,
           grows: status.calibration.replayId,
@@ -728,7 +728,7 @@ export class ReplayCalibrations {
           baseline: false,
           ceiling,
           // The ceiling pays for judging its runs too (R10-21).
-          judging: calibrationJudgingPart(ceiling, price),
+          judgingPart: calibrationJudgingPart(ceiling, price),
           repeats: TRACKING_REPEATS,
           // Judged twice and checked twice once it ends, as a search's is, so a search reuses its reading (DOP-77).
           calibration: true,

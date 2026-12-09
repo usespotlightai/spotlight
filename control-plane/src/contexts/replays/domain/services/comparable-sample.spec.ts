@@ -448,8 +448,8 @@ describe('judging inside the ceiling (R10-21)', () => {
     const kept = judgedSearchBudget(asked, SPLIT, true, pricey(0.23));
 
     expect(kept.ceiling).toEqual(usd(30));
-    expect(kept.judging.amount).toBeGreaterThan(12);
-    expect(kept.runCeiling.plus(kept.judging)).toEqual(usd(30));
+    expect(kept.judgingPart.amount).toBeGreaterThan(12);
+    expect(kept.runCeiling.plus(kept.judgingPart)).toEqual(usd(30));
     // Every share of the ceiling's split is taken from what runs may spend.
     expect(
       kept.splitCeiling(SPLIT, true).perRun.amount /
@@ -457,7 +457,7 @@ describe('judging inside the ceiling (R10-21)', () => {
     ).toBeCloseTo(kept.runCeiling.amount / 30, 2);
     // Unpriced, it keeps nothing and judging is only caught as it is spent.
     expect(
-      judgedSearchBudget(asked, SPLIT, true, pricey(null)).judging,
+      judgedSearchBudget(asked, SPLIT, true, pricey(null)).judgingPart,
     ).toEqual(usd(0));
   });
 

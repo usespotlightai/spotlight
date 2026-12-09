@@ -42,6 +42,7 @@ import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { SetUsers } from '@replays/domain/value-objects/set-users.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
+import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleReplayOutcomes } from '@replays/infrastructure/persistence/drizzle/projections/replay-outcomes.projection';
 import { DrizzleCandidateRepository } from '@replays/infrastructure/persistence/drizzle/repositories/candidate.repository';
 import { DrizzleReplayCheckRepository } from '@replays/infrastructure/persistence/drizzle/repositories/replay-check.repository';
@@ -75,7 +76,11 @@ beforeAll(async () => {
     },
   };
 
-  searches = new DrizzleSearchRepository(context, dispatcher);
+  searches = new DrizzleSearchRepository(
+    context,
+    dispatcher,
+    new DrizzleSearchJudgeSpends(context),
+  );
   sets = new DrizzleReplaySetRepository(context, dispatcher);
   candidates = new DrizzleCandidateRepository(context, dispatcher);
   replays = new DrizzleReplayRepository(

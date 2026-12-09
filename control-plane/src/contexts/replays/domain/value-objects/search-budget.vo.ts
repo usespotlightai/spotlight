@@ -47,7 +47,7 @@ const counted = (value: number, max: number, what: string, min = 1): number => {
   return value;
 };
 
-// The ceiling covers runs and judging them (R10-21): judging is the part of it kept for judging the replay runs, and the rest is what runs spend.
+// The ceiling covers runs and judging them (R10-21): judgingPart is the part of it kept for judging the replay runs, and the rest is what runs spend.
 export class SearchBudget {
   private constructor(
     readonly iterations: number,
@@ -56,9 +56,12 @@ export class SearchBudget {
     readonly concurrency: number,
     readonly repeats: number,
     readonly agentRuns: boolean,
-    readonly judging: Money,
+    readonly judgingPart: Money,
   ) {
-    if (!judging.sameCurrencyAs(ceiling) || !judging.isWithin(ceiling)) {
+    if (
+      !judgingPart.sameCurrencyAs(ceiling) ||
+      !judgingPart.isWithin(ceiling)
+    ) {
       throw new InvalidMoneyError(
         'kept for judging must be within the ceiling, in its currency',
       );
@@ -72,7 +75,7 @@ export class SearchBudget {
     concurrency?: number;
     repeats?: number;
     agentRuns?: boolean;
-    judging?: Money;
+    judgingPart?: Money;
   }): SearchBudget {
     const ceiling = Money.ceiling(input.ceiling.amount, input.ceiling.currency);
 
@@ -91,7 +94,7 @@ export class SearchBudget {
       ),
       counted(input.repeats ?? 1, MAX_REPEATS, 'repeats'),
       input.agentRuns ?? true,
-      input.judging ?? Money.none(ceiling.currency),
+      input.judgingPart ?? Money.none(ceiling.currency),
     );
   }
 
@@ -137,7 +140,7 @@ export class SearchBudget {
   }
 
   // The same budget, keeping this part of its ceiling for judging its replay runs.
-  keepingForJudging(judging: Money): SearchBudget {
+  keepingForJudging(judgingPart: Money): SearchBudget {
     return new SearchBudget(
       this.iterations,
       this.perIteration,
@@ -145,17 +148,17 @@ export class SearchBudget {
       this.concurrency,
       this.repeats,
       this.agentRuns,
-      judging,
+      judgingPart,
     );
   }
 
   // What runs, the agent's and the replays', may spend: the ceiling but what it keeps for judging.
   get runCeiling(): Money {
-    return this.judging.leftUnder(this.ceiling);
+    return this.judgingPart.leftUnder(this.ceiling);
   }
 
   get judgingShare(): number {
-    return this.judging.amount / this.ceiling.amount;
+    return this.judgingPart.amount / this.ceiling.amount;
   }
 
   // The share of the run ceiling that buys runs nobody judges: the agent's.
@@ -288,7 +291,7 @@ export class SearchBudget {
       this.concurrency === other.concurrency &&
       this.repeats === other.repeats &&
       this.agentRuns === other.agentRuns &&
-      this.judging.equals(other.judging)
+      this.judgingPart.equals(other.judgingPart)
     );
   }
 }

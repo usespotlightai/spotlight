@@ -122,7 +122,7 @@ interface State {
   readonly scoringHash: ScoringHash;
   readonly ceiling: Money;
   // The part of the ceiling kept for judging its runs, outside a search (R10-21); runs spend the rest.
-  readonly judging?: Money;
+  readonly judgingPart?: Money;
   readonly unpricedRate: Money | null;
   readonly runSubset: readonly RunId[] | null;
   readonly answers: readonly OracleAnswered[] | null;
@@ -219,7 +219,7 @@ export class Replay extends EventRecorder {
     searchId?: SearchId;
     unpricedRate?: Money;
     // The part of the ceiling kept for judging its runs; a search keeps its own.
-    judging?: Money;
+    judgingPart?: Money;
     // Tasks to replay before the others, in this order, as a search's are.
     firstTasks?: readonly TaskId[];
     patternClaim?: string | null;
@@ -305,10 +305,10 @@ export class Replay extends EventRecorder {
       );
     }
     if (
-      input.judging &&
+      input.judgingPart &&
       (input.searchId !== undefined ||
-        !input.judging.sameCurrencyAs(input.ceiling) ||
-        !input.judging.isWithin(input.ceiling))
+        !input.judgingPart.sameCurrencyAs(input.ceiling) ||
+        !input.judgingPart.isWithin(input.ceiling))
     ) {
       throw new InvalidReplayError(
         'keeps a part of its ceiling for judging only outside a search, within the ceiling',
@@ -366,7 +366,7 @@ export class Replay extends EventRecorder {
       rubricVersion: input.candidate.rubricVersion,
       scoringHash: input.candidate.scoringHash,
       ceiling: input.ceiling,
-      judging: input.judging ?? Money.none(input.ceiling.currency),
+      judgingPart: input.judgingPart ?? Money.none(input.ceiling.currency),
       unpricedRate: input.unpricedRate ?? null,
       runSubset: runSubset && [...runSubset],
       answers,
@@ -690,13 +690,13 @@ export class Replay extends EventRecorder {
   }
 
   // The part of its ceiling kept for judging its runs.
-  get judging(): Money {
-    return this.state.judging ?? Money.none(this.state.ceiling.currency);
+  get judgingPart(): Money {
+    return this.state.judgingPart ?? Money.none(this.state.ceiling.currency);
   }
 
   // What its runs may spend: the ceiling but what it keeps for judging them.
   private get runCeiling(): Money {
-    return this.judging.leftUnder(this.state.ceiling);
+    return this.judgingPart.leftUnder(this.state.ceiling);
   }
 
   get current(): ReplayState {

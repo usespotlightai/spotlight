@@ -32,6 +32,7 @@ import { SearchProposal } from '@replays/domain/value-objects/search-proposal.vo
 import { SearchReplay } from '@replays/domain/value-objects/search-replay.vo';
 import { SearchRequest } from '@replays/domain/value-objects/search-request.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
+import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { searchIterationWorkOf } from '@replays/infrastructure/persistence/drizzle/mappers/search-iteration-work.mapper';
 import {
   pickOf,
@@ -45,7 +46,6 @@ import {
 import {
   replaySearch,
   replaySearchIteration,
-  searchJudgeSpend,
   type StoredFailureCause,
   type StoredReflectedTask,
   type StoredSearchReplay,
@@ -301,7 +301,7 @@ const storedGate = (gate: SearchGate | null): StoredSearchGate | null =>
 const toSearch = (
   row: SearchRow,
   iterations: readonly IterationRow[],
-  judged: number,
+  judgeSpends: readonly Money[],
 ): Search =>
   Search.rehydrate({
     id: SearchId.of(row.id),
@@ -327,7 +327,7 @@ const toSearch = (
       concurrency: row.concurrency,
       repeats: row.repeats,
       agentRuns: row.agentRuns,
-      judging: Money.of(row.judgingAmount, row.ceilingCurrency),
+      judgingPart: Money.of(row.judgingAmount, row.ceilingCurrency),
     }),
     objective: row.objective,
     aim: aimOf(row.aim),
@@ -361,7 +361,7 @@ const toSearch = (
     asks: row.asks.map(askOf),
     trigger: row.trigger,
     startedAt: row.startedAt,
-    judged: Money.of(judged, row.ceilingCurrency),
+    judgeSpends,
     version: row.version,
   });
 
@@ -371,6 +371,7 @@ export class DrizzleSearchRepository implements SearchRepository {
     private readonly context: DrizzleContext,
     @Inject(DOMAIN_EVENT_DISPATCHER)
     private readonly events: DomainEventDispatcher,
+    private readonly judgeSpends: DrizzleSearchJudgeSpends,
   ) {}
 
   async find(id: SearchId): Promise<Search | null> {
@@ -581,7 +582,7 @@ export class DrizzleSearchRepository implements SearchRepository {
       perIteration: aggregate.budget.perIteration,
       ceilingAmount: aggregate.budget.ceiling.amount,
       ceilingCurrency: aggregate.budget.ceiling.currency,
-      judgingAmount: aggregate.budget.judging.amount,
+      judgingAmount: aggregate.budget.judgingPart.amount,
       concurrency: aggregate.budget.concurrency,
       repeats: aggregate.budget.repeats,
       agentRuns: aggregate.budget.agentRuns,
@@ -675,29 +676,15 @@ export class DrizzleSearchRepository implements SearchRepository {
         ),
       );
 
-    // What judging each search's runs cost, as its ledger records it in the search's currency (R10-21).
-    const judged = await this.context.db
-      .select({
-        searchId: searchJudgeSpend.searchId,
-        currency: searchJudgeSpend.currency,
-        spent: sql<string>`sum(${searchJudgeSpend.amount})`,
-      })
-      .from(searchJudgeSpend)
-      .where(
-        inArray(
-          searchJudgeSpend.searchId,
-          rows.map((each) => each.id),
-        ),
-      )
-      .groupBy(searchJudgeSpend.searchId, searchJudgeSpend.currency);
-    const judgedOf = (row: SearchRow): number =>
-      Number(
-        judged.find(
-          (each) =>
-            each.searchId === row.id && each.currency === row.ceilingCurrency,
-        )?.spent ?? 0,
-      );
+    // What judging each search's runs cost, as its ledger records it (R10-21).
+    const judged = await this.judgeSpends.ofSearches(
+      rows.map((each) => SearchId.of(each.id)),
+    );
+    const judgeSpendsOf = (row: SearchRow): readonly Money[] =>
+      judged
+        .filter((each) => each.searchId.value === row.id)
+        .map((each) => each.spent);
 
-    return rows.map((row) => toSearch(row, iterations, judgedOf(row)));
+    return rows.map((row) => toSearch(row, iterations, judgeSpendsOf(row)));
   }
 }
