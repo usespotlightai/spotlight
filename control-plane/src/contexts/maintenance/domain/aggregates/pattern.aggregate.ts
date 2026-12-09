@@ -395,7 +395,7 @@ interface PatternFields {
   readonly canaryVerdict: PatternCanaryVerdict | null;
   readonly searchBlock: PatternSearchBlock | null;
   // The config pull request its search opened, while it waits for the team to merge it.
-  readonly searchPullRequest?: PullRequestUrl | null;
+  readonly searchPullRequest: PullRequestUrl | null;
   readonly history: PatternHistory;
   readonly version: number;
   readonly link?: PatternLink | null;
@@ -686,6 +686,7 @@ export class Pattern extends EventRecorder {
       searchFix: null,
       canaryVerdict: null,
       searchBlock: null,
+      searchPullRequest: null,
       history: NO_HISTORY,
       version: 0,
     });
@@ -954,7 +955,7 @@ export class Pattern extends EventRecorder {
   }
 
   get searchPullRequest(): PullRequestUrl | null {
-    return this.s.searchPullRequest ?? null;
+    return this.s.searchPullRequest;
   }
 
   // Its search's change merged without a canary, as one that only removed skills no run used.
@@ -1945,7 +1946,7 @@ export class Pattern extends EventRecorder {
       (known?.reason === block.reason &&
         known.since.getTime() === block.since.getTime())
       ? this
-      : this.with({ searchBlock: block });
+      : this.with({ searchBlock: block, searchPullRequest: null });
   }
 
   // The config pull request of its search no longer waits for the file: it is open, at its link once Spotlight opened it. Only while it waits for that change.
@@ -2700,7 +2701,7 @@ export class Pattern extends EventRecorder {
       evidence: settlingKept(merged),
       searchBlock: awaitsChangeIn(merged.stage) ? merged.searchBlock : null,
       searchPullRequest: awaitsChangeIn(merged.stage)
-        ? (merged.searchPullRequest ?? null)
+        ? merged.searchPullRequest
         : null,
     });
     next.inheritEvents(this);
