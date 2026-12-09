@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type {
+  EndedCalibrationDto,
   RunningCalibrationDto,
   RunningReplayCheckDto,
   RunningReplayCheckPlanDto,
@@ -321,6 +322,33 @@ export class RunningCalibrationResponseDto {
   }
 }
 
+export class EndedCalibrationResponseDto {
+  @ApiProperty()
+  readonly replayId: string;
+
+  @ApiProperty()
+  readonly endedAt: string;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description: 'What it spent in all: its runs and judging them',
+  })
+  readonly spent: MoneyResponseDto;
+
+  @ApiProperty({
+    type: MoneyResponseDto,
+    description: 'The most it could spend: the line’s replay_check ceiling',
+  })
+  readonly ceiling: MoneyResponseDto;
+
+  constructor(calibration: EndedCalibrationDto) {
+    this.replayId = calibration.replayId;
+    this.endedAt = calibration.endedAt;
+    this.spent = new MoneyResponseDto(calibration.spent);
+    this.ceiling = new MoneyResponseDto(calibration.ceiling);
+  }
+}
+
 export class StationRunningReplaysResponseDto {
   @ApiProperty({
     type: StationRunningSearchResponseDto,
@@ -338,6 +366,14 @@ export class StationRunningReplaysResponseDto {
   readonly calibration: RunningCalibrationResponseDto | null;
 
   @ApiProperty({
+    type: EndedCalibrationResponseDto,
+    nullable: true,
+    description:
+      'The station’s last calibration outside a search that ended within the week, while none runs; none otherwise',
+  })
+  readonly lastCalibration: EndedCalibrationResponseDto | null;
+
+  @ApiProperty({
     type: [RunningReplayCheckResponseDto],
     description:
       'The station’s replay checks whose replay is queued or running, the newest first',
@@ -350,6 +386,9 @@ export class StationRunningReplaysResponseDto {
       : null;
     this.calibration = running.calibration
       ? new RunningCalibrationResponseDto(running.calibration)
+      : null;
+    this.lastCalibration = running.lastCalibration
+      ? new EndedCalibrationResponseDto(running.lastCalibration)
       : null;
     this.checks = running.checks.map(
       (each) => new RunningReplayCheckResponseDto(each),

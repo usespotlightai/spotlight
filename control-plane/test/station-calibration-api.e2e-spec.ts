@@ -753,6 +753,29 @@ describe('a station’s replay calibration', () => {
     expect(calibration.status).toBe('off-live');
     expect(calibration.shortfalls).toEqual(['success', 'discordance']);
     expect(calibration.measuringReplayId).toBeNull();
+    // What it cost stays shown once it ended, its judging included (F10).
+    const running = bodyOf<{
+      readonly calibration: unknown;
+      readonly lastCalibration: {
+        readonly replayId: string;
+        readonly endedAt: string;
+        readonly spent: { readonly amount: number };
+        readonly ceiling: { readonly amount: number };
+      } | null;
+    }>(
+      await bearing(readToken)
+        .get(
+          `/api/teams/${team.teamId.value}/lines/${DELIVERY}/stations/${BUILD}/running-replays`,
+        )
+        .expect(200),
+    );
+
+    expect(running.calibration).toBeNull();
+    expect(running.lastCalibration).toMatchObject({
+      replayId,
+      ceiling: { amount: 4 },
+    });
+    expect(running.lastCalibration?.spent.amount).toBeGreaterThanOrEqual(0.23);
   });
 
   it('plans a calibration under the default replay_check when the line leaves the block out (R11 F2)', async () => {

@@ -1,6 +1,7 @@
 import {
   aReplay,
   aSearch,
+  BY,
   candidateOf,
   measuresOf,
   NOW,
@@ -10,6 +11,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import {
   calibrationSpentSoFar,
+  lastEndedCalibrationOf,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -63,5 +65,41 @@ describe('calibrationSpentSoFar', () => {
     expect(
       calibrationSpentSoFar(seedReplay(), [Money.of(0.25, 'USD')]).amount,
     ).toBeCloseTo(0.75);
+  });
+});
+
+describe('lastEndedCalibrationOf (F10)', () => {
+  const DAY_MS = 24 * 60 * 60 * 1_000;
+  const endedOn = (id: string, at: Date) =>
+    aReplay({
+      id,
+      candidate: candidateOf('live'),
+      repeats: 2,
+      calibration: true,
+      ceiling: 6,
+    }).stop(at, BY, 'search-ended');
+
+  it('picks the newest calibration that ended within the week', () => {
+    const older = endedOn('replay_older', NOW);
+    const newer = endedOn('replay_newer', new Date(NOW.getTime() + DAY_MS));
+    const at = new Date(NOW.getTime() + 2 * DAY_MS);
+
+    expect(lastEndedCalibrationOf([older, newer], at)?.id.value).toBe(
+      'replay_newer',
+    );
+    expect(
+      lastEndedCalibrationOf([older], new Date(NOW.getTime() + 8 * DAY_MS)),
+    ).toBeNull();
+  });
+
+  it('passes over a calibration still running', () => {
+    const running = aReplay({
+      candidate: candidateOf('live'),
+      repeats: 2,
+      calibration: true,
+      ceiling: 6,
+    });
+
+    expect(lastEndedCalibrationOf([running], NOW)).toBeNull();
   });
 });

@@ -34,6 +34,12 @@ export interface ReplayRepository {
   /** The station's replays still dispatching runs. */
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]>;
 
+  /** The station's replays outside a search that ended since the moment. */
+  endedOutsideSearchAtStationSince(
+    stationId: StationId,
+    since: Date,
+  ): Promise<readonly Replay[]>;
+
   unconfirmed(): Promise<readonly Replay[]>;
 
   add(replay: Replay): Promise<void>;
