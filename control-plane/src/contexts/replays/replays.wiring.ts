@@ -69,6 +69,8 @@ import { EventSubscribers } from '@platform/events/event-subscribers';
 import { IntegrationEventMappers } from '@platform/events/integration-event-mappers';
 import { PayloadTypes } from '@platform/events/payload-types';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
+import { DropReplaySetEntryCommand } from '@replays/application/commands/drop-replay-set-entry.command';
+import { DropReplaySetEntryHandler } from '@replays/application/commands/handlers/drop-replay-set-entry.handler';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
@@ -196,6 +198,7 @@ import {
 import { ListRunningSearchesHandler } from '@replays/application/queries/handlers/list-running-searches.handler';
 import { ReadCalibrationPlanHandler } from '@replays/application/queries/handlers/read-calibration-plan.handler';
 import { ReadReplayCheckHandler } from '@replays/application/queries/handlers/read-replay-check.handler';
+import { ReadReplaySetHandler } from '@replays/application/queries/handlers/read-replay-set.handler';
 import { ReadReplayedCandidatesHandler } from '@replays/application/queries/handlers/read-replayed-candidates.handler';
 import { ReadSearchViewHandler } from '@replays/application/queries/handlers/read-search-view.handler';
 import { ReadStationCalibrationHandler } from '@replays/application/queries/handlers/read-station-calibration.handler';
@@ -204,6 +207,7 @@ import { ReadStationSearchabilityHandler } from '@replays/application/queries/ha
 import { ListRunningSearchesQuery } from '@replays/application/queries/list-running-searches.query';
 import { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
 import { ReadReplayCheckQuery } from '@replays/application/queries/read-replay-check.query';
+import { ReadReplaySetQuery } from '@replays/application/queries/read-replay-set.query';
 import { ReadReplayedCandidatesQuery } from '@replays/application/queries/read-replayed-candidates.query';
 import { ReadSearchViewQuery } from '@replays/application/queries/read-search-view.query';
 import { ReadStationCalibrationQuery } from '@replays/application/queries/read-station-calibration.query';
@@ -262,6 +266,7 @@ import { RecordSkippedHooks } from '@replays/application/services/record-skipped
 import { RefreshReplaySets } from '@replays/application/services/refresh-replay-sets.service';
 import { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import { ReplayRunDispatch } from '@replays/application/services/replay-run-dispatch.service';
+import { ReplaySetViews } from '@replays/application/services/replay-set-views.service';
 import { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplaysRunLabels } from '@replays/application/services/replays-run-labels.service';
 import { RequestChangeJudging } from '@replays/application/services/request-change-judging.service';
@@ -351,6 +356,7 @@ import { DrizzleStationCalibrationRepository } from '@replays/infrastructure/per
 import { DrizzleStationSearchScheduleRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-search-schedule.repository';
 import { replaysSubscribers } from '@replays/presentation/events/replays.subscribers';
 import { ReplayChecksController } from '@replays/presentation/http/controllers/replay-checks.controller';
+import { ReplaySetsController } from '@replays/presentation/http/controllers/replay-sets.controller';
 import { ReplayedCandidatesController } from '@replays/presentation/http/controllers/replayed-candidates.controller';
 import { RunnerFailureCausesController } from '@replays/presentation/http/controllers/runner-failure-causes.controller';
 import { RunnerSearchCandidatesController } from '@replays/presentation/http/controllers/runner-search-candidates.controller';
@@ -465,6 +471,7 @@ export const REPLAYS_CONTROLLERS: readonly Type[] = [
   RunnerFailureCausesController,
   RunnerSearchViewController,
   ReplayedCandidatesController,
+  ReplaySetsController,
   SearchesController,
   StationCalibrationsController,
   StationRunningReplaysController,
@@ -1262,6 +1269,15 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       REPLAYS_TRIALABLE_RUNS,
     ],
   ),
+  ...bindQueryHandler(ReadReplaySetQuery, ReadReplaySetHandler, [
+    ReplaysAccess,
+    ReplaySetViews,
+  ]),
+  ...bindCommandHandler(DropReplaySetEntryCommand, DropReplaySetEntryHandler, [
+    ReplaysAccess,
+    RefreshReplaySets,
+    ReplaySetViews,
+  ]),
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
@@ -1848,6 +1864,12 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         transaction,
         logger,
       ),
+  },
+  {
+    provide: ReplaySetViews,
+    inject: [REPLAYS_TRIALABLE_RUNS],
+    useFactory: (trialableRuns: ReplaysTrialableRunsPort) =>
+      new ReplaySetViews(trialableRuns),
   },
   {
     provide: CollectGateTasks,

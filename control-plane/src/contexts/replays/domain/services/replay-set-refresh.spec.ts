@@ -1,4 +1,5 @@
 import {
+  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_SIZE,
   type Replayable,
   ReplaySet,
@@ -7,7 +8,6 @@ import { NOW, STATION } from '@replays/domain/replays.fake-spec';
 import type { OriginalOutcome } from '@replays/domain/services/composition';
 import {
   isDueForRefresh,
-  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_REFRESH_EVERY_MS,
   refreshCutoff,
   refreshOf,
@@ -62,6 +62,7 @@ const setOf = (
     refreshedAt,
     lastRefresh: null,
     stationGoneAt: null,
+    dropped: [],
     version: 0,
   });
 
@@ -419,6 +420,22 @@ describe('refreshOf', () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it('never takes back a run a person dropped, and fills its place with the next eligible run', () => {
+    const set = setOf([entry('run_1', NOW, 'task_a')]).drop(
+      RunId.of('run_1'),
+      NOW,
+      SetUsers.none(),
+    );
+    const changes = refreshing(
+      set,
+      [recent('run_1', 'task_a'), recent('run_2', 'task_b')],
+      NO_OUTCOMES,
+      NOW,
+    );
+
+    expect(added(changes)).toEqual(['run_2']);
   });
 
   it('takes a newer run of the task of a run it lets go', () => {

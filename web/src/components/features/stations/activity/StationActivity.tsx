@@ -4,6 +4,7 @@ import { StationAttention } from '@/components/features/stations/activity/Statio
 import { StationCanary } from '@/components/features/stations/activity/StationCanary';
 import { StationNoRuns } from '@/components/features/stations/activity/StationNoRuns';
 import { StationRecentRuns } from '@/components/features/stations/activity/StationRecentRuns';
+import { StationReplaySet } from '@/components/features/stations/activity/StationReplaySet';
 import { StationSummary } from '@/components/features/stations/activity/StationSummary';
 import { useStationInsights } from '@/hooks/api/useStationInsights';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
@@ -49,6 +50,7 @@ export function StationActivity({
       <StationAttention line={line} station={station} at={at} period={period} />
       <StationCanary teamId={teamId} stationId={station.id} />
       <StationRecentRuns {...at} period={period} />
+      <StationReplaySet slug={slug} teamId={teamId} stationId={station.id} />
     </div>
   );
 }

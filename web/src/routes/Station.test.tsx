@@ -215,6 +215,16 @@ vi.mock('@/hooks/api/useCanaries', () => ({
   useCanaries: () => ({ data: [] }),
 }));
 
+vi.mock('@/hooks/api/useReplaySet', () => ({
+  useReplaySet: () => ({
+    data: undefined,
+    isPending: false,
+    errorUpdateCount: 1,
+    error: { status: 404 },
+  }),
+  useDropReplaySetEntry: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock('@/hooks/api/useStopCanary', () => ({
   useStopCanary: () => ({ mutate: vi.fn(), isPending: false }),
 }));

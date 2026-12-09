@@ -2,6 +2,7 @@ import { ReplaySetCreated } from '@replays/domain/events/replay-set-created.even
 import { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.event';
 import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
+import { ReplaySetEntryDroppedError } from '@replays/domain/exceptions/replay-set-entry-dropped.error';
 import { ReplaySetEntryElsewhereError } from '@replays/domain/exceptions/replay-set-entry-elsewhere.error';
 import { ReplaySetEntryTakenError } from '@replays/domain/exceptions/replay-set-entry-taken.error';
 import { ReplaySetEntryUnreferencedError } from '@replays/domain/exceptions/replay-set-entry-unreferenced.error';
@@ -30,6 +31,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const REPLAY_SET_SIZE = 30;
 
+export const KEPT_RUN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1_000;
+
 export interface ReplayedStation {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
@@ -52,6 +55,11 @@ export interface ReplaySetRefresh {
   readonly removed: readonly RunId[];
 }
 
+export interface DroppedRun {
+  readonly runId: RunId;
+  readonly at: Date;
+}
+
 export interface ReplaySetChanges {
   readonly add: readonly Replayable[];
   readonly remove: readonly RunId[];
@@ -66,6 +74,7 @@ interface State {
   readonly refreshedAt: Date | null;
   readonly lastRefresh: ReplaySetRefresh | null;
   readonly stationGoneAt: Date | null;
+  readonly dropped: readonly DroppedRun[];
   readonly version: number;
 }
 
@@ -93,6 +102,7 @@ export class ReplaySet extends EventRecorder {
         refreshedAt: null,
         lastRefresh: null,
         stationGoneAt: null,
+        dropped: [],
         version: 0,
       },
       false,
@@ -122,6 +132,10 @@ export class ReplaySet extends EventRecorder {
         HOLDER,
         'holds one run or one task more than once',
       );
+    }
+
+    if (state.dropped.some((each) => runs.has(each.runId.value))) {
+      throw new InconsistentStateError(HOLDER, 'holds a run it dropped');
     }
 
     return new ReplaySet(state, false);
@@ -185,6 +199,14 @@ export class ReplaySet extends EventRecorder {
 
   get hasRunsToReplay(): boolean {
     return !this.isAtGoneStation && this.state.entries.length > 0;
+  }
+
+  get dropped(): readonly DroppedRun[] {
+    return this.state.dropped;
+  }
+
+  wasDropped(run: RunId): boolean {
+    return this.state.dropped.some((each) => each.runId.equals(run));
   }
 
   get version(): number {
@@ -314,6 +336,32 @@ export class ReplaySet extends EventRecorder {
     return changed;
   }
 
+  drop(run: RunId, at: Date, users: SetUsers): ReplaySet {
+    this.stillAtItsStation();
+
+    if (users.inUse) {
+      throw new ReplaySetInUseError(this.id.value);
+    }
+
+    if (!this.includes(run)) {
+      throw new UnknownReplaySetEntryError(run.value);
+    }
+
+    const dropped = this.with({
+      entries: this.state.entries.filter((each) => !each.runId.equals(run)),
+      dropped: [
+        ...this.state.dropped.filter(
+          (each) => at.getTime() - each.at.getTime() <= KEPT_RUN_MAX_AGE_MS,
+        ),
+        { runId: run, at },
+      ],
+    });
+
+    dropped.record(new ReplaySetEntriesChanged(this.id, this.workspaceId));
+
+    return dropped;
+  }
+
   delete(): ReplaySet {
     const deleted = new ReplaySet(this.state, true);
 
@@ -341,6 +389,10 @@ export class ReplaySet extends EventRecorder {
 
     if (!replayable.stationId?.equals(this.state.station.stationId)) {
       throw new ReplaySetEntryElsewhereError(run.value);
+    }
+
+    if (this.wasDropped(run)) {
+      throw new ReplaySetEntryDroppedError(run.value);
     }
 
     const task = replayable.taskId;

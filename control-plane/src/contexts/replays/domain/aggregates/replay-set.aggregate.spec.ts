@@ -7,6 +7,7 @@ import { ReplaySetCreated } from '@replays/domain/events/replay-set-created.even
 import { ReplaySetDeleted } from '@replays/domain/events/replay-set-deleted.event';
 import { ReplaySetEntriesChanged } from '@replays/domain/events/replay-set-entries-changed.event';
 import { ReplaySetStationGone } from '@replays/domain/events/replay-set-station-gone.event';
+import { ReplaySetEntryDroppedError } from '@replays/domain/exceptions/replay-set-entry-dropped.error';
 import { ReplaySetEntryElsewhereError } from '@replays/domain/exceptions/replay-set-entry-elsewhere.error';
 import { ReplaySetEntryTakenError } from '@replays/domain/exceptions/replay-set-entry-taken.error';
 import { ReplaySetEntryUnreferencedError } from '@replays/domain/exceptions/replay-set-entry-unreferenced.error';
@@ -86,6 +87,7 @@ describe('ReplaySet', () => {
       refreshedAt: NOW,
       lastRefresh: null,
       stationGoneAt: null,
+      dropped: [],
       version: 1,
     };
     const entryOf = (run: string, task: string) =>
@@ -114,6 +116,68 @@ describe('ReplaySet', () => {
     expect(
       ReplaySet.rehydrate({ ...stored, entries: set.entries }).entries,
     ).toHaveLength(2);
+    expect(() =>
+      ReplaySet.rehydrate({
+        ...stored,
+        entries: set.entries,
+        dropped: [{ runId: RunId.of('original_0'), at: NOW }],
+      }),
+    ).toThrow(InconsistentStateError);
+  });
+
+  describe('dropping a run', () => {
+    it('takes it out, remembers it and says its runs changed', () => {
+      const set = aSet(2);
+      set.pullEvents();
+
+      const dropped = set.drop(RunId.of('original_0'), LATER, SetUsers.none());
+
+      expect(dropped.runs.map((each) => each.value)).toEqual(['original_1']);
+      expect(dropped.wasDropped(RunId.of('original_0'))).toBe(true);
+      expect(dropped.dropped).toEqual([
+        { runId: RunId.of('original_0'), at: LATER },
+      ]);
+      expect(dropped.pullEvents()).toEqual([
+        new ReplaySetEntriesChanged(set.id, STATION.workspaceId),
+      ]);
+    });
+
+    it('forgets runs it dropped longer ago than any refresh would take them back', () => {
+      const later = new Date(NOW.getTime() + 91 * 24 * 60 * 60 * 1_000);
+      const dropped = aSet(2)
+        .drop(RunId.of('original_0'), NOW, SetUsers.none())
+        .drop(RunId.of('original_1'), later, SetUsers.none());
+
+      expect(dropped.dropped).toEqual([
+        { runId: RunId.of('original_1'), at: later },
+      ]);
+    });
+
+    it('never takes the run in again', () => {
+      const dropped = aSet()
+        .refresh(adding(replayable('run_1')), NOW, SetUsers.none())
+        .drop(RunId.of('run_1'), LATER, SetUsers.none());
+
+      expect(
+        errorOf(() =>
+          dropped.refresh(adding(replayable('run_1')), LATER, SetUsers.none()),
+        ),
+      ).toBeInstanceOf(ReplaySetEntryDroppedError);
+    });
+
+    it('is refused for a run it does not hold, while in use, or once its station is gone', () => {
+      expect(() =>
+        aSet(1).drop(RunId.of('run_9'), LATER, SetUsers.none()),
+      ).toThrow(UnknownReplaySetEntryError);
+      expect(() => aSet(1).drop(RunId.of('original_0'), LATER, IN_USE)).toThrow(
+        ReplaySetInUseError,
+      );
+      expect(() =>
+        aSet(1)
+          .stationLeft(NOW)
+          .drop(RunId.of('original_0'), LATER, SetUsers.none()),
+      ).toThrow(ReplaySetStationGoneError);
+    });
   });
 
   describe('refreshed', () => {
