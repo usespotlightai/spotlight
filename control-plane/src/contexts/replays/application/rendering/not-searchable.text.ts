@@ -257,6 +257,11 @@ const wordsOf = (reason: NotSearchable): Words => {
       return flakyWords(reason);
     case 'no-headroom':
       return noHeadroomWords(reason);
+    case 'awaiting-live-runs':
+      return {
+        reason: 'The live config is new and has too few live runs yet.',
+        todo: `The next search calibrates the station once ${reason.needed} live runs end (${reason.runs} so far).`,
+      };
   }
 };
 

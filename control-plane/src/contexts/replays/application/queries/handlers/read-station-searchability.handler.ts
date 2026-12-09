@@ -33,7 +33,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       ReplayCalibrations,
       'standard' | 'sentBackLackOf'
     >,
-    private readonly readiness: Pick<CheckSearchReadiness, 'gatesAt'>,
+    private readonly readiness: Pick<
+      CheckSearchReadiness,
+      'gatesAt' | 'liveRunsAwaitedAt'
+    >,
     private readonly trialableRuns: Pick<TrialableRunsPort, 'recentAt'>,
   ) {}
 
@@ -64,6 +67,13 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
               station.stationId,
               REPLAY_SET_PICKED_FROM,
             );
+      const liveRunsAwaited =
+        set && live.search?.enabled
+          ? await this.readiness.liveRunsAwaitedAt(
+              set,
+              live.search.ceiling.currency,
+            )
+          : null;
       const reasons = notSearchableOf({
         searchesOn: live.search?.enabled === true,
         judged: live.scoring.judge.claims.length > 0,
@@ -72,9 +82,10 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
         recentRuns,
         refusals: gates?.refusals ?? [],
         claimFlips: gates?.claimFlips ?? [],
+        liveRunsAwaited,
       });
       const caveat =
-        (gates?.refusals.length ?? 0) === 0
+        (gates?.refusals.length ?? 0) === 0 && liveRunsAwaited === null
           ? searchabilityCaveatOf(
               gates?.gate ?? null,
               status,

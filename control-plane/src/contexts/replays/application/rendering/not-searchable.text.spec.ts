@@ -332,6 +332,18 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({ blocking: true });
   });
 
+  it('says a new live config waits for its own live runs, which clear by themselves (R10-34)', () => {
+    expect(
+      notSearchableText({ kind: 'awaiting-live-runs', runs: 1, needed: 3 }),
+    ).toEqual({
+      kind: 'awaiting-live-runs',
+      reason: 'The live config is new and has too few live runs yet.',
+      todo: 'The next search calibrates the station once 3 live runs end (1 so far).',
+      blocking: true,
+      severity: 'info',
+    });
+  });
+
   it('writes no prefix in any text', () => {
     const texts = [
       notSearchableText({ kind: 'searches-off' }),

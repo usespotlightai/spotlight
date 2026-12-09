@@ -22,6 +22,7 @@ import {
 import type { ClaimFlips } from '@replays/domain/services/claim-flips';
 import {
   type ConfigPrice,
+  liveRunsAwaitedOf,
   type SearchShortfall,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
@@ -177,11 +178,8 @@ export class CheckSearchReadiness {
       affords && standard.fingerprint !== null
         ? await this.calibrations.priceOf(set, budget.ceiling.currency)
         : null;
-    const seedPriced = calibrates && this.calibrations.standard.refuses;
-    const awaited =
-      seedPriced && price?.kind === 'awaiting-live-runs'
-        ? { runs: price.runs, needed: price.needed }
-        : null;
+    const seedPriced = this.seedPriced(calibrates, aim);
+    const awaited = liveRunsAwaitedOf(seedPriced, price);
     const shortfall = affords
       ? searchShortfall({
           budget,
@@ -287,6 +285,32 @@ export class CheckSearchReadiness {
       split,
       control,
     };
+  }
+
+  // The live runs a new live config still needs before a search with no pattern's aim, as the schedule starts, can price the calibration its seed starts with.
+  async liveRunsAwaitedAt(
+    set: ReplaySet,
+    currency: string,
+  ): Promise<LiveRunsAwaited | null> {
+    const { fingerprint } = await this.healths.standardAt(set.station);
+    const seedPriced =
+      fingerprint !== null &&
+      this.seedPriced(
+        await this.healths.calibrationWanted(set, fingerprint),
+        null,
+      );
+
+    return seedPriced
+      ? liveRunsAwaitedOf(
+          seedPriced,
+          await this.calibrations.priceOf(set, currency),
+        )
+      : null;
+  }
+
+  // A seed that calibrates the station prices that calibration first, unless the standard only warns; a canary-aimed seed calibrates too (F3).
+  private seedPriced(calibrates: boolean, _aim: PatternAim | null): boolean {
+    return calibrates && this.calibrations.standard.refuses;
   }
 
   // The same gates the schedule meets, for a station looked at outside a search.
