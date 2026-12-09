@@ -505,6 +505,12 @@ export class PatternViews {
             reason: pattern.searchBlock.reason,
           }
         : null,
+      searchPullRequest: pattern.searchPullRequest
+        ? {
+            pullRequest: pattern.searchPullRequest.value,
+            number: pattern.searchPullRequest.number,
+          }
+        : null,
       configFix: pattern.configFix
         ? {
             mergedAt: pattern.configFix.mergedAt.toISOString(),

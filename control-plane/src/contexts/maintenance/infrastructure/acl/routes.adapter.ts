@@ -43,7 +43,12 @@ const canaryOf = (
 const stateOf = (pullRequest: StationSearchPullRequest): SearchPullRequest => {
   switch (pullRequest.state) {
     case 'open':
-      return { state: 'open' };
+      return {
+        state: 'open',
+        url: nonEmpty(pullRequest.url)
+          ? PullRequestUrl.of(pullRequest.url)
+          : null,
+      };
     case 'blocked':
       return {
         state: 'blocked',

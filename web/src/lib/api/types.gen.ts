@@ -5235,6 +5235,11 @@ export type PatternSearchRefusalResponseDto = {
   reason: string;
 };
 
+export type PatternSearchPullRequestResponseDto = {
+  pullRequest: string;
+  number: number | null;
+};
+
 /**
  * skill: the files of one skill. prompt: the station’s prompt. settings: what the Terraform itself sets, including which skills the station enables
  */
@@ -5550,6 +5555,10 @@ export type PatternFromCorrectionsResponseDto = {
    */
   searchBlock: PatternSearchRefusalResponseDto | null;
   /**
+   * The config pull request the pattern’s search opened, while the pattern waits for the team to merge it
+   */
+  searchPullRequest: PatternSearchPullRequestResponseDto | null;
+  /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */
   configFix: PatternConfigFixResponseDto | null;
@@ -5791,6 +5800,10 @@ export type PatternFromUsageResponseDto = {
    * Since when and why the config pull request of the pattern’s search waits for the station’s file in the repository, while the pattern waits for that change to merge. Spotlight keeps the pick and tries again
    */
   searchBlock: PatternSearchRefusalResponseDto | null;
+  /**
+   * The config pull request the pattern’s search opened, while the pattern waits for the team to merge it
+   */
+  searchPullRequest: PatternSearchPullRequestResponseDto | null;
   /**
    * A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team
    */

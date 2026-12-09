@@ -284,6 +284,8 @@ export const pattern = pgTable(
     canaryVerdict: jsonb('canary_verdict').$type<CanaryVerdictColumn>(),
     // Why the config pull request of its search waits for the station's file in the repository, while the pattern waits for that change.
     searchBlock: jsonb('search_block').$type<SearchBlockColumn>(),
+    // The config pull request its search opened, while the pattern waits for the team to merge it.
+    searchPullRequest: text('search_pull_request'),
     dismissedBy: text('dismissed_by'),
     dismissedAt: timestamptz('dismissed_at'),
     dismissedUntil: timestamptz('dismissed_until'),
