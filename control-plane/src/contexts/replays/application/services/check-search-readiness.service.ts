@@ -184,10 +184,7 @@ export class CheckSearchReadiness {
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const price = affords ? priced : null;
-    const seedPriced =
-      calibrates &&
-      this.calibrations.standard.refuses &&
-      aim?.provesOnCanary !== true;
+    const seedPriced = calibrates && this.calibrations.standard.refuses;
     const awaited =
       seedPriced && price?.kind === 'awaiting-live-runs'
         ? { runs: price.runs, needed: price.needed }

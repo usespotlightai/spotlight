@@ -48,6 +48,7 @@ import {
   leasedSearchRun,
   liveBlock,
   type Original,
+  oraclesForgotten,
   openSearchFlow,
   originalsOf,
   owner,
@@ -262,6 +263,8 @@ const pickedForCanary = async (
     twenty.push(await anOriginal());
   }
   await createSet(twenty);
+  // The station has no reading, so this search's seed calibrates and then hands its answers to an oracle replay; an earlier case's oracle would hold the next one back.
+  await oraclesForgotten();
   github.files.set(CONFIG_FILE, CONFIG_LINE);
   github.files.set(PROMPT_FILE, 'Build it.');
 
@@ -354,10 +357,22 @@ const pickedForCanary = async (
     return found.size > 0 ? found : null;
   }, WITHIN);
 
-  expect(seedOriginals.size).toBe(16);
-  expect(patternTasks.some((each) => seedOriginals.has(each.runId))).toBe(
-    false,
+  // The station has no reading, so the seed calibrates it on the whole set, the pattern's tasks too (R10-33).
+  expect(seedOriginals.size).toBe(20);
+  expect(patternTasks.every((each) => seedOriginals.has(each.runId))).toBe(
+    true,
   );
+  expect(
+    firstOf(
+      await db
+        .select({
+          calibration: schema.replay.calibration,
+          runSubset: schema.replay.runSubset,
+        })
+        .from(schema.replay)
+        .where(eq(schema.replay.id, started.seedReplay.replayId)),
+    ),
+  ).toEqual({ calibration: true, runSubset: null });
 
   await drained(() => ({ score: scores.seed, cost: 0.1 }));
 
@@ -1124,7 +1139,7 @@ describe('a station search asked to fix a pattern', () => {
     });
   }, 400_000);
 
-  it('proposes one change for a pattern no replay can show, replaying only the other tasks, and starts its canary once the pull request opens', async () => {
+  it('proposes one change for a pattern no replay can show, calibrating the station in its seed and replaying its candidate only on the other tasks, and starts its canary once the pull request opens (R10-33)', async () => {
     const name = `unused-${randomUUID()}`;
     const started = await pickedForCanary(name, 'merge');
 
