@@ -6,6 +6,7 @@ import {
   baselineRepeatsFor,
   MAX_REPEATS,
 } from '@replays/domain/value-objects/replay-repeats';
+import { RUN_HEADROOM } from '@replays/domain/value-objects/run-headroom';
 
 export const MAX_ITERATIONS = 10;
 
@@ -22,9 +23,6 @@ const AUTOMATIC_PER_ITERATION = 2;
 const AGENT_SLACK = { parts: 1, of: 10 } as const;
 
 const MIN_RUN = 0.01;
-
-// A candidate may cost more per run than the live config it is priced by.
-const HEADROOM = { parts: 3, of: 2 } as const;
 
 export interface SearchCeilingSplit {
   readonly perRun: Money;
@@ -250,7 +248,7 @@ export class SearchBudget {
   }
 
   repeatedCost(perRun: Money, runs: number, repeats: number): Money {
-    return perRun.scaled(HEADROOM.parts * repeats * runs, HEADROOM.of);
+    return perRun.scaled(RUN_HEADROOM.parts * repeats * runs, RUN_HEADROOM.of);
   }
 
   runsFundedBy(ceiling: Money, perRun: Money): number {

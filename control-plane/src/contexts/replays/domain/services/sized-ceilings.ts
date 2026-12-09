@@ -8,13 +8,13 @@ import {
   CALIBRATION_JUDGINGS,
   judgingCost,
 } from '@replays/domain/services/judging-price';
-import {
-  checkNeedOf,
-  HEADROOM,
-} from '@replays/domain/services/replay-check-plan';
+import { checkCostOf } from '@replays/domain/services/replay-check-plan';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { MAX_CEILING, Money } from '@replays/domain/value-objects/money.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
+import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 
 type Priced = Extract<ConfigPrice, { readonly kind: 'priced' }>;
 
@@ -41,7 +41,7 @@ export interface SearchNeedInput {
   readonly patternTasks: number;
 }
 
-// Every run a search plans, at the live config's observed price and with the agent's share beside them, and judging them, the seed's twice when it calibrates.
+// Every run a search plans, the seed's at the live config's observed price and its candidates' with room for dearer runs, as readiness prices them, with the agent's share beside them, and judging them, the seed's twice when it calibrates.
 const plannedSearchCost = (
   budget: SearchBudget,
   split: HeldOutSplit,
@@ -50,7 +50,9 @@ const plannedSearchCost = (
 ): Money => {
   const runs = plannedSearchRuns(budget, split);
   const seedRuns = split.runs * budget.seedRepeats;
-  const replays = price.perRun.scaledUp(runs, 1);
+  const replays = price.perRun
+    .scaledUp(seedRuns, 1)
+    .plus(withRunHeadroom(price.perRun, runs - seedRuns));
   const withAgent = budget.runCeilingFor(replays);
   const judging =
     price.judging &&
@@ -92,71 +94,75 @@ export const searchNeedOf = (input: SearchNeedInput): Money | null => {
 };
 
 /**
- * The budget of a search whose line leaves its ceiling out: the ceiling its
- * plan needs, within what one search may take of the month. Unpriced, it
- * keeps the ceiling it was asked with.
+ * The budget a search starts with: the ceiling the line or station writes, or,
+ * left out, the ceiling its plan needs within what one search may take of
+ * the month it draws from. Unpriced, a left-out ceiling stays the one it was
+ * asked with.
  */
-export const sizedSearchBudget = (
-  input: SearchNeedInput & { readonly month: Money },
+export const searchBudgetOf = (
+  policy: Pick<SearchPolicy, 'ceilingSized' | 'monthFor'>,
+  input: SearchNeedInput & { readonly provesOnCanary: boolean },
 ): SearchBudget => {
-  const need = searchNeedOf(input);
+  const need = policy.ceilingSized ? searchNeedOf(input) : null;
 
   if (!need) {
     return input.budget;
   }
 
   const sized = wholeCeilingOf(need);
+  const month = policy.monthFor(input.provesOnCanary);
 
   return input.budget.withCeiling(
-    sized.sameCurrencyAs(input.month) && !sized.isWithin(input.month)
-      ? input.month
-      : sized,
+    sized.sameCurrencyAs(month) && !sized.isWithin(month) ? month : sized,
   );
 };
 
 /**
- * The ceiling of a calibration whose line leaves the replay_check ceiling
- * out: its runs at the p90 price and judging each twice. Unpriced,
- * it keeps the written default.
+ * The ceiling a calibration replays under: the line's replay_check ceiling,
+ * or, left out, its runs at the p90 price and judging each twice. Unpriced,
+ * a left-out ceiling stays the one Spotlight checks before sizing.
  */
-export const sizedCalibrationCeiling = (
-  ceiling: Money,
+export const calibrationCeilingOf = (
+  threshold: ReplayThreshold,
   price: ConfigPrice | null,
   minTasks: number,
 ): Money =>
-  price?.kind === 'priced'
+  threshold.ceilingSized && price?.kind === 'priced'
     ? wholeCeilingOf(calibrationStartNeed(price, minTasks))
-    : ceiling;
+    : threshold.ceiling;
 
 /**
- * The ceiling of a replay check whose line leaves the replay_check ceiling
- * out: every task it replays with room for dearer runs, and never less than
- * the tasks the gain test compares, with judging them inside it.
+ * The threshold a replay check starts with: the line's replay_check ceiling,
+ * or, left out, every task it replays with room for dearer runs and judging
+ * them inside it. Unpriced, or with nothing to replay, it stays as it is.
  */
-export const sizedCheckCeiling = (input: {
-  readonly ceiling: Money;
-  readonly price: ConfigPrice | null;
-  readonly tasks: number;
-  readonly repeats: number;
-  readonly baselineRepeats: number | null;
-}): Money => {
-  const { price, ceiling } = input;
+export const checkThresholdOf = (
+  threshold: ReplayThreshold,
+  plan: {
+    readonly price: ConfigPrice | null;
+    readonly tasks: number;
+    readonly repeats: number;
+    readonly baselineRepeats: number | null;
+  },
+): ReplayThreshold => {
+  const { price } = plan;
 
-  if (price?.kind !== 'priced' || !price.perRun.sameCurrencyAs(ceiling)) {
-    return ceiling;
+  if (
+    !threshold.ceilingSized ||
+    plan.tasks === 0 ||
+    price?.kind !== 'priced' ||
+    !price.perRun.sameCurrencyAs(threshold.ceiling)
+  ) {
+    return threshold;
   }
 
-  const runs = input.tasks * (input.repeats + (input.baselineRepeats ?? 0));
-  const replays = price.perRun.scaledUp(HEADROOM.parts * runs, HEADROOM.of);
-  const judging = price.judging && judgingCost(price.judging, runs);
-  const planned = judging?.sameCurrencyAs(replays)
-    ? replays.plus(judging)
-    : replays;
-  const least = checkNeedOf({
-    ...input,
-    perRun: price.perRun,
-    perSession: price.judging,
-  });
-
-  return wholeCeilingOf(larger(planned, least));
+  return threshold.sizedTo(
+    wholeCeilingOf(
+      checkCostOf({
+        perRun: price.perRun,
+        perSession: price.judging,
+        runs: plan.tasks * (plan.repeats + (plan.baselineRepeats ?? 0)),
+      }),
+    ),
+  );
 };

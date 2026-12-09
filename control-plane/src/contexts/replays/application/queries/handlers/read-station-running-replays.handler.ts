@@ -27,7 +27,7 @@ import {
   searchPlanOf,
 } from '@replays/domain/services/search-plan';
 import {
-  calibrationSpentSoFar,
+  replaySpentSoFar,
   endedCalibrationsShownSince,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
@@ -173,7 +173,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       replayId: replay.id.value,
       startedAt: replay.startedAt.toISOString(),
       spent: moneyView(
-        calibrationSpentSoFar(
+        replaySpentSoFar(
           replay,
           judged.map((each) => each.spent),
         ),
@@ -201,7 +201,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       replayId: replay.id.value,
       endedAt: replay.endedAt.toISOString(),
       spent: moneyView(
-        calibrationSpentSoFar(
+        replaySpentSoFar(
           replay,
           judged.map((each) => each.spent),
         ),

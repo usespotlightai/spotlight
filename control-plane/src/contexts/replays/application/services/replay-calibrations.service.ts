@@ -75,7 +75,7 @@ import {
   calibrationOrderOf,
   sentBackLackOf,
 } from '@replays/domain/services/replay-calibration';
-import { sizedCalibrationCeiling } from '@replays/domain/services/sized-ceilings';
+import { calibrationCeilingOf } from '@replays/domain/services/sized-ceilings';
 import type { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import type { Money } from '@replays/domain/value-objects/money.vo';
@@ -668,15 +668,13 @@ export class ReplayCalibrations {
       return null;
     }
 
-    return threshold.ceilingSized
-      ? sizedCalibrationCeiling(
-          threshold.ceiling,
-          price === undefined
-            ? await this.priceOf(set, threshold.ceiling.currency)
-            : price,
-          this.standard.minTasks,
-        )
-      : threshold.ceiling;
+    return calibrationCeilingOf(
+      threshold,
+      price === undefined
+        ? await this.priceOf(set, threshold.ceiling.currency)
+        : price,
+      this.standard.minTasks,
+    );
   }
 
   // A replay with the replays whose reading it grows before it, oldest

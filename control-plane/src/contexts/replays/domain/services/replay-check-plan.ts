@@ -1,14 +1,14 @@
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
-import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
-import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
-  judgingCost,
-  judgingPartOf,
-  judgingShareOf,
-} from '@replays/domain/services/judging-price';
-import { Money } from '@replays/domain/value-objects/money.vo';
+  type ConfigPrice,
+  replayJudgingPart,
+} from '@replays/domain/services/comparable-sample';
+import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
+import { judgingCost } from '@replays/domain/services/judging-price';
+import type { Money } from '@replays/domain/value-objects/money.vo';
 import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import type { ReusedReplays } from '@replays/domain/value-objects/reused-replays.vo';
+import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
@@ -71,9 +71,6 @@ export const checkReplaysOf = (input: {
       };
 };
 
-// A replayed run may cost more than the live config's run it is priced by: half as much again.
-export const HEADROOM = { parts: 3, of: 2 } as const;
-
 // The runs a check replays to compare the change on as many tasks as the gain test does.
 const checkRunsOf = (input: {
   readonly tasks: number;
@@ -111,8 +108,20 @@ export const checkShortfallOf = (input: {
   return needed === null || needed.isWithin(input.ceiling) ? null : needed;
 };
 
+// What these runs of a check cost with room for dearer runs, and judging each once inside the same ceiling.
+export const checkCostOf = (input: {
+  readonly perRun: Money;
+  readonly perSession: Money | null;
+  readonly runs: number;
+}): Money => {
+  const replays = withRunHeadroom(input.perRun, input.runs).roundedUpToCent();
+  const judging = input.perSession && judgingCost(input.perSession, input.runs);
+
+  return judging?.sameCurrencyAs(replays) ? replays.plus(judging) : replays;
+};
+
 // What a check's runs on as many tasks as the gain test needs, and judging them, cost together; null until a run of the live config is priced.
-export const checkNeedOf = (input: {
+const checkNeedOf = (input: {
   readonly ceiling: Money;
   readonly perRun: Money | null;
   readonly perSession: Money | null;
@@ -122,30 +131,17 @@ export const checkNeedOf = (input: {
 }): Money | null => {
   const { perRun } = input;
 
-  if (perRun === null || !perRun.sameCurrencyAs(input.ceiling)) {
-    return null;
-  }
-
-  const runs = perRun
-    .scaledUp(HEADROOM.parts * checkRunsOf(input), HEADROOM.of)
-    .roundedUpToCent();
-  const judging = checkJudgingOf(input);
-
-  return judging?.sameCurrencyAs(runs) ? runs.plus(judging) : runs;
+  return perRun === null || !perRun.sameCurrencyAs(input.ceiling)
+    ? null
+    : checkCostOf({
+        perRun,
+        perSession: input.perSession,
+        runs: checkRunsOf(input),
+      });
 };
 
-// The part of a check replay's ceiling kept for judging its runs once each, priced like the live config.
+// The part of a check replay's ceiling kept for judging its runs once each.
 export const checkJudgingPart = (
   ceiling: Money,
   price: ConfigPrice | null,
-): Money =>
-  price?.kind === 'priced'
-    ? judgingPartOf(
-        ceiling,
-        judgingShareOf({
-          perRun: price.perRun,
-          perSession: price.judging,
-          sessionsPerRun: 1,
-        }),
-      )
-    : Money.none(ceiling.currency);
+): Money => replayJudgingPart(ceiling, price, 1);

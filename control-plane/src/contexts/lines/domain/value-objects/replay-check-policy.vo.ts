@@ -41,7 +41,7 @@ export class ReplayCheckPolicy {
   private constructor(
     readonly maxRegressions: number | null,
     readonly spend: SpendCeiling,
-    readonly ceilingWritten: boolean,
+    private readonly ceilingWritten: boolean,
     readonly minGain: number,
   ) {}
 
@@ -98,6 +98,15 @@ export class ReplayCheckPolicy {
 
   get ceiling(): number {
     return this.spend.amount;
+  }
+
+  // The ceiling as the line writes it; null when left out, so Spotlight sizes each check's and calibration's from its plan.
+  get writtenCeiling(): number | null {
+    return this.ceilingWritten ? this.spend.amount : null;
+  }
+
+  get ceilingSized(): boolean {
+    return !this.ceilingWritten;
   }
 
   get currency(): string {

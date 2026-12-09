@@ -146,7 +146,7 @@ export const LineViewMapper = {
       replayCheck: {
         maxRegressions: line.replayCheckInEffect.maxRegressions,
         ceiling: line.replayCheckInEffect.ceiling,
-        ceilingSized: !line.replayCheckInEffect.ceilingWritten,
+        ceilingSized: line.replayCheckInEffect.ceilingSized,
         currency: line.replayCheckInEffect.currency,
         minGain: line.replayCheckInEffect.minGain,
       },

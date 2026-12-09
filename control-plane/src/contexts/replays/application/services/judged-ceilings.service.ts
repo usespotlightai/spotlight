@@ -7,7 +7,7 @@ import type { ReplayJudgeSpendRepository } from '@replays/domain/repositories/re
 import type { ReplayRepository } from '@replays/domain/repositories/replay.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
-  calibrationSpentSoFar,
+  replaySpentSoFar,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import { isProposalAttempt } from '@replays/domain/value-objects/judging-attempt';
@@ -20,7 +20,7 @@ interface SpentSoFar {
   readonly ceiling: Money;
 }
 
-// Once a replay's run is judged, stops the replay when its runs and judging, with whatever shares its ceiling, reached that ceiling: a calibration's own, a search's the whole search's (R10-21).
+// Once a replay's run is judged, stops the replay when its runs and judging, with whatever shares its ceiling, reached that ceiling: a replay outside a search its own, a search's the whole search's (R10-21).
 export class JudgedCeilings {
   constructor(
     private readonly changeJudge: Pick<ChangeJudgePort, 'roundOf'>,
@@ -83,12 +83,12 @@ export class JudgedCeilings {
         ceiling: search.budget.ceiling,
       };
     }
-    // A calibration, or a replay that grows one, spends the line's replay_check ceiling.
-    if (replay.calibratesOutsideSearchNow) {
+    // A calibration, a replay that grows one, and a check's replays spend their own ceiling.
+    if (replay.spendsOwnCeiling) {
       const spends = await this.replaySpends.ofReplays([replay.id]);
 
       return {
-        spent: calibrationSpentSoFar(
+        spent: replaySpentSoFar(
           replay,
           spends.map((each) => each.spent),
         ),

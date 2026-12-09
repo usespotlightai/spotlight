@@ -46,7 +46,7 @@ import {
   searchWarningsOf,
 } from '@replays/domain/services/search-warnings';
 import type { SetHealth } from '@replays/domain/services/set-health';
-import { sizedSearchBudget } from '@replays/domain/services/sized-ceilings';
+import { searchBudgetOf } from '@replays/domain/services/sized-ceilings';
 import type { ControlSizing } from '@replays/domain/value-objects/candidate-proof';
 import {
   type ControlDraw,
@@ -191,19 +191,18 @@ export class CheckSearchReadiness {
       aim && !aim.provesOnCanary
         ? set.entries.filter((each) => aim.isPatternTask(each.taskId)).length
         : 0;
-    // A line that leaves the ceiling out sizes each search's from what its plan prices.
     const ceilinged =
-      typeof split !== 'string' && policy.ceilingSized
-        ? sizedSearchBudget({
+      typeof split === 'string'
+        ? asked
+        : searchBudgetOf(policy, {
             budget: asked,
             split,
             calibrates,
             price: priced,
             calibrationTasks,
             patternTasks,
-            month: policy.monthFor(aim?.provesOnCanary ?? false),
-          })
-        : asked;
+            provesOnCanary: aim?.provesOnCanary ?? false,
+          });
     // The ceiling pays for the runs and for judging them (R10-21).
     const budget =
       typeof split === 'string'

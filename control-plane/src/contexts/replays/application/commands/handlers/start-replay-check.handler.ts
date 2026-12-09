@@ -50,7 +50,7 @@ import {
   checkJudgingOf,
   checkShortfallOf,
 } from '@replays/domain/services/replay-check-plan';
-import { sizedCheckCeiling } from '@replays/domain/services/sized-ceilings';
+import { checkThresholdOf } from '@replays/domain/services/sized-ceilings';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CheckedChange } from '@replays/domain/value-objects/checked-change.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -566,39 +566,27 @@ export class StartReplayCheckHandler implements CommandHandlerPort<
       : { hooks: hooksToReplay(planned.changed, facts), readings };
   }
 
-  // A line that leaves the replay_check ceiling out sizes each check's from what its plan prices.
+  // A check starts under the line's replay_check ceiling, or one sized from what its plan prices.
   private async sized(
     gated: Gated,
     planned: Planned,
     reused: ReusedReplays | null,
   ): Promise<Gated> {
     const { set, threshold } = gated;
-    const replays = checkReplaysOf({
-      setRuns: set.runs,
-      reused,
-      repeats: planned.repeats,
-    });
-
-    if (!threshold.ceilingSized || replays.tasks === 0) {
-      return gated;
-    }
-
-    const price = await this.calibrations.priceOf(
-      set,
-      threshold.ceiling.currency,
-    );
 
     return {
       ...gated,
-      threshold: threshold.sizedTo(
-        sizedCheckCeiling({
-          ceiling: threshold.ceiling,
-          price,
-          tasks: replays.tasks,
+      threshold: checkThresholdOf(threshold, {
+        price: threshold.ceilingSized
+          ? await this.calibrations.priceOf(set, threshold.ceiling.currency)
+          : null,
+        repeats: planned.repeats,
+        ...checkReplaysOf({
+          setRuns: set.runs,
+          reused,
           repeats: planned.repeats,
-          baselineRepeats: replays.baselineRepeats,
         }),
-      ),
+      }),
     };
   }
 

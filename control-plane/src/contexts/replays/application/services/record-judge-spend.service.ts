@@ -19,7 +19,7 @@ export interface JudgeSessionSpent extends SettledSession {
   readonly currency: string;
 }
 
-// Counts what judging a search's replay runs cost against the search, what marking a judge proposal's claims cost against the proposal, and what judging a calibration outside a search cost against its replay, so that its line's month sees each once.
+// Counts what judging a search's replay runs cost against the search, what marking a judge proposal's claims cost against the proposal, and what judging a replay outside a search, a calibration or a check's, cost against that replay, so that its ceiling and its line's month see each once.
 export class RecordJudgeSpend {
   constructor(
     private readonly changeJudge: ChangeJudgePort,
@@ -57,7 +57,7 @@ export class RecordJudgeSpend {
 
     if (replay.searchId) {
       await this.spends.record({ ...spent, searchId: replay.searchId });
-    } else if (replay.calibratesOutsideSearch) {
+    } else if (replay.spendsOwnCeiling) {
       await this.replaySpends.record({
         ...spent,
         replayId: replay.id,

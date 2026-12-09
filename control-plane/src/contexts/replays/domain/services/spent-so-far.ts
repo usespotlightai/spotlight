@@ -24,8 +24,8 @@ export const searchSpentSoFar = (
     .plus(inCurrency(judging, currency));
 };
 
-// What a calibration outside a search spent so far, or in all once it ended: its runs and judging them.
-export const calibrationSpentSoFar = (
+// What a replay that spends its own ceiling, such as a calibration or a check's, spent so far, or in all once it ended: its runs and judging them.
+export const replaySpentSoFar = (
   replay: Replay,
   judging: readonly Money[],
 ): Money => replay.charged.plus(inCurrency(judging, replay.ceiling.currency));

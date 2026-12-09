@@ -4,7 +4,7 @@ import type { LineId } from '@shared-kernel/domain/value-objects/line-id.vo';
 import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo';
 
-// What one judging session of a run of a station's calibration outside a search cost.
+// What one judging session of a run of a replay outside a search cost: a station's calibration, or a check's replay.
 export interface ReplayJudgeSpend {
   readonly workspaceId: WorkspaceId;
   readonly purpose: string;
@@ -20,7 +20,8 @@ export interface ReplayJudgeSpendRepository {
   // One spend a session: a later report of the session replaces the earlier one.
   record(spend: ReplayJudgeSpend): Promise<void>;
 
-  ofLineSince(
+  // Of the line's calibrations outside a search only, which its month counts (DOP-77).
+  ofLineCalibrationsSince(
     lineId: LineId,
     since: Date,
   ): Promise<readonly ReplayJudgeSpend[]>;
