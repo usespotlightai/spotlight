@@ -779,6 +779,14 @@ export class InMemoryReplays {
         (each) =>
           each.station.stationId.equals(stationId) && each.isDispatching,
       ),
+    endedOutsideSearchAtStationSince: async (stationId, since) =>
+      [...this.replays.values()].filter(
+        (each) =>
+          each.station.stationId.equals(stationId) &&
+          each.searchId === null &&
+          each.endedAt !== null &&
+          each.endedAt >= since,
+      ),
     unconfirmed: async () =>
       [...this.replays.values()].filter((each) => each.unconfirmed.length > 0),
     add: async (replay) => {

@@ -1,4 +1,5 @@
 import type {
+  EndedCalibrationDto,
   RunningCalibrationDto,
   RunningSearchDto,
   RunningSearchPlanDto,
@@ -27,9 +28,12 @@ import {
 } from '@replays/domain/services/search-plan';
 import {
   calibrationSpentSoFar,
+  endedCalibrationsShownSince,
+  lastEndedCalibrationOf,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 import { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 
@@ -59,6 +63,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     private readonly searchJudging: SearchJudgeSpendRepository,
     private readonly replayJudging: ReplayJudgeSpendRepository,
     private readonly titles: SearchAskTitlesPort,
+    private readonly clock: ClockPort,
   ) {}
 
   async execute(
@@ -88,6 +93,7 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
       return {
         search: search && (await this.searchOf(search, set)),
         calibration,
+        lastCalibration: calibration ? null : await this.endedAt(stationId),
         checks: [...checks]
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
           .map((each) => ({
@@ -167,6 +173,38 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
     return {
       replayId: replay.id.value,
       startedAt: replay.startedAt.toISOString(),
+      spent: moneyView(
+        calibrationSpentSoFar(
+          replay,
+          judged.map((each) => each.spent),
+        ),
+      ),
+      ceiling: moneyView(replay.ceiling),
+    };
+  }
+
+  // What the station's last calibration outside a search cost once it ended, while none runs.
+  private async endedAt(
+    stationId: StationId,
+  ): Promise<EndedCalibrationDto | null> {
+    const now = this.clock.now();
+    const replay = lastEndedCalibrationOf(
+      await this.replays.endedOutsideSearchAtStationSince(
+        stationId,
+        endedCalibrationsShownSince(now),
+      ),
+      now,
+    );
+
+    if (!replay?.endedAt) {
+      return null;
+    }
+
+    const judged = await this.replayJudging.ofReplays([replay.id]);
+
+    return {
+      replayId: replay.id.value,
+      endedAt: replay.endedAt.toISOString(),
       spent: moneyView(
         calibrationSpentSoFar(
           replay,
