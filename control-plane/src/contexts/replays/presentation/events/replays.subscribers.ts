@@ -376,27 +376,24 @@ export const replaysSubscribers = (
     (event) =>
       reactions.wakingChangeJudgings.sessionSettled(settledSessionOf(event)),
   ),
+  // Records what the session cost, then stops its replay at a ceiling that judging reached: in that order, so the stop reads this session's spend (R10-21).
   subscribing<AssistSessionSpentIntegrationEvent>(
     'replays.record-judge-spend-of-search',
     [ASSIST_SESSION_SPENT],
-    (event) =>
-      reactions.judgeSpend.spent({
+    async (event) => {
+      await reactions.judgeSpend.spent({
         workspaceId: event.workspaceId,
         purpose: event.purpose,
         key: event.key,
         amount: event.amount,
         currency: event.currency,
-      }),
-  ),
-  subscribing<AssistSessionSpentIntegrationEvent>(
-    'replays.stop-replay-at-judged-ceiling',
-    [ASSIST_SESSION_SPENT],
-    (event) =>
-      reactions.judgedCeilings.judged({
+      });
+      await reactions.judgedCeilings.judged({
         workspaceId: event.workspaceId,
         purpose: event.purpose,
         key: event.key,
-      }),
+      });
+    },
   ),
   subscribing<SearchMonthNearlySpent>(
     'replays.notice-search-month-nearly-spent',
