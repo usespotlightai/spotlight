@@ -737,6 +737,33 @@ describe('ConfigPullRequestBody', () => {
     ).toContain(
       '- Noise: Spotlight has not measured the noise of the replay set yet. The line counts',
     );
+    const assumedProof = {
+      candidateId: CandidateId.of('fix'),
+      pattern: null,
+      control: catastropheBoundOf(
+        Array.from({ length: 12 }, () => ({ candidate: 1, baseline: 1 })),
+        controlSizingOf(0.2, 0.25, TWO_A_SIDE, true),
+      ),
+    };
+
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        search: { ...FACTS.search, spread: null, discordance: 0.11 },
+        proof: assumedProof,
+      }),
+    ).toContain(
+      'disagreed on 11% of the tasks of its calibration (A/A discordance). Gate (b) was sized before that, at an assumed 20%. The line counts',
+    );
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        search: { ...FACTS.search, discordance: null },
+        proof: assumedProof,
+      }),
+    ).toContain(
+      'between repeats of the same runs. Gate (b) assumed an A/A discordance of 20%. The line counts',
+    );
   });
 
   it('says plainly, after what it found, that the station is calibrated with a caveat (DOP-49)', () => {
