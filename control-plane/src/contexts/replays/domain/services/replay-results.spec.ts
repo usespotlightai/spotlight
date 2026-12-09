@@ -111,7 +111,7 @@ const ran = (
         `candidate_${id}`,
         judge,
       ),
-    }).reserving(slots(runs.length), runIds()),
+    }).reserving(slots(runs.length), runIds(), new Date()),
   );
 
 const scoredAs = (score: number, passThreshold = 0.75) =>
@@ -130,7 +130,7 @@ const scoredAs = (score: number, passThreshold = 0.75) =>
 describe('totalsOf', () => {
   it('counts what it spent in other currencies and the calls nobody priced, beside what counts against the ceiling', () => {
     const replay = aReplay({ count: 3, ceiling: 100 })
-      .reserving(slots(3), runIds())
+      .reserving(slots(3), runIds(), new Date())
       .confirm(run(0), FINGERPRINT, NOW)
       .confirm(run(1), FINGERPRINT, NOW)
       .confirm(run(2), FINGERPRINT, NOW)
@@ -211,7 +211,7 @@ describe('totalsOf', () => {
 
   it('counts runs whose cost was not reported as unpriced', () => {
     const replay = aReplay({ count: 1 })
-      .reserving(slots(1), runIds())
+      .reserving(slots(1), runIds(), new Date())
       .measure(run(0), measuresOf(null), NOW);
 
     expect(totalsOf(replay.outcome()).ended).toBe(0);
@@ -333,7 +333,7 @@ describe('taskComparisons', () => {
       ceiling: 100,
       candidate: candidateOf('searched', 'candidate_candidate'),
     })
-      .reserving(slots(1), runIds())
+      .reserving(slots(1), runIds(), new Date())
       .unreplayable(run(0), 'candidate-unfit', NOW);
     const compared = taskComparisons(
       unreplayable.outcome(),
@@ -469,7 +469,7 @@ describe('results with repeats', () => {
       null,
       false,
       3,
-    ).reserving(slots(12), runIds());
+    ).reserving(slots(12), runIds(), new Date());
     const firstOnly = reserved.entries
       .filter((each) => each.repeat === 1)
       .reduce(

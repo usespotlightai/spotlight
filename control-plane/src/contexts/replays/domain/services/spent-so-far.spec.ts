@@ -25,7 +25,7 @@ const seedReplay = () =>
     calibration: true,
     ceiling: 50,
   })
-    .reserving(slots(1), runIds())
+    .reserving(slots(1), runIds(), new Date())
     .measure(RunId.of('replay_run_0'), measuresOf(0.5), NOW);
 
 describe('searchSpentSoFar', () => {

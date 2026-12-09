@@ -25,6 +25,7 @@ export const dispatchedInTurn = (
   replays: readonly Replay[],
   runIds: () => RunId,
   concurrencyOf: (searchId: SearchId) => number,
+  now: Date,
 ): readonly Replay[] => {
   const free = new Map<string, number[]>();
 
@@ -52,7 +53,7 @@ export const dispatchedInTurn = (
       continue;
     }
 
-    const reserved = replay.reserving(slots, runIds);
+    const reserved = replay.reserving(slots, runIds, now);
 
     if (reserved !== replay) {
       const taken = reserved.occupying.length - replay.occupying.length;
