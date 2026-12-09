@@ -27,6 +27,7 @@ import {
   LINE_SETTINGS,
   type LineSettingsPort,
 } from '@insights/application/ports/line-settings.port';
+import { LIVE_CONFIGS } from '@insights/application/ports/live-configs.port';
 import { MEMORY_USE } from '@insights/application/ports/memory-use.port';
 import {
   PEOPLE,
@@ -109,6 +110,7 @@ import { WatchStations } from '@insights/application/services/watch-stations.ser
 import { AlertInboxRequests } from '@insights/infrastructure/acl/alert-inbox-requests.adapter';
 import { DefinedSkills } from '@insights/infrastructure/acl/defined-skills.adapter';
 import { Lines } from '@insights/infrastructure/acl/lines.adapter';
+import { WorkLiveConfigs } from '@insights/infrastructure/acl/live-configs.adapter';
 import { MemoryUse } from '@insights/infrastructure/acl/memory-use.adapter';
 import { People } from '@insights/infrastructure/acl/people.adapter';
 import { RunEndings } from '@insights/infrastructure/acl/run-endings.adapter';
@@ -184,6 +186,10 @@ import {
 } from '@work/application/ports/inbox-requests.port';
 import { RUN_RESULTS } from '@work/application/ports/run-results.port';
 import {
+  STATION_CONFIG_CANDIDATES,
+  type StationConfigCandidatesPort,
+} from '@work/application/ports/station-config-candidates.port';
+import {
   STATION_RUNS,
   type StationRunsPort,
 } from '@work/application/ports/station-runs.port';
@@ -204,6 +210,12 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
       chats: ChatRunsPort,
       logger: LoggerPort,
     ) => new Work(stations, chats, logger),
+  },
+  {
+    provide: LIVE_CONFIGS,
+    inject: [STATION_CONFIG_CANDIDATES],
+    useFactory: (candidates: StationConfigCandidatesPort) =>
+      new WorkLiveConfigs(candidates),
   },
   {
     provide: DEFINED_SKILLS,
@@ -392,6 +404,7 @@ export const INSIGHTS_PROVIDERS: readonly Provider[] = [
     STATION_FACTS,
     STATION_CONFIG_PULL_REQUESTS,
     WORK,
+    LIVE_CONFIGS,
   ]),
   { provide: STATION_RUN_COUNTS, useClass: DrizzleStationRunCounts },
   { provide: STATION_CONFIG_RUNS, useClass: DrizzleStationConfigRuns },

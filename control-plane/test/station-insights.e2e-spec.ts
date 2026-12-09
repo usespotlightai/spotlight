@@ -376,6 +376,7 @@ beforeAll(async () => {
     stationFacts,
     configPullRequests,
     work,
+    { of: async () => null },
   );
 }, 60_000);
 
@@ -672,6 +673,7 @@ describe('how a station’s runs turned out', () => {
       merged: 1,
     });
     expect(outcomes.inForce).toEqual({
+      live: null,
       tally: expect.objectContaining({ runs: 1, cancelled: 0 }) as unknown,
       taskFailures: [],
       runFailures: [],
