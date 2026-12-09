@@ -1249,7 +1249,8 @@ export class Search extends EventRecorder {
     if (seed.replay.is(replayId)) {
       // Proposing for a canary, a seed that does not calibrate replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
       const partOfSet =
-        !this.state.calibrates && this.state.aim?.replaysPatternTasks === false;
+        !this.state.calibrates &&
+        this.state.aim?.setOutToProveByReplay === false;
 
       return {
         replayId,

@@ -179,7 +179,7 @@ export class CheckSearchReadiness {
           calibrationTasks: seedPriced
             ? this.calibrations.standard.minTasks
             : null,
-          // Proposing for a canary replays none of the pattern's tasks.
+          // Proposing for a canary pairs none of the pattern's tasks; a calibrating seed replays them only for the calibration priced above.
           patternTasks:
             aim && !aim.provesOnCanary
               ? set.entries.filter((each) => aim.isPatternTask(each.taskId))

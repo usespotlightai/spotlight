@@ -274,8 +274,8 @@ describe('a pattern a search proposes a change for a canary on', () => {
 
     expect(sent).toMatchObject({ proof: 'canary', reproduction, quiet: true });
     expect(sent.failureKind).toBe('rate');
-    expect(sent.replaysPatternTasks).toBe(true);
-    expect(quiet.forCanary().replaysPatternTasks).toBe(false);
-    expect(quiet.replaysPatternTasks).toBe(true);
+    expect(sent.setOutToProveByReplay).toBe(true);
+    expect(quiet.forCanary().setOutToProveByReplay).toBe(false);
+    expect(quiet.setOutToProveByReplay).toBe(true);
   });
 });

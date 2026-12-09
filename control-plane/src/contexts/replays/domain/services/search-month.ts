@@ -11,8 +11,8 @@ export type SpendPool = 'search' | 'canary';
 
 // A quiet station's search its seed sent on to a canary spends as the replay search it started as.
 export const poolOf = (
-  aim: { readonly replaysPatternTasks: boolean } | null | undefined,
-): SpendPool => (aim && !aim.replaysPatternTasks ? 'canary' : 'search');
+  aim: { readonly setOutToProveByReplay: boolean } | null | undefined,
+): SpendPool => (aim && !aim.setOutToProveByReplay ? 'canary' : 'search');
 
 // The share of the month's search ceiling that, once committed, warns the team.
 const NEARLY_SPENT = 0.8;
