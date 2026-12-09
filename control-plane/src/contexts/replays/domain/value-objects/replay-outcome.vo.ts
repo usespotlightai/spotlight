@@ -74,6 +74,10 @@ export interface EntryOutcome {
   readonly spent: ModelSpent;
 }
 
+// The replay ended, by its ceiling or a stop, before it sent the task out: nothing about the config failed.
+export const endedBeforeItRan = (entry: EntryOutcome): boolean =>
+  entry.ending === 'not-run' && entry.run === null;
+
 export interface ReplayOutcomeState {
   readonly id: ReplayId;
   readonly setId: ReplaySetId;

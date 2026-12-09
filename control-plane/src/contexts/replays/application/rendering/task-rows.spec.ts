@@ -1,7 +1,14 @@
 import { taskRowsOf } from '@replays/application/rendering/task-rows';
 import type { Replay } from '@replays/domain/aggregates/replay.aggregate';
-import { aSet, replayedAs, replayFor } from '@replays/domain/replays.fake-spec';
+import {
+  aSet,
+  BY,
+  NOW,
+  replayedAs,
+  replayFor,
+} from '@replays/domain/replays.fake-spec';
 import { taskComparisons } from '@replays/domain/services/replay-results';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import type { RunResult } from '@replays/domain/value-objects/replay-ending';
 import { describe, expect, it } from 'vitest';
 
@@ -81,5 +88,45 @@ describe('taskRowsOf', () => {
       successRate: null,
       reason: 'The replay has not finished.',
     });
+  });
+
+  it('says a side whose replay ended before it ran the task was not replayed, not that it failed (R10-29)', () => {
+    const cut = replayFor(
+      SET,
+      'replay_seed',
+      'candidate_live',
+      null,
+      true,
+    ).stop(NOW, BY, 'search-ended');
+    const rows = rowsOf(cut);
+
+    expect(rows[0]?.live).toEqual({
+      result: 'absent',
+      successRate: null,
+      reason: 'The replay ended before it ran this task.',
+    });
+  });
+
+  it('says the same of a replay its ceiling cut, and keeps the old result once its repeats ran (R10-29)', () => {
+    const started = replayFor(
+      SET,
+      'replay_seed',
+      'candidate_live',
+      null,
+      true,
+      2,
+    );
+    const cut = started.spentSoFarAt(
+      Money.ceiling(100, 'USD'),
+      Money.ceiling(100, 'USD'),
+      NOW,
+    );
+
+    expect(rowsOf(cut)[0]?.live.reason).toBe(
+      'The replay ended before it ran this task.',
+    );
+    expect(rowsOf(replayedAs(started, failingOn()))[0]?.live.result).toBe(
+      'succeeded',
+    );
   });
 });
