@@ -17,6 +17,7 @@ export const runOutcomeText = (outcome: RunOutcome): string | null => {
     case undefined:
     case 'cancelled':
     case 'exited':
+    case 'usage-limited':
     case 'refused':
     case 'unprepared':
       return outcome.detail;

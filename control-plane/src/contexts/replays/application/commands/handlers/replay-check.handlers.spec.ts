@@ -1558,6 +1558,7 @@ describe('StopFailedChecks', () => {
     const own = present(memory.replays.get(ownReplayOf(id).value)).reserving(
       slots(set.runs.length),
       runIds(),
+      new Date(),
     );
     const [entry] = own.entries;
     const run = present(entry.run);

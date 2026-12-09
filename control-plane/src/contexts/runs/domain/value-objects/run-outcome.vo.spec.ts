@@ -23,6 +23,25 @@ describe('RunOutcome', () => {
     ).toBeNull();
   });
 
+  it('fails a turn its runner’s usage limit stopped as usage-limited, and one whose setup failed as unprepared all the same (R10-36)', () => {
+    const failedWith = (input: {
+      readonly usageLimited?: boolean;
+      readonly setupFailed?: boolean;
+    }) =>
+      RunOutcome.of({
+        exitCode: ExitCode.of(input.setupFailed ? -1 : 1),
+        failed: true,
+        detail: 'usage limit reached',
+        ...input,
+      }).failure?.code;
+
+    expect(failedWith({ usageLimited: true })).toBe('usage-limited');
+    expect(failedWith({})).toBe('exited');
+    expect(failedWith({ usageLimited: true, setupFailed: true })).toBe(
+      'unprepared',
+    );
+  });
+
   it('hands over only what a run finished of its own accord', () => {
     expect(
       RunOutcome.of({ exitCode: ExitCode.of(0), failed: false }).handsOver,

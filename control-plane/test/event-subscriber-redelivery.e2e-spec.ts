@@ -6,6 +6,7 @@ import { CompleteRunHandler } from '@runs/application/commands/handlers/complete
 import { CompleteRunCommand } from '@runs/application/commands/runner.commands';
 import { RecordRunUsage } from '@runs/application/events/handlers/record-run-usage.handler';
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
+import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { HarnessLaunchPort } from '@runs/application/ports/harness-launch.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
@@ -156,6 +157,7 @@ const runsAt = (at: number) => {
       context,
       clockAt(at),
       partial<RunFileSources>({}),
+      partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
     ),
   };
 };

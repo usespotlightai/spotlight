@@ -136,6 +136,7 @@ import {
   type ExclusiveClaimLocksPort,
 } from '@runs/application/ports/exclusive-claim-locks.port';
 import { HARNESS_COMMANDS } from '@runs/application/ports/harness-commands.port';
+import { HARNESS_FAILURES } from '@runs/application/ports/harness-failures.port';
 import {
   HARNESS_LAUNCH,
   type HarnessLaunchPort,
@@ -330,6 +331,7 @@ import { RunsQueuedWork } from '@runs/infrastructure/acl/runs-queued-work.adapte
 import { RUNS_PAYLOAD_TYPES } from '@runs/infrastructure/events/runs-payload-types';
 import { BuiltInHarnesses } from '@runs/infrastructure/harnesses/built-in-harnesses';
 import { HarnessCommands } from '@runs/infrastructure/harnesses/harness-commands';
+import { HarnessFailures } from '@runs/infrastructure/harnesses/harness-failures';
 import { CheckedRunJournal } from '@runs/infrastructure/journal/checked-run-journal';
 import { HarnessToolNames } from '@runs/infrastructure/journal/harness-tools';
 import { DrizzleArchiveReferenceLocks } from '@runs/infrastructure/persistence/drizzle/archive-reference-locks';
@@ -733,6 +735,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
   },
 
   { provide: HARNESS_TOOL_NAMES, useClass: HarnessToolNames },
+  { provide: HARNESS_FAILURES, useClass: HarnessFailures },
 
   { provide: HARNESS_PROFILE_REVIEW, useExisting: BuiltInHarnesses },
 
@@ -1401,6 +1404,7 @@ export const RUNS_PROVIDERS: readonly Provider[] = [
     TRANSACTION,
     CLOCK,
     RunFileSources,
+    HARNESS_FAILURES,
   ]),
 
   ...bindCommandHandler(EnqueueRunCommand, EnqueueRunHandler, [

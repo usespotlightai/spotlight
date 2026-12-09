@@ -28,6 +28,8 @@ interface Reported {
   readonly outcome?: string;
   readonly exitCode: number;
   readonly message?: string | null;
+  // Its harness's message says the model provider turned the runner's account away at a usage limit (R10-36).
+  readonly usageLimited?: boolean;
   readonly handover?: object | null;
   readonly sessionId?: string | null;
   readonly heads?: readonly object[];
@@ -55,6 +57,7 @@ export class RunCompletion {
     readonly outcome: RunCompletionOutcome,
     readonly exitCode: ExitCode,
     readonly message: string | null,
+    private readonly usageLimited: boolean,
   ) {}
 
   static of(reported: Reported): RunCompletion {
@@ -92,7 +95,12 @@ export class RunCompletion {
       throw new InvalidRunOutcomeError(`${outcome} cannot carry a message`);
     }
 
-    return new RunCompletion(outcome, exitCode, message);
+    return new RunCompletion(
+      outcome,
+      exitCode,
+      message,
+      reported.usageLimited === true,
+    );
   }
 
   get timedOut(): boolean {
@@ -107,6 +115,7 @@ export class RunCompletion {
         return RunOutcome.of({
           exitCode: this.exitCode,
           failed: true,
+          usageLimited: this.usageLimited,
           detail: this.message,
         });
       case 'setup-failed':

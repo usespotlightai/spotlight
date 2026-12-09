@@ -229,7 +229,7 @@ const judgedRuns = (
   replay: Replay,
   runs: readonly { checks: 'passed' | 'skipped'; passes: boolean }[],
 ): Replay => {
-  const reserved = replay.reserving(slots(runs.length), runIds());
+  const reserved = replay.reserving(slots(runs.length), runIds(), new Date());
 
   return runs.reduce((built, each, at) => {
     const run = present(itemAt(reserved.entries, at)?.run);

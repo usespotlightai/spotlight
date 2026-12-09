@@ -17,6 +17,11 @@ const BACKFILL = readFileSync(
   'utf8',
 );
 
+// No run had ended usage-limited when the backfill ran: Runs named that failure later (R10-36).
+const KNOWN_AT_BACKFILL = RUN_FAILURE_CODES.filter(
+  (each) => each !== 'usage-limited',
+);
+
 const WHEN = /WHEN "(ended_as|failure)" = '([^']+)' THEN '([^']+)'/g;
 
 const backfilled = (ending: RunEnding, failure: string | null): string | null =>
@@ -33,6 +38,7 @@ describe('RunEndings', () => {
     ['failed', 'unprovisioned', 'infrastructure'],
     ['exhausted', 'start-gate-unanswered', 'infrastructure'],
     ['exhausted', 'runner-lost', 'infrastructure'],
+    ['failed', 'usage-limited', 'infrastructure'],
     ['cancelled', 'cancelled', 'cancelled'],
     ['cancelled', null, 'cancelled'],
   ])(
@@ -59,7 +65,7 @@ describe('RunEndings', () => {
 describe('the backfill of run facts stored before Runs classified their endings', () => {
   it('leaves out exactly the runs Runs would leave out', () => {
     for (const ending of RUN_ENDINGS) {
-      for (const failure of [null, ...RUN_FAILURE_CODES]) {
+      for (const failure of [null, ...KNOWN_AT_BACKFILL]) {
         expect(
           backfilled(ending, failure),
           `${ending} ${failure ?? 'no failure'}`,

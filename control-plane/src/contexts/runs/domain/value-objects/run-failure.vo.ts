@@ -7,6 +7,7 @@ import {
 
 export const RUN_FAILURES = {
   exited: Retry.never(),
+  'usage-limited': Retry.never(),
   unprepared: Retry.never(),
   refused: Retry.never(),
   unprovisioned: Retry.never(),
@@ -40,6 +41,7 @@ export type RunFailureCause =
 
 const RUN_FAILURE_CAUSES = {
   exited: 'work',
+  'usage-limited': 'infrastructure',
   'timed-out': 'work',
   refused: 'refused',
   unprepared: 'setup',
