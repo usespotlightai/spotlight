@@ -5,10 +5,10 @@ import {
   CircleSlash,
   CircleX,
 } from 'lucide-react';
-import { useState } from 'react';
 
 import { TabSection } from '@/components/features/stations/TabSection';
 import { MembersOnlyOrCouldNotLoad } from '@/components/features/team/MembersOnlyOrCouldNotLoad';
+import { ConfirmPopover } from '@/components/shared/ConfirmPopover';
 import {
   EDGE_INDENT,
   LEAD_CELL,
@@ -21,12 +21,6 @@ import { TONE_INK } from '@/components/shared/outcome-tones';
 import { SECTION_LINK } from '@/components/shared/section-link';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
-import { Button } from '@/components/ui/button';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { useCanaries } from '@/hooks/api/useCanaries';
 import { useStopCanary } from '@/hooks/api/useStopCanary';
 import type { CanaryResponseDto } from '@/lib/api';
@@ -218,55 +212,22 @@ function StopCanary({
   teamId: string;
   canaryId: string;
 }) {
-  const [open, setOpen] = useState(false);
   const stopping = useStopCanary();
 
-  const stop = () => {
-    setOpen(false);
-    stopping.mutate({ teamId, canaryId });
-  };
-
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button variant="outline" size="sm" disabled={stopping.isPending}>
-              {stopping.isPending ? 'Stopping…' : 'Stop'}
-            </Button>
-          }
-        />
-        <PopoverContent
-          align="end"
-          className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-3 p-3"
-        >
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-medium text-foreground text-sm">
-              Stop the canary?
-            </h2>
-            <p className="text-muted-foreground text-xs">
-              Its tasks go back to the live config. To run it again, approve the
-              pull request again.
-            </p>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" size="sm" onClick={stop}>
-              Stop canary
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-      {stopping.isError && (
-        <p
-          role="alert"
-          className="max-w-xs text-right text-destructive text-xs"
-        >
-          Could not stop the canary. {messageOf(stopping.error)}
-        </p>
-      )}
-    </div>
+    <ConfirmPopover
+      label="Stop"
+      pendingLabel="Stopping…"
+      pending={stopping.isPending}
+      title="Stop the canary?"
+      body="Its tasks go back to the live config. To run it again, approve the pull request again."
+      confirmLabel="Stop canary"
+      onConfirm={() => stopping.mutate({ teamId, canaryId })}
+      failure={
+        stopping.isError
+          ? `Could not stop the canary. ${messageOf(stopping.error)}`
+          : null
+      }
+    />
   );
 }
