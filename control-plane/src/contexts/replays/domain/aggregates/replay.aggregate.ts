@@ -937,12 +937,14 @@ export class Replay extends EventRecorder {
     );
   }
 
+  // A run its task ran again after counts too: its runner's usage limit stopped it, but it may have spent (R10-36).
   get unpricedRuns(): number {
     return this.state.entries.reduce(
-      (count, { runSpent, generationSpent }) =>
+      (count, { runSpent, generationSpent, retried }) =>
         count +
         (runSpent ? this.unpricedIn(runSpent) : 0) +
-        (generationSpent ? this.unpricedIn(generationSpent) : 0),
+        (generationSpent ? this.unpricedIn(generationSpent) : 0) +
+        retried.reduce((sum, each) => sum + this.unpricedIn(each.spent), 0),
       0,
     );
   }

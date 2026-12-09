@@ -358,6 +358,7 @@ describe('a replay run’s ending, stored on its replay through Replays (e2e)', 
           RunOutcome.of({
             exitCode: ExitCode.of(1),
             failed: true,
+            usageLimited: true,
             detail:
               "Internal error: You've hit your 5-hour limit · resets 2:50am (UTC)",
           }),

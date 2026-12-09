@@ -23,34 +23,23 @@ describe('RunOutcome', () => {
     ).toBeNull();
   });
 
-  it('tells a harness that exited at its provider’s usage limit from one whose agent failed (R10-36)', () => {
-    const exitedWith = (detail: string) =>
-      RunOutcome.of({ exitCode: ExitCode.of(1), failed: true, detail }).failure
-        ?.code;
-
-    expect(
-      exitedWith(
-        "Internal error: You've hit your 5-hour limit · resets 2:50am (UTC)",
-      ),
-    ).toBe('usage-limited');
-    expect(exitedWith('Claude AI usage limit reached|1796814000')).toBe(
-      'usage-limited',
-    );
-    expect(exitedWith('Error: 429 {"type":"rate_limit_error"}')).toBe(
-      'usage-limited',
-    );
-    expect(exitedWith('Internal error: ENOSPC')).toBe('exited');
-    expect(exitedWith('The test suite went over its time limit')).toBe(
-      'exited',
-    );
-    expect(
+  it('fails a turn its runner’s usage limit stopped as usage-limited, and one whose setup failed as unprepared all the same (R10-36)', () => {
+    const failedWith = (input: {
+      readonly usageLimited?: boolean;
+      readonly setupFailed?: boolean;
+    }) =>
       RunOutcome.of({
-        exitCode: ExitCode.of(-1),
+        exitCode: ExitCode.of(input.setupFailed ? -1 : 1),
         failed: true,
-        setupFailed: true,
         detail: 'usage limit reached',
-      }).failure?.code,
-    ).toBe('unprepared');
+        ...input,
+      }).failure?.code;
+
+    expect(failedWith({ usageLimited: true })).toBe('usage-limited');
+    expect(failedWith({})).toBe('exited');
+    expect(failedWith({ usageLimited: true, setupFailed: true })).toBe(
+      'unprepared',
+    );
   });
 
   it('hands over only what a run finished of its own accord', () => {

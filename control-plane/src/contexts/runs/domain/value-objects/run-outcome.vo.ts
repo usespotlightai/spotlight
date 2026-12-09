@@ -1,6 +1,5 @@
 import { ExitCode } from '@runs/domain/value-objects/exit-code.vo';
 import { RunFailure } from '@runs/domain/value-objects/run-failure.vo';
-import { showsAUsageLimit } from '@runs/domain/value-objects/usage-limit';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { nonEmpty } from '@shared-kernel/domain/non-empty';
 import type { RunFailureCode } from '@shared-kernel/domain/value-objects/run-failure-code';
@@ -11,15 +10,15 @@ const trimmedDetail = (detail: string | null | undefined): string | null => {
 };
 
 // A harness that exits at its provider's usage limit stopped for the account, not for its work (R10-36).
-const failureOf = (
-  input: { readonly setupFailed?: boolean },
-  detail: string | null,
-): RunFailureCode => {
+const failureOf = (input: {
+  readonly setupFailed?: boolean;
+  readonly usageLimited?: boolean;
+}): RunFailureCode => {
   if (input.setupFailed) {
     return 'unprepared';
   }
 
-  return showsAUsageLimit(detail) ? 'usage-limited' : 'exited';
+  return input.usageLimited ? 'usage-limited' : 'exited';
 };
 
 export class RunOutcome {
@@ -51,14 +50,13 @@ export class RunOutcome {
     exitCode: ExitCode;
     failed: boolean;
     setupFailed?: boolean;
+    usageLimited?: boolean;
     detail?: string | null;
   }): RunOutcome {
-    const detail = trimmedDetail(input.detail);
-
     return new RunOutcome(
       input.exitCode,
-      input.failed ? RunFailure.of(failureOf(input, detail)) : null,
-      detail,
+      input.failed ? RunFailure.of(failureOf(input)) : null,
+      trimmedDetail(input.detail),
     );
   }
 
