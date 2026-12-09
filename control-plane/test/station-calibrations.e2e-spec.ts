@@ -21,6 +21,7 @@ import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/dr
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { DrizzleStationCalibrationRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-calibration.repository';
 import { DrizzleStationSearchScheduleRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-search-schedule.repository';
+import { firstOf } from '@shared-kernel/domain/item-at';
 import { present } from '@shared-kernel/domain/present.fake-spec';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -172,7 +173,9 @@ describe('DrizzleStationCalibrationRepository', () => {
       StationCalibrationVersionConflictError,
     );
 
-    const newest = present(await calibrations.newestAt(STATION.stationId));
+    const newest = present(
+      firstOf(await calibrations.ofStation(STATION.stationId)),
+    );
 
     expect(newest.replayId.value).toBe('replay_2');
     expect(newest.version).toBe(1);
@@ -182,7 +185,7 @@ describe('DrizzleStationCalibrationRepository', () => {
       await calibrations.save(each.delete());
     }
 
-    expect(await calibrations.newestAt(STATION.stationId)).toBeNull();
+    expect(await calibrations.ofStation(STATION.stationId)).toEqual([]);
   });
 });
 

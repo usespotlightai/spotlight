@@ -142,12 +142,12 @@ export const measuresCalibration = (
 ): boolean =>
   candidate.isLive && replay.runSubset === null && replay.repeats >= 2;
 
-const endedMeasured = (replay: EndedReplay): boolean =>
-  MEASURED_STATES.includes(replay.current) &&
-  replay.stoppedBecause !== 'search-ended';
-
+// A replay its search's end cut short reads nothing, so it never stands as a reading (R11-F18).
 export const standsAsReading = (replay: EndedReplay): boolean =>
   replay.stoppedBecause !== 'search-ended';
+
+const endedMeasured = (replay: EndedReplay): boolean =>
+  MEASURED_STATES.includes(replay.current) && standsAsReading(replay);
 
 interface EndedReplay {
   readonly current: ReplayState;

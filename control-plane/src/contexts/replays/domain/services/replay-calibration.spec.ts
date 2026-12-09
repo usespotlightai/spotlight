@@ -25,6 +25,7 @@ import {
   grownBy,
   growthHeld,
   measuredBy,
+  standsAsReading,
   patternNoiseOf,
   replayPairsOf,
   sentBackLackOf,
@@ -424,7 +425,23 @@ describe('grownBy', () => {
     expect(grownBy(growth('running'))).toBe(false);
     expect(grownBy({ ...growth('finished'), grows: null })).toBe(false);
   });
+});
 
+describe('standsAsReading', () => {
+  it('stands a replay unless its search’s end cut it short (R11-F18)', () => {
+    expect(standsAsReading({ current: 'finished', stoppedBecause: null })).toBe(
+      true,
+    );
+    expect(
+      standsAsReading({ current: 'stopped', stoppedBecause: 'requested' }),
+    ).toBe(true);
+    expect(
+      standsAsReading({ current: 'stopped', stoppedBecause: 'search-ended' }),
+    ).toBe(false);
+  });
+});
+
+describe('growthHeld', () => {
   it('holds a reading’s growth once a person stopped one of its growths (R11-F18)', () => {
     const read = {
       id: ReplayId.of('replay_read'),

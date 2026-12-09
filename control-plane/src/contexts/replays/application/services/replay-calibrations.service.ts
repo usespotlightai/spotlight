@@ -88,6 +88,7 @@ import type { TransactionPort } from '@shared-kernel/application/ports/transacti
 import { firstOf } from '@shared-kernel/domain/item-at';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import type { StationId } from '@shared-kernel/domain/value-objects/station-id.vo';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 const TRACKING_REPEATS = 2;
@@ -375,9 +376,7 @@ export class ReplayCalibrations {
 
     return calibrationStatusOf({
       current,
-      newest:
-        current ??
-        (await this.standing(await this.calibrations.newestAt(stationId))),
+      newest: current ?? (await this.newestStandingAt(stationId)),
       measuring: live.find((each) => each.isDispatching)?.id ?? null,
       standard: this.standard,
       question: set.referenceQuestion,
@@ -406,6 +405,19 @@ export class ReplayCalibrations {
     const replay = kept ? await this.replays.find(kept.replayId) : null;
 
     return replay && !standsAsReading(replay) ? null : kept;
+  }
+
+  // A reading that does not stand hides none kept before it.
+  private async newestStandingAt(
+    stationId: StationId,
+  ): Promise<StationCalibration | null> {
+    for (const each of await this.calibrations.ofStation(stationId)) {
+      if (await this.standing(each)) {
+        return each;
+      }
+    }
+
+    return null;
   }
 
   // Every reading of a config on the set as it is, pooled, as of its newest

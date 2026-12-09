@@ -1414,4 +1414,48 @@ describe('a seed its search’s end cut short', () => {
       status && 'calibration' in status ? status.calibration : null,
     ).toBeNull();
   });
+
+  it('reads a reading kept before such a seed’s as the newest one (R11-F18)', async () => {
+    const seed = partlyRun('search-ended');
+    const kept = (
+      fingerprint: StationFingerprint,
+      replayId: ReplayId,
+      at: Date,
+    ) =>
+      StationCalibration.measured({
+        station: STATION,
+        setId: SET.id,
+        fingerprint,
+        agentFingerprint: null,
+        rubricVersion: null,
+        replayId,
+        figures: figuresOf({
+          runs: 20,
+          succeeded: 20,
+          pairedTasks: 10,
+          uncorrectedTasks: 10,
+          discordantTasks: 0,
+        }),
+        at,
+      });
+
+    await memory.replayRepository.add(seed);
+    await memory.calibrationRepository.add(
+      kept(
+        StationFingerprint.of('c'.repeat(64)),
+        ReplayId.of('replay_before'),
+        NOW,
+      ),
+    );
+    await memory.calibrationRepository.add(
+      kept(LIVE_FINGERPRINT, seed.id, later(120_000)),
+    );
+
+    expect(
+      await calibrationsFor(memory, suppliers, REFUSING).statusOf(SET),
+    ).toMatchObject({
+      kind: 'stale',
+      calibration: { replayId: ReplayId.of('replay_before') },
+    });
+  });
 });
