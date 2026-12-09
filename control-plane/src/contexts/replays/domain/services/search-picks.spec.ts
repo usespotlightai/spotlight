@@ -206,20 +206,26 @@ describe('autoPickOf', () => {
     });
 
     it('sends a pick whose control had too few held-out tasks to tell on as a canary proposal (R10-31)', () => {
-      expect(routedPickOf(picked([0, 0, 0]))).toMatchObject({
+      expect(routedPickOf(picked([0, 0, 0]), false)).toMatchObject({
         forCanary: true,
+        controlUntold: true,
       });
-      expect(routedPickOf(picked([1, 1, 0]))).toMatchObject({
+      expect(routedPickOf(picked([1, 1, 0]), false)).toMatchObject({
         forCanary: true,
+        controlUntold: true,
       });
     });
 
+    it('leaves a pick of a search only a canary proves as it is: its control is only noted', () => {
+      expect(routedPickOf(picked([0, 0, 0]), true)).toEqual(picked([0, 0, 0]));
+    });
+
     it('leaves a pick whose control held, and a decline, as they are', () => {
-      expect(routedPickOf(picked(Array(10).fill(0)))).not.toHaveProperty(
+      expect(routedPickOf(picked(Array(10).fill(0)), false)).not.toHaveProperty(
         'forCanary',
       );
       expect(
-        routedPickOf({ outcome: 'declined', reason: 'no-candidate' }),
+        routedPickOf({ outcome: 'declined', reason: 'no-candidate' }, false),
       ).toEqual({ outcome: 'declined', reason: 'no-candidate' });
     });
   });

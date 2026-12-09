@@ -37,6 +37,7 @@ export const pickOf = (stored: StoredSearchPick | null): SearchPick | null =>
         outcome: 'picked',
         candidateId: CandidateId.of(stored.candidateId),
         ...(stored.forCanary ? { forCanary: true } : {}),
+        ...(stored.controlUntold ? { controlUntold: true } : {}),
         ...proofsOf(stored.proofs),
       }
     : {
@@ -53,6 +54,7 @@ export const storedPick = (pick: SearchPick | null): StoredSearchPick | null =>
         outcome: 'picked',
         candidateId: pick.candidateId.value,
         ...(pick.forCanary ? { forCanary: true } : {}),
+        ...(pick.controlUntold ? { controlUntold: true } : {}),
         ...storedProofsOf(pick.proofs),
       }
     : {
