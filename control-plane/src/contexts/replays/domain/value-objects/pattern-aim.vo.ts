@@ -260,8 +260,8 @@ export class PatternAim {
     return this.with({ quiet: true });
   }
 
-  // Its seed replays the pattern's tasks: it set out to prove its fix by replay, though its seed may since have found only a canary can.
-  get replaysPatternTasks(): boolean {
+  // It set out to prove its fix by replay, so its seed replays the pattern's tasks to class it, though the seed may since have found only a canary can. Proposing for a canary from the start, a seed replays them only to calibrate the station.
+  get setOutToProveByReplay(): boolean {
     return !this.provesOnCanary || this.reproduction !== null;
   }
 

@@ -189,7 +189,6 @@ export class CheckSearchReadiness {
     const seedPriced = seedPricesCalibration(
       calibrates,
       this.calibrations.standard,
-      aim,
     );
     const awaited = liveRunsAwaitedOf(seedPriced, price);
     const shortfall = affords
@@ -201,7 +200,7 @@ export class CheckSearchReadiness {
           calibrationTasks: seedPriced
             ? this.calibrations.standard.minTasks
             : null,
-          // Proposing for a canary replays none of the pattern's tasks.
+          // Proposing for a canary pairs none of the pattern's tasks; a calibrating seed replays them only for the calibration priced above.
           patternTasks:
             aim && !aim.provesOnCanary
               ? set.entries.filter((each) => aim.isPatternTask(each.taskId))
@@ -310,7 +309,6 @@ export class CheckSearchReadiness {
       seedPricesCalibration(
         await this.healths.calibrationWanted(set, fingerprint),
         this.calibrations.standard,
-        null,
       );
 
     return seedPriced
