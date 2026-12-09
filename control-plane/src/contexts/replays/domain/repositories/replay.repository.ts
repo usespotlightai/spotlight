@@ -34,11 +34,11 @@ export interface ReplayRepository {
   /** The station's replays still dispatching runs. */
   dispatchingAtStation(stationId: StationId): Promise<readonly Replay[]>;
 
-  /** The station's replays outside a search that ended since the moment. */
-  endedOutsideSearchAtStationSince(
+  /** The station's newest calibration outside a search, by hand or to grow one, that ended since the moment. */
+  newestCalibrationEndedAtStationSince(
     stationId: StationId,
     since: Date,
-  ): Promise<readonly Replay[]>;
+  ): Promise<Replay | null>;
 
   unconfirmed(): Promise<readonly Replay[]>;
 
