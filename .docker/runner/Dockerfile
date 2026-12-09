@@ -30,6 +30,7 @@ FROM debian:bookworm-slim AS runner
 ARG TERRAFORM_VERSION=1.16.4
 ARG TARGETARCH
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
         git jq curl ca-certificates bash unzip \
         make g++ python3 python3-venv python3-pip \
