@@ -324,7 +324,7 @@ export class FollowThrough implements PendingJobsPort {
     };
   }
 
-  // Asks GitHub before the patterns are saved, inside the delivering subscriber's transaction: the files of the line's station config that the fix that merges now changed.
+  // Read before the transaction, since it asks GitHub: the files of the line's station config that the fix that merges now changed.
   private async configFilesOf(
     taskId: TaskId,
     pullRequests: readonly { url: string; merged: boolean }[],

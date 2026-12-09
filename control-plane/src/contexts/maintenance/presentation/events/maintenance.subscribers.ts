@@ -388,6 +388,7 @@ export const maintenanceSubscribers = (
         merged: event.merged,
         recordedAt: record.recordedAt,
       }),
+    { callsOut: true },
   ),
   subscribing<SearchSettledIntegrationEvent>(
     'maintenance.follow-through-on-settled-search',
