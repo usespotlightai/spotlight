@@ -92,6 +92,7 @@ export function StationOpenWork({
               work={each}
               slug={slug}
               teamId={teamId}
+              stationId={stationId}
               onStopped={setStopNote}
             />
           ))}
@@ -130,11 +131,13 @@ function OpenWorkRow({
   work,
   slug,
   teamId,
+  stationId,
   onStopped,
 }: {
   work: OpenWork;
   slug: string;
   teamId: string;
+  stationId: string;
   onStopped: (note: string | null) => void;
 }) {
   switch (work.kind) {
@@ -150,9 +153,7 @@ function OpenWorkRow({
           ]}
           action={
             <StopRunning
-              kind="search"
-              teamId={teamId}
-              id={work.search.searchId}
+              target={{ kind: 'search', teamId, id: work.search.searchId }}
               onStopped={onStopped}
             />
           }
@@ -164,6 +165,17 @@ function OpenWorkRow({
           icon={<FlaskConical aria-hidden className={ICON} />}
           title={CALIBRATION_TITLE}
           detail={calibrationDetailOf(work.calibration)}
+          action={
+            <StopRunning
+              target={{
+                kind: 'calibration',
+                teamId,
+                stationId,
+                id: work.calibration.replayId,
+              }}
+              onStopped={onStopped}
+            />
+          }
         />
       );
     case 'check':
@@ -175,9 +187,7 @@ function OpenWorkRow({
           notes={nonNull(checkPlanOf(work.check))}
           action={
             <StopRunning
-              kind="check"
-              teamId={teamId}
-              id={work.check.checkId}
+              target={{ kind: 'check', teamId, id: work.check.checkId }}
               onStopped={onStopped}
             />
           }
