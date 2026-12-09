@@ -155,6 +155,28 @@ const IN_MEMORY_REVIEW =
 // A station search took it and has changed no config yet: nothing is fixed.
 const IN_STATION_SEARCH = 'Sent to a station search';
 
+// The config pull request its station search opened, with the words around its link: the server sends it only while the team has not merged it.
+export const searchProposalOf = (
+  pattern: Pattern,
+): {
+  lead: string;
+  pullRequest: string;
+  number: string;
+  tail: string;
+} | null => {
+  const opened = pattern.searchPullRequest;
+
+  return opened !== null
+    ? {
+        lead: 'Config change proposed in',
+        pullRequest: opened.pullRequest,
+        number:
+          opened.number === null ? 'its pull request' : `#${opened.number}`,
+        tail: ', waiting for the team to merge it',
+      }
+    : null;
+};
+
 // The fix changed the station config: until the runs take the new config, the pattern is not fixed.
 const CHECKING_CONFIG_FIX =
   'Fix merged into the station config, waiting for runs on the new config';
@@ -169,6 +191,12 @@ const watchedOf = (pattern: PatternFromCorrectionsResponseDto): string => {
 };
 
 export const stateOf = (pattern: Pattern): string => {
+  const proposal = searchProposalOf(pattern);
+
+  if (proposal !== null) {
+    return `${proposal.lead} ${proposal.number}${proposal.tail}`;
+  }
+
   if (pattern.state === 'fixing' && pattern.route?.kind === 'memory-change') {
     return IN_MEMORY_REVIEW;
   }

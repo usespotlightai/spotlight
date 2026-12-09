@@ -9,6 +9,7 @@ import {
   patternPath,
   rateChangeOf,
   refusalOf,
+  searchProposalOf,
   stateOf,
 } from '@/lib/maintenance';
 import {
@@ -75,6 +76,24 @@ describe('a fix that changed the station config', () => {
         route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
       }),
     ).toBe('Sent to a station search');
+  });
+
+  it('names the config pull request a station search opened, until the team merges it (R10-28)', () => {
+    const proposed = {
+      ...fixing(),
+      route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+      searchPullRequest: {
+        pullRequest: 'https://github.com/acme/config/pull/573',
+        number: 573,
+      },
+    } as const;
+
+    expect(stateOf(proposed)).toBe(
+      'Config change proposed in #573, waiting for the team to merge it',
+    );
+    expect(
+      searchProposalOf({ ...proposed, searchPullRequest: null }),
+    ).toBeNull();
   });
 
   it('says why a waiting pattern came back once the runs did not take the new config', () => {

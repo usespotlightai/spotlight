@@ -118,6 +118,7 @@ const pattern = (
   searchEnd: null,
   searchRefusal: null,
   searchBlock: null,
+  searchPullRequest: null,
   configFix: null,
   fixRevert: null,
   handBack: null,
@@ -164,6 +165,7 @@ const usage = (
   searchEnd: null,
   searchRefusal: null,
   searchBlock: null,
+  searchPullRequest: null,
   configFix: null,
   fixRevert: null,
   handBack: null,
@@ -500,6 +502,26 @@ describe('PatternReview', () => {
       screen.getByText('Calibrating the station, $4.53 of $12.00 spent'),
     ).toBeInTheDocument();
     runningAt.data = undefined;
+  });
+
+  it('links the config pull request its station search opened, while the team has not merged it (R10-28)', () => {
+    showing(
+      usage({
+        state: 'fixing',
+        route: { kind: 'search', taskId: null, memoryId: null, upkeepId: null },
+        searchPullRequest: {
+          pullRequest: 'https://github.com/acme/config/pull/573',
+          number: 573,
+        },
+      }),
+    );
+
+    expect(
+      screen.getByRole('link', { name: 'Pull request 573 in acme/config' }),
+    ).toHaveAttribute('href', 'https://github.com/acme/config/pull/573');
+    expect(
+      screen.getByText(/waiting for the team to merge it/),
+    ).toBeInTheDocument();
   });
 
   it('says what a fixed usage pattern waits for before it settles', () => {

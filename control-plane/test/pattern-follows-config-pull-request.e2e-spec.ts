@@ -419,6 +419,13 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
     const mergedAt = new Date(Date.now() - 1_000);
 
     expect((await patternOf(pattern)).awaitsConfigChange).toBe(true);
+    // Until the merge, the pattern links the pull request its search opened (R10-28).
+    expect(
+      await eventually(async () => {
+        await app.get(FollowThrough).searchSettled(team.workspaceId);
+        return (await patternOf(pattern)).searchPullRequest?.value ?? null;
+      }, WITHIN),
+    ).toBe(opened.url);
 
     await closedOnGitHub(number, true, mergedAt);
 
@@ -428,6 +435,7 @@ describe('a pattern follows the config pull request of its search (B2)', () => {
       return read.searchFix ? read : null;
     }, WITHIN);
 
+    expect(fixing.searchPullRequest).toBeNull();
     expect(fixing).toMatchObject({
       state: 'fixing',
       fixingSince: mergedAt,

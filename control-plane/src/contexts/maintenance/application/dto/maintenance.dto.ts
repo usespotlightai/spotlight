@@ -92,6 +92,11 @@ export interface PatternFixRevertDto {
   readonly fixNumber: number | null;
 }
 
+export interface PatternSearchPullRequestDto {
+  readonly pullRequest: string;
+  readonly number: number | null;
+}
+
 export interface PatternVerdictWaitDto {
   readonly pullRequest: string;
   readonly mergedAt: string;
@@ -182,6 +187,7 @@ interface PatternBaseDto {
   readonly searchEnd: PatternSearchEndedDto | null;
   readonly searchRefusal: PatternSearchEndDto | null;
   readonly searchBlock: PatternSearchEndDto | null;
+  readonly searchPullRequest: PatternSearchPullRequestDto | null;
   readonly configFix: PatternConfigFixDto | null;
   readonly fixRevert: PatternFixRevertDto | null;
   readonly handBack: PatternHandBackDto | null;

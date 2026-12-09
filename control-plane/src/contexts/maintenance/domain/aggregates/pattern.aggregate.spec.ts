@@ -1077,6 +1077,7 @@ const fieldsOf = (pattern: Pattern) => ({
   searchFix: pattern.searchFix,
   canaryVerdict: pattern.canaryVerdict,
   searchBlock: pattern.searchBlock,
+  searchPullRequest: pattern.searchPullRequest,
   history: pattern.history,
   version: pattern.version,
 });
@@ -3280,13 +3281,38 @@ describe('a pattern following the config pull request of its search (B2)', () =>
 
     expect(blocked).toMatchObject({ state: 'fixing', searchBlock: block });
     expect(blocked.searchPullRequestBlocked({ ...block })).toBe(blocked);
-    expect(blocked.searchPullRequestUnblocked().searchBlock).toBeNull();
+    expect(blocked.searchPullRequestOpen(null).searchBlock).toBeNull();
     expect(blocked.configChangeMerged(MERGE).searchBlock).toBeNull();
     expect(
       blocked.searchEnded('Spotlight gave the pick up.', at(4)).searchBlock,
     ).toBeNull();
     expect(merged().searchPullRequestBlocked(block).searchBlock).toBeNull();
     expect(Pattern.rehydrate(fieldsOf(blocked)).searchBlock).toEqual(block);
+  });
+
+  it('keeps the config pull request its search opened only while the change has not merged (R10-28)', () => {
+    const opened = searching().searchPullRequestOpen(CONFIG_CHANGE);
+
+    expect(opened.searchPullRequest).toEqual(CONFIG_CHANGE);
+    expect(opened.searchPullRequestOpen(CONFIG_CHANGE)).toBe(opened);
+    const unopened = searching();
+
+    expect(unopened.searchPullRequestOpen(null)).toBe(unopened);
+    expect(Pattern.rehydrate(fieldsOf(opened)).searchPullRequest).toEqual(
+      CONFIG_CHANGE,
+    );
+    expect(
+      opened.searchPullRequestBlocked({ since: NOW, reason: 'It waits.' })
+        .searchPullRequest,
+    ).toBeNull();
+    expect(opened.configChangeMerged(MERGE).searchPullRequest).toBeNull();
+    expect(
+      opened.searchEnded('Spotlight gave the pick up.', at(4))
+        .searchPullRequest,
+    ).toBeNull();
+    expect(
+      merged().searchPullRequestOpen(CONFIG_CHANGE).searchPullRequest,
+    ).toBeNull();
   });
 
   it('records the newest canary of its search’s pull request with its verdict and confidence, until it goes to another search', () => {

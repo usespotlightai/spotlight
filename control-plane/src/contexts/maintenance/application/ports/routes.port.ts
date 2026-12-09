@@ -57,9 +57,9 @@ interface SearchCanary {
   readonly from: PatternCanaryVerdict['from'];
 }
 
-// The config pull request of the change a search proposed: open (or not opened yet), kept while the file in the config's repository stops it, merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
+// The config pull request of the change a search proposed: open (its link null while not opened yet), kept while the file in the config's repository stops it, merged into a file of the config's repository, or closed without a merge, and why; and its canary, once one passed or failed.
 export type SearchPullRequest = (
-  | { readonly state: 'open' }
+  | { readonly state: 'open'; readonly url: PullRequestUrl | null }
   | { readonly state: 'blocked'; readonly reason: string; readonly since: Date }
   | {
       readonly state: 'merged';

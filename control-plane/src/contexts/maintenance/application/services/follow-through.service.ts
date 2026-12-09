@@ -430,7 +430,7 @@ export class FollowThrough implements PendingJobsPort {
 
     switch (pullRequest.state) {
       case 'open':
-        return pattern.searchPullRequestUnblocked();
+        return pattern.searchPullRequestOpen(pullRequest.url);
       case 'blocked':
         return pattern.searchPullRequestBlocked({
           since: pullRequest.since,

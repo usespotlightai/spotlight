@@ -60,7 +60,11 @@ describe('the routes of a pattern', () => {
     const answers: StationSearchProgress[] = [
       {
         state: 'proposed',
-        pullRequest: { state: 'open', url: null, canary: null },
+        pullRequest: {
+          state: 'open',
+          url: 'https://github.com/acme/config/pull/5',
+          canary: null,
+        },
       },
       {
         state: 'proposed',
@@ -110,7 +114,10 @@ describe('the routes of a pattern', () => {
 
     expect(await progress()).toEqual({
       state: 'proposed',
-      pullRequest: { state: 'open' },
+      pullRequest: {
+        state: 'open',
+        url: PullRequestUrl.of('https://github.com/acme/config/pull/5'),
+      },
     });
     expect(await progress()).toEqual({
       state: 'proposed',
