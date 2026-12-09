@@ -564,28 +564,8 @@ describe('a replay check', () => {
     );
   });
 
-  it('fails when the line has no replay_check', async () => {
-    keptSetId = await createSet(originals);
-    await db
-      .update(schema.line)
-      .set({ replayCheck: null })
-      .where(eq(schema.line.id, DELIVERY));
-
-    try {
-      const rejected = (await bearing(planToken)
-        .post(`${teamPath()}/replay-checks`, checkBody(planned()))
-        .expect(409)) as Answer<Problem>;
-
-      expect(rejected.body.detail).toContain('has no replay_check block');
-    } finally {
-      await db
-        .update(schema.line)
-        .set({ replayCheck: LIVE_CHECK })
-        .where(eq(schema.line.id, DELIVERY));
-    }
-  });
-
   it('names each problem of a planned station the line would not take, and rejects one that changes nothing that runs', async () => {
+    keptSetId = await createSet(originals);
     const invalid = (await bearing(planToken)
       .post(
         `${teamPath()}/replay-checks`,

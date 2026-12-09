@@ -885,6 +885,33 @@ describe('the built-in lines (DOP-1)', () => {
   });
 });
 
+describe('a line that leaves replay_check out (R11 F2)', () => {
+  const written = (replayCheck: ReplayCheckPolicy | null) => {
+    const line = created();
+
+    return line.update(
+      { key: line.key, name: line.name, stations: line.stations, replayCheck },
+      NO_TASKS,
+      changeActorIn(),
+    );
+  };
+
+  it('replays under the defaults, so its stations can be searched', () => {
+    const line = written(null);
+
+    expect(line.replayCheck).toBeNull();
+    expect(line.replayCheckInEffect).toEqual(
+      ReplayCheckPolicy.withDefaults({}),
+    );
+  });
+
+  it('replays under the block it writes', () => {
+    const block = ReplayCheckPolicy.withDefaults({ ceiling: 25 });
+
+    expect(written(block).replayCheckInEffect).toBe(block);
+  });
+});
+
 describe('the maintenance station must be able to deliver a fix (R7-6)', () => {
   const lab = (glossaryPassesTo: string[] = []) => [
     backlog(),

@@ -147,7 +147,7 @@ export class Lines implements LinesPort {
     return line && station && written
       ? {
           block: StationBlock.of(written),
-          threshold: line.replayCheck && ReplayThreshold.of(line.replayCheck),
+          threshold: ReplayThreshold.of(line.replayCheck),
           search: searchOf(station),
           agent: agentOf(station),
         }
