@@ -42,7 +42,6 @@ export class JudgingPrices {
     const calibrations = replays.flatMap((each) =>
       each.searchId ? [] : [each.id],
     );
-    // One after the other: inside a transaction both reads share one client (pg@9 rejects overlapping queries).
     const searchSpends = await this.searchSpends.ofSearches(searches);
     const replaySpends = await this.replaySpends.ofReplays(calibrations);
 

@@ -439,7 +439,6 @@ export class ReplayCalibrations {
     // A growth sits in its chain with what it grows, so a few more replays than readings are read.
     const chains: Chain[] = [];
 
-    // One after the other: grow and replayEnded read these inside a transaction, on one client.
     for (const each of read.slice(0, MOST_POOLED * (MOST_GROWTHS + 1))) {
       const chain = await this.chainOf(each);
 
