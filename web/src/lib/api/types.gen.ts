@@ -10943,7 +10943,7 @@ export type StationCalibrationResponseDto = {
 };
 
 export type NotSearchableResponseDto = {
-  kind: 'searches-off' | 'no-judge' | 'no-replay-check' | 'no-runs-to-replay' | 'replay-off-live' | 'replay-uncalibrated' | 'noisy' | 'judge-unstable' | 'flaky-checks' | 'no-headroom';
+  kind: 'searches-off' | 'no-judge' | 'no-replay-check' | 'no-runs-to-replay' | 'replay-off-live' | 'replay-uncalibrated' | 'noisy' | 'judge-unstable' | 'flaky-checks' | 'no-headroom' | 'awaiting-live-runs';
   /**
    * What keeps the search back, as a sentence to show as a title
    */

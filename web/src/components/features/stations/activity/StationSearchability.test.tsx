@@ -52,6 +52,14 @@ const NO_JUDGE: NotSearchableResponseDto = {
   severity: 'info',
 };
 
+const AWAITING_LIVE_RUNS: NotSearchableResponseDto = {
+  kind: 'awaiting-live-runs',
+  reason: 'The live config is new and has too few live runs yet.',
+  todo: 'The next search calibrates the station once 3 live runs end (1 so far).',
+  blocking: true,
+  severity: 'info',
+};
+
 type Query = ComponentProps<typeof StationSearchability>['searchability'];
 
 const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
@@ -169,6 +177,16 @@ describe('StationSearchability', () => {
     const [only] = reasons();
     expect(warned(only)).toBe('false');
     expect(only.textContent).toMatch(/^Config search can’t run\. /);
+  });
+
+  it('says a new live config waits for its live runs, as a note with nothing to ask or start (R10-34)', () => {
+    show(loaded([AWAITING_LIVE_RUNS]));
+
+    const [only] = reasons();
+    expect(warned(only)).toBe('false');
+    expect(only.textContent).toContain(AWAITING_LIVE_RUNS.todo);
+    expect(within(only).queryByRole('link')).toBeNull();
+    expect(within(only).queryByRole('button')).toBeNull();
   });
 
   it('reads a non-blocking reason as a quieter hint', () => {

@@ -17,12 +17,14 @@ export const NOT_SEARCHABLE_KINDS = [
   'judge-unstable',
   'flaky-checks',
   'no-headroom',
+  'awaiting-live-runs',
 ] as const satisfies readonly (
   | HealthRefusal['reason']
   | 'searches-off'
   | 'no-judge'
   | 'no-replay-check'
   | 'no-runs-to-replay'
+  | 'awaiting-live-runs'
 )[];
 
 type Refused = HealthRefusal['warning'];
@@ -35,6 +37,11 @@ export type NotSearchable =
       readonly kind: 'no-runs-to-replay';
       readonly recentRuns: number;
       readonly leftOut: readonly LeftOutRuns[];
+    }
+  | {
+      readonly kind: 'awaiting-live-runs';
+      readonly runs: number;
+      readonly needed: number;
     }
   | Exclude<Refused, { readonly kind: 'judge-unstable' }>
   | (Extract<Refused, { readonly kind: 'judge-unstable' }> & {
@@ -52,10 +59,12 @@ export type Severity = (typeof SEVERITIES)[number];
 const awaitsAcceptedWork = (reason: NotSearchable): boolean =>
   reason.kind === 'no-runs-to-replay' && reason.leftOut.length === 0;
 
+// Clears by itself as the team's work goes on, so it needs no fix.
+const awaitsWork = (reason: NotSearchable): boolean =>
+  awaitsAcceptedWork(reason) || reason.kind === 'awaiting-live-runs';
+
 export const severityOf = (reason: NotSearchable): Severity =>
-  blocksSearch(reason) &&
-  reason.kind !== 'searches-off' &&
-  !awaitsAcceptedWork(reason)
+  blocksSearch(reason) && reason.kind !== 'searches-off' && !awaitsWork(reason)
     ? 'warning'
     : 'info';
 
@@ -73,6 +82,11 @@ type Station = {
   readonly recentRuns: readonly RecentRun[];
   readonly refusals: readonly HealthRefusal[];
   readonly claimFlips: readonly ClaimFlips[];
+  // A new live config's live runs, while a search here waits for more before it calibrates.
+  readonly liveRunsAwaited: {
+    readonly runs: number;
+    readonly needed: number;
+  } | null;
 };
 
 export const notSearchableOf = (input: Station): readonly NotSearchable[] =>
@@ -95,4 +109,7 @@ const fixableOf = (input: Station): readonly NotSearchable[] => [
       ? { ...warning, claimFlips: input.claimFlips }
       : warning,
   ),
+  ...(input.liveRunsAwaited
+    ? [{ kind: 'awaiting-live-runs', ...input.liveRunsAwaited } as const]
+    : []),
 ];
