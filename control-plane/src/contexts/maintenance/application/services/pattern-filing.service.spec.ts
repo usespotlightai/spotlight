@@ -401,6 +401,34 @@ describe('filing a pattern of checks that fail after hand-over', () => {
     );
   });
 
+  it('files no code fix by itself on a line with several work stations that names none, and files one where a person chooses (R11 F13)', async () => {
+    const pattern = checksPattern();
+    const { service, filed, stored } = checksFiling({
+      patterns: [pattern],
+      line: {
+        ...CHECKS_LINE,
+        files: true,
+        needsStation: true,
+        station: null,
+        stations: [SPEC, BUILD],
+      },
+    });
+
+    await service.fillSlots(CHECKS_LINE.id);
+
+    expect(filed).toEqual([]);
+    expect(stored.get(pattern.id.value)?.state).toBe('surfaced');
+
+    const after = await service.file(pattern.id, UserId.of('user_1'), {
+      title: null,
+      description: null,
+      stationId: BUILD.id,
+    });
+
+    expect(filed.map((each) => each.stationId)).toEqual([BUILD.id]);
+    expect(after.state).toBe('filed');
+  });
+
   it('files the highest ranked waiting pattern once a slot frees', async () => {
     const holder = checksPattern();
     const lower = checksPattern('npm run lint');

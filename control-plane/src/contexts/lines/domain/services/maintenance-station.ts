@@ -13,9 +13,7 @@ import type { StationKey } from '@shared-kernel/domain/value-objects/station-key
 
 export interface LineMaintenance {
   readonly policy: MaintenancePolicy;
-  // Where maintenance tasks go; station patterns go to a search of their own station whatever it is (R11 F13).
   readonly station: StationKey | null;
-  // Maintenance is on, but a code fix can't be filed by itself until the line names a station among several.
   readonly needsStation: boolean;
   // How the maintenance station's tasks can end in a pull request; null while maintenance is off or has no station.
   readonly delivery: ChangeDelivery | null;
@@ -33,7 +31,6 @@ const deliveryAt = (
   return at ? changeDeliveryOf(stations, at) : null;
 };
 
-// Maintenance is on at every work station unless the line's block turns it off; the block's station narrows where tasks go (R11 F13).
 export const lineMaintenanceOf = (
   stations: readonly Station[],
   written: MaintenancePolicy | null,
