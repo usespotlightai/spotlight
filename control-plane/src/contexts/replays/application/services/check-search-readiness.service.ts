@@ -25,6 +25,7 @@ import {
   judgedSearchBudget,
   liveRunsAwaitedOf,
   type SearchShortfall,
+  seedPricesCalibration,
   searchShortfall,
 } from '@replays/domain/services/comparable-sample';
 import {
@@ -185,7 +186,11 @@ export class CheckSearchReadiness {
     const affords =
       typeof split !== 'string' && budget.affords(split, calibrates);
     const price = affords ? priced : null;
-    const seedPriced = this.seedPriced(calibrates, aim);
+    const seedPriced = seedPricesCalibration(
+      calibrates,
+      this.calibrations.standard,
+      aim,
+    );
     const awaited = liveRunsAwaitedOf(seedPriced, price);
     const shortfall = affords
       ? searchShortfall({
@@ -302,8 +307,9 @@ export class CheckSearchReadiness {
     const { fingerprint } = await this.healths.standardAt(set.station);
     const seedPriced =
       fingerprint !== null &&
-      this.seedPriced(
+      seedPricesCalibration(
         await this.healths.calibrationWanted(set, fingerprint),
+        this.calibrations.standard,
         null,
       );
 
@@ -313,15 +319,6 @@ export class CheckSearchReadiness {
           await this.calibrations.priceOf(set, currency),
         )
       : null;
-  }
-
-  // A seed that calibrates the station prices that calibration first, unless the standard only warns or the search proposes for a canary.
-  private seedPriced(calibrates: boolean, aim: PatternAim | null): boolean {
-    return (
-      calibrates &&
-      this.calibrations.standard.refuses &&
-      aim?.provesOnCanary !== true
-    );
   }
 
   // The same gates the schedule meets, for a station looked at outside a search.

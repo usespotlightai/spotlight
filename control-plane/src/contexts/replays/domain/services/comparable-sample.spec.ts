@@ -34,6 +34,7 @@ import {
   calibrationStartNeed,
   judgedSearchBudget,
   liveRunsAwaitedOf,
+  seedPricesCalibration,
 } from '@replays/domain/services/comparable-sample';
 import { MIN_PAIRED_TASKS } from '@replays/domain/services/gain-estimate';
 import {
@@ -42,9 +43,12 @@ import {
 } from '@replays/domain/services/judging-price';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
+import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { present } from '@shared-kernel/domain/present.fake-spec';
+import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
+import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 import { describe, expect, it } from 'vitest';
 
 const SET = aSet(20);
@@ -396,6 +400,28 @@ describe('configPriceOf (DOP-43)', () => {
       from: 'replay',
       judging: usd(0.23),
     });
+  });
+});
+
+describe('seedPricesCalibration (R10-34)', () => {
+  const refusing = { refuses: true };
+  const aim = PatternAim.of({
+    code: 'code',
+    shows: 'The run uses 60% or more of its context window',
+    gate: 'yes',
+    tasks: [TaskId.of('a')],
+    runs: [{ runId: RunId.of('run_a'), taskId: TaskId.of('a') }],
+  });
+
+  it('prices the calibration a seed starts with, from the schedule or a pattern replayed on the station', () => {
+    expect(seedPricesCalibration(true, refusing, null)).toBe(true);
+    expect(seedPricesCalibration(true, refusing, aim)).toBe(true);
+  });
+
+  it('prices none when the seed does not calibrate, the standard only warns, or the search proposes for a canary', () => {
+    expect(seedPricesCalibration(false, refusing, null)).toBe(false);
+    expect(seedPricesCalibration(true, { refuses: false }, null)).toBe(false);
+    expect(seedPricesCalibration(true, refusing, aim.forCanary())).toBe(false);
   });
 });
 
