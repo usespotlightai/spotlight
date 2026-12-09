@@ -29,7 +29,6 @@ import {
 import {
   calibrationSpentSoFar,
   endedCalibrationsShownSince,
-  lastEndedCalibrationOf,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
@@ -187,16 +186,12 @@ export class ReadStationRunningReplaysHandler implements QueryHandlerPort<
   private async endedAt(
     stationId: StationId,
   ): Promise<EndedCalibrationDto | null> {
-    const now = this.clock.now();
-    const replay = lastEndedCalibrationOf(
-      await this.replays.endedOutsideSearchAtStationSince(
-        stationId,
-        endedCalibrationsShownSince(now),
-      ),
-      now,
+    const replay = await this.replays.newestCalibrationEndedAtStationSince(
+      stationId,
+      endedCalibrationsShownSince(this.clock.now()),
     );
 
-    if (!replay?.endedAt) {
+    if (!replay?.calibratedOutsideSearch || !replay.endedAt) {
       return null;
     }
 
