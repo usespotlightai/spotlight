@@ -6,6 +6,7 @@ import type { SetUsage } from '@replays/application/services/set-usage.service';
 import type { UncorrectedRuns } from '@replays/application/services/uncorrected-runs.service';
 import type { ReplaySet } from '@replays/domain/aggregates/replay-set.aggregate';
 import { ReplaySetInUseError } from '@replays/domain/exceptions/replay-set-in-use.error';
+import { UnknownReplaySetError } from '@replays/domain/exceptions/unknown-replay-set.error';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
 import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import { firstRunsOf } from '@replays/domain/services/first-runs';
@@ -84,6 +85,21 @@ export class RefreshReplaySets implements PendingJobsPort {
     }
 
     return due;
+  }
+
+  async drop(setId: ReplaySetId, run: RunId): Promise<void> {
+    await this.transaction.inTransaction(async () => {
+      const set = await this.sets.locked(setId);
+
+      if (!set) {
+        throw new UnknownReplaySetError(setId.value);
+      }
+
+      await this.sets.save(
+        set.drop(run, this.clock.now(), await this.usage.of(set.id)),
+      );
+    });
+    await this.refreshBefore(setId);
   }
 
   // Before a search; one for a pattern also brings in runs of the pattern's tasks.

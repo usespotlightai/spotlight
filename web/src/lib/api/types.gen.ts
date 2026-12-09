@@ -10741,6 +10741,39 @@ export type ReplayedCandidatesResponseDto = {
   stations: Array<ReplayedStationResponseDto>;
 };
 
+export type ReplaySetEntryResponseDto = {
+  /**
+   * The accepted run that replays of the station repeat
+   */
+  runId: string;
+  taskId: string;
+  title: string | null;
+  endedAt: string;
+  /**
+   * When the set took the run in
+   */
+  addedAt: string;
+};
+
+export type DroppedRunResponseDto = {
+  runId: string;
+  droppedAt: string;
+};
+
+export type ReplaySetResponseDto = {
+  setId: string;
+  stationId: string;
+  /**
+   * The runs replays of the station repeat, newest first
+   */
+  entries: Array<ReplaySetEntryResponseDto>;
+  /**
+   * Runs a person dropped, which the set never takes in again
+   */
+  dropped: Array<DroppedRunResponseDto>;
+  stationGone: boolean;
+};
+
 export type RunningSearchResponseDto = {
   searchId: string;
   lineId: string;
@@ -24390,6 +24423,101 @@ export type ReadReplayedCandidatesResponses = {
 };
 
 export type ReadReplayedCandidatesResponse = ReadReplayedCandidatesResponses[keyof ReadReplayedCandidatesResponses];
+
+export type ReadReplaySetData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/replay-set';
+};
+
+export type ReadReplaySetErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set yet
+   */
+  404: ProblemResponseDto;
+};
+
+export type ReadReplaySetError = ReadReplaySetErrors[keyof ReadReplaySetErrors];
+
+export type ReadReplaySetResponses = {
+  200: ReplaySetResponseDto;
+};
+
+export type ReadReplaySetResponse = ReadReplaySetResponses[keyof ReadReplaySetResponses];
+
+export type DropReplaySetEntryData = {
+  body?: never;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+    runId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/replay-set/entries/{runId}';
+};
+
+export type DropReplaySetEntryErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * A replay, a search or a check that waits for its baseline uses the set, or its station is gone
+   */
+  409: ProblemResponseDto;
+};
+
+export type DropReplaySetEntryError = DropReplaySetEntryErrors[keyof DropReplaySetEntryErrors];
+
+export type DropReplaySetEntryResponses = {
+  200: ReplaySetResponseDto;
+};
+
+export type DropReplaySetEntryResponse = DropReplaySetEntryResponses[keyof DropReplaySetEntryResponses];
 
 export type ListRunningSearchesData = {
   body?: never;

@@ -230,6 +230,7 @@ const atVersion = (set: ReplaySet, version: number): ReplaySet =>
     refreshedAt: set.refreshedAt,
     lastRefresh: set.lastRefresh,
     stationGoneAt: set.stationGoneAt,
+    dropped: set.dropped,
     version,
   });
 
