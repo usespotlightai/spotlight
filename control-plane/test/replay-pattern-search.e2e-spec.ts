@@ -253,7 +253,7 @@ const pickedForCanary = async (
     twenty.push(await anOriginal());
   }
   await createSet(twenty);
-  // An earlier case's calibrating seed handed its answers to an oracle replay.
+  // The station has no reading, so this search's seed calibrates and then hands its answers to an oracle replay; an earlier case's oracle would hold the next one back.
   await oraclesForgotten();
   github.files.set(CONFIG_FILE, CONFIG_LINE);
   github.files.set(PROMPT_FILE, 'Build it.');

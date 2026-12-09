@@ -630,14 +630,14 @@ export class Search extends EventRecorder {
       this.state.aim?.isPatternTask(task) ?? false;
     const early = (task: TaskId): boolean =>
       calibrationOrder.some((each) => each.equals(task));
-    const split = (task: TaskId): boolean =>
-      order.some((each) => each.equals(task));
+    const splitTasks = new Set(order.map((each) => each.value));
+    const inSplit = (task: TaskId): boolean => splitTasks.has(task.value);
 
     return [
       ...order.filter(pattern),
       ...order.filter((each) => !pattern(each) && early(each)),
-      // Proposing for a canary, the pattern's tasks are outside the split: they read on the calibration's side too, after the split's.
-      ...calibrationOrder.filter((each) => !split(each)),
+      // Proposing for a canary, the pattern's tasks are outside the split: they read on the calibration's side too, after the split's. Any other split covers the whole set, so this adds none.
+      ...calibrationOrder.filter((each) => !inSplit(each)),
       ...order.filter((each) => !pattern(each) && !early(each)),
     ];
   }
