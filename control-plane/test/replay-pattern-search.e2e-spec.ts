@@ -207,6 +207,7 @@ interface Scores {
   readonly candidate: (
     original: string,
     seedOriginals: ReadonlySet<string>,
+    heldOut: ReadonlySet<string>,
   ) => number;
 }
 
@@ -359,6 +360,14 @@ const pickedForCanary = async (
     false,
   );
 
+  // The runs the search holds out, from its split: a score can tell them from the searched ones.
+  const heldOut = new Set(
+    (await searchRow(started.id))?.split.heldOut.map((each) => each.runId) ??
+      [],
+  );
+
+  expect(heldOut.size).toBeGreaterThan(0);
+
   await drained(() => ({ score: scores.seed, cost: 0.1 }));
 
   const agent = await leasedSearchRun(started.id, 1);
@@ -390,7 +399,10 @@ const pickedForCanary = async (
     await drained((replayId, _repeat, original) =>
       replayId === started.seedReplay.replayId
         ? { score: scores.seed, cost: 0.1 }
-        : { score: scores.candidate(original, seedOriginals), cost: 0.1 },
+        : {
+            score: scores.candidate(original, seedOriginals, heldOut),
+            cost: 0.1,
+          },
     );
     await judged();
     return (await searchState(started.id)) === 'finished';
@@ -1155,9 +1167,18 @@ describe('a station search asked to fix a pattern', () => {
 
   it('still proposes the change for a canary when its control loss is under the margin but too spread out for the tasks compared to bound (R10-26)', async () => {
     const name = `unused-${randomUUID()}`;
-    // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it.
-    const failing = (seedOriginals: ReadonlySet<string>) =>
-      new Set([...seedOriginals].sort().slice(0, 3));
+    // The candidate fails 3 of the seed's 16 tasks: a loss of 3/16, under the margin, that 16 tasks cannot bound under it. Two are searched and one is held out, as the split's 11 and 5 tasks share them, so the search's random id never decides the case: all three held out, it is declined instead.
+    const failing = (
+      seedOriginals: ReadonlySet<string>,
+      heldOut: ReadonlySet<string>,
+    ) => {
+      const sorted = [...seedOriginals].sort();
+
+      return new Set([
+        ...sorted.filter((each) => !heldOut.has(each)).slice(0, 2),
+        ...sorted.filter((each) => heldOut.has(each)).slice(0, 1),
+      ]);
+    };
     const started = await pickedForCanary(
       name,
       'suggest',
@@ -1165,15 +1186,16 @@ describe('a station search asked to fix a pattern', () => {
       undefined,
       {
         seed: 5,
-        candidate: (original, seedOriginals) =>
-          failing(seedOriginals).has(original) ? 1 : 5,
+        candidate: (original, seedOriginals, heldOut) =>
+          failing(seedOriginals, heldOut).has(original) ? 1 : 5,
       },
     );
     const control = firstOf(
       (await searchRow(started.id))?.pick?.proofs ?? [],
     )?.control;
 
-    expect(control).toMatchObject({ verdict: 'underpowered' });
+    expect(control).toMatchObject({ verdict: 'underpowered', tasks: 16 });
+    expect(control?.loss).toBeCloseTo(3 / 16);
     expect(control?.loss).toBeLessThan(0.25);
     expect(control?.bound).toBeGreaterThan(0.25);
     // The pick opens its config pull request, as for any unproven change.
