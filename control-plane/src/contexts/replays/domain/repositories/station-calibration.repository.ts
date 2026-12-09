@@ -11,7 +11,8 @@ export interface StationCalibrationRepository {
     rubricVersion: RubricVersion | null,
   ): Promise<StationCalibration | null>;
 
-  newestAt(stationId: StationId): Promise<StationCalibration | null>;
+  // The station's readings, newest first.
+  ofStation(stationId: StationId): Promise<readonly StationCalibration[]>;
 
   ofSet(setId: ReplaySetId): Promise<readonly StationCalibration[]>;
 

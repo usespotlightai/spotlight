@@ -97,17 +97,16 @@ export class DrizzleStationCalibrationRepository implements StationCalibrationRe
     return found ? toCalibration(found) : null;
   }
 
-  async newestAt(stationId: StationId): Promise<StationCalibration | null> {
-    const found = firstOf(
+  async ofStation(
+    stationId: StationId,
+  ): Promise<readonly StationCalibration[]> {
+    return (
       await this.context.db
         .select()
         .from(stationCalibration)
         .where(eq(stationCalibration.stationId, stationId.value))
         .orderBy(desc(stationCalibration.measuredAt))
-        .limit(1),
-    );
-
-    return found ? toCalibration(found) : null;
+    ).map(toCalibration);
   }
 
   async ofSet(setId: ReplaySetId): Promise<readonly StationCalibration[]> {

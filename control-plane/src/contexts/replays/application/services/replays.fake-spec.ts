@@ -539,12 +539,12 @@ export class InMemoryReplays {
           each.fingerprint.equals(fingerprint) &&
           each.rubricVersion === rubricVersion,
       ) ?? null,
-    newestAt: async (stationId) =>
+    ofStation: async (stationId) =>
       [...this.calibrations.values()]
         .filter((each) => each.station.stationId.equals(stationId))
         .sort(
           (one, other) => other.measuredAt.getTime() - one.measuredAt.getTime(),
-        )[0] ?? null,
+        ),
     ofSet: async (setId) =>
       [...this.calibrations.values()].filter((each) =>
         each.setId.equals(setId),
