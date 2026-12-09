@@ -25,6 +25,7 @@ import { acceptedByAPerson, journaledChange } from './support/accepted-runs';
 import { openApp, served, TEST_USER_HEADER } from './support/app';
 import { bodyOf } from './support/body';
 import { insertRuns } from './support/ended-runs';
+import { eventually } from './support/eventually';
 import { keptSet } from './support/kept-sets';
 import { aDispatch, requestedByTask } from './support/runs';
 import * as schema from './support/schema';
@@ -580,6 +581,52 @@ describe('a station’s replay calibration', () => {
         .delete(schema.runFact)
         .where(inArray(schema.runFact.runId, earlier));
     }
+  });
+
+  it('is stopped while it runs only by those who may plan, and only once (R11-F5)', async () => {
+    const replayId = present(
+      bodyOf<CalibrationRead>(
+        await bearing(planToken).post(calibrationPath()).expect(201),
+      ).measuringReplayId,
+    );
+    const stopPath = (id: string) =>
+      `/api/teams/${team.teamId.value}/stations/${BUILD}/calibrations/${id}/stop`;
+    const runningPath = `/api/teams/${team.teamId.value}/lines/${DELIVERY}/stations/${BUILD}/running-replays`;
+
+    await bearing(readToken).post(stopPath(replayId)).expect(403);
+    await bearing(planToken).post(stopPath(randomUUID())).expect(404);
+    // Another station's path does not stop it.
+    await bearing(planToken)
+      .post(
+        `/api/teams/${team.teamId.value}/stations/${randomUUID()}/calibrations/${replayId}/stop`,
+      )
+      .expect(404);
+    await bearing(planToken).post(stopPath(replayId)).expect(204);
+
+    const [replay] = await db
+      .select({ state: schema.replay.state })
+      .from(schema.replay)
+      .where(eq(schema.replay.id, replayId));
+
+    expect(replay.state).toBe('stopped');
+    expect(
+      bodyOf<{ readonly calibration: unknown }>(
+        await bearing(readToken).get(runningPath).expect(200),
+      ).calibration,
+    ).toBeNull();
+    await bearing(planToken).post(stopPath(replayId)).expect(409);
+
+    // Out of the way of the calibration the next case starts: once the reading the stopped one left is recorded, it goes with the replay.
+    await eventually(async () =>
+      (await calibrationRows()).some((each) => each.replayId === replayId),
+    );
+    await db
+      .delete(schema.replayEntry)
+      .where(eq(schema.replayEntry.replayId, replayId));
+    await db.delete(schema.replay).where(eq(schema.replay.id, replayId));
+    await db
+      .delete(schema.stationCalibration)
+      .where(eq(schema.stationCalibration.replayId, replayId));
   });
 
   it('is started only by those who may plan, and starts one replay at a time', async () => {
