@@ -639,7 +639,7 @@ export class Search extends EventRecorder {
 
     if (
       !this.state.seed.replay.is(replayId) ||
-      !this.seedCalibrates ||
+      !this.state.calibrates ||
       calibrationOrder.length === 0
     ) {
       return order;
@@ -649,10 +649,14 @@ export class Search extends EventRecorder {
       this.state.aim?.isPatternTask(task) ?? false;
     const early = (task: TaskId): boolean =>
       calibrationOrder.some((each) => each.equals(task));
+    const splitTasks = new Set(order.map((each) => each.value));
+    const inSplit = (task: TaskId): boolean => splitTasks.has(task.value);
 
     return [
       ...order.filter(pattern),
       ...order.filter((each) => !pattern(each) && early(each)),
+      // Proposing for a canary, the pattern's tasks are outside the split: they read on the calibration's side too, after the split's. Any other split covers the whole set, so this adds none.
+      ...calibrationOrder.filter((each) => !inSplit(each)),
       ...order.filter((each) => !pattern(each) && !early(each)),
     ];
   }
@@ -676,17 +680,10 @@ export class Search extends EventRecorder {
     return this.state.calibrates;
   }
 
-  // Whether its seed replays the whole set to calibrate the station; a seed proposing for a canary replays only the runs it split.
-  private get seedCalibrates(): boolean {
-    return (
-      this.state.calibrates && this.state.aim?.replaysPatternTasks !== false
-    );
-  }
-
   // Its first step while it runs: the seed calibrating the station.
   get isCalibrating(): boolean {
     return (
-      this.isActive && this.seedCalibrates && !this.state.seed.replay.hasEnded
+      this.isActive && this.state.calibrates && !this.state.seed.replay.hasEnded
     );
   }
 
@@ -1291,14 +1288,16 @@ export class Search extends EventRecorder {
     const ceilings = this.ceilingSplit;
 
     if (seed.replay.is(replayId)) {
-      // Proposing for a canary, the seed replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
-      const partOfSet = this.state.aim?.replaysPatternTasks === false;
+      // Proposing for a canary, a seed that does not calibrate replays only the runs it split, none of the pattern's tasks, so it is no baseline of the whole set.
+      const partOfSet =
+        !this.state.calibrates &&
+        this.state.aim?.setOutToProveByReplay === false;
 
       return {
         replayId,
         candidateId: seed.candidateId,
         baseline: !partOfSet,
-        calibration: this.seedCalibrates,
+        calibration: this.state.calibrates,
         ceiling: ceilings.seedReplay,
         unpricedRate: ceilings.perRun,
         repeats: budget.seedRepeats,

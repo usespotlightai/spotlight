@@ -81,8 +81,8 @@ describe('the month ceilings of a line', () => {
   });
 
   it('sends a change proposed for a canary to the canary pool, but keeps a search whose seed replayed the pattern’s tasks in the search pool (DOP-59)', () => {
-    expect(poolOf({ replaysPatternTasks: false })).toBe('canary');
-    expect(poolOf({ replaysPatternTasks: true })).toBe('search');
+    expect(poolOf({ setOutToProveByReplay: false })).toBe('canary');
+    expect(poolOf({ setOutToProveByReplay: true })).toBe('search');
     expect(poolOf(null)).toBe('search');
   });
 });
