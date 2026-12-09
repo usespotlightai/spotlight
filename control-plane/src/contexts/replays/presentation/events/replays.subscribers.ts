@@ -13,6 +13,7 @@ import type { FollowConfigPullRequests } from '@replays/application/services/fol
 import type { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import type { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
 import type { JudgeProposals } from '@replays/application/services/judge-proposals.service';
+import type { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import type { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import type { NoticeSearchResults } from '@replays/application/services/notice-search-results.service';
 import type { PairReplayEntries } from '@replays/application/services/pair-replay-entries.service';
@@ -204,6 +205,7 @@ export interface ReplaysReactions {
   readonly wakingChangeJudgings: WorkChangeJudgings;
   readonly wakingSideBySideJudgings: WorkSideBySideJudgings;
   readonly judgeSpend: RecordJudgeSpend;
+  readonly judgedCeilings: JudgedCeilings;
   readonly proposingJudgeClaims: JudgeProposals;
 }
 
@@ -374,17 +376,24 @@ export const replaysSubscribers = (
     (event) =>
       reactions.wakingChangeJudgings.sessionSettled(settledSessionOf(event)),
   ),
+  // Records what the session cost, then stops its replay at a ceiling that judging reached: in that order, so the stop reads this session's spend (R10-21).
   subscribing<AssistSessionSpentIntegrationEvent>(
     'replays.record-judge-spend-of-search',
     [ASSIST_SESSION_SPENT],
-    (event) =>
-      reactions.judgeSpend.spent({
+    async (event) => {
+      await reactions.judgeSpend.spent({
         workspaceId: event.workspaceId,
         purpose: event.purpose,
         key: event.key,
         amount: event.amount,
         currency: event.currency,
-      }),
+      });
+      await reactions.judgedCeilings.judged({
+        workspaceId: event.workspaceId,
+        purpose: event.purpose,
+        key: event.key,
+      });
+    },
   ),
   subscribing<SearchMonthNearlySpent>(
     'replays.notice-search-month-nearly-spent',

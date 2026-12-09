@@ -102,6 +102,7 @@ const stateOf = (replay: Replay): Parameters<typeof Replay.rehydrate>[0] => ({
   entries: replay.entries,
   startedAt: replay.startedAt,
   version: replay.version,
+  judgingPart: replay.judgingPart,
 });
 
 describe('Replay', () => {
@@ -1097,6 +1098,55 @@ describe('Replay', () => {
       replay = ranToEnd(replay, run(1), 'completed', 1);
       expect(replay.current).toBe('ceiling-reached');
       expect(replay.isInProgress).toBe(false);
+    });
+
+    it('stops its runs at the ceiling but what it keeps for judging them (R10-21)', () => {
+      let replay = reserved(
+        aReplay({ count: 4, ceiling: 4, judgingPart: 2, calibration: false }),
+        2,
+      )
+        .confirm(run(0), FINGERPRINT, NOW)
+        .confirm(run(1), FINGERPRINT, NOW);
+
+      replay = ranToEnd(replay, run(0), 'completed', 2.5);
+
+      expect(replay.judgingPart).toEqual(Money.of(2, 'USD'));
+      expect(replay.current).toBe('ceiling-reached');
+    });
+
+    it('stops once its runs and judging them, with what else shares its ceiling, reach that ceiling (R10-21)', () => {
+      const replay = reserved(aReplay({ count: 4, ceiling: 10 }), 2)
+        .confirm(run(0), FINGERPRINT, NOW)
+        .confirm(run(1), FINGERPRINT, NOW);
+      const ceiling = Money.of(30, 'USD');
+
+      expect(replay.spentSoFarAt(Money.of(29.99, 'USD'), ceiling, NOW)).toBe(
+        replay,
+      );
+
+      const stopped = replay.spentSoFarAt(Money.of(30, 'USD'), ceiling, NOW);
+
+      expect(stopped.current).toBe('ceiling-reached');
+      expect(stopped.pullEvents()).toEqual([
+        new ReplayCeilingReached(replay.id, replay.workspaceId, [
+          run(0),
+          run(1),
+        ]),
+        new ReplayEnded(replay.id, replay.workspaceId, null, 'ceiling-reached'),
+      ]);
+    });
+
+    it('keeps a part of its ceiling for judging only outside a search, within the ceiling (R10-21)', () => {
+      expect(() => aReplay({ ceiling: 4, judgingPart: 5 })).toThrow(
+        InvalidReplayError,
+      );
+      expect(() =>
+        aReplay({
+          ceiling: 4,
+          judgingPart: 1,
+          searchId: SearchId.of('search_1'),
+        }),
+      ).toThrow(InvalidReplayError);
     });
 
     it('counts as ran the originals whose runs were queued, though the spend that stopped it arrived before their ends', () => {

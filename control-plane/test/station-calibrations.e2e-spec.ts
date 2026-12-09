@@ -17,6 +17,7 @@ import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { RubricVersion } from '@replays/domain/value-objects/rubric-version.vo';
+import { DrizzleSearchJudgeSpends } from '@replays/infrastructure/persistence/drizzle/ledgers/search-judge-spends.ledger';
 import { DrizzleSearchRepository } from '@replays/infrastructure/persistence/drizzle/repositories/search.repository';
 import { DrizzleStationCalibrationRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-calibration.repository';
 import { DrizzleStationSearchScheduleRepository } from '@replays/infrastructure/persistence/drizzle/repositories/station-search-schedule.repository';
@@ -68,7 +69,11 @@ beforeAll(async () => {
   const dispatcher = { dispatch: async () => {} };
 
   calibrations = new DrizzleStationCalibrationRepository(context);
-  searches = new DrizzleSearchRepository(context, dispatcher);
+  searches = new DrizzleSearchRepository(
+    context,
+    dispatcher,
+    new DrizzleSearchJudgeSpends(context),
+  );
   schedules = new DrizzleStationSearchScheduleRepository(context, dispatcher);
 });
 

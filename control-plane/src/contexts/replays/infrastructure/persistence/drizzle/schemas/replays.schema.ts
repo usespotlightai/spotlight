@@ -593,6 +593,8 @@ export const replay = pgTable(
     scoringHash: text('scoring_hash').notNull(),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
+    // The part of the ceiling kept for judging its runs, in its currency (R10-21).
+    judgingAmount: amount('judging_amount').notNull().default(0),
     unpricedRate: doublePrecision('unpriced_rate'),
     runSubset: jsonb('run_subset').$type<string[]>(),
     answers:
@@ -772,6 +774,8 @@ export const replaySearch = pgTable(
     perIteration: integer('per_iteration').notNull(),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
+    // The part of the ceiling kept for judging its runs, in its currency (R10-21).
+    judgingAmount: amount('judging_amount').notNull().default(0),
     concurrency: integer('concurrency').notNull(),
     repeats: integer('repeats').notNull(),
     agentRuns: boolean('agent_runs').notNull(),

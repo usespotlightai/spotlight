@@ -536,7 +536,7 @@ const CALIBRATION_PLAN = {
   runs: 60,
   expected: { amount: 16.8, currency: 'USD' },
   judging: { amount: 18, currency: 'USD' },
-  ceiling: { amount: 20, currency: 'USD' },
+  ceiling: { amount: 40, currency: 'USD' },
   refusal: null,
 };
 
@@ -1135,7 +1135,7 @@ describe('Station', () => {
       await user.click(screen.getByRole('button', { name: 'Calibrate' }));
       expect(
         screen.getByText(
-          'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 of the $20.00 ceiling, plus $18.00 to judge.',
+          'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
         ),
       ).toBeInTheDocument();
       await user.click(

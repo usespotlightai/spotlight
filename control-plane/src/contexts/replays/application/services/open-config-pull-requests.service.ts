@@ -634,7 +634,7 @@ export class OpenConfigPullRequests implements PendingJobsPort {
         reflections: search.iterations.filter((each) => each.reflects).length,
         maxIterations: search.budget.iterations,
         perIteration: search.budget.perIteration,
-        spent: search.spent.amount,
+        spent: search.spentWithJudging.amount,
         spentBeyondCeiling: search.spentBeyondCeiling.amount,
         ceiling: search.budget.ceiling.amount,
         agent: search.agent && {

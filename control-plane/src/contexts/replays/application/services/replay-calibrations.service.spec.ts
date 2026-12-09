@@ -1066,10 +1066,48 @@ describe('ReplayCalibrations', () => {
         await calibrationsFor(memory, suppliers, REFUSING).start(SET, BY),
       ).toMatchObject({
         outcome: 'ceiling-too-low',
-        needed: Money.of(7.04, 'USD'),
+        // 7.04 USD of runs and their judging, which the ceiling pays for too (R10-21).
+        needed: Money.of(17.04, 'USD'),
         // 10 tasks twice, each run judged twice, at 0.25 USD a session.
         judging: Money.of(10, 'USD'),
       });
+    });
+
+    it('plans runs and their judging within the replay_check ceiling, keeping judging’s part from the runs (R10-21)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 15,
+        currency: 'USD',
+        minGain: 0.05,
+      });
+      const replay = replayedAs(
+        replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+        () => 'completed',
+        0.32,
+      );
+
+      await memory.replayRepository.add(replay);
+      for (const entry of replay.entries) {
+        await memory.judgeSpendRepository.record({
+          workspaceId: WorkspaceId.of('workspace_1'),
+          purpose: 'replays.change-judge',
+          key: `change-judging:${present(entry.run).value}:1:1`,
+          searchId: SEARCH_ID,
+          spent: Money.of(0.25, 'USD'),
+          at: NOW,
+        });
+      }
+
+      const plan = (
+        await calibrationsFor(memory, suppliers, REFUSING).planOf(SET)
+      )?.plan;
+      const expected = present(plan?.expected ?? null).amount;
+      const judging = present(plan?.judging ?? null).amount;
+
+      // 24 runs at 0.32 USD and 12 USD judging them twice would pass 15 USD: judging a run keeps 9.14 USD, runs get the 5.86 USD left.
+      expect(expected).toBeCloseTo(5.86);
+      expect(judging).toBeCloseTo(9.14);
+      expect(expected + judging).toBeLessThanOrEqual(15 + 1e-9);
     });
 
     // tp-d Implementation: effort max replaced a config that ran 30 times live at about $0.14 a run.

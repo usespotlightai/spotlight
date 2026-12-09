@@ -2781,7 +2781,7 @@ export const readStationSearchability = <ThrowOnError extends boolean = false>(o
 /**
  * Read what a calibration started now would replay and cost, and why it would be refused
  *
- * It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check; judging comes on top.
+ * It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check, which pays for judging them too.
  */
 export const readCalibrationPlan = <ThrowOnError extends boolean = false>(options: Options<ReadCalibrationPlanData, ThrowOnError>): RequestResult<ReadCalibrationPlanResponses, ReadCalibrationPlanErrors, ThrowOnError> => (options.client ?? client).get<ReadCalibrationPlanResponses, ReadCalibrationPlanErrors, ThrowOnError>({
   security: [{ scheme: 'bearer', type: 'http' }],

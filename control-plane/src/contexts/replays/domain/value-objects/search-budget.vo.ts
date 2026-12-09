@@ -1,3 +1,4 @@
+import { InvalidMoneyError } from '@replays/domain/exceptions/invalid-money.error';
 import { InvalidSearchError } from '@replays/domain/exceptions/invalid-search.error';
 import type { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -46,6 +47,7 @@ const counted = (value: number, max: number, what: string, min = 1): number => {
   return value;
 };
 
+// The ceiling covers runs and judging them (R10-21): judgingPart is the part of it kept for judging the replay runs, and the rest is what runs spend.
 export class SearchBudget {
   private constructor(
     readonly iterations: number,
@@ -54,7 +56,17 @@ export class SearchBudget {
     readonly concurrency: number,
     readonly repeats: number,
     readonly agentRuns: boolean,
-  ) {}
+    readonly judgingPart: Money,
+  ) {
+    if (
+      !judgingPart.sameCurrencyAs(ceiling) ||
+      !judgingPart.isWithin(ceiling)
+    ) {
+      throw new InvalidMoneyError(
+        'kept for judging must be within the ceiling, in its currency',
+      );
+    }
+  }
 
   static of(input: {
     iterations: number;
@@ -63,7 +75,10 @@ export class SearchBudget {
     concurrency?: number;
     repeats?: number;
     agentRuns?: boolean;
+    judgingPart?: Money;
   }): SearchBudget {
+    const ceiling = Money.ceiling(input.ceiling.amount, input.ceiling.currency);
+
     return new SearchBudget(
       counted(input.iterations, MAX_ITERATIONS, 'iterations'),
       counted(
@@ -71,7 +86,7 @@ export class SearchBudget {
         MAX_PER_ITERATION,
         'candidates per iteration',
       ),
-      Money.ceiling(input.ceiling.amount, input.ceiling.currency),
+      ceiling,
       counted(
         input.concurrency ?? SEARCH_CONCURRENCY,
         MAX_CONCURRENCY,
@@ -79,6 +94,7 @@ export class SearchBudget {
       ),
       counted(input.repeats ?? 1, MAX_REPEATS, 'repeats'),
       input.agentRuns ?? true,
+      input.judgingPart ?? Money.none(ceiling.currency),
     );
   }
 
@@ -108,15 +124,46 @@ export class SearchBudget {
     });
   }
 
+  // A raised ceiling keeps the same share of it for judging.
   withCeiling(ceiling: Money): SearchBudget {
+    const raised = Money.ceiling(ceiling.amount, ceiling.currency);
+
     return new SearchBudget(
       this.iterations,
       this.perIteration,
-      Money.ceiling(ceiling.amount, ceiling.currency),
+      raised,
       this.concurrency,
       this.repeats,
       this.agentRuns,
+      Money.of(raised.amount * this.judgingShare, raised.currency),
     );
+  }
+
+  // The same budget, keeping this part of its ceiling for judging its replay runs.
+  keepingForJudging(judgingPart: Money): SearchBudget {
+    return new SearchBudget(
+      this.iterations,
+      this.perIteration,
+      this.ceiling,
+      this.concurrency,
+      this.repeats,
+      this.agentRuns,
+      judgingPart,
+    );
+  }
+
+  // What runs, the agent's and the replays', may spend: the ceiling but what it keeps for judging.
+  get runCeiling(): Money {
+    return this.judgingPart.leftUnder(this.ceiling);
+  }
+
+  get judgingShare(): number {
+    return this.judgingPart.amount / this.ceiling.amount;
+  }
+
+  // The share of the run ceiling that buys runs nobody judges: the agent's.
+  get unjudgedShare(): number {
+    return this.agentRuns ? AGENT_SLACK.parts / AGENT_SLACK.of : 0;
   }
 
   get seedRepeats(): number {
@@ -143,8 +190,9 @@ export class SearchBudget {
     const k = this.perIteration;
     const margin = (runs: number) => Math.min(this.concurrency, runs);
     const slack = this.agentRuns ? AGENT_SLACK.parts : 0;
-    const agentRuns = this.ceiling.scaled(slack, AGENT_SLACK.of);
-    const pool = this.ceiling.scaled(AGENT_SLACK.of - slack, AGENT_SLACK.of);
+    const runCeiling = this.runCeiling;
+    const agentRuns = runCeiling.scaled(slack, AGENT_SLACK.of);
+    const pool = runCeiling.scaled(AGENT_SLACK.of - slack, AGENT_SLACK.of);
     const units =
       this.unitsFor(split.searched.length, split.heldOut.length) -
       split.runs * this.repeats -
@@ -173,7 +221,7 @@ export class SearchBudget {
       .plus(oracle)
       .plus(heldOutReserve)
       .plus(iteration)
-      .leftUnder(this.ceiling);
+      .leftUnder(runCeiling);
 
     return {
       perRun,
@@ -232,7 +280,7 @@ export class SearchBudget {
       .plus(ceilingSplit.oracle)
       .plus(ceilingSplit.heldOutReserve)
       .plus(ceilingSplit.iteration)
-      .isWithin(this.ceiling);
+      .isWithin(this.runCeiling);
   }
 
   equals(other: SearchBudget): boolean {
@@ -242,7 +290,8 @@ export class SearchBudget {
       this.ceiling.equals(other.ceiling) &&
       this.concurrency === other.concurrency &&
       this.repeats === other.repeats &&
-      this.agentRuns === other.agentRuns
+      this.agentRuns === other.agentRuns &&
+      this.judgingPart.equals(other.judgingPart)
     );
   }
 }

@@ -48,7 +48,8 @@ export interface SpendingSearch {
   // A search waiting for gate tasks commits what it spent and what it keeps for their replays.
   readonly held?: Money;
   readonly spent: Money;
-  readonly budget: { readonly ceiling: Money };
+  // The part of the ceiling kept for judging its runs (R10-21); none before it was kept.
+  readonly budget: { readonly ceiling: Money; readonly judgingPart?: Money };
   readonly spendPool: SpendPool;
 }
 
@@ -134,19 +135,23 @@ export const monthSpendingOf = (input: {
   };
 };
 
-// A search holding its station holds its whole ceiling until it spends past it; what judging its runs cost comes on top.
-const ownCommitment = (search: SpendingSearch): Money => {
-  if (search.holdsStation && search.spent.isWithin(search.budget.ceiling)) {
-    return search.budget.ceiling;
+// A search holding its station holds its whole ceiling, which pays for its runs and judging them (R10-21), until it spends past it; judging past what the ceiling kept for it adds on. Otherwise it counts what it spent, held and judged.
+const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
+  const { ceiling } = search.budget;
+  const kept = search.budget.judgingPart ?? Money.none(ceiling.currency);
+  const judging =
+    judged?.sameCurrencyAs(ceiling) === true
+      ? judged
+      : Money.none(ceiling.currency);
+  const runCeiling = kept.leftUnder(ceiling);
+
+  if (search.holdsStation && search.spent.isWithin(runCeiling)) {
+    return runCeiling.plus(judging.isWithin(kept) ? kept : judging);
   }
 
-  return search.held ? search.spent.plus(search.held) : search.spent;
-};
+  const own = search.held ? search.spent.plus(search.held) : search.spent;
 
-const committedBy = (search: SpendingSearch, judged: Money | null): Money => {
-  const own = ownCommitment(search);
-
-  return judged && judged.sameCurrencyAs(own) ? own.plus(judged) : own;
+  return judging.sameCurrencyAs(own) ? own.plus(judging) : own;
 };
 
 export const monthTallyOf = (

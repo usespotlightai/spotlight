@@ -236,6 +236,7 @@ import { FollowConfigPullRequests } from '@replays/application/services/follow-c
 import { HoldOutSearch } from '@replays/application/services/hold-out-search.service';
 import { HoldSetStartingPoints } from '@replays/application/services/hold-set-starting-points.service';
 import { JudgeProposals } from '@replays/application/services/judge-proposals.service';
+import { JudgedCeilings } from '@replays/application/services/judged-ceilings.service';
 import { JudgingPrices } from '@replays/application/services/judging-prices.service';
 import { KeepReplaySets } from '@replays/application/services/keep-replay-sets.service';
 import { LiveCandidates } from '@replays/application/services/live-candidates.service';
@@ -890,6 +891,36 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         proposals,
         proposalSpends,
         replaySpends,
+      ),
+  },
+  {
+    provide: JudgedCeilings,
+    inject: [
+      CHANGE_JUDGE,
+      PAIR_JUDGE,
+      DrizzleReplayRepository,
+      DrizzleSearchRepository,
+      DrizzleReplayJudgeSpends,
+      CLOCK,
+      TRANSACTION,
+    ],
+    useFactory: (
+      changeJudge: ChangeJudgePort,
+      pairJudge: PairJudgePort,
+      replays: DrizzleReplayRepository,
+      searches: DrizzleSearchRepository,
+      replaySpends: DrizzleReplayJudgeSpends,
+      clock: ClockPort,
+      transaction: TransactionPort,
+    ) =>
+      new JudgedCeilings(
+        changeJudge,
+        pairJudge,
+        replays,
+        searches,
+        replaySpends,
+        clock,
+        transaction,
       ),
   },
   DrizzleChangeJudgingRepository,
@@ -2734,6 +2765,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       WorkChangeJudgings,
       WorkSideBySideJudgings,
       RecordJudgeSpend,
+      JudgedCeilings,
       JudgeProposals,
     ],
     useFactory: (
@@ -2782,6 +2814,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       wakingChangeJudgings: WorkChangeJudgings,
       wakingSideBySideJudgings: WorkSideBySideJudgings,
       judgeSpend: RecordJudgeSpend,
+      judgedCeilings: JudgedCeilings,
       proposingJudgeClaims: JudgeProposals,
     ) => {
       types.register('replays', REPLAYS_PAYLOAD_TYPES);
@@ -2830,6 +2863,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
           wakingChangeJudgings,
           wakingSideBySideJudgings,
           judgeSpend,
+          judgedCeilings,
           proposingJudgeClaims,
         }),
       );

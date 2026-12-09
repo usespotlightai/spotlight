@@ -23126,7 +23126,7 @@
     },
     "/teams/{teamId}/stations/{stationId}/calibration/plan": {
       "get": {
-        "description": "It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check; judging comes on top.",
+        "description": "It replays every task of the replay set twice with the live config, under the ceiling of the line’s replay_check, which pays for judging them too.",
         "operationId": "readCalibrationPlan",
         "parameters": [
           {
@@ -52991,7 +52991,7 @@
           },
           "expected": {
             "nullable": true,
-            "description": "Those runs priced by a run of the live config, and at most the ceiling; none until the live config is priced",
+            "description": "Those runs priced by a run of the live config, and at most what the ceiling leaves them once judging’s part is kept; none until the live config is priced",
             "type": "object",
             "allOf": [
               {
@@ -53001,7 +53001,7 @@
           },
           "judging": {
             "nullable": true,
-            "description": "Judging those runs twice with the station’s judge, on top of the ceiling; none until the judge is priced",
+            "description": "Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced",
             "type": "object",
             "allOf": [
               {
@@ -53010,7 +53010,7 @@
             ]
           },
           "ceiling": {
-            "description": "The most it may spend: the line’s replay_check ceiling",
+            "description": "The most it may spend on runs and judging: the line’s replay_check ceiling",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
@@ -53066,7 +53066,7 @@
             "description": "The most replay runs it takes: the tasks times the repeats, for the live config and each candidate"
           },
           "expected": {
-            "description": "A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling. Funding decisions use the ceiling’s split until the seed measures",
+            "description": "A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most what its ceiling leaves runs beside judging. Funding decisions use the ceiling’s split until the seed measures",
             "allOf": [
               {
                 "$ref": "#/components/schemas/MoneyResponseDto"
@@ -53075,7 +53075,7 @@
           },
           "judging": {
             "nullable": true,
-            "description": "Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced",
+            "description": "Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; the ceiling pays for it beside expected, and the two never exceed it. None until the judge is priced",
             "type": "object",
             "allOf": [
               {

@@ -304,6 +304,7 @@ const toReplay = (row: ReplayRow, entries: readonly EntryRow[]): Replay =>
     rubricVersion: RubricVersion.optional(row.rubricVersion),
     scoringHash: ScoringHash.of(row.scoringHash),
     ceiling: Money.ceiling(row.ceilingAmount, row.ceilingCurrency),
+    judgingPart: Money.of(row.judgingAmount, row.ceilingCurrency),
     unpricedRate:
       row.unpricedRate === null
         ? null
@@ -600,6 +601,7 @@ export class DrizzleReplayRepository implements ReplayRepository {
       rubricVersion: aggregate.rubricVersion,
       scoringHash: aggregate.scoringHash,
       ceilingAmount: aggregate.ceiling.amount,
+      judgingAmount: aggregate.judgingPart.amount,
       unpricedRate: aggregate.unpricedRate?.amount ?? null,
       ceilingCurrency: aggregate.ceiling.currency,
       runSubset: aggregate.runSubset

@@ -11016,15 +11016,15 @@ export type CalibrationPlanResponseDto = {
    */
   runs: number;
   /**
-   * Those runs priced by a run of the live config, and at most the ceiling; none until the live config is priced
+   * Those runs priced by a run of the live config, and at most what the ceiling leaves them once judging’s part is kept; none until the live config is priced
    */
   expected: MoneyResponseDto | null;
   /**
-   * Judging those runs twice with the station’s judge, on top of the ceiling; none until the judge is priced
+   * Judging those runs twice with the station’s judge, within the ceiling with the runs; none until the judge is priced
    */
   judging: MoneyResponseDto | null;
   /**
-   * The most it may spend: the line’s replay_check ceiling
+   * The most it may spend on runs and judging: the line’s replay_check ceiling
    */
   ceiling: MoneyResponseDto;
   /**
@@ -11063,11 +11063,11 @@ export type RunningSearchPlanResponseDto = {
    */
   runs: number;
   /**
-   * A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most its ceiling. Funding decisions use the ceiling’s split until the seed measures
+   * A forecast of those runs at a run of the live config: as its seed measured it, else as the live config’s replays or live runs cost; at most what its ceiling leaves runs beside judging. Funding decisions use the ceiling’s split until the seed measures
    */
   expected: MoneyResponseDto;
   /**
-   * Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; it comes on top of the ceiling. None until the judge is priced
+   * Judging those runs with the station’s judge, priced from the newest replay of the live config it judged; the ceiling pays for it beside expected, and the two never exceed it. None until the judge is priced
    */
   judging: MoneyResponseDto | null;
 };

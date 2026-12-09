@@ -1,4 +1,4 @@
-import type { Search } from '@replays/domain/aggregates/search.aggregate';
+import { Search } from '@replays/domain/aggregates/search.aggregate';
 import { SearchUnfundedError } from '@replays/domain/exceptions/search-unfunded.error';
 import {
   aBudget,
@@ -160,5 +160,72 @@ describe('Search funding of candidates', () => {
 
     expect(search.current).toBe('holding-out');
     expect(search.stopReason).toBe('ceiling-reached');
+  });
+});
+
+describe('Search funding with judging inside its ceiling (R10-21)', () => {
+  // The same capped seed, with the ceiling keeping part of itself for judging.
+  const kept = (ceiling: number, judging: number): Search =>
+    aSearch({
+      count: 30,
+      calibrates: true,
+      budget: aBudget({
+        iterations: 3,
+        perIteration: 2,
+        ceiling,
+      }).keepingForJudging(usd(judging)),
+    })
+      .recordReplayEndState(
+        SEED,
+        'ceiling-reached',
+        { spent: usd(5.43), unpriced: 0, measured: 37 },
+        NOW,
+        searchRunIds(),
+        true,
+      )
+      .queueRun(RUN);
+
+  // As its repository rehydrates it, with what its ledger says judging cost.
+  const judged = (search: Search, amount: number): Search =>
+    Search.rehydrate({
+      id: search.id,
+      station: search.station,
+      setId: search.setId,
+      agent: search.agent,
+      budget: search.budget,
+      objective: search.objective,
+      aim: null,
+      split: search.split,
+      calibrates: true,
+      seed: search.seed,
+      iterations: search.iterations,
+      stage: search.stage,
+      asks: [],
+      trigger: 'schedule',
+      startedAt: NOW,
+      judgeSpends: [usd(amount)],
+      version: 1,
+    });
+
+  it('funds candidates from the ceiling but what it keeps for judging', () => {
+    expect(afterCappedSeed(100).fundedProposals(null)).toBe(2);
+    // 100 USD that keeps 90 for judging leaves runs too little for a second candidate.
+    expect(kept(100, 90).fundedProposals(null)).toBeLessThan(2);
+  });
+
+  it('counts judging past what the ceiling kept for it against what runs may still spend', () => {
+    const search = kept(100, 40);
+
+    expect(judged(search, 40).fundedProposals(null)).toBe(
+      search.fundedProposals(null),
+    );
+    expect(judged(search, 90).fundedProposals(null)).toBe(0);
+  });
+
+  it('says what it spent on runs and judging them, and what is left of its ceiling', () => {
+    const search = judged(kept(30, 12), 4);
+
+    expect(search.spentWithJudging).toEqual(usd(5.43 + 4));
+    expect(search.budgetLeft).toEqual(usd(30 - 5.43 - 4));
   });
 });

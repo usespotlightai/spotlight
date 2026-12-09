@@ -191,6 +191,8 @@ interface State {
   readonly asks: readonly SearchAsk[];
   readonly trigger: SearchTrigger;
   readonly startedAt: Date;
+  // What judging its runs cost so far, as recorded against it: its ceiling pays for it too (R10-21).
+  readonly judged: Money;
   readonly version: number;
 }
 
@@ -348,6 +350,7 @@ export class Search extends EventRecorder {
       asks: [...asks],
       trigger: input.trigger,
       startedAt: input.at,
+      judged: Money.none(input.budget.ceiling.currency),
       version: 0,
     });
 
@@ -377,9 +380,21 @@ export class Search extends EventRecorder {
   }
 
   static rehydrate(
-    stored: Omit<State, 'gate'> & { readonly gate?: SearchGate | null },
+    stored: Omit<State, 'gate' | 'judged'> & {
+      readonly gate?: SearchGate | null;
+      // What each judging session of its runs cost, as its ledger records it; only spend in the ceiling's currency counts.
+      readonly judgeSpends: readonly Money[];
+    },
   ): Search {
-    const state: State = { ...stored, gate: stored.gate ?? null };
+    const { judgeSpends, ...rest } = stored;
+    const { currency } = stored.budget.ceiling;
+    const state: State = {
+      ...rest,
+      gate: stored.gate ?? null,
+      judged: judgeSpends
+        .filter((each) => each.currency === currency)
+        .reduce((sum, each) => sum.plus(each), Money.none(currency)),
+    };
 
     if ((state.objective === 'pattern') !== (state.aim !== null)) {
       throw new InconsistentStateError(
@@ -903,7 +918,22 @@ export class Search extends EventRecorder {
   }
 
   get budgetLeft(): Money {
-    return this.spent.leftUnder(this.state.budget.ceiling);
+    return this.spentWithJudging.leftUnder(this.state.budget.ceiling);
+  }
+
+  // What judging its runs cost so far.
+  get judged(): Money {
+    return this.state.judged;
+  }
+
+  // What it spent on runs and on judging them, which its ceiling covers together (R10-21).
+  get spentWithJudging(): Money {
+    return this.spent.plus(this.state.judged);
+  }
+
+  // Judging that cost more than the ceiling kept for it, which runs then cannot spend.
+  private get judgingOverrun(): Money {
+    return this.state.budget.judgingPart.leftUnder(this.state.judged);
   }
 
   get spent(): Money {
@@ -1085,7 +1115,7 @@ export class Search extends EventRecorder {
 
     return [...funded, ...agents].reduce(
       (sum, each) => sum.plus(each),
-      this.spent,
+      this.spent.plus(this.judgingOverrun),
     );
   }
 
@@ -1121,7 +1151,7 @@ export class Search extends EventRecorder {
     return this.committed
       .plus(this.reserved)
       .plus(this.heldOutReserve)
-      .leftUnder(this.state.budget.ceiling);
+      .leftUnder(this.state.budget.runCeiling);
   }
 
   // Each candidate, in the order the agent proposes them, gets enough for every searched task or else all that is left; none runs on less than a comparison needs.
@@ -1162,7 +1192,7 @@ export class Search extends EventRecorder {
   private get heldOutFunded(): number {
     const left = this.committed
       .plus(this.reserved)
-      .leftUnder(this.state.budget.ceiling);
+      .leftUnder(this.state.budget.runCeiling);
     const each = this.state.budget.comparisonCost(
       this.perRunCost,
       this.state.split.heldOutRuns.length,
@@ -1177,7 +1207,7 @@ export class Search extends EventRecorder {
     const waiting = this.heldOut.filter((each) => !each.replay.hasEnded).length;
     const left = this.committed
       .plus(this.reserved)
-      .leftUnder(this.state.budget.ceiling)
+      .leftUnder(this.state.budget.runCeiling)
       .scaled(1, Math.max(1, waiting));
 
     return left.amount > 0 ? left : this.ceilingSplit.heldOutReplay;
@@ -1207,7 +1237,7 @@ export class Search extends EventRecorder {
     return !this.committed
       .plus(this.reserved)
       .plus(this.ceilingSplit.heldOutReserve)
-      .meets(this.state.budget.ceiling);
+      .meets(this.state.budget.runCeiling);
   }
 
   // A requested candidate may spend what the seed left, beside the held-out reserve, shared with the other requested ones still to run.
@@ -1219,7 +1249,7 @@ export class Search extends EventRecorder {
     const left = this.committed
       .plus(this.reserved)
       .plus(ceilings.heldOutReserve)
-      .leftUnder(this.state.budget.ceiling)
+      .leftUnder(this.state.budget.runCeiling)
       .scaled(1, Math.max(1, waiting));
 
     if (this.seedCapped || ceilings.searchReplay.isWithin(left)) {
@@ -1866,7 +1896,7 @@ export class Search extends EventRecorder {
 
     const left = this.committed
       .plus(this.oracleReserve)
-      .leftUnder(budget.ceiling);
+      .leftUnder(budget.runCeiling);
     const cost = budget.repeatedCost(
       this.perRunCost,
       replayed.length,
@@ -2208,7 +2238,7 @@ export class Search extends EventRecorder {
       .plus(this.heldOutReserve)
       .plus(agentRuns)
       .plus(this.candidateMinimum)
-      .isWithin(this.state.budget.ceiling);
+      .isWithin(this.state.budget.runCeiling);
   }
 
   private advancedAt(at: Date, runIds: () => RunId): Search {

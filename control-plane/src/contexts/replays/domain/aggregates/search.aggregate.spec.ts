@@ -1953,6 +1953,7 @@ describe('Search', () => {
       trigger: 'schedule' as const,
       startedAt: NOW,
       version: 1,
+      judgeSpends: [],
     };
 
     expect(() =>
@@ -2207,6 +2208,7 @@ describe('a search that a person asked for', () => {
       trigger: 'schedule' as const,
       startedAt: NOW,
       version: 1,
+      judgeSpends: [],
     };
 
     expect(Search.rehydrate({ ...state, stage: search.stage }).trigger).toBe(
@@ -2404,6 +2406,7 @@ describe('a search asked to fix a problem without a change of its own', () => {
       trigger: 'request' as const,
       startedAt: NOW,
       version: 1,
+      judgeSpends: [],
     };
 
     expect(Search.rehydrate({ ...state, asks: search.asks }).asks).toHaveLength(
@@ -2751,6 +2754,7 @@ describe('a search that aims at a pattern', () => {
       trigger: 'request' as const,
       startedAt: NOW,
       version: 1,
+      judgeSpends: [],
     };
 
     expect(Search.rehydrate(state).aim).toBe(search.aim);

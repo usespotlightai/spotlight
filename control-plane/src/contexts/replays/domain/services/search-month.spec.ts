@@ -109,6 +109,30 @@ describe('the month tally', () => {
     expect(tally.canary).toEqual(usd(0));
   });
 
+  it('counts a search whose ceiling pays for its judging at that ceiling, and judging past what it kept for it on top (R10-21)', () => {
+    const kept = (id: string, spent: number, judged: number) =>
+      monthTallyOf(
+        spending({
+          searches: [
+            search(id, {
+              holdsStation: true,
+              spent: usd(spent),
+              budget: { ceiling: usd(30), judgingPart: usd(12) },
+            }),
+          ],
+          judged: new Map([[id, usd(judged)]]),
+        }),
+        'USD',
+      ).search;
+
+    // "Up to $30 a search" holds $30, judging included.
+    expect(kept('within', 4, 5)).toEqual(usd(30));
+    // Judging past the 12 USD it kept for it adds on.
+    expect(kept('judged-past', 4, 14)).toEqual(usd(32));
+    // Runs past their 18 USD count what was spent.
+    expect(kept('ran-past', 19, 13)).toEqual(usd(32));
+  });
+
   it('counts a search that waits for gate tasks at what it spent and what it keeps for their replays', () => {
     expect(
       monthTallyOf(

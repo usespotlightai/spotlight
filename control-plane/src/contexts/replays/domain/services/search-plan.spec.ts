@@ -24,6 +24,7 @@ import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import { SearchAsk } from '@replays/domain/value-objects/search-ask.vo';
 import { SearchBudget } from '@replays/domain/value-objects/search-budget.vo';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { describe, expect, it } from 'vitest';
 
 const set = aSet(10);
@@ -135,7 +136,7 @@ describe('searchPlanOf judging (R10-13)', () => {
       }),
     });
 
-  it('judges every planned run once and the calibrating seed’s runs twice, on top of the ceiling', () => {
+  it('judges every planned run once and the calibrating seed’s runs twice', () => {
     const search = calibrating(1000);
     const plan = searchPlanOf(search, Money.of(0.25, 'USD'));
     const seedRuns = 10 * 3;
@@ -192,6 +193,48 @@ describe('searchPlanOf run price (R10-24)', () => {
       searchPlanOf(unpriced, null).expected.amount /
         searchPlanOf(unpriced, null).runs,
     ).toBeCloseTo(unpriced.perRunCost.amount, 6);
+  });
+});
+
+describe('searchPlanOf within the ceiling (R10-21)', () => {
+  it('plans runs within the ceiling but what it keeps for judging, and both together within the ceiling', () => {
+    const search = aSearch({
+      calibrates: true,
+      budget: SearchBudget.of({
+        iterations: 1,
+        perIteration: 1,
+        ceiling: Money.of(30, 'USD'),
+        judgingPart: Money.of(12, 'USD'),
+      }),
+    });
+    const plan = searchPlanOf(search, Money.of(0.25, 'USD'));
+
+    expect(plan.ceiling).toEqual(Money.of(30, 'USD'));
+    expect(plan.expected.isWithin(Money.of(18, 'USD'))).toBe(true);
+    expect(
+      plan.expected.plus(present(plan.judging)).isWithin(plan.ceiling),
+    ).toBe(true);
+  });
+
+  it('plans runs by the observed price within what the ceiling leaves them beside judging', () => {
+    const search = aSearch({
+      budget: SearchBudget.of({
+        iterations: 1,
+        perIteration: 1,
+        ceiling: Money.of(30, 'USD'),
+        judgingPart: Money.of(12, 'USD'),
+      }),
+    });
+    const plan = searchPlanOf(
+      search,
+      Money.of(0.25, 'USD'),
+      Money.of(0.28, 'USD'),
+    );
+
+    expect(plan.expected.amount).toBeCloseTo(Math.min(0.28 * plan.runs, 18), 6);
+    expect(
+      plan.expected.plus(present(plan.judging)).isWithin(plan.ceiling),
+    ).toBe(true);
   });
 });
 
