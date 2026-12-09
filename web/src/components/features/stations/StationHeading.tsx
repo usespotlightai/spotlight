@@ -3,9 +3,11 @@ import { ActivityPeriodPicker } from '@/components/features/stations/activity/Ac
 import { STATION_COLUMN } from '@/components/features/stations/station-column';
 import { StationTabs } from '@/components/features/stations/StationTabs';
 import { PageTitle } from '@/components/shared/PageTitle';
+import { useStationInsights } from '@/hooks/api/useStationInsights';
 import type { LineResponseDto, StationResponseDto } from '@/lib/api';
 import { nonEmpty } from '@/lib/non-empty';
 import { type StationTab, stationShare } from '@/lib/station';
+import { neverRan } from '@/lib/station-insights';
 import { cn } from '@/lib/utils';
 
 type StationHeadingProps = {
@@ -23,6 +25,10 @@ export function StationHeading({
   station,
   tab,
 }: StationHeadingProps) {
+  const outcomes = useStationInsights(teamId, line.id, station.id);
+  const periods =
+    station.kind === 'work' && tab === 'activity' && !neverRan(outcomes.data);
+
   return (
     <>
       <div className={cn(STATION_COLUMN, 'flex min-w-0 flex-col gap-1 pt-3')}>
@@ -41,9 +47,7 @@ export function StationHeading({
           >
             {station.name}
           </PageTitle>
-          {station.kind === 'work' && tab === 'activity' && (
-            <ActivityPeriodPicker />
-          )}
+          {periods && <ActivityPeriodPicker />}
         </div>
 
         {nonEmpty(station.description) && (

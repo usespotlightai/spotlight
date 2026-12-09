@@ -29,6 +29,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       reason: 'The line has no replay_check block.',
       todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
       blocking: true,
+      severity: 'warning',
     });
   });
 
@@ -50,6 +51,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       reason: 'The station has no runs Spotlight can replay.',
       todo: '8 of 8 runs: it asked a person and went on with their answer, which a replay cannot give.',
       blocking: true,
+      severity: 'warning',
     });
     expect(
       notSearchableText({
@@ -76,6 +78,8 @@ describe('what the station page says about a station it can’t search (DOP-1)',
     ).toMatchObject({
       reason: 'The station has no accepted runs to replay.',
       todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+      blocking: true,
+      severity: 'info',
     });
   });
 
@@ -297,6 +301,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
         'The judge of the station does not give the same verdict twice for the same run.',
       todo: 'Calibration judged 30 runs twice, and the two verdicts agreed for 23 of them (77%). Spotlight needs at least 80%. The claims whose result changed most between the two verdicts: “The note names the real files.” in 4 runs. Please make the claims of the judge more exact.',
       blocking: true,
+      severity: 'warning',
     });
   });
 
@@ -334,7 +339,7 @@ describe('what the station page says about a station it can’t search (DOP-1)',
       notSearchableText({ kind: 'no-replay-check' }),
       notSearchableText({
         kind: 'no-runs-to-replay',
-        recentRuns: 0,
+        recentRuns: 1,
         leftOut: [],
       }),
       notSearchableText(OFF_LIVE),

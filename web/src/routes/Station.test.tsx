@@ -289,10 +289,15 @@ vi.mock('@/hooks/api/useStationRunningReplays', () => ({
   }),
 }));
 
-const searchReasons =
-  vi.fn<
-    () => { kind: string; blocking: boolean; reason: string; todo: string }[]
-  >();
+const searchReasons = vi.fn<
+  () => {
+    kind: string;
+    blocking: boolean;
+    severity: string;
+    reason: string;
+    todo: string;
+  }[]
+>();
 const sentBackNote = vi.fn<() => string | null>();
 const lackOf = (note: string | null) =>
   note === null ? null : { tasks: 0, needed: 5, note };
@@ -496,7 +501,7 @@ function HandedOver() {
   );
 }
 
-const renderAt = (stationId: string, tab = 'activity') =>
+const renderAt = (stationId: string, tab = '') =>
   render(
     <MemoryRouter
       initialEntries={[
@@ -519,6 +524,7 @@ const sectionTitled = (title: string): HTMLElement =>
 const TOO_FEW_PAIRED = {
   kind: 'replay-uncalibrated',
   blocking: true,
+  severity: 'warning',
   reason: 'Too few tasks were replayed twice to calibrate.',
   todo: 'Tasks replayed twice: 3 of 10 needed. Please start a calibration of the station.',
 };
@@ -676,38 +682,23 @@ describe('Station', () => {
     });
   });
 
-  it('offers the config and the activity as tabs, opening on the config', () => {
-    renderAt('station_2', '');
+  it('offers the activity and the config as tabs, opening on the activity', () => {
+    renderAt('station_2');
 
     const tabs = within(screen.getByRole('navigation', { name: 'Station' }));
 
     expect(tabs.getAllByRole('link').map((each) => each.textContent)).toEqual([
-      'Config',
       'Activity',
+      'Config',
     ]);
-    expect(tabs.getByRole('link', { name: 'Config' })).toHaveAttribute(
+    expect(tabs.getByRole('link', { name: 'Activity' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(tabs.getByRole('link', { name: 'Activity' })).toHaveAttribute(
+    expect(tabs.getByRole('link', { name: 'Config' })).toHaveAttribute(
       'href',
-      '/w/acme/team/team_1/lines/line_1/stations/station_2/activity',
+      '/w/acme/team/team_1/lines/line_1/stations/station_2/config',
     );
-    expect(screen.getByRole('region', { name: 'Config' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: 'What needs attention' }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('shows the activity on its own tab', () => {
-    renderAt('station_2', 'activity');
-
-    expect(
-      within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
-        'link',
-        { name: 'Activity' },
-      ),
-    ).toHaveAttribute('aria-current', 'page');
     expect(
       screen.getByRole('heading', { name: 'What needs attention' }),
     ).toBeInTheDocument();
@@ -716,19 +707,34 @@ describe('Station', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the config on its own tab', () => {
+    renderAt('station_2', 'config');
+
+    expect(
+      within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
+        'link',
+        { name: 'Config' },
+      ),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('region', { name: 'Config' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'What needs attention' }),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(['judge', 'improve'])(
-    'opens the config where the station has no %s tab',
+    'opens the activity where the station has no %s tab',
     (tab) => {
       renderAt('station_2', tab);
 
       expect(
         within(screen.getByRole('navigation', { name: 'Station' })).getByRole(
           'link',
-          { name: 'Config' },
+          { name: 'Activity' },
         ),
       ).toHaveAttribute('aria-current', 'page');
       expect(
-        screen.getByRole('region', { name: 'Config' }),
+        screen.getByRole('heading', { name: 'What needs attention' }),
       ).toBeInTheDocument();
     },
   );
@@ -745,7 +751,7 @@ describe('Station', () => {
       ).not.toBeInTheDocument();
       unmount();
 
-      renderAt('station_2', 'activity?period=7d');
+      renderAt('station_2', '?period=7d');
 
       expect(
         within(sectionTitled('Recent runs')).getByText('Live config'),
@@ -763,8 +769,21 @@ describe('Station', () => {
       expect(sectionTitled('Why runs failed')).toHaveTextContent('exited');
     });
 
+    it('leaves out why runs failed where no run on the live config failed', () => {
+      outcomes.mockReturnValue({
+        ...OUTCOMES,
+        inForce: { ...OUTCOMES.inForce, runFailures: [] },
+      });
+
+      renderAt('station_2');
+
+      expect(
+        screen.queryByRole('heading', { name: 'Why runs failed' }),
+      ).not.toBeInTheDocument();
+    });
+
     it('sums up a picked period with its changes and why runs failed', () => {
-      renderAt('station_2', 'activity?period=30d');
+      renderAt('station_2', '?period=30d');
 
       expect(
         screen.getByRole('button', { name: 'Time range' }),
@@ -922,7 +941,7 @@ describe('Station', () => {
       ).toBeInTheDocument();
     });
 
-    it('says no run has reached the station yet, and offers to create a task', () => {
+    it('shows one empty state with a way to create a task where no run has reached the station', () => {
       outcomes.mockReturnValue({
         stationId: 'station_2',
         groups: [],
@@ -931,14 +950,60 @@ describe('Station', () => {
 
       renderAt('station_2');
 
-      const runs = sectionTitled('Recent runs');
-
-      expect(within(runs).getByText('No runs yet')).toBeInTheDocument();
+      expect(screen.getByText('No runs yet')).toBeInTheDocument();
       expect(
-        within(runs).getByRole('link', { name: 'Create a task' }),
+        screen.getByRole('link', { name: 'Create a task' }),
       ).toHaveAttribute('href', '/w/acme/team/team_1/lines/line_1');
+      for (const title of [
+        'Latest runs on this config',
+        'What needs attention',
+        'Canary',
+        'Recent runs',
+      ]) {
+        expect(
+          screen.queryByRole('heading', { name: title }),
+        ).not.toBeInTheDocument();
+      }
       expect(
-        screen.queryByRole('link', { name: 'All runs' }),
+        screen.queryByRole('button', { name: 'Time range' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('lists what the station’s config lacks where no run has reached the station', () => {
+      outcomes.mockReturnValue({
+        stationId: 'station_2',
+        groups: [],
+        inForce: null,
+      });
+      searchReasons.mockReturnValue([
+        {
+          kind: 'no-judge',
+          blocking: false,
+          severity: 'info',
+          reason: 'The station has no judge.',
+          todo: 'Please add a judge block.',
+        },
+      ]);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(attention).toHaveTextContent('The station has no judge.');
+      expect(attention).not.toHaveTextContent('No signal got worse');
+    });
+
+    it('leaves out what needs attention where no run has reached the station and nothing holds its search back', () => {
+      outcomes.mockReturnValue({
+        stationId: 'station_2',
+        groups: [],
+        inForce: null,
+      });
+
+      renderAt('station_2');
+
+      expect(screen.getByText('No runs yet')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', { name: 'What needs attention' }),
       ).not.toBeInTheDocument();
     });
   });
@@ -1044,6 +1109,7 @@ describe('Station', () => {
         {
           kind: 'no-replay-check',
           blocking: true,
+          severity: 'warning',
           reason: 'The line has no replay_check block.',
           todo: 'A calibration replays the station under the ceiling of this block. Please add a replay_check block to the line.',
         },
@@ -1134,6 +1200,7 @@ describe('Station', () => {
         {
           kind: 'no-judge',
           blocking: false,
+          severity: 'info',
           reason: 'The station has no judge.',
           todo: 'Please add a judge block.',
         },
@@ -1150,12 +1217,25 @@ describe('Station', () => {
         {
           kind: 'searches-off',
           blocking: true,
+          severity: 'info',
           reason: 'Searches are off for this station.',
           todo: 'Please turn search on for the line or the station.',
         },
+      ]);
+
+      renderAt('station_2');
+
+      const attention = sectionTitled('What needs attention');
+      expect(attention).toHaveTextContent('All signals are healthy');
+      expect(attention).toHaveTextContent('Searches are off for this station.');
+    });
+
+    it('still calls a station healthy while people accepted none of its runs', () => {
+      searchReasons.mockReturnValue([
         {
           kind: 'no-runs-to-replay',
           blocking: true,
+          severity: 'info',
           reason: 'The station has no accepted runs to replay.',
           todo: 'Please accept work done at this station.',
         },
@@ -1165,7 +1245,7 @@ describe('Station', () => {
 
       const attention = sectionTitled('What needs attention');
       expect(attention).toHaveTextContent('All signals are healthy');
-      expect(attention).not.toHaveTextContent(
+      expect(attention).toHaveTextContent(
         'The station has no accepted runs to replay.',
       );
     });

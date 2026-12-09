@@ -602,6 +602,23 @@ export type NamedStation = TargetStation & {
 
 export type StationNames = ReadonlyMap<string, NamedStation>;
 
+export const namedStationOf = (
+  line: LineResponseDto,
+  station: LineResponseDto['stations'][number],
+): NamedStation => ({
+  lineId: line.id,
+  lineKey: line.key,
+  lineName: line.name,
+  stationId: station.id,
+  stationKey: station.key,
+  stationName: station.name,
+  kind: station.kind,
+  color: station.color,
+  position: station.position,
+  count: line.stations.length,
+  ends: station.ends,
+});
+
 export const stationNamesOf = (
   lines: readonly LineResponseDto[] | undefined,
 ): StationNames =>
@@ -609,19 +626,7 @@ export const stationNamesOf = (
     (lines ?? []).flatMap((line) =>
       line.stations.map((station) => [
         station.id,
-        {
-          lineId: line.id,
-          lineKey: line.key,
-          lineName: line.name,
-          stationId: station.id,
-          stationKey: station.key,
-          stationName: station.name,
-          kind: station.kind,
-          color: station.color,
-          position: station.position,
-          count: line.stations.length,
-          ends: station.ends,
-        },
+        namedStationOf(line, station),
       ]),
     ),
   );

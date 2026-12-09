@@ -10,6 +10,7 @@ const OFF_LIVE: NotSearchableResponseDto = {
   reason: 'Replays of the live config don’t track live runs.',
   todo: 'Replays succeed on 55% of tasks. Minimum: 70%. Two replays of a task disagree on 30% of tasks. Maximum: 20%. Please fix what makes replays fail where live runs passed. Then start a calibration again.',
   blocking: true,
+  severity: 'warning',
 };
 
 const SEARCHES_OFF: NotSearchableResponseDto = {
@@ -17,6 +18,7 @@ const SEARCHES_OFF: NotSearchableResponseDto = {
   reason: 'Searches are off for this station.',
   todo: 'To let Spotlight search for a better config, please turn search on for the line or the station.',
   blocking: true,
+  severity: 'info',
 };
 
 const TOO_FEW: NotSearchableResponseDto = {
@@ -24,6 +26,7 @@ const TOO_FEW: NotSearchableResponseDto = {
   reason: 'Too few tasks were replayed twice to calibrate.',
   todo: 'Tasks replayed twice: 3 of 8 needed. Please start a calibration of the station, or raise the ceiling of the line’s replay_check block.',
   blocking: true,
+  severity: 'warning',
 };
 
 const NO_JUDGE: NotSearchableResponseDto = {
@@ -31,6 +34,15 @@ const NO_JUDGE: NotSearchableResponseDto = {
   reason: 'The station has no judge.',
   todo: 'Searches compare replays only with the change people accepted. Please add a judge block with claims that a good run at this station makes true.',
   blocking: false,
+  severity: 'info',
+};
+
+const NO_ACCEPTED_RUNS: NotSearchableResponseDto = {
+  kind: 'no-runs-to-replay',
+  reason: 'The station has no accepted runs to replay.',
+  todo: 'Searches replay only the tasks that people accepted. Please accept work done at this station.',
+  blocking: true,
+  severity: 'info',
 };
 
 const seed = (): Record<string, readonly NotSearchableResponseDto[]> => ({
@@ -54,10 +66,17 @@ export const stationSearchabilityOf = (
       : held.includes(OFF_LIVE)
         ? 'off-live'
         : 'tracks-live',
-    reasons: [...held],
+    reasons: held.includes(SEARCHES_OFF) ? [SEARCHES_OFF] : [...held],
     caveat: null,
     sentBackLack: null,
   };
+};
+
+export const awaitAcceptedRunsAt = (stationId: string): void => {
+  const held = reasons()[stationId] ?? [];
+  if (!held.includes(NO_ACCEPTED_RUNS)) {
+    reasons()[stationId] = [...held, NO_ACCEPTED_RUNS];
+  }
 };
 
 export const calibrationPlanOf = (

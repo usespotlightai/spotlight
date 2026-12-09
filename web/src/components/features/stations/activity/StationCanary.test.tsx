@@ -256,7 +256,7 @@ describe('StationCanary', () => {
     expect(
       screen.getByRole('status', { name: 'Loading the station’s canary' }),
     ).toBeTruthy();
-    expect(screen.queryByText('No canary yet')).toBeNull();
+    expect(screen.queryByText(/No canary has run here/)).toBeNull();
   });
 
   it('says it could not load the canaries, not that none ran', () => {
@@ -270,7 +270,7 @@ describe('StationCanary', () => {
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
     expect(screen.getByText(/The station’s canary/)).toBeTruthy();
-    expect(screen.queryByText('No canary yet')).toBeNull();
+    expect(screen.queryByText(/No canary has run here/)).toBeNull();
   });
 
   it('says when no canary has run at the station', () => {
@@ -278,6 +278,6 @@ describe('StationCanary', () => {
 
     render(<StationCanary teamId="team_1" stationId="station_1" />);
 
-    expect(screen.getByText('No canary yet')).toBeTruthy();
+    expect(screen.getByText(/No canary has run here/)).toBeTruthy();
   });
 });

@@ -11,6 +11,8 @@ import {
 import {
   NOT_SEARCHABLE_KINDS,
   type NotSearchable,
+  SEVERITIES,
+  type Severity,
 } from '@replays/domain/services/station-searchability';
 
 export class NotSearchableResponseDto {
@@ -37,11 +39,19 @@ export class NotSearchableResponseDto {
   })
   readonly blocking: boolean;
 
+  @ApiProperty({
+    enum: SEVERITIES,
+    description:
+      'How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off',
+  })
+  readonly severity: Severity;
+
   constructor(reason: NotSearchableText) {
     this.kind = reason.kind;
     this.reason = reason.reason;
     this.todo = reason.todo;
     this.blocking = reason.blocking;
+    this.severity = reason.severity;
   }
 }
 
@@ -75,7 +85,7 @@ export class StationSearchabilityResponseDto {
 
   @ApiProperty({
     description:
-      'Whether no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set',
+      'Whether the station has runs to replay and no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set',
   })
   readonly searchable: boolean;
 
@@ -91,7 +101,7 @@ export class StationSearchabilityResponseDto {
   @ApiProperty({
     type: [NotSearchableResponseDto],
     description:
-      'Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it',
+      'Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it. While no recent run reached the station, no reason says so: searchable is false',
   })
   readonly reasons: readonly NotSearchableResponseDto[];
 

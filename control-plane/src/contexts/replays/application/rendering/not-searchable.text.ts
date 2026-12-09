@@ -23,6 +23,8 @@ import {
 import {
   blocksSearch,
   type NotSearchable,
+  type Severity,
+  severityOf,
 } from '@replays/domain/services/station-searchability';
 
 export interface NotSearchableText {
@@ -30,6 +32,7 @@ export interface NotSearchableText {
   readonly reason: string;
   readonly todo: string;
   readonly blocking: boolean;
+  readonly severity: Severity;
 }
 
 interface Words {
@@ -263,4 +266,5 @@ export const notSearchableText = (
   kind: reason.kind,
   ...wordsOf(reason),
   blocking: blocksSearch(reason),
+  severity: severityOf(reason),
 });

@@ -1,6 +1,5 @@
 import {
   ArrowUpRight,
-  Bird,
   CircleCheck,
   CircleDashed,
   CircleSlash,
@@ -10,7 +9,6 @@ import { useState } from 'react';
 
 import { TabSection } from '@/components/features/stations/TabSection';
 import { MembersOnlyOrCouldNotLoad } from '@/components/features/team/MembersOnlyOrCouldNotLoad';
-import { EmptyState } from '@/components/shared/EmptyState';
 import {
   EDGE_INDENT,
   LEAD_CELL,
@@ -116,12 +114,10 @@ export function StationCanary({ teamId, stationId }: StationCanaryProps) {
       ) : latest ? (
         <CanaryReading teamId={teamId} canary={latest} />
       ) : (
-        <div className="flex justify-center py-10">
-          <EmptyState icon={Bird} title="No canary yet">
-            A canary runs here once a person approves a config pull request for
-            this station.
-          </EmptyState>
-        </div>
+        <p className="text-muted-foreground text-sm">
+          No canary has run here. A canary starts when a person approves a
+          config pull request for this station.
+        </p>
       )}
     </TabSection>
   );

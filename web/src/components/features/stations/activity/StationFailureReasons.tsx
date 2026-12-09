@@ -79,22 +79,18 @@ function FailureReasonsSection({
   stationId,
   reasons,
 }: FailureReasonsSectionProps): ReactNode {
-  if (reasons === undefined) {
+  if (!reasons || !failedAny(reasons)) {
     return null;
   }
 
   return (
     <div className="pt-4">
       <TabSection level={3} title={FAILURES_TITLE}>
-        {reasons && failedAny(reasons) ? (
-          <StationFailures
-            slug={slug}
-            teamId={teamId}
-            report={{ ...reasons, stationId }}
-          />
-        ) : (
-          <p className="text-muted-foreground text-sm">No runs failed.</p>
-        )}
+        <StationFailures
+          slug={slug}
+          teamId={teamId}
+          report={{ ...reasons, stationId }}
+        />
       </TabSection>
     </div>
   );

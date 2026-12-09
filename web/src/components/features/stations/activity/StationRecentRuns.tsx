@@ -3,8 +3,8 @@ import { Play } from 'lucide-react';
 import { RecentRunsSkeleton } from '@/components/features/stations/activity/RecentRunsSkeleton';
 import { OutcomeRow } from '@/components/features/stations/outcomes/OutcomeRow';
 import { TabSection } from '@/components/features/stations/TabSection';
-import { CreateTaskLink } from '@/components/features/team/CreateTaskLink';
 import { MembersOnlyOrCouldNotLoad } from '@/components/features/team/MembersOnlyOrCouldNotLoad';
+import { EmptyFrame } from '@/components/shared/EmptyFrame';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { SectionLink } from '@/components/shared/SectionLink';
@@ -67,21 +67,11 @@ export function StationRecentRuns({
           />
         </div>
       ) : runs.length === 0 ? (
-        <div className="flex justify-center py-10">
-          {ran ? (
-            <EmptyState icon={Play} title="No runs on this config yet">
-              Runs on earlier configs are under All runs.
-            </EmptyState>
-          ) : (
-            <EmptyState
-              icon={Play}
-              title="No runs yet"
-              action={<CreateTaskLink slug={slug} teamId={teamId} />}
-            >
-              Latest runs show here once tasks reach this station.
-            </EmptyState>
-          )}
-        </div>
+        <EmptyFrame>
+          <EmptyState icon={Play} title="No runs on this config yet">
+            {ran && 'Runs on earlier configs are under All runs.'}
+          </EmptyState>
+        </EmptyFrame>
       ) : (
         <div className="-mx-2">
           <NestedTable

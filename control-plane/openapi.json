@@ -52755,13 +52755,22 @@
           "blocking": {
             "type": "boolean",
             "description": "Whether it keeps a search from running or being trusted. A station with no judge can still be searched, on the accepted change alone"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "info"
+            ],
+            "description": "How to show it. A warning needs a fix. Info clears as people accept work, or says what a person chose, such as searches off"
           }
         },
         "required": [
           "kind",
           "reason",
           "todo",
-          "blocking"
+          "blocking",
+          "severity"
         ]
       },
       "SentBackLackResponseDto": {
@@ -52795,7 +52804,7 @@
           },
           "searchable": {
             "type": "boolean",
-            "description": "Whether no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set"
+            "description": "Whether the station has runs to replay and no blocking reason holds. A search can still skip for a reason it reports when it runs, such as a ceiling too low for the set"
           },
           "calibration": {
             "type": "string",
@@ -52811,7 +52820,7 @@
             "description": "The calibration of the live config, as read by readStationCalibration. Null while the station has no replay set"
           },
           "reasons": {
-            "description": "Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it",
+            "description": "Each reason a search can’t start or be trusted, or tells configs less apart, with what to do about it. While no recent run reached the station, no reason says so: searchable is false",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotSearchableResponseDto"

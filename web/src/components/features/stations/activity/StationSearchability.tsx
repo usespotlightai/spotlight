@@ -124,7 +124,9 @@ function Reason({
       title={
         <>
           <span className="sr-only">
-            {warning ? 'Config search can’t run. ' : 'Config search note. '}
+            {reason.blocking
+              ? 'Config search can’t run. '
+              : 'Config search note. '}
           </span>
           {reason.reason}
         </>
