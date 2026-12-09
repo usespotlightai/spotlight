@@ -142,12 +142,10 @@ export const measuresCalibration = (
 ): boolean =>
   candidate.isLive && replay.runSubset === null && replay.repeats >= 2;
 
-// A replay its search's end cut short read only what the search needed first, so it leaves no reading (R11-F18).
 const endedMeasured = (replay: EndedReplay): boolean =>
   MEASURED_STATES.includes(replay.current) &&
   replay.stoppedBecause !== 'search-ended';
 
-// A reading kept from a replay its search's end cut short no longer stands (R11-F18).
 export const standsAsReading = (replay: EndedReplay): boolean =>
   replay.stoppedBecause !== 'search-ended';
 
@@ -167,7 +165,6 @@ export const grownBy = (
   replay: EndedReplay & { readonly grows: unknown },
 ): boolean => replay.grows !== null && endedMeasured(replay);
 
-// A person stopped a growth of the reading: it grows no more until a new reading replaces it (R11-F18).
 export const growthHeld = (
   chain: readonly (EndedReplay & { readonly id: ReplayId })[],
   replays: readonly (EndedReplay & { readonly grows: ReplayId | null })[],

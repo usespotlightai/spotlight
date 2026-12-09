@@ -1334,7 +1334,6 @@ describe('ReplayCalibrations', () => {
   });
 });
 
-// R11-F18: a calibrating seed its search's end cut short leaves no reading, so the next search is not refused for it.
 describe('a seed its search’s end cut short', () => {
   const partlyRun = (stoppedBecause: 'search-ended' | 'requested') => {
     const reserved = replayFor(

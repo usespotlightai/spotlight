@@ -400,7 +400,6 @@ export class ReplayCalibrations {
     return replay?.answered(set.referenceQuestion) === false ? null : standing;
   }
 
-  // A kept reading, unless its search's end cut its replay short (R11-F18).
   private async standing(
     kept: StationCalibration | null,
   ): Promise<StationCalibration | null> {
