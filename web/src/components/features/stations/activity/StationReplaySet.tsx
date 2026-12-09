@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { TabSection } from '@/components/features/stations/TabSection';
 import { MembersOnlyOrCouldNotLoad } from '@/components/features/team/MembersOnlyOrCouldNotLoad';
+import { ConfirmPopover } from '@/components/shared/ConfirmPopover';
 import {
   EDGE_INDENT,
   LEAD_CELL,
@@ -13,12 +13,6 @@ import { NestedCell } from '@/components/shared/nested-table/NestedCell';
 import { NestedTable } from '@/components/shared/nested-table/NestedTable';
 import { LoadingStatus } from '@/components/shared/skeleton/LoadingStatus';
 import { SkeletonLine } from '@/components/shared/skeleton/SkeletonLine';
-import { Button } from '@/components/ui/button';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
 import { useDropReplaySetEntry, useReplaySet } from '@/hooks/api/useReplaySet';
 import type { ReplaySetEntryResponseDto } from '@/lib/api';
 import { formatDate } from '@/lib/date-format';
@@ -126,59 +120,26 @@ function DropEntry({
   stationId: string;
   entry: ReplaySetEntryResponseDto;
 }) {
-  const [open, setOpen] = useState(false);
   const dropping = useDropReplaySetEntry();
 
-  const drop = () => {
-    setOpen(false);
-    dropping.mutate({ teamId, stationId, runId: entry.runId });
-  };
-
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={dropping.isPending}
-              aria-label={`Drop ${entry.title ?? entry.runId} from the replay set`}
-            >
-              {dropping.isPending ? 'Dropping…' : 'Drop'}
-            </Button>
-          }
-        />
-        <PopoverContent
-          align="end"
-          className="flex w-[min(20rem,calc(100vw-2rem))] flex-col gap-3 p-3"
-        >
-          <div className="flex flex-col gap-0.5">
-            <h2 className="font-medium text-foreground text-sm">
-              Drop this run from the replay set?
-            </h2>
-            <p className="text-muted-foreground text-xs">
-              The set never takes it back and takes in the next eligible run.
-            </p>
-          </div>
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" size="sm" onClick={drop}>
-              Drop run
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
-      {dropping.isError && (
-        <p
-          role="alert"
-          className="max-w-xs text-right text-destructive text-xs"
-        >
-          Could not drop the run. {messageOf(dropping.error)}
-        </p>
-      )}
-    </div>
+    <ConfirmPopover
+      label="Drop"
+      pendingLabel="Dropping…"
+      pending={dropping.isPending}
+      triggerVariant="ghost"
+      triggerAriaLabel={`Drop ${entry.title ?? entry.runId} from the replay set`}
+      title="Drop this run from the replay set?"
+      body="The set never takes it back and takes in the next eligible run."
+      confirmLabel="Drop run"
+      onConfirm={() =>
+        dropping.mutate({ teamId, stationId, runId: entry.runId })
+      }
+      failure={
+        dropping.isError
+          ? `Could not drop the run. ${messageOf(dropping.error)}`
+          : null
+      }
+    />
   );
 }
