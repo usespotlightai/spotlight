@@ -47,7 +47,7 @@ export interface MaintenanceRow {
 }
 
 export interface ReplayCheckRow {
-  readonly maxRegressions: number;
+  readonly maxRegressions: number | null;
   readonly ceiling: number;
   readonly currency: string;
   readonly minGain: number;

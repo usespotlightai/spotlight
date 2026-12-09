@@ -167,7 +167,7 @@ export const renderLine = (line: Line): LineDefinition => {
     ...(line.replayCheck
       ? {
           replayCheck: {
-            maxRegressions: line.replayCheck.maxRegressions,
+            ...present('maxRegressions', line.replayCheck.maxRegressions),
             ceiling: line.replayCheck.ceiling,
             currency: line.replayCheck.currency,
             minGain: line.replayCheck.minGain,

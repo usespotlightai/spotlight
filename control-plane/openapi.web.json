@@ -8344,7 +8344,8 @@
           "maxRegressions": {
             "type": "number",
             "example": 0,
-            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`"
+            "nullable": true,
+            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise"
           },
           "ceiling": {
             "type": "number",

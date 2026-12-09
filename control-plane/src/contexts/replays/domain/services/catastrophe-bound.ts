@@ -8,7 +8,7 @@ import type {
 const MIN_CONTROL_TASKS = 5;
 
 // A measured A/A discordance of 0 over a few tasks is luck, not a station without noise.
-const DISCORDANCE_FLOOR = 0.05;
+export const DISCORDANCE_FLOOR = 0.05;
 
 // z for 80% power: an identical candidate should pass the bound four times in five.
 const Z_POWER = 0.8416;

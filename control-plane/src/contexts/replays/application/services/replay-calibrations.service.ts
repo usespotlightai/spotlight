@@ -678,6 +678,13 @@ export class ReplayCalibrations {
     return measuredDiscordanceOf(await this.statusOf(set), this.standard);
   }
 
+  // The A/A discordance a check reads the station's noise at: measured, else the most the standard allows.
+  async checkDiscordanceOn(set: ReplaySet): Promise<number> {
+    return (
+      (await this.measuredDiscordanceOn(set)) ?? this.standard.maxDiscordance
+    );
+  }
+
   // How many control tasks gate (b) needs at the station: from the live config's measured A/A discordance, else from the most the standard allows, which can only flag.
   controlSizingOf(
     status: CalibrationStatus | null,

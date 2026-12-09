@@ -150,10 +150,20 @@ interface StoredCatastropheBound {
   readonly verdict: 'held' | 'broken' | 'underpowered';
 }
 
+export type StoredRegressionLimit =
+  | { readonly kind: 'written'; readonly max: number }
+  | {
+      readonly kind: 'noise';
+      readonly max: number;
+      readonly tasks: number;
+      readonly discordance: number;
+    };
+
 export interface StoredCandidateProof {
   readonly candidateId: string;
   readonly pattern: StoredPatternGate | null;
   readonly control: StoredCatastropheBound;
+  readonly regressionLimit?: StoredRegressionLimit | null;
 }
 
 export type StoredSearchPick = (

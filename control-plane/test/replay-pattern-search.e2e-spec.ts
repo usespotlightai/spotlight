@@ -1182,7 +1182,7 @@ describe('a station search asked to fix a pattern', () => {
   }, 300_000);
 
   it('still proposes the change for a canary when its control loss is under the margin but too spread out for the tasks compared to bound (R10-26)', async () => {
-    // The line allows the candidate's 3 regressions, so only its control decides the pick: a line without replay_check allows none.
+    // The line writes a limit that allows the candidate's 3 regressions, more than the station's replay noise would, so only its control decides the pick.
     const [{ replayCheck: before } = { replayCheck: null }] = await db
       .select({ replayCheck: schema.line.replayCheck })
       .from(schema.line)
@@ -1253,6 +1253,53 @@ describe('a station search asked to fix a pattern', () => {
           );
         }, WITHIN),
       ).toEqual({ state: 'opened' });
+    } finally {
+      await db
+        .update(schema.line)
+        .set({ replayCheck: before })
+        .where(eq(schema.line.id, DELIVERY));
+    }
+  }, 300_000);
+
+  it('does not decline a candidate for one regression the station’s replay noise allows on a line that writes no limit (R11-F16)', async () => {
+    const [{ replayCheck: before } = { replayCheck: null }] = await db
+      .select({ replayCheck: schema.line.replayCheck })
+      .from(schema.line)
+      .where(eq(schema.line.id, DELIVERY));
+
+    await db
+      .update(schema.line)
+      .set({ replayCheck: null })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      // The candidate fails 1 searched task of the seed's 16, which an A/A comparison can flag by chance.
+      const failing = (
+        seedOriginals: ReadonlySet<string>,
+        heldOut: ReadonlySet<string>,
+      ) =>
+        new Set(
+          [...seedOriginals]
+            .sort()
+            .filter((each) => !heldOut.has(each))
+            .slice(0, 1),
+        );
+      const started = await pickedForCanary(
+        `unused-${randomUUID()}`,
+        'suggest',
+        'drop-release-notes',
+        undefined,
+        {
+          seed: 5,
+          candidate: (original, seedOriginals, heldOut) =>
+            failing(seedOriginals, heldOut).has(original) ? 1 : 5,
+        },
+      );
+      const proof = firstOf((await searchRow(started.id))?.pick?.proofs ?? []);
+
+      // The suite's earlier replays measured the station's noise, which allows the one regression.
+      expect(proof?.regressionLimit).toMatchObject({ kind: 'noise' });
+      expect(proof?.regressionLimit?.max).toBeGreaterThanOrEqual(1);
     } finally {
       await db
         .update(schema.line)

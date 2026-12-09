@@ -173,7 +173,20 @@ export class ReplayCheck extends EventRecorder {
     return new ReplayCheck(ReplayCheck.ordered(state));
   }
 
+  // A check runs under a number: the line's, or what the station's A/A noise allows, set before it starts.
+  private static limitOf(threshold: ReplayThreshold): number {
+    if (threshold.maxRegressions === null) {
+      throw new InvalidReplayCheckError(
+        'must run under a regression limit set before it starts',
+      );
+    }
+
+    return threshold.maxRegressions;
+  }
+
   private static ordered(state: State): State {
+    ReplayCheck.limitOf(state.threshold);
+
     return {
       ...state,
       scoringPinnedToLive: inScoringOrder(state.scoringPinnedToLive),
@@ -250,6 +263,10 @@ export class ReplayCheck extends EventRecorder {
 
   get threshold(): ReplayThreshold {
     return this.state.threshold;
+  }
+
+  get maxRegressions(): number {
+    return ReplayCheck.limitOf(this.state.threshold);
   }
 
   get repeats(): number {

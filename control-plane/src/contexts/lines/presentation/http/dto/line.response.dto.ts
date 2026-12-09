@@ -528,10 +528,12 @@ export class LineSourceResponseDto {
 export class LineReplayCheckResponseDto {
   @ApiProperty({
     example: 0,
+    nullable: true,
+    type: Number,
     description:
-      'How many tasks a planned change may regress on and still pass `spotlight replay check`',
+      'How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise',
   })
-  readonly maxRegressions: number;
+  readonly maxRegressions: number | null;
 
   @ApiProperty({
     example: 10,

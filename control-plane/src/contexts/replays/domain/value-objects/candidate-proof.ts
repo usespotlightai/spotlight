@@ -1,4 +1,5 @@
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 
 export interface SignTally {
   readonly wins: number;
@@ -64,4 +65,6 @@ export interface CandidateProof {
   readonly candidateId: CandidateId;
   readonly pattern: PatternGate | null;
   readonly control: CatastropheBound;
+  // The regression limit the pick held it to; null when none applied, absent on picks from before it was recorded.
+  readonly regressionLimit?: RegressionLimit | null;
 }

@@ -106,7 +106,8 @@ interface ReviewPolicyView {
 }
 
 interface ReplayCheckView {
-  readonly maxRegressions: number;
+  // Null: sized to the station's A/A noise.
+  readonly maxRegressions: number | null;
   readonly ceiling: number;
   readonly currency: string;
   readonly minGain: number;

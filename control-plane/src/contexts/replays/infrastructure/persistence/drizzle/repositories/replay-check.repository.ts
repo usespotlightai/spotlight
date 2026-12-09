@@ -241,7 +241,7 @@ export class DrizzleReplayCheckRepository implements ReplayCheckRepository {
           candidateBehaviour: added.candidateHashes.behaviour,
           candidateScoring: added.candidateHashes.scoring,
           change: added.change.value,
-          maxRegressions: added.threshold.maxRegressions,
+          maxRegressions: added.maxRegressions,
           ceilingAmount: added.threshold.ceiling.amount,
           ceilingCurrency: added.threshold.ceiling.currency,
           minGain: added.threshold.minGain,

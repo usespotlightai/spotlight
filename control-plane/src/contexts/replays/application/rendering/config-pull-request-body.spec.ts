@@ -78,6 +78,7 @@ const FACTS = {
   },
   maxRegressions: null as number | null,
   exceedsRegressionLimit: false,
+  limitSizedToNoise: false,
   gains: {
     searched: {
       gain: 0.2,
@@ -558,6 +559,20 @@ describe('ConfigPullRequestBody', () => {
     expect(
       ConfigPullRequestBody.of({ ...FACTS, maxRegressions: 2 }),
     ).not.toContain('regression limit');
+  });
+
+  it('names the limit the station’s replay noise allows when the line writes none', () => {
+    expect(
+      ConfigPullRequestBody.of({
+        ...FACTS,
+        regressions: { searched: 2, heldOut: 1, total: 3 },
+        maxRegressions: 2,
+        exceedsRegressionLimit: true,
+        limitSizedToNoise: true,
+      }),
+    ).toContain(
+      "Against the live config it regressed on 3 tasks, over the limit of 2 the station's replay noise allows, so weigh that before merging.",
+    );
   });
 
   it('says when the regressions could not be counted yet', () => {

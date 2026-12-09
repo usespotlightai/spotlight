@@ -751,14 +751,27 @@ describe('compileLine', () => {
     ).toBe(true);
   });
 
-  it('fills a threshold for planned changes from the domain defaults', () => {
+  it('fills a threshold for planned changes from the domain defaults, its regression limit left to the station’s noise (R11-F16)', () => {
     const compiled = compileLine({ ...DELIVERY, replayCheck: {} });
 
     expect(compiled.ok && compiled.line.replayCheck).toMatchObject({
-      maxRegressions: 0,
+      maxRegressions: null,
+      sizedToNoise: true,
       ceiling: 10,
       currency: 'USD',
       minGain: 0.05,
+    });
+  });
+
+  it('keeps a written regression limit of 0 exactly (R11-F16)', () => {
+    const compiled = compileLine({
+      ...DELIVERY,
+      replayCheck: { maxRegressions: 0 },
+    });
+
+    expect(compiled.ok && compiled.line.replayCheck).toMatchObject({
+      maxRegressions: 0,
+      sizedToNoise: false,
     });
   });
 

@@ -4,6 +4,7 @@ import type {
   CatastropheBound,
   PatternGate,
 } from '@replays/domain/value-objects/candidate-proof';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
@@ -86,6 +87,22 @@ const controlOf = (bound: CatastropheBound): string => {
   return `Gate (b), success on ${plural(bound.tasks, 'control task')}: ${measured} (${sized}): ${verdict}.`;
 };
 
+// The regression limit the pick held it to; nothing for a pick from before it was recorded.
+const regressionLimitOf = (
+  limit: RegressionLimit | null | undefined,
+): string | null => {
+  if (limit === undefined) {
+    return null;
+  }
+  if (limit === null) {
+    return 'No regression limit applied: the station’s replay noise is not measured.';
+  }
+
+  return limit.kind === 'written'
+    ? `Regression limit: ${plural(limit.max, 'task')}, as the line writes it.`
+    : `Regression limit: ${plural(limit.max, 'task')} of ${limit.tasks}, what the station’s replay noise allows.`;
+};
+
 // The strict gate's statistics for a candidate, one sentence each.
 export const proofLinesOf = (proof: CandidateProof): readonly string[] => [
   ...(proof.pattern
@@ -96,4 +113,7 @@ export const proofLinesOf = (proof: CandidateProof): readonly string[] => [
       ].flatMap((each) => (each === null ? [] : [each]))
     : []),
   controlOf(proof.control),
+  ...[regressionLimitOf(proof.regressionLimit)].flatMap((each) =>
+    each === null ? [] : [each],
+  ),
 ];

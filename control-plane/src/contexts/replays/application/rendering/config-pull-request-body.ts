@@ -118,6 +118,7 @@ export interface ConfigPullRequestFacts {
   };
   readonly maxRegressions: number | null;
   readonly exceedsRegressionLimit: boolean;
+  readonly limitSizedToNoise: boolean;
   readonly gains: {
     readonly searched: ShownGain | null;
     readonly heldOut: ShownGain | null;
@@ -302,9 +303,15 @@ const describeRegressionLimit = (
 ): string | null => {
   const { total } = facts.regressions;
 
-  return facts.exceedsRegressionLimit && facts.maxRegressions !== null
-    ? `Against the live config it regressed on ${plural(total ?? 0, 'task')}, over the line's regression limit of ${facts.maxRegressions} (\`max_regressions\`), so weigh that before merging.`
-    : null;
+  if (!facts.exceedsRegressionLimit || facts.maxRegressions === null) {
+    return null;
+  }
+
+  const limit = facts.limitSizedToNoise
+    ? `the limit of ${facts.maxRegressions} the station's replay noise allows`
+    : `the line's regression limit of ${facts.maxRegressions} (\`max_regressions\`)`;
+
+  return `Against the live config it regressed on ${plural(total ?? 0, 'task')}, over ${limit}, so weigh that before merging.`;
 };
 
 const describeRegressions = (facts: ConfigPullRequestFacts): string => {
