@@ -155,7 +155,7 @@ const IN_MEMORY_REVIEW =
 // A station search took it and has changed no config yet: nothing is fixed.
 const IN_STATION_SEARCH = 'Sent to a station search';
 
-// The config pull request its station search opened, with the words around its link, while the team has not merged it.
+// The config pull request its station search opened, with the words around its link: the server sends it only while the team has not merged it.
 export const searchProposalOf = (
   pattern: Pattern,
 ): {
@@ -166,9 +166,7 @@ export const searchProposalOf = (
 } | null => {
   const opened = pattern.searchPullRequest;
 
-  return pattern.state === 'fixing' &&
-    pattern.route?.kind === 'search' &&
-    opened !== null
+  return opened !== null
     ? {
         lead: 'Config change proposed in',
         pullRequest: opened.pullRequest,

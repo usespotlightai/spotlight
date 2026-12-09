@@ -91,7 +91,9 @@ describe('a fix that changed the station config', () => {
     expect(stateOf(proposed)).toBe(
       'Config change proposed in #573, waiting for the team to merge it',
     );
-    expect(searchProposalOf({ ...proposed, state: 'resolved' })).toBeNull();
+    expect(
+      searchProposalOf({ ...proposed, searchPullRequest: null }),
+    ).toBeNull();
   });
 
   it('says why a waiting pattern came back once the runs did not take the new config', () => {
