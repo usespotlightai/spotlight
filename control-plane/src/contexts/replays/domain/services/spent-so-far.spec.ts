@@ -10,6 +10,7 @@ import {
 } from '@replays/domain/replays.fake-spec';
 import {
   calibrationSpentSoFar,
+  endedCalibrationsShownSince,
   searchSpentSoFar,
 } from '@replays/domain/services/spent-so-far';
 import { Money } from '@replays/domain/value-objects/money.vo';
@@ -63,5 +64,13 @@ describe('calibrationSpentSoFar', () => {
     expect(
       calibrationSpentSoFar(seedReplay(), [Money.of(0.25, 'USD')]).amount,
     ).toBeCloseTo(0.75);
+  });
+});
+
+describe('endedCalibrationsShownSince (F10)', () => {
+  it('shows a calibration that ended within the week', () => {
+    expect(endedCalibrationsShownSince(NOW)).toEqual(
+      new Date(NOW.getTime() - 7 * 24 * 60 * 60 * 1_000),
+    );
   });
 });

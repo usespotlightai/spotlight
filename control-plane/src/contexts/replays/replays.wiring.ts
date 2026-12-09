@@ -1313,6 +1313,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleSearchJudgeSpends,
       DrizzleReplayJudgeSpends,
       SEARCH_ASK_TITLES,
+      CLOCK,
     ],
   ),
   {

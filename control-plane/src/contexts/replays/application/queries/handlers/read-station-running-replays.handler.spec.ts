@@ -39,6 +39,7 @@ describe('ReadStationRunningReplaysHandler', () => {
   let checks: InMemoryChecks;
   let handler: ReadStationRunningReplaysHandler;
   let price: ConfigPrice | null;
+  let now: Date;
 
   const read = (stationId = STATION.stationId.value) =>
     handler.execute(
@@ -52,6 +53,7 @@ describe('ReadStationRunningReplaysHandler', () => {
 
   beforeEach(() => {
     price = null;
+    now = NOW;
     memory = new InMemoryReplays();
     checks = new InMemoryChecks([], memory.replays);
     handler = new ReadStationRunningReplaysHandler(
@@ -71,6 +73,7 @@ describe('ReadStationRunningReplaysHandler', () => {
               .map((each) => [each, 'Agents skip the CHANGELOG']),
           ),
       },
+      { now: () => now, sleep: async () => {} },
     );
   });
 
@@ -78,6 +81,7 @@ describe('ReadStationRunningReplaysHandler', () => {
     expect(await read()).toEqual({
       search: null,
       calibration: null,
+      lastCalibration: null,
       checks: [],
     });
   });
@@ -269,6 +273,70 @@ describe('ReadStationRunningReplaysHandler', () => {
     await memory.replayRepository.save(replay.stop(NOW, BY, 'search-ended'));
 
     expect((await read()).calibration).toBeNull();
+  });
+
+  it('keeps what a calibration outside a search cost for a week once it ended, and not while another runs (F10)', async () => {
+    const ended = reserved(
+      aReplay({
+        id: 'replay_calibration',
+        candidate: candidateOf('live'),
+        repeats: 2,
+        calibration: true,
+        ceiling: 6,
+      }),
+      1,
+    )
+      .measure(RunId.of('replay_run_0'), measuresOf(0.4), NOW)
+      .stop(NOW, BY, 'search-ended');
+    await memory.replayRepository.add(ended);
+    await memory.replaySpendRepository.record({
+      workspaceId: STATION.workspaceId,
+      purpose: 'replay-judge',
+      key: 'session_1',
+      replayId: ended.id,
+      lineId: STATION.lineId,
+      stationId: STATION.stationId,
+      spent: Money.of(0.23, 'USD'),
+      at: NOW,
+    });
+
+    expect(await read()).toMatchObject({
+      calibration: null,
+      lastCalibration: {
+        replayId: 'replay_calibration',
+        endedAt: NOW.toISOString(),
+        spent: { amount: 0.63, currency: 'USD' },
+        ceiling: { amount: 6, currency: 'USD' },
+      },
+    });
+
+    const running = aReplay({
+      id: 'replay_calibration_2',
+      candidate: candidateOf('live'),
+      repeats: 2,
+      calibration: true,
+      ceiling: 6,
+    });
+    await memory.replayRepository.add(running);
+
+    expect((await read()).lastCalibration).toBeNull();
+
+    await memory.replayRepository.save(running.stop(NOW, BY, 'search-ended'));
+    now = new Date(NOW.getTime() + 8 * 24 * 60 * 60 * 1_000);
+
+    expect((await read()).lastCalibration).toBeNull();
+  });
+
+  it('keeps no cost for a replay of the live config that calibrates nothing (F10)', async () => {
+    await memory.replayRepository.add(
+      aReplay({ candidate: candidateOf('live'), ceiling: 6 }).stop(
+        NOW,
+        BY,
+        'search-ended',
+      ),
+    );
+
+    expect((await read()).lastCalibration).toBeNull();
   });
 
   it('refuses a station the caller does not see', async () => {

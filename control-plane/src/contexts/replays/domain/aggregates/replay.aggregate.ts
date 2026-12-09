@@ -733,6 +733,11 @@ export class Replay extends EventRecorder {
     return this.isStationCalibration && this.isDispatching;
   }
 
+  // A calibration of the station started outside a search, once it ended.
+  get calibratedOutsideSearch(): boolean {
+    return this.isStationCalibration && this.endedAt !== null;
+  }
+
   // A person stops a calibration of the station; a search's replays stop only with their search.
   stopCalibration(at: Date, by: ChangeActor): Replay {
     if (!this.isStationCalibration) {
