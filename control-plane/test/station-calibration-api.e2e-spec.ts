@@ -676,6 +676,8 @@ describe('a station’s replay calibration', () => {
       pairedTasks: TASKS,
       discordantTasks: 3,
       discordance: 0.3,
+      // Every replay met the comparison with the accepted run; its checks failed the others.
+      referenceMisses: 0,
       passRule: {
         claims: 2,
         matchedRuns: 2 * TASKS,

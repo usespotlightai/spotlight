@@ -29,6 +29,7 @@ export interface CalibrationReadingDto {
   readonly sentBackSuccess: number | null;
   readonly sentBackTasks: number;
   readonly missedClaims: readonly ClaimMiss[];
+  readonly referenceMisses: number;
   readonly pairedTasks: number;
   readonly discordantTasks: number;
   readonly discordance: number | null;

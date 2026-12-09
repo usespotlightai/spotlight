@@ -72,6 +72,7 @@ const NONE_SENT_BACK = {
   sentBackSuccess: null,
   sentBackTasks: 0,
   missedClaims: [],
+  referenceMisses: 0,
 };
 
 describe('calibrationFiguresOf', () => {
@@ -182,10 +183,14 @@ describe('calibrationFiguresOf', () => {
 });
 
 describe('calibrationFiguresOf, both ways (DOP-61)', () => {
-  const verdictOf = (met: readonly boolean[], mustHold: string[] = []) =>
+  const verdictOf = (
+    met: readonly boolean[],
+    mustHold: string[] = [],
+    reference = true,
+  ) =>
     JudgeVerdict.of({
       mustHold,
-      reference: true,
+      reference,
       claimResults: met,
       claims: [
         'Does the task.',
@@ -258,6 +263,39 @@ describe('calibrationFiguresOf, both ways (DOP-61)', () => {
     ).toEqual([
       { claim: 'Adds tests that fail without it.', failed: 3, mustHold: false },
       { claim: 'Does the task.', failed: 1, mustHold: false },
+    ]);
+  });
+
+  it('counts the failed replays of accepted work that missed the comparison with the accepted run, never a passing one or one on sent-back work (R10-11)', () => {
+    const outcome = liveReplay(3, 2, [
+      'original_0#1',
+      'original_0#2',
+      'original_1#1',
+      'original_2#1',
+    ]).outcome();
+    const verdicts = new Map(
+      outcome.entries.map((each) => [
+        each.position,
+        // original_1's second replay passed on its run's own outcome, whatever the verdict says.
+        each.original.value === 'original_1' && each.repeat === 1
+          ? verdictOf([true, false, true])
+          : verdictOf([true, true, true], [], false),
+      ]),
+    );
+
+    const figures = calibrationFiguresOf(
+      outcome,
+      {
+        firstRuns: allOf(outcome).firstRuns,
+        uncorrected: new Set(['original_0', 'original_1']),
+        sentBack: new Set(['original_2']),
+      },
+      (position) => verdicts.get(position) ?? null,
+    );
+
+    expect(figures.referenceMisses).toBe(2);
+    expect(figures.missedClaims).toEqual([
+      { claim: 'Adds tests that fail without it.', failed: 1, mustHold: false },
     ]);
   });
 

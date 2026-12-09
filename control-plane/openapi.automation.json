@@ -11369,6 +11369,10 @@
               "$ref": "#/components/schemas/CalibrationClaimMissResponseDto"
             }
           },
+          "referenceMisses": {
+            "type": "number",
+            "description": "Replays of first runs people accepted as they were that failed the judge’s comparison with the accepted run, whatever their claims"
+          },
           "pairedTasks": {
             "type": "number",
             "description": "A/A pairs: tasks scored in two repeats of the same config, once in each calibration read together"
@@ -11412,6 +11416,7 @@
           "sentBackSuccess",
           "sentBackTasks",
           "missedClaims",
+          "referenceMisses",
           "pairedTasks",
           "discordantTasks",
           "discordance",
