@@ -11202,6 +11202,19 @@ export type RunningCalibrationResponseDto = {
   ceiling: MoneyResponseDto;
 };
 
+export type EndedCalibrationResponseDto = {
+  replayId: string;
+  endedAt: string;
+  /**
+   * What it spent in all: its runs and judging them
+   */
+  spent: MoneyResponseDto;
+  /**
+   * The most it could spend: the line’s replay_check ceiling
+   */
+  ceiling: MoneyResponseDto;
+};
+
 export type RunningReplayCheckPlanResponseDto = {
   /**
    * The tasks it replays
@@ -11251,6 +11264,10 @@ export type StationRunningReplaysResponseDto = {
    * The station’s calibration started outside a search while it replays; none when none runs
    */
   calibration: RunningCalibrationResponseDto | null;
+  /**
+   * The station’s last calibration outside a search that ended within the week, while none runs; none otherwise
+   */
+  lastCalibration: EndedCalibrationResponseDto | null;
   /**
    * The station’s replay checks whose replay is queued or running, the newest first
    */

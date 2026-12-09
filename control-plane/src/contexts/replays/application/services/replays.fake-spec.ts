@@ -779,6 +779,18 @@ export class InMemoryReplays {
         (each) =>
           each.station.stationId.equals(stationId) && each.isDispatching,
       ),
+    newestCalibrationEndedAtStationSince: async (stationId, since) =>
+      [...this.replays.values()]
+        .filter(
+          (each) =>
+            each.station.stationId.equals(stationId) &&
+            each.calibratedOutsideSearch &&
+            each.endedAt !== null &&
+            each.endedAt >= since,
+        )
+        .sort(
+          (a, b) => (b.endedAt?.getTime() ?? 0) - (a.endedAt?.getTime() ?? 0),
+        )[0] ?? null,
     unconfirmed: async () =>
       [...this.replays.values()].filter((each) => each.unconfirmed.length > 0),
     add: async (replay) => {

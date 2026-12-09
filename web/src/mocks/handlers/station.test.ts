@@ -72,7 +72,12 @@ describe('the mock station', () => {
 
     expect(implementation.search?.trigger).toBe('request');
     expect(implementation.checks).toHaveLength(1);
-    expect(triage).toEqual({ search: null, calibration: null, checks: [] });
+    expect(triage).toEqual({
+      search: null,
+      calibration: null,
+      lastCalibration: null,
+      checks: [],
+    });
   });
 
   it('reads the replayed candidates for Insights', async () => {

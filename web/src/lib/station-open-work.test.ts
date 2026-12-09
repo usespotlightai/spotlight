@@ -4,6 +4,7 @@ import type { LineMaintenance, Pattern } from '@/lib/maintenance';
 import {
   calibrationDetailOf,
   capsOpenWork,
+  endedCalibrationDetailOf,
   checkPlanOf,
   notKnownHealthy,
   checkTitleOf,
@@ -43,6 +44,7 @@ const line = (states: readonly Pattern['state'][], stationIds = [STATION]) => {
 const NOTHING: StationRunningReplays = {
   search: null,
   calibration: null,
+  lastCalibration: null,
   checks: [],
 };
 
@@ -158,7 +160,12 @@ describe('openWorkAt', () => {
     expect(
       openWorkAt(
         line(['fixing', 'surfaced', 'filed', 'surfaced']),
-        { search: SEARCH, calibration: CALIBRATION, checks: [CHECK] },
+        {
+          search: SEARCH,
+          calibration: CALIBRATION,
+          lastCalibration: null,
+          checks: [CHECK],
+        },
         STATION,
       ).map(labelOf),
     ).toEqual([
@@ -367,5 +374,18 @@ describe('a running replay check', () => {
         },
       }),
     ).toBe('Plan: 1 task, 2 repeats, up to $10.00');
+  });
+});
+
+describe('an ended calibration', () => {
+  it('says when it ended and what it spent in all, judging included (F10)', () => {
+    expect(
+      endedCalibrationDetailOf({
+        replayId: 'replay_calibration',
+        endedAt: '2026-12-03T00:45:00.000Z',
+        spent: { amount: 9.16, currency: 'USD' },
+        ceiling: { amount: 21, currency: 'USD' },
+      }),
+    ).toMatch(/^Ended .+, \$9\.16 of \$21\.00 spent$/);
   });
 });
