@@ -353,7 +353,8 @@ describe('searches Spotlight starts on its own', () => {
       .where(eq(schema.lineSearchBudget.lineId, DELIVERY));
 
     const spent = await committed(1_000);
-    const monthlyCeiling = Math.ceil((spent + 20) / 0.9);
+    // The search ceiling pays for judging its runs too (R10-21): an earlier test judged a run for 7 USD, so it needs about 92 USD.
+    const monthlyCeiling = Math.ceil((spent + 100) / 0.9);
     const advised = () =>
       db
         .select()
@@ -367,7 +368,7 @@ describe('searches Spotlight starts on its own', () => {
 
     await policyAt(
       searchedAt(),
-      { iterations: 1, ceiling: 20 },
+      { iterations: 1, ceiling: 100 },
       { monthlyCeiling },
     );
     await dueNow(searchedAt(), { lastStartedAt: null });
