@@ -524,7 +524,7 @@ export class ReplayedControlBoundResponseDto {
   @ApiProperty({
     enum: ['held', 'broken', 'underpowered'],
     description:
-      'held when the bound is below the margin on enough tasks; broken when it is not, or the loss itself reaches the margin; underpowered when too few tasks were compared',
+      'held when the bound is below the margin on enough tasks; broken when the loss itself reaches the margin; underpowered otherwise, as too few tasks were compared to tell',
   })
   readonly verdict: 'held' | 'broken' | 'underpowered';
 

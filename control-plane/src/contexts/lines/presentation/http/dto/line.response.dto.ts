@@ -170,7 +170,7 @@ export class LineSearchResponseDto {
   @ApiProperty({
     example: 0.25,
     description:
-      'The most a searched candidate’s success may plausibly drop on the station’s control tasks before Spotlight declines it (gate (b))',
+      'The most a searched candidate’s success may drop on the station’s control tasks before Spotlight declines it (gate (b))',
   })
   readonly catastropheMargin: number;
 

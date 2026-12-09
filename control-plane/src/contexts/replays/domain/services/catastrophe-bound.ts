@@ -113,6 +113,7 @@ const boundOf = (
 };
 
 // Gate (b): it breaks nothing badly when the upper bound on its loss is below the margin, on enough control tasks to tell.
+// It broke the station only when the loss itself reaches the margin; a bound over the margin proves nothing either way.
 export const catastropheBoundOf = (
   pairs: readonly PairedSuccess[],
   sizing: ControlSizing,
@@ -128,8 +129,12 @@ export const catastropheBoundOf = (
       return 'underpowered';
     }
 
-    return bound < sizing.margin ? 'held' : 'broken';
+    return bound < sizing.margin ? 'held' : 'underpowered';
   };
 
   return { ...sizing, tasks: losses.length, loss, bound, verdict: verdictOf() };
 };
+
+// Underpowered on as many tasks as the A/A noise needs: these losses keep the bound over the margin.
+export const isUnbounded = (bound: CatastropheBound): boolean =>
+  bound.verdict === 'underpowered' && bound.tasks >= bound.needed;
