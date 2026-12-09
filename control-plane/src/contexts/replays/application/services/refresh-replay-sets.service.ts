@@ -99,7 +99,15 @@ export class RefreshReplaySets implements PendingJobsPort {
         set.drop(run, this.clock.now(), await this.usage.of(set.id)),
       );
     });
-    await this.refreshBefore(setId);
+
+    try {
+      await this.refreshBefore(setId);
+    } catch (error) {
+      this.logger.warn(
+        { setId: setId.value, error },
+        'A replay set could not be refilled after a run was dropped. Spotlight refills it at its next refresh.',
+      );
+    }
   }
 
   // Before a search; one for a pattern also brings in runs of the pattern's tasks.

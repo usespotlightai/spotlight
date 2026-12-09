@@ -31,6 +31,8 @@ import type { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-
 
 export const REPLAY_SET_SIZE = 30;
 
+export const KEPT_RUN_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1_000;
+
 export interface ReplayedStation {
   readonly workspaceId: WorkspaceId;
   readonly teamId: TeamId;
@@ -347,7 +349,12 @@ export class ReplaySet extends EventRecorder {
 
     const dropped = this.with({
       entries: this.state.entries.filter((each) => !each.runId.equals(run)),
-      dropped: [...this.state.dropped, { runId: run, at }],
+      dropped: [
+        ...this.state.dropped.filter(
+          (each) => at.getTime() - each.at.getTime() <= KEPT_RUN_MAX_AGE_MS,
+        ),
+        { runId: run, at },
+      ],
     });
 
     dropped.record(new ReplaySetEntriesChanged(this.id, this.workspaceId));

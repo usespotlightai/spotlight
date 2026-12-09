@@ -1,11 +1,11 @@
 import {
+  KEPT_RUN_MAX_AGE_MS,
   REPLAY_SET_SIZE,
   type Replayable,
   type ReplaySet,
   type ReplaySetChanges,
 } from '@replays/domain/aggregates/replay-set.aggregate';
 import { newestOfEachTask } from '@replays/domain/services/balancing-picks';
-import { KEPT_RUN_MAX_AGE_MS } from '@replays/domain/services/replay-set-refresh';
 import type { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
 
 // A pattern's tasks take at most half the set, so its other tasks still give the base rate and the success guard.
