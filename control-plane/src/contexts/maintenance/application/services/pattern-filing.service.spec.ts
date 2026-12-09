@@ -973,7 +973,10 @@ const searchFiling = (input: {
             comparedOn: null,
           };
         case 'proposed':
-          return { state: 'proposed', pullRequest: { state: 'open' } };
+          return {
+            state: 'proposed',
+            pullRequest: { state: 'open', url: null },
+          };
         case 'waiting':
           return {
             state: 'waiting',

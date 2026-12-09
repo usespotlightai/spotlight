@@ -1,0 +1,1 @@
+ALTER TABLE "pattern" ADD COLUMN "search_pull_request" text;

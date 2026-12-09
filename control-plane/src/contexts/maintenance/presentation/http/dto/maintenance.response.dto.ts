@@ -30,6 +30,7 @@ import type {
   ConfigFixPartDto,
   PatternSearchEndDto,
   PatternSearchEndedDto,
+  PatternSearchPullRequestDto,
   PatternTaskDraftDto,
   RateChangeDto,
   UsageFindingDto,
@@ -355,6 +356,19 @@ class PatternHandBackResponseDto {
     this.at = handBack.at;
     this.taskId = handBack.taskId;
     this.reason = handBack.reason;
+  }
+}
+
+class PatternSearchPullRequestResponseDto {
+  @ApiProperty({ example: 'https://github.com/acme/config/pull/573' })
+  readonly pullRequest: string;
+
+  @ApiProperty({ type: Number, nullable: true, example: 573 })
+  readonly number: number | null;
+
+  constructor(dto: PatternSearchPullRequestDto) {
+    this.pullRequest = dto.pullRequest;
+    this.number = dto.number;
   }
 }
 
@@ -771,6 +785,14 @@ class PatternBaseResponseDto {
   readonly searchBlock: PatternSearchRefusalResponseDto | null;
 
   @ApiProperty({
+    type: PatternSearchPullRequestResponseDto,
+    nullable: true,
+    description:
+      'The config pull request the pattern’s search opened, while the pattern waits for the team to merge it',
+  })
+  readonly searchPullRequest: PatternSearchPullRequestResponseDto | null;
+
+  @ApiProperty({
     type: PatternConfigFixResponseDto,
     nullable: true,
     description:
@@ -908,6 +930,9 @@ class PatternBaseResponseDto {
       : null;
     this.searchBlock = pattern.searchBlock
       ? new PatternSearchRefusalResponseDto(pattern.searchBlock)
+      : null;
+    this.searchPullRequest = pattern.searchPullRequest
+      ? new PatternSearchPullRequestResponseDto(pattern.searchPullRequest)
       : null;
     this.configFix = pattern.configFix
       ? new PatternConfigFixResponseDto(pattern.configFix)

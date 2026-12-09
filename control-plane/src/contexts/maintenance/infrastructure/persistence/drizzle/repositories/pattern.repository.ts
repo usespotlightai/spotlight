@@ -151,6 +151,7 @@ const columnsOf = (written: Pattern) => {
       since: written.searchBlock.since.toISOString(),
       reason: written.searchBlock.reason,
     },
+    searchPullRequest: written.searchPullRequest?.value ?? null,
     linkedTo: written.link?.to.value ?? null,
     linkReason: written.link?.reason ?? null,
     linkedAt: written.link?.at ?? null,
