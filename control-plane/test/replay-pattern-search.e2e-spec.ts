@@ -366,7 +366,8 @@ const pickedForCanary = async (
       [],
   );
 
-  expect(heldOut.size).toBeGreaterThan(0);
+  // It holds out 5 of the seed's 16 tasks, and searches the other 11.
+  expect(heldOut.size).toBe(5);
 
   await drained(() => ({ score: scores.seed, cost: 0.1 }));
 
@@ -1214,7 +1215,7 @@ describe('a station search asked to fix a pattern', () => {
       )?.control;
 
       expect(control).toMatchObject({ verdict: 'underpowered', tasks: 16 });
-      expect(control?.loss).toBeCloseTo(3 / 16);
+      expect(control?.loss).toBeCloseTo(3 / 16, 6);
       expect(control?.loss).toBeLessThan(0.25);
       expect(control?.bound).toBeGreaterThan(0.25);
       // The pick opens its config pull request, as for any unproven change.
