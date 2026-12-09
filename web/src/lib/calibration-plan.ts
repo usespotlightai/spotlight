@@ -8,12 +8,16 @@ const moneyOf = (money: Money): string => spentIn(money.amount, money.currency);
 const counted = (count: number, one: string, many: string): string =>
   `${count} ${count === 1 ? one : many}`;
 
-// What a calibration would replay and cost, judging within the ceiling, as a search's plan says it (R10-21).
+// What a calibration would replay and cost, judging within the ceiling, or what it needs over it, as a search's plan says it (R10-21).
 export const calibrationPlanText = (
   plan: CalibrationPlanResponseDto,
 ): string => {
   const ceiling = moneyOf(plan.ceiling);
   const runs = `${counted(plan.tasks, 'task', 'tasks')}, ${counted(plan.repeats, 'repeat', 'repeats')}: ${plan.runs} runs`;
+
+  if (plan.needed !== null) {
+    return `Plan: ${runs}, about ${moneyOf(plan.needed)} with judging, over the ${ceiling} ceiling.`;
+  }
 
   if (plan.expected === null) {
     return `Plan: ${runs}, up to the ${ceiling} ceiling.`;

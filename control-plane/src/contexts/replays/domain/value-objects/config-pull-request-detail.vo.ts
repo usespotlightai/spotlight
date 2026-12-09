@@ -5,7 +5,8 @@ import type {
 
 type Origin =
   | { readonly searchId: string; readonly candidateId: string }
-  | { readonly judgeProposalId: string };
+  | { readonly judgeProposalId: string }
+  | { readonly raisedTo: number };
 
 export class ConfigPullRequestDetail implements ChangeDetail {
   private constructor(
@@ -17,12 +18,18 @@ export class ConfigPullRequestDetail implements ChangeDetail {
     return new ConfigPullRequestDetail(
       'judgeProposalId' in input
         ? { judgeProposalId: input.judgeProposalId }
-        : { searchId: input.searchId, candidateId: input.candidateId },
+        : 'raisedTo' in input
+          ? { raisedTo: input.raisedTo }
+          : { searchId: input.searchId, candidateId: input.candidateId },
       input.candidate,
     );
   }
 
   recorded(): RecordedDetail {
+    if ('raisedTo' in this.origin) {
+      return { raisedTo: this.origin.raisedTo, candidate: this.candidate };
+    }
+
     return 'judgeProposalId' in this.origin
       ? {
           judgeProposal: this.origin.judgeProposalId,

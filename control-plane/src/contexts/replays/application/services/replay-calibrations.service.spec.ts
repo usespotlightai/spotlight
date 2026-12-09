@@ -31,6 +31,7 @@ import {
 import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { AcceptedReference } from '@replays/domain/value-objects/accepted-reference.vo';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { JudgeVerdict } from '@replays/domain/value-objects/judge-verdict.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
@@ -1116,8 +1117,23 @@ describe('ReplayCalibrations', () => {
         judging: null,
         ceiling: Money.ceiling(5, 'USD'),
         minTasks: 10,
+        raise: CeilingRaise.of({
+          ceiling: 'replay_check',
+          onStation: false,
+          written: Money.ceiling(5, 'USD'),
+          needed: Money.of(45.76, 'USD'),
+        }),
       });
       expect(memory.replays.size).toBe(1);
+
+      const planning = await calibrationsFor(
+        memory,
+        suppliers,
+        REFUSING,
+      ).planOf(SET);
+
+      expect(planning?.plan.needed).toEqual(Money.of(45.76, 'USD'));
+      expect(planning?.raise?.to).toEqual(Money.ceiling(46, 'USD'));
     });
 
     it('sizes the calibration’s ceiling from what it needs when the line leaves the replay_check ceiling out (R11 F1)', async () => {

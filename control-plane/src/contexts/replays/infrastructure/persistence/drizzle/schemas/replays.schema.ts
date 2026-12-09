@@ -12,6 +12,7 @@ import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
 import type { GateBar } from '@replays/domain/value-objects/candidate-proof';
+import type { CeilingRaisePrimitives } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
 import type { WantedValue } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import {
@@ -992,10 +993,11 @@ export const configPullRequest = pgTable(
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    // A search's pick, or else a judge proposal's claims.
+    // A search's pick, a judge proposal's claims, or a raised ceiling.
     searchId: text('search_id'),
     candidateId: text('candidate_id'),
     judgeProposalId: text('judge_proposal_id'),
+    ceilingRaise: jsonb('ceiling_raise').$type<CeilingRaisePrimitives>(),
     lineId: text('line_id').notNull(),
     stationId: text('station_id').notNull(),
     stationKey: text('station_key').notNull(),
@@ -1041,7 +1043,7 @@ export const configPullRequest = pgTable(
     ),
     check(
       'config_pull_request_origin',
-      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null)`,
+      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is not null)`,
     ),
     check(
       'config_pull_request_merge_followed',
@@ -1092,6 +1094,7 @@ export const stationSearchSchedule = pgTable(
     lastStartedAt: timestamptz('last_started_at'),
     lastSkipReason: searchSkipReason('last_skip_reason'),
     lastSkipAt: timestamptz('last_skip_at'),
+    lastSkipRaise: jsonb('last_skip_raise').$type<CeilingRaisePrimitives>(),
     searchedTasks: jsonb('searched_tasks').$type<string[]>().notNull(),
     alertPendingSince: timestamptz('alert_pending_since'),
     rejected: jsonb('rejected').$type<string[]>().notNull(),

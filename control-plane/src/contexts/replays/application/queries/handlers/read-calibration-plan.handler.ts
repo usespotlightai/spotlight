@@ -1,10 +1,14 @@
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
-import { moneyView } from '@replays/application/queries/views/replay-views';
+import {
+  ceilingRaiseView,
+  moneyView,
+} from '@replays/application/queries/views/replay-views';
 import { calibrationPlanRefusal } from '@replays/application/rendering/calibration-plan-refusal.text';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import { ReplayCheckUnconfiguredError } from '@replays/domain/exceptions/replay-check-unconfigured.error';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
 import type { QueryHandlerPort } from '@shared-kernel/application/ports/query-handler.port';
 
@@ -15,6 +19,10 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
   constructor(
     private readonly access: ReplaysAccess,
     private readonly calibrations: Pick<ReplayCalibrations, 'planOf'>,
+    private readonly pullRequests: Pick<
+      ConfigPullRequestRepository,
+      'openRaisesAt'
+    >,
   ) {}
 
   async execute(query: ReadCalibrationPlanQuery): Promise<CalibrationPlanDto> {
@@ -28,7 +36,10 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         throw new ReplayCheckUnconfiguredError(station.lineKey);
       }
 
-      const { plan, refusal } = planning;
+      const { plan, refusal, raise } = planning;
+      const open = raise
+        ? await this.pullRequests.openRaisesAt(set.station.stationId)
+        : [];
 
       return {
         stationId: set.station.stationId.value,
@@ -38,7 +49,9 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         expected: plan.expected && moneyView(plan.expected),
         judging: plan.judging && moneyView(plan.judging),
         ceiling: moneyView(plan.ceiling),
+        needed: plan.needed && moneyView(plan.needed),
         refusal: refusal && calibrationPlanRefusal(refusal),
+        raise: ceilingRaiseView(raise, open),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

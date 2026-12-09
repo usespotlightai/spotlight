@@ -52,6 +52,10 @@ import {
   textAt,
 } from '@replays/presentation/http/controllers/requests';
 import {
+  CeilingTooLowProblemResponseDto,
+  problemRaiseOf,
+} from '@replays/presentation/http/dto/ceiling-raise.response.dto';
+import {
   ReplayCheckResponseDto,
   StartReplayCheckRequestDto,
 } from '@replays/presentation/http/dto/replay-checks.response.dto';
@@ -113,6 +117,7 @@ const ceilingTooLow = ({
   ceiling,
   needed,
   judging,
+  raise,
 }: CheckCeilingTooLow): never => {
   const judged = judging
     ? ` That includes about ${moneyText(judging)} for judging.`
@@ -122,7 +127,10 @@ const ceilingTooLow = ({
     slug: 'check-ceiling-too-low',
     title: 'Replay check ceiling too low',
     status: HttpStatus.CONFLICT,
-    detail: `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.${judged}`,
+    detail: raise
+      ? `A check needs about ${moneyText(needed)}, over the ${moneyText(ceiling)} replay_check ceiling.`
+      : `The line's replay_check ceiling of ${moneyText(ceiling)} cannot pay for the 5 paired tasks a check needs, about ${moneyText(needed)}.${judged}`,
+    ...problemRaiseOf(raise),
   });
 };
 
@@ -177,6 +185,7 @@ export class ReplayChecksController {
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
     'The line has no replay_check, the station has no replay set or no runs in it yet (no-runs-to-replay), the plan changes nothing that changes how its runs go (nothing-to-replay), the line’s replay_check ceiling, which the change and its baseline share, cannot pay for the paired tasks the gain test needs (check-ceiling-too-low), or the plan also changes a secret, skill, harness profile, integration or hook the station depends on, which a replay cannot use before apply (dependency-changed); a run.starting hook whose steps call only read-only tools is replayed as planned instead',
+    CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,

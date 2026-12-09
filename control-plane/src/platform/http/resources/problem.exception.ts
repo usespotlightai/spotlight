@@ -21,6 +21,8 @@ export interface Problem {
   readonly errors?: readonly FieldError[];
   readonly currentVersion?: number;
   readonly permission?: ForbiddenAct;
+  // Extension members a context adds to its own problem types.
+  readonly [extension: string]: unknown;
 }
 
 const TITLES: Readonly<Record<number, [slug: string, title: string]>> = {
@@ -71,8 +73,11 @@ export class ProblemException extends HttpException {
     readonly title: string;
     readonly status: number;
     readonly detail: string;
+    // Members the problem type adds; they cannot replace the standard ones.
+    readonly extensions?: Readonly<Record<string, unknown>>;
   }): ProblemException {
     return new ProblemException({
+      ...problem.extensions,
       type: problemType(problem.slug),
       title: problem.title,
       status: problem.status,

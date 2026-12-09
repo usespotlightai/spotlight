@@ -790,6 +790,38 @@ describe('a replay check', () => {
     expect(failed.tasks.filter((each) => each.regressed)).toHaveLength(1);
   });
 
+  it('offers to raise a written ceiling too low for the paired tasks, in one sentence (R11 F11)', async () => {
+    await db
+      .update(schema.line)
+      .set({ replayCheck: { ...LIVE_CHECK, ceiling: 1 } })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      const refused = (await bearing(planToken)
+        .post(
+          `${teamPath()}/replay-checks`,
+          checkBody(planned({ prompt: 'Build it, over the ceiling.' })),
+        )
+        .expect(409)) as Answer<
+        Problem & { raise: { ceiling: string; to: { amount: number } } }
+      >;
+
+      expect(refused.body.type).toBe(
+        'urn:spotlight:problem:check-ceiling-too-low',
+      );
+      expect(refused.body.detail).toMatch(
+        /^A check needs about \d+\.\d{2} USD, over the 1\.00 USD replay_check ceiling\.$/,
+      );
+      expect(refused.body.raise.ceiling).toBe('replay_check');
+      expect(refused.body.raise.to.amount).toBeGreaterThan(1);
+    } finally {
+      await db
+        .update(schema.line)
+        .set({ replayCheck: LIVE_CHECK })
+        .where(eq(schema.line.id, DELIVERY));
+    }
+  });
+
   it('fails no change on a regression the station’s replay noise allows when the line writes no limit (R11-F16)', async () => {
     await db
       .update(schema.line)

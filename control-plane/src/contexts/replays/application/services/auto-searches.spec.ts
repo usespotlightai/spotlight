@@ -967,7 +967,11 @@ describe('AutoSearches', () => {
 
     await auto().processDue();
 
-    expect(schedule().lastSkip).toEqual({ reason: 'judge-unstable', at: NOW });
+    expect(schedule().lastSkip).toEqual({
+      reason: 'judge-unstable',
+      at: NOW,
+      raise: null,
+    });
     expect(schedule().checkAfter).toEqual(new Date(NOW.getTime() + HOUR));
     expect(
       memory.events.filter((each) => each instanceof StationSearchSkipped),
@@ -999,7 +1003,11 @@ describe('AutoSearches', () => {
     await auto().processDue();
 
     expect(driftsRead).toBe(read);
-    expect(schedule().lastSkip).toEqual({ reason: 'judge-unstable', at: NOW });
+    expect(schedule().lastSkip).toEqual({
+      reason: 'judge-unstable',
+      at: NOW,
+      raise: null,
+    });
     expect(schedule().checkAfter).toEqual(new Date(now.getTime() + HOUR));
     expect(memory.events).toEqual([]);
     expect(searches()).toEqual([]);

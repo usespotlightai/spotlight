@@ -40,6 +40,8 @@ export interface SearchPolicyView {
   readonly ceiling: number;
   // True when the ceiling is left out: Spotlight sizes each search's from what its plan prices.
   readonly ceilingSized: boolean;
+  // True when the station's own search block writes the ceiling.
+  readonly ceilingOnStation: boolean;
   readonly period: string;
   readonly periodMilliseconds: number;
   readonly onAlert: boolean;

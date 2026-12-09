@@ -10,8 +10,11 @@ import {
   STATION,
 } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { InconsistentStateError } from '@shared-kernel/domain/exceptions/inconsistent-state.error';
 import { TaskId } from '@shared-kernel/domain/value-objects/task-id.vo';
@@ -71,13 +74,60 @@ describe('StationSearchSchedule', () => {
     expect(schedule.searchedTasks).toEqual([]);
   });
 
+  it('offers the raise a too-low written search ceiling needs, from the ceiling written now, while searches skip for it (R11 F1)', () => {
+    const raise = CeilingRaise.of({
+      ceiling: 'search',
+      onStation: false,
+      written: Money.of(10, 'USD'),
+      needed: Money.of(20.3, 'USD'),
+    });
+    const skipping = created().skipped(
+      'ceiling-too-low',
+      NOW,
+      later(10),
+      null,
+      raise,
+    );
+    const policyOf = (ceiling: number, ceilingSized = false) =>
+      SearchPolicy.of({
+        enabled: true,
+        monthlyCeiling: null,
+        currency: 'USD',
+        ceiling,
+        ceilingSized,
+        periodMilliseconds: 1,
+        onAlert: true,
+        cooldownMilliseconds: 1,
+        agent: null,
+        iterations: null,
+        repeats: null,
+        objective: null,
+        requestsPerDay: 3,
+      });
+
+    expect(skipping.ceilingRaiseUnder(policyOf(12))?.to).toEqual(
+      Money.of(21, 'USD'),
+    );
+    expect(skipping.ceilingRaiseUnder(policyOf(21))).toBeNull();
+    expect(skipping.ceilingRaiseUnder(policyOf(10, true))).toBeNull();
+    expect(
+      skipping
+        .skipped('no-agent', later(10), later(20))
+        .ceilingRaiseUnder(policyOf(10)),
+    ).toBeNull();
+  });
+
   it('records a skip reason once per change of reason, keeping when it first skipped', () => {
     const once = created().skipped('set-too-small', NOW, later(10));
     const twice = once.skipped('set-too-small', later(10), later(20));
     const changed = twice.skipped('no-agent', later(20), later(30));
     const events = changed.pullEvents();
 
-    expect(twice.lastSkip).toEqual({ reason: 'set-too-small', at: NOW });
+    expect(twice.lastSkip).toEqual({
+      reason: 'set-too-small',
+      at: NOW,
+      raise: null,
+    });
     expect(twice.checkAfter).toEqual(later(20));
     expect(events).toEqual([
       new StationSearchSkipped(
@@ -205,9 +255,17 @@ describe('StationSearchSchedule', () => {
       rejectedAgainst: null,
       lastRejectedAt: later(8),
     });
-    expect(rejected.configRejected(OTHER, OTHER, later(9)).rejected).toEqual([
-      OTHER,
-    ]);
+    expect(
+      rejected.configRejected(FINGERPRINT, OTHER, later(9)).rejected,
+    ).toEqual([FINGERPRINT]);
+  });
+
+  it('rejects no config for a pull request that leaves the config as it was, as a raised ceiling does', () => {
+    const schedule = created();
+
+    expect(
+      schedule.configRejected(LIVE_FINGERPRINT, LIVE_FINGERPRINT, later(8)),
+    ).toBe(schedule);
   });
 
   it('forgets a rejection when its pull request reopens, and keeps the cooldown', () => {

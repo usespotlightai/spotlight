@@ -16,8 +16,10 @@ import { ConfigPullRequestTransitionError } from '@replays/domain/exceptions/con
 import { BY, later, NOW, STATION } from '@replays/domain/replays.fake-spec';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
+import { Money } from '@replays/domain/value-objects/money.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { instanceOf } from '@shared-kernel/domain/instance-of.fake-spec';
@@ -571,5 +573,36 @@ describe('ConfigPullRequest', () => {
 
       expect(opened.reverted(revert)).toBe(opened);
     });
+  });
+
+  it('stands in for the offer to raise its ceiling while it is open, and only that ceiling (R11 F1)', () => {
+    const raising = ConfigPullRequest.proposeCeiling({
+      id: ConfigPullRequestId.of('pr_ceiling'),
+      raise: present(
+        CeilingRaise.of({
+          ceiling: 'replay_check',
+          onStation: false,
+          written: Money.of(8, 'USD'),
+          needed: Money.of(31.82, 'USD'),
+        }),
+      ),
+      station: STATION,
+      stationKey: 'build',
+      lineKey: 'delivery',
+      source: SOURCE,
+      at: NOW,
+      by: BY,
+    });
+    const opened = raising.open(OPENED, later(5));
+
+    expect(raising.raisesWhileOpen('replay_check')).toBe(true);
+    expect(opened.raisesWhileOpen('replay_check')).toBe(true);
+    expect(opened.raisesWhileOpen('search')).toBe(false);
+    expect(
+      opened
+        .recordHostClose({ merged: true, at: later(6) })
+        .raisesWhileOpen('replay_check'),
+    ).toBe(false);
+    expect(picked().raisesWhileOpen('search')).toBe(false);
   });
 });

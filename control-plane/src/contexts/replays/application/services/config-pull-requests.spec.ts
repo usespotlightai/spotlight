@@ -7,6 +7,7 @@ import type {
   ConfigRepositoryPort,
 } from '@replays/application/ports/config-repository.port';
 import type {
+  CeilingRaiseEdit,
   StationSourceEdit,
   StationSourceEdited,
   StationSourceEditorPort,
@@ -67,15 +68,19 @@ import { figuresOf } from '@replays/domain/services/replay-calibration';
 import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import { firstOf } from '@shared-kernel/domain/item-at';
+import { present } from '@shared-kernel/domain/present.fake-spec';
 import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
 import { PullRequestUrl } from '@shared-kernel/domain/value-objects/pull-request-url.vo';
 import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
@@ -189,8 +194,16 @@ class FakeEditor implements StationSourceEditorPort {
     drifted: [],
   };
 
+  readonly raises: CeilingRaiseEdit[] = [];
+
   async edited(edit: StationSourceEdit) {
     this.edits.push(edit);
+
+    return this.answer;
+  }
+
+  async raised(edit: CeilingRaiseEdit) {
+    this.raises.push(edit);
 
     return this.answer;
   }
@@ -1398,5 +1411,95 @@ describe('a pick the file in the repository stops', () => {
     await opening().processDue();
 
     expect(only()).toMatchObject({ current: 'failed' });
+  });
+});
+
+describe('opening the pull request that raises a written ceiling (R11 F1)', () => {
+  const usd = (amount: number) => Money.of(amount, 'USD');
+  const policyOf = (ceiling: number, ceilingOnStation: boolean) =>
+    SearchPolicy.of({
+      enabled: true,
+      monthlyCeiling: null,
+      currency: 'USD',
+      ceiling,
+      ceilingOnStation,
+      periodMilliseconds: 1,
+      onAlert: true,
+      cooldownMilliseconds: 1,
+      agent: null,
+      iterations: null,
+      repeats: null,
+      objective: null,
+      requestsPerDay: 3,
+    });
+  const proposing = async (raise: CeilingRaise | null) => {
+    await pullRequests.add(
+      ConfigPullRequest.proposeCeiling({
+        id: ConfigPullRequestId.of('pr_ceiling'),
+        raise: present(raise),
+        station: search.station,
+        stationKey: 'build',
+        lineKey: 'delivery',
+        source: STATION_VIEW.source,
+        at: NOW,
+        by: ChangeActor.spotlight(search.workspaceId),
+      }),
+    );
+  };
+
+  it('raises the line’s replay_check ceiling to what the refused calibration prices, leaving the station’s config as it was', async () => {
+    suppliers.lines.threshold = ReplayThreshold.of({
+      maxRegressions: 0,
+      ceiling: 10,
+      currency: 'USD',
+      minGain: 0.05,
+    });
+    const live = await liveFrom(suppliers.configs)();
+
+    await proposing(suppliers.lines.threshold.raiseTo(usd(20.3)));
+    await opening().processDue();
+
+    expect(only()).toMatchObject({
+      current: 'opened',
+      basedOn: live.fingerprint,
+      proposing: live.fingerprint,
+    });
+    expect(only().branch).toMatch(/^spotlight\/replay-check-ceiling-21-/);
+    expect(editor.raises[0]).toMatchObject({
+      lineKey: 'delivery',
+      stationKey: null,
+      raise: { ceiling: 'replay_check', from: usd(10), to: usd(21) },
+    });
+    expect(configs.openings[0]?.title).toBe(
+      'Raise the delivery line’s replay_check ceiling to 21 USD',
+    );
+  });
+
+  it('raises the station’s own search ceiling where the station writes it', async () => {
+    suppliers.lines.search = policyOf(10, true);
+
+    await proposing(suppliers.lines.search.raiseTo(usd(20.3)));
+    await opening().processDue();
+
+    expect(editor.raises[0]).toMatchObject({
+      stationKey: 'build',
+      raise: { ceiling: 'search', onStation: true, to: usd(21) },
+    });
+    expect(configs.openings[0]?.title).toBe(
+      'Raise the build station’s search ceiling to 21 USD',
+    );
+  });
+
+  it('opens nothing once the live ceiling already pays for the start', async () => {
+    suppliers.lines.search = policyOf(10, false);
+    const raise = suppliers.lines.search.raiseTo(usd(20.3));
+    suppliers.lines.search = policyOf(25, false);
+
+    await proposing(raise);
+    await opening().processDue();
+
+    expect(only().current).toBe('failed');
+    expect(only().reason?.code).toBe('live-changed');
+    expect(editor.raises).toEqual([]);
   });
 });

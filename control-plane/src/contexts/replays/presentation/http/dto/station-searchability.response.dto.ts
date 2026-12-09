@@ -14,6 +14,7 @@ import {
   SEVERITIES,
   type Severity,
 } from '@replays/domain/services/station-searchability';
+import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 
 export class NotSearchableResponseDto {
   @ApiProperty({ enum: NOT_SEARCHABLE_KINDS })
@@ -123,6 +124,14 @@ export class StationSearchabilityResponseDto {
   })
   readonly sentBackLack: SentBackLackResponseDto | null;
 
+  @ApiProperty({
+    type: CeilingRaiseResponseDto,
+    nullable: true,
+    description:
+      'Set while searches skip the station because its written search ceiling is too low: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+  })
+  readonly raise: CeilingRaiseResponseDto | null;
+
   constructor(searchability: StationSearchabilityDto) {
     this.stationId = searchability.stationId;
     this.searchable = searchability.searchable;
@@ -134,5 +143,7 @@ export class StationSearchabilityResponseDto {
     this.sentBackLack =
       searchability.sentBackLack &&
       new SentBackLackResponseDto(searchability.sentBackLack);
+    this.raise =
+      searchability.raise && new CeilingRaiseResponseDto(searchability.raise);
   }
 }

@@ -22,6 +22,8 @@ export interface CalibrationPlan {
   readonly expected: Money | null;
   readonly judging: Money | null;
   readonly ceiling: Money;
+  // What a start needs when the ceiling cannot pay for it; null when it can.
+  readonly needed: Money | null;
 }
 
 export const calibrationPlanOf = (plan: {
@@ -32,13 +34,25 @@ export const calibrationPlanOf = (plan: {
   // The part of the ceiling kept for judging, which runs may not spend.
   readonly judgingPart: Money;
   readonly ceiling: Money;
+  // What a start needs, runs and judging together; null until priced.
+  readonly startNeed?: Money | null;
 }): CalibrationPlan => {
   const { tasks, repeats, perRun, judgingPerSession, judgingPart, ceiling } =
     plan;
   const runs = tasks * repeats;
+  const needed =
+    plan.startNeed && !plan.startNeed.isWithin(ceiling) ? plan.startNeed : null;
 
   if (!perRun) {
-    return { tasks, repeats, runs, expected: null, judging: null, ceiling };
+    return {
+      tasks,
+      repeats,
+      runs,
+      expected: null,
+      judging: null,
+      ceiling,
+      needed,
+    };
   }
 
   const forRuns = judgingPart.leftUnder(ceiling);
@@ -57,5 +71,6 @@ export const calibrationPlanOf = (plan: {
     expected,
     judging: judging && (judging.isWithin(leftToJudge) ? judging : leftToJudge),
     ceiling,
+    needed,
   };
 };

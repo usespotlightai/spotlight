@@ -34,6 +34,18 @@ export interface StationSourceEditRequest {
   readonly configFiles: readonly StationSourceFile[];
 }
 
+// A written ceiling of the line's, or of the station's own search block, raised from what the file says to a new amount.
+export interface CeilingRaiseRequest {
+  readonly file: StationSourceFile;
+  readonly teamKey: string;
+  readonly lineKey: LineKey;
+  readonly stationKey: StationKey | null;
+  readonly block: 'search' | 'replay_check';
+  readonly from: number;
+  readonly to: number;
+  readonly configFiles: readonly StationSourceFile[];
+}
+
 export type StationSourceEditFailureCode =
   | 'unparsable'
   | 'block-not-found'
@@ -80,4 +92,5 @@ export const STATION_SOURCE_EDITS = Symbol('STATION_SOURCE_EDITS');
 
 export interface StationSourceEditsPort {
   edited(request: StationSourceEditRequest): Promise<StationSourceEdited>;
+  raised(request: CeilingRaiseRequest): Promise<StationSourceEdited>;
 }

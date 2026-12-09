@@ -2,6 +2,7 @@ import {
   applyDecorators,
   Controller,
   HttpStatus,
+  type Type,
   UseFilters,
   UseInterceptors,
 } from '@nestjs/common';
@@ -35,19 +36,24 @@ export const operationIdOf = (verb: string, kind: string): string =>
       .map((each) => each.charAt(0).toUpperCase() + each.slice(1)),
   ].join('');
 
+// A problem response; a problem type with extension members names its own schema, which extends ProblemResponseDto.
 export const ApiProblemResponse = (
   status: number,
   description: string,
+  schema: Type<ProblemResponseDto> = ProblemResponseDto,
 ): MethodDecorator & ClassDecorator =>
-  ApiResponse({
-    status,
-    description,
-    content: {
-      [PROBLEM_CONTENT_TYPE]: {
-        schema: { $ref: getSchemaPath(ProblemResponseDto) },
+  applyDecorators(
+    ApiExtraModels(schema),
+    ApiResponse({
+      status,
+      description,
+      content: {
+        [PROBLEM_CONTENT_TYPE]: {
+          schema: { $ref: getSchemaPath(schema) },
+        },
       },
-    },
-  });
+    }),
+  );
 
 export const ConventionalApiController = (
   path: string,

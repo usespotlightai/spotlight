@@ -15,10 +15,32 @@ describe('calibrationPlanText', () => {
         expected: usd(16.8),
         judging: usd(18),
         ceiling: usd(40),
+        needed: null,
         refusal: null,
+        raise: null,
       }),
     ).toBe(
       'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
+    );
+  });
+
+  it('says what a start needs when the ceiling cannot pay for it (R11 F11)', () => {
+    expect(
+      calibrationPlanText({
+        stationId: 's',
+        tasks: 26,
+        repeats: 2,
+        runs: 52,
+        expected: usd(5.73),
+        judging: usd(2.27),
+        ceiling: usd(8),
+        needed: usd(31.82),
+        refusal:
+          'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
+        raise: null,
+      }),
+    ).toBe(
+      'Plan: 26 tasks, 2 repeats: 52 runs, about $31.82 with judging, over the $8.00 ceiling.',
     );
   });
 
@@ -32,7 +54,9 @@ describe('calibrationPlanText', () => {
         expected: null,
         judging: null,
         ceiling: usd(6),
+        needed: null,
         refusal: null,
+        raise: null,
       }),
     ).toBe('Plan: 1 task, 2 repeats: 2 runs, up to the $6.00 ceiling.');
   });

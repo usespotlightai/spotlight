@@ -18,6 +18,10 @@ import { BranchName } from '@replays/domain/value-objects/branch-name.vo';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
+import type {
+  CeilingRaise,
+  RaisedCeiling,
+} from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPath } from '@replays/domain/value-objects/config-path.vo';
 import { ConfigPullRequestDetail } from '@replays/domain/value-objects/config-pull-request-detail.vo';
@@ -179,9 +183,15 @@ export type ConfigPullRequestOrigin =
       readonly searchId: SearchId;
       readonly candidateId: CandidateId;
     }
-  | { readonly kind: 'judge'; readonly proposalId: JudgeProposalId };
+  | { readonly kind: 'judge'; readonly proposalId: JudgeProposalId }
+  | { readonly kind: 'ceiling'; readonly raise: CeilingRaise };
 
 const JUDGE_CLAIMS = 'judge-claims';
+
+const CEILING_NAMES = {
+  search: 'search-ceiling',
+  replay_check: 'replay-check-ceiling',
+} as const;
 
 interface State {
   readonly id: ConfigPullRequestId;
@@ -304,6 +314,46 @@ export class ConfigPullRequest extends EventRecorder {
     return proposed;
   }
 
+  // A written ceiling raised to what a refused start needs, which a person approves by merging.
+  static proposeCeiling(input: {
+    id: ConfigPullRequestId;
+    raise: CeilingRaise;
+    station: ReplayedStation;
+    stationKey: string;
+    lineKey: string;
+    source: ConfigSourceOf | null;
+    at: Date;
+    by: ChangeActor;
+  }): ConfigPullRequest {
+    const name = CEILING_NAMES[input.raise.ceiling];
+    const proposed = new ConfigPullRequest({
+      id: input.id,
+      origin: { kind: 'ceiling', raise: input.raise },
+      station: input.station,
+      stationKey: input.stationKey,
+      candidateName: CandidateName.rehydrate(name),
+      branch: BranchName.of(
+        `spotlight/${name}-${input.raise.to.amount}-${input.id.value.slice(0, SEARCH_PREFIX)}`,
+      ),
+      stage: ConfigPullRequest.attempted(input.source, input.lineKey, input.at),
+      retries: 0,
+      lastCommit: null,
+      canaryRoute: null,
+      createdAt: input.at,
+      updatedAt: input.at,
+      version: 0,
+    });
+    const { stage } = proposed.state;
+
+    proposed.record(proposed.wanted(input.by));
+
+    if (stage.kind === 'failed') {
+      proposed.record(proposed.failureOf(stage.reason));
+    }
+
+    return proposed;
+  }
+
   static rehydrate(state: State): ConfigPullRequest {
     return new ConfigPullRequest(state);
   }
@@ -346,6 +396,17 @@ export class ConfigPullRequest extends EventRecorder {
     const { origin } = this.state;
 
     return origin.kind === 'search' ? origin.candidateId : null;
+  }
+
+  get ceilingRaise(): CeilingRaise | null {
+    const { origin } = this.state;
+
+    return origin.kind === 'ceiling' ? origin.raise : null;
+  }
+
+  // An open pull request raising this ceiling stands in for the offer to propose one.
+  raisesWhileOpen(ceiling: RaisedCeiling): boolean {
+    return this.isOpen && this.ceilingRaise?.ceiling === ceiling;
   }
 
   get judgeProposalId(): JudgeProposalId | null {
@@ -778,6 +839,7 @@ export class ConfigPullRequest extends EventRecorder {
           station.teamId,
           station.stationId,
           at,
+          this.state.origin.kind !== 'ceiling',
         ),
       );
 
@@ -995,17 +1057,17 @@ export class ConfigPullRequest extends EventRecorder {
       key: this.state.branch,
     };
     const { origin } = this.state;
+    const candidate = this.state.candidateName.value;
     const detail = ConfigPullRequestDetail.of(
       origin.kind === 'search'
         ? {
             searchId: origin.searchId.value,
             candidateId: origin.candidateId.value,
-            candidate: this.state.candidateName.value,
+            candidate,
           }
-        : {
-            judgeProposalId: origin.proposalId.value,
-            candidate: this.state.candidateName.value,
-          },
+        : origin.kind === 'judge'
+          ? { judgeProposalId: origin.proposalId.value, candidate }
+          : { raisedTo: origin.raise.to.amount, candidate },
     );
 
     return new ConfigPullRequestRequested(

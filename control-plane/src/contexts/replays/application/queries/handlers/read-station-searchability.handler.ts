@@ -1,6 +1,7 @@
 import type { StationSearchabilityDto } from '@replays/application/dto/station-searchability.dto';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
 import type { ReadStationSearchabilityQuery } from '@replays/application/queries/read-station-searchability.query';
+import { ceilingRaiseView } from '@replays/application/queries/views/replay-views';
 import { notSearchableText } from '@replays/application/rendering/not-searchable.text';
 import {
   calibrationCaveatText,
@@ -11,7 +12,9 @@ import type { ReplayCalibrations } from '@replays/application/services/replay-ca
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
 import type { StationConfigs } from '@replays/application/services/station-configs.service';
 import { UnknownStationError } from '@replays/domain/exceptions/unknown-station.error';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
 import type { ReplaySetRepository } from '@replays/domain/repositories/replay-set.repository';
+import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import { searchabilityCaveatOf } from '@replays/domain/services/calibration-status';
 import { REPLAY_SET_PICKED_FROM } from '@replays/domain/services/replay-set-refresh';
 import {
@@ -38,6 +41,14 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
       'gatesAt' | 'liveRunsAwaitedAt'
     >,
     private readonly trialableRuns: Pick<TrialableRunsPort, 'recentAt'>,
+    private readonly schedules: Pick<
+      StationSearchScheduleRepository,
+      'ofStation'
+    >,
+    private readonly pullRequests: Pick<
+      ConfigPullRequestRepository,
+      'openRaisesAt'
+    >,
   ) {}
 
   async execute(
@@ -94,6 +105,14 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
             )
           : null;
       const lack = set ? await this.calibrations.sentBackLackOf(set) : null;
+      const raise = live.search?.enabled
+        ? ((
+            await this.schedules.ofStation(station.stationId)
+          )?.ceilingRaiseUnder(live.search) ?? null)
+        : null;
+      const open = raise
+        ? await this.pullRequests.openRaisesAt(station.stationId)
+        : [];
 
       return {
         stationId: station.stationId.value,
@@ -105,6 +124,7 @@ export class ReadStationSearchabilityHandler implements QueryHandlerPort<
           ...lack,
           note: sentBackLackSaid(lack.tasks, lack.needed),
         },
+        raise: ceilingRaiseView(raise, open),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

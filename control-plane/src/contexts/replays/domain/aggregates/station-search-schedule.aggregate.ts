@@ -6,8 +6,10 @@ import {
 import { RequestLimitReachedError } from '@replays/domain/exceptions/request-limit-reached.error';
 import { SearchInCooldownError } from '@replays/domain/exceptions/search-in-cooldown.error';
 import type { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import type { SearchSkipReason } from '@replays/domain/value-objects/search-skip-reason';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
 import { EventRecorder } from '@shared-kernel/domain/event-recorder';
@@ -32,6 +34,8 @@ const nextDayOf = (at: Date): Date =>
 export interface SearchSkip {
   readonly reason: SearchSkipReason;
   readonly at: Date;
+  // For a written ceiling too low to search, the raise that would pay for the search.
+  readonly raise: CeilingRaise | null;
 }
 
 interface ReplacedSchedule {
@@ -220,6 +224,15 @@ export class StationSearchSchedule extends EventRecorder {
     return this.state.lastSkip;
   }
 
+  // While searches skip the station for a ceiling too low, the raise that pays for one, from the ceiling the policy writes now.
+  ceilingRaiseUnder(policy: SearchPolicy | null): CeilingRaise | null {
+    const skip = this.state.lastSkip;
+
+    return skip?.reason === 'ceiling-too-low' && skip.raise && policy?.enabled
+      ? policy.raiseTo(skip.raise.to)
+      : null;
+  }
+
   get searchedTasks(): readonly TaskId[] {
     return this.state.searchedTasks;
   }
@@ -341,6 +354,11 @@ export class StationSearchSchedule extends EventRecorder {
     against: StationFingerprint,
     at: Date,
   ): StationSearchSchedule {
+    // A change that leaves the station's config as it was, as a raised ceiling does, rejects no config.
+    if (fingerprint.equals(against)) {
+      return this;
+    }
+
     const kept = this.state.rejectedAgainst?.equals(against)
       ? this.state.rejected
       : [];
@@ -394,10 +412,12 @@ export class StationSearchSchedule extends EventRecorder {
     at: Date,
     checkAfter: Date,
     detail: SkipDetail | null = null,
+    raise: CeilingRaise | null = null,
   ): StationSearchSchedule {
-    const repeated = this.state.lastSkip?.reason === reason;
+    const last = this.state.lastSkip;
+    const repeated = last?.reason === reason;
     const skipped = this.with({
-      lastSkip: repeated ? this.state.lastSkip : { reason, at },
+      lastSkip: { reason, at: repeated ? last.at : at, raise },
       checkAfter,
     });
 

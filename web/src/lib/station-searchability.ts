@@ -19,7 +19,9 @@ export const warns = (reason: Reason): boolean => reason.severity === 'warning';
 
 export const keepsSearchBack = (
   searchability: StationSearchabilityResponseDto | undefined,
-): boolean => shownReasons(searchability).some(warns);
+): boolean =>
+  shownReasons(searchability).some(warns) ||
+  (searchability?.raise ?? null) !== null;
 
 const PROMPTS: Readonly<Record<Kind, string | null>> = {
   'searches-off': null,

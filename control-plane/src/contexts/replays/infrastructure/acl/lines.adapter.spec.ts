@@ -29,6 +29,7 @@ const SEARCH: SearchPolicyView = {
   currency: 'USD',
   ceiling: 10,
   ceilingSized: false,
+  ceilingOnStation: false,
   period: '7d',
   periodMilliseconds: 7 * DAY,
   onAlert: true,

@@ -55,6 +55,7 @@ const searchOf = (policy: SearchPolicy | null): SearchPolicyView | null =>
     currency: policy.ceiling.currency,
     ceiling: policy.ceiling.amount,
     ceilingSized: policy.ceilingSized,
+    ceilingOnStation: policy.ceilingOnStation,
     period: policy.period.text,
     periodMilliseconds: policy.period.milliseconds,
     onAlert: policy.onAlert,

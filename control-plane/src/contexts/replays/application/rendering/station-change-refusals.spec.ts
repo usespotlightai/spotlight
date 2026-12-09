@@ -4,6 +4,7 @@ import {
   stationChangeRefusalReason,
 } from '@replays/application/rendering/station-change-refusals';
 import { fitsMonth } from '@replays/domain/services/search-month';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { describe, expect, it } from 'vitest';
@@ -141,9 +142,32 @@ describe('stationChangeRefusalReason', () => {
         judging: Money.of(10, 'USD'),
         ceiling: Money.of(4, 'USD'),
         minTasks: 10,
+        raise: null,
       }),
     ).toBe(
       'A run of the live config cost about 0.25 USD when it was last replayed. A calibration replays at least 10 tasks twice and judges each run twice, which needs about 15.00 USD with room for dearer runs, 10.00 USD of it for judging; the ceiling of the replay_check of the line is 4.00 USD. Please raise it in Terraform.',
+    );
+  });
+
+  it('says only the need and the ceiling when Spotlight offers to raise it (R11 F11)', () => {
+    expect(
+      calibrationStartRefusal({
+        outcome: 'ceiling-too-low',
+        perRun: Money.of(0.25, 'USD'),
+        pricedFrom: 'replay',
+        needed: Money.of(31.82, 'USD'),
+        judging: null,
+        ceiling: Money.of(8, 'USD'),
+        minTasks: 10,
+        raise: CeilingRaise.of({
+          ceiling: 'replay_check',
+          onStation: false,
+          written: Money.of(8, 'USD'),
+          needed: Money.of(31.82, 'USD'),
+        }),
+      }),
+    ).toBe(
+      'A calibration needs about 31.82 USD, over the 8.00 USD replay_check ceiling.',
     );
   });
 
@@ -157,6 +181,7 @@ describe('stationChangeRefusalReason', () => {
         judging: null,
         ceiling: Money.of(4, 'USD'),
         minTasks: 10,
+        raise: null,
       }),
     ).toMatch(/Please raise it in Terraform\. Judging isn’t priced yet\.$/);
   });

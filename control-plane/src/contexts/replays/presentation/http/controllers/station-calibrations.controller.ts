@@ -1,7 +1,16 @@
-import { Get, HttpCode, HttpStatus, Param, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Res,
+} from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   ApiNoContentResponse,
+  ApiBody,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -16,9 +25,11 @@ import {
 } from '@platform/http/resources/conventional-api';
 import { ProblemException } from '@platform/http/resources/problem.exception';
 import { respondUpdated } from '@platform/http/resources/resource-responses';
+import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
 import { StartStationCalibrationCommand } from '@replays/application/commands/start-station-calibration.command';
 import { StopStationCalibrationCommand } from '@replays/application/commands/stop-station-calibration.command';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import type { CeilingRaiseProposed } from '@replays/application/dto/ceiling-raise-proposed.dto';
 import type {
   StationCalibrationDto,
   StationCalibrationStarted,
@@ -31,7 +42,17 @@ import {
   CALIBRATION_HAS_NO_RUNS,
   CALIBRATION_SEARCHING,
 } from '@replays/application/rendering/station-change-refusals';
+import {
+  raisedCeilingIn,
+  raiseToIn,
+} from '@replays/presentation/http/controllers/requests';
 import { CalibrationPlanResponseDto } from '@replays/presentation/http/dto/calibration-plan.response.dto';
+import {
+  CeilingRaiseProposedResponseDto,
+  CeilingTooLowProblemResponseDto,
+  ProposeCeilingRaiseRequestDto,
+  problemRaiseOf,
+} from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 import { StationCalibrationResponseDto } from '@replays/presentation/http/dto/station-calibration.response.dto';
 import { StationSearchabilityResponseDto } from '@replays/presentation/http/dto/station-searchability.response.dto';
 import type { ResourceUpdated } from '@shared-kernel/application/dto/resource-outcomes.dto';
@@ -140,6 +161,74 @@ export class StationCalibrationsController {
     );
   }
 
+  @Post('stations/:stationId/ceiling-raises')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    operationId: 'proposeCeilingRaise',
+    summary:
+      'Propose raising a written ceiling a start was refused under: Spotlight opens a config pull request on the line’s repository, which the team approves by merging',
+    description:
+      'The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount. A refused replay check names its own raise in its problem’s `raise`; send its `to` amount to propose that one, or the plan’s when that one is higher.',
+  })
+  @ApiBody({ type: ProposeCeilingRaiseRequestDto })
+  @ApiResponse({
+    status: HttpStatus.ACCEPTED,
+    description: 'The config pull request is opening',
+    type: CeilingRaiseProposedResponseDto,
+  })
+  @ApiProblemResponse(
+    HttpStatus.CONFLICT,
+    'No start is refused under that written ceiling now (nothing-to-raise), the line has no source repository (no-source), or a config pull request is already open at the station',
+  )
+  @ApiProblemResponse(
+    HttpStatus.FORBIDDEN,
+    'A caller who may read the team but not plan',
+  )
+  async proposeRaise(
+    @Param('teamId') teamId: string,
+    @Param('stationId') stationId: string,
+    @Body() body: unknown,
+    @CurrentActor() actor: Actor,
+  ): Promise<CeilingRaiseProposedResponseDto> {
+    const proposed = await this.commandBus.execute<
+      ProposeCeilingRaiseCommand,
+      CeilingRaiseProposed
+    >(
+      new ProposeCeilingRaiseCommand(
+        teamId,
+        stationId,
+        raisedCeilingIn(body),
+        raiseToIn(body),
+        actor,
+      ),
+    );
+
+    switch (proposed.outcome) {
+      case 'forbidden':
+        throw ProblemException.forbidden(KIND, proposed.act);
+      case 'nothing-to-raise':
+        throw ProblemException.of({
+          slug: 'nothing-to-raise',
+          title: 'No start is refused under that ceiling',
+          status: HttpStatus.CONFLICT,
+          detail: 'The ceiling already pays for the start.',
+        });
+      case 'no-source':
+        throw ProblemException.of({
+          slug: 'no-source',
+          title: 'Line has no source repository',
+          status: HttpStatus.CONFLICT,
+          detail:
+            'Spotlight opens config pull requests on the line’s source repository. Please set the line’s source.',
+        });
+      case 'proposed':
+        return new CeilingRaiseProposedResponseDto(
+          proposed.pullRequestId,
+          proposed.raise,
+        );
+    }
+  }
+
   @Post('stations/:stationId/calibration')
   @ApiOperation({
     operationId: 'startStationCalibration',
@@ -161,6 +250,7 @@ export class StationCalibrationsController {
   @ApiProblemResponse(
     HttpStatus.CONFLICT,
     'The line has no replay_check, the replay set has no runs or too few to calibrate (too-few-tasks, or too-few-sent-back where the judge needs runs people sent back), the replay_check ceiling cannot pay for replaying enough of them twice, the live config replaced another and has too few live runs of its own to price its replays, or a search of the station is running',
+    CeilingTooLowProblemResponseDto,
   )
   @ApiProblemResponse(
     HttpStatus.FORBIDDEN,
@@ -207,6 +297,7 @@ export class StationCalibrationsController {
           title: UNREADABLE[started.outcome],
           status: HttpStatus.CONFLICT,
           detail: started.detail,
+          ...problemRaiseOf(started.raise),
         });
     }
 

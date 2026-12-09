@@ -238,6 +238,7 @@ export interface SearchPolicy {
   readonly ceiling: SpendCeiling;
   // True when neither the station nor the line writes the ceiling: Spotlight sizes each search's from what its plan prices.
   readonly ceilingSized: boolean;
+  readonly ceilingOnStation: boolean;
   readonly period: SearchInterval;
   readonly onAlert: boolean;
   readonly cooldown: SearchInterval;
@@ -503,6 +504,7 @@ export class LineSearchPolicy {
       canaryMonthlyCeiling: this.canaryMonthlyCeilingFor(ceiling),
       ceiling,
       ceilingSized: (station?.ceiling ?? null) === null && !this.ceilingWritten,
+      ceilingOnStation: (station?.ceiling ?? null) !== null,
       period: station?.period ?? this.period,
       onAlert: station?.onAlert ?? this.onAlert,
       cooldown: station?.cooldown ?? this.cooldown,

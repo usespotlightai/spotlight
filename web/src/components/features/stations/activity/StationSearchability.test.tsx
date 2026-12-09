@@ -7,9 +7,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { StationSearchability } from '@/components/features/stations/activity/StationSearchability';
 import type { NotSearchableResponseDto } from '@/lib/api';
 
+const propose = vi.fn();
+
 vi.mock('@/hooks/api/useCalibration', () => ({
   useCalibrationPlan: () => ({ data: undefined, isPending: true }),
   useStartCalibration: () => ({ mutate: vi.fn(), isPending: false }),
+  useProposeCeilingRaise: () => ({
+    mutate: propose,
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+  }),
 }));
 
 const UNCALIBRATED: NotSearchableResponseDto = {
@@ -70,6 +78,7 @@ const loaded = (reasons: NotSearchableResponseDto[]): Query => ({
     reasons,
     caveat: null,
     sentBackLack: null,
+    raise: null,
   },
   isPending: false,
   errorUpdateCount: 0,
@@ -116,6 +125,52 @@ const warned = (item: HTMLElement) =>
   item.querySelector('[data-warning]')?.getAttribute('data-warning');
 
 describe('StationSearchability', () => {
+  it('offers one action while searches skip for a written ceiling too low: Propose the priced amount (R11 F1)', async () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        raise: {
+          ceiling: 'search',
+          to: { amount: 21, currency: 'USD' },
+          proposed: null,
+        },
+      },
+    });
+
+    const [only] = reasons();
+    expect(only).toHaveTextContent('Searches need a search ceiling of $21.');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Propose $21' }));
+
+    expect(propose).toHaveBeenCalledWith({
+      teamId: 'team_1',
+      stationId: 'station_1',
+      ceiling: 'search',
+    });
+  });
+
+  it('links the pull request already raising the ceiling instead of offering another (R11 F1)', () => {
+    const query = loaded([]);
+    show({
+      ...query,
+      data: query.data && {
+        ...query.data,
+        raise: {
+          ceiling: 'search',
+          to: { amount: 21, currency: 'USD' },
+          proposed: { url: 'https://github.com/acme/infra/pull/600' },
+        },
+      },
+    });
+
+    expect(screen.queryByRole('button', { name: 'Propose $21' })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Its pull request is open.' }),
+    ).toHaveAttribute('href', 'https://github.com/acme/infra/pull/600');
+  });
+
   it('shows nothing for a searchable station', () => {
     const { container } = show(loaded([]));
 

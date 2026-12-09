@@ -1,3 +1,4 @@
+import type { CeilingRaiseDto } from '@replays/application/dto/ceiling-raise.dto';
 import type { MoneyDto } from '@replays/application/dto/replays.dto';
 
 export interface CalibrationPlanDto {
@@ -8,5 +9,7 @@ export interface CalibrationPlanDto {
   readonly expected: MoneyDto | null;
   readonly judging: MoneyDto | null;
   readonly ceiling: MoneyDto;
+  readonly needed: MoneyDto | null;
   readonly refusal: string | null;
+  readonly raise: CeilingRaiseDto | null;
 }

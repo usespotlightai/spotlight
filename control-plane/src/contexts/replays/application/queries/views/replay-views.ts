@@ -1,3 +1,4 @@
+import type { CeilingRaiseDto } from '@replays/application/dto/ceiling-raise.dto';
 import type {
   RunUsageChangeDto,
   RunUsageDto,
@@ -9,6 +10,7 @@ import type {
   SetHealthDto,
   SetNoiseDto,
 } from '@replays/application/dto/replays.dto';
+import type { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
 import type { RateInterval } from '@replays/domain/services/bootstrap';
 import { type GainEstimate } from '@replays/domain/services/gain-estimate';
 import type {
@@ -17,12 +19,30 @@ import type {
 } from '@replays/domain/services/replay-results';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import type { SetNoiseReading } from '@replays/domain/services/set-noise';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
 export const moneyView = (money: Money): MoneyDto => ({
   amount: money.amount,
   currency: money.currency,
 });
+
+export const ceilingRaiseView = (
+  raise: CeilingRaise | null,
+  open: readonly ConfigPullRequest[] = [],
+): CeilingRaiseDto | null => {
+  if (!raise) {
+    return null;
+  }
+
+  const proposed = open.find((each) => each.raisesWhileOpen(raise.ceiling));
+
+  return {
+    ceiling: raise.ceiling,
+    to: moneyView(raise.to),
+    proposed: proposed ? { url: proposed.url?.value ?? null } : null,
+  };
+};
 
 export const usageView = (usage: RunUsageMeans): RunUsageDto => ({
   runs: usage.runs,

@@ -10,10 +10,9 @@ import {
   checkThresholdOf,
   searchBudgetOf,
   searchNeedOf,
-  wholeCeilingOf,
 } from '@replays/domain/services/sized-ceilings';
 import { HeldOutSplit } from '@replays/domain/value-objects/held-out-split.vo';
-import { Money } from '@replays/domain/value-objects/money.vo';
+import { Money, wholeCeilingOf } from '@replays/domain/value-objects/money.vo';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { withRunHeadroom } from '@replays/domain/value-objects/run-headroom';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
