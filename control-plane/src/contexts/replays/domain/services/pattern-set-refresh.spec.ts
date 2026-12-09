@@ -111,6 +111,28 @@ describe('a refresh for a pattern search', () => {
     expect(changes.add.map((each) => each.runId.value)).toEqual(['p1_first']);
   });
 
+  it('never brings back a run a person dropped, though it is a pattern task’s newest run (R11 F6)', () => {
+    const set = setOf(1).drop(RunId.of('kept_0'), NOW, SetUsers.none());
+    const changes = withPatternTasks({
+      set,
+      changes: {
+        add: [],
+        remove: [],
+        references: referencesOf(['kept_0', 'p1']),
+      },
+      newestFirst: [ran('kept_0', 'kept_task_0'), ran('p1', 'p1')],
+      tasks: tasks('kept_task_0', 'p1'),
+      taskCaused: new Set(),
+      firstRuns: new Set(['kept_0', 'p1']),
+      at: NOW,
+    });
+
+    expect(changes.add.map((each) => each.runId.value)).toEqual(['p1']);
+    expect(set.refresh(changes, NOW, SetUsers.none()).runs).toEqual([
+      RunId.of('p1'),
+    ]);
+  });
+
   it('makes room in a full set by leaving out other additions first, then the oldest other entries', () => {
     const set = setOf(REPLAY_SET_SIZE - 1);
     const changes = withPatternTasks({
