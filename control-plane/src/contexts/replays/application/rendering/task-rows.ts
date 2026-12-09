@@ -200,7 +200,6 @@ const sideOf = (
   repeats: readonly EntryOutcome[],
   success: number | null,
 ): TaskSide => {
-  // A replay cut by its ceiling or a stop never ran these repeats: the side is not replayed, not failed (R10-29).
   if (repeats.length > 0 && repeats.every(endedBeforeItRan)) {
     return { result: 'absent', successRate: null, reason: ENDED_BEFORE };
   }
