@@ -652,6 +652,28 @@ describe('ConfigPullRequestBody', () => {
     );
   });
 
+  it('reads a live side whose replay ended before it ran the task as not replayed (R10-29)', () => {
+    const body = ConfigPullRequestBody.of({
+      ...FACTS,
+      tasks: {
+        heldOut: [
+          row('Drain it', {
+            live: {
+              result: 'absent',
+              successRate: null,
+              reason: 'The replay ended before it ran this task.',
+            },
+          }),
+        ],
+        searched: [],
+      },
+    });
+
+    expect(body).toContain(
+      '| Drain it | Not replayed: The replay ended before it ran this task. | Succeeded: Judge passed it: The queue drains in order. | No |',
+    );
+  });
+
   it('caps each task table and says how many tasks it left out', () => {
     const body = ConfigPullRequestBody.of({
       ...FACTS,
