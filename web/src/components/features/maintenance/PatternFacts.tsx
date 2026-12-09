@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 
 import { FixProofList } from '@/components/features/maintenance/FixProofList';
 import { PatternSearchProgress } from '@/components/features/maintenance/PatternSearchProgress';
+import { PullRequestLink } from '@/components/features/maintenance/PullRequestLink';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
   changeVerdictOf,
@@ -10,6 +11,7 @@ import {
   fixProofsOf,
   historyCheckOf,
   type Pattern,
+  searchProposalOf,
   seenOf,
   stateOf,
   waitsForTeam,
@@ -21,6 +23,34 @@ type PatternFactsProps = {
   teamId: string;
   pattern: Pattern;
 };
+
+// Where the pattern is: the pull request its search proposed links to GitHub, a fix in Spotlight links to its task or upkeep.
+function PatternState({
+  pattern,
+  fixedIn,
+}: {
+  pattern: Pattern;
+  fixedIn: string | null;
+}) {
+  const proposal = searchProposalOf(pattern);
+
+  if (proposal !== null) {
+    return (
+      <>
+        {proposal.lead} <PullRequestLink href={proposal.pullRequest} />
+        {proposal.tail}
+      </>
+    );
+  }
+
+  return fixedIn === null ? (
+    stateOf(pattern)
+  ) : (
+    <Link to={fixedIn} className="underline-offset-2 hover:underline">
+      {stateOf(pattern)}
+    </Link>
+  );
+}
 
 export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
   const fixedIn = fixPathOf(slug, teamId, pattern);
@@ -37,13 +67,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
         <FactRow wide>
           <dt className={FACT_LABEL}>State</dt>
           <dd className={FACT_VALUE}>
-            {fixedIn === null ? (
-              stateOf(pattern)
-            ) : (
-              <Link to={fixedIn} className="underline-offset-2 hover:underline">
-                {stateOf(pattern)}
-              </Link>
-            )}
+            <PatternState pattern={pattern} fixedIn={fixedIn} />
           </dd>
         </FactRow>
       )}

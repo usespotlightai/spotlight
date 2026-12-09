@@ -458,6 +458,10 @@ export const toPattern = (row: Row, members: readonly MemberRow[]): Pattern =>
       since: new Date(row.searchBlock.since),
       reason: row.searchBlock.reason,
     },
+    searchPullRequest:
+      row.searchPullRequest === null
+        ? null
+        : PullRequestUrl.of(row.searchPullRequest),
     link:
       row.linkedTo !== null && row.linkReason !== null && row.linkedAt !== null
         ? {

@@ -237,7 +237,7 @@ describe('following maintenance through', () => {
     const saved: Pattern[] = [];
 
     for (const progress of [
-      { state: 'proposed', pullRequest: { state: 'open' } },
+      { state: 'proposed', pullRequest: { state: 'open', url: null } },
       { state: 'gone' },
     ] as const) {
       const { following } = followingSearches(
@@ -250,6 +250,25 @@ describe('following maintenance through', () => {
     }
 
     expect(saved).toEqual([]);
+  });
+
+  it('keeps the link of the config pull request its search opened, once, while the team has not merged it (R10-28)', async () => {
+    const opened = PullRequestUrl.of('https://github.com/acme/config/pull/573');
+    const saved: Pattern[] = [];
+    const { following } = followingSearches(
+      [aSearchedPattern('pattern_opened', FIXED_AT)],
+      () => ({
+        state: 'proposed',
+        pullRequest: { state: 'open', url: opened },
+      }),
+      saved,
+    );
+
+    await following.searchSettled(WorkspaceId.of('ws_1'));
+
+    expect(saved.map((each) => [each.state, each.searchPullRequest])).toEqual([
+      ['fixing', opened],
+    ]);
   });
 
   it('finds on its sweep a pattern whose search ended while nothing heard it, as one stuck since before this release', async () => {
@@ -280,7 +299,10 @@ describe('following maintenance through', () => {
       aSearchedPattern(id, FIXED_AT).searchEnded(ENDED_BECAUSE, FIXED_AT);
     const progressOf: Record<string, SearchProgress> = {
       pattern_waiting: { state: 'waiting', reason: 'Waiting for 6 more.' },
-      pattern_picked: { state: 'proposed', pullRequest: { state: 'open' } },
+      pattern_picked: {
+        state: 'proposed',
+        pullRequest: { state: 'open', url: null },
+      },
       pattern_closed: {
         state: 'proposed',
         pullRequest: { state: 'closed', reason: 'Closed by a person.' },
@@ -421,7 +443,7 @@ describe('following maintenance through', () => {
       partial<RoutesPort>({
         progress: async () => ({
           state: 'proposed',
-          pullRequest: { state: 'open' },
+          pullRequest: { state: 'open', url: null },
         }),
       }),
       partial<StationConfigChecks>({}),
@@ -1394,6 +1416,7 @@ describe('following maintenance through', () => {
           state: 'proposed',
           pullRequest: {
             state: 'open',
+            url: null,
             canary: {
               pullRequest: URL,
               verdict: 'helped',
@@ -1445,6 +1468,7 @@ describe('following maintenance through', () => {
           state: 'proposed',
           pullRequest: {
             state: 'open',
+            url: null,
             canary: {
               pullRequest: URL,
               verdict: 'inconclusive',
@@ -1490,7 +1514,10 @@ describe('following maintenance through', () => {
 
       const opened = following({
         patterns: [kept],
-        progress: { state: 'proposed', pullRequest: { state: 'open' } },
+        progress: {
+          state: 'proposed',
+          pullRequest: { state: 'open', url: null },
+        },
       });
 
       await opened.service.searchSettled(WorkspaceId.of('ws_1'));

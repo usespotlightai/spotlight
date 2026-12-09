@@ -57,6 +57,7 @@ const pattern = (
   searchEnd: null,
   searchRefusal: null,
   searchBlock: null,
+  searchPullRequest: null,
   configFix: null,
   fixRevert: null,
   handBack: null,

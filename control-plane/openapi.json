@@ -39493,6 +39493,24 @@
           "reason"
         ]
       },
+      "PatternSearchPullRequestResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequest": {
+            "type": "string",
+            "example": "https://github.com/acme/config/pull/573"
+          },
+          "number": {
+            "type": "number",
+            "nullable": true,
+            "example": 573
+          }
+        },
+        "required": [
+          "pullRequest",
+          "number"
+        ]
+      },
       "ConfigFixPartKind": {
         "type": "string",
         "enum": [
@@ -40208,6 +40226,16 @@
               }
             ]
           },
+          "searchPullRequest": {
+            "nullable": true,
+            "description": "The config pull request the pattern’s search opened, while the pattern waits for the team to merge it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchPullRequestResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -40393,6 +40421,7 @@
           "searchEnd",
           "searchRefusal",
           "searchBlock",
+          "searchPullRequest",
           "configFix",
           "fixRevert",
           "handBack",
@@ -40843,6 +40872,16 @@
               }
             ]
           },
+          "searchPullRequest": {
+            "nullable": true,
+            "description": "The config pull request the pattern’s search opened, while the pattern waits for the team to merge it",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PatternSearchPullRequestResponseDto"
+              }
+            ]
+          },
           "configFix": {
             "nullable": true,
             "description": "A merged fix that changed files of the line’s station config. While the pattern is fixing, Spotlight checks that the runs of the station take the new config. Once unapplied, the pattern waits for the team",
@@ -41018,6 +41057,7 @@
           "searchEnd",
           "searchRefusal",
           "searchBlock",
+          "searchPullRequest",
           "configFix",
           "fixRevert",
           "handBack",

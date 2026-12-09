@@ -1,27 +1,11 @@
 import { Undo2 } from 'lucide-react';
 
+import { PullRequestLink } from '@/components/features/maintenance/PullRequestLink';
 import { type FixRevert, fixRevertTailOf } from '@/lib/maintenance';
-import { pullRequestOf } from '@/lib/pull-request-link';
 
 type FixRevertedNoteProps = {
   revert: FixRevert;
 };
-
-function PullRequestLink({ href }: { href: string }) {
-  const { number, repository } = pullRequestOf(href);
-
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      aria-label={`Pull request ${number} in ${repository}`}
-      className="text-foreground underline underline-offset-2 hover:text-foreground/80"
-    >
-      #{number}
-    </a>
-  );
-}
 
 export function FixRevertedNote({ revert }: FixRevertedNoteProps) {
   return (
