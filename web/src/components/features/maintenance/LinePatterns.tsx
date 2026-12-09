@@ -66,7 +66,7 @@ export function LinePatterns({
 
   const needsStation = line.needsStation && (
     <p className="text-muted-foreground text-sm">
-      Code fixes wait for you until the line names a maintenance station.
+      Code fixes wait until the line names a maintenance station.
       <br />
       {MAINTENANCE_STATION_SETTING}
     </p>

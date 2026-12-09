@@ -1501,7 +1501,7 @@ export class LineMaintenanceResponseDto {
 
   @ApiProperty({
     description:
-      'Whether code fixes wait for a person because the line has several work stations and names none for maintenance tasks; station patterns still go to searches',
+      'Whether code fixes wait for a maintenance station, because the line has several work stations and names none; station patterns still go to searches',
   })
   readonly needsStation: boolean;
 

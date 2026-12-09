@@ -43,7 +43,7 @@ describe('LinePatterns', () => {
     expect(screen.queryByText('Maintenance is off')).toBeNull();
     expect(
       screen.getByText(
-        /Code fixes wait for you until the line names a maintenance station\./,
+        /Code fixes wait until the line names a maintenance station\./,
       ),
     ).toHaveTextContent('Line setting: maintenance.station');
   });
