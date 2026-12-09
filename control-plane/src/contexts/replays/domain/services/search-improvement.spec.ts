@@ -230,7 +230,7 @@ describe('seedJudgedNone', () => {
   });
 
   it('is false for a seed stopped at its ceiling once one of its runs ended, though the rest were never run', () => {
-    const reserved = seedReplay().reserving(slots(1), runIds());
+    const reserved = seedReplay().reserving(slots(1), runIds(), new Date());
     const run = present(reserved.entries.find((each) => each.run)?.run);
     const capped = reserved
       .confirm(run, FINGERPRINT, NOW)

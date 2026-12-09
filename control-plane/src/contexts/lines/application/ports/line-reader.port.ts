@@ -30,7 +30,8 @@ export interface LineSearchSummary {
   // Null when left out: four searches at the search ceiling.
   readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
-  readonly ceiling: number;
+  // Null when left out: Spotlight sizes each search's from what its plan prices.
+  readonly ceiling: number | null;
   readonly period: string;
   readonly onAlert: boolean;
   readonly cooldown: string;
@@ -80,8 +81,9 @@ export interface LineSourceSummary {
 }
 
 export interface LineReplayCheckSummary {
-  readonly maxRegressions: number;
-  readonly ceiling: number;
+  readonly maxRegressions: number | null;
+  // Null when left out: Spotlight sizes each check's and calibration's from what its plan prices.
+  readonly ceiling: number | null;
   readonly currency: string;
   readonly minGain: number;
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { ProposeCeilingRaise } from '@/components/features/stations/activity/ProposeCeilingRaise';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -38,6 +39,7 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
   // Only a plan read for this opening, and read whole, may start one.
   const shown = plan.isFetching || plan.isError ? undefined : plan.data;
   const refusal = shown?.refusal ?? null;
+  const raise = shown?.raise ?? null;
 
   const start = () => {
     setOpen(false);
@@ -69,6 +71,13 @@ export function StartCalibration({ teamId, stationId }: StartCalibrationProps) {
               <p className="text-amber-700 text-xs dark:text-amber-400">
                 {refusal}
               </p>
+            )}
+            {raise !== null && (
+              <ProposeCeilingRaise
+                teamId={teamId}
+                stationId={stationId}
+                raise={raise}
+              />
             )}
           </div>
           <div className="flex items-center justify-end gap-2">

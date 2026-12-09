@@ -60,7 +60,8 @@ export interface HclBlockEdit {
     readonly labelOf: (key: string) => string;
   };
   readonly resource: { readonly type: string; readonly key: string };
-  readonly block: { readonly type: string; readonly key: string };
+  // Null edits the resource's own attributes and blocks.
+  readonly block: { readonly type: string; readonly key: string } | null;
   readonly fields: readonly HclField[];
   readonly blocks: readonly HclGuardedBlock[];
   readonly module: readonly string[];
@@ -318,6 +319,10 @@ class Editing {
     return { found: null, unknown: mine.length > 1 ? 2 : unknown.length };
   }
 
+  private get blockType(): string {
+    return this.edit.block?.type ?? this.edit.resource.type;
+  }
+
   located(parsed = this.parsed): ParsedBlock {
     const { resource, block, owner } = this.edit;
     const typed = parsed.blocks.filter(
@@ -345,6 +350,10 @@ class Editing {
               'block-not-found',
               `The file has no resource "${resource.type}" with key ${quotedKey(resource.key)} for ${owner.noun} ${owner.key}. Found: ${counted}`,
             );
+    }
+
+    if (block === null) {
+      return found;
     }
 
     const nested = found.body.blocks.filter(
@@ -615,7 +624,7 @@ class Editing {
       if (found.length > 1) {
         fail(
           'unparsable',
-          `The ${this.edit.block.type} block sets \`${field.name}\` more than once.`,
+          `The ${this.blockType} block sets \`${field.name}\` more than once.`,
           { attribute: field.name },
         );
       }
@@ -693,7 +702,7 @@ class Editing {
       if (existing.read.kind === 'file' && typeof field.desired === 'string') {
         fail(
           'edit-failed',
-          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.edit.block.type} block's own files. Please change it by hand.`,
+          `\`${field.name}\` reads \`${existing.sourceText}\`. Spotlight writes only the ${this.blockType} block's own files. Please change it by hand.`,
           {
             attribute: field.name,
             expression: existing.sourceText,
@@ -976,7 +985,7 @@ class Editing {
     if (body.commented || body.blocks.length > 0) {
       return fail(
         'edit-failed',
-        `The ${this.edit.block.type} block is written on one line. Spotlight can add to a block only if it spans several lines.`,
+        `The ${this.blockType} block is written on one line. Spotlight can add to a block only if it spans several lines.`,
       );
     }
 

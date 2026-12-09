@@ -10,6 +10,7 @@ import type {
 } from '@replays/domain/value-objects/candidate-proof';
 import type { ControlDraw } from '@replays/domain/value-objects/held-out-split.vo';
 import type { PatternAim } from '@replays/domain/value-objects/pattern-aim.vo';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplayOutcome } from '@replays/domain/value-objects/replay-outcome.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
@@ -107,6 +108,7 @@ export const proofsOf = (input: {
   readonly replays: readonly ReplayOutcome[];
   readonly sizing: ControlSizing;
   readonly gates: ReadonlyMap<string, PatternGate> | null;
+  readonly regressionLimit: RegressionLimit | null;
 }): readonly CandidateProof[] =>
   input.search.proposals.map((proposal) => ({
     candidateId: proposal.candidateId,
@@ -117,6 +119,7 @@ export const proofsOf = (input: {
       proposal.candidateId,
       input.sizing,
     ),
+    regressionLimit: input.regressionLimit,
   }));
 
 export const proofFor = (

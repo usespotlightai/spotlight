@@ -52,6 +52,7 @@ import { CanaryId } from '@replays/domain/value-objects/canary-id.vo';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
 import { CandidateName } from '@replays/domain/value-objects/candidate-name.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ChangeChecks } from '@replays/domain/value-objects/change-checks.vo';
 import { ChangeJudgingRound } from '@replays/domain/value-objects/change-judging-round.vo';
 import { ChangeStackId } from '@replays/domain/value-objects/change-stack-id.vo';
@@ -235,6 +236,7 @@ export const REPLAYS_PAYLOAD_TYPES = [
   ConfigPullRequestId,
   JudgeProposalId,
   ConfigPullRequestDetail,
+  CeilingRaise,
   ConfigPullRequestReason,
   ConfigPullRequestRequested,
   ConfigPullRequestOpened,

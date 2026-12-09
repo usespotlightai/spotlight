@@ -64,13 +64,16 @@ import {
   slots,
   STATION,
 } from '@replays/domain/replays.fake-spec';
+import { noiseRegressionsOf } from '@replays/domain/services/regression-noise';
 import { referenced } from '@replays/domain/value-objects/accepted-reference.fake-spec';
+import { CalibrationStandard } from '@replays/domain/value-objects/calibration-standard.vo';
 import { CandidateScoring } from '@replays/domain/value-objects/candidate-scoring.vo';
 import type { DependencyFacts } from '@replays/domain/value-objects/dependency-facts';
 import { Money } from '@replays/domain/value-objects/money.vo';
 import type { PlannedChangesInput } from '@replays/domain/value-objects/planned-changes.vo';
 import { PlannedHookDocument } from '@replays/domain/value-objects/planned-hook-document.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import { baselineRepeatsFor } from '@replays/domain/value-objects/replay-repeats';
 import { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import { ReplayedCandidate } from '@replays/domain/value-objects/replayed-candidate.vo';
 import { ScoringHash } from '@replays/domain/value-objects/scoring-hash.vo';
@@ -124,7 +127,7 @@ const PLAN = {
   runners: ['gpu'],
 };
 
-const threshold = (maxRegressions: number) =>
+const threshold = (maxRegressions: number | null) =>
   ReplayThreshold.of({
     maxRegressions,
     // R7-5: the check spends 30 in all, 7.5 on the change's 1 repeat and 22.5 on its baseline's 3.
@@ -271,6 +274,7 @@ const start = async (
       memory.candidateRepository,
       memory.setRepository,
       snapshotsFor(memory, suppliers),
+      calibrationsFor(memory, suppliers),
       IDS,
       clock,
       TRANSACTION,
@@ -319,6 +323,7 @@ const start = async (
         memory.candidateRepository,
         memory.setRepository,
         snapshotsFor(memory, suppliers),
+        calibrationsFor(memory, suppliers),
         IDS,
         CLOCK,
         TRANSACTION,
@@ -525,6 +530,28 @@ describe('StartReplayCheckHandler', () => {
     expect(await start()).toEqual({ outcome: 'reused', id: fourth });
   });
 
+  it('sizes a regression limit the line leaves unwritten to the A/A noise on the set’s tasks, at the most the standard allows before a reading (R11-F16)', async () => {
+    const set = keptAtStation();
+
+    suppliers.lines.threshold = threshold(null);
+
+    const check = checkOf(idOf(await start()));
+
+    expect(check.threshold.maxRegressions).toBe(
+      noiseRegressionsOf(
+        {
+          discordance: CalibrationStandard.of({ refuses: false })
+            .maxDiscordance,
+          repeats: {
+            candidate: check.repeats,
+            seed: baselineRepeatsFor(check.repeats),
+          },
+        },
+        set.entries.length,
+      ),
+    );
+  });
+
   it('re-pins the set before it starts, as a station change test does, once an entry pinned with no change has one', async () => {
     const set = keptAtStation();
     const first = idOf(await start());
@@ -657,6 +684,27 @@ describe('StartReplayCheckHandler', () => {
     };
 
     expect(await start()).toMatchObject({ outcome: 'created' });
+  });
+
+  it('sizes its ceiling from the check’s plan when the line leaves the replay_check ceiling out (R11 F1)', async () => {
+    keptAtStation();
+    suppliers.lines.threshold = ReplayThreshold.of({
+      maxRegressions: 1,
+      ceiling: 10,
+      currency: 'USD',
+      minGain: 0.05,
+      ceilingSized: true,
+    });
+    // 3 tasks, the change once and its baseline 3 times, at 2.5 a run: 30, and 45 with half again for headroom.
+    memory.liveRunsOfConfig = {
+      onConfig: 3,
+      onOtherConfigs: 0,
+      latestCosts: [2.5, 2.5, 2.5].map((each) => Money.of(each, 'USD')),
+    };
+
+    expect(checkOf(idOf(await start())).threshold.ceiling).toEqual(
+      Money.ceiling(45, 'USD'),
+    );
   });
 
   it('says there are no runs to replay, starting nothing, when the station has no replay set yet', async () => {
@@ -1125,6 +1173,7 @@ describe('EnsureCheckBaselines', () => {
       memory.replayRepository,
       suppliers.configs,
       snapshotsFor(memory, suppliers),
+      calibrationsFor(memory, suppliers),
       IDS,
       CLOCK,
       TRANSACTION,
@@ -1533,6 +1582,7 @@ describe('StopFailedChecks', () => {
     const own = present(memory.replays.get(ownReplayOf(id).value)).reserving(
       slots(set.runs.length),
       runIds(),
+      new Date(),
     );
     const [entry] = own.entries;
     const run = present(entry.run);

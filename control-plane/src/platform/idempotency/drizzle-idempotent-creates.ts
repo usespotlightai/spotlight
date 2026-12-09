@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
+import { appNow } from '@platform/persistence/drizzle/columns';
 import { DrizzleContext } from '@platform/persistence/drizzle/drizzle.context';
 import { idempotentCreate } from '@platform/persistence/drizzle/schemas/idempotency.schema';
 import type {
@@ -46,7 +47,7 @@ export class DrizzleIdempotentCreates
     const existing = await this.find(
       and(
         matching(create),
-        sql`${idempotentCreate.createdAt} >= now() - ${RETENTION}::interval`,
+        sql`${idempotentCreate.createdAt} >= ${appNow()} - ${RETENTION}::interval`,
       ),
     );
 
@@ -71,8 +72,8 @@ export class DrizzleIdempotentCreates
         .values({ scope: create.by, key: create.key.value, fingerprint })
         .onConflictDoUpdate({
           target: [idempotentCreate.scope, idempotentCreate.key],
-          set: { fingerprint, createdId: null, createdAt: sql`now()` },
-          setWhere: sql`${idempotentCreate.createdAt} < now() - ${RETENTION}::interval`,
+          set: { fingerprint, createdId: null, createdAt: appNow() },
+          setWhere: sql`${idempotentCreate.createdAt} < ${appNow()} - ${RETENTION}::interval`,
         })
         .returning({ key: idempotentCreate.key }),
     );

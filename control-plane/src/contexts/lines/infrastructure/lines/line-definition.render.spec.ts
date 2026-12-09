@@ -177,13 +177,14 @@ describe('renderLine', () => {
     expect(renderLine(lineOf(definition))).toEqual(definition);
   });
 
-  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults', () => {
+  it('renders the threshold a planned change is checked against only where the line has one, with the domain defaults, no unwritten regression limit and no ceiling Spotlight sizes', () => {
     expect(rendered({ replayCheck: {} }).replayCheck).toEqual({
-      maxRegressions: 0,
-      ceiling: 10,
       currency: 'USD',
       minGain: 0.05,
     });
+    expect(
+      rendered({ replayCheck: { maxRegressions: 0 } }).replayCheck,
+    ).toMatchObject({ maxRegressions: 0 });
     expect(
       rendered({ replayCheck: { maxRegressions: 1, ceiling: 12.5 } })
         .replayCheck,
@@ -216,7 +217,6 @@ describe('renderLine', () => {
       enabled: true,
       monthlyCeiling: 80,
       currency: 'USD',
-      ceiling: 10,
       period: '7d',
       onAlert: false,
       cooldown: '3d',
@@ -240,6 +240,7 @@ describe('renderLine', () => {
     const {
       monthlyCeiling: _sized,
       canaryMonthlyCeiling: _perSearches,
+      ceiling: _perPlan,
       ...defaults
     } = LineSearchPolicy.DEFAULT.toPrimitives();
 

@@ -78,6 +78,8 @@ const searchOf = (station: PublishedStationView): SearchPolicy | null =>
     canaryMonthlyCeiling: station.search.canaryMonthlyCeiling,
     currency: station.search.currency,
     ceiling: station.search.ceiling,
+    ceilingSized: station.search.ceilingSized,
+    ceilingOnStation: station.search.ceilingOnStation,
     periodMilliseconds: station.search.periodMilliseconds,
     onAlert: station.search.onAlert,
     cooldownMilliseconds: station.search.cooldownMilliseconds,

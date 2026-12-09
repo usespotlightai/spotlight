@@ -161,6 +161,13 @@ export class SearchBudget {
     return this.judgingPart.amount / this.ceiling.amount;
   }
 
+  // The run ceiling that pays for these replay runs and keeps the agent's share beside them.
+  runCeilingFor(replays: Money): Money {
+    return this.agentRuns
+      ? replays.scaledUp(AGENT_SLACK.of, AGENT_SLACK.of - AGENT_SLACK.parts)
+      : replays;
+  }
+
   // The share of the run ceiling that buys runs nobody judges: the agent's.
   get unjudgedShare(): number {
     return this.agentRuns ? AGENT_SLACK.parts / AGENT_SLACK.of : 0;

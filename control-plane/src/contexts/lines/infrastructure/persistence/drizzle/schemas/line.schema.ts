@@ -5,7 +5,7 @@ import {
   type MaintenanceFiling,
 } from '@lines/domain/value-objects/maintenance-policy.vo';
 import { StationColor } from '@lines/domain/value-objects/station-color.vo';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -47,8 +47,9 @@ export interface MaintenanceRow {
 }
 
 export interface ReplayCheckRow {
-  readonly maxRegressions: number;
-  readonly ceiling: number;
+  readonly maxRegressions: number | null;
+  // Null when left out.
+  readonly ceiling: number | null;
   readonly currency: string;
   readonly minGain: number;
 }
@@ -60,7 +61,8 @@ export interface LineSearchRow {
   // Null when left out; missing on a line stored before it was kept.
   readonly canaryMonthlyCeiling?: number | null;
   readonly currency: string;
-  readonly ceiling: number;
+  // Null when left out.
+  readonly ceiling: number | null;
   readonly period: string;
   readonly onAlert: boolean;
   readonly cooldown: string;
@@ -133,9 +135,9 @@ export const line = pgTable(
     warmSandboxes: integer('warm_sandboxes').notNull().default(0),
     defaultAssignee: text('default_assignee'),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -176,9 +178,9 @@ export const station = pgTable(
     judge: jsonb('judge').$type<StationJudgeRow>(),
     alerts: jsonb('alerts').$type<StationAlertRow[]>().notNull().default([]),
     search: jsonb('search').$type<StationSearchRow>(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },

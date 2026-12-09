@@ -22,13 +22,13 @@ const fieldOf = (made: () => unknown): string | null => {
 };
 
 describe('LineSearchPolicy', () => {
-  it('is on by default, with a monthly ceiling Spotlight sizes, four searches a month for canaries, 10 USD a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
+  it('is on by default, with a monthly ceiling and search ceilings Spotlight sizes, four searches a month for canaries, a search every 7 days, 3 requested tests a day and a catastrophe margin of 0.25', () => {
     expect(LineSearchPolicy.DEFAULT.toPrimitives()).toEqual({
       enabled: true,
       monthlyCeiling: null,
       canaryMonthlyCeiling: null,
       currency: 'USD',
-      ceiling: 10,
+      ceiling: null,
       period: '7d',
       onAlert: true,
       cooldown: '3d',
@@ -357,5 +357,24 @@ describe('SearchAgent', () => {
         effort: Effort.of('high'),
       }).toPrimitives(),
     ).toEqual({ harness: 'claude-code', model: null, effort: 'high' });
+  });
+
+  it('sizes each search’s ceiling where neither the line nor the station writes one, and keeps a written one', () => {
+    const sized = LineSearchPolicy.DEFAULT;
+    const written = LineSearchPolicy.of({ ceiling: 21 });
+    const override = StationSearchOverride.of({ ceiling: 30 });
+
+    expect(
+      sized.resolvedFor({ kind: 'work', search: null })?.ceilingSized,
+    ).toBe(true);
+    expect(
+      sized.resolvedFor({ kind: 'work', search: override })?.ceilingSized,
+    ).toBe(false);
+    expect(
+      written.resolvedFor({ kind: 'work', search: null })?.ceilingSized,
+    ).toBe(false);
+    expect(written.toPrimitives().ceiling).toBe(21);
+    expect(LineSearchPolicy.of(sized.toPrimitives()).equals(sized)).toBe(true);
+    expect(sized.equals(LineSearchPolicy.of({ ceiling: 10 }))).toBe(false);
   });
 });

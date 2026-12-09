@@ -10,6 +10,7 @@ import type {
   StationSourceEditorPort,
 } from '@replays/application/ports/station-source-editor.port';
 import type { TrialableRunsPort } from '@replays/application/ports/trialable-runs.port';
+import { CeilingRaiseBody } from '@replays/application/rendering/ceiling-raise-body';
 import {
   ConfigPullRequestBody,
   type ConfigPullRequestFacts,
@@ -55,10 +56,14 @@ import {
   scoresOf,
 } from '@replays/domain/services/search-scores';
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
+import type { CandidateProof } from '@replays/domain/value-objects/candidate-proof';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { CommitSha } from '@replays/domain/value-objects/commit-sha.vo';
 import { ConfigPullRequestReason } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import type { JudgeProposalId } from '@replays/domain/value-objects/judge-proposal-id.vo';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
 import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
 import type { LoggerPort } from '@shared-kernel/application/ports/logger.port';
@@ -70,6 +75,20 @@ import { Repository } from '@shared-kernel/domain/value-objects/repository.vo';
 import type { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 
 const CLAIM_MS = 10 * 60_000;
+
+// The limit the pick held the candidate to; a pick from before it was recorded ran under the line's written number, if any.
+const appliedLimitOf = (
+  proof: CandidateProof | null,
+  threshold: ReplayThreshold | null,
+): RegressionLimit | null => {
+  if (proof?.regressionLimit !== undefined) {
+    return proof.regressionLimit;
+  }
+
+  return threshold && threshold.maxRegressions !== null
+    ? { kind: 'written', max: threshold.maxRegressions }
+    : null;
+};
 
 // stopped: the aggregate keeps a pick the file in the repository stops; gone: the search or station is gone, so it fails.
 type Opened =
@@ -219,6 +238,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
 
     if (judgeProposalId) {
       return this.openingJudge(pullRequest, judgeProposalId, committed);
+    }
+    if (pullRequest.ceilingRaise) {
+      return this.openingCeiling(
+        pullRequest,
+        pullRequest.ceilingRaise,
+        committed,
+      );
     }
 
     const [search, station, teamKey] = await Promise.all([
@@ -405,6 +431,124 @@ export class OpenConfigPullRequests implements PendingJobsPort {
     return edited.ok
       ? { file, edited }
       : { reason: edited.reason, gone: false };
+  }
+
+  // A written ceiling raised from what the live config writes now; once that reaches the raise, there is nothing to propose.
+  private async openingCeiling(
+    pullRequest: ConfigPullRequest,
+    asked: CeilingRaise,
+    committed: (commit: string) => Promise<void>,
+  ): Promise<Opened> {
+    const { repository, path } = pullRequest;
+    const [station, teamKey, live] = await Promise.all([
+      this.lines.station(
+        pullRequest.station.lineId,
+        pullRequest.station.stationId,
+      ),
+      this.people.teamKey(pullRequest.teamId),
+      this.stationConfigs.live(
+        pullRequest.station.lineId,
+        pullRequest.station.stationId,
+      ),
+    ]);
+
+    if (!repository || !path) {
+      return goneAs(
+        'no-source',
+        'The config pull request has no target repository.',
+      );
+    }
+    if (!station || !nonEmpty(teamKey) || !live) {
+      return goneAs('block-not-found', 'The station is gone from its line.');
+    }
+
+    const written =
+      asked.ceiling === 'search'
+        ? live.search && !live.search.ceilingSized
+          ? live.search.ceiling
+          : null
+        : live.threshold && !live.threshold.ceilingSized
+          ? live.threshold.ceiling
+          : null;
+    const raise = written && asked.rebasedOn(written);
+
+    if (!raise) {
+      return goneAs(
+        'live-changed',
+        'The live ceiling already pays for the start.',
+      );
+    }
+
+    const file = await this.configs.fileAt(
+      pullRequest.workspaceId,
+      repository,
+      path,
+    );
+
+    if (!file) {
+      return {
+        reason: ConfigPullRequestReason.of({
+          code: 'file-missing',
+          message: `File ${path} not found on the default branch of ${repository.value}.`,
+        }),
+        gone: false,
+      };
+    }
+
+    const configFiles = (
+      await this.configs.filesUnder(
+        pullRequest.workspaceId,
+        repository,
+        path.slice(0, Math.max(path.lastIndexOf('/'), 0)),
+        file.commit,
+      )
+    ).filter((each) => each.path !== path);
+    const edited = await this.editor.raised({
+      file: { path, content: file.content },
+      teamKey,
+      lineKey: station.lineKey,
+      stationKey: raise.onStation ? station.key : null,
+      raise,
+      configFiles,
+    });
+
+    if (!edited.ok) {
+      return { reason: edited.reason, gone: false };
+    }
+
+    const title = CeilingRaiseBody.titleOf(raise, station.lineKey, station.key);
+
+    await committed(
+      await this.configs.committed(pullRequest.workspaceId, repository, {
+        branch: pullRequest.branch,
+        base: file.commit,
+        replacing: pullRequest.lastCommit,
+        message: `${title}\n\nProposed by Spotlight after a start at the ${station.key} station was refused.`,
+        files: edited.files,
+      }),
+    );
+
+    const opened = await this.configs.opened(
+      pullRequest.workspaceId,
+      repository,
+      {
+        branch: pullRequest.branch,
+        title,
+        body: CeilingRaiseBody.of(raise, station.lineKey, station.key),
+      },
+    );
+
+    return {
+      opened: {
+        url: PullRequestUrl.of(opened.url),
+        number: opened.number,
+        hostId: opened.hostId,
+        repository: Repository.of(opened.repository),
+        basedOn: live.fingerprint,
+        proposing: live.fingerprint,
+      },
+      canaryRoute: null,
+    };
   }
 
   // The station's judge with the proposal's claims, on the live config it was proved against.
@@ -621,7 +765,13 @@ export class OpenConfigPullRequests implements PendingJobsPort {
       searchedTasks: search.split.searchedTasks,
       heldOutTasks: search.split.heldOutTasks,
       regressions,
-      ...regressionLimitOf(regressions, live.threshold),
+      ...regressionLimitOf(
+        regressions,
+        appliedLimitOf(
+          proofFor(search.pick?.proofs, candidate.id),
+          live.threshold,
+        ),
+      ),
       tasks,
       search: {
         trigger: search.startedBySpotlight

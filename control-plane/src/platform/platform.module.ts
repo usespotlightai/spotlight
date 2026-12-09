@@ -34,6 +34,7 @@ import { PostgresReadiness } from '@platform/health/postgres-readiness';
 import { ReadinessChecks } from '@platform/health/readiness-checks';
 import { ReadinessGauges } from '@platform/health/readiness-gauges';
 import { ApiConventions } from '@platform/http/api-conventions';
+import { AdminDevClockController } from '@platform/http/controllers/admin-dev-clock.controller';
 import { AdminEventDeliveriesController } from '@platform/http/controllers/admin-event-deliveries.controller';
 import { AdminEventWebhookController } from '@platform/http/controllers/admin-event-webhook.controller';
 import { CustomSettingsPagesController } from '@platform/http/controllers/custom-settings-pages.controller';
@@ -72,6 +73,9 @@ import { WorkSignalling } from '@platform/signals/work-signalling';
 import { OtelTelemetry } from '@platform/telemetry/otel-telemetry';
 import { OutboxGauges } from '@platform/telemetry/outbox-gauges';
 import { TelemetryShutdown } from '@platform/telemetry/telemetry-shutdown';
+import { DEV_CLOCK, DevClock } from '@platform/time/dev-clock';
+import { DevSweeps } from '@platform/time/dev-sweeps';
+import { DrizzleDevClockStore } from '@platform/time/drizzle-dev-clock.store';
 import { SystemClock } from '@platform/time/system-clock';
 import { RandomTokenIssuer } from '@platform/tokens/random-token-issuer.service';
 import { JoseWorkloadTokens } from '@platform/workload/jose-workload-tokens';
@@ -122,6 +126,7 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
     CustomSettingsPagesController,
     AdminEventWebhookController,
     AdminEventDeliveriesController,
+    AdminDevClockController,
   ],
   providers: [
     {
@@ -289,8 +294,29 @@ const EVENT_WEBHOOK_REGISTRATION = Symbol('EVENT_WEBHOOK_REGISTRATION');
       },
     },
     { provide: ID_GENERATOR, useClass: CryptoIdGenerator },
-    { provide: CLOCK, useClass: SystemClock },
-    { provide: WALL_CLOCK, useClass: SystemClock },
+    SystemClock,
+    DrizzleDevClockStore,
+    DevSweeps,
+    {
+      provide: DEV_CLOCK,
+      inject: [ENV, SystemClock, DrizzleDevClockStore, LOGGER],
+      useFactory: async (
+        env: Env,
+        real: SystemClock,
+        store: DrizzleDevClockStore,
+        logger: LoggerPort,
+      ): Promise<DevClock | null> =>
+        env.SPOTLIGHT_DEV_CLOCK
+          ? new DevClock(real, store, logger).load()
+          : null,
+    },
+    {
+      provide: CLOCK,
+      inject: [DEV_CLOCK, SystemClock],
+      useFactory: (dev: DevClock | null, real: SystemClock): ClockPort =>
+        dev ?? real,
+    },
+    { provide: WALL_CLOCK, useExisting: SystemClock },
     { provide: ERROR_REPORTS, useClass: SentryErrorReports },
     { provide: TELEMETRY, useClass: OtelTelemetry },
     { provide: EXPRESSION_ENGINE, useClass: CelExpressionEngine },

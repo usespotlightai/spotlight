@@ -85,6 +85,10 @@ const TABLE_WRITERS: Readonly<Record<string, DeclaredWriters>> = {
       'platform/events/event-outbox.ts',
     ],
   },
+  dev_clock: {
+    why: 'platform setting of how far the dev-only clock runs ahead, which app_now() reads',
+    writers: ['platform/time/drizzle-dev-clock.store.ts'],
+  },
   event_outbox: {
     why: 'platform transactional outbox of integration events, trimmed once delivered',
     writers: [

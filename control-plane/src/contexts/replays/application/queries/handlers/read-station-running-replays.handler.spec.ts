@@ -32,7 +32,7 @@ import { RunId } from '@shared-kernel/domain/value-objects/run-id.vo';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const reserved = (replay: Replay, room: number): Replay =>
-  replay.reserving(slots(room), runIds());
+  replay.reserving(slots(room), runIds(), new Date());
 
 describe('ReadStationRunningReplaysHandler', () => {
   let memory: InMemoryReplays;

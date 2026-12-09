@@ -1,0 +1,114 @@
+import type { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
+import type { CeilingRaiseProposed } from '@replays/application/dto/ceiling-raise-proposed.dto';
+import type { StationView } from '@replays/application/ports/lines.port';
+import { moneyView } from '@replays/application/queries/views/replay-views';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
+import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
+import type { StationConfigs } from '@replays/application/services/station-configs.service';
+import type { TeamAccess } from '@replays/application/services/team-access';
+import { ConfigPullRequest } from '@replays/domain/aggregates/config-pull-request.aggregate';
+import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
+import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import { forbiddenTo } from '@shared-kernel/application/dto/resource-outcomes.dto';
+import { rethrowAsApplicationError } from '@shared-kernel/application/errors/rethrow-as-application-error';
+import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
+import type { CommandHandlerPort } from '@shared-kernel/application/ports/command-handler.port';
+import type { IdGeneratorPort } from '@shared-kernel/application/ports/id-generator.port';
+import type { TransactionPort } from '@shared-kernel/application/ports/transaction.port';
+import { ChangeActor } from '@shared-kernel/domain/value-objects/change-actor.vo';
+
+// A start refused under a written ceiling offers one action: a config pull request raising that ceiling to what the start's plan prices.
+export class ProposeCeilingRaiseHandler implements CommandHandlerPort<
+  ProposeCeilingRaiseCommand,
+  CeilingRaiseProposed
+> {
+  constructor(
+    private readonly access: ReplaysAccess,
+    private readonly calibrations: Pick<ReplayCalibrations, 'planOf'>,
+    private readonly configs: Pick<StationConfigs, 'live'>,
+    private readonly schedules: Pick<
+      StationSearchScheduleRepository,
+      'ofStation'
+    >,
+    private readonly pullRequests: Pick<ConfigPullRequestRepository, 'add'>,
+    private readonly ids: IdGeneratorPort,
+    private readonly clock: ClockPort,
+    private readonly transaction: TransactionPort,
+  ) {}
+
+  async execute(
+    command: ProposeCeilingRaiseCommand,
+  ): Promise<CeilingRaiseProposed> {
+    try {
+      const access = await this.access.forTeam(
+        command.teamId,
+        command.actor.principal,
+      );
+      const station = await this.access.stationAt(access, command.stationId);
+
+      if (!access.mayPlan) {
+        return forbiddenTo('plan');
+      }
+
+      const raise = await this.raiseOf(command, access, station);
+
+      if (!raise) {
+        return { outcome: 'nothing-to-raise' };
+      }
+      if (!station.source) {
+        return { outcome: 'no-source' };
+      }
+
+      const id = ConfigPullRequestId.of(this.ids.generate());
+
+      await this.transaction.inTransaction(() =>
+        this.pullRequests.add(
+          ConfigPullRequest.proposeCeiling({
+            id,
+            raise,
+            station: {
+              workspaceId: station.workspaceId,
+              teamId: station.teamId,
+              lineId: station.lineId,
+              stationId: station.stationId,
+            },
+            stationKey: station.key,
+            lineKey: station.lineKey,
+            source: station.source,
+            at: this.clock.now(),
+            by: ChangeActor.of(command.actor, station.workspaceId),
+          }),
+        ),
+      );
+
+      return {
+        outcome: 'proposed',
+        pullRequestId: id.value,
+        raise: { ceiling: raise.ceiling, to: moneyView(raise.to) },
+      };
+    } catch (error) {
+      rethrowAsApplicationError(error);
+    }
+  }
+
+  private async raiseOf(
+    command: ProposeCeilingRaiseCommand,
+    access: TeamAccess,
+    station: StationView,
+  ): Promise<CeilingRaise | null> {
+    if (command.ceiling === 'replay_check') {
+      const set = await this.access.setOfStationOn(access, command.stationId);
+
+      return (await this.calibrations.planOf(set))?.raise ?? null;
+    }
+
+    const [live, schedule] = await Promise.all([
+      this.configs.live(station.lineId, station.stationId),
+      this.schedules.ofStation(station.stationId),
+    ]);
+
+    return schedule?.ceilingRaiseUnder(live?.search ?? null) ?? null;
+  }
+}

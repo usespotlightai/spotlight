@@ -12,6 +12,7 @@ import {
   RenewLeaseCommand,
 } from '@runs/application/commands/runner.commands';
 import type { ContentHashPort } from '@runs/application/ports/content-hash.port';
+import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { HeldHarnessKeys } from '@runs/application/services/held-harness-keys.service';
 import type { QueuedRunStores } from '@runs/application/services/queued-run-stores.service';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
@@ -160,6 +161,7 @@ const performed = async (runId: string, each: Action): Promise<void> => {
     context,
     clock,
     partial<RunFileSources>({}),
+    partial<HarnessFailuresPort>({ showsAUsageLimit: () => false }),
   );
 
   switch (each.kind) {

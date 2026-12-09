@@ -42,6 +42,12 @@ describe('searchCost', () => {
   it('says the most one search can spend', () => {
     expect(searchCost(POLICY)).toBe('Up to $10 a search');
   });
+
+  it('says Spotlight sizes each search when the line leaves the ceiling out', () => {
+    expect(searchCost({ ...POLICY, ceiling: null })).toBe(
+      'Sized to each search’s plan',
+    );
+  });
 });
 
 describe('searchPolicyNote', () => {

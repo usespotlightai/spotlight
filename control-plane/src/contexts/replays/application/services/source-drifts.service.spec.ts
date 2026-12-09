@@ -58,6 +58,9 @@ const drifts = () =>
     peopleWho(true),
     configs(),
     {
+      raised: async () => {
+        throw new Error('unused');
+      },
       edited: async (edit) => {
         edits.push(edit);
         return answer;

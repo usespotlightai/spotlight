@@ -54,6 +54,7 @@ export class StartWantedBaseline {
           repeats: event.baselineRepeats,
           firstTasks: event.firstTasks,
           ...(event.unpricedRate ? { unpricedRate: event.unpricedRate } : {}),
+          ...(event.judgingPart ? { judgingPart: event.judgingPart } : {}),
           at: this.clock.now(),
           by: ChangeActor.spotlight(set.workspaceId),
         }),

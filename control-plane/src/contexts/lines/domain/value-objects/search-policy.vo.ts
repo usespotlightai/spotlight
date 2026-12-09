@@ -236,6 +236,9 @@ export interface SearchPolicy {
   readonly monthlyCeiling: SpendCeiling | null;
   readonly canaryMonthlyCeiling: SpendCeiling;
   readonly ceiling: SpendCeiling;
+  // True when neither the station nor the line writes the ceiling: Spotlight sizes each search's from what its plan prices.
+  readonly ceilingSized: boolean;
+  readonly ceilingOnStation: boolean;
   readonly period: SearchInterval;
   readonly onAlert: boolean;
   readonly cooldown: SearchInterval;
@@ -261,7 +264,8 @@ export interface LineSearchPrimitives {
   // Null when left out: four searches at the search ceiling.
   readonly canaryMonthlyCeiling: number | null;
   readonly currency: string;
-  readonly ceiling: number;
+  // Null when left out: Spotlight sizes each search's ceiling from what its plan prices.
+  readonly ceiling: number | null;
   readonly period: string;
   readonly onAlert: boolean;
   readonly cooldown: string;
@@ -273,12 +277,15 @@ export interface LineSearchPrimitives {
   readonly gateWaitDays: number;
 }
 
+// The search ceiling a line that leaves it out is checked by, before Spotlight sizes a search's from its plan.
+const UNSIZED_SEARCH_CEILING = 10;
+
 const BY_DEFAULT: LineSearchPrimitives = {
   enabled: true,
   monthlyCeiling: null,
   canaryMonthlyCeiling: null,
   currency: 'USD',
-  ceiling: 10,
+  ceiling: null,
   period: '7d',
   onAlert: true,
   cooldown: '3d',
@@ -317,6 +324,7 @@ export class LineSearchPolicy {
     // Null when left out.
     readonly writtenCanaryMonthlyCeiling: SpendCeiling | null,
     readonly ceiling: SpendCeiling,
+    readonly ceilingWritten: boolean,
     readonly period: SearchInterval,
     readonly onAlert: boolean,
     readonly cooldown: SearchInterval,
@@ -335,7 +343,11 @@ export class LineSearchPolicy {
         ),
       ),
     };
-    const ceiling = spendOf('ceiling', input.ceiling, input.currency);
+    const ceiling = spendOf(
+      'ceiling',
+      input.ceiling ?? UNSIZED_SEARCH_CEILING,
+      input.currency,
+    );
     const monthlyCeiling =
       input.monthlyCeiling === null
         ? null
@@ -368,6 +380,7 @@ export class LineSearchPolicy {
       monthlyCeiling,
       canaryMonthlyCeiling,
       ceiling,
+      input.ceiling !== null,
       period,
       input.onAlert,
       cooldown,
@@ -441,7 +454,7 @@ export class LineSearchPolicy {
       monthlyCeiling: this.monthlyCeiling?.amount ?? null,
       canaryMonthlyCeiling: this.writtenCanaryMonthlyCeiling?.amount ?? null,
       currency: this.currency,
-      ceiling: this.ceiling.amount,
+      ceiling: this.ceilingWritten ? this.ceiling.amount : null,
       period: this.period.text,
       onAlert: this.onAlert,
       cooldown: this.cooldown.text,
@@ -465,6 +478,7 @@ export class LineSearchPolicy {
             other.writtenCanaryMonthlyCeiling,
           )) &&
       this.ceiling.equals(other.ceiling) &&
+      this.ceilingWritten === other.ceilingWritten &&
       this.period.equals(other.period) &&
       this.onAlert === other.onAlert &&
       this.cooldown.equals(other.cooldown) &&
@@ -486,6 +500,8 @@ export class LineSearchPolicy {
       monthlyCeiling: this.monthlyCeiling,
       canaryMonthlyCeiling: this.canaryMonthlyCeilingFor(ceiling),
       ceiling,
+      ceilingSized: (station?.ceiling ?? null) === null && !this.ceilingWritten,
+      ceilingOnStation: (station?.ceiling ?? null) !== null,
       period: station?.period ?? this.period,
       onAlert: station?.onAlert ?? this.onAlert,
       cooldown: station?.cooldown ?? this.cooldown,

@@ -790,6 +790,31 @@ describe('a replay check', () => {
     expect(failed.tasks.filter((each) => each.regressed)).toHaveLength(1);
   });
 
+  it('fails no change on a regression the station’s replay noise allows when the line writes no limit (R11-F16)', async () => {
+    await db
+      .update(schema.line)
+      .set({ replayCheck: { ...LIVE_CHECK, maxRegressions: null } })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      const noisy = await startCheck(
+        planned({ prompt: 'Build it, and fail once by chance.' }),
+      );
+      await endReplay(noisy.replayId, (position) => position !== 1);
+
+      const read = await readCheck(noisy.id);
+
+      expect(read.tasks.filter((each) => each.regressed)).toHaveLength(1);
+      expect(read.threshold.maxRegressions).toBeGreaterThanOrEqual(1);
+      expect(read.result).not.toBe('failed');
+    } finally {
+      await db
+        .update(schema.line)
+        .set({ replayCheck: LIVE_CHECK })
+        .where(eq(schema.line.id, DELIVERY));
+    }
+  });
+
   it('is undecided when its replay stopped, or too few tasks were scored', async () => {
     const stopping = await startCheck(
       planned({ prompt: 'Build it, then stop.' }),

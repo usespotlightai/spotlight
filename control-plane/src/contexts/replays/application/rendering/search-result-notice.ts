@@ -110,7 +110,7 @@ const DECLINES: Readonly<Record<SearchPickDecline, string>> = {
     'No candidate did better than the live config on the held-out tasks.',
   'not-cheaper': 'No candidate cost less per run than the live config.',
   'over-regression-limit':
-    'The best candidate failed more tasks than the regression limit of the line allows.',
+    'The best candidate regressed on more tasks than its regression limit allows.',
   'likely-overfit':
     'The best candidate did better on the searched tasks only, not on the held-out tasks.',
   'station-gone': 'The station is no longer on the line.',

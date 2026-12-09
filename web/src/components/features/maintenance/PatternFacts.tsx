@@ -4,6 +4,7 @@ import { FixProofList } from '@/components/features/maintenance/FixProofList';
 import { PatternSearchProgress } from '@/components/features/maintenance/PatternSearchProgress';
 import { FACT_LABEL, FACT_VALUE, FactRow } from '@/components/shared/FactRow';
 import {
+  changeVerdictOf,
   fixOf,
   fixPathOf,
   fixProofsOf,
@@ -25,6 +26,7 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
   const fixedIn = fixPathOf(slug, teamId, pattern);
   const fix = fixOf(pattern);
   const historyCheck = historyCheckOf(pattern);
+  const changeVerdict = changeVerdictOf(pattern);
   const proofs = fixProofsOf(pattern);
   const searched =
     pattern.state === 'fixing' && pattern.route?.kind === 'search';
@@ -62,6 +64,12 @@ export function PatternFacts({ slug, teamId, pattern }: PatternFactsProps) {
         <FactRow wide>
           <dt className={FACT_LABEL}>Since the fix</dt>
           <dd className={FACT_VALUE}>{fix}</dd>
+        </FactRow>
+      )}
+      {nonEmpty(changeVerdict) && (
+        <FactRow wide>
+          <dt className={FACT_LABEL}>After the merge</dt>
+          <dd className={FACT_VALUE}>{changeVerdict}</dd>
         </FactRow>
       )}
       {nonEmpty(historyCheck) && (

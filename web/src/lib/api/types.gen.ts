@@ -183,9 +183,9 @@ export type StationSearchResponseDto = {
    */
   currency: string;
   /**
-   * The most one automatic search may spend
+   * The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The longest time between two scheduled searches of a station, as in 12h or 7d
    */
@@ -354,13 +354,13 @@ export type LineSourceResponseDto = {
 
 export type LineReplayCheckResponseDto = {
   /**
-   * How many tasks a planned change may regress on and still pass `spotlight replay check`
+   * How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise
    */
-  maxRegressions: number;
+  maxRegressions: number | null;
   /**
-   * The most one check’s replay may spend
+   * The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The currency of the ceiling
    */
@@ -389,9 +389,9 @@ export type LineSearchResponseDto = {
    */
   currency: string;
   /**
-   * The most one automatic search may spend
+   * The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling
    */
-  ceiling: number;
+  ceiling: number | null;
   /**
    * The longest time between two scheduled searches of a station, as in 12h or 7d
    */
@@ -11018,6 +11018,22 @@ export type SentBackLackResponseDto = {
   note: string;
 };
 
+/**
+ * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
+ */
+export type RaisedCeiling = 'search' | 'replay_check';
+
+export type CeilingRaiseResponseDto = {
+  /**
+   * The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling
+   */
+  ceiling: RaisedCeiling;
+  /**
+   * What the refused start’s plan prices, rounded up to a whole amount: the ceiling a config pull request would raise it to
+   */
+  to: MoneyResponseDto;
+};
+
 export type StationSearchabilityResponseDto = {
   stationId: string;
   /**
@@ -11040,6 +11056,10 @@ export type StationSearchabilityResponseDto = {
    * Set while the station is judged on whether a replay hands the task to the same place, and its replay set has too few first runs people sent back to calibrate
    */
   sentBackLack: SentBackLackResponseDto | null;
+  /**
+   * Set while searches skip the station because its written search ceiling is too low: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   */
+  raise: CeilingRaiseResponseDto | null;
 };
 
 export type CalibrationPlanResponseDto = {
@@ -11072,6 +11092,25 @@ export type CalibrationPlanResponseDto = {
    * Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one
    */
   refusal: string | null;
+  /**
+   * Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises
+   */
+  raise: CeilingRaiseResponseDto | null;
+};
+
+export type ProposeCeilingRaiseRequestDto = {
+  /**
+   * The written ceiling a start was refused under, as the plan’s or searchability’s raise names it
+   */
+  ceiling: RaisedCeiling;
+};
+
+export type CeilingRaiseProposedResponseDto = {
+  /**
+   * The config pull request Spotlight opens on the line’s repository
+   */
+  pullRequestId: string;
+  raise: CeilingRaiseResponseDto;
 };
 
 export type RunningSearchPlanResponseDto = {
@@ -24830,6 +24869,60 @@ export type ReadCalibrationPlanResponses = {
 };
 
 export type ReadCalibrationPlanResponse = ReadCalibrationPlanResponses[keyof ReadCalibrationPlanResponses];
+
+export type ProposeCeilingRaiseData = {
+  body: ProposeCeilingRaiseRequestDto;
+  headers?: {
+    /**
+     * The API version the client was written against; every response names the version that it uses
+     */
+    'Spotlight-Api-Version'?: '2026-09-23';
+    /**
+     * Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown
+     */
+    'Spotlight-Client'?: string;
+  };
+  path: {
+    teamId: string;
+    stationId: string;
+  };
+  query?: never;
+  url: '/teams/{teamId}/stations/{stationId}/ceiling-raises';
+};
+
+export type ProposeCeilingRaiseErrors = {
+  /**
+   * Malformed, or requests an API version this server does not serve
+   */
+  400: ProblemResponseDto;
+  /**
+   * No valid credentials
+   */
+  401: ProblemResponseDto;
+  /**
+   * A caller who may read the team but not plan
+   */
+  403: ProblemResponseDto;
+  /**
+   * No such team or station for this caller, or the station has no replay set or live config yet
+   */
+  404: ProblemResponseDto;
+  /**
+   * No start is refused under that written ceiling now (nothing-to-raise), the line has no source repository (no-source), or a config pull request is already open at the station
+   */
+  409: ProblemResponseDto;
+};
+
+export type ProposeCeilingRaiseError = ProposeCeilingRaiseErrors[keyof ProposeCeilingRaiseErrors];
+
+export type ProposeCeilingRaiseResponses = {
+  /**
+   * The config pull request is opening
+   */
+  202: CeilingRaiseProposedResponseDto;
+};
+
+export type ProposeCeilingRaiseResponse = ProposeCeilingRaiseResponses[keyof ProposeCeilingRaiseResponses];
 
 export type StopStationCalibrationData = {
   body?: never;

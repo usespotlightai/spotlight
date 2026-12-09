@@ -324,6 +324,7 @@ const settled = async (): Promise<boolean> => {
       inProgress,
       () => RunId.of(randomUUID()),
       () => 0,
+      new Date(),
     ).length === 0
   );
 };

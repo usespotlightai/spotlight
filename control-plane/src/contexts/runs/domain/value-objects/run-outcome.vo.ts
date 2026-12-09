@@ -9,6 +9,18 @@ const trimmedDetail = (detail: string | null | undefined): string | null => {
   return !nonEmpty(trimmed) ? null : trimmed;
 };
 
+// A harness that exits at its provider's usage limit stopped for the account, not for its work (R10-36).
+const failureOf = (input: {
+  readonly setupFailed?: boolean;
+  readonly usageLimited?: boolean;
+}): RunFailureCode => {
+  if (input.setupFailed) {
+    return 'unprepared';
+  }
+
+  return input.usageLimited ? 'usage-limited' : 'exited';
+};
+
 export class RunOutcome {
   private constructor(
     readonly exitCode: ExitCode,
@@ -38,13 +50,12 @@ export class RunOutcome {
     exitCode: ExitCode;
     failed: boolean;
     setupFailed?: boolean;
+    usageLimited?: boolean;
     detail?: string | null;
   }): RunOutcome {
     return new RunOutcome(
       input.exitCode,
-      input.failed
-        ? RunFailure.of(input.setupFailed ? 'unprepared' : 'exited')
-        : null,
+      input.failed ? RunFailure.of(failureOf(input)) : null,
       trimmedDetail(input.detail),
     );
   }

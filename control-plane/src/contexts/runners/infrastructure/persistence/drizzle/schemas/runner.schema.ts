@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { SANDBOX_STATES } from '@runners/domain/lifecycles/sandbox.lifecycle';
 import { RUNNER_WORK_KINDS } from '@runners/domain/value-objects/runner-work.vo';
 import { TOKEN_HOLDER_KINDS } from '@runners/domain/value-objects/token-holder.vo';
@@ -48,7 +48,7 @@ export const runnerTrust = pgTable(
     workingCopyStore: text('working_copy_store'),
     workingCopyBase: text('working_copy_base'),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     uniqueIndex('runner_trust_workspace_key_idx').on(
@@ -102,7 +102,7 @@ export const runnerPool = pgTable(
     allowsSecrets: boolean('allows_secrets').notNull().default(false),
     allowsReviewWork: boolean('allows_review_work').notNull().default(false),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     uniqueIndex('runner_pool_workspace_key_idx').on(
@@ -152,7 +152,7 @@ export const egress = pgTable(
     tokenHash: text('token_hash').notNull(),
     tokenVersion: integer('token_version'),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     uniqueIndex('egress_workspace_key_idx').on(table.workspaceId, table.key),
@@ -166,7 +166,7 @@ export const usedToken = pgTable(
     holderKind: tokenHolderKind('holder_kind').notNull(),
     tokenHash: text('token_hash').notNull(),
     holderId: text('holder_id').notNull(),
-    usedAt: timestamptz('used_at').defaultNow().notNull(),
+    usedAt: timestamptz('used_at').default(appNow()).notNull(),
   },
   (table) => [primaryKey({ columns: [table.holderKind, table.tokenHash] })],
 );

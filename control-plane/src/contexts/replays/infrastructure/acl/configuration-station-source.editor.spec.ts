@@ -21,6 +21,9 @@ describe('ConfigurationStationSourceEditor', () => {
   it('asks Configuration to change only the fields a search may change', async () => {
     const asked: StationSourceEditRequest[] = [];
     const edits: StationSourceEditsPort = {
+      raised: async () => {
+        throw new Error('unused');
+      },
       edited: async (request) => {
         asked.push(request);
         return { ok: true, files: [], unchecked: [], drifted: [] };
@@ -35,6 +38,9 @@ describe('ConfigurationStationSourceEditor', () => {
 
   it('names a failure in the config pull request’s own terms', async () => {
     const edits: StationSourceEditsPort = {
+      raised: async () => {
+        throw new Error('unused');
+      },
       edited: async () => ({
         ok: false,
         failure: {

@@ -3,7 +3,7 @@ import { TEAM_ORIGINS } from '@identity/domain/value-objects/team-origin.vo';
 import { TOKEN_SCOPES } from '@identity/domain/value-objects/token-scope.vo';
 import { WORKSPACE_ROLES } from '@identity/domain/value-objects/workspace-role.vo';
 import { user } from '@identity/infrastructure/persistence/drizzle/schemas/auth.schema';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -38,9 +38,9 @@ export const workspace = pgTable('workspace', {
   outboundHosts: text('outbound_hosts').array().notNull().default([]),
   firstTeamPending: boolean('first_team_pending').notNull().default(false),
   version: integer('version').default(0).notNull(),
-  createdAt: timestamptz('created_at').defaultNow().notNull(),
+  createdAt: timestamptz('created_at').default(appNow()).notNull(),
   updatedAt: timestamptz('updated_at')
-    .defaultNow()
+    .default(appNow())
     .$onUpdate(() => new Date())
     .notNull(),
 });
@@ -55,7 +55,7 @@ export const workspaceMember = pgTable(
       .notNull()
       .references(() => user.id),
     role: workspaceRole('role').notNull(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     suspendedAt: timestamptz('suspended_at'),
   },
   (table) => [
@@ -73,7 +73,7 @@ export const signupSurvey = pgTable(
     respondentId: text('respondent_id').references(() => user.id),
     jobFunction: jobFunction('job_function').notNull(),
     referralSource: text('referral_source'),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [index('signup_survey_respondent_idx').on(table.respondentId)],
 );
@@ -89,9 +89,9 @@ export const team = pgTable(
     name: text('name').notNull(),
     origin: teamOrigin('origin').notNull(),
     version: integer('version').default(0).notNull(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -109,7 +109,7 @@ export const teamMember = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.teamId, table.userId] }),
@@ -136,7 +136,7 @@ export const workspaceInvite = pgTable(
     role: workspaceRole('role').notNull(),
     tokenHash: text('token_hash').notNull().unique(),
     invitedById: text('invited_by_id').references(() => user.id),
-    invitedAt: timestamptz('invited_at').defaultNow().notNull(),
+    invitedAt: timestamptz('invited_at').default(appNow()).notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     acceptedAt: timestamptz('accepted_at'),
     acceptedById: text('accepted_by_id').references(() => user.id),
@@ -231,7 +231,7 @@ export const oidcTrust = pgTable(
     lifetimeMinutes: integer('lifetime_minutes').notNull(),
     description: text('description').notNull().default(''),
     createdById: text('created_by_id').notNull(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     version: integer('version').default(0).notNull(),
     grantVersion: integer('grant_version').default(0).notNull(),
   },

@@ -25,6 +25,7 @@ import {
   schedulesCrowded,
   SET_RECHECK_MS,
 } from '@replays/domain/services/search-schedule';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { FEWEST_SEARCH_TASKS } from '@replays/domain/value-objects/held-out-split.vo';
 import type { SearchAgent } from '@replays/domain/value-objects/search-agent.vo';
 import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
@@ -192,6 +193,7 @@ export class AutoSearches implements PendingJobsPort {
           warning: readiness.warning,
           claimFlips: readiness.claimFlips,
         },
+        readiness.shortfall && policy.raiseTo(readiness.shortfall.needed),
       );
       return;
     }
@@ -292,9 +294,10 @@ export class AutoSearches implements PendingJobsPort {
     reason: SearchSkipReason,
     checkAfter: Date,
     detail: SkipDetail | null = null,
+    raise: CeilingRaise | null = null,
   ): Promise<void> {
     return this.changed(due, (schedule) =>
-      schedule.skipped(reason, this.clock.now(), checkAfter, detail),
+      schedule.skipped(reason, this.clock.now(), checkAfter, detail, raise),
     );
   }
 

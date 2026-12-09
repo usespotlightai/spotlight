@@ -58,6 +58,7 @@ describe('Replay, set side by side with its baseline', () => {
         let at = 0;
         return () => runOf('replay_1', at++);
       })(),
+      new Date(),
     );
     const run = runOf('replay_1', 0);
 
@@ -199,8 +200,10 @@ describe('Replay, set side by side with its baseline', () => {
   });
 
   it('takes no pairing while it still runs', () => {
-    const running = judging('replay_1').reserving(slots(2), () =>
-      RunId.of(`running_${Math.random()}`),
+    const running = judging('replay_1').reserving(
+      slots(2),
+      () => RunId.of(`running_${Math.random()}`),
+      new Date(),
     );
 
     expect(running.takesPairings).toBe(false);

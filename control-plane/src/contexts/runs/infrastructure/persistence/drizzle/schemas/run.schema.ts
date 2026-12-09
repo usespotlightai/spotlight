@@ -1,5 +1,6 @@
 import {
   amount,
+  appNow,
   isCurrencyCode,
   literals,
   timestamptz,
@@ -172,11 +173,11 @@ export const run = pgTable(
     failureAttempts: integer('failure_attempts'),
     stopped: boolean('stopped').notNull().default(false),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
-    queuedAt: timestamptz('queued_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
+    queuedAt: timestamptz('queued_at').default(appNow()).notNull(),
     traceparent: text('traceparent'),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -262,7 +263,7 @@ export const runJournalEntry = pgTable(
     seq: integer('seq').notNull(),
     type: text('type').notNull(),
     at: timestamptz('at').notNull(),
-    receivedAt: timestamptz('received_at').defaultNow().notNull(),
+    receivedAt: timestamptz('received_at').default(appNow()).notNull(),
     message: text('message'),
     data: text('data'),
     occurrence: text('occurrence'),
@@ -335,7 +336,7 @@ export const runUsage = pgTable(
     }),
     spent: jsonb('spent').$type<RunUsageSpent>(),
     unknownBecause: runUsageUnknownReason('unknown_because'),
-    recordedAt: timestamptz('recorded_at').defaultNow().notNull(),
+    recordedAt: timestamptz('recorded_at').default(appNow()).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.attempt] }),

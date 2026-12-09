@@ -1,6 +1,9 @@
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
 import type { ReadCalibrationPlanQuery } from '@replays/application/queries/read-calibration-plan.query';
-import { moneyView } from '@replays/application/queries/views/replay-views';
+import {
+  ceilingRaiseView,
+  moneyView,
+} from '@replays/application/queries/views/replay-views';
 import { calibrationPlanRefusal } from '@replays/application/rendering/calibration-plan-refusal.text';
 import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { ReplaysAccess } from '@replays/application/services/replays-access.service';
@@ -28,7 +31,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         throw new ReplayCheckUnconfiguredError(station.lineKey);
       }
 
-      const { plan, refusal } = planning;
+      const { plan, refusal, raise } = planning;
 
       return {
         stationId: set.station.stationId.value,
@@ -39,6 +42,7 @@ export class ReadCalibrationPlanHandler implements QueryHandlerPort<
         judging: plan.judging && moneyView(plan.judging),
         ceiling: moneyView(plan.ceiling),
         refusal: refusal && calibrationPlanRefusal(refusal),
+        raise: ceilingRaiseView(raise),
       };
     } catch (error) {
       rethrowAsApplicationError(error);

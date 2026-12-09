@@ -71,6 +71,7 @@ import { PayloadTypes } from '@platform/events/payload-types';
 import { PendingJobWorker } from '@platform/workers/pending-job.worker';
 import { DropReplaySetEntryCommand } from '@replays/application/commands/drop-replay-set-entry.command';
 import { DropReplaySetEntryHandler } from '@replays/application/commands/handlers/drop-replay-set-entry.handler';
+import { ProposeCeilingRaiseHandler } from '@replays/application/commands/handlers/propose-ceiling-raise.handler';
 import { ProposeSearchCandidateHandler } from '@replays/application/commands/handlers/propose-search-candidate.handler';
 import { RecordFailureCauseHandler } from '@replays/application/commands/handlers/record-failure-cause.handler';
 import { StartReplayCheckHandler } from '@replays/application/commands/handlers/start-replay-check.handler';
@@ -78,6 +79,7 @@ import { StartStationCalibrationHandler } from '@replays/application/commands/ha
 import { StopReplayCheckHandler } from '@replays/application/commands/handlers/stop-replay-check.handler';
 import { StopSearchHandler } from '@replays/application/commands/handlers/stop-search.handler';
 import { StopStationCalibrationHandler } from '@replays/application/commands/handlers/stop-station-calibration.handler';
+import { ProposeCeilingRaiseCommand } from '@replays/application/commands/propose-ceiling-raise.command';
 import { ProposeSearchCandidateCommand } from '@replays/application/commands/propose-search-candidate.command';
 import { RecordFailureCauseCommand } from '@replays/application/commands/record-failure-cause.command';
 import { StartReplayCheckCommand } from '@replays/application/commands/start-replay-check.command';
@@ -1080,6 +1082,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleCandidateRepository,
       DrizzleReplaySetRepository,
       LiveCandidates,
+      ReplayCalibrations,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1090,6 +1093,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       candidates: DrizzleCandidateRepository,
       sets: DrizzleReplaySetRepository,
       snapshots: LiveCandidates,
+      prices: ReplayCalibrations,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1100,6 +1104,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         candidates,
         sets,
         snapshots,
+        prices,
         ids,
         clock,
         transaction,
@@ -1267,6 +1272,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       ReplayCalibrations,
       CheckSearchReadiness,
       REPLAYS_TRIALABLE_RUNS,
+      DrizzleStationSearchScheduleRepository,
     ],
   ),
   ...bindQueryHandler(ReadReplaySetQuery, ReadReplaySetHandler, [
@@ -1278,6 +1284,20 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
     RefreshReplaySets,
     ReplaySetViews,
   ]),
+  ...bindCommandHandler(
+    ProposeCeilingRaiseCommand,
+    ProposeCeilingRaiseHandler,
+    [
+      ReplaysAccess,
+      ReplayCalibrations,
+      StationConfigs,
+      DrizzleStationSearchScheduleRepository,
+      DrizzleConfigPullRequestRepository,
+      ID_GENERATOR,
+      CLOCK,
+      TRANSACTION,
+    ],
+  ),
   ...bindCommandHandler(
     StartStationCalibrationCommand,
     StartStationCalibrationHandler,
@@ -1780,6 +1800,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       DrizzleReplayRepository,
       StationConfigs,
       LiveCandidates,
+      ReplayCalibrations,
       ID_GENERATOR,
       CLOCK,
       TRANSACTION,
@@ -1792,6 +1813,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
       replays: DrizzleReplayRepository,
       configs: StationConfigs,
       snapshots: LiveCandidates,
+      prices: ReplayCalibrations,
       ids: IdGeneratorPort,
       clock: ClockPort,
       transaction: TransactionPort,
@@ -1804,6 +1826,7 @@ export const REPLAYS_PROVIDERS: readonly Provider[] = [
         replays,
         configs,
         snapshots,
+        prices,
         ids,
         clock,
         transaction,

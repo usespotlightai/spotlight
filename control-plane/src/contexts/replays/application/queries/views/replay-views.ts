@@ -1,3 +1,4 @@
+import type { CeilingRaiseDto } from '@replays/application/dto/ceiling-raise.dto';
 import type {
   RunUsageChangeDto,
   RunUsageDto,
@@ -17,12 +18,18 @@ import type {
 } from '@replays/domain/services/replay-results';
 import type { SetHealth } from '@replays/domain/services/set-health';
 import type { SetNoiseReading } from '@replays/domain/services/set-noise';
+import type { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { Money } from '@replays/domain/value-objects/money.vo';
 
 export const moneyView = (money: Money): MoneyDto => ({
   amount: money.amount,
   currency: money.currency,
 });
+
+export const ceilingRaiseView = (
+  raise: CeilingRaise | null,
+): CeilingRaiseDto | null =>
+  raise && { ceiling: raise.ceiling, to: moneyView(raise.to) };
 
 export const usageView = (usage: RunUsageMeans): RunUsageDto => ({
   runs: usage.runs,

@@ -119,8 +119,8 @@ export type LineDefinitionReviews = {
 };
 
 export type LineDefinitionReplayCheck = {
-  readonly maxRegressions: number;
-  readonly ceiling: number;
+  readonly maxRegressions?: number;
+  readonly ceiling?: number;
   readonly currency: string;
   readonly minGain: number;
 };

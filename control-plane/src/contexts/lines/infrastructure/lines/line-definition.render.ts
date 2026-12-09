@@ -54,11 +54,12 @@ const renderStationSearch = (
 });
 
 const renderLineSearch = (search: LineSearchPolicy): LineDefinitionSearch => {
-  const { monthlyCeiling, canaryMonthlyCeiling, ...rest } =
+  const { monthlyCeiling, canaryMonthlyCeiling, ceiling, ...rest } =
     search.toPrimitives();
 
   return {
     ...rest,
+    ...present('ceiling', ceiling),
     ...present('monthlyCeiling', monthlyCeiling),
     ...present('canaryMonthlyCeiling', canaryMonthlyCeiling),
   };
@@ -167,8 +168,11 @@ export const renderLine = (line: Line): LineDefinition => {
     ...(line.replayCheck
       ? {
           replayCheck: {
-            maxRegressions: line.replayCheck.maxRegressions,
-            ceiling: line.replayCheck.ceiling,
+            ...present('maxRegressions', line.replayCheck.maxRegressions),
+            ...present(
+              'ceiling',
+              line.replayCheck.ceilingWritten ? line.replayCheck.ceiling : null,
+            ),
             currency: line.replayCheck.currency,
             minGain: line.replayCheck.minGain,
           },

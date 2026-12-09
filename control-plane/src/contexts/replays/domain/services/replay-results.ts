@@ -167,7 +167,7 @@ const successOf = (repeats: readonly EntryOutcome[]): number | null => {
   return mean(judged.map((each) => (each.succeeded ? 1 : 0)));
 };
 
-interface Tally {
+export interface Tally {
   readonly successes: number;
   readonly trials: number;
 }
@@ -216,7 +216,7 @@ export const chanceWorse = (candidate: Tally, baseline: Tally): number => {
   return worse;
 };
 
-const clearlyWorse = (candidate: Tally, baseline: Tally): boolean =>
+export const clearlyWorse = (candidate: Tally, baseline: Tally): boolean =>
   candidate.trials > 0 &&
   baseline.trials > 0 &&
   chanceWorse(candidate, baseline) > REGRESSED_AT + ROUNDING;

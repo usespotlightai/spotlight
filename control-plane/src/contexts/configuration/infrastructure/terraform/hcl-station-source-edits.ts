@@ -1,4 +1,5 @@
 import type {
+  CeilingRaiseRequest,
   StationSourceBlock,
   StationSourceEdited,
   StationSourceEditFailureCode,
@@ -20,6 +21,7 @@ import {
 } from '@lines/application/contracts/line-definition.contract';
 import {
   editedHclBlock,
+  type HclBlockEdited,
   type HclEditErrorCode,
   type HclField,
   type HclGuardedBlock,
@@ -244,49 +246,86 @@ export class HclStationSourceEdits implements StationSourceEditsPort {
       throw error;
     }
 
-    const contents = new Map(
-      request.configFiles.map((each) => [each.path, each.content]),
+    return outcomeOf(
+      await editedHclBlock({
+        ...lineEditOf(request),
+        block: { type: 'station', key: request.stationKey.value },
+        fields,
+        blocks: [judge],
+      }),
     );
-    const edited = await editedHclBlock({
-      file: request.file,
-      owner: {
-        noun: 'team',
-        attribute: 'team_id',
-        type: terraformTypeOf('team'),
-        key: request.teamKey,
-        label: terraformNameOf(request.teamKey),
-        labelOf: (key) => terraformNameOf(request.teamKey, key),
-      },
-      resource: { type: terraformTypeOf('line'), key: request.lineKey.value },
-      block: { type: 'station', key: request.stationKey.value },
-      fields,
-      blocks: [judge],
-      module: request.configFiles
-        .map((each) => each.path)
-        .filter(
-          (each) =>
-            each.endsWith(TERRAFORM_FILE) &&
-            directoryOf(each) === directoryOf(request.file.path),
-        ),
-      read: async (path) => contents.get(path) ?? null,
-    });
+  }
 
-    return edited.ok
-      ? {
-          ok: true,
-          files: edited.files,
-          unchecked: edited.unchecked,
-          drifted: edited.drifted.map((each) => ({
-            field: each.name,
-            values: each.values && {
-              applied: each.values.expected,
-              inFile: each.values.found,
-            },
-          })),
-        }
-      : {
-          ok: false,
-          failure: { ...edited.error, code: FAILURES[edited.error.code] },
-        };
+  async raised(request: CeilingRaiseRequest): Promise<StationSourceEdited> {
+    const ceiling = terraformAttributeOf('ceiling');
+
+    return outcomeOf(
+      await editedHclBlock({
+        ...lineEditOf(request),
+        block: request.stationKey && {
+          type: 'station',
+          key: request.stationKey.value,
+        },
+        fields: [],
+        blocks: [
+          {
+            type: request.block,
+            expected: { [ceiling]: request.from },
+            desired: { [ceiling]: request.to },
+          },
+        ],
+      }),
+    );
   }
 }
+
+type LineEdit = Pick<
+  StationSourceEditRequest,
+  'file' | 'teamKey' | 'lineKey' | 'configFiles'
+>;
+
+const lineEditOf = (request: LineEdit) => {
+  const contents = new Map(
+    request.configFiles.map((each) => [each.path, each.content]),
+  );
+
+  return {
+    file: request.file,
+    owner: {
+      noun: 'team',
+      attribute: 'team_id',
+      type: terraformTypeOf('team'),
+      key: request.teamKey,
+      label: terraformNameOf(request.teamKey),
+      labelOf: (key: string) => terraformNameOf(request.teamKey, key),
+    },
+    resource: { type: terraformTypeOf('line'), key: request.lineKey.value },
+    module: request.configFiles
+      .map((each) => each.path)
+      .filter(
+        (each) =>
+          each.endsWith(TERRAFORM_FILE) &&
+          directoryOf(each) === directoryOf(request.file.path),
+      ),
+    read: async (path: string) => contents.get(path) ?? null,
+  };
+};
+
+const outcomeOf = (edited: HclBlockEdited): StationSourceEdited =>
+  edited.ok
+    ? {
+        ok: true,
+        files: edited.files,
+        unchecked: edited.unchecked,
+        drifted: edited.drifted.map((each) => ({
+          field: each.name,
+          values: each.values && {
+            applied: each.values.expected,
+            inFile: each.values.found,
+          },
+        })),
+      }
+    : {
+        ok: false,
+        failure: { ...edited.error, code: FAILURES[edited.error.code] },
+      };

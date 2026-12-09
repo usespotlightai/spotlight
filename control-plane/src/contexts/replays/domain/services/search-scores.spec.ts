@@ -413,7 +413,11 @@ describe('scoresOf, regressions', () => {
       true,
       3,
     );
-    const reserved = started.reserving(slots(SET.runs.length), runIds());
+    const reserved = started.reserving(
+      slots(SET.runs.length),
+      runIds(),
+      new Date(),
+    );
     const seed = reserved.entries
       .flatMap((each) => (each.run ? [each] : []))
       .reduce((built, entry) => {

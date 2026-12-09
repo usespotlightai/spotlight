@@ -1051,7 +1051,7 @@ describe('scoring a replayed task', () => {
     const replay = aReplay({
       count: 1,
       candidate: candidateOf('searched', candidate, JUDGE),
-    }).reserving(slots(1), () => RunId.of('replay_run_0'));
+    }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date());
     await memory.candidateRepository.add(
       candidateOf('searched', JUDGED, JUDGE),
     );
@@ -1134,7 +1134,7 @@ describe('scoring a replayed task', () => {
         candidate: candidateOf('searched', JUDGED, JUDGE),
         searchId: SEARCH_ID,
         patternClaim: CLAIM,
-      }).reserving(slots(1), () => RunId.of('replay_run_0')),
+      }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date()),
     );
     memory.events.length = 0;
 
@@ -1373,7 +1373,7 @@ describe('scoring a replayed task', () => {
     const replay = aReplay({
       count: 2,
       candidate: candidateOf('searched', JUDGED, JUDGE),
-    }).reserving(slots(1), () => RunId.of('replay_run_0'));
+    }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date());
     await memory.candidateRepository.add(
       candidateOf('searched', JUDGED, JUDGE),
     );
@@ -1393,7 +1393,7 @@ describe('scoring a replayed task', () => {
     const replay = aReplay({
       count: 2,
       candidate: candidateOf('searched', JUDGED, JUDGE),
-    }).reserving(slots(1), () => RunId.of('replay_run_0'));
+    }).reserving(slots(1), () => RunId.of('replay_run_0'), new Date());
     await memory.candidateRepository.add(
       candidateOf('searched', JUDGED, JUDGE),
     );
@@ -1432,7 +1432,11 @@ describe('probing a set', () => {
         JUDGE,
         'npm test',
       ),
-    }).reserving(slots(2), () => RunId.of(`calibration_run_${next++}`));
+    }).reserving(
+      slots(2),
+      () => RunId.of(`calibration_run_${next++}`),
+      new Date(),
+    );
     const finished = reserved.entries.reduce((built, entry) => {
       const run = present(entry.run);
 

@@ -569,8 +569,8 @@ const line = (
       'replay_check',
       [],
       [
-        attribute('max_regressions', policy.maxRegressions),
-        attribute('ceiling', policy.ceiling),
+        ...present('max_regressions', policy.maxRegressions),
+        ...present('ceiling', policy.ceiling),
         attribute('currency', policy.currency),
         attribute('min_gain', policy.minGain),
       ],

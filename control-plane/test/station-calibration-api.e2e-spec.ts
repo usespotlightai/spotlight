@@ -783,7 +783,7 @@ describe('a station’s replay calibration', () => {
     expect(running.lastCalibration?.spent.amount).toBeGreaterThanOrEqual(0.23);
   });
 
-  it('plans a calibration under the default replay_check when the line leaves the block out (R11 F2)', async () => {
+  it('plans a calibration under the default replay_check, its ceiling sized from the plan, when the line leaves the block out (R11 F2, F1)', async () => {
     await db
       .update(schema.line)
       .set({ replayCheck: null })
@@ -792,7 +792,7 @@ describe('a station’s replay calibration', () => {
     try {
       expect(await plan()).toMatchObject({
         runs: 2 * TASKS,
-        ceiling: { amount: 10 },
+        ceiling: { amount: 6 },
         refusal: null,
       });
     } finally {
@@ -828,6 +828,78 @@ describe('a calibration that could only read too few tasks twice (DOP-41)', () =
       judging: null,
       refusal: refused.detail,
     });
+  });
+});
+
+describe('a calibration refused under a written replay_check ceiling (R11 F1)', () => {
+  const raisesPath = () =>
+    `/api/teams/${team.teamId.value}/stations/${BUILD}/ceiling-raises`;
+
+  it('offers one action, Propose the priced amount, which opens a config pull request raising the ceiling', async () => {
+    expect(await plan()).toMatchObject({
+      raise: { ceiling: 'replay_check', to: { amount: 6, currency: 'USD' } },
+    });
+
+    const refused = bodyOf<{ type: string }>(
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'replay_check' })
+        .expect(409),
+    );
+
+    expect(refused.type).toBe('urn:spotlight:problem:no-source');
+
+    await db
+      .update(schema.line)
+      .set({ source: { repository: 'acme/infra', path: 'teams/core.tf' } })
+      .where(eq(schema.line.id, DELIVERY));
+
+    try {
+      await bearing(readToken)
+        .post(raisesPath())
+        .send({ ceiling: 'replay_check' })
+        .expect(403);
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'budget' })
+        .expect(422);
+
+      const proposed = bodyOf<{ pullRequestId: string }>(
+        await bearing(planToken)
+          .post(raisesPath())
+          .send({ ceiling: 'replay_check' })
+          .expect(202),
+      );
+      const [row] = await db
+        .select()
+        .from(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.id, proposed.pullRequestId));
+
+      expect(row).toMatchObject({
+        state: 'opening',
+        stationId: BUILD,
+        candidateName: 'replay-check-ceiling',
+        ceilingRaise: {
+          ceiling: 'replay_check',
+          onStation: false,
+          from: 4,
+          to: 6,
+          currency: 'USD',
+        },
+      });
+      await bearing(planToken)
+        .post(raisesPath())
+        .send({ ceiling: 'search' })
+        .expect(409);
+    } finally {
+      await db
+        .delete(schema.configPullRequest)
+        .where(eq(schema.configPullRequest.stationId, BUILD));
+      await db
+        .update(schema.line)
+        .set({ source: null })
+        .where(eq(schema.line.id, DELIVERY));
+    }
   });
 });
 

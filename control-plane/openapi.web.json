@@ -7996,7 +7996,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",
@@ -8344,12 +8345,14 @@
           "maxRegressions": {
             "type": "number",
             "example": 0,
-            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`"
+            "nullable": true,
+            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise"
           },
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one check’s replay may spend"
+            "nullable": true,
+            "description": "The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices"
           },
           "currency": {
             "type": "string",
@@ -8397,7 +8400,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",

@@ -23455,6 +23455,134 @@
         ]
       }
     },
+    "/teams/{teamId}/stations/{stationId}/ceiling-raises": {
+      "post": {
+        "description": "The search ceiling raise is the one the station’s searchability names, and the replay_check one the one its calibration plan names: what the refused start’s plan prices, rounded up to a whole amount.",
+        "operationId": "proposeCeilingRaise",
+        "parameters": [
+          {
+            "name": "Spotlight-Api-Version",
+            "in": "header",
+            "description": "The API version the client was written against; every response names the version that it uses",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "2026-09-23"
+              ],
+              "default": "2026-09-23"
+            }
+          },
+          {
+            "name": "Spotlight-Client",
+            "in": "header",
+            "description": "Who is calling, recorded against every configuration change: terraform-provider/<version>, cli/<version> or web; anything else is recorded as unknown",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "terraform-provider/0.1.0"
+            }
+          },
+          {
+            "name": "teamId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeCeilingRaiseRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The config pull request is opening",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CeilingRaiseProposedResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed, or requests an API version this server does not serve",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A caller who may read the team but not plan",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such team or station for this caller, or the station has no replay set or live config yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No start is refused under that written ceiling now (nothing-to-raise), the line has no source repository (no-source), or a config pull request is already open at the station",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propose raising a written ceiling a start was refused under: Spotlight opens a config pull request on the line’s repository, which the team approves by merging",
+        "tags": [
+          "replays"
+        ]
+      }
+    },
     "/teams/{teamId}/stations/{stationId}/calibrations/{replayId}/stop": {
       "post": {
         "description": "A calibration a search runs as its seed stops only with its search.",
@@ -27722,7 +27850,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",
@@ -28070,12 +28199,14 @@
           "maxRegressions": {
             "type": "number",
             "example": 0,
-            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`"
+            "nullable": true,
+            "description": "How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise"
           },
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one check’s replay may spend"
+            "nullable": true,
+            "description": "The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices"
           },
           "currency": {
             "type": "string",
@@ -28123,7 +28254,8 @@
           "ceiling": {
             "type": "number",
             "example": 10,
-            "description": "The most one automatic search may spend"
+            "nullable": true,
+            "description": "The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling"
           },
           "period": {
             "type": "string",
@@ -53233,6 +53365,39 @@
           "note"
         ]
       },
+      "RaisedCeiling": {
+        "type": "string",
+        "enum": [
+          "search",
+          "replay_check"
+        ],
+        "description": "The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling"
+      },
+      "CeilingRaiseResponseDto": {
+        "type": "object",
+        "properties": {
+          "ceiling": {
+            "description": "The written ceiling the start was refused under: the line’s or the station’s search ceiling, or the line’s replay_check ceiling",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RaisedCeiling"
+              }
+            ]
+          },
+          "to": {
+            "description": "What the refused start’s plan prices, rounded up to a whole amount: the ceiling a config pull request would raise it to",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MoneyResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ceiling",
+          "to"
+        ]
+      },
       "StationSearchabilityResponseDto": {
         "type": "object",
         "properties": {
@@ -53278,6 +53443,16 @@
                 "$ref": "#/components/schemas/SentBackLackResponseDto"
               }
             ]
+          },
+          "raise": {
+            "nullable": true,
+            "description": "Set while searches skip the station because its written search ceiling is too low: propose raising it with POST …/stations/{stationId}/ceiling-raises",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CeilingRaiseResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -53286,7 +53461,8 @@
           "calibration",
           "reasons",
           "caveat",
-          "sentBackLack"
+          "sentBackLack",
+          "raise"
         ]
       },
       "CalibrationPlanResponseDto": {
@@ -53339,6 +53515,16 @@
             "type": "string",
             "nullable": true,
             "description": "Why a start now would not start one: a search or calibration of the station is running, or the set or the ceiling refuses it, with what to do. None when a start would start one"
+          },
+          "raise": {
+            "nullable": true,
+            "description": "Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CeilingRaiseResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -53349,7 +53535,40 @@
           "expected",
           "judging",
           "ceiling",
-          "refusal"
+          "refusal",
+          "raise"
+        ]
+      },
+      "ProposeCeilingRaiseRequestDto": {
+        "type": "object",
+        "properties": {
+          "ceiling": {
+            "description": "The written ceiling a start was refused under, as the plan’s or searchability’s raise names it",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RaisedCeiling"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ceiling"
+        ]
+      },
+      "CeilingRaiseProposedResponseDto": {
+        "type": "object",
+        "properties": {
+          "pullRequestId": {
+            "type": "string",
+            "description": "The config pull request Spotlight opens on the line’s repository"
+          },
+          "raise": {
+            "$ref": "#/components/schemas/CeilingRaiseResponseDto"
+          }
+        },
+        "required": [
+          "pullRequestId",
+          "raise"
         ]
       },
       "RunningSearchPlanResponseDto": {

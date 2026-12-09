@@ -1,4 +1,4 @@
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { CHAT_MESSAGE_KINDS } from '@work/domain/entities/chat-message.entity';
 import type { ProposalState } from '@work/domain/lifecycles/task-proposal.lifecycle';
 import { sql } from 'drizzle-orm';
@@ -74,9 +74,9 @@ export const chat = pgTable(
     readAt: timestamptz('read_at'),
     reopenedAt: timestamptz('reopened_at'),
     version: integer('version').notNull().default(0),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -132,7 +132,7 @@ export const chatAttachment = pgTable(
     name: text('name').notNull(),
     contentType: text('content_type').notNull(),
     size: integer('size').notNull(),
-    createdAt: timestamptz('created_at').defaultNow().notNull(),
+    createdAt: timestamptz('created_at').default(appNow()).notNull(),
   },
   (table) => [
     check('chat_attachment_place_not_negative', sql`${table.place} >= 0`),

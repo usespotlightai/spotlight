@@ -1,6 +1,6 @@
 import type { ApiSpecKind } from '@integrations/domain/value-objects/api-spec.vo';
 import type { OperationRow } from '@integrations/infrastructure/persistence/drizzle/spec-operation-rows';
-import { timestamptz } from '@platform/persistence/drizzle/columns';
+import { appNow, timestamptz } from '@platform/persistence/drizzle/columns';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -137,7 +137,7 @@ export const integrationDefinition = pgTable(
     relistsTools: boolean('relists_tools').notNull().default(false),
     version: integer('version').notNull().default(1),
     updatedAt: timestamptz('updated_at')
-      .defaultNow()
+      .default(appNow())
       .$onUpdate(() => new Date())
       .notNull(),
   },

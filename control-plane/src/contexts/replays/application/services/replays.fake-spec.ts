@@ -141,6 +141,7 @@ import type { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import type { SearchId } from '@replays/domain/value-objects/search-id.vo';
+import type { SearchPolicy } from '@replays/domain/value-objects/search-policy.vo';
 import { StationBlock } from '@replays/domain/value-objects/station-block.vo';
 import { StationChanges } from '@replays/domain/value-objects/station-changes.vo';
 import type { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -894,6 +895,7 @@ export class InMemoryReplays {
 
 export class FakeLines implements LinesPort {
   threshold: ReplayThreshold | null = null;
+  search: SearchPolicy | null = null;
 
   station = async (
     lineId: LineId,
@@ -948,7 +950,7 @@ export class FakeLines implements LinesPort {
   stationSettings = async (): Promise<StationSettings | null> => ({
     block: StationBlock.of({ key: 'build', name: 'Build', kind: 'work' }),
     threshold: this.threshold,
-    search: null,
+    search: this.search,
     agent: null,
   });
 

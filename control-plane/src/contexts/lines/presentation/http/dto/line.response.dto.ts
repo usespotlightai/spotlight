@@ -136,9 +136,12 @@ export class LineSearchResponseDto {
 
   @ApiProperty({
     example: 10,
-    description: 'The most one automatic search may spend',
+    nullable: true,
+    type: Number,
+    description:
+      'The most one automatic search may spend. Null when left out: Spotlight sizes each search’s ceiling from what its plan prices, within the monthly ceiling',
   })
-  readonly ceiling: number;
+  readonly ceiling: number | null;
 
   @ApiProperty({
     example: '7d',
@@ -528,16 +531,21 @@ export class LineSourceResponseDto {
 export class LineReplayCheckResponseDto {
   @ApiProperty({
     example: 0,
+    nullable: true,
+    type: Number,
     description:
-      'How many tasks a planned change may regress on and still pass `spotlight replay check`',
+      'How many tasks a planned change may regress on and still pass `spotlight replay check`; null when unwritten, so Spotlight sizes it to the station’s replay noise',
   })
-  readonly maxRegressions: number;
+  readonly maxRegressions: number | null;
 
   @ApiProperty({
     example: 10,
-    description: 'The most one check’s replay may spend',
+    nullable: true,
+    type: Number,
+    description:
+      'The most one check’s replay may spend. Null when left out: Spotlight sizes each check’s and calibration’s ceiling from what its plan prices',
   })
-  readonly ceiling: number;
+  readonly ceiling: number | null;
 
   @ApiProperty({ example: 'USD', description: 'The currency of the ceiling' })
   readonly currency: string;

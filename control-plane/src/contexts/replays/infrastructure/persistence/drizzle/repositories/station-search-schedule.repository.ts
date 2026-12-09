@@ -7,6 +7,7 @@ import {
 import { StationSearchScheduleVersionConflictError } from '@replays/domain/exceptions/station-search-schedule-version-conflict.error';
 import type { StationSearchScheduleRepository } from '@replays/domain/repositories/station-search-schedule.repository';
 import { CandidateId } from '@replays/domain/value-objects/candidate-id.vo';
+import { CeilingRaise } from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ReplaySetId } from '@replays/domain/value-objects/replay-set-id.vo';
 import { SearchId } from '@replays/domain/value-objects/search-id.vo';
 import { StationFingerprint } from '@replays/domain/value-objects/station-fingerprint.vo';
@@ -47,6 +48,7 @@ const toStep = (stored: StoredPendingSearchStep): PendingSearchStep => ({
         ? {
             reason: stored.replaced.lastSkipReason,
             at: new Date(stored.replaced.lastSkipAt),
+            raise: null,
           }
         : null,
     alertPendingSince: dateOf(stored.replaced.alertPendingSince),
@@ -85,7 +87,12 @@ const toSchedule = (row: ScheduleRow): StationSearchSchedule =>
     lastStartedAt: row.lastStartedAt,
     lastSkip:
       row.lastSkipReason && row.lastSkipAt
-        ? { reason: row.lastSkipReason, at: row.lastSkipAt }
+        ? {
+            reason: row.lastSkipReason,
+            at: row.lastSkipAt,
+            raise:
+              row.lastSkipRaise && CeilingRaise.rehydrate(row.lastSkipRaise),
+          }
         : null,
     searchedTasks: row.searchedTasks.map((each) => TaskId.of(each)),
     alertPendingSince: row.alertPendingSince,
@@ -116,6 +123,7 @@ const columnsOf = (schedule: StationSearchSchedule) => ({
   lastStartedAt: schedule.lastStartedAt,
   lastSkipReason: schedule.lastSkip?.reason ?? null,
   lastSkipAt: schedule.lastSkip?.at ?? null,
+  lastSkipRaise: schedule.lastSkip?.raise?.toPrimitives() ?? null,
   searchedTasks: schedule.searchedTasks.map((each) => each.value),
   alertPendingSince: schedule.alertPendingSince,
   rejected: schedule.rejected.map((each) => each.value),

@@ -152,4 +152,30 @@ describe('proofLinesOf', () => {
       ),
     ]);
   });
+
+  it('says the regression limit the pick held a candidate to, and nothing for a pick from before it was recorded (R11-F16)', () => {
+    const lastOf = (
+      regressionLimit: Parameters<typeof proofLinesOf>[0]['regressionLimit'],
+    ) => {
+      const lines = proofLinesOf({
+        candidateId: CandidateId.of('fix'),
+        pattern: null,
+        control: control(10),
+        regressionLimit,
+      });
+
+      return lines[lines.length - 1];
+    };
+
+    expect(lastOf({ kind: 'written', max: 0 })).toBe(
+      'Regression limit: 0 tasks, as the line writes it.',
+    );
+    expect(lastOf({ kind: 'noise', max: 1, tasks: 16, discordance: 0.2 })).toBe(
+      'Regression limit: 1 task of 16, what the station’s replay noise allows.',
+    );
+    expect(lastOf(null)).toBe(
+      'No regression limit applied: the station’s replay noise is not measured.',
+    );
+    expect(lastOf(undefined)).toMatch(/^Gate \(b\)/);
+  });
 });

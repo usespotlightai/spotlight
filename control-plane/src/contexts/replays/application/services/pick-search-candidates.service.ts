@@ -40,6 +40,8 @@ import type {
   ControlSizing,
 } from '@replays/domain/value-objects/candidate-proof';
 import { ConfigPullRequestId } from '@replays/domain/value-objects/config-pull-request-id.vo';
+import type { RegressionLimit } from '@replays/domain/value-objects/regression-limit';
+import type { ReplayThreshold } from '@replays/domain/value-objects/replay-threshold.vo';
 import {
   DEFAULT_GATE_TASKS,
   DEFAULT_GATE_WAIT_DAYS,
@@ -186,7 +188,13 @@ export class PickSearchCandidates implements PendingJobsPort {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 
-    const { sizing } = await this.sizingOf(seen);
+    const { sizing, measured } = await this.sizingOf(seen);
+    const regressionLimit = this.regressionLimitOf(
+      seen,
+      standard.threshold,
+      measured ? sizing.discordance : null,
+    );
+    const threshold = standard.threshold?.under(regressionLimit) ?? null;
     const gateTerms = await this.gateTermsOf(seen);
 
     await this.transaction.inTransaction(async () => {
@@ -206,6 +214,7 @@ export class PickSearchCandidates implements PendingJobsPort {
         replays: outcomes,
         sizing,
         gates: gated?.gates ?? null,
+        regressionLimit,
       });
       const constraints = await this.pickConstraintsOf(
         search,
@@ -221,20 +230,10 @@ export class PickSearchCandidates implements PendingJobsPort {
             compared: search.gate?.tasks.length ?? 0,
           }
         : search.aim?.provesOnCanary
-          ? canaryPickOf(scores, standard.threshold, constraints)
+          ? canaryPickOf(scores, threshold, constraints)
           : gated
-            ? patternPickOf(
-                scores,
-                gated.screens,
-                standard.threshold,
-                constraints,
-              )
-            : autoPickOf(
-                scores,
-                search.objective,
-                standard.threshold,
-                constraints,
-              );
+            ? patternPickOf(scores, gated.screens, threshold, constraints)
+            : autoPickOf(scores, search.objective, threshold, constraints);
 
       const kept =
         gated &&
@@ -244,12 +243,7 @@ export class PickSearchCandidates implements PendingJobsPort {
         pick.outcome === 'declined' &&
         pick.reason !== 'station-gone' &&
         pick.reason !== 'pull-request-open'
-          ? keptForGateOf(
-              scores,
-              gated.screens,
-              standard.threshold,
-              constraints,
-            ).filter(
+          ? keptForGateOf(scores, gated.screens, threshold, constraints).filter(
               (each) =>
                 !constraints.rejected.some((rejected) => rejected.equals(each)),
             )
@@ -302,6 +296,28 @@ export class PickSearchCandidates implements PendingJobsPort {
       needed: policy?.gateTasks ?? DEFAULT_GATE_TASKS,
       waitDays: policy?.gateWaitDays ?? DEFAULT_GATE_WAIT_DAYS,
     };
+  }
+
+  // The regression limit the pick holds candidates to: as the line writes it, else what the measured A/A noise allows on the split's tasks, else none.
+  private regressionLimitOf(
+    search: Search,
+    threshold: ReplayThreshold | null,
+    discordance: number | null,
+  ): RegressionLimit | null {
+    return (
+      threshold?.limitOn(
+        search.split.searchedTasks + search.split.heldOutTasks,
+        discordance === null
+          ? null
+          : {
+              discordance,
+              repeats: {
+                candidate: search.budget.repeats,
+                seed: search.budget.seedRepeats,
+              },
+            },
+      ) ?? null
+    );
   }
 
   // Sized when the search picks: the A/A reading of the live config, the line's margin and the search's repeats.

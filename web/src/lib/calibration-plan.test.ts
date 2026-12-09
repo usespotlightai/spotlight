@@ -16,6 +16,7 @@ describe('calibrationPlanText', () => {
         judging: usd(18),
         ceiling: usd(40),
         refusal: null,
+        raise: null,
       }),
     ).toBe(
       'Plan: 30 tasks, 2 repeats: 60 runs, about $16.80 plus $18.00 to judge, within the $40.00 ceiling.',
@@ -33,6 +34,7 @@ describe('calibrationPlanText', () => {
         judging: null,
         ceiling: usd(6),
         refusal: null,
+        raise: null,
       }),
     ).toBe('Plan: 1 task, 2 repeats: 2 runs, up to the $6.00 ceiling.');
   });

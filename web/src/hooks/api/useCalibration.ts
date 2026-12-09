@@ -10,6 +10,9 @@ import { runningReplaysKeys } from '@/hooks/api/useStationRunningReplays';
 import { searchabilityKeys } from '@/hooks/api/useStationSearchability';
 import {
   type CalibrationPlanResponseDto,
+  type CeilingRaiseProposedResponseDto,
+  proposeCeilingRaise,
+  type RaisedCeiling,
   readCalibrationPlan,
   startStationCalibration,
 } from '@/lib/api';
@@ -58,6 +61,31 @@ export function useStartCalibration(): UseMutationResult<
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: runningReplaysKeys.all }),
+        queryClient.invalidateQueries({ queryKey: searchabilityKeys.all }),
+        queryClient.invalidateQueries({ queryKey: planKeys.all }),
+      ]),
+  });
+}
+
+// Opens a config pull request raising the written ceiling a start was refused under; the team approves it by merging.
+export function useProposeCeilingRaise(): UseMutationResult<
+  CeilingRaiseProposedResponseDto,
+  Error,
+  { teamId: string; stationId: string; ceiling: RaisedCeiling }
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ teamId, stationId, ceiling }) => {
+      const { data } = await proposeCeilingRaise({
+        path: { teamId, stationId },
+        body: { ceiling },
+        throwOnError: true,
+      });
+      return data;
+    },
+    onSuccess: () =>
+      Promise.all([
         queryClient.invalidateQueries({ queryKey: searchabilityKeys.all }),
         queryClient.invalidateQueries({ queryKey: planKeys.all }),
       ]),

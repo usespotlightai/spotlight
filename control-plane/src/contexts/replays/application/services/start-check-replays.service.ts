@@ -1,4 +1,5 @@
 import type { LiveCandidates } from '@replays/application/services/live-candidates.service';
+import type { ReplayCalibrations } from '@replays/application/services/replay-calibrations.service';
 import type { Candidate } from '@replays/domain/aggregates/candidate.aggregate';
 import type { ReplayCheck } from '@replays/domain/aggregates/replay-check.aggregate';
 import { Replay } from '@replays/domain/aggregates/replay.aggregate';
@@ -11,6 +12,8 @@ import {
   currentBaselineFor,
   needsBaseline,
 } from '@replays/domain/services/baseline';
+import type { ConfigPrice } from '@replays/domain/services/comparable-sample';
+import { checkJudgingPart } from '@replays/domain/services/replay-check-plan';
 import type { ReplayCheckId } from '@replays/domain/value-objects/replay-check-id.vo';
 import { ReplayId } from '@replays/domain/value-objects/replay-id.vo';
 import type { ClockPort } from '@shared-kernel/application/ports/clock.port';
@@ -25,6 +28,7 @@ export class StartCheckReplays {
     private readonly candidates: CandidateRepository,
     private readonly sets: ReplaySetRepository,
     private readonly snapshots: LiveCandidates,
+    private readonly prices: Pick<ReplayCalibrations, 'priceOf'>,
     private readonly ids: IdGeneratorPort,
     private readonly clock: ClockPort,
     private readonly transaction: TransactionPort,
@@ -61,7 +65,12 @@ export class StartCheckReplays {
     let wantedLive = false;
 
     try {
-      wantedLive = await this.replayed(check, candidate, live, by);
+      const price = await this.prices.priceOf(
+        set,
+        check.threshold.ceiling.currency,
+      );
+
+      wantedLive = await this.replayed(check, candidate, live, price, by);
     } finally {
       if (live && !wantedLive) {
         await this.snapshots.release(live);
@@ -73,6 +82,7 @@ export class StartCheckReplays {
     check: ReplayCheck,
     candidate: Candidate,
     live: Candidate | null,
+    price: ConfigPrice | null,
     by: ChangeActor,
   ): Promise<boolean> {
     return this.transaction.inTransaction(async () => {
@@ -104,6 +114,7 @@ export class StartCheckReplays {
               id: ReplayId.of(this.ids.generate()),
               candidate: live.asReplayed,
               ceiling: check.baselineCeiling,
+              judgingPart: checkJudgingPart(check.baselineCeiling, price),
               repeats: check.baselineRepeats,
             }
           : null;
@@ -115,6 +126,7 @@ export class StartCheckReplays {
           candidate: candidate.asReplayed,
           baseline: false,
           ceiling: check.candidateCeiling,
+          judgingPart: checkJudgingPart(check.candidateCeiling, price),
           unpricedRate: check.candidateUnpricedRunIn(
             runs.length * check.repeats,
           ),

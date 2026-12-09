@@ -1,4 +1,5 @@
 import type { CompleteRunCommand } from '@runs/application/commands/runner.commands';
+import type { HarnessFailuresPort } from '@runs/application/ports/harness-failures.port';
 import type { RunFileFacts } from '@runs/application/ports/run-files.port';
 import type { RunFileSources } from '@runs/application/services/run-file-sources.service';
 import type { Run } from '@runs/domain/aggregates/run.aggregate';
@@ -30,6 +31,7 @@ export class CompleteRunHandler implements CommandHandlerPort<
     private readonly transaction: TransactionPort,
     private readonly clock: ClockPort,
     private readonly files: RunFileSources,
+    private readonly harnessFailures: HarnessFailuresPort,
   ) {}
 
   async execute(command: CompleteRunCommand): Promise<void> {
@@ -37,7 +39,17 @@ export class CompleteRunHandler implements CommandHandlerPort<
       const runId = RunId.of(command.runId);
       const runnerId = RunnerId.of(command.runnerId);
 
-      const completion = RunCompletion.of(command);
+      const completion = RunCompletion.of({
+        outcome: command.outcome,
+        exitCode: command.exitCode,
+        message: command.message,
+        handover: command.handover,
+        sessionId: command.sessionId,
+        heads: command.heads,
+        usageLimited:
+          nonEmpty(command.message) &&
+          this.harnessFailures.showsAUsageLimit(command.message),
+      });
 
       if (completion.timedOut) {
         await this.changed(runId, (run) =>

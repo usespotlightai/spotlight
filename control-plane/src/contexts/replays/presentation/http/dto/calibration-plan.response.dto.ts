@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MoneyResponseDto } from '@platform/http/dto/money.response.dto';
 import type { CalibrationPlanDto } from '@replays/application/dto/calibration-plan.dto';
+import { CeilingRaiseResponseDto } from '@replays/presentation/http/dto/ceiling-raise.response.dto';
 
 export class CalibrationPlanResponseDto {
   @ApiProperty()
@@ -46,6 +47,14 @@ export class CalibrationPlanResponseDto {
   })
   readonly refusal: string | null;
 
+  @ApiProperty({
+    type: CeilingRaiseResponseDto,
+    nullable: true,
+    description:
+      'Set when the written replay_check ceiling is too low to calibrate: propose raising it with POST …/stations/{stationId}/ceiling-raises',
+  })
+  readonly raise: CeilingRaiseResponseDto | null;
+
   constructor(plan: CalibrationPlanDto) {
     this.stationId = plan.stationId;
     this.tasks = plan.tasks;
@@ -55,5 +64,6 @@ export class CalibrationPlanResponseDto {
     this.judging = plan.judging && new MoneyResponseDto(plan.judging);
     this.ceiling = new MoneyResponseDto(plan.ceiling);
     this.refusal = plan.refusal;
+    this.raise = plan.raise && new CeilingRaiseResponseDto(plan.raise);
   }
 }

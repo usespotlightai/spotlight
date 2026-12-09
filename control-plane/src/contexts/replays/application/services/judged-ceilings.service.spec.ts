@@ -52,7 +52,7 @@ const calibrating = async (
     calibration: true,
     repeats: 2,
     candidate: candidateOf('live'),
-  }).reserving(slots(2), runIds());
+  }).reserving(slots(2), runIds(), NOW);
   const run = present(reserved.entries[0]?.run);
   const replay = reserved
     .confirm(run, FINGERPRINT, NOW)

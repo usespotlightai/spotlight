@@ -1,5 +1,6 @@
 import {
   amount,
+  appNow,
   isCurrencyCode,
   timestamptz,
 } from '@platform/persistence/drizzle/columns';
@@ -12,6 +13,7 @@ import { BASELINE_STATUSES } from '@replays/domain/value-objects/baseline-status
 import type { CanaryRoute } from '@replays/domain/value-objects/canary-route';
 import { CANDIDATE_KINDS } from '@replays/domain/value-objects/candidate-kind';
 import type { GateBar } from '@replays/domain/value-objects/candidate-proof';
+import type { CeilingRaisePrimitives } from '@replays/domain/value-objects/ceiling-raise.vo';
 import type { ChecksState } from '@replays/domain/value-objects/change-checks.vo';
 import type { WantedValue } from '@replays/domain/value-objects/config-pull-request-reason.vo';
 import {
@@ -150,10 +152,20 @@ interface StoredCatastropheBound {
   readonly verdict: 'held' | 'broken' | 'underpowered';
 }
 
+export type StoredRegressionLimit =
+  | { readonly kind: 'written'; readonly max: number }
+  | {
+      readonly kind: 'noise';
+      readonly max: number;
+      readonly tasks: number;
+      readonly discordance: number;
+    };
+
 export interface StoredCandidateProof {
   readonly candidateId: string;
   readonly pattern: StoredPatternGate | null;
   readonly control: StoredCatastropheBound;
+  readonly regressionLimit?: StoredRegressionLimit | null;
 }
 
 export type StoredSearchPick = (
@@ -210,6 +222,11 @@ export interface StoredEntryChecks {
 export interface StoredSkippedHook {
   readonly hook: string;
   readonly because: string;
+}
+
+export interface StoredRetriedRun {
+  readonly run: string;
+  readonly spent: StoredModelSpent;
 }
 
 export interface StoredPassRule {
@@ -707,6 +724,11 @@ export const replayEntry = pgTable(
       .notNull()
       .default(sql`'[]'::jsonb`),
     skippedHooksAttempt: integer('skipped_hooks_attempt').notNull().default(0),
+    retriedRuns: jsonb('retried_runs')
+      .$type<StoredRetriedRun[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    dueAt: timestamptz('due_at'),
   },
   (table) => [
     check('replay_entry_position_not_negative', sql`${table.position} >= 0`),
@@ -919,6 +941,8 @@ export const replayCheck = pgTable(
     minGain: doublePrecision('min_gain').notNull(),
     ceilingAmount: amount('ceiling_amount').notNull(),
     ceilingCurrency: text('ceiling_currency').notNull(),
+    // Whether the ceiling was sized from the check's plan, as the line leaves it out.
+    ceilingSized: boolean('ceiling_sized').notNull().default(false),
     repeats: integer('repeats').notNull(),
     scoringPinnedToLive: jsonb('scoring_pinned_to_live')
       .$type<string[]>()
@@ -969,10 +993,11 @@ export const configPullRequest = pgTable(
     id: text('id').primaryKey(),
     workspaceId: text('workspace_id').notNull(),
     teamId: text('team_id').notNull(),
-    // A search's pick, or else a judge proposal's claims.
+    // A search's pick, a judge proposal's claims, or a raised ceiling.
     searchId: text('search_id'),
     candidateId: text('candidate_id'),
     judgeProposalId: text('judge_proposal_id'),
+    ceilingRaise: jsonb('ceiling_raise').$type<CeilingRaisePrimitives>(),
     lineId: text('line_id').notNull(),
     stationId: text('station_id').notNull(),
     stationKey: text('station_key').notNull(),
@@ -1018,7 +1043,7 @@ export const configPullRequest = pgTable(
     ),
     check(
       'config_pull_request_origin',
-      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null)`,
+      sql`(${table.searchId} is not null and ${table.candidateId} is not null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is not null and ${table.ceilingRaise} is null) or (${table.searchId} is null and ${table.candidateId} is null and ${table.judgeProposalId} is null and ${table.ceilingRaise} is not null)`,
     ),
     check(
       'config_pull_request_merge_followed',
@@ -1069,6 +1094,7 @@ export const stationSearchSchedule = pgTable(
     lastStartedAt: timestamptz('last_started_at'),
     lastSkipReason: searchSkipReason('last_skip_reason'),
     lastSkipAt: timestamptz('last_skip_at'),
+    lastSkipRaise: jsonb('last_skip_raise').$type<CeilingRaisePrimitives>(),
     searchedTasks: jsonb('searched_tasks').$type<string[]>().notNull(),
     alertPendingSince: timestamptz('alert_pending_since'),
     rejected: jsonb('rejected').$type<string[]>().notNull(),
@@ -1277,7 +1303,7 @@ export const replayRunDecision = pgTable(
     unreplayableReason: unreplayableReason('unreplayable_reason'),
     trialFingerprint: text('trial_fingerprint'),
     movesOnAfter: jsonb('moves_on_after').$type<string[]>(),
-    decidedAt: timestamptz('decided_at').defaultNow().notNull(),
+    decidedAt: timestamptz('decided_at').default(appNow()).notNull(),
     version: integer('version').notNull().default(0),
   },
   (table) => [

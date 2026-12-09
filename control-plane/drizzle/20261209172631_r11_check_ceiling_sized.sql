@@ -1,0 +1,1 @@
+ALTER TABLE "replay_check" ADD COLUMN "ceiling_sized" boolean DEFAULT false NOT NULL;

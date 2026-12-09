@@ -15,6 +15,7 @@ import { CanaryRunningError } from '@replays/domain/exceptions/canary-running.er
 import type { CanaryRepository } from '@replays/domain/repositories/canary.repository';
 import type { CandidateRepository } from '@replays/domain/repositories/candidate.repository';
 import type { ConfigPullRequestRepository } from '@replays/domain/repositories/config-pull-request.repository';
+import type { SearchRepository } from '@replays/domain/repositories/search.repository';
 import {
   type CanaryHorizon,
   canaryHorizonOf,
@@ -102,6 +103,7 @@ export class StartCanary {
     private readonly canaries: CanaryRepository,
     private readonly pullRequests: ConfigPullRequestRepository,
     private readonly candidates: CandidateRepository,
+    private readonly searches: Pick<SearchRepository, 'find'>,
     private readonly configs: StationConfigs,
     private readonly lines: LinesPort,
     private readonly stations: CanaryStationsPort,
@@ -183,9 +185,14 @@ export class StartCanary {
     }
 
     const now = this.clock.now();
+    const policy =
+      (await this.lines.stationSettings(lineId, stationId))?.search ?? null;
     const ceiling =
-      (await this.lines.stationSettings(lineId, stationId))?.search?.ceiling ??
-      null;
+      policy?.canaryCeiling(
+        policy.ceilingSized
+          ? ((await this.searches.find(searchId))?.budget.ceiling ?? null)
+          : null,
+      ) ?? null;
 
     if (!ceiling) {
       return refused('no-ceiling');

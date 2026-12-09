@@ -1062,6 +1062,35 @@ describe('ReplayCalibrations', () => {
       expect(memory.replays.size).toBe(1);
     });
 
+    it('sizes the calibration’s ceiling from what it needs when the line leaves the replay_check ceiling out (R11 F1)', async () => {
+      suppliers.lines.threshold = ReplayThreshold.of({
+        maxRegressions: 0,
+        ceiling: 10,
+        currency: 'USD',
+        minGain: 0.05,
+        ceilingSized: true,
+      });
+      await memory.replayRepository.add(
+        replayedAs(
+          replayFor(SET, 'replay_pricey', LIVE.id.value, null, true, 2),
+          () => 'completed',
+          2.08,
+        ),
+      );
+
+      const started = await calibrationsFor(memory, suppliers, REFUSING).start(
+        SET,
+        BY,
+      );
+      const replay =
+        started.outcome === 'started'
+          ? await memory.replayRepository.find(started.replayId)
+          : null;
+
+      // The 45.76 USD it needs, as a whole amount.
+      expect(replay?.ceiling).toEqual(Money.ceiling(46, 'USD'));
+    });
+
     // Lab / Pricey: the plan said about 6.71 USD; judging the calibration's runs cost 5.29 USD more.
     it('prices judging the calibration from the sessions that judged the newest replay of the live config (R10-13)', async () => {
       suppliers.lines.threshold = ReplayThreshold.of({
@@ -1344,7 +1373,7 @@ describe('a seed its search’s end cut short', () => {
       true,
       2,
       SEARCH_ID,
-    ).reserving(slots(10), runIds());
+    ).reserving(slots(10), runIds(), NOW);
     const run = reserved.entries.reduce(
       (built, entry) =>
         entry.run

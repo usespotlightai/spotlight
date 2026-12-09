@@ -1,4 +1,8 @@
 import { ProblemException } from '@platform/http/resources/problem.exception';
+import {
+  RAISED_CEILINGS,
+  type RaisedCeiling,
+} from '@replays/domain/value-objects/ceiling-raise.vo';
 import { ConfigurationProblem } from '@shared-kernel/domain/value-objects/configuration-problem.vo';
 import { FieldPath } from '@shared-kernel/domain/value-objects/field-path.vo';
 
@@ -24,6 +28,18 @@ export const textAt = (
   const value = fieldsOf(body)[field];
 
   return typeof value === 'string' ? value : rejectAt([field], reason);
+};
+
+const isRaisedCeiling = (value: unknown): value is RaisedCeiling =>
+  RAISED_CEILINGS.some((each) => each === value);
+
+// The written ceiling a person asks to raise: search or replay_check.
+export const raisedCeilingIn = (body: unknown): RaisedCeiling => {
+  const ceiling = fieldsOf(body).ceiling;
+
+  return isRaisedCeiling(ceiling)
+    ? ceiling
+    : rejectAt(['ceiling'], 'Ceiling must be search or replay_check.');
 };
 
 // The days a person asked a canary to run, or null for as long as the station's volume needs.
