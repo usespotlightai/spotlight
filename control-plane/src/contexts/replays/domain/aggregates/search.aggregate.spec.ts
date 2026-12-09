@@ -33,6 +33,10 @@ import {
   searchRunIds,
   sha256,
 } from '@replays/domain/replays.fake-spec';
+import {
+  catastropheBoundOf,
+  controlSizingOf,
+} from '@replays/domain/services/catastrophe-bound';
 import { gatedTasksOf } from '@replays/domain/services/pattern-gate';
 import { regressionsOf } from '@replays/domain/services/search-regressions';
 import { scoresOf } from '@replays/domain/services/search-scores';
@@ -1710,6 +1714,31 @@ describe('Search', () => {
   });
 
   describe('picking', () => {
+    it('proposes a pick its held-out control could not tell on for a canary, as a canary proposal goes on (R10-31)', () => {
+      const finished = holdingOutFinished();
+      const proofOf = (losses: readonly number[]) => ({
+        candidateId: CandidateId.of('candidate_one'),
+        pattern: null,
+        control: catastropheBoundOf(
+          losses.map((loss) => ({ candidate: 1 - loss, baseline: 1 })),
+          controlSizingOf(0.1, 0.25, { candidate: 2, seed: 2 }),
+        ),
+      });
+      const pickOf = (losses: readonly number[]) =>
+        finished.picked({
+          outcome: 'picked',
+          candidateId: CandidateId.of('candidate_one'),
+          proofs: [proofOf(losses)],
+        });
+
+      expect(pickOf([0, 0, 0]).pick).toMatchObject({ forCanary: true });
+      expect(pickOf([0, 0, 0]).goesToCanary).toBe(true);
+      expect(pickOf([0, 0, 0]).controlUntold).toBe(true);
+      expect(pickOf(Array(10).fill(0)).pick).not.toHaveProperty('forCanary');
+      expect(pickOf(Array(10).fill(0)).goesToCanary).toBe(false);
+      expect(pickOf(Array(10).fill(0)).controlUntold).toBe(false);
+    });
+
     it('records one pick once it finished: a candidate it proposed, or why it declined', () => {
       const finished = holdingOutFinished();
 

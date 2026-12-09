@@ -186,7 +186,7 @@ export class PickSearchCandidates implements PendingJobsPort {
       throw new PatternSignalsUnreadError(seen.id.value);
     }
 
-    const { sizing, measured } = await this.sizingOf(seen);
+    const { sizing } = await this.sizingOf(seen);
     const gateTerms = await this.gateTermsOf(seen);
 
     await this.transaction.inTransaction(async () => {
@@ -212,7 +212,6 @@ export class PickSearchCandidates implements PendingJobsPort {
         stationGone,
         found,
         proofs,
-        measured,
       );
       // Too few new tasks came to gate on: nothing proves the fix or refutes it.
       const pick: SearchPick = search.gateShort
@@ -328,7 +327,6 @@ export class PickSearchCandidates implements PendingJobsPort {
     stationGone: boolean,
     found: readonly Candidate[],
     proofs: readonly CandidateProof[],
-    measured: boolean,
   ): Promise<PickConstraints> {
     const { stationId } = search.station;
     const schedule = await this.schedules.ofStation(stationId);
@@ -349,8 +347,6 @@ export class PickSearchCandidates implements PendingJobsPort {
       })),
       pullRequestOpen,
       stationGone,
-      // An unmeasured discordance sizes the bound but, as at readiness, only flags.
-      requiresPower: this.calibrations.standard.refuses && measured,
       proofs,
     };
   }

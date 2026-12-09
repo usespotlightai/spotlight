@@ -138,7 +138,8 @@ export interface ConfigPullRequestFacts {
   readonly proof: CandidateProof | null;
   // The pattern no replay can show, when the search only proposed a change for a canary, and how the change goes on without that proof.
   readonly forCanary: {
-    readonly shows: string;
+    // Absent when it goes on only because gate (b) had too few held-out tasks to tell (R10-31).
+    readonly shows: string | null;
     readonly route: CanaryRoute;
     // What the seed showed, when it replayed the pattern's tasks at a quiet station before sending it on to a canary.
     readonly seeded?: string | null;
@@ -152,6 +153,9 @@ const daysOf = (days: number | null): string =>
 
 const UNPROVABLE =
   "so it replayed the change only on the station's other tasks, to bound how much success it could lose there.";
+
+const UNTOLD =
+  "Not enough held-out tasks to tell whether it lowers the station's success.";
 
 const removedSkillsOf = (facts: ConfigPullRequestFacts): string => {
   const names = facts.changes.flatMap((each) =>
@@ -169,9 +173,12 @@ const forCanaryOf = (facts: ConfigPullRequestFacts): string | null => {
   }
 
   const { shows, route, seeded } = facts.forCanary;
-  const pattern = nonEmpty(seeded)
-    ? `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}) at this station's volume. ${seeded} Too few new tasks come here in time to gate a fix on either, so it bounded how much success the change could lose on the station's other tasks.`
-    : `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}), ${UNPROVABLE}`;
+  const pattern =
+    shows === null
+      ? UNTOLD
+      : nonEmpty(seeded)
+        ? `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}) at this station's volume. ${seeded} Too few new tasks come here in time to gate a fix on either, so it bounded how much success the change could lose on the station's other tasks.`
+        : `No replay can prove a fix for the pattern it was asked to fix (${defused(shows)}), ${UNPROVABLE}`;
 
   switch (route.kind) {
     case 'canary':

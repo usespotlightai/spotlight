@@ -338,6 +338,7 @@ export class NoticeSearchResults {
       currency: search.budget.ceiling.currency,
       proof: proofFor(search.pick?.proofs, candidateId),
       forCanary: pullRequest.canaryRoute,
+      controlUntold: search.controlUntold,
     };
   }
 
