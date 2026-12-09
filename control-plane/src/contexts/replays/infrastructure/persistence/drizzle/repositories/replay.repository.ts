@@ -68,6 +68,7 @@ import { WorkspaceId } from '@shared-kernel/domain/value-objects/workspace-id.vo
 import {
   and,
   asc,
+  desc,
   eq,
   exists,
   gt,
@@ -534,17 +535,29 @@ export class DrizzleReplayRepository implements ReplayRepository {
     );
   }
 
-  endedOutsideSearchAtStationSince(
+  async newestCalibrationEndedAtStationSince(
     stationId: StationId,
     since: Date,
-  ): Promise<readonly Replay[]> {
-    return this.withEntries(
-      and(
-        eq(replay.stationId, stationId.value),
-        isNull(replay.searchId),
-        gte(replay.endedAt, since),
-      ),
+  ): Promise<Replay | null> {
+    const newest = firstOf(
+      await this.context.db
+        .select({ id: replay.id })
+        .from(replay)
+        .where(
+          and(
+            eq(replay.stationId, stationId.value),
+            isNull(replay.searchId),
+            eq(replay.liveCandidate, true),
+            eq(replay.baseline, false),
+            or(eq(replay.calibration, true), isNotNull(replay.growsReplayId)),
+            gte(replay.endedAt, since),
+          ),
+        )
+        .orderBy(desc(replay.endedAt))
+        .limit(1),
     );
+
+    return newest === undefined ? null : this.find(ReplayId.of(newest.id));
   }
 
   unconfirmed(): Promise<readonly Replay[]> {
