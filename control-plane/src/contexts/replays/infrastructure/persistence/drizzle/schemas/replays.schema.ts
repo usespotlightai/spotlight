@@ -144,6 +144,7 @@ interface StoredPatternGate {
 interface StoredCatastropheBound {
   readonly margin: number;
   readonly discordance: number;
+  readonly assumed?: true;
   readonly nullVariance: number;
   readonly needed: number;
   readonly tasks: number;
