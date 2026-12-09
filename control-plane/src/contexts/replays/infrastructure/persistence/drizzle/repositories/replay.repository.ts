@@ -71,6 +71,7 @@ import {
   eq,
   exists,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -528,6 +529,19 @@ export class DrizzleReplayRepository implements ReplayRepository {
       and(
         eq(replay.stationId, stationId.value),
         inArray(replay.state, [...DISPATCHING_REPLAY_STATES]),
+      ),
+    );
+  }
+
+  endedOutsideSearchAtStationSince(
+    stationId: StationId,
+    since: Date,
+  ): Promise<readonly Replay[]> {
+    return this.withEntries(
+      and(
+        eq(replay.stationId, stationId.value),
+        isNull(replay.searchId),
+        gte(replay.endedAt, since),
       ),
     );
   }

@@ -63,8 +63,16 @@ export interface RunningCalibrationDto {
   readonly ceiling: MoneyDto;
 }
 
+export interface EndedCalibrationDto {
+  readonly replayId: string;
+  readonly endedAt: string;
+  readonly spent: MoneyDto;
+  readonly ceiling: MoneyDto;
+}
+
 export interface StationRunningReplaysDto {
   readonly search: RunningSearchDto | null;
   readonly calibration: RunningCalibrationDto | null;
+  readonly lastCalibration: EndedCalibrationDto | null;
   readonly checks: readonly RunningReplayCheckDto[];
 }

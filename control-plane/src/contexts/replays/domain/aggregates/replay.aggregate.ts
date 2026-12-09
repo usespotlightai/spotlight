@@ -703,6 +703,15 @@ export class Replay extends EventRecorder {
     );
   }
 
+  // A calibration of the station started outside a search, by hand or to grow one, once it ended.
+  get calibratedOutsideSearch(): boolean {
+    return (
+      (this.state.calibration || this.grows !== null) &&
+      this.calibratesOutsideSearch &&
+      this.endedAt !== null
+    );
+  }
+
   get grows(): ReplayId | null {
     return this.state.grows ?? null;
   }

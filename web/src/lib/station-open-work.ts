@@ -1,4 +1,5 @@
 import type {
+  EndedCalibrationResponseDto,
   RunningCalibrationResponseDto,
   RunningReplayCheckResponseDto,
   StationRunningSearchResponseDto,
@@ -15,6 +16,8 @@ export type RunningSearch = StationRunningSearchResponseDto;
 export type RunningCheck = RunningReplayCheckResponseDto;
 
 export type RunningCalibration = RunningCalibrationResponseDto;
+
+export type EndedCalibration = EndedCalibrationResponseDto;
 
 export const OPEN_WORK_LABEL = 'Open at this station';
 
@@ -143,6 +146,13 @@ export const CALIBRATION_TITLE = 'Calibrating the station';
 
 export const calibrationDetailOf = (calibration: RunningCalibration): string =>
   `Started ${startedOf(calibration.startedAt)}, ${spentOf(calibration)}`;
+
+export const LAST_CALIBRATION_TITLE = 'Calibrated the station';
+
+// What the station's last calibration cost, judging included, once it ended.
+export const endedCalibrationDetailOf = (
+  calibration: EndedCalibration,
+): string => `Ended ${startedOf(calibration.endedAt)}, ${spentOf(calibration)}`;
 
 export const checkTitleOf = (check: RunningCheck): string => {
   if (check.pullRequest !== null) {
